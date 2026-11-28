@@ -51,6 +51,7 @@ export function PipHudButton({
 
 interface PipMonitorPortalProps {
   pipWindow: Window;
+  gameTabActive: boolean;
   spotInfo: PipSpotInfo;
   look: Look;
   fishingActive: boolean;
@@ -77,6 +78,7 @@ interface PipMonitorPortalProps {
 /** 열린 Document Picture-in-Picture 창 본문에 미니 모니터를 포털로 마운트한다 */
 export default function PipMonitorPortal({
   pipWindow,
+  gameTabActive,
   spotInfo,
   look,
   fishingActive,
@@ -144,6 +146,7 @@ export default function PipMonitorPortal({
   return createPortal(
     <>
       <PipMonitorView
+        gameTabActive={gameTabActive}
         spotInfo={spotInfo}
         look={look}
         fishingActive={fishingActive}

@@ -49,6 +49,11 @@ function writeStoredScale(preset: PipScalePreset): void {
   }
 }
 
+/** 오프너 게임 탭이 보이고 포커스가 있는지 — 미니창 안내 덮개의 표시 조건 */
+function readGameTabActive(): boolean {
+  return !document.hidden && document.hasFocus();
+}
+
 export function usePipMonitor({
   game,
   scene,
@@ -71,6 +76,7 @@ export function usePipMonitor({
   const [pipWindow, setPipWindow] = useState<Window | null>(null);
   const pipWindowRef = useRef<Window | null>(null);
   const openingRef = useRef(false);
+  const [gameTabActive, setGameTabActive] = useState(readGameTabActive);
 
   const [scalePreset, setScalePreset] = useState<PipScalePreset>(() => readStoredScale());
   const scalePresetRef = useRef<PipScalePreset>(scalePreset);
@@ -82,6 +88,19 @@ export function usePipMonitor({
   useEffect(() => {
     pipWindowRef.current = pipWindow;
   }, [pipWindow]);
+
+  // 게임 탭의 포커스·가시성 변화로 덮개 표시 상태를 갱신한다
+  useEffect(() => {
+    const sync = () => setGameTabActive(readGameTabActive());
+    window.addEventListener('focus', sync);
+    window.addEventListener('blur', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('blur', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
 
   useEffect(() => {
     scalePresetRef.current = scalePreset;
@@ -213,6 +232,8 @@ export function usePipMonitor({
       const latest = getPipLiveState().recentCatches;
       lastSeenEventIdRef.current = latest[0]?.eventId ?? null;
       dispatchMonitor({ type: 'hydrate', recentCatches: latest });
+      // PiP 창이 포커스를 가져간 직후 상태로 맞춰 덮개가 한 번 깜빡이지 않게 한다
+      setGameTabActive(readGameTabActive());
       pipWindowRef.current = win;
       setPipWindow(win);
     } catch {
@@ -248,6 +269,7 @@ export function usePipMonitor({
     supported,
     isOpen,
     pipWindow,
+    gameTabActive,
     scalePreset,
     zoom: scaledSize.zoom,
     spotInfo,
