@@ -22,7 +22,6 @@ import {
   initialPipMonitorState,
   nextPipScalePreset,
   parsePipScalePreset,
-  PIP_AUTOCLOSE_GRACE_MS,
   PIP_LOG_EXIT_MS,
   PIP_SCALE_STORAGE_KEY,
   pipMonitorReducer,
@@ -71,7 +70,6 @@ export function usePipMonitor({
 
   const [pipWindow, setPipWindow] = useState<Window | null>(null);
   const pipWindowRef = useRef<Window | null>(null);
-  const openedAtRef = useRef(0);
   const openingRef = useRef(false);
 
   const [scalePreset, setScalePreset] = useState<PipScalePreset>(() => readStoredScale());
@@ -164,7 +162,7 @@ export function usePipMonitor({
     }
   }, [fishingActive]);
 
-  // 창이 열려 있는 동안 오프너 탭 복귀 시 자동 닫기 및 오프너 탭 종료·이동 시 PiP 창도 함께 닫는다
+  // 창이 열려 있는 동안 오프너 탭 종료·이동 시와 PiP 창 자체 종료 시 정리한다
   useEffect(() => {
     if (!pipWindow) return;
     const onPipPageHide = () => {
@@ -176,31 +174,13 @@ export function usePipMonitor({
     const onOpenerUnload = () => {
       if (!pipWindow.closed) pipWindow.close();
     };
-    const closeOnReturn = () => {
-      if (
-        Date.now() - openedAtRef.current >= PIP_AUTOCLOSE_GRACE_MS
-        && !document.hidden
-        && document.hasFocus()
-        && !pipWindow.closed
-      ) {
-        pipWindow.close();
-        if (pipWindowRef.current === pipWindow) {
-          pipWindowRef.current = null;
-        }
-        setPipWindow(current => (current === pipWindow ? null : current));
-      }
-    };
     pipWindow.addEventListener('pagehide', onPipPageHide);
     window.addEventListener('beforeunload', onOpenerUnload);
     window.addEventListener('pagehide', onOpenerUnload);
-    window.addEventListener('focus', closeOnReturn);
-    document.addEventListener('visibilitychange', closeOnReturn);
     return () => {
       pipWindow.removeEventListener('pagehide', onPipPageHide);
       window.removeEventListener('beforeunload', onOpenerUnload);
       window.removeEventListener('pagehide', onOpenerUnload);
-      window.removeEventListener('focus', closeOnReturn);
-      document.removeEventListener('visibilitychange', closeOnReturn);
     };
   }, [pipWindow]);
 
@@ -229,7 +209,6 @@ export function usePipMonitor({
         disallowReturnToOpener: true,
         preferInitialWindowPlacement: false,
       });
-      openedAtRef.current = Date.now();
       injectPipStyles(win.document, pipCss);
       const latest = getPipLiveState().recentCatches;
       lastSeenEventIdRef.current = latest[0]?.eventId ?? null;

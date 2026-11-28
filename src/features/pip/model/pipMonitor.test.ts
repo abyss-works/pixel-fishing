@@ -15,7 +15,6 @@ import {
   nextPipScalePreset,
   normalizePipGameHour,
   parsePipScalePreset,
-  PIP_AUTOCLOSE_GRACE_MS,
   PIP_BASE_HEIGHT,
   PIP_BASE_WIDTH,
   PIP_DIORAMA_HEIGHT,
@@ -169,7 +168,6 @@ describe('pipMonitor 순수 모델', () => {
     expect(PIP_BASE_WIDTH).toBe(420);
     expect(PIP_BASE_HEIGHT).toBe(156);
     expect(PIP_DIORAMA_HEIGHT).toBe(90);
-    expect(PIP_AUTOCLOSE_GRACE_MS).toBe(250);
     expect(nextPipScalePreset(85)).toBe(100);
     expect(nextPipScalePreset(100)).toBe(125);
     expect(nextPipScalePreset(125)).toBe(85);

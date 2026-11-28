@@ -22,7 +22,6 @@ import type { FxPlayIntensity } from '../../display/model/fxPolicy';
 export const PIP_BASE_WIDTH = 420;
 export const PIP_BASE_HEIGHT = 156;
 export const PIP_DIORAMA_HEIGHT = 90;
-export const PIP_AUTOCLOSE_GRACE_MS = 250;
 export const PIP_SCALE_PRESETS = [85, 100, 125] as const;
 export const PIP_RECENT_CATCH_LIMIT = 4;
 export const PIP_JUMP_DURATION_S = 0.6;
