@@ -773,6 +773,7 @@ export default function GameView(props: GameViewProps) {
       {pip.isOpen && pip.pipWindow && (
         <PipMonitorPortal
           pipWindow={pip.pipWindow}
+          gameTabActive={pip.gameTabActive}
           spotInfo={pip.spotInfo}
           look={pip.avatarLook}
           fishingActive={pip.fishingActive}
