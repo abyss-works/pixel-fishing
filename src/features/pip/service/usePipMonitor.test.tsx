@@ -55,7 +55,7 @@ beforeEach(() => {
   resetFxPlayback();
   resetPipLiveState();
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); resetPipLiveState(); resetFxPlayback(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); resetPipLiveState(); resetFxPlayback(); });
 
 describe('usePipMonitor 효과 지시 연동', () => {
   it('버퍼가 먼저 오고 지시가 나중에 와도 도약을 한 번만 재생한다', async () => {
@@ -102,5 +102,44 @@ describe('usePipMonitor 효과 지시 연동', () => {
     const { result } = await mountOpen();
     act(() => { recordPipCatch(catchResult('c-5')); fxFor('c-5', 'catch.legendaryOrFirstVariant'); });
     expect(result.current.leapTrigger?.intensity).toBe('largest');
+  });
+});
+
+async function openWindow() {
+  const win = fakeWindow();
+  pipMock.open.mockResolvedValue(win);
+  const hook = renderHook(() => usePipMonitor({
+    game: newState(), scene: { kind: 'region', id: 'village' }, pipCss: '',
+  }));
+  await act(async () => { await hook.result.current.togglePip(); });
+  return { hook, win };
+}
+
+describe('usePipMonitor 수명주기', () => {
+  it('오프너 탭의 포커스·가시성 변화로는 미니창을 닫지 않는다', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { hook, win } = await openWindow();
+    expect(hook.result.current.isOpen).toBe(true);
+    vi.setSystemTime(Date.now() + 1_000);
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(win.close).not.toHaveBeenCalled();
+    expect(hook.result.current.isOpen).toBe(true);
+  });
+
+  it('오프너 탭의 pagehide 이벤트로 미니창을 닫는다', async () => {
+    const { win } = await openWindow();
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    expect(win.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('미니창 버튼을 다시 누르면 미니창을 닫는다', async () => {
+    const { hook, win } = await openWindow();
+    await act(async () => { await hook.result.current.togglePip(); });
+    expect(win.close).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.isOpen).toBe(false);
   });
 });
