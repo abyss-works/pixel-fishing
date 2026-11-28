@@ -45,7 +45,7 @@ describe('지역 탭 파생 데이터', () => {
     expect(row).toMatchObject({ discovered: true, name: target.variant.name, shown: { form: 'variant', index: 1 } });
   });
 
-  it('이벤트 어종은 이벤트 도감의 발견 기록으로 이름·폼·점수를 표시한다', () => {
+  it('이벤트 어종은 이벤트 도감의 발견 기록으로 기본형 이름과 점수를 표시한다', () => {
     const game = newState();
     const eventDex = {
       counts: { 'event-boxfish': { normal: 2, variant: 0 }, 'event-gurnard': { normal: 0, variant: 1 } },
@@ -54,14 +54,14 @@ describe('지역 탭 파생 데이터', () => {
 
     const rows = selectFishAtSpot('championship', game, eventDex);
     const normal = rows.find(row => row.fish.id === 'event-boxfish');
-    const variant = rows.find(row => row.fish.id === 'event-gurnard');
+    const variantOnly = rows.find(row => row.fish.id === 'event-gurnard');
     const missing = rows.find(row => row.fish.id === 'event-glaaki');
 
     expect(normal).toMatchObject({
       discovered: true, name: '거북복', price: 10, valueKind: 'score', shown: { form: 'normal', index: 0 },
     });
-    expect(variant).toMatchObject({
-      discovered: true, name: '청동 성대', price: 60, valueKind: 'score', shown: { form: 'variant', index: 1 },
+    expect(variantOnly).toMatchObject({
+      discovered: true, name: '성대', price: 30, valueKind: 'score', shown: { form: 'normal', index: 0 },
     });
     expect(missing).toMatchObject({ discovered: false, price: 400, valueKind: 'score' });
     expect(normal?.eventFish?.id).toBe('event-boxfish');
