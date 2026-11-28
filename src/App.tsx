@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BASE_PACKS, HARBORS, LIVE_REGIONS, V_POND, V_SCHOOLS, boardingOf, resumePoint, schoolsOf } from './game/world';
 import type { Point, SceneRef } from './game/world';
-import type { BaseId, LocationRef } from './game/content/places';
+import type { BaseId, LocationRef, RegionId } from './game/content/places';
 import { spotById } from './game/content/spots';
 import type { SpotId } from './game/content/spots';
 import { boatGateText } from './game/content/boats';
@@ -12,7 +12,7 @@ import { settleAction, useGame } from './features/gameplay/service/useGame';
 import { consumeSailReturn, isSailReturnReady } from './features/account/service/sailReturn';
 import { useAccount } from './features/account/service/useAccount';
 import { useLastPosition } from './features/gameplay/service/useLastPosition';
-import { useSoundSettings } from './features/sound/service/useSound';
+import { useGameSound } from './features/sound/service/useSound';
 import { useMessageLog } from './presentation/layouts/hud/useMessageLog';
 import { sendNotice } from './features/display/model/toastPolicy';
 import { bindFxEnvironment } from './features/display/service/fxPlayback';
@@ -52,7 +52,6 @@ const LazyDevTools = DEV_TOOLS_BUILD ? lazy(() => import('./presentation/views/d
 const LazyEnvBadge = DEV_TOOLS_BUILD ? lazy(() => import('./presentation/views/devtools/EnvBadge')) : null;
 
 function AppContent() {
-  useSoundSettings();
   useEffect(() => initClientMetrics(), []);
   useEffect(() => bindFxEnvironment({ windowsOpen: hasBlockingWindows }), []);
   const { log, setToast, toasts, dismissToast, setMirrorEnv } = useMessageLog([]);
@@ -69,6 +68,8 @@ function AppContent() {
   });
 
   const [scene, setScene] = useState<SceneRef>(() => sceneOf(game.location, game.boat));
+  const region: RegionId = scene.kind === 'region' ? scene.id : BASE_PACKS[scene.id].region;
+  useGameSound(region);
   const [entryPos, setEntryPos] = useState<Point | null>(null);
   // 장소를 지정할 때마다 늘어나는 순번 — 같은 지역 안에서 같은 좌표로 다시 옮기는 경우도 Field가 알아챈다
   const [placeSeq, setPlaceSeq] = useState(0);

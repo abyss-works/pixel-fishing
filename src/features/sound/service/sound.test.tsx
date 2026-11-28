@@ -19,7 +19,7 @@ import {
   emitShopSellSound,
 } from './soundEvents';
 import type { RegionId } from '../../../game/content/places';
-import { resetSoundSettings, useRegionBgm, useSoundSettings } from './useSound';
+import { resetSoundSettings, useGameSound, useRegionBgm, useSoundSettings } from './useSound';
 
 describe('sound feature service', () => {
   beforeEach(() => {
@@ -69,6 +69,17 @@ describe('sound feature service', () => {
     expect(spy).toHaveBeenLastCalledWith('christmas');
     rerender({ region: 'world' });
     expect(spy).toHaveBeenLastCalledWith('voyage');
+  });
+
+  it('useGameSound은 엔진 동기화 전에 현재 구역 트랙을 고른다', () => {
+    const trackSpy = vi.spyOn(soundApi, 'setBgmTrack').mockImplementation(() => {});
+    const syncSpy = vi.spyOn(soundApi, 'ensureSoundEngineSync').mockImplementation(() => {});
+
+    renderHook(() => useGameSound('championship'));
+
+    expect(trackSpy).toHaveBeenCalledWith('christmas');
+    expect(syncSpy).toHaveBeenCalled();
+    expect(trackSpy.mock.invocationCallOrder[0]).toBeLessThan(syncSpy.mock.invocationCallOrder[0]);
   });
 
   it('soundEvents는 명세된 조건과 우선순위로 playSfx를 호출한다', () => {

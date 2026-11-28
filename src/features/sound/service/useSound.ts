@@ -50,3 +50,9 @@ export function useRegionBgm(region: RegionId): void {
     setBgmTrack(region === 'championship' ? 'christmas' : 'voyage');
   }, [region]);
 }
+
+/** 게임 장면의 배경음 트랙을 먼저 고른 뒤 기기 소리 설정을 엔진에 연결한다 */
+export function useGameSound(region: RegionId): void {
+  useRegionBgm(region);
+  useSoundSettings();
+}
