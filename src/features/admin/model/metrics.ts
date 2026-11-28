@@ -128,7 +128,7 @@ export const EVENT_LABELS: Record<string, string> = {
   cook: '조리 시작',
   eat: '아이템 사용',
   acceptQuest: '의뢰 수주',
-  deliverBounty: '납품, 토벌',
+  deliverBounty: '납품과 토벌',
   exchangeArtifact: '유물 교환',
   levelUpArtifact: '유물 강화',
   ticket: '도전권 획득',
@@ -160,7 +160,7 @@ export function eventSummary(type: string, p: Record<string, unknown> | null | u
         pay.lunch ? `도시락:${s(pay.lunch)}` : '',
         pay.bait ? `미끼:${s(pay.bait)}` : '',
         pay.isNew === true ? 'NEW' : ''];
-      return parts.filter(Boolean).join(', ');
+      return parts.filter(Boolean).join('\n');
     }
     case 'sell': {
       const count = Number(pay.count ?? 0);
@@ -192,9 +192,9 @@ export function eventSummary(type: string, p: Record<string, unknown> | null | u
     case 'eat': return `${s(pay.item)}${s(pay.replaced) ? ` (교체: ${s(pay.replaced)})` : ''}`;
     case 'debug': return `${s(pay.command)} ${JSON.stringify(pay.args ?? {})}`;
     case 'adminSet': return `골드=${fmtNum(Number(pay.gold ?? NaN))} 명성=${fmtNum(Number(pay.fame ?? NaN))}`;
-    case 'import': return `골드 ${fmtNum(Number(pay.gold ?? 0))}, 명성 ${fmtNum(Number(pay.fame ?? 0))}`;
+    case 'import': return `골드 ${fmtNum(Number(pay.gold ?? 0))}\n명성 ${fmtNum(Number(pay.fame ?? 0))}`;
     case 'adminRestrict': case 'adminUnrestrict': return `관리자 ${s(pay.adminId).slice(0, 8)}`;
-    case 'adminResetLink': return `관리자 ${s(pay.adminId).slice(0, 8)}, ${fmtDT(s(pay.expiresAt))}까지`;
+    case 'adminResetLink': return `관리자 ${s(pay.adminId).slice(0, 8)}\n${fmtDT(s(pay.expiresAt))}까지`;
     case 'adminRevokeSessions': return `관리자 ${s(pay.adminId).slice(0, 8)} (${Number(pay.revoked ?? 0)}건)`;
     case 'autoRelease': {
       const uids = Array.isArray(pay.uids) ? pay.uids.length : 0;

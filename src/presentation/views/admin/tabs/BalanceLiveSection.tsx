@@ -99,7 +99,7 @@ export default function BalanceLiveSection({ granted, mode = 'detail' }: {
         </AdminTableWrap>
       </AdminCard>
 
-      <AdminCard title="낚싯대, 도감 구간">
+      <AdminCard title="낚싯대 및 도감 구간">
         <AdminTableWrap>
           <DataTable>
             <thead><tr><th>구간</th><th>사용자</th></tr></thead>
@@ -111,19 +111,27 @@ export default function BalanceLiveSection({ granted, mode = 'detail' }: {
         </AdminTableWrap>
       </AdminCard>
 
-      <AdminCard title="바운티, 이상치">
+      <AdminCard title="바운티 및 이상치">
         <div className="flex flex-col divide-y divide-line">
           <KeyValueRow label="일반 수주" value={fmtNum(data.bountyFunnel.generalAccepts)} />
           <KeyValueRow label="네임드 수주" value={fmtNum(data.bountyFunnel.namedAccepts)} />
           <KeyValueRow label="흔적" value={fmtNum(data.bountyFunnel.tickets)} />
-          <KeyValueRow label="결투 승, 패" value={`${fmtNum(data.bountyFunnel.duelsWon)} / ${fmtNum(data.bountyFunnel.duelsLost)}`} />
+          <KeyValueRow label="결투 승 및 패" value={`${fmtNum(data.bountyFunnel.duelsWon)} / ${fmtNum(data.bountyFunnel.duelsLost)}`} />
           <KeyValueRow label="납품" value={fmtNum(data.bountyFunnel.delivered)} />
-          <KeyValueRow label="2초 미만 연타" value={`${fmtNum(data.anomalies.fastGaps)}회, ${fmtNum(data.anomalies.fastUsers)}명`} />
+          <KeyValueRow label="2초 미만 연타" value={`${fmtNum(data.anomalies.fastGaps)}회`} />
+          <KeyValueRow label="연타 사용자" value={`${fmtNum(data.anomalies.fastUsers)}명`} />
           <KeyValueRow label="PERFECT 비율" value={pct(data.anomalies.perfectPct)} />
           <KeyValueRow
             label="명성 게이트 정체"
-            value={data.fameGateStuck.length === 0 ? '없음'
-              : data.fameGateStuck.map(r => `${boatNameOf(r.nextBoat, '')} ${fmtNum(r.users)}명`).join(', ')}
+            value={data.fameGateStuck.length === 0 ? '없음' : (
+              <span className="flex flex-wrap justify-end gap-1">
+                {data.fameGateStuck.map(r => (
+                  <span key={r.nextBoat} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
+                    {`${boatNameOf(r.nextBoat, '')} ${fmtNum(r.users)}명`}
+                  </span>
+                ))}
+              </span>
+            )}
           />
         </div>
       </AdminCard>

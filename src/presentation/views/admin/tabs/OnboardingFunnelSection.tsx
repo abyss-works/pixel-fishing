@@ -52,7 +52,7 @@ export default function OnboardingFunnelSection({ granted }: { granted: boolean 
         )}
       </Cell>
 
-      <Cell title="튜토리얼 4단계 완료, 이탈" flush>
+      <Cell title="튜토리얼 4단계 완료 및 이탈" flush>
         {((loading && granted) || error) && (
           <div className="px-3 pt-2">
             <TabState loading={loading && granted} error={error} onRetry={refresh} />

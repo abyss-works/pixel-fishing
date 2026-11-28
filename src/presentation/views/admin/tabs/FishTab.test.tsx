@@ -48,8 +48,8 @@ describe('시뮬레이션 수역 칸', () => {
     render(<FishTab />);
     fireEvent.click(screen.getByRole('button', { name: '모두 펼치기' }));
     expect(screen.getByRole('button', { name: '모두 접기' })).toBeInTheDocument();
-    expect(screen.getAllByText(/게임 22시~다음 6시, 심야 02시 최대 가중치 기준/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/밤 전용, \d+\.\d+%$/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/게임 22시부터 다음 6시까지이며 심야 02시 최대 가중치를 기준으로/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/밤 전용 \d+\.\d+%$/).length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText('구역 필터'), { target: { value: 'northatlantic' } });
     expect(screen.getByText('2/15개 해역')).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe('시뮬레이션 수역 칸', () => {
     expect(within(bermudaRegion).getByText(legendaryFish.name)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('등급 필터'), { target: { value: 'all' } });
 
-    fireEvent.change(screen.getByLabelText('어종, 해역 검색'), { target: { value: '버뮤다' } });
+    fireEvent.change(screen.getByLabelText('어종 또는 해역 검색'), { target: { value: '버뮤다' } });
     expect(screen.getByText('1/15개 해역')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '모두 접기' }));
@@ -83,7 +83,7 @@ describe('시뮬레이션 수역 칸', () => {
     expect(within(regionEl).getByText(new RegExp(`진입 Lv\\.${baseHourly.entryLevel}`))).toBeInTheDocument();
     expect(within(regionEl).getByText(new RegExp(`플래토 Lv\\.${baseHourly.plateauLevel}`))).toBeInTheDocument();
     expect(within(regionEl).getByText(/낮밤 혼합/)).toBeInTheDocument();
-    expect(within(regionEl).getByText(/1회 EV: 낮 풀, 변이 제외/)).toBeInTheDocument();
+    expect(within(regionEl).getByText(/1회 EV: 낮 풀에서 변이 제외/)).toBeInTheDocument();
 
     const fish = selectFishForSpot(spot.id, false)[0];
     const nextPrice = fish.price * 5;

@@ -138,7 +138,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <Subheading>해역 시뮬레이션 (어종 {FISH.length}종, 해역 {SPOTS.length}개)</Subheading>
+        <Subheading>해역 시뮬레이션 (어종 {FISH.length}종 및 해역 {SPOTS.length}개)</Subheading>
         <div className="flex flex-wrap items-center gap-2">
           <Select compact value={zoneFilter} onChange={e => setZoneFilter(e.target.value)} aria-label="구역 필터">
             {SPOT_ZONE_OPTIONS.map(opt => (
@@ -151,7 +151,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
             ))}
           </Select>
           <TextInput compact value={query} onChange={e => setQuery(e.target.value)}
-                     placeholder="해역 또는 어종 검색" className="w-[180px]" aria-label="어종, 해역 검색" />
+                     placeholder="해역 또는 어종 검색" className="w-[180px]" aria-label="어종 또는 해역 검색" />
           <span className="text-2xs text-text-dim">{filteredSpots.length}/{SPOTS.length}개 해역</span>
           {mode === 'detail' && (
             <>
@@ -173,7 +173,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
       </div>
 
       {mode === 'summary' ? (
-        <AdminCard title={`해역, 어종 기대값 요약 (${filteredSpots.length}/${SPOTS.length})`}>
+        <AdminCard title={`해역별 어종 기대값 요약 (${filteredSpots.length}/${SPOTS.length})`}>
           <AdminTableWrap scroll>
             <DataTable>
               <thead>
@@ -217,7 +217,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
       ) : (
         <>
           <Note size="xs" className="my-0">
-            입력칸은 시뮬레이션 오버라이드예요. 흐린 글씨가 확정값이고, 비우면 원본으로 돌아가요.
+            입력칸은 시뮬레이션 오버라이드예요. 흐린 글씨가 확정값이며 비우면 원본으로 돌아가요.
             저장되지 않아서 새로고침하면 초기화돼요. 기대값 띠와 어종 행의 확률은 입력하는 즉시 함께 움직여요.
           </Note>
 
@@ -300,9 +300,10 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                   onClick={onToggle}
                   className="gap-1">
             <span id={`h-${bid}`}>{spot.name}</span>
-            <span className="text-xs text-text-dim pf-accent ml-1">
-              요구 파워 {spot.powerReq ?? '-'}, 배{spot.boatTier}
-              {'rarityWeight' in spot && spot.rarityWeight ? ', 예산 오버라이드' : ''}
+            <span className="text-xs text-text-dim pf-accent ml-1 inline-flex flex-wrap items-center gap-x-2">
+              <span>요구 파워 {spot.powerReq ?? '-'}</span>
+              <span>배{spot.boatTier}</span>
+              {'rarityWeight' in spot && spot.rarityWeight ? <span>예산 오버라이드</span> : null}
             </span>
           </IconButton>
           {hasOverride && (
@@ -358,7 +359,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                           <tr aria-hidden="true">
                             <td colSpan={6}
                                 className="bg-surface/60 text-2xs text-text-dim py-0.5 px-1 border-y border-line">
-                              방치, 파워 여유에 따른 자동 획득 (사다리 아님)
+                              방치: 파워 여유에 따른 자동 획득 (사다리 아님)
                             </td>
                           </tr>
                         )}
@@ -392,7 +393,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
             <DataTable>
               <thead>
                 <tr>
-                  <th scope="col" className="whitespace-nowrap">등급, 예산</th>
+                  <th scope="col" className="whitespace-nowrap">등급 및 예산</th>
                   <th scope="col">그림</th>
                   <th scope="col" className="whitespace-nowrap">이름</th>
                   <th scope="col">가격</th>
@@ -475,7 +476,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                 {visibleNightList.length > 0 && (
                   <tr aria-hidden="true">
                     <td colSpan={7} className="bg-bg/80 text-2xs text-accent py-0.5 px-1 border-y border-line">
-                      밤 전용, 낮 시간대 풀에 없음 (게임 22시~다음 6시, 심야 02시 최대 가중치 기준, 아래 확률은 밤 시간대 풀 기준)
+                      밤 전용. 낮 시간대 풀에 없음. 게임 22시부터 다음 6시까지이며 심야 02시 최대 가중치를 기준으로 해요. 아래 확률은 밤 시간대 풀 기준이에요.
                     </td>
                   </tr>
                 )}
@@ -519,7 +520,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                       </td>
                       <td className="text-2xs text-accent whitespace-nowrap">
                         <Tip plain hoverOnly text="밤 시간대 풀 기준 등급 합계">
-                          밤 전용, {nd ? `${nd.gradePct.toFixed(2)}%` : '--'}
+                          밤 전용 {nd ? `${nd.gradePct.toFixed(2)}%` : '--'}
                         </Tip>
                       </td>
                     </tr>

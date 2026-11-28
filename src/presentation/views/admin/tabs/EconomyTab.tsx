@@ -98,7 +98,7 @@ export default function EconomyTab({ mode }: { mode?: AdminViewMode } = {}) {
           tone={netInflow >= 0 ? 'ok' : 'warn'}
         />
         <AdminKpiCard
-          label="이탈, 정체 핵심 구간"
+          label="이탈 및 정체 핵심 구간"
           value={topStalled ? `${topStalled.name}(T${topStalled.nextTier})` : (granted ? '정체 없음' : '--')}
           sub={topStalled
             ? `${fmtNum(topStalled.count)}명 정체 (전체 ${fmtNum(stalledSummary.total)}명)`
@@ -110,7 +110,7 @@ export default function EconomyTab({ mode }: { mode?: AdminViewMode } = {}) {
       {effectiveMode === 'detail' && (
         <>
           <AdminSplit variant="2">
-            <AdminCard title="유입 (판매, 쿠폰, 우편, 현상금, 업적 / 최근 7일)">
+            <AdminCard title="유입 (최근 7일)">
               <BarsChart
                 values={series(r => r.sell_gold + r.coupon_gold + r.mail_gold + r.bounty_gold + r.achievement_gold)}
                 labels={dayLabels}
@@ -120,11 +120,11 @@ export default function EconomyTab({ mode }: { mode?: AdminViewMode } = {}) {
                 ariaLabel="골드 유입 일별 추이"
               />
               <Note size="2xs" className="my-0 mt-2">
-                판매 골드에 쿠폰, 우편, 현상금, 업적 지급이 더해진 최근 7일(이벤트 보관 한도) 흐름이에요.
+                판매 골드에 쿠폰과 우편 및 현상금과 업적 지급이 더해진 최근 7일(이벤트 보관 한도) 흐름이에요.
               </Note>
             </AdminCard>
 
-            <AdminCard title="유출 (강화, 배, 모자 / 최근 7일)">
+            <AdminCard title="유출 (최근 7일)">
               <BarsChart
                 values={series(r => r.rod_cost + r.boat_cost + r.hat_cost)}
                 labels={dayLabels}
@@ -134,12 +134,12 @@ export default function EconomyTab({ mode }: { mode?: AdminViewMode } = {}) {
                 ariaLabel="골드 유출 일별 추이"
               />
               <Note size="2xs" className="my-0 mt-2">
-                강화, 배 구매, 모자 구매 지출의 최근 7일(이벤트 보관 한도) 합계예요.
+                강화와 배 구매 및 모자 구매 지출의 최근 7일(이벤트 보관 한도) 합계예요.
               </Note>
             </AdminCard>
           </AdminSplit>
 
-          <AdminCard title="원장 대차대조 (최근 7일, 이벤트 보관 한도)">
+          <AdminCard title="원장 대차대조 (최근 7일 및 이벤트 보관 한도)">
             <div className="flex flex-col divide-y divide-line">
               <KeyValueRow label="7일 내 유입합" value={`${fmtNum(inflowTotal)}G`} />
               <KeyValueRow label="7일 내 유출합" value={`${fmtNum(outflowTotal)}G`} />
@@ -150,7 +150,7 @@ export default function EconomyTab({ mode }: { mode?: AdminViewMode } = {}) {
               <KeyValueRow label="전체 잔고 합" value={`${fmtNum(goldSum)}G`} />
             </div>
             <Note size="xs" className="my-0 pt-2 leading-relaxed">
-              이 원장은 최근 7일(이벤트 보관 한도)에 남은 이벤트만 집계해요. 30일과 90일 장기 골드 유입, 유출 추이는 활동 구역의 일별 집계(daily_stats)를 확인하세요.
+              이 원장은 최근 7일(이벤트 보관 한도)에 남은 이벤트만 집계해요. 30일과 90일 장기 골드 유입 및 유출 추이는 활동 구역의 일별 집계(daily_stats)를 확인하세요.
               전체 잔고 합이 순유입보다 크게 많으면 그 차액은 <span className="pf-accent text-gold">이벤트 밖 경로(이사 코드 반입 등)</span>나 7일 이전 기록에서 온 골드예요.
             </Note>
           </AdminCard>

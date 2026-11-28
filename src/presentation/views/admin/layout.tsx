@@ -161,22 +161,24 @@ export function AdminQueueItem({ tone = 'default', className, children }: {
   );
 }
 
-/** 표를 담는 칸, 공용 TableBox(오목한 칸, 다크 스크롤, 막대 자리 확보)를 쓴다. scroll이면 520px 높이에서 세로로도 스크롤한다.
- *  표 머리는 칸 위에 고정하고, 좁은 화면에서는 표만 가로로 스크롤한다. */
-export function AdminTableWrap({ scroll, className, children }: {
+/** 표를 담는 칸, 공용 TableBox(오목한 칸, 다크 스크롤, 막대 자리 확보)를 쓴다. scroll이면 세로 스크롤과
+ *  maxHeight(기본 520px)를 함께 건다. 표 머리는 칸 위에 고정하고, 좁은 화면에서는 표만 가로로 스크롤한다. */
+export function AdminTableWrap({ scroll, maxHeight = 520, className, children }: {
   scroll?: boolean;
+  maxHeight?: number;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <TableBox
+      scroll="both"
+      style={scroll ? { maxHeight } : undefined}
       className={cx(
         'bg-(--inset-deep) p-2',
         '[&_table]:text-xs',
         '[&_th]:sticky [&_th]:top-0 [&_th]:z-1 [&_th]:whitespace-nowrap [&_th]:border-b [&_th]:border-line [&_th]:bg-surface [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-2xs [&_th]:font-bold [&_th]:text-text-dim',
         '[&_td]:border-b [&_td]:border-line-dim [&_td]:px-2.5 [&_td]:py-2 [&_td]:align-middle [&_td]:text-left',
         '[&_tbody_tr:hover_td]:bg-accent/5 [&_tbody_tr.is-selected_td]:bg-gold/10',
-        scroll && 'max-h-[520px]',
         className,
       )}
     >

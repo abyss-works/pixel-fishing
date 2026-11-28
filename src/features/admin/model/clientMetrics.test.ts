@@ -59,7 +59,7 @@ const sampleMetrics = (over: Partial<AdminClientMetrics> = {}): AdminClientMetri
 describe('클라이언트 체감 성능 모델 (selectClientMetricsView)', () => {
   it('안내 문구에 가운뎃점과 대시를 포함하지 않는다', () => {
     expect(CLIENT_METRICS_SCOPE_NOTICE).toBe(
-      '실제 브라우저 세션 비콘 집계이며, 개인정보나 계정 식별자를 수집하지 않아요.',
+      '실제 브라우저 세션 비콘 집계이며 개인정보나 계정 식별자를 수집하지 않아요.',
     );
     expect(CLIENT_METRICS_SCOPE_NOTICE).not.toMatch(/[·—–]/);
   });

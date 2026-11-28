@@ -92,7 +92,7 @@ export default function ContentTab({ embedded = false }: { embedded?: boolean } 
           <TextInput
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="이름, 로어, 구역, 재료 검색"
+            placeholder="이름 또는 로어 또는 구역 또는 재료 검색"
             aria-label="콘텐츠 검색"
             className="w-[220px]"
           />

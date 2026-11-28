@@ -66,15 +66,15 @@ export default function WardrobeCatalogSection({
               {selectedHat ? selectedHat.name : '모자 없음'}
             </span>
             <span className="text-text-dim">
-              웃옷 #{shirt} ({wardrobe.shirtColors[shirt]}), 바지 #{pants} ({wardrobe.pantsColors[pants]})
+              웃옷 #{shirt} ({wardrobe.shirtColors[shirt]}) 및 바지 #{pants} ({wardrobe.pantsColors[pants]})
             </span>
             {selectedHat && (
               <span className="text-text-dim">
                 {selectedHat.source === 'gold'
-                  ? `상점 구매, ${fmtGold(selectedHat.price)}`
+                  ? `상점 구매 ${fmtGold(selectedHat.price)}`
                   : selectedHat.source === 'event'
-                    ? '이벤트 한정, 겨울 이벤트 접속 선물'
-                    : `업적 획득, ${selectedHat.achievementName ?? ''}, ${selectedHat.achievementDesc ?? ''}`}
+                    ? '이벤트 한정: 겨울 이벤트 접속 선물'
+                    : `업적 획득: ${selectedHat.achievementName ?? ''} ${selectedHat.achievementDesc ?? ''}`}
               </span>
             )}
           </div>
@@ -95,7 +95,7 @@ export default function WardrobeCatalogSection({
                         className="flex flex-col items-center gap-1 py-2">
                 <PersonSprite look={{ shirt: p.shirt, pants: p.pants, hat: selectedHatId }} scale={3} />
                 <span className="text-xs">{p.name}</span>
-                <span className="text-2xs text-text-dim">웃옷 {p.shirt}, 바지 {p.pants}</span>
+                <span className="text-2xs text-text-dim">웃옷 {p.shirt} 및 바지 {p.pants}</span>
               </SlotCell>
             ))}
           </div>
@@ -151,7 +151,7 @@ export default function WardrobeCatalogSection({
                     <th className="text-left">이름</th>
                     <th className="text-left">구분</th>
                     <th className="text-left">색상</th>
-                    <th className="text-left">가격, 획득처</th>
+                    <th className="text-left">가격 및 획득처</th>
                     <th className="text-left">해금 조건</th>
                   </tr>
                 </thead>

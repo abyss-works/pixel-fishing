@@ -156,7 +156,7 @@ export default function UsersTab({ onCompose }: {
           <TextInput
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder={canViewEmail ? '닉네임, 이메일, UUID 검색' : '닉네임, UUID 검색'}
+            placeholder={canViewEmail ? '닉네임 또는 이메일 또는 UUID 검색' : '닉네임 또는 UUID 검색'}
             className="w-[260px]"
             aria-label="유저 검색"
           />
@@ -270,7 +270,7 @@ export default function UsersTab({ onCompose }: {
             <AdminCard
               title={
                 <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="shrink-0">플레이어 상세, 조치</span>
+                  <span className="shrink-0">플레이어 상세 및 조치</span>
                   <UserIdentity user={current} inline className="flex-wrap" />
                 </span>
               }
@@ -327,7 +327,7 @@ export default function UsersTab({ onCompose }: {
                 </Inset>
 
                 <Inset tone="deep" className="flex flex-col gap-2 p-3">
-                  <div className="text-xs font-bold text-text">제재, 무결성 상태</div>
+                  <div className="text-xs font-bold text-text">제재 및 무결성 상태</div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span>제재 상태:</span>
                     <Badge tone={current.restricted === true ? 'danger' : 'dim'} size="xs">

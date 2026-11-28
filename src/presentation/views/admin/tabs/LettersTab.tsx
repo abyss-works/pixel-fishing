@@ -83,7 +83,7 @@ export default function LettersTab({ onCompose }: {
       {failure && <Note tone="warn" className="my-0">{failure}</Note>}
 
       <AdminCard
-        title={`편지 (${letters.length}, 처리 전 ${open})`}
+        title={`편지 (전체 ${letters.length}건 중 처리 전 ${open}건)`}
         badge={open > 0 ? <Badge tone="gold" size="xs">{`미처리 ${open}건`}</Badge> : undefined}
       >
         <AdminTableWrap scroll>

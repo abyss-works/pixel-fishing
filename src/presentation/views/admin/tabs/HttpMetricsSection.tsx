@@ -39,11 +39,11 @@ export function HttpMetricsOverviewCell({
 }) {
   const view = useMemo(() => selectHttpMetricsView(data, days), [data, days]);
   return (
-    <Cell title={`앱 서버 HTTP 오류율, 429 (최근 ${days}일)`} className="xl:col-span-2">
+    <Cell title={`앱 서버 HTTP 오류율 및 429 (최근 ${days}일)`} className="xl:col-span-2">
       <HttpSummaryKpis view={view} days={days} />
       <Note size="2xs" className="my-0">
         {granted
-          ? `${HTTP_SCOPE_NOTICE} 경로별, 일별 상세 추이는 운영 탭에서 볼 수 있어요.`
+          ? `${HTTP_SCOPE_NOTICE} 경로별 및 일별 상세 추이는 운영 탭에서 볼 수 있어요.`
           : `${HTTP_SCOPE_NOTICE} 운영 DB에 연결하면 채워져요.`}
       </Note>
     </Cell>
@@ -72,7 +72,7 @@ export function HttpMetricsOpsSection({
   }, [refreshSignal, refresh]);
 
   return (
-    <AdminCard title={`앱 서버 HTTP 오류율, 429 (최근 ${days}일)`}>
+    <AdminCard title={`앱 서버 HTTP 오류율 및 429 (최근 ${days}일)`}>
       <div className="flex flex-col gap-3">
         <Note size="2xs" className="my-0">{HTTP_SCOPE_NOTICE}</Note>
 

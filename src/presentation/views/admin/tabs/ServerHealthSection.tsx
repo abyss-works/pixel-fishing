@@ -31,12 +31,12 @@ export default function ServerHealthSection({
   }, [refreshSignal, refresh]);
 
   return (
-    <AdminCard title="서버, 소켓, DB 상태 및 경보">
+    <AdminCard title="서버 상태 및 경보">
       <div className="flex flex-col gap-3">
         <Note size="2xs" className="my-0">
           {granted
-            ? `최근 ${days}일 기준 런타임, WebSocket 안정성, DB 풀과 임계 경보를 보여 줘요.`
-            : '운영 DB에 연결하면 서버, 소켓, DB 상태와 임계 경보가 채워져요.'}
+            ? `최근 ${days}일 기준 서버 런타임과 실시간 채널 및 DB 풀의 안정성과 임계 경보를 보여 줘요.`
+            : '운영 DB에 연결하면 서버 운영 상태와 임계 경보가 채워져요.'}
         </Note>
 
         {((loading && granted) || error) && (
@@ -66,7 +66,7 @@ export default function ServerHealthSection({
                       <span className="text-xs font-medium text-text">{alert.title}</span>
                     </div>
                     <span className="text-2xs text-text-dim">
-                      관측 {alert.observed}, 기준 {alert.threshold}
+                      관측 {alert.observed} 및 기준 {alert.threshold}
                     </span>
                   </div>
                   <Note size="2xs" className="my-0">{alert.detail}</Note>
@@ -83,7 +83,13 @@ export default function ServerHealthSection({
           <AdminKpiCard
             label="DB 풀 (사용/최대/대기)"
             value={view.database.poolCompactText}
-            sub={data ? `전체 풀 ${view.database.poolText}, 연결 ${view.database.activeConnectionsText}, ${view.database.dbSizeText}` : undefined}
+            sub={data ? (
+              <span className="inline-flex flex-wrap gap-x-2">
+                <span>{`전체 풀 ${view.database.poolText}`}</span>
+                <span>{`연결 ${view.database.activeConnectionsText}`}</span>
+                <span>{view.database.dbSizeText}</span>
+              </span>
+            ) : undefined}
           />
         </AdminKpiGrid>
 

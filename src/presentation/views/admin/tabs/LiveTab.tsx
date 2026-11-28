@@ -92,7 +92,7 @@ export default function LiveTab({ onCompose }: {
 
       <AdminSplit variant="60-40">
         <AdminCard title={`접속 목록 (${board.rows.length})`}>
-          <AdminTableWrap className="max-h-[420px]">
+          <AdminTableWrap scroll maxHeight={420}>
             <DataTable>
               <thead>
                 <tr>
@@ -142,7 +142,7 @@ export default function LiveTab({ onCompose }: {
           <BarsChart values={board.places.values} labels={board.places.labels} height={96} highlight="peak"
                      ariaLabel="접속 중인 사람의 위치 분포" />
           <Note size="2xs" className="my-0">
-            바다에 있는 사람은 지금 있는 해역으로, 해역을 모르면 지역으로 묶어요.
+            바다에 있는 사람은 지금 있는 해역으로 묶으며 해역을 모르면 지역으로 묶어요.
           </Note>
         </AdminCard>
       </AdminSplit>

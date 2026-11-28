@@ -162,7 +162,7 @@ describe('어종 시뮬레이션 데이터', () => {
   });
 
   it('산출 기준 라벨과 포맷 함수는 가운뎃점·줄표 없이 기준 정보를 제공한다', () => {
-    expect(BALANCE_EV_BASIS_LABELS.perCatch).toBe('1회 EV: 낮 풀, 변이 제외');
+    expect(BALANCE_EV_BASIS_LABELS.perCatch).toBe('1회 EV: 낮 풀에서 변이 제외');
     expect(BALANCE_EV_BASIS_LABELS.hourly).not.toMatch(/[·—–]/);
     const hourlyText = formatHourlyBasis(3, 7);
     expect(hourlyText).toContain('진입 Lv.3');

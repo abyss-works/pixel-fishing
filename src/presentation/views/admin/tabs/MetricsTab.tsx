@@ -70,7 +70,7 @@ export default function MetricsTab({ range, mode }: { range: DayRange; mode?: Ad
           tone="gold"
         />
         <AdminKpiCard
-          label="활성, 신규 추이"
+          label="활성 및 신규 추이"
           value={latestStat ? `+${fmtNum(latestStat.newUsers)}명` : '--'}
           sub={latestStat
             ? `세션 ${fmtNum(latestStat.sessions)}회 / 집계 ${series.collected}일`

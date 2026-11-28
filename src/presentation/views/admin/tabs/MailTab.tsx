@@ -163,22 +163,24 @@ export default function MailTab({ to = null }: {
         if (result.idempotent) {
           setDone('이미 발송이 완료된 우편 요청이에요. 중복 발송을 건너뛰었어요.');
         } else if (result.problems.length > 0) {
-          const extraDupes = result.duplicates?.length ? ` (${result.duplicates.join(', ')})` : '';
+          const extraDupes = result.duplicates?.length
+            ? `\n중복된 계정 id:\n${result.duplicates.join('\n')}`
+            : '';
           setFailure(`${result.problems.map(p => MAIL_PROBLEM_TEXT[p] ?? p).join(' ')}${extraDupes}`);
         } else {
           setTitle(''); setBody(''); setRecipientText(''); setAllGold('0'); setUserDefaultGold('0');
           setAttachments([]); setItemQuery(''); setItemQty('1'); setItemError(undefined);
           setHatAttachments([]); setHatQuery(''); setHatError(undefined);
           setIdempotencyKey(newDraftKey());
-          const itemSuffix = itemsSummary ? `, 첨부 아이템 ${itemsSummary}` : '';
-          const hatSuffix = hatsSummary ? `, 첨부 모자 ${hatsSummary}` : '';
+          const itemSuffix = itemsSummary ? `. 첨부 아이템 ${itemsSummary}` : '';
+          const hatSuffix = hatsSummary ? `. 첨부 모자 ${hatsSummary}` : '';
           setDone(`${result.sent ?? 0}통을 보냈어요. 골드 합계 ${fmtGold(result.preview?.totalGold ?? 0)}${itemSuffix}${hatSuffix}.`);
         }
       }
     } catch (e) {
       const msg = String((e as { message?: unknown }).message ?? e);
       setFailure(msg.includes('duplicate-mail')
-        ? '최근 10분 이내에 동일한 제목, 본문, 보상, 수신자로 보낸 우편이 있어 중복 발송을 막았어요.'
+        ? '최근 10분 이내에 같은 내용(제목과 본문과 보상)과 수신자로 보낸 우편이 있어 중복 발송을 막았어요.'
         : msg);
     } finally {
       setBusy(false);
@@ -187,8 +189,8 @@ export default function MailTab({ to = null }: {
 
   const send = async () => {
     if (!plan?.preview || plan.preview.capExceeded || clientCapExceeded) return;
-    const itemSuffix = attachments.length > 0 ? `, 첨부 아이템 ${formatMailItemsSummary(attachments)}` : '';
-    const hatSuffix = hatAttachments.length > 0 ? `, 첨부 모자 ${formatMailHatsSummary(hatAttachments)}` : '';
+    const itemSuffix = attachments.length > 0 ? `. 첨부 아이템 ${formatMailItemsSummary(attachments)}` : '';
+    const hatSuffix = hatAttachments.length > 0 ? `. 첨부 모자 ${formatMailHatsSummary(hatAttachments)}` : '';
     const ok = await confirm({
       layer: 'app', title: '우편 보내기', confirmLabel: '보내기',
       body: `${plan.preview.count}명에게 보내요. 골드 합계 ${fmtGold(plan.preview.totalGold)}${itemSuffix}${hatSuffix}. 보낸 우편은 되돌릴 수 없어요.`,
@@ -252,9 +254,9 @@ export default function MailTab({ to = null }: {
   };
 
   const recipientError = [
-    parsed.badLines.length > 0 ? `형식이 틀린 줄: ${parsed.badLines.join(', ')}` : null,
-    parsed.duplicates.length > 0 ? `중복된 계정 id: ${parsed.duplicates.join(', ')}` : null,
-  ].filter(Boolean).join(', ') || undefined;
+    parsed.badLines.length > 0 ? `형식이 틀린 줄:\n${parsed.badLines.join('\n')}` : null,
+    parsed.duplicates.length > 0 ? `중복된 계정 id:\n${parsed.duplicates.join('\n')}` : null,
+  ].filter(Boolean).join('\n') || undefined;
   const visibleProblems = plan?.problems.filter(p => !(p === 'totalGold' && plan.preview?.capExceeded)) ?? [];
 
   return (
@@ -325,13 +327,13 @@ export default function MailTab({ to = null }: {
                 <Field
                   label="계정 찾기"
                   hint={canViewEmail
-                    ? '닉네임, 이메일, UUID 일부를 입력하고 결과를 누르면 수신자 칩에 더해요.'
-                    : '닉네임, UUID 일부를 입력하고 결과를 누르면 수신자 칩에 더해요.'}
+                    ? '닉네임 또는 이메일 또는 UUID 일부를 입력하고 결과를 누르면 수신자 칩에 더해요.'
+                    : '닉네임 또는 UUID 일부를 입력하고 결과를 누르면 수신자 칩에 더해요.'}
                 >
                   <TextInput
                     value={search}
                     onChange={e => setSearch(e.target.value)}
-                    placeholder={canViewEmail ? '닉네임, 이메일, UUID 검색' : '닉네임, UUID 검색'}
+                    placeholder={canViewEmail ? '닉네임 또는 이메일 또는 UUID 검색' : '닉네임 또는 UUID 검색'}
                   />
                 </Field>
                 {found.length > 0 && (
@@ -499,12 +501,12 @@ export default function MailTab({ to = null }: {
             {visibleProblems.length > 0 && (
               <Note tone="warn" className="my-0">
                 {visibleProblems.map(p => MAIL_PROBLEM_TEXT[p] ?? p).join(' ')}
-                {plan?.duplicates?.length ? ` (${plan.duplicates.join(', ')})` : ''}
+                {plan?.duplicates?.length ? `\n중복된 계정 id:\n${plan.duplicates.join('\n')}` : ''}
               </Note>
             )}
             {plan?.preview && (
               <Note className="my-0">
-                {`대상 ${plan.preview.recipientCount ?? plan.preview.count}명, 골드 합계 ${fmtGold(plan.preview.totalGold)}${attachments.length > 0 ? `, 1인당 첨부 아이템 ${formatMailItemsSummary(attachments)}` : ''}${hatAttachments.length > 0 ? `, 1인당 첨부 모자 ${formatMailHatsSummary(hatAttachments)}` : ''}.`}
+                {`대상 ${plan.preview.recipientCount ?? plan.preview.count}명이에요. 골드 합계 ${fmtGold(plan.preview.totalGold)}.${attachments.length > 0 ? ` 1인당 첨부 아이템 ${formatMailItemsSummary(attachments)}.` : ''}${hatAttachments.length > 0 ? ` 1인당 첨부 모자 ${formatMailHatsSummary(hatAttachments)}.` : ''}`}
                 {plan.preview.missing.length > 0 && ` 계정이 없어 빠지는 대상 ${plan.preview.missing.length}명.`}
               </Note>
             )}
@@ -595,7 +597,7 @@ export default function MailTab({ to = null }: {
             <TextInput
               value={mailQuery}
               onChange={e => setMailQuery(e.target.value)}
-              placeholder="제목, 본문, 받는 사람 검색"
+              placeholder="제목 또는 본문 또는 받는 사람 검색"
               className="w-[220px]"
               aria-label="보낸 우편 검색"
             />

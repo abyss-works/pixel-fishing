@@ -39,7 +39,7 @@ export default function ClientMetricsSection({
   if (mode === 'summary') {
     return (
       <AdminCard
-        title={`클라이언트 오류, 체감 요약 (최근 ${days}일)`}
+        title={`클라이언트 오류 및 체감 요약 (최근 ${days}일)`}
         badge={<Badge tone="dim" size="2xs">{`보고 ${fmtNum(view.reports)}건`}</Badge>}
       >
         <div className="flex flex-col gap-3">

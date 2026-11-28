@@ -306,7 +306,7 @@ export default function CouponsTab() {
             </AdminSplit>
 
             <div className="grid grid-cols-[1fr_7rem] gap-2 items-start">
-              <Field label="첨부 품목 찾기" hint="이름, 종류(비약, 생명의 기운, 도시락, 미끼, 재료), id 일부를 입력해 고르세요.">
+              <Field label="첨부 품목 찾기" hint="이름이나 종류 또는 id 일부를 입력해 고르세요. 종류는 비약과 생명의 기운과 도시락과 미끼 및 재료예요.">
                 <TextInput
                   value={itemQuery}
                   onChange={e => setItemQuery(e.target.value)}
@@ -480,7 +480,8 @@ export default function CouponsTab() {
                           : `${c.redeemedCount.toLocaleString('ko-KR')} / ${c.maxRedemptions.toLocaleString('ko-KR')}명`}
                       </div>
                       <div className="mt-0.5 text-2xs text-text-dim">
-                        {`${couponScopeText(c)}, 계정당 ${c.perAccountLimit.toLocaleString('ko-KR')}회`}
+                        <div>{couponScopeText(c)}</div>
+                        <div>{`계정당 ${c.perAccountLimit.toLocaleString('ko-KR')}회`}</div>
                       </div>
                     </td>
                     <td className="align-top text-2xs text-text-dim whitespace-nowrap">

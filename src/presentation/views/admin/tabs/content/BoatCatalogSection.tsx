@@ -15,7 +15,7 @@ export default function BoatCatalogSection({
   return (
     <div className="flex flex-col gap-3">
       <Note size="xs" className="my-0">
-        도보 기본 가방 상한: {fmtFishCount(walkBagCap)} (배 0단계), 9단계 가공 플랜트선은 가방 초과 시 대상 어종을 기운으로 자동 추출해요.
+        도보 기본 가방 상한: {fmtFishCount(walkBagCap)} (배 0단계)예요. 9단계 가공 플랜트선은 가방 초과 시 대상 어종을 기운으로 자동 추출해요.
       </Note>
 
       {items.length === 0 ? (
@@ -50,7 +50,7 @@ export default function BoatCatalogSection({
                     {b.autoEnergy ? <Badge>자동 추출</Badge> : <span className="text-text-dim">--</span>}
                   </td>
                   <td className="text-xs text-text-dim">
-                    {b.unlockZones.length > 0 ? b.unlockZones.join(', ') : '--'}
+                    {b.unlockZones.length > 0 ? b.unlockZones.join(' 및 ') : '--'}
                   </td>
                 </tr>
               ))}

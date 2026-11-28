@@ -2,7 +2,7 @@ import { formatLatencyMs } from './httpMetrics';
 import type { AdminClientLatencyStat, AdminClientMetrics } from './types';
 
 export const CLIENT_METRICS_SCOPE_NOTICE =
-  '실제 브라우저 세션 비콘 집계이며, 개인정보나 계정 식별자를 수집하지 않아요.';
+  '실제 브라우저 세션 비콘 집계이며 개인정보나 계정 식별자를 수집하지 않아요.';
 
 export interface ClientLatencyView {
   p50Text: string;

@@ -79,7 +79,7 @@ describe('eventSummary — 리듀서 payload를 사람 문장으로', () => {
     expect(eventSummary('catch', {
       fishId: 'carp', form: 'variant', judgment: 'perfect',
       size: 21.5, spot: 'pond', bait: 'bait-rare', isNew: true,
-    })).toBe('carp(돌연변이), PERFECT, 21.5cm, @pond, 미끼:bait-rare, NEW');
+    })).toBe('carp(돌연변이)\nPERFECT\n21.5cm\n@pond\n미끼:bait-rare\nNEW');
   });
 
   it('경제 액션 — 유입은 +, 지출은 −로 읽힌다', () => {
@@ -91,14 +91,14 @@ describe('eventSummary — 리듀서 payload를 사람 문장으로', () => {
     expect(eventSummary('buyBait', { bait: 'bait-rare', count: 10, cost: 500 }))
       .toBe('bait-rare ×10 −500G');
     expect(eventSummary('import', { gold: 2_340_000_000, fame: 100_000_000 }))
-      .toBe('골드 23.4억, 명성 1억');
+      .toBe('골드 23.4억\n명성 1억');
   });
 
   it('catch — 걸린 도시락 슬롯은 미끼 슬롯 앞에 보인다', () => {
     expect(eventSummary('catch', { fishId: 'carp', judgment: 'auto', spot: 'pond', lunch: 'cook-lunch-bite' }))
-      .toBe('carp, AUTO, @pond, 도시락:cook-lunch-bite');
+      .toBe('carp\nAUTO\n@pond\n도시락:cook-lunch-bite');
     expect(eventSummary('catch', { fishId: 'carp', judgment: 'good', spot: 'pond', lunch: 'cook-lunch-bite', bait: 'cook-bait-rare' }))
-      .toBe('carp, GOOD, @pond, 도시락:cook-lunch-bite, 미끼:cook-bait-rare');
+      .toBe('carp\nGOOD\n@pond\n도시락:cook-lunch-bite\n미끼:cook-bait-rare');
   });
 
   it('요리 액션 — 기운 얻기, 조리, 아이템 사용은 이름표와 한 줄 요약이 있다', () => {
@@ -127,7 +127,7 @@ describe('eventSummary — 리듀서 payload를 사람 문장으로', () => {
     expect(eventSummary('adminRestrict', { adminId })).toBe('관리자 abcdef01');
     expect(eventSummary('adminUnrestrict', { adminId })).toBe('관리자 abcdef01');
     expect(eventSummary('adminResetLink', { adminId, expiresAt: '2026-11-05T01:00:00.000Z' }))
-      .toBe('관리자 abcdef01, 11-05 10:00까지');
+      .toBe('관리자 abcdef01\n11-05 10:00까지');
     expect(EVENT_LABELS.adminRestrict).toBe('관리자 제재');
     expect(EVENT_LABELS.levelUpArtifact).toBe('유물 강화');
     expect(eventSummary('levelUpArtifact', { artifact: 'wreck-compass', level: 3 })).toBe('wreck-compass Lv.3');

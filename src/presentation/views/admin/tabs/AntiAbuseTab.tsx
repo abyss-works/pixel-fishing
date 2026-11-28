@@ -210,8 +210,10 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                       <UserIdentity user={identityOf(a.userId)} inline />
                       <Badge tone={a.stage >= 2 ? 'danger' : 'gold'} size="xs">단계 {a.stage}</Badge>
                     </div>
-                    <div className="text-2xs text-text-dim mt-0.5">
-                      압력 {a.pressure.toFixed(2)} / 배율 {a.modifier !== null ? `×${a.modifier}` : '--'}, {fmtDT(a.updatedAt)}
+                    <div className="text-2xs text-text-dim mt-0.5 inline-flex flex-wrap gap-x-2">
+                      <span>압력 {a.pressure.toFixed(2)}</span>
+                      <span>배율 {a.modifier !== null ? `×${a.modifier}` : '--'}</span>
+                      <span>{fmtDT(a.updatedAt)}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -305,7 +307,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
           </AdminSplit>
 
           <AdminSplit variant="2">
-            <AdminCard title="연타 (낚시 간격 2초 미만, 최근 7일)">
+            <AdminCard title="최근 7일 연타 (낚시 간격 2초 미만)">
               <Note size="2xs" className="my-0">
                 최근 7일 내 2초 미만 간격으로 기록된 캐치를 관측해요.
               </Note>

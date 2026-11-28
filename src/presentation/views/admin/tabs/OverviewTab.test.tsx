@@ -97,7 +97,7 @@ describe('개요 탭', () => {
     expect(await screen.findByText('낚시')).toBeInTheDocument(); // 피드의 유형 이름(catch)
     await waitFor(() => expect(within(tile('지금 접속')).getByText('4')).toBeInTheDocument());
     expect(within(tile('오늘 DAU')).getByText('1')).toBeInTheDocument();
-    expect(within(tile('서버, 이상 경보')).getByText('20')).toBeInTheDocument();
+    expect(within(tile('이상 경보')).getByText('20')).toBeInTheDocument();
     expect(within(tile('미처리 신고')).getByText('0')).toBeInTheDocument();
     expect(within(tile('WAU')).getByText('2')).toBeInTheDocument();
     expect(within(tile('MAU')).getByText('3')).toBeInTheDocument();
@@ -119,7 +119,9 @@ describe('개요 탭', () => {
 
     // 즉시 처리 큐 — 제재 1명, 연타 1명, HTTP 경보 18
     const queue = screen.getByRole('heading', { name: /즉시 처리 큐/ }).closest('section')!;
-    expect(within(queue).getByText(/제재 1명, 연타 1명, HTTP 경보 18/)).toBeInTheDocument();
+    expect(within(queue).getByText('제재 1명')).toBeInTheDocument();
+    expect(within(queue).getByText('연타 1명')).toBeInTheDocument();
+    expect(within(queue).getByText('HTTP 경보 18')).toBeInTheDocument();
 
     // 앱 서버 HTTP 오류율·429 요약
     expect(vi.mocked(api.admin.httpMetrics)).toHaveBeenCalledWith(30);

@@ -19,9 +19,9 @@ export default function CookingCatalogSection({
   return (
     <div className="flex flex-col gap-4">
       <Note size="xs" className="my-0">
-        해금 배: {cooking.meta.unlockBoatTier}단계 {cooking.meta.unlockBoatName} , 
-        보관함 상한: {cooking.meta.storageCap}개 , 
-        자동 기운 추출: {cooking.meta.autoEnergyBoatTier}단계 {cooking.meta.autoEnergyBoatName}
+        <span className="block">해금 배: {cooking.meta.unlockBoatTier}단계 {cooking.meta.unlockBoatName}</span>
+        <span className="block">보관함 상한: {cooking.meta.storageCap}개</span>
+        <span className="block">자동 기운 추출: {cooking.meta.autoEnergyBoatTier}단계 {cooking.meta.autoEnergyBoatName}</span>
       </Note>
 
       <div className="flex flex-col gap-1.5">
@@ -43,7 +43,7 @@ export default function CookingCatalogSection({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Subheading>요리 레시피 ({recipes.length}종, 도시락 {cooking.lunchCount}, 미끼 {cooking.baitCount})</Subheading>
+        <Subheading>요리 레시피 ({recipes.length}종이며 도시락 {cooking.lunchCount}종 및 미끼 {cooking.baitCount}종)</Subheading>
         {recipes.length === 0 ? (
           <Note className="my-0">조건에 맞는 요리가 없어요.</Note>
         ) : (
@@ -90,8 +90,12 @@ export default function CookingCatalogSection({
                         ))}
                       </div>
                     </td>
-                    <td className="text-xs text-gold whitespace-nowrap">
-                      {r.effectLines.map(e => ('text' in e ? e.text : `${e.label} ${e.value}`)).join(', ')}
+                    <td className="text-xs text-gold">
+                      <span className="flex flex-col gap-0.5">
+                        {r.effectLines.map((e, i) => (
+                          <span key={i}>{'text' in e ? e.text : `${e.label} ${e.value}`}</span>
+                        ))}
+                      </span>
                     </td>
                     <td className="text-xs text-text-dim min-w-[220px]">
                       <LoreParagraph>{r.description}</LoreParagraph>

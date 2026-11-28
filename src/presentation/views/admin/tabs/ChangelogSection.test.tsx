@@ -67,6 +67,6 @@ describe('ChangelogSection', () => {
     cleanup();
 
     show('granted', 'admin');
-    expect(screen.getByText('public은 플레이어에게도 보이는 변경이고, admin은 관리자만 보는 변경이에요.')).toBeInTheDocument();
+    expect(screen.getByText('public은 플레이어에게도 보이는 변경이며 admin은 관리자만 보는 변경이에요.')).toBeInTheDocument();
   });
 });

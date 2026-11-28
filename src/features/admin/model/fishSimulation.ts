@@ -39,12 +39,12 @@ export interface SpotHourlyEvs {
 }
 
 export const BALANCE_EV_BASIS_LABELS = {
-  perCatch: '1회 EV: 낮 풀, 변이 제외',
-  hourly: '시간당(G/h): 낮밤 혼합, 변이 포함, 밸런스 도구 동일 계산',
+  perCatch: '1회 EV: 낮 풀에서 변이 제외',
+  hourly: '시간당(G/h): 낮밤 혼합 및 변이 포함을 밸런스 도구와 같은 방식으로 계산',
 } as const;
 
 export function formatHourlyBasis(entryLevel: number, plateauLevel: number): string {
-  return `진입 Lv.${entryLevel}, 플래토 Lv.${plateauLevel}, 낮밤 혼합, 변이 포함 (밸런스 도구 동일 계산)`;
+  return `진입 Lv.${entryLevel}부터 플래토 Lv.${plateauLevel} 사이의 낮밤 혼합 및 변이 포함 (밸런스 도구 동일 계산)`;
 }
 
 /** 수역의 샌드박스 등급 가중치, 희귀, 영웅, 전설은 오버라이드 또는 원본, 일반은 10000에서 나머지 */
@@ -236,8 +236,8 @@ export function buildFishSnapshotExport(
       };
     }),
     notes: {
-      drawModel: '2단, 등급 가중치(만분율, 일반은 나머지, 부재 등급 재균등) × 개체 균등 배분',
-      dialAxes: 'commonMult=일반 가중치 × / rareMult=일반 가중치 ÷ (판정, 방치 다이얼)',
+      drawModel: '2단 구성 및 등급 가중치(만분율 기준이며 일반은 나머지이고 부재 등급은 재균등) × 개체 균등 배분',
+      dialAxes: 'commonMult=일반 가중치 × / rareMult=일반 가중치 ÷ (판정 및 방치 다이얼)',
       fieldsSbX: 'sb* = 관리자 화면의 미확정 오버라이드. null = 원본 값 사용 중',
       evAxes: `simEV keys = ${SIM_AXES.map(axis => axis.key).join('/')}`,
       hourlyBasis: BALANCE_EV_BASIS_LABELS.hourly,
@@ -296,8 +296,11 @@ export function buildFishDeltaExport(
     changedFields,
     spots: changedSpots,
     notes: {
-      usage: 'Δ JSON, sb* ≠ null 인 항목만. 비어 있으면 spots=[]',
-      fields: 'rarityWeightDelta = 해역 등급 가중치 오버라이드(희귀, 영웅, 전설 중 변경된 등급만, 일반은 나머지), fish[].price/weight = 어종 확정값(변경된 어종만), simHourlyEV = 오버라이드 반영 시간당 기대 골드(G/h), simHourlyEVDelta = 원본 대비 시간당 기대 골드 before/after/delta',
+      usage: 'Δ JSON에서 sb* ≠ null 인 항목만 담아요. 비어 있으면 spots=[]',
+      fields: `rarityWeightDelta = 해역 등급 가중치 오버라이드(희귀 및 영웅 및 전설 중 변경된 등급만 대상이며 일반은 나머지)
+fish[].price/weight = 어종 확정값(변경된 어종만)
+simHourlyEV = 오버라이드 반영 시간당 기대 골드(G/h)
+simHourlyEVDelta = 원본 대비 시간당 기대 골드 before/after/delta`,
       hourlyBasis: BALANCE_EV_BASIS_LABELS.hourly,
     },
   };

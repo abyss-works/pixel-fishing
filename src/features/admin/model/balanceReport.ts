@@ -26,15 +26,15 @@ export interface EvAxisDef {
 }
 
 export const EV_AXES: readonly EvAxisDef[] = [
-  { key: 'normal', label: '노 어드밴티지', short: '무판정', hint: '수동 낚시, 타이밍 바를 존 밖에서 끊는다(스페이스꾹). 다이얼 없음.',
+  { key: 'normal', label: '노 어드밴티지', short: '무판정', hint: '수동 낚시에서 타이밍 바를 존 밖에서 끊어요(스페이스꾹). 다이얼 없음.',
     options: () => ({}) },
-  { key: 'good', label: 'GOOD', short: 'GOOD', hint: '노란 존, 일반 예산 ÷1.6.',
+  { key: 'good', label: 'GOOD', short: 'GOOD', hint: '노란 존에서 일반 예산 ÷1.6.',
     options: () => ({ rareMult: JUDGMENT_MULT.good }) },
-  { key: 'perfect', label: 'PERFECT', short: 'PERFECT', hint: '빨간 존, 일반 예산 ÷2.0.',
+  { key: 'perfect', label: 'PERFECT', short: 'PERFECT', hint: '빨간 존에서 일반 예산 ÷2.0.',
     options: () => ({ rareMult: JUDGMENT_MULT.perfect }) },
-  { key: 'idleBest', label: '방치 플래토', short: '방치↓', hint: '방치 판정, 방치 배수가 하한에 닿은 레벨, 일반 예산 × 하한 배수.',
+  { key: 'idleBest', label: '방치 플래토', short: '방치↓', hint: '방치 판정에서 방치 배수가 하한에 닿은 레벨의 일반 예산 × 하한 배수.',
     options: spot => ({ commonMult: idleDialsOf(spot).plateau }) },
-  { key: 'idleWorst', label: '방치 진입', short: '방치↑', hint: '방치 판정, 요구 파워를 처음 채운 레벨, 일반 예산 × 진입 배수.',
+  { key: 'idleWorst', label: '방치 진입', short: '방치↑', hint: '방치 판정에서 요구 파워를 처음 채운 레벨의 일반 예산 × 진입 배수.',
     options: spot => ({ commonMult: idleDialsOf(spot).entry }) },
 ];
 
@@ -100,7 +100,7 @@ export const DELTA_AXES: readonly DeltaAxisDef[] = [
     compute: (c) => c.gold.good - c.gold.normal },
   { key: 'perfectBonus', label: 'PERFECT+', hint: '노 어드밴티지 → PERFECT 증가분.',
     compute: (c) => c.gold.perfect - c.gold.normal },
-  { key: 'idleGap', label: '방치 간격', hint: '방치 플래토와 방치 진입의 차, 파워 여유에 따른 방치 소득 폭.',
+  { key: 'idleGap', label: '방치 간격', hint: '방치 플래토와 방치 진입의 차 및 파워 여유에 따른 방치 소득 폭.',
     compute: (c) => c.gold.idleBest - c.gold.idleWorst },
   // compute는 buildBalanceReport가 전체 평균을 계산해 주입한다
 ] as DeltaAxisDef[];

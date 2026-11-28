@@ -115,10 +115,10 @@ describe('클라이언트 체감 성능 섹션', () => {
     expect(screen.queryByRole('table', { name: '일별 클라이언트 체감 성능' })).toBeNull();
   });
 
-  it('요약 보기에서는 간결한 오류, 체감 요약 카드만 노출하고 8 KPI와 일별 표를 숨긴다', async () => {
+  it('요약 보기에서는 간결한 오류 및 체감 요약 카드만 노출하고 8 KPI와 일별 표를 숨긴다', async () => {
     show('granted', 'admin', 7, 'summary');
     await waitFor(() => expect(vi.mocked(api.admin.clientMetrics)).toHaveBeenCalledWith(7));
-    expect(screen.getByText('클라이언트 오류, 체감 요약 (최근 7일)')).toBeInTheDocument();
+    expect(screen.getByText('클라이언트 오류 및 체감 요약 (최근 7일)')).toBeInTheDocument();
     expect(screen.getByText('WebSocket 재연결 및 비정상 종료')).toBeInTheDocument();
     expect(screen.queryByText('INP p95')).toBeNull();
     expect(screen.queryByRole('table', { name: '일별 클라이언트 체감 성능' })).toBeNull();

@@ -94,7 +94,7 @@ export default function ChatReportsSection({ onCompose }: {
         title={`채팅 신고 (${reports.length})`}
         badge={reports.length > 0 ? <Badge tone="danger" size="xs">{reports.length}건</Badge> : undefined}
       >
-        <AdminTableWrap className="max-h-[520px]">
+        <AdminTableWrap scroll>
           <DataTable>
             <thead>
               <tr>

@@ -155,7 +155,7 @@ describe('운영자(maintainer) 공통 대시보드 통합', () => {
     expect(screen.getByText('픽셀 피싱 관리자')).toBeInTheDocument();
     expect(screen.getByText('운영자')).toBeInTheDocument();
     expect(window.location.hash).toBe('#/admin/comms/mail');
-    expect(screen.getByRole('tab', { name: '우편 발송' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '우편' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '공지' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '쿠폰' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '편지' })).toBeInTheDocument();

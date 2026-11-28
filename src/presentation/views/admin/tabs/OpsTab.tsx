@@ -215,7 +215,7 @@ function ServerSectionBody({
           tone={wsTone}
         />
         <AdminKpiCard
-          label="런타임, 오류"
+          label="런타임 오류"
           value={runtimeLabel}
           sub={health.data
             ? `가동 ${healthView.runtime.uptimeText} / 경보 ${healthView.alerts.length}건`
@@ -272,7 +272,7 @@ function ServerSectionBody({
                 <Note className="my-0">
                   <span className="pf-accent text-gold">{role === 'maintainer' ? '운영자 세션' : '관리자 세션'}</span>이에요.
                   {role === 'maintainer'
-                    ? ' 직접 개인정보(이메일, 가입/로그인 메타)를 제외한 모든 게임 내 운영 기능을 동일하게 사용해요.'
+                    ? ' 직접 개인정보인 이메일과 가입 및 로그인 메타를 제외한 모든 게임 내 운영 기능을 동일하게 사용해요.'
                     : ' 모든 뷰와 직접 개인정보를 볼 수 있어요.'}
                 </Note>
               )}
@@ -280,15 +280,14 @@ function ServerSectionBody({
 
             <AdminCard title="관측">
               <Note className="my-0 leading-relaxed">
-                게임 데이터는 이 대시보드로, 예외는 Sentry로, 서버와 배포는 클러스터(ArgoCD)로 봐요.
+                게임 데이터는 이 대시보드에서 보고 예외는 Sentry에서 보며 서버와 배포는 클러스터(ArgoCD)에서 봐요.
                 Sentry의 release는 위 릴리즈 버전과 같아요. 서버 예외는 reportServerIssue로 Sentry에 올라가요.
               </Note>
             </AdminCard>
 
             <AdminCard title="데이터 계약">
               <Note className="my-0 leading-relaxed">
-                쓰기는 우편 발송, 편지 처리 표시, 공지, 쿠폰 관리, 제재, 해제, 무결성 오탐 해제, 세션 강제 종료 및 본인 채팅 운영진 별 표기 토글이에요.
-                모든 운영 조치는 행위자 식별자와 함께 감사 로그에 기록돼요.
+                {'쓰기 항목은 다음과 같아요.\n- 우편 발송\n- 편지 처리 표시\n- 공지와 쿠폰 관리\n- 제재와 해제\n- 무결성 오탐 해제\n- 세션 강제 종료\n- 본인 채팅의 운영진 별 표기 토글\n모든 운영 조치는 행위자 식별자와 함께 감사 로그에 기록돼요.'}
               </Note>
             </AdminCard>
           </AdminSplit>
@@ -319,7 +318,7 @@ function EventCatalog() {
     <AdminCard title="events 스트림 카탈로그">
       <div className="flex flex-col gap-2">
         <Note size="2xs" className="my-0">
-          이벤트 식별자는 게임 동작 기록을 따르고, 화면명은 이벤트 설명 카탈로그를 보여 줘요.
+          이벤트 식별자는 게임 동작 기록을 따르며 화면명은 이벤트 설명 카탈로그를 보여 줘요.
           admin으로 시작하는 유형은 이 대시보드의 관리 조치예요.
         </Note>
         <AdminTableWrap scroll>

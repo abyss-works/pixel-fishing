@@ -34,7 +34,7 @@ export default function BountyFunnelSection({ granted }: { granted: boolean }) {
   const { totals, duelRate, winRate, unresolved } = useMemo(() => selectBountyFunnel(rows), [rows]);
 
   return (
-    <Cell title={`바운티 퍼널 (최근 ${DAYS}일, 이벤트 보관 한도)`} className="xl:col-span-2" flush divided>
+    <Cell title={`바운티 퍼널 (이벤트 보관 한도 ${DAYS}일)`} className="xl:col-span-2" flush divided>
       {((loading && granted) || error) && (
         <div className="px-3 py-2">
           <TabState loading={loading && granted} error={error} onRetry={refresh} />

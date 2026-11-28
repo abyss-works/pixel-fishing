@@ -24,7 +24,7 @@ export const ADMIN_SECTIONS = {
     { key: 'sanctions', label: '제재 무결성' },
   ],
   comms: [
-    { key: 'mail', label: '우편 발송' },
+    { key: 'mail', label: '우편' },
     { key: 'notices', label: '공지' },
     { key: 'coupons', label: '쿠폰' },
     { key: 'letters', label: '편지' },
