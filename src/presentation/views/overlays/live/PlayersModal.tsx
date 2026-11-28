@@ -157,7 +157,7 @@ export default function PlayersModal({ region, account, accountFailed = false, s
                 />
               )}
             </Inset>
-            <PlayerInfo key={selected.uid} target={selected} self={false} account={account} accountFailed={accountFailed} setToast={setToast} />
+            <PlayerInfo target={selected} self={false} account={account} accountFailed={accountFailed} setToast={setToast} />
           </div>
         ) : (
           <EmptyState

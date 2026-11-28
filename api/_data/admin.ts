@@ -18,9 +18,11 @@ import type { SpotId } from '../../src/game/content/spots.js';
 import { HATS, hatById } from '../../src/game/content/wardrobe.js';
 import { ZONES, zoneById } from '../../src/game/content/zones.js';
 import type { ZoneId } from '../../src/game/content/zones.js';
+import { boatFameGateOf, canEnterZone } from '../../src/game/rules/rules.js';
 import type { LiveOnline } from '../_server/live.js';
 import { deriveAchievements } from './achievements.js';
 import { uuidArray } from './json.js';
+import { isCatchEventSql } from './telemetry.js';
 
 const FISH_IDS = new Set(FISH.map(f => f.id));
 const NAMED_IDS = new Set(NAMED.map(n => n.id));
@@ -532,7 +534,7 @@ export async function spamFlags(db: Executor, _role: AdminRole = 'admin'): Promi
       select id, user_id, created_at, payload,
              lag(created_at) over (partition by user_id order by id) as prev_at
       from public.events
-      where type = 'catch'
+      where ${isCatchEventSql(sql`type`)}
     ),
     per_user as (
       select user_id,
@@ -767,18 +769,15 @@ export function computeUserAggregates(
     }
 
     for (const zone of OPEN_WORLD_ZONE_UNLOCKS) {
-      if (boatTier >= zone.entryBoat) {
+      if (canEnterZone(boatTier, zone.id)) {
         zoneCounts.set(zone.id, (zoneCounts.get(zone.id) ?? 0) + 1);
       }
     }
 
-    const nextBoat = BOATS.find(boat => boat.tier === boatTier + 1);
-    if (nextBoat) {
-      const fame = numOrNaN(row.fame);
-      if (fame < nextBoat.fameReq) {
-        stalledTotal++;
-        stalledCounts.set(nextBoat.tier, (stalledCounts.get(nextBoat.tier) ?? 0) + 1);
-      }
+    const gate = boatFameGateOf(boatTier, numOrNaN(row.fame));
+    if (gate) {
+      stalledTotal++;
+      stalledCounts.set(gate.next.tier, (stalledCounts.get(gate.next.tier) ?? 0) + 1);
     }
   }
 
