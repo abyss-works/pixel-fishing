@@ -1,6 +1,7 @@
 import { canFishSpot, catalogFishOfSpot, formName, globalRarityShare, priceOf, rarityShareOf, speciesDiscovered } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
 import { spotRuleProfileOf } from '../../../game/rules/catchPipeline';
+import { eventFishById } from '../../../game/content/eventFish';
 import { shownFormOf } from '../../dex/model/shownForm';
 import type { EventDexSnapshot } from '../../dex/model/eventCatalog';
 import type { Point, School } from '../../../game/world/types';
@@ -125,6 +126,7 @@ export function selectFishAtSpot(spot: SpotId, game: GameState, eventDex?: Event
         return {
           fish,
           catalog: entry.catalog,
+          eventFish: eventFishById(fish.id) ?? null,
           discovered,
           shown: discovered ? { form, index: form === 'variant' ? 1 : 0 } : shown,
           name: formName(fish, form),
