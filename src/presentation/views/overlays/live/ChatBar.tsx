@@ -219,7 +219,7 @@ export default function ChatBar({ inGuild = false, accountState = 'account', fol
             )}
             {showGlobalCooldown && (
               <div aria-hidden="true" data-cooldown-bar="global"
-                   className="pointer-events-none absolute left-0 bottom-0 h-0.5 bg-gold transition-[width] duration-200"
+                   className="pointer-events-none absolute left-0 bottom-0 h-0.5 bg-gold transition-[width] duration-(--duration-short)"
                    style={{ width: `${(globalCooldownSec / GLOBAL_COOLDOWN_SEC_TOTAL) * 100}%` }} />
             )}
           </div>
