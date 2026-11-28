@@ -1,4 +1,4 @@
-// 앱 서버 HTTP 오류율·429 지표 — 개요 탭 요약 카드와 운영 탭 상세(경로별·일별 추이)가 공유한다.
+// 앱 서버 HTTP 오류율, 429 지표, 개요 탭 요약 카드와 운영 탭 상세(경로별, 일별 추이)가 공유한다.
 import { useEffect, useMemo, useRef } from 'react';
 import Badge from '../../../ui/Badge';
 import DataTable from '../../../ui/DataTable';
@@ -27,7 +27,7 @@ function HttpSummaryKpis({ view, days }: { view: HttpMetricsView; days: number }
   );
 }
 
-/** 개요 탭용 HTTP 오류율·429 핵심 요약 칸 */
+/** 개요 탭용 HTTP 오류율, 429 핵심 요약 칸 */
 export function HttpMetricsOverviewCell({
   data,
   days,
@@ -39,18 +39,18 @@ export function HttpMetricsOverviewCell({
 }) {
   const view = useMemo(() => selectHttpMetricsView(data, days), [data, days]);
   return (
-    <Cell title={`앱 서버 HTTP 오류율·429 (최근 ${days}일)`} className="xl:col-span-2">
+    <Cell title={`앱 서버 HTTP 오류율, 429 (최근 ${days}일)`} className="xl:col-span-2">
       <HttpSummaryKpis view={view} days={days} />
       <Note size="2xs" className="my-0">
         {granted
-          ? `${HTTP_SCOPE_NOTICE} 경로별·일별 상세 추이는 운영 탭에서 볼 수 있어요.`
+          ? `${HTTP_SCOPE_NOTICE} 경로별, 일별 상세 추이는 운영 탭에서 볼 수 있어요.`
           : `${HTTP_SCOPE_NOTICE} 운영 DB에 연결하면 채워져요.`}
       </Note>
     </Cell>
   );
 }
 
-/** 운영 탭용 HTTP 오류율·429 상세 카드 (기간·새로고침은 OpsTab이 제어한다) */
+/** 운영 탭용 HTTP 오류율, 429 상세 카드 (기간, 새로고침은 OpsTab이 제어한다) */
 export function HttpMetricsOpsSection({
   granted,
   days = 30,
@@ -72,7 +72,7 @@ export function HttpMetricsOpsSection({
   }, [refreshSignal, refresh]);
 
   return (
-    <AdminCard title={`앱 서버 HTTP 오류율·429 (최근 ${days}일)`}>
+    <AdminCard title={`앱 서버 HTTP 오류율, 429 (최근 ${days}일)`}>
       <div className="flex flex-col gap-3">
         <Note size="2xs" className="my-0">{HTTP_SCOPE_NOTICE}</Note>
 
@@ -148,7 +148,7 @@ export function HttpMetricsOpsSection({
 
         {view.byRoute.length > 0 && (
           <AdminTableWrap scroll>
-            <DataTable className="pf-admin-table">
+            <DataTable>
               <thead>
                 <tr>
                   <th className="text-left">경로 묶음</th>

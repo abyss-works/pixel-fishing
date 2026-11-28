@@ -1,4 +1,4 @@
-// 유저 상세 모달 — 스냅샷, 관리 조치(우편, 제재, 세션 강제 종료), 세션 기록, 게임 상태 상세, 이벤트 타임라인.
+// 유저 상세 모달, 스냅샷, 관리 조치(우편, 제재, 세션 강제 종료), 세션 기록, 게임 상태 상세, 이벤트 타임라인.
 import { useMemo, useState } from 'react';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
@@ -8,6 +8,7 @@ import Modal from '../../../ui/Modal';
 import Note from '../../../ui/Note';
 import SubTabs from '../../../ui/SubTabs';
 import TableBox from '../../../ui/TableBox';
+import { SCROLL_Y_ROWS } from '../../../ui/scrollArea';
 import { cx } from '../../../ui/cx';
 import { useDialogs } from '../../../ui/useDialogs';
 import { adminGradeName, fmtNum, fmtDT, eventSummary, EVENT_LABELS, formatAdminEnergy, RISKY_EVENT_TYPES } from '../../../../features/admin/model/metrics';
@@ -59,7 +60,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
     () => selectAdminUserDetail(user.user_id, events, flags),
     [user.user_id, events, flags],
   );
-  // 확인 창은 모달의 형제로 그린다 — 모달 상자 안에 두면 상자의 스크롤 영역에 갇힌다
+  // 확인 창은 모달의 형제로 그린다, 모달 상자 안에 두면 상자의 스크롤 영역에 갇힌다
   const { confirm, dialogs } = useDialogs();
 
   return (
@@ -130,7 +131,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
                   </div>
                 )}
                 {!loading && !error && events.length > 0 && (
-                  <ul className="pf-scroll-panel flex max-h-[260px] flex-col divide-y divide-line pf-vscroll select-text">
+                  <ul className={`${SCROLL_Y_ROWS} flex max-h-[260px] flex-col divide-y divide-line select-text`}>
                     {events.map((e, i) => (
                       <li key={e.id} className={cx('px-2 py-1 flex items-baseline gap-2 text-xs',
                                                    fastGaps.has(i) && 'bg-danger/10')}>

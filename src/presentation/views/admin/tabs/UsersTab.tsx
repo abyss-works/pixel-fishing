@@ -1,4 +1,4 @@
-// 검색·명부 구역 — 서버 측 계정 검색(searchAdminUsers), 4종 필터(전체·접속 중·제재 중·무결성 감등), 7열 압축 표, 인라인 상세·조치 패널을 제공한다.
+// 검색, 명부 구역, 서버 측 계정 검색(searchAdminUsers), 4종 필터(전체, 접속 중, 제재 중, 무결성 감등), 7열 압축 표, 인라인 상세, 조치 패널을 제공한다.
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
@@ -156,7 +156,7 @@ export default function UsersTab({ onCompose }: {
           <TextInput
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder={canViewEmail ? '닉네임·이메일·UUID 검색' : '닉네임·UUID 검색'}
+            placeholder={canViewEmail ? '닉네임, 이메일, UUID 검색' : '닉네임, UUID 검색'}
             className="w-[260px]"
             aria-label="유저 검색"
           />
@@ -185,7 +185,7 @@ export default function UsersTab({ onCompose }: {
         </div>
 
         <AdminTableWrap scroll>
-          <DataTable className="pf-admin-table">
+          <DataTable>
             <thead>
               <tr>
                 <th>플레이어</th>
@@ -270,7 +270,7 @@ export default function UsersTab({ onCompose }: {
             <AdminCard
               title={
                 <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="shrink-0">플레이어 상세·조치</span>
+                  <span className="shrink-0">플레이어 상세, 조치</span>
                   <UserIdentity user={current} inline className="flex-wrap" />
                 </span>
               }
@@ -293,7 +293,7 @@ export default function UsersTab({ onCompose }: {
                     <span>골드: <strong className="pf-accent text-gold">{fmtNum(adminNumber(current.gold))}</strong></span>
                     <span>명성: <strong className="pf-accent">{fmtNum(adminNumber(current.fame))}</strong></span>
                     <span>배: <strong>{boatNameOf(current.boat ?? 0)}</strong></span>
-                    <span>낚싯대: <strong>{current.rod ?? '—'}</strong></span>
+                    <span>낚싯대: <strong>{current.rod ?? '--'}</strong></span>
                     <span>위치: <strong>{formatAdminLocation({ kind: current.location_kind, id: current.location_id })}</strong></span>
                     <span>플레이: <strong>{fmtDuration(current.total_session_sec)}</strong></span>
                     {viewMode === 'detail' && canViewEmail && current.email && (
@@ -327,7 +327,7 @@ export default function UsersTab({ onCompose }: {
                 </Inset>
 
                 <Inset tone="deep" className="flex flex-col gap-2 p-3">
-                  <div className="text-xs font-bold text-text">제재·무결성 상태</div>
+                  <div className="text-xs font-bold text-text">제재, 무결성 상태</div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span>제재 상태:</span>
                     <Badge tone={current.restricted === true ? 'danger' : 'dim'} size="xs">
@@ -339,7 +339,7 @@ export default function UsersTab({ onCompose }: {
                     </Badge>
                     {currentIntegrity && (
                       <span className="text-2xs text-text-dim">
-                        압력 {currentIntegrity.pressure.toFixed(2)} / 배율 {currentIntegrity.modifier !== null ? `×${currentIntegrity.modifier}` : '—'}
+                        압력 {currentIntegrity.pressure.toFixed(2)} / 배율 {currentIntegrity.modifier !== null ? `×${currentIntegrity.modifier}` : '--'}
                       </span>
                     )}
                   </div>
@@ -353,7 +353,7 @@ export default function UsersTab({ onCompose }: {
         )}
       </div>
 
-      {/* 전체 상세 모달은 칸 밖에 둔다 — [전체 상세 모달] 버튼으로 드릴다운 */}
+      {/* 전체 상세 모달은 칸 밖에 둔다, [전체 상세 모달] 버튼으로 드릴다운 */}
       {modalOpen && current && (
         <Suspense fallback={null}>
           <UserDetail key={current.user_id} user={current} onClose={() => setModalOpen(false)} onCompose={onCompose} />

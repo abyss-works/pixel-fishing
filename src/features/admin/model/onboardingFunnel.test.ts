@@ -48,9 +48,9 @@ describe('onboardingFunnel 모델', () => {
   it('비율(0~1)과 소요 시간(분)을 사람용 문자열로 바꾼다', () => {
     expect(formatRatioPct(0.4)).toBe('40%');
     expect(formatRatioPct(0.6667)).toBe('66.7%');
-    expect(formatRatioPct(null)).toBe('—');
+    expect(formatRatioPct(null)).toBe('--');
 
-    expect(formatDurationMinutes(null)).toBe('—');
+    expect(formatDurationMinutes(null)).toBe('--');
     expect(formatDurationMinutes(25)).toBe('25분');
     expect(formatDurationMinutes(180)).toBe('3시간');
     expect(formatDurationMinutes(2160)).toBe('1.5일');
@@ -66,7 +66,7 @@ describe('onboardingFunnel 모델', () => {
       '10분 미만', '10분~1시간', '1~24시간', '1~7일', '7일 초과',
     ]);
 
-    expect(view.tutorials.stages[0]).toMatchObject({ label: '마을', rateText: '80%', stepRateText: '—' });
+    expect(view.tutorials.stages[0]).toMatchObject({ label: '마을', rateText: '80%', stepRateText: '--' });
     expect(view.tutorials.stages[1]).toMatchObject({ label: '바다', rateText: '60%', stepRateText: '75%', dropOffFromPrev: 20 });
 
     const sell = view.steps.find(s => s.id === 'first_sell')!;
@@ -79,7 +79,7 @@ describe('onboardingFunnel 모델', () => {
   it('데이터가 null이면 빈 기본값을 돌려준다', () => {
     const view = selectOnboardingFunnelView(null);
     expect(view.eventsWindowDays).toBe(7);
-    expect(view.conversion.conversionRateText).toBe('—');
+    expect(view.conversion.conversionRateText).toBe('--');
     expect(view.tutorials.stages).toEqual([]);
     expect(view.steps).toEqual([]);
     expect(view.hasHybridSteps).toBe(false);

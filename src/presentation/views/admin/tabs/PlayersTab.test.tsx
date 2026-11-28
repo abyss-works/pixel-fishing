@@ -165,15 +165,15 @@ describe('플레이어 탭', () => {
     show('directory');
 
     const identity = await screen.findByText('바다친구(friend@example.com)');
-    expect(screen.queryByRole('heading', { name: /플레이어 상세·조치/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /플레이어 상세, 조치/ })).toBeNull();
     expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
 
     fireEvent.click(identity);
-    expect(screen.getByRole('heading', { name: /플레이어 상세·조치/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /플레이어 상세, 조치/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '전체 상세 모달' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
-    expect(screen.queryByRole('heading', { name: /플레이어 상세·조치/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /플레이어 상세, 조치/ })).toBeNull();
     expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
   });
 
@@ -229,7 +229,7 @@ describe('플레이어 탭', () => {
     }]);
 
     show('directory', 'maintainer');
-    expect(screen.getByPlaceholderText('닉네임·UUID 검색')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('닉네임, UUID 검색')).toBeInTheDocument();
     expect(await screen.findByText('원양어부')).toBeInTheDocument();
     expect(screen.getByText('aaaaaaaa')).toBeInTheDocument();
     expect(screen.queryByText(/원양어부\(/)).toBeNull();

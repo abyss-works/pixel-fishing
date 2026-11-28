@@ -87,7 +87,7 @@ export default function LettersTab({ onCompose }: {
         badge={open > 0 ? <Badge tone="gold" size="xs">{`미처리 ${open}건`}</Badge> : undefined}
       >
         <AdminTableWrap scroll>
-          <DataTable className="pf-admin-table">
+          <DataTable>
             <thead>
               <tr>
                 <th className="text-left">시각</th>

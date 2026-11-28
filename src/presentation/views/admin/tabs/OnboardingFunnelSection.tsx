@@ -1,4 +1,4 @@
-// 온보딩 퍼널 — 게스트→구글 계정 전환율·소요 시간, 튜토리얼 4단계 완료·이탈, 초반 온보딩 6단계 도달률.
+// 온보딩 퍼널, 게스트→구글 계정 전환율, 소요 시간, 튜토리얼 4단계 완료, 이탈, 초반 온보딩 6단계 도달률.
 // 진행 구역(ProgressionTab)의 격자 안에 배치한다.
 import { useMemo } from 'react';
 import DataTable from '../../../ui/DataTable';
@@ -16,7 +16,7 @@ export default function OnboardingFunnelSection({ granted }: { granted: boolean 
   const { data, loading, error, refresh } = useAdminOnboardingFunnel();
   const view = useMemo(() => selectOnboardingFunnelView(data), [data]);
   const { conversion, tutorials, steps } = view;
-  const count = (v: number | null | undefined) => (v === null || v === undefined ? '—' : fmtNum(v));
+  const count = (v: number | null | undefined) => (v === null || v === undefined ? '--' : fmtNum(v));
 
   return (
     <>
@@ -52,7 +52,7 @@ export default function OnboardingFunnelSection({ granted }: { granted: boolean 
         )}
       </Cell>
 
-      <Cell title="튜토리얼 4단계 완료·이탈" flush>
+      <Cell title="튜토리얼 4단계 완료, 이탈" flush>
         {((loading && granted) || error) && (
           <div className="px-3 pt-2">
             <TabState loading={loading && granted} error={error} onRetry={refresh} />
@@ -85,7 +85,7 @@ export default function OnboardingFunnelSection({ granted }: { granted: boolean 
                     <td className="text-right">{s.rateText}</td>
                     <td className="text-right text-text-dim">{s.stepRateText}</td>
                     <td className="text-right text-text-dim">
-                      {s.dropOffFromPrev > 0 ? `−${fmtNum(s.dropOffFromPrev)}` : '—'}
+                      {s.dropOffFromPrev > 0 ? `−${fmtNum(s.dropOffFromPrev)}` : '--'}
                     </td>
                   </tr>
                 ))}

@@ -1,4 +1,4 @@
-// 관리자 콘텐츠 카탈로그 모델 — 9개 콘텐츠 축 정본 데이터를 검색·필터·열람 가능한 형태로 묶는다.
+// 관리자 콘텐츠 카탈로그 모델, 9개 콘텐츠 축 정본 데이터를 검색, 필터, 열람 가능한 형태로 묶는다.
 // 오프라인/로컬 환경에서도 번들 내 게임 콘텐츠 정본만으로 동작한다.
 // game/world/* (대형 마스크 데이터)와 React는 절대 import하지 않는다.
 import {
@@ -365,7 +365,7 @@ export interface BoatCatalogItem {
   unlockZones: readonly string[];
 }
 
-// ── 8. 구역·해역·거점 ──
+// ── 8. 구역, 해역, 거점 ──
 
 export interface ZoneCatalogItem {
   id: ZoneId;
@@ -475,7 +475,7 @@ export const CATALOG_RARITY_OPTIONS: readonly { id: RarityId | 'all'; label: str
 ];
 
 export const CATALOG_ART_STYLES: readonly { id: CatalogFishArtStyle; label: string }[] = [
-  { id: 'v2', label: '그림체 v2 (원화·유영)' },
+  { id: 'v2', label: '그림체 v2 (원화, 유영)' },
   { id: 'v1', label: '그림체 v1 (절차 도형)' },
 ];
 
@@ -498,7 +498,7 @@ const COSMETIC_KIND_LABELS: Record<CosmeticKind, string> = {
   night: '밤 어종',
   variant: '돌연변이',
   big: '월척',
-  general: '종합·수집',
+  general: '종합, 수집',
 };
 
 const BONUS_KIND_LABELS: Record<CumulativeBonusKind, string> = {
@@ -674,7 +674,7 @@ export function buildContentCatalog(): ContentCatalog {
   const namedItems: NamedCatalogItem[] = NAMED.map(n => {
     const zones = n.zones.map(zid => ({ id: zid, name: zoneById(zid)?.name ?? zid }));
     const spotName = n.spot ? (spotById(n.spot)?.name ?? n.spot) : null;
-    const zoneLabel = zones.map(z => z.name).join(' · ');
+    const zoneLabel = zones.map(z => z.name).join(', ');
     const art = ARTIFACTS.find(a => a.namedId === n.id) ?? null;
     const quest = BOUNTIES.find(q => q.difficulty === 'named' && q.targetFish === n.id) ?? null;
     return {
@@ -685,7 +685,7 @@ export function buildContentCatalog(): ContentCatalog {
       primaryZoneId: n.zones[0],
       spotId: n.spot ?? null,
       spotName,
-      placeLabel: spotName ? `${zoneLabel} · ${spotName}` : `${zoneLabel} 전역`,
+      placeLabel: spotName ? `${zoneLabel}, ${spotName}` : `${zoneLabel} 전역`,
       hp: n.hp,
       duelSpeedup: n.duelSpeedup ?? 1,
       bountyRewardGold: quest?.reward ?? null,
@@ -722,7 +722,7 @@ export function buildContentCatalog(): ContentCatalog {
         coef,
         upgradeMaterialCost,
         effectLines,
-        summary: effectLines.join(' · '),
+        summary: effectLines.join(', '),
       };
     });
     const sysBonuses = [
@@ -815,7 +815,7 @@ export function buildContentCatalog(): ContentCatalog {
       tierCount: series.tierCount,
       metricSummary,
       steps,
-      maxBonusLabel: steps.length > 0 ? steps[steps.length - 1].cumulativeLabel : '—',
+      maxBonusLabel: steps.length > 0 ? steps[steps.length - 1].cumulativeLabel : '--',
     };
   });
 
@@ -873,7 +873,7 @@ export function buildContentCatalog(): ContentCatalog {
         waitMin: recipeWaitMs(r) / 60_000,
         slotMin: rules.slotMs / 60_000,
         costItems,
-        costSummary: costItems.map(c => `${c.gradeName} ${c.amount}`).join(' · '),
+        costSummary: costItems.map(c => `${c.gradeName} ${c.amount}`).join(', '),
         effectLines: buildRecipeEffectItems(r),
         nightUnlock: r.effects.nightUnlock === true,
       };
@@ -1003,7 +1003,7 @@ export function buildContentCatalog(): ContentCatalog {
       gradeName: gradeLabel,
       targetFishId: q.targetFish,
       targetFishName,
-      targetLabel: targetFishName ?? (gradeLabel ? `${gradeLabel} 어종` : '—'),
+      targetLabel: targetFishName ?? (gradeLabel ? `${gradeLabel} 어종` : '--'),
       count: q.count,
       rewardGold: q.reward,
     };
@@ -1053,18 +1053,18 @@ export function buildContentCatalog(): ContentCatalog {
 export const CONTENT_CATALOG: ContentCatalog = buildContentCatalog();
 
 export const CONTENT_AXES: readonly ContentAxisMeta[] = [
-  { id: 'fish', label: '어종·돌연변이', count: CONTENT_CATALOG.fish.length, summary: '어종 원형·돌연변이·크기 범위·그림체 v1/v2' },
-  { id: 'named', label: '네임드', count: CONTENT_CATALOG.named.length, summary: '수배서·바다 위 흔적·전승 4문단·결투 체력' },
-  { id: 'artifacts', label: '유물', count: CONTENT_CATALOG.artifacts.length, summary: 'Lv1~5 효과 수치·교환 재료·전설 시스템 효과' },
-  { id: 'achievements', label: '업적·보너스', count: CONTENT_CATALOG.achievements.length + CONTENT_CATALOG.cumulativeBonusCount, summary: '진행 30 + 치장 41 + 누적 보너스 23계열(25종)' },
-  { id: 'wardrobe', label: '모자·의상', count: CONTENT_CATALOG.wardrobe.hats.length, summary: `모자 ${CONTENT_CATALOG.wardrobe.hats.length}종(상점 ${CONTENT_CATALOG.wardrobe.shopHatCount}·업적 ${CONTENT_CATALOG.wardrobe.achievementHatCount}·이벤트 ${CONTENT_CATALOG.wardrobe.eventHatCount})·팔레트·프리셋 6종` },
-  { id: 'cooking', label: '요리·기운', count: CONTENT_CATALOG.cooking.recipes.length + CONTENT_CATALOG.cooking.energies.length, summary: '도시락 5·미끼 5·생명의 기운 4종' },
-  { id: 'boats', label: '배', count: CONTENT_CATALOG.boats.length, summary: '9단계 배 가격·명성·속도·가방·자동 추출' },
-  { id: 'zones', label: '구역·해역', count: CONTENT_CATALOG.zones.zones.length, summary: '17개 구역 계층·15개 해역·7개 거점 항구' },
-  { id: 'bounties', label: '현상금 의뢰', count: CONTENT_CATALOG.bounties.length, summary: `${BOUNTY_ZONES.length}개 해역 일반·네임드 의뢰 표` },
+  { id: 'fish', label: '어종, 돌연변이', count: CONTENT_CATALOG.fish.length, summary: '어종 원형, 돌연변이, 크기 범위, 그림체 v1/v2' },
+  { id: 'named', label: '네임드', count: CONTENT_CATALOG.named.length, summary: '수배서, 바다 위 흔적, 전승 4문단, 결투 체력' },
+  { id: 'artifacts', label: '유물', count: CONTENT_CATALOG.artifacts.length, summary: 'Lv1~5 효과 수치, 교환 재료, 전설 시스템 효과' },
+  { id: 'achievements', label: '업적, 보너스', count: CONTENT_CATALOG.achievements.length + CONTENT_CATALOG.cumulativeBonusCount, summary: '진행 30 + 치장 41 + 누적 보너스 23계열(25종)' },
+  { id: 'wardrobe', label: '모자, 의상', count: CONTENT_CATALOG.wardrobe.hats.length, summary: `모자 ${CONTENT_CATALOG.wardrobe.hats.length}종(상점 ${CONTENT_CATALOG.wardrobe.shopHatCount}, 업적 ${CONTENT_CATALOG.wardrobe.achievementHatCount}, 이벤트 ${CONTENT_CATALOG.wardrobe.eventHatCount}), 팔레트, 프리셋 6종` },
+  { id: 'cooking', label: '요리, 기운', count: CONTENT_CATALOG.cooking.recipes.length + CONTENT_CATALOG.cooking.energies.length, summary: '도시락 5, 미끼 5, 생명의 기운 4종' },
+  { id: 'boats', label: '배', count: CONTENT_CATALOG.boats.length, summary: '9단계 배 가격, 명성, 속도, 가방, 자동 추출' },
+  { id: 'zones', label: '구역, 해역', count: CONTENT_CATALOG.zones.zones.length, summary: '17개 구역 계층, 15개 해역, 7개 거점 항구' },
+  { id: 'bounties', label: '현상금 의뢰', count: CONTENT_CATALOG.bounties.length, summary: `${BOUNTY_ZONES.length}개 해역 일반, 네임드 의뢰 표` },
 ];
 
-// ── 검색·필터 함수 ──
+// ── 검색, 필터 함수 ──
 
 function normalizeQuery(query?: string): string {
   return (query ?? '').trim().toLowerCase();

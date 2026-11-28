@@ -127,7 +127,7 @@ describe('경제·진행 탭', () => {
     expect(await within(convCell).findByText('40%')).toBeInTheDocument();
     expect(within(convCell).getByText('25분')).toBeInTheDocument();
     expect(within(convCell).getByText('3시간')).toBeInTheDocument();
-    expect(screen.getByText('튜토리얼 4단계 완료·이탈')).toBeInTheDocument();
+    expect(screen.getByText('튜토리얼 4단계 완료, 이탈')).toBeInTheDocument();
     const stepsCell = screen.getByText('초반 온보딩 6단계 퍼널').closest('section')!;
     expect(within(stepsCell).getByRole('cell', { name: '첫 판매' })).toBeInTheDocument();
     expect(within(stepsCell).getByText(/첫 판매\(first_sell\)처럼 hybrid_7d 기준 단계는/)).toBeInTheDocument();
@@ -136,13 +136,13 @@ describe('경제·진행 탭', () => {
 
   it('활동 구역 — 일별 집계 차트와 리텐션 코호트를 채우고, 30일·90일 기간 전환을 제공한다', async () => {
     show('retention');
-    // 막대의 title은 '월-일: 값', 집계되지 않은 날은 '월-일: 미집계'다
+    // 막대의 data-label과 툴팁은 '월-일: 값', 집계되지 않은 날은 '월-일: 미집계'다
     const bar = (name: string) => screen.getByRole('img', { name })
-      .querySelector(`[title^="${todayKST().slice(5)}:"]`)?.getAttribute('title');
+      .querySelector(`[data-label^="${todayKST().slice(5)}:"]`)?.getAttribute('data-label');
     await waitFor(() => expect(bar('최근 30일 일별 활성 사람 수')).toBe(`${todayKST().slice(5)}: 5`));
     expect(bar('최근 30일 일별 접속 세션 수')).toBe(`${todayKST().slice(5)}: 7`);
     expect(screen.getByRole('img', { name: '최근 30일 일별 활성 사람 수' })
-      .querySelectorAll('[title$=": 미집계"]')).toHaveLength(29);
+      .querySelectorAll('[data-label$=": 미집계"]')).toHaveLength(29);
     expect(screen.getByText(/최근 30일 중 1일이 집계되어 있어요/)).toBeInTheDocument();
     expect(await screen.findByText('2026-10-01')).toBeInTheDocument();
     expect(screen.getByText('50')).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe('경제·진행 탭', () => {
     await waitFor(() => expect(screen.getByText('일일 골드 발행')).toBeInTheDocument());
     expect(screen.getByText('일일 골드 소각')).toBeInTheDocument();
     expect(screen.getByText('순유입')).toBeInTheDocument();
-    expect(screen.getByText('이탈·정체 핵심 구간')).toBeInTheDocument();
+    expect(screen.getByText('이탈, 정체 핵심 구간')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: '골드 유입 일별 추이' })).toBeNull();
     expect(screen.queryByText(/원장 대차대조/)).toBeNull();
     expect(screen.queryByText('배 단계')).toBeNull();
@@ -170,7 +170,7 @@ describe('경제·진행 탭', () => {
     await waitFor(() => expect(screen.getByText('1일차 잔존')).toBeInTheDocument());
     expect(screen.getByText('7일차 잔존')).toBeInTheDocument();
     expect(screen.getByText('최근 DAU')).toBeInTheDocument();
-    expect(screen.getByText('활성·신규 추이')).toBeInTheDocument();
+    expect(screen.getByText('활성, 신규 추이')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /일별 활성 사람 수/ })).toBeNull();
     expect(screen.queryByText('리텐션 코호트')).toBeNull();
   });

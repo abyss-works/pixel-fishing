@@ -390,7 +390,7 @@ export default function NoticesTab() {
         )}
       >
         <AdminTableWrap scroll>
-          <DataTable className="pf-admin-table">
+          <DataTable>
             <thead>
               <tr>
                 <th className="text-left">내용</th>

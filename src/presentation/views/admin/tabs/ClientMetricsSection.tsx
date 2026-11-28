@@ -1,4 +1,4 @@
-// 클라이언트 체감 성능, RTT, 프레임, 소켓 재연결 섹션 — 요약 보기에서는 오류·이탈 요약 카드만, 상세 보기에서는 8 KPI와 11열 일별 표를 보여준다.
+// 클라이언트 체감 성능, RTT, 프레임, 소켓 재연결 섹션, 요약 보기에서는 오류, 이탈 요약 카드만, 상세 보기에서는 8 KPI와 11열 일별 표를 보여준다.
 import { useEffect, useMemo, useRef } from 'react';
 import Badge from '../../../ui/Badge';
 import DataTable from '../../../ui/DataTable';
@@ -13,7 +13,7 @@ import { useAdminClientMetrics } from '../../../../features/admin/service/useAdm
 import { AdminCard, AdminKpiCard, AdminKpiGrid, AdminQueueItem, AdminTableWrap, TabState } from '../layout';
 import type { AdminViewMode } from '../viewMode';
 
-/** 운영 탭용 클라이언트 체감 성능 및 단절 카드 (기간·새로고침은 OpsTab이 제어한다) */
+/** 운영 탭용 클라이언트 체감 성능 및 단절 카드 (기간, 새로고침은 OpsTab이 제어한다) */
 export default function ClientMetricsSection({
   granted,
   days = 7,
@@ -39,7 +39,7 @@ export default function ClientMetricsSection({
   if (mode === 'summary') {
     return (
       <AdminCard
-        title={`클라이언트 오류·체감 요약 (최근 ${days}일)`}
+        title={`클라이언트 오류, 체감 요약 (최근 ${days}일)`}
         badge={<Badge tone="dim" size="2xs">{`보고 ${fmtNum(view.reports)}건`}</Badge>}
       >
         <div className="flex flex-col gap-3">
@@ -158,7 +158,7 @@ export default function ClientMetricsSection({
           <Note size="2xs" className="my-0">수집된 클라이언트 성능 지표가 아직 없어요.</Note>
         ) : (
           <AdminTableWrap scroll>
-            <DataTable aria-label="일별 클라이언트 체감 성능" className="pf-admin-table">
+            <DataTable aria-label="일별 클라이언트 체감 성능">
               <thead>
                 <tr>
                   <th className="text-left">일자</th>

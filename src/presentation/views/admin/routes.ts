@@ -1,4 +1,4 @@
-// 관리자 화면의 해시 경로 — 5대 메뉴와 하위 구역을 `#/admin/<탭>/<구역>`으로 주소화한다.
+// 관리자 화면의 해시 경로, 5대 메뉴와 하위 구역을 `#/admin/<탭>/<구역>`으로 주소화한다.
 // 순수 함수와 주소 동기화 보조만 두고, 이전 8탭 해시도 호환 리다이렉트로 받는다.
 import type { AdminRole } from '../../../features/admin/model/types';
 
@@ -8,20 +8,20 @@ export type AdminTab = 'overview' | 'players' | 'comms' | 'insights' | 'ops';
 export const ADMIN_TABS: readonly { key: AdminTab; label: string }[] = [
   { key: 'overview', label: '현황' },
   { key: 'players', label: '플레이어' },
-  { key: 'comms', label: '소통·지급' },
-  { key: 'insights', label: '지표·밸런스' },
-  { key: 'ops', label: '운영·콘텐츠' },
+  { key: 'comms', label: '소통 지급' },
+  { key: 'insights', label: '지표 밸런스' },
+  { key: 'ops', label: '운영 콘텐츠' },
 ];
 
-/** 구역을 가진 탭의 구역 목록 — 첫 항목이 그 탭의 기본 구역이다 */
+/** 구역을 가진 탭의 구역 목록, 첫 항목이 그 탭의 기본 구역이다 */
 export const ADMIN_SECTIONS = {
   overview: [
     { key: 'summary', label: '요약' },
     { key: 'live', label: '실시간 & 신고' },
   ],
   players: [
-    { key: 'directory', label: '검색·명부' },
-    { key: 'sanctions', label: '제재·무결성' },
+    { key: 'directory', label: '검색 명부' },
+    { key: 'sanctions', label: '제재 무결성' },
   ],
   comms: [
     { key: 'mail', label: '우편 발송' },
@@ -30,12 +30,12 @@ export const ADMIN_SECTIONS = {
     { key: 'letters', label: '편지' },
   ],
   insights: [
-    { key: 'economy', label: '경제·진행' },
-    { key: 'retention', label: '활동·리텐션' },
+    { key: 'economy', label: '경제 진행' },
+    { key: 'retention', label: '활동 리텐션' },
     { key: 'sim', label: '밸런스 시뮬' },
   ],
   ops: [
-    { key: 'server', label: '서버·실시간' },
+    { key: 'server', label: '서버 실시간' },
     { key: 'client', label: '클라이언트' },
     { key: 'changelog', label: '변경 기록' },
     { key: 'catalog', label: '콘텐츠 카탈로그' },
@@ -48,7 +48,7 @@ export type CommsSection = (typeof ADMIN_SECTIONS.comms)[number]['key'];
 export type InsightsSection = (typeof ADMIN_SECTIONS.insights)[number]['key'];
 export type OpsSection = (typeof ADMIN_SECTIONS.ops)[number]['key'];
 
-/** 현재 화면 — 모든 탭이 구역까지 정해져 있다 */
+/** 현재 화면, 모든 탭이 구역까지 정해져 있다 */
 export type AdminRoute =
   | { tab: 'overview'; section: OverviewSection }
   | { tab: 'players'; section: PlayersSection }
@@ -105,11 +105,11 @@ export function adminHash(route: AdminRoute): string {
   return `#/admin/${route.tab}/${route.section}`;
 }
 
-/** 탭을 눌렀을 때 가는 화면 — 해당 탭의 기본 구역으로 간다 */
+/** 탭을 눌렀을 때 가는 화면, 해당 탭의 기본 구역으로 간다 */
 export const adminRouteOf = (tab: AdminTab, role: AdminRole = 'admin'): AdminRoute =>
   parseAdminHash(`#/admin/${tab}`, role);
 
-/** 주소의 해시를 정식 해시로 맞춘다 — 기록을 쌓지 않고 바꾼다 */
+/** 주소의 해시를 정식 해시로 맞춘다, 기록을 쌓지 않고 바꾼다 */
 export function canonicalizeAdminHash(route: AdminRoute): void {
   const hash = adminHash(route);
   if (window.location.hash !== hash) {

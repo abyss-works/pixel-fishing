@@ -113,7 +113,7 @@ export default function ServerHealthSection({
 
         {view.ws.daily.length > 0 && (
           <AdminTableWrap scroll>
-            <DataTable aria-label="일별 WebSocket 지표" className="pf-admin-table">
+            <DataTable aria-label="일별 WebSocket 지표">
               <thead>
                 <tr>
                   <th className="text-left">일자</th>
@@ -150,7 +150,7 @@ export default function ServerHealthSection({
           <Note size="2xs" className="my-0">최근 슬로우 요청이 없어요.</Note>
         ) : (
           <AdminTableWrap scroll>
-            <DataTable aria-label="최근 슬로우 요청 목록" className="pf-admin-table">
+            <DataTable aria-label="최근 슬로우 요청 목록">
               <thead>
                 <tr>
                   <th className="text-left">시각 (KST)</th>

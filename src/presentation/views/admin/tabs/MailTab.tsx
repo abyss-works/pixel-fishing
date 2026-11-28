@@ -602,7 +602,7 @@ export default function MailTab({ to = null }: {
           )}
         >
           <AdminTableWrap scroll>
-            <DataTable className="pf-admin-table">
+            <DataTable>
               <thead>
                 <tr>
                   <th className="text-left">시각</th>

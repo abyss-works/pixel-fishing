@@ -1,4 +1,4 @@
-// 바운티 퍼널 — 네임드 수주 → 흔적 → 결투(승·패) → 토벌 보상, 일반 수주·납품의 최근 7일.
+// 바운티 퍼널, 네임드 수주 → 흔적 → 결투(승, 패) → 토벌 보상, 일반 수주, 납품의 최근 7일.
 // events는 콜드 아카이브가 7일이 지나면 옮기므로 그보다 긴 범위는 비어 보인다.
 // 격자 안에서 두 칸 폭을 쓰는 칸이다(진행 구역의 마지막 칸).
 import { useMemo } from 'react';
@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import DataTable from '../../../ui/DataTable';
 import KeyValueRow from '../../../ui/KeyValueRow';
 import Note from '../../../ui/Note';
+import TableBox from '../../../ui/TableBox';
 import { fmtNum } from '../../../../features/admin/model/metrics';
 import { selectBountyFunnel } from '../../../../features/admin/model/bountyFunnel';
 import { readAdminBountyFunnel } from '../../../../features/admin/service/queries';
@@ -16,9 +17,9 @@ import { Cell, TabState } from '../layout';
 
 const DAYS = 7;
 const NO_ROWS: AdminBountyFunnelRow[] = [];
-const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`);
+const pct = (v: number | null) => (v === null ? '--' : `${Math.round(v * 100)}%`);
 
-/** 합계 한 줄의 값 — 숫자는 골드 액센트, 보조 설명은 낮춘 글씨 */
+/** 합계 한 줄의 값, 숫자는 골드 액센트, 보조 설명은 낮춘 글씨 */
 const total = (value: string, hint?: string): ReactNode => (
   <>
     <span className="pf-accent text-gold">{value}</span>
@@ -49,7 +50,7 @@ export default function BountyFunnelSection({ granted }: { granted: boolean }) {
       {rows.length === 0 ? (
         <Note size="2xs" className="my-0 px-3 py-2">최근 7일(이벤트 보관 한도) 안에 바운티 이벤트가 없어요.</Note>
       ) : (
-        <div className="overflow-x-auto px-1 py-1">
+        <TableBox className="border-0 bg-transparent px-1 pb-1">
           <DataTable>
             <thead>
               <tr><th className="text-left">날짜</th><th className="text-right">네임드 수주</th>
@@ -72,7 +73,7 @@ export default function BountyFunnelSection({ granted }: { granted: boolean }) {
               ))}
             </tbody>
           </DataTable>
-        </div>
+        </TableBox>
       )}
       <Note size="2xs" className="my-0 px-3 py-2">
         events 표는 7일이 지나면 콜드 아카이브로 옮겨져 최근 7일(이벤트 보관 한도)만 집계해요.

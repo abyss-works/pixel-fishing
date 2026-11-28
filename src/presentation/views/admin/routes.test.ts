@@ -53,7 +53,7 @@ describe('관리자 해시 경로', () => {
   });
 
   it('탭은 다섯 개이고 이름이 정해져 있다', () => {
-    expect(ADMIN_TABS.map(t => t.label)).toEqual(['현황', '플레이어', '소통·지급', '지표·밸런스', '운영·콘텐츠']);
+    expect(ADMIN_TABS.map(t => t.label)).toEqual(['현황', '플레이어', '소통 지급', '지표 밸런스', '운영 콘텐츠']);
   });
 
   it('admin과 maintainer 모두 동일한 5탭·하위 구역을 사용한다', () => {

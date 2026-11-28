@@ -39,7 +39,7 @@ export default function AchievementCatalogSection({
     <div className="flex flex-col gap-3">
       <KpiRow>
         <KpiTile label="수령형 업적" value={fmtNum(achievements.length)} hint="진행 + 치장" />
-        <KpiTile label="진행 업적" value={fmtNum(progressRows.length)} hint="해역 기초·숙련 골드 보상" />
+        <KpiTile label="진행 업적" value={fmtNum(progressRows.length)} hint="해역 기초, 숙련 골드 보상" />
         <KpiTile label="치장 업적" value={fmtNum(cosmeticRows.length)} hint={`모자 보상 ${cosmeticRows.length}종`} />
         <KpiTile label="누적 보너스" value={`${bonusSeries.length}계열`}
                  hint={`정본 합계 ${cumulativeBonusCount}종 (단계별 패시브)`} />
@@ -72,8 +72,8 @@ export default function AchievementCatalogSection({
                   <tr>
                     <th className="text-left">분류</th>
                     <th className="text-left">이름</th>
-                    <th className="text-left">조건 · 설명</th>
-                    <th className="text-left">구역 · 해역</th>
+                    <th className="text-left">조건, 설명</th>
+                    <th className="text-left">구역, 해역</th>
                     <th className="text-right">목표</th>
                     <th className="text-left">보상</th>
                   </tr>
@@ -82,12 +82,12 @@ export default function AchievementCatalogSection({
                   {visibleAchievements.map(row => (
                     <tr key={row.id}>
                       <td className="whitespace-nowrap">
-                        <Badge>{row.cosmeticKindLabel ? `${row.tabLabel}·${row.cosmeticKindLabel}` : row.tabLabel}</Badge>
+                        <Badge>{row.cosmeticKindLabel ? `${row.tabLabel}, ${row.cosmeticKindLabel}` : row.tabLabel}</Badge>
                       </td>
                       <td className="whitespace-nowrap font-medium text-text">{row.name}</td>
                       <td className="text-xs text-text-dim">{row.conditionSummary}</td>
                       <td className="whitespace-nowrap text-xs text-text-dim">
-                        {row.spotName ? `${row.zoneName ?? ''} · ${row.spotName}` : (row.zoneName ?? '전역')}
+                        {row.spotName ? `${row.zoneName ?? ''}, ${row.spotName}` : (row.zoneName ?? '전역')}
                       </td>
                       <td className="text-right tabular-nums whitespace-nowrap">{fmtNum(row.target)}</td>
                       <td className="whitespace-nowrap">
@@ -106,7 +106,7 @@ export default function AchievementCatalogSection({
 
       {showBonus && (
         <div className="flex flex-col gap-1.5">
-          <Subheading>누적 보너스 ({bonusSeries.length}계열 · 총 {cumulativeBonusCount}종)</Subheading>
+          <Subheading>누적 보너스 ({bonusSeries.length}계열, 총 {cumulativeBonusCount}종)</Subheading>
           {bonusSeries.length === 0 ? (
             <Note className="my-0">조건에 맞는 누적 보너스 계열이 없어요.</Note>
           ) : (
@@ -118,7 +118,7 @@ export default function AchievementCatalogSection({
                     <th className="text-left">계열명</th>
                     <th className="text-left">보너스 종류</th>
                     <th className="text-left">집계 기준</th>
-                    <th className="text-left">단계별 목표 · 수치</th>
+                    <th className="text-left">단계별 목표, 수치</th>
                     <th className="text-right">최대 합계</th>
                   </tr>
                 </thead>

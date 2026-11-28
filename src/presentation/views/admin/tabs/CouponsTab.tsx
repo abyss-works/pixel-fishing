@@ -437,7 +437,7 @@ export default function CouponsTab() {
         )}
       >
         <AdminTableWrap scroll>
-          <DataTable className="pf-admin-table">
+          <DataTable>
             <thead>
               <tr>
                 <th className="text-left">상태</th>

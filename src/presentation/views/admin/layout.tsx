@@ -1,4 +1,4 @@
-// 대시보드 화면 골격 — 모든 탭이 같은 머리·지표 줄·칸 격자를 쓴다.
+// 대시보드 화면 골격, 모든 탭이 같은 머리, 지표 줄, 칸 격자를 쓴다.
 // 도감 상세와 같은 언어다. 머리(제목) 아래에 제목 달린 칸을 격자로 놓고, 칸은 패널을 겹치지 않고
 // 표면을 파낸 오목한 칸(Inset)으로 나눈다. 데이터 해석은 탭의 몫이고 여기서는 배치만 한다.
 import { Children } from 'react';
@@ -10,13 +10,14 @@ import Inset from '../../ui/Inset';
 import Note from '../../ui/Note';
 import PillButton from '../../ui/PillButton';
 import SectionTitle from '../../ui/SectionTitle';
+import TableBox from '../../ui/TableBox';
 import TitledCell from '../../ui/TitledCell';
 
-/** 칸 — 제목 아래 오목한 칸 하나. className은 격자 항목(칸)에 주고, 내용은 오목한 칸 안에서 세로로 쌓는다 */
+/** 칸, 제목 아래 오목한 칸 하나. className은 격자 항목(칸)에 주고, 내용은 오목한 칸 안에서 세로로 쌓는다 */
 export function Cell({ title, className, flush, divided, children }: {
   title: ReactNode;
   className?: string;
-  /** 오목한 칸의 안쪽 여백을 없앤다 — 구분선 목록이나 가장자리까지 차는 내용일 때 */
+  /** 오목한 칸의 안쪽 여백을 없앤다, 구분선 목록이나 가장자리까지 차는 내용일 때 */
   flush?: boolean;
   /** 안쪽 행 사이에 구분선을 긋는다 */
   divided?: boolean;
@@ -31,7 +32,7 @@ export function Cell({ title, className, flush, divided, children }: {
   );
 }
 
-// 지표 줄의 열 수 — 타일 수에 맞춰 한 줄을 채운다(2~5장). Tailwind가 클래스를 찾을 수 있도록 문자열을 그대로 둔다
+// 지표 줄의 열 수, 타일 수에 맞춰 한 줄을 채운다(2~5장). Tailwind가 클래스를 찾을 수 있도록 문자열을 그대로 둔다
 const KPI_COLS: Record<number, string> = {
   2: 'grid-cols-2',
   3: 'grid-cols-2 md:grid-cols-3',
@@ -39,13 +40,13 @@ const KPI_COLS: Record<number, string> = {
   5: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5',
 };
 
-/** 지표 줄 — KpiTile 2~5장을 한 줄로 놓고, 좁으면 두 장씩 접는다 */
+/** 지표 줄, KpiTile 2~5장을 한 줄로 놓고, 좁으면 두 장씩 접는다 */
 export function KpiRow({ children }: { children: ReactNode }) {
   const count = Math.min(5, Math.max(2, Children.count(children)));
   return <div className={cx('grid gap-2', KPI_COLS[count])}>{children}</div>;
 }
 
-/** 로딩·오류·빈값 상태 — 모든 탭이 같은 모양으로 상태를 말한다 */
+/** 로딩, 오류, 빈값 상태, 모든 탭이 같은 모양으로 상태를 말한다 */
 export function TabState({ loading, error, empty, emptyText, onRetry }: {
   loading?: boolean; error?: string | null; empty?: boolean; emptyText?: string;
   onRetry?: () => void;
@@ -160,12 +161,28 @@ export function AdminQueueItem({ tone = 'default', className, children }: {
   );
 }
 
+/** 표를 담는 칸, 공용 TableBox(오목한 칸, 다크 스크롤, 막대 자리 확보)를 쓴다. scroll이면 520px 높이에서 세로로도 스크롤한다.
+ *  표 머리는 칸 위에 고정하고, 좁은 화면에서는 표만 가로로 스크롤한다. */
 export function AdminTableWrap({ scroll, className, children }: {
   scroll?: boolean;
   className?: string;
   children: ReactNode;
 }) {
-  return <div className={cx('pf-admin-table-wrap', scroll && 'is-scroll', className)}>{children}</div>;
+  return (
+    <TableBox
+      className={cx(
+        'bg-(--inset-deep) p-2',
+        '[&_table]:text-xs',
+        '[&_th]:sticky [&_th]:top-0 [&_th]:z-1 [&_th]:whitespace-nowrap [&_th]:border-b [&_th]:border-line [&_th]:bg-surface [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-2xs [&_th]:font-bold [&_th]:text-text-dim',
+        '[&_td]:border-b [&_td]:border-line-dim [&_td]:px-2.5 [&_td]:py-2 [&_td]:align-middle [&_td]:text-left',
+        '[&_tbody_tr:hover_td]:bg-accent/5 [&_tbody_tr.is-selected_td]:bg-gold/10',
+        scroll && 'max-h-[520px]',
+        className,
+      )}
+    >
+      {children}
+    </TableBox>
+  );
 }
 
 export function AdminSubnavExtra({ children }: { children: ReactNode }) {

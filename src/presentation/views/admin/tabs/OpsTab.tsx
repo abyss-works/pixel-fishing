@@ -1,4 +1,4 @@
-// 운영·콘텐츠 탭 — 서버·실시간, 클라이언트, 변경 기록, 콘텐츠 카탈로그 4개 하위 구역으로 나눈다.
+// 운영, 콘텐츠 탭, 서버, 실시간, 클라이언트, 변경 기록, 콘텐츠 카탈로그 4개 하위 구역으로 나눈다.
 // 기간 범위(7|14|30)와 새로고침은 OpsTab의 subnavExtra 한 곳에만 둔다.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Badge from '../../../ui/Badge';
@@ -215,7 +215,7 @@ function ServerSectionBody({
           tone={wsTone}
         />
         <AdminKpiCard
-          label="런타임·오류"
+          label="런타임, 오류"
           value={runtimeLabel}
           sub={health.data
             ? `가동 ${healthView.runtime.uptimeText} / 경보 ${healthView.alerts.length}건`
@@ -244,7 +244,7 @@ function ServerSectionBody({
           <AdminSplit variant="2">
             <AdminCard title="이 화면의 정체">
               <AdminTableWrap>
-                <DataTable className="pf-admin-table">
+                <DataTable>
                   <tbody>
                     <Meta
                       k="릴리즈 버전"
@@ -287,7 +287,7 @@ function ServerSectionBody({
 
             <AdminCard title="데이터 계약">
               <Note className="my-0 leading-relaxed">
-                쓰기는 우편 발송, 편지 처리 표시, 공지·쿠폰 관리, 제재·해제, 무결성 오탐 해제, 세션 강제 종료 및 본인 채팅 운영진 별 표기 토글이에요.
+                쓰기는 우편 발송, 편지 처리 표시, 공지, 쿠폰 관리, 제재, 해제, 무결성 오탐 해제, 세션 강제 종료 및 본인 채팅 운영진 별 표기 토글이에요.
                 모든 운영 조치는 행위자 식별자와 함께 감사 로그에 기록돼요.
               </Note>
             </AdminCard>
@@ -313,7 +313,7 @@ function Meta({ k, v, hint }: { k: string; v: string; hint?: string }) {
   );
 }
 
-/** 이벤트 카탈로그 — 액션 리듀서와 관리자 조치가 남기는 유형의 사람용 목차다. */
+/** 이벤트 카탈로그, 액션 리듀서와 관리자 조치가 남기는 유형의 사람용 목차다. */
 function EventCatalog() {
   return (
     <AdminCard title="events 스트림 카탈로그">
@@ -323,7 +323,7 @@ function EventCatalog() {
           admin으로 시작하는 유형은 이 대시보드의 관리 조치예요.
         </Note>
         <AdminTableWrap scroll>
-          <DataTable className="pf-admin-table">
+          <DataTable>
             <thead>
               <tr><th className="text-left">type</th><th className="text-left">화면명</th></tr>
             </thead>

@@ -99,7 +99,7 @@ export default function ProgressionTab() {
             <Note size="2xs" className="my-0">운영 DB에 연결하면 채워져요.</Note>
           ) : stalled.length > 0 ? (
             <AdminTableWrap scroll>
-              <DataTable className="pf-admin-table">
+              <DataTable>
                 <thead>
                   <tr>
                     <th className="text-left">유저</th>
@@ -127,7 +127,7 @@ export default function ProgressionTab() {
               <Note size="2xs" className="my-0 pb-2">
                 총 {fmtNum(stalledSummary.total)}명이 다음 배 명성 조건에 막혀 있어요.
               </Note>
-              <DataTable className="pf-admin-table">
+              <DataTable>
                 <thead>
                   <tr>
                     <th className="text-left">다음 배</th>

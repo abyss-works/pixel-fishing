@@ -20,7 +20,7 @@ export default function BountyCatalogSection({ items }: { items: readonly Bounty
     <div className="flex flex-col gap-3">
       <KpiRow>
         <KpiTile label="표시 의뢰" value={fmtNum(items.length)} hint="전체 정본" />
-        <KpiTile label="일반 의뢰" value={fmtNum(generalCount)} hint="쉬움 · 보통 · 어려움" />
+        <KpiTile label="일반 의뢰" value={fmtNum(generalCount)} hint="쉬움, 보통, 어려움" />
         <KpiTile label="네임드 토벌" value={fmtNum(namedCount)} hint="구역별 보스 토벌" />
       </KpiRow>
 
@@ -55,7 +55,7 @@ export default function BountyCatalogSection({ items }: { items: readonly Bounty
               {visible.map(q => (
                 <tr key={q.id}>
                   <td className="whitespace-nowrap font-medium text-text">{q.zoneName}</td>
-                  <td className="whitespace-nowrap text-xs text-text-dim">{q.portName ?? '—'}</td>
+                  <td className="whitespace-nowrap text-xs text-text-dim">{q.portName ?? '--'}</td>
                   <td className="whitespace-nowrap"><Badge>{q.difficultyLabel}</Badge></td>
                   <td className="whitespace-nowrap">
                     {q.grade ? (

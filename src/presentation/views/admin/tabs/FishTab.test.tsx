@@ -49,7 +49,7 @@ describe('시뮬레이션 수역 칸', () => {
     fireEvent.click(screen.getByRole('button', { name: '모두 펼치기' }));
     expect(screen.getByRole('button', { name: '모두 접기' })).toBeInTheDocument();
     expect(screen.getAllByText(/게임 22시~다음 6시, 심야 02시 최대 가중치 기준/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/밤 전용 · \d+\.\d+%$/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/밤 전용, \d+\.\d+%$/).length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText('구역 필터'), { target: { value: 'northatlantic' } });
     expect(screen.getByText('2/15개 해역')).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe('시뮬레이션 수역 칸', () => {
     expect(within(bermudaRegion).getByText(legendaryFish.name)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('등급 필터'), { target: { value: 'all' } });
 
-    fireEvent.change(screen.getByLabelText('어종·해역 검색'), { target: { value: '버뮤다' } });
+    fireEvent.change(screen.getByLabelText('어종, 해역 검색'), { target: { value: '버뮤다' } });
     expect(screen.getByText('1/15개 해역')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '모두 접기' }));

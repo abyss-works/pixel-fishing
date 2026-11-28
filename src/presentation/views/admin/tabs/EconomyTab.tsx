@@ -1,4 +1,4 @@
-// 경제 구역 — 요약 보기에서는 핵심 4 KPI(일일 골드 발행/소각, 순유입, 정체 핵심 구간)만, 상세 보기에서는 차트와 원장까지 표시한다.
+// 경제 구역, 요약 보기에서는 핵심 4 KPI(일일 골드 발행/소각, 순유입, 정체 핵심 구간)만, 상세 보기에서는 차트와 원장까지 표시한다.
 import { useMemo } from 'react';
 import KeyValueRow from '../../../ui/KeyValueRow';
 import Note from '../../../ui/Note';
@@ -42,7 +42,7 @@ export default function EconomyTab({ mode }: { mode?: AdminViewMode } = {}) {
     refreshUsers();
   };
 
-  // 조회 결과는 최신순(desc)으로 온다 — 차트는 과거→오름차순 축이 읽기 쉽다
+  // 조회 결과는 최신순(desc)으로 온다, 차트는 과거→오름차순 축이 읽기 쉽다
   const economy = useMemo(() => [...economyRows].reverse(), [economyRows]);
 
   const days = lastNDays(EVENT_RETENTION_DAYS);
@@ -98,7 +98,7 @@ export default function EconomyTab({ mode }: { mode?: AdminViewMode } = {}) {
           tone={netInflow >= 0 ? 'ok' : 'warn'}
         />
         <AdminKpiCard
-          label="이탈·정체 핵심 구간"
+          label="이탈, 정체 핵심 구간"
           value={topStalled ? `${topStalled.name}(T${topStalled.nextTier})` : (granted ? '정체 없음' : '--')}
           sub={topStalled
             ? `${fmtNum(topStalled.count)}명 정체 (전체 ${fmtNum(stalledSummary.total)}명)`

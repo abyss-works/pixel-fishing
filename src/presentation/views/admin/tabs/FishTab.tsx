@@ -19,25 +19,26 @@ import Select from '../../../ui/Select';
 import Subheading from '../../../ui/Subheading';
 import TableBox from '../../../ui/TableBox';
 import TextInput from '../../../ui/TextInput';
+import Tip from '../../../ui/Tip';
 import TitledCell from '../../../ui/TitledCell';
 import { FishSpriteThumb } from './FishSpriteThumb';
 import { cx } from '../../../ui/cx';
 import { AdminCard, AdminTableWrap } from '../layout';
 import type { AdminViewMode } from '../viewMode';
 
-// 시뮬레이션 구역 — **수역 단위 통합 대시보드**. 한 칸 안에 편집과 통계가 같이 산다. 어종별 데이터와 통계치를 나누지 않아 수치를 조절하면 그 자리에서 즉시 읽힌다.
+// 시뮬레이션 구역, **수역 단위 통합 대시보드**. 한 칸 안에 편집과 통계가 같이 산다. 어종별 데이터와 통계치를 나누지 않아 수치를 조절하면 그 자리에서 즉시 읽힌다.
 //
-//   [칸 제목] 해역명 · 요구 파워 · 배 단계 + 접기 토글(기본 접힘), 오버라이드가 있을 때 수역 초기화 버튼
-//   [왼쪽]   축별 EV 요약 띠(5축 + 지역 내 Δ + Δ직전) — 좁은 화면에서는 위에 놓인다
-//   [오른쪽] 어종 행 — 등급/예산·가격·개체가중치는 인라인 편집(오버라이드), 확률은 실시간
+//   [칸 제목] 해역명, 요구 파워, 배 단계 + 접기 토글(기본 접힘), 오버라이드가 있을 때 수역 초기화 버튼
+//   [왼쪽]   축별 EV 요약 띠(5축 + 지역 내 Δ + Δ직전), 좁은 화면에서는 위에 놓인다
+//   [오른쪽] 어종 행, 등급/예산, 가격, 개체가중치는 인라인 편집(오버라이드), 확률은 실시간
 //
-// 오버라이드는 저장 안 됨(새로고침 초기화). 확정 변경은 어종 데이터·수역 데이터 수정이 정본이다.
+// 오버라이드는 저장 안 됨(새로고침 초기화). 확정 변경은 어종 데이터, 수역 데이터 수정이 정본이다.
 
 const SPOT_KEY = 'admin-spots-expanded';
 
-/** Δ 셀 — **비율(%)이 본체**다(절대치는 꼭 필요한 곳만). prev=null은 '—' */
+/** Δ 셀, **비율(%)이 본체**다(절대치는 꼭 필요한 곳만). prev=null은 '--' */
 function Delta({ prev, cur }: { prev: number | null; cur: number }) {
-  if (prev === null || !Number.isFinite(prev)) return <span className="text-text-dim">—</span>;
+  if (prev === null || !Number.isFinite(prev)) return <span className="text-text-dim">--</span>;
   const { diff, percent, unchanged } = selectDeltaValues(prev, cur);
   if (unchanged) return <span className="text-text-dim">±0</span>;
   const up = diff > 0;
@@ -67,7 +68,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
     [sbBudgets, sbFish, sbPrice],
   );
 
-  // 전체 5축 EV — 편집할 때마다 다시 계산(닫힌형이라 저렴한다)
+  // 전체 5축 EV, 편집할 때마다 다시 계산(닫힌형이라 저렴한다)
   const evsBySpot = useMemo(() => new Map<string, AxisEvs>(
     SPOTS.map(spot => [spot.id, selectSpotAxisEvs(spot.id, sim)])),
   [sim]);
@@ -116,7 +117,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
     }
   };
 
-  // 변화량(Δ)만 추출 — sb* ≠ null 인 항목만 모은다. 오버라이드 0건이면 빈 spots.
+  // 변화량(Δ)만 추출, sb* ≠ null 인 항목만 모은다. 오버라이드 0건이면 빈 spots.
   const deltaCount = countSimulationOverrides(sim);
 
   const exportDeltaJson = async () => {
@@ -137,7 +138,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <Subheading>해역 시뮬레이션 (어종 {FISH.length}종 · 해역 {SPOTS.length}개)</Subheading>
+        <Subheading>해역 시뮬레이션 (어종 {FISH.length}종, 해역 {SPOTS.length}개)</Subheading>
         <div className="flex flex-wrap items-center gap-2">
           <Select compact value={zoneFilter} onChange={e => setZoneFilter(e.target.value)} aria-label="구역 필터">
             {SPOT_ZONE_OPTIONS.map(opt => (
@@ -150,7 +151,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
             ))}
           </Select>
           <TextInput compact value={query} onChange={e => setQuery(e.target.value)}
-                     placeholder="해역 또는 어종 검색" className="w-[180px]" aria-label="어종·해역 검색" />
+                     placeholder="해역 또는 어종 검색" className="w-[180px]" aria-label="어종, 해역 검색" />
           <span className="text-2xs text-text-dim">{filteredSpots.length}/{SPOTS.length}개 해역</span>
           {mode === 'detail' && (
             <>
@@ -172,9 +173,9 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
       </div>
 
       {mode === 'summary' ? (
-        <AdminCard title={`해역·어종 기대값 요약 (${filteredSpots.length}/${SPOTS.length})`}>
+        <AdminCard title={`해역, 어종 기대값 요약 (${filteredSpots.length}/${SPOTS.length})`}>
           <AdminTableWrap scroll>
-            <DataTable className="pf-admin-table">
+            <DataTable>
               <thead>
                 <tr>
                   <th className="text-left">해역</th>
@@ -220,7 +221,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
             저장되지 않아서 새로고침하면 초기화돼요. 기대값 띠와 어종 행의 확률은 입력하는 즉시 함께 움직여요.
           </Note>
 
-          {/* 수역별 통합 대시보드 — 한 칸에 통계 띠와 편집 가능한 어종 행 */}
+          {/* 수역별 통합 대시보드, 한 칸에 통계 띠와 편집 가능한 어종 행 */}
           {filteredSpots.map(spot => {
             const idx = spotIndex.get(spot.id) ?? 0;
             return (
@@ -245,7 +246,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
   );
 }
 
-/** 한 수역의 통합 대시보드 — [통계 띠]와 [편집 표]가 한 칸 안의 오목한 칸에 같이 산다 */
+/** 한 수역의 통합 대시보드, [통계 띠]와 [편집 표]가 한 칸 안의 오목한 칸에 같이 산다 */
 function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourly, prevHourly, sim, setBudgets, setWeights, setPrice }: {
   spot: (typeof SPOTS)[number];
   rarityFilter: SpotRarityFilter;
@@ -261,8 +262,8 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
   setPrice: React.Dispatch<React.SetStateAction<Record<string, number>>>;
 }) {
   const bid = spot.id as string;
-  // 낮 어종(확률 계산·예산 편집 대상)과 밤 전용 어종을 가른다 — drawRows(day 풀)는
-  // night를 안 담아 확률·등급 합계가 낮 시간대 기준으로 정직하게 나온다.
+  // 낮 어종(확률 계산, 예산 편집 대상)과 밤 전용 어종을 가른다, drawRows(day 풀)는
+  // night를 안 담아 확률, 등급 합계가 낮 시간대 기준으로 정직하게 나온다.
   const list = useMemo(() => selectFishForSpot(spot.id, false), [spot.id]);
   const nightList = useMemo(() => selectFishForSpot(spot.id, true), [spot.id]);
   const visibleList = useMemo(
@@ -291,7 +292,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
   return (
     <TitledCell aria-labelledby={`h-${bid}`}
       title={
-        /* 칸 제목 줄 — 해역 식별 + 펼침 토글, 오른쪽에 수역 초기화 */
+        /* 칸 제목 줄, 해역 식별 + 펼침 토글, 오른쪽에 수역 초기화 */
         <span className="flex flex-wrap items-center justify-between gap-2">
           <IconButton glyph={open ? 'caretDown' : 'caretRight'} size={10}
                   aria-expanded={open}
@@ -300,8 +301,8 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                   className="gap-1">
             <span id={`h-${bid}`}>{spot.name}</span>
             <span className="text-xs text-text-dim pf-accent ml-1">
-              요구 파워 {spot.powerReq ?? '-'} · 배{spot.boatTier}
-              {'rarityWeight' in spot && spot.rarityWeight ? ' · 예산 오버라이드' : ''}
+              요구 파워 {spot.powerReq ?? '-'}, 배{spot.boatTier}
+              {'rarityWeight' in spot && spot.rarityWeight ? ', 예산 오버라이드' : ''}
             </span>
           </IconButton>
           {hasOverride && (
@@ -319,9 +320,9 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
       {open && (
         // 넓은 화면에서는 통계 띠(내용 폭)와 어종 표(남는 폭)를 나란히 둔다
         <Inset className="grid grid-cols-1 gap-3 p-2 xl:grid-cols-[auto_minmax(0,1fr)] xl:items-start">
-          {/* ── 기대값 띠 — 행=축(수동 3 + 방치 2, 그룹 구분선 분리), 열=[축명|EV(1회)|1회 대비|지역 내|시간당(G/h)|시간당 대비] ──
+          {/* ── 기대값 띠, 행=축(수동 3 + 방치 2, 그룹 구분선 분리), 열=[축명|EV(1회)|1회 대비|지역 내|시간당(G/h)|시간당 대비] ──
               지역내Δ: 수동 사다리는 직전 판정 대비 %를 연쇄한다. 방치는 사다리가 아니라
-              폭 하나 — 마지막 방치 행(진입)에 한 번만 표기하고 플래토에는 붙이지 않는다. */}
+              폭 하나, 마지막 방치 행(진입)에 한 번만 표기하고 플래토에는 붙이지 않는다. */}
           <div className="flex flex-col gap-1.5 min-w-0">
             <TableBox>
               <DataTable>
@@ -341,9 +342,9 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                     const pv = prevEvs ? prevEvs[a.key] : null;
                     const hv = hourly.evs[a.key];
                     const phv = prevHourly ? prevHourly.evs[a.key] : null;
-                    // 그룹 전환점 — 수동→방치 경계에 소제목 행을 놓아 "같은 선상이 아님"을 표시
+                    // 그룹 전환점, 수동→방치 경계에 소제목 행을 놓아 "같은 선상이 아님"을 표시
                     const groupDivider = ai === 3;
-                    // 지역 내 변화량 — 수동 사다리만 연쇄 %. 방치는 폭 하나(진입 행에만).
+                    // 지역 내 변화량, 수동 사다리만 연쇄 %. 방치는 폭 하나(진입 행에만).
                     let inRegion: string | null = null;
                     if (a.group === 'manual' && ai > 0) {
                       const prevKey = SIM_AXES[ai - 1].key;
@@ -357,7 +358,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                           <tr aria-hidden="true">
                             <td colSpan={6}
                                 className="bg-surface/60 text-2xs text-text-dim py-0.5 px-1 border-y border-line">
-                              방치 — 파워 여유에 따른 자동 획득 (사다리 아님)
+                              방치, 파워 여유에 따른 자동 획득 (사다리 아님)
                             </td>
                           </tr>
                         )}
@@ -370,7 +371,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                           <td><Delta prev={pv} cur={v} /></td>
                           <td className={cx('pf-accent whitespace-nowrap',
                                             inRegion ? 'text-text' : 'text-text-dim')}>
-                            {inRegion ?? '—'}
+                            {inRegion ?? '--'}
                           </td>
                           <td className="pf-accent whitespace-nowrap text-gold">{fmtHourlyGold(hv)}</td>
                           <td><Delta prev={phv} cur={hv} /></td>
@@ -386,12 +387,12 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
             </Note>
           </div>
 
-          {/* ── 어종 행 — 편집 + 실시간 확률 ── */}
+          {/* ── 어종 행, 편집 + 실시간 확률 ── */}
           <TableBox>
             <DataTable>
               <thead>
                 <tr>
-                  <th scope="col" className="whitespace-nowrap">등급 · 예산</th>
+                  <th scope="col" className="whitespace-nowrap">등급, 예산</th>
                   <th scope="col">그림</th>
                   <th scope="col" className="whitespace-nowrap">이름</th>
                   <th scope="col">가격</th>
@@ -461,9 +462,11 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                       <td className="pf-accent whitespace-nowrap">{d.fishPct.toFixed(3)}%</td>
                       <td className="pf-accent whitespace-nowrap">
                         {firstOfGrade ? `${d.gradePct.toFixed(2)}%` : (
-                          <span className="text-text-dim" title="위 줄과 같은 등급">
-                            <PixelIcon glyph="caretDown" size={8} className="rotate-180" />
-                          </span>
+                          <Tip plain hoverOnly text="위 줄과 같은 등급">
+                            <span className="text-text-dim">
+                              <PixelIcon glyph="caretDown" size={8} className="rotate-180" />
+                            </span>
+                          </Tip>
                         )}
                       </td>
                     </tr>
@@ -472,7 +475,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                 {visibleNightList.length > 0 && (
                   <tr aria-hidden="true">
                     <td colSpan={7} className="bg-bg/80 text-2xs text-accent py-0.5 px-1 border-y border-line">
-                      밤 전용 — 낮 시간대 풀에 없음 (게임 22시~다음 6시, 심야 02시 최대 가중치 기준 · 아래 확률은 밤 시간대 풀 기준)
+                      밤 전용, 낮 시간대 풀에 없음 (게임 22시~다음 6시, 심야 02시 최대 가중치 기준, 아래 확률은 밤 시간대 풀 기준)
                     </td>
                   </tr>
                 )}
@@ -509,11 +512,15 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                                })}
                                className="w-14" />
                       </td>
-                      <td className="pf-accent whitespace-nowrap" title="밤 시간대 풀 기준">
-                        {nd ? `${nd.fishPct.toFixed(3)}%` : '—'}
+                      <td className="pf-accent whitespace-nowrap">
+                        <Tip plain hoverOnly text="밤 시간대 풀 기준">
+                          {nd ? `${nd.fishPct.toFixed(3)}%` : '--'}
+                        </Tip>
                       </td>
-                      <td className="text-2xs text-accent whitespace-nowrap" title="밤 시간대 풀 기준 등급 합계">
-                        밤 전용 · {nd ? `${nd.gradePct.toFixed(2)}%` : '—'}
+                      <td className="text-2xs text-accent whitespace-nowrap">
+                        <Tip plain hoverOnly text="밤 시간대 풀 기준 등급 합계">
+                          밤 전용, {nd ? `${nd.gradePct.toFixed(2)}%` : '--'}
+                        </Tip>
                       </td>
                     </tr>
                   );
