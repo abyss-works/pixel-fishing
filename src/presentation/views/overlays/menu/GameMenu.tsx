@@ -2,14 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { useFriends } from '../../../../features/friends/service/useFriends';
 import { useGuild } from '../../../../features/guild/service/useGuild';
 import type { GameState } from '../../../../game/rules/logic';
-import { menuGroups, menuMarkName, menuMarks } from '../../../../features/display/model/menuEntries';
+import { guildMenuLabel, menuAlerts, menuBadges, menuGroups, menuMarks, questMenuLabel } from '../../../../features/display/model/menuEntries';
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import { useRewardsDue } from '../../../../features/display/service/useRewardsDue';
-import type { MenuKey, MenuMark } from '../../../../features/display/model/menuEntries';
+import type { MenuAlertTone, MenuBadge, MenuKey } from '../../../../features/display/model/menuEntries';
 import { guestLock } from '../../../../features/display/model/menuLock';
 import type { AccountLockState } from '../../../../features/display/model/menuLock';
 import { useMailbox } from '../../../../features/mailbox/service/useMailbox';
-import { MarkBorder, MarkDot } from '../../../ui/AttentionMark';
+import { claimableCount } from '../../../../features/achievement/model/achievements';
+import { clearsStatus } from '../../../../features/bounty/model/panel';
+import { useBounty } from '../../../../features/bounty/service/useBounty';
+import CountBadge from '../../../ui/CountBadge';
+import { MarkBorder } from '../../../ui/AttentionMark';
 import { LockIcon } from '../../../ui/Locked';
 import MenuList from '../../../ui/MenuList';
 import type { Notify } from '../../../ui/hud/messageFeed';
@@ -21,8 +25,8 @@ import PixelIcon from '../../../ui/PixelIcon';
 import type { GlyphId } from '../../../ui/PixelIcon';
 
 // 게임 메뉴 — 햄버거 버튼 하나. PC 레이아웃은 헤더 단계가 크기를 정하는 메뉴 버튼(HudMenuButton, 60px 또는 두 행 단계 40px), 모바일 레이아웃은 40px 메뉴 버튼(MobileHudMenuButton)이다. 누르면 아래로 업적, 의뢰, 운세, 길드, 친구, 우편함 줄이 펼쳐진다(순서는 menuKeys).
-// 줄은 라벨이 왼쪽, 아이콘이 오른쪽이다. 글자 배지는 붙이지 않고, 켜진 표식(menuMarks)이 줄 안에서 자리를 차지하지 않는 점과 테두리로 보인다.
-// 받을 보상이 있는 의뢰와 업적 줄은 금색 테두리, 읽지 않은 우편이 있는 우편함 줄은 빨간 점, 그 밖의 강조(받은 친구 요청, 길드의 대기 가입 신청과 남은 개인 강화 포인트)는 금색 점이다.
+// 줄은 라벨이 왼쪽, 아이콘이 오른쪽이다. 할 일이 있으면 라벨 옆에 수 배지를 붙인다. 의뢰 줄은 일반(금색), 네임드(주황) 순으로 오늘 남은 클리어를 보인다.
+// 새 알림이 있는 줄(업적 수령 가능, 친구 요청, 길드장의 가입 신청, 읽지 않은 우편)은 새 알림 색 테두리를 느리게 깜빡인다. 의뢰 남은 수와 개인 강화 포인트는 배지만 두고 깜빡이지 않는다.
 // 접힌 상태에서는 표식이 있으면 버튼 모서리에 점을 찍는다. 빨간 점과 금색 점이 함께 켜질 상태이면 빨간 점만 보인다.
 // 입구마다 보이는 조건: 의뢰, 업적, 운세는 늘 보이고, 길드와 친구는 계정 유저만 열며, 우편함은 클라우드 모드에서만 보인다.
 // 게스트 잠금을 적용하는 게스트에게는 의뢰, 업적, 길드, 친구, 우편함 다섯 줄이 자리 그대로 잠긴 줄(공용 잠금)로 보이고, 눌러도 창이 열리지 않으며 잠금 줄이 툴팁으로 열린다. 운세 줄은 열려 있어 오늘의 운세와 잠금 안내를 볼 수 있다.
@@ -35,8 +39,10 @@ interface Entry {
   /** 줄의 접근성 이름 */
   name: string;
   glyph: GlyphId;
-  /** 줄에 켜진 표식 */
-  mark: MenuMark | undefined;
+  /** 줄에 붙는 수 배지 */
+  badges: readonly MenuBadge[];
+  /** 새 알림이면 켜는 테두리 색 */
+  alert: MenuAlertTone | undefined;
   /** 게스트 잠금 줄. 있으면 잠긴 줄이다 */
   lock: readonly string[] | null;
   onOpen: () => void;
@@ -76,6 +82,7 @@ export default function GameMenu({ game, account, accountState, onQuests, onAchi
   const friends = useFriends(account !== null);
   const mailbox = useMailbox();
   const rewards = useRewardsDue(game, accountState);
+  const { snap } = useBounty();
   const { mails, takeLoginNotice } = mailbox;
 
   // 접속한 계정의 첫 조회에서 받지 않은 우편이 있으면 한 번 안내만 띄운다(열어 보는 것은 플레이어가 한다)
@@ -103,24 +110,30 @@ export default function GameMenu({ game, account, accountState, onQuests, onAchi
 
   const friendRequests = friends.groups?.incoming.length ?? 0;
   const marks = menuMarks({ lines: rewards.lines, friendRequests, guild: guild.guild, accountState });
-  const entry = (key: MenuKey, label: string, glyph: GlyphId, onOpen: () => void): Entry => {
-    const mark = marks.items[key];
-    return { key, label, name: menuMarkName(label, mark), glyph, mark, lock: null, onOpen };
-  };
+  const claimable = claimableCount(game);
+  const clearsLeft = clearsStatus(game, snap).left;
+  const badges = menuBadges({ clears: clearsLeft, claimable, friendRequests, guild: guild.guild, mailboxPending: mailbox.pending });
+  const alerts = menuAlerts({ claimable, friendRequests, guild: guild.guild, mailboxPending: mailbox.pending });
+  const entry = (key: MenuKey, label: string, glyph: GlyphId, onOpen: () => void, name = label): Entry => ({
+    key, label, name, glyph, badges: badges[key] ?? [], alert: alerts[key], lock: null, onOpen,
+  });
   const byKey: Record<MenuKey, Entry> = {
     fortune: entry('fortune', '운세', 'sparkle', onFortune),
     ranking: entry('ranking', '랭킹', 'crown', onRanking),
-    achievements: entry('achievements', '업적', 'star', onAchievements),
-    quests: entry('quests', '의뢰', 'book', onQuests),
-    guild: entry('guild', '길드', 'flag', onGuild),
-    friends: entry('friends', '친구', 'people', onFriends),
-    mailbox: entry('mailbox', '우편함', 'letter', onMailbox),
+    achievements: entry('achievements', '업적', 'star', onAchievements,
+      claimable > 0 ? `업적, 받을 수 있는 업적 ${claimable}개` : '업적'),
+    quests: entry('quests', '의뢰', 'book', onQuests, questMenuLabel(clearsLeft)),
+    guild: entry('guild', '길드', 'flag', onGuild, guildMenuLabel(guild.guild)),
+    friends: entry('friends', '친구', 'people', onFriends,
+      friendRequests > 0 ? `친구, 받은 친구 요청 ${friendRequests}개` : '친구'),
+    mailbox: entry('mailbox', '우편함', 'letter', onMailbox,
+      mailbox.pending > 0 ? `우편함, 받지 않은 우편 ${mailbox.pending}통` : '우편함'),
   };
   const liveAvailable = !mailbox.offline;
   const resolveEntry = (key: MenuKey): Entry => {
     const lock = guestLock(key, accountState);
     // 잠긴 줄은 알릴 것이 없다. 접근성 이름도 표식 없이 라벨만 쓴다
-    return lock ? { ...byKey[key], name: byKey[key].label, mark: undefined, lock } : byKey[key];
+    return lock ? { ...byKey[key], name: byKey[key].label, badges: [], alert: undefined, lock } : byKey[key];
   };
   const groups = menuGroups({
     ranking: liveAvailable,
@@ -146,7 +159,7 @@ export default function GameMenu({ game, account, accountState, onQuests, onAchi
         <>
           <GameMenuEscScope onClose={() => setOpen(false)} />
           <MenuList
-            className="absolute right-0 top-full mt-1 min-w-[150px] p-1"
+            className="absolute right-0 top-full mt-1 min-w-[186px] p-1"
             groups={groups.map(group => ({
               key: group.key,
               label: group.label,
@@ -157,12 +170,12 @@ export default function GameMenu({ game, account, accountState, onQuests, onAchi
                 onSelect: () => { setOpen(false); e.onOpen(); },
                 content: (
                   <span className="relative grid w-full grid-cols-[1fr_auto_20px] items-center gap-2.5 h-9 px-2 text-sm">
-                    <span>{e.label}</span>
-                    <span className="flex items-center gap-1">{e.lock && <LockIcon />}</span>
+                    <span className="truncate">{e.label}</span>
+                    <span className="flex min-w-[54px] items-center justify-end gap-1">
+                      {e.lock ? <LockIcon /> : e.badges.map(b => <CountBadge key={b.tone} tone={b.tone} count={b.count} />)}
+                    </span>
                     <PixelIcon glyph={e.glyph} size={16} className="text-text-dim" />
-                    {e.mark === 'reward' && <MarkBorder motion="blink" />}
-                    {e.mark === 'mail' && <MarkDot tone="danger" motion="sparkle" />}
-                    {e.mark === 'accent' && <MarkDot tone="gold" />}
+                    {e.alert && <MarkBorder tone={e.alert} motion="blink" />}
                   </span>
                 ),
               })),
