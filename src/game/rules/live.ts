@@ -33,6 +33,7 @@ export type ServerMessage =
   | { t: 'leave'; uid: string }
   | { t: 'nick'; uid: string; nick: string } // 닉네임 변경 시 다른 접속자에게 전파
   | { t: 'boat'; uid: string; boat: number } // 배 단계 변경 시 다른 접속자에게 전파
+  | { t: 'guildName'; uid: string; guild: string | null } // 가입·탈퇴·내보내기·해산·이름 바꾸기로 길드 이름이 달라질 때 접속자에게 전파(null은 길드 없음)
   | { t: 'chat'; line: ChatLine; room?: ChatRoom } // 길드 채팅은 그 길드의 접속한 길드원에게만 간다
   | { t: 'localHistory'; region: string; lines: ChatLine[] } // 지역 이동·동기화 시 해당 지역의 최근 지역 대화
   | { t: 'notices'; notices: NoticeItem[] } // 공지 변경 시 전체 연결에 즉시 동기화

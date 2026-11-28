@@ -35,7 +35,7 @@ import { sessionOf } from './_auth/session.js';
 import { database } from './_db/client.js';
 import {
   cancelJoinRequest, createGuild, decideJoinRequest, donateToBonus, enhanceBonus, handOver, joinByCode, joinByGuildId,
-  myGuild, myJoinRequest, publicGuilds, rejoinCooldownUntil, removeMember, renameGuild, resetEnhancements, setJoinSettings,
+  guildNameOf, myGuild, myJoinRequest, publicGuilds, rejoinCooldownUntil, removeMember, renameGuild, resetEnhancements, setJoinSettings,
 } from './_data/guilds.js';
 import { notifyGuild, notifyUser, presenceOf } from './_server/livePresence.js';
 import {
@@ -50,8 +50,8 @@ type Req = IncomingMessage & { body?: unknown; params?: Record<string, string | 
 type Res = ServerResponse & { status: (code: number) => Res; json: (body: unknown) => void };
 type NodeHandler = (req: Req, res: Res) => Promise<void>;
 
-/** 소속 길드가 바뀐 뒤 부른다. 실시간 채널이 그 사용자의 길드 채팅 방을 바꾼다. null은 길드 없음이다 */
-export type GuildChanged = (uid: string, guildId: string | null) => void;
+/** 소속 길드나 길드 이름이 바뀐 뒤 부른다. 실시간 채널이 그 사용자의 길드 채팅 방과 프레즌스의 길드 이름을 바꾼다. null은 길드 없음이다 */
+export type GuildChanged = (uid: string, guildId: string | null, name: string | null) => void;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** 공개 길드 목록 검색어 최대 길이(문자 수) */
@@ -168,7 +168,7 @@ export function guildRoutes(changed: GuildChanged): Record<string, NodeHandler> 
       if (r.error === 'code-taken') throw new ApiError(500, 'db-write', { uid }, { cause: new Error('guild code collision') });
       throw refuse(r.error);
     }
-    changed(uid, r.id);
+    changed(uid, r.id, name as string);
     res.status(201).json({ id: r.id });
   });
 
@@ -200,6 +200,7 @@ export function guildRoutes(changed: GuildChanged): Record<string, NodeHandler> 
     const r = await run('db-write', () => renameGuild(database().withTransaction, uid, id, name as string, new Date().toISOString()));
     if (!r.ok) throw refuse(r.error);
     guildUpdated(id);
+    for (const m of r.members) changed(m, id, r.name);
     res.status(200).json({ name: r.name, gold: r.gold });
   });
 
@@ -222,7 +223,7 @@ export function guildRoutes(changed: GuildChanged): Record<string, NodeHandler> 
     })();
     if (!r.ok) throw refuse(r.error);
     if (r.result === 'joined') {
-      changed(uid, r.id);
+      changed(uid, r.id, await run('db-read', () => guildNameOf(database().db, uid)));
       guildUpdated(r.id);
       res.status(201).json({ id: r.id, result: 'joined' });
       return;
@@ -245,7 +246,7 @@ export function guildRoutes(changed: GuildChanged): Record<string, NodeHandler> 
     if (!r.ok) throw refuse(r.error);
     notifyUser(target, { t: 'guild', kind: approve ? 'approved' : 'rejected', guild: r.guild, nick: null });
     // 승인된 사람은 approved 알림만 받도록, 소속을 바꾸기 전에 기존 길드원에게 갱신을 보낸다
-    if (approve) { guildUpdated(id); changed(target, id); }
+    if (approve) { guildUpdated(id); changed(target, id, r.guild); }
     res.status(approve ? 201 : 200).json({ result: approve ? 'approved' : 'rejected' });
   });
 
@@ -254,7 +255,7 @@ export function guildRoutes(changed: GuildChanged): Record<string, NodeHandler> 
     const target = uuidParam(req, 'uid');
     const r = await run('db-write', () => removeMember(database().withTransaction, uid, id, target, new Date().toISOString()));
     if (!r.ok) throw refuse(r.error);
-    changed(target, null);
+    changed(target, null, null);
     if (r.result === 'kicked') notifyUser(target, { t: 'guild', kind: 'updated', guild: '', nick: null });
     if (r.result !== 'dissolved') guildUpdated(id);
     res.status(200).json({ result: r.result });
