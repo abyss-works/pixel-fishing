@@ -1,5 +1,5 @@
-/** 효과 길이 기준값(ms)과 가감속. 정본은 스타일 테마(index.css의 --duration-*, --ease-*)이고
- *  캔버스와 TS가 쓰도록 같은 값을 복제한다. 동기는 motion.test가 검사한다 */
+/** 효과 길이 기준값(ms)과 가감속. 정본은 스타일 테마의 --duration-*, --ease-* 토큰이고
+ *  캔버스와 TS가 쓰도록 같은 값을 복제한다. 동기는 이 모듈의 테스트가 검사한다 */
 export const MOTION_MS = {
   /** 눌림과 토글 */
   instant: 80,

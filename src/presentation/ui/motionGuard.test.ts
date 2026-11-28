@@ -1,4 +1,4 @@
-// 효과 길이 가드 - 효과 길이는 기준값 토큰(index.css의 --duration-*)만 쓴다. 토큰 정의 밖의 스타일시트와 표현 코드에
+// 효과 길이 가드 - 효과 길이는 전역 스타일 테마의 기준값 토큰(--duration-*)만 쓴다. 토큰 정의 밖의 스타일시트와 표현 코드에
 // 길이 리터럴(ms, s)이 새로 생기지 않게 막는다. 연출과 홀드가 정하는 길이는 예외다. 예외 목록은 줄이기만 한다(새 예외를 더하지 않는다).
 /// <reference types="node" />
 import { readdirSync, readFileSync } from 'node:fs';

@@ -33,8 +33,8 @@
   @container basemenu (height < 400px) { @slot; }
 }
 
-/* 움직임 토큰 — 효과 길이 네 단계와 가감속 두 종류의 전역 단일 근원이다. 캔버스·TS 복제는 motion.ts이고
-   motion.test가 같은 값인지 검사한다. static이라 사용처가 없어도 항상 내보내 별도 스타일시트(PiP)가 참조할 수 있다. */
+/* 움직임 토큰 — 효과 길이 네 단계와 가감속 두 종류의 전역 단일 근원이다. 캔버스·TS 복제(렌더링 모션 모듈)는
+   그 테스트가 같은 값인지 검사한다. static이라 사용처가 없어도 항상 내보내 별도 스타일시트(PiP)가 참조할 수 있다. */
 @theme static {
   --duration-instant: 80ms;  /* 눌림과 토글 */
   --duration-short: 160ms;   /* 값 갱신과 배지 등장 */

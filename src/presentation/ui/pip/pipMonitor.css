@@ -704,7 +704,7 @@
 }
 
 .pf-pip-log-row.slide-shift {
-  animation: pf-pip-log-down var(--duration-base) var(--ease-enter) forwards;
+  animation: pf-pip-log-down var(--duration-base) var(--ease-change) forwards;
 }
 
 .pf-pip-log-row.slide-exit {

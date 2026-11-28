@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MOTION_EASE, MOTION_MS } from './motion';
 
-// 효과 길이 기준값과 가감속 - 스타일 테마(index.css)가 정본이고 캔버스·TS는 같은 값을 복제한다.
+// 효과 길이 기준값과 가감속 - 전역 스타일 테마가 정본이고 캔버스·TS는 같은 값을 복제한다.
 const css = readFileSync('src/index.css', 'utf-8');
 
 function cssValue(name: string): string {
