@@ -170,6 +170,11 @@ export function applyLiveMessage(state: LiveState, msg: ServerMessage, now: numb
       if (!prev || prev.presence.boat === msg.boat) return state;
       return { ...state, others: { ...state.others, [msg.uid]: { ...prev, presence: { ...prev.presence, boat: msg.boat } } } };
     }
+    case 'guildName': {
+      const prev = state.others[msg.uid];
+      if (!prev || (prev.presence.guild ?? null) === msg.guild) return state;
+      return { ...state, others: { ...state.others, [msg.uid]: { ...prev, presence: { ...prev.presence, guild: msg.guild } } } };
+    }
     case 'nick': {
       const prev = state.others[msg.uid];
       const nextOther = prev && prev.presence.nick !== msg.nick

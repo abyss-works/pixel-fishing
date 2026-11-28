@@ -225,19 +225,19 @@ const speechOf = (b: Bubble | null): Speech => b ? (b.kind === 'chat' ? b.text :
  * 내 말풍선은 서버가 돌려준 내 전체·지역 채팅과 내 입력 중 표시로, 다른 플레이어에게 보이는 것과 같다.
  */
 export function liveFrame(region: string, now: number): {
-  others: { x: number; y: number; nick: string; line: boolean; bob: Bob | null; stale: boolean; bubble: Speech; idle: string | null; look?: Look }[];
+  others: { x: number; y: number; nick: string; line: boolean; bob: Bob | null; stale: boolean; bubble: Speech; idle: string | null; look?: Look; boat: number; guild: string | null }[];
   bubble: Speech;
   /** 내 머리 위에 그릴 방치 시간. 말풍선이 떠 있거나 낚시 중이 아니거나 첫 결과 전이면 null */
   idle: string | null;
 } {
   const wall = Date.now();
   const others = othersInRegion(state, region).map(o => {
-    const { uid, x, y, nick, line, bob, look } = o.presence;
+    const { uid, x, y, nick, line, bob, look, boat, guild } = o.presence;
     const pos = glidePosition(glides.get(uid) ?? nextGlide(null, { x, y }, now), now);
     const bubble = speechOf(bubbleOf(said.get(uid) ?? null, typingAt.get(uid) ?? null, now));
     // 말풍선이 떠 있는 동안에는 방치 시간을 그리지 않는다
     const idle = bubble === null ? idleLabel(o.idleSince, wall) : null;
-    return { x: pos.x, y: pos.y, nick, line, bob: bob ?? null, stale: isStale(o, wall), bubble, idle, ...(look ? { look } : {}) };
+    return { x: pos.x, y: pos.y, nick, line, bob: bob ?? null, stale: isStale(o, wall), bubble, idle, boat, guild: guild ?? null, ...(look ? { look } : {}) };
   });
   const mine = state.you === null ? null : said.get(state.you) ?? null;
   const bubble = speechOf(bubbleOf(mine, myTypingAt, now));

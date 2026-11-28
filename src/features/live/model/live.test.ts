@@ -32,6 +32,15 @@ describe('applyLiveMessage', () => {
     expect(applyLiveMessage(s, { t: 'boat', uid: 'zz', boat: 9 }, 2)).toBe(s);
   });
 
+  it('guildName 알림을 받으면 접속자의 길드 이름을 즉시 바꾼다', () => {
+    let s = applyLiveMessage(EMPTY_LIVE, { t: 'hello', you: 'me', others: [p('a', '가')], recentChat: [] }, 0);
+    s = applyLiveMessage(s, { t: 'guildName', uid: 'a', guild: '파도' }, 1);
+    expect(s.others.a.presence.guild).toBe('파도');
+    expect(applyLiveMessage(s, { t: 'guildName', uid: 'a', guild: '파도' }, 2)).toBe(s);
+    expect(applyLiveMessage(s, { t: 'guildName', uid: 'zz', guild: '파도' }, 2)).toBe(s);
+    expect(applyLiveMessage(s, { t: 'guildName', uid: 'a', guild: null }, 3).others.a.presence.guild).toBeNull();
+  });
+
   it('이동 중에 오래 소식이 없을 때만 반투명이다', () => {
     const s = applyLiveMessage(applyLiveMessage(EMPTY_LIVE, { t: 'hello', you: 'me', others: [p('a', '가')], recentChat: [] }, 0),
       { t: 'move', uid: 'a', region: 'sea', x: 1, y: 1, dir: 0, line: false }, 100);
