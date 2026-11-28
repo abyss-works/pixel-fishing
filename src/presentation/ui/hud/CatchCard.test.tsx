@@ -186,9 +186,9 @@ describe('획득 카드', () => {
     }
   });
 
-  it('등장 애니메이션 catch-pop은 scale 팝이 아니라 좌측 슬라이드 인(translateX(-24px) → 0, ease-out)이다', () => {
+  it('등장 애니메이션 catch-pop은 scale 팝이 아니라 좌측 슬라이드 인(translateX(-24px) → 0, 나타남 가감속)이다', () => {
     const css = readFileSync('src/index.css', 'utf-8');
-    expect(css).toMatch(/--animate-catch-pop:\s*catch-pop\s+[\d.]+s\s+ease-out;/);
+    expect(css).toMatch(/--animate-catch-pop:\s*catch-pop\s+var\(--duration-base\)\s+var\(--ease-enter\);/);
     expect(css).toMatch(/@keyframes catch-pop\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateX\(-24px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*translateX\(0\);\s*\}\s*\}/);
     expect(css).toContain('--animate-glow-legend:');
     expect(css).toContain('.catch-card-sweep');

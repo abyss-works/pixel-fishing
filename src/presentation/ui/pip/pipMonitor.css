@@ -225,7 +225,7 @@
   width: 100%;
   background: var(--c-gold);
   border-top: 1px solid rgba(255, 255, 255, 0.45);
-  transition: height 0.2s ease-out;
+  transition: height var(--duration-short) var(--ease-change);
 }
 
 .pf-pip-bag-fill.is-warn {
@@ -351,7 +351,7 @@
 }
 
 .pf-pip-latest-wrap.catch-flash {
-  animation: pf-pip-slot-pop 0.28s ease-out;
+  animation: pf-pip-slot-pop var(--duration-base) var(--ease-enter);
 }
 
 .pf-pip-latest-wrap.is-legendary {
@@ -359,7 +359,7 @@
 }
 
 .pf-pip-latest-wrap.is-legendary.catch-flash {
-  animation: pf-pip-slot-pop 0.28s ease-out, pf-pip-glow-legend 2.4s ease-in-out infinite;
+  animation: pf-pip-slot-pop var(--duration-base) var(--ease-enter), pf-pip-glow-legend 2.4s ease-in-out infinite;
 }
 
 .pf-pip-corner {
@@ -700,15 +700,15 @@
 }
 
 .pf-pip-log-row.slide-enter {
-  animation: pf-pip-log-enter 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: pf-pip-log-enter var(--duration-base) var(--ease-enter) forwards;
 }
 
 .pf-pip-log-row.slide-shift {
-  animation: pf-pip-log-down 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: pf-pip-log-down var(--duration-base) var(--ease-change) forwards;
 }
 
 .pf-pip-log-row.slide-exit {
-  animation: pf-pip-log-exit 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: pf-pip-log-exit var(--duration-base) var(--ease-enter) forwards;
   pointer-events: none;
 }
 

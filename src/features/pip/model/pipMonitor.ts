@@ -6,6 +6,7 @@ import { spotById } from '../../../game/content/spots';
 import { zoneById } from '../../../game/content/zones';
 import { effectiveLookForRegion, type Look } from '../../../game/content/wardrobe';
 import type { FishArtSubject } from '../../../game/rendering/pixel/fishArt';
+import { MOTION_MS } from '../../../game/rendering/motion';
 import type { ActionResult } from '../../../game/rules/actions';
 import { priceOf, type GameState } from '../../../game/rules/logic';
 import {
@@ -26,7 +27,7 @@ export const PIP_SCALE_PRESETS = [85, 100, 125] as const;
 export const PIP_RECENT_CATCH_LIMIT = 4;
 export const PIP_JUMP_DURATION_S = 0.6;
 export const PIP_JUMP_HEIGHT_PX = 14;
-export const PIP_LOG_EXIT_MS = 240;
+export const PIP_LOG_EXIT_MS = MOTION_MS.base;
 export const PIP_SCALE_STORAGE_KEY = 'pf-pip-scale';
 export const PIP_GAME_DAY_DURATION_MS = 60 * 60 * 1000;
 
