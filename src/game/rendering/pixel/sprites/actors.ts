@@ -369,17 +369,8 @@ export function drawPerson(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
   R(ctx, x - 2, y - 3, 4, 3, PANTS_COLORS[look.pants]);
 }
 
-/** 필드의 배 — 그 단계의 필드용 배 그림 위에 사람이 선다. (x, y)는 수면 위 배 가운데이고, 흔들림은 배와 사람이 함께 따른다.
- *  tier를 생략하면 옷장 미리보기용 작은 쪽배를 그린다 */
-export function drawBoat(ctx: Ctx, x: number, y: number, t: number, look: Look = DEFAULT_LOOK, tier?: number) {
-  if (tier === undefined) {
-    const rock = Math.sin(t * 2.2) * 1;
-    R(ctx, x - 9, y - 2 + rock, 18, 5, '#8d6e63');
-    R(ctx, x - 7, y + 3 + rock, 14, 2, '#6d4c41');
-    R(ctx, x - 9, y - 3 + rock, 18, 1, '#a1887f');
-    drawPerson(ctx, x, y - 1 + rock, look);
-    return;
-  }
+/** 필드의 배 — 그 단계의 필드용 배 그림 위에 사람이 선다. (x, y)는 수면 위 배 가운데이고, 흔들림은 배와 사람이 함께 따른다 */
+export function drawBoat(ctx: Ctx, x: number, y: number, t: number, look: Look = DEFAULT_LOOK, tier: number) {
   const l = fieldBoatLayout(tier, x, y, t);
   drawSprite(ctx, FIELD_BOAT_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top, { outline: OUTLINE_DARK });
   drawPerson(ctx, l.footX, l.footY, look);

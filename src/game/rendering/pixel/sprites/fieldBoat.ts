@@ -1,11 +1,16 @@
 // 필드 배 배치 계산 — 단계별 필드용 배 그림 위에 사람을 세우고 이름표·말풍선 높이를 정한다. 그리기는 하지 않는다.
 import {
-  FIELD_BOAT_DECK_COL, FIELD_BOAT_FEET, FIELD_BOAT_SPRITES, FIELD_BOAT_W, FIELD_BOAT_WATERLINE,
+  FIELD_BOAT_DECK_COL, FIELD_BOAT_FEET, FIELD_BOAT_H, FIELD_BOAT_SPRITES, FIELD_BOAT_W, FIELD_BOAT_WATERLINE,
 } from '../../../content/sprites/fieldBoatSprites.js';
 import { opaqueBounds } from '../../../content/sprites/types.js';
 
 /** 발에서 가장 높은 모자 끝까지 */
 export const PERSON_TOP = 20;
+/** 배 위 미리보기 캔버스(그림 단위) — 모자가 배 그림 맨 위 행 위로 나오는 만큼 위쪽 여유를 두고, (x, y)는 drawBoat에 넘길 배 가운데·수면 자리다 */
+export const FIELD_BOAT_PREVIEW = (() => {
+  const pad = PERSON_TOP - FIELD_BOAT_FEET;
+  return { w: FIELD_BOAT_W, h: FIELD_BOAT_H + pad, x: FIELD_BOAT_W / 2, y: FIELD_BOAT_WATERLINE + pad };
+})();
 /** 이름표와 그 아래 가장 높은 것 사이 간격 */
 const NAME_GAP = 3;
 const ROCK_RATE = 2.2;
