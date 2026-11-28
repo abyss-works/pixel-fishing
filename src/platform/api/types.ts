@@ -295,7 +295,7 @@ export interface AdminRetentionRow {
 /** 끝난 접속 세션 한 건. 시각은 ISO 문자열이다 */
 export interface AdminSessionRow {
   id: number; userId: string; opHandle?: string; nick: string | null;
-  startedAt: string; endedAt: string; durationSec: number;
+  startedAt: string; endedAt: string | null; durationSec: number;
 }
 export interface AdminEconomyRow {
   day: string; sells: number; sell_gold: number; coupon_gold: number; mail_gold: number;

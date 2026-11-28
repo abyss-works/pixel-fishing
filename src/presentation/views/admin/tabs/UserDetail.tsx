@@ -371,7 +371,7 @@ function UserSessions({ user }: { user: AdminUserRow }) {
               {sessions.map(s => (
                 <tr key={s.id}>
                   <td className="whitespace-nowrap text-xs">{fmtDT(s.startedAt)}</td>
-                  <td className="whitespace-nowrap text-xs text-text-dim">{fmtDT(s.endedAt)}</td>
+                  <td className="whitespace-nowrap text-xs text-text-dim">{s.endedAt ? fmtDT(s.endedAt) : '진행 중'}</td>
                   <td className="whitespace-nowrap text-right text-xs">{fmtDuration(s.durationSec)}</td>
                 </tr>
               ))}
