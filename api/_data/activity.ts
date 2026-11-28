@@ -17,10 +17,16 @@ const SESSION_JOIN_GAP = sql`interval '2 minutes'`;
 export async function startSession(db: Executor, uid: string, startedISO: string, nowISO: string): Promise<string> {
   const started = at(startedISO);
   const now = at(nowISO);
+  // 서버가 비정상 종료돼 남은 오래된 열린 행은 마지막 확인 시각에서 닫는다. 최근 열린 행은 다른 연결이
+  // 아직 살아 있을 수 있으므로 건드리지 않고 새 행을 만든다.
+  await db.execute(sql`update public.play_sessions
+    set ended_at = last_seen_at,
+        duration_sec = extract(epoch from last_seen_at - started_at)::int
+    where user_id = ${uid} and ended_at is null and last_seen_at < ${started} - ${SESSION_JOIN_GAP}`);
   const { rows } = await db.execute<{ started_at: string }>(sql`with prev as (
       select id, started_at from public.play_sessions
       where user_id = ${uid} and started_at <= ${started}
-        and (ended_at is null or ended_at >= ${started} - ${SESSION_JOIN_GAP})
+        and ended_at is not null and ended_at >= ${started} - ${SESSION_JOIN_GAP}
       order by started_at desc
       limit 1
       for update

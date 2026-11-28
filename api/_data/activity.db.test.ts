@@ -76,6 +76,24 @@ describe('진행 중 세션', () => {
     expect(await openSessionsOf(uid)).toEqual([{ s: '2030-01-01 00:00:00+00', e: '2030-01-01 04:00:00+00', d: 14_400, seen: '2030-01-01 04:00:00+00' }]);
   });
 
+  it('오래 남은 열린 행은 마지막 확인 시각에서 닫고 새 세션을 만들며, 최근 열린 행과는 겹쳐도 서로 닫지 않는다', async () => {
+    const uid = await user();
+    await startSession(database.db, uid, '2030-01-03T00:00:00Z', '2030-01-03T00:00:00Z');
+    // 한 시간 뒤 새 연결 — 앞 열린 행은 마지막 확인 시각에서 닫는다
+    await startSession(database.db, uid, '2030-01-03T01:00:00Z', '2030-01-03T01:00:00Z');
+    expect(await openSessionsOf(uid)).toEqual([
+      { s: '2030-01-03 00:00:00+00', e: '2030-01-03 00:00:00+00', d: 0, seen: '2030-01-03 00:00:00+00' },
+      { s: '2030-01-03 01:00:00+00', e: null, d: null, seen: '2030-01-03 01:00:00+00' },
+    ]);
+    // 같은 파드 교체처럼 최근 열린 행이 남아 있는 채 새 연결이 와도 새 행을 만들고, 이전 연결은 자기 행만 닫는다
+    await startSession(database.db, uid, '2030-01-03T01:01:00Z', '2030-01-03T01:01:00Z');
+    await recordSession(database.db, uid, '2030-01-03T01:00:00Z', '2030-01-03T01:01:00Z');
+    const rows = await openSessionsOf(uid);
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toMatchObject({ s: '2030-01-03 01:00:00+00', e: '2030-01-03 01:01:00+00', d: 60 });
+    expect(rows[2]).toMatchObject({ s: '2030-01-03 01:01:00+00', e: null, d: null });
+  });
+
   it('2분 안쪽 재연결은 끝난 세션을 다시 열어 같은 행으로 이어 간다', async () => {
     const uid = await user();
     await startSession(database.db, uid, '2030-01-02T00:00:00Z', '2030-01-02T00:00:00Z');

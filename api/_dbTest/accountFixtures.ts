@@ -99,6 +99,8 @@ export async function seedFullAccount(client: Client, spec: AccountSpec & { nick
   await client.query(`insert into public.guild_join_requests (user_id, guild_id) values ($1, $2)`, [uid, guild.id]);
   await client.query(`insert into public.play_sessions (user_id, started_at, ended_at, duration_sec) values ($1, now(), now(), 0)`, [uid]);
   await client.query(`insert into public.user_active_days (user_id, day) values ($1, current_date)`, [uid]);
+  await client.query(`insert into public.user_catch_daily (user_id, day, manual, idle) values ($1, current_date, 1, 0)`, [uid]);
+  await client.query(`insert into public.user_zone_visits (user_id, zone, first_at, last_at, visits) values ($1, 'pacific', now(), now(), 1)`, [uid]);
   await client.query(`insert into public.last_positions (user_id, region, x, y) values ($1, 'world', 10, 20)`, [uid]);
   await client.query(`insert into public.consent_records (user_id, document, version, age_confirmed, channel) values ($1, 'terms', '2030-01-01', true, 'google-link')`, [uid]);
   await client.query(`insert into public.achievement_counters (user_id, key, value) values ($1, 'sell.gold', 0)`, [uid]);
