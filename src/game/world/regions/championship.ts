@@ -198,7 +198,7 @@ function drawWinterSparkles(ctx: CanvasRenderingContext2D, t: number) {
     rect(ctx, fx, fy, 2, 1, rgba([205, 238, 255], blink));
     rect(ctx, fx + 1, fy - 1, 1, 3, rgba([205, 238, 255], blink * 0.6));
   }
-  pixelGlow(ctx, 232, 172, 54 * 0.3, [79, 195, 247], (0.06 + pulse * 0.03) * 0.3);
+  pixelGlow(ctx, 232, 172, 54 * 0.5, [79, 195, 247], (0.06 + pulse * 0.03) * 0.5);
 
   const trees = CHAMPIONSHIP.decorations.filter(d => d.kind === 'xmasTree');
   const colors: readonly (readonly [number, number, number])[] = [[229, 57, 53], [255, 213, 79], [79, 195, 247]];

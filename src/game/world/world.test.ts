@@ -885,6 +885,12 @@ describe('이벤트 2: 강태공 분지 호수(championship)', () => {
       .map(Number);
     expect(frostAlpha.length, '서리 반짝임').toBeGreaterThan(0);
     expect(Math.max(...frostAlpha), '서리 반짝임 강도 30%').toBeLessThanOrEqual(0.24);
+    const centerAlpha = colors
+      .map(c => /^rgba\(79, 195, 247, ([0-9.]+)\)$/.exec(c)?.[1])
+      .filter((v): v is string => Boolean(v))
+      .map(Number)
+      .filter(v => v < 0.1);
+    expect(Math.max(...centerAlpha), '호수 중앙 광원 강도 50%').toBeGreaterThanOrEqual(0.03);
   });
 
   it('분지 호수 어군 6곳이 배치되고 호수 4면 보행로·데크에서 모두 도달 가능하며 29개 장식이 겹치지 않는다', () => {
