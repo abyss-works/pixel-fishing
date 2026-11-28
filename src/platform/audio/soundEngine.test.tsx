@@ -385,6 +385,28 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
     expect(contexts[0].bufferSources).toHaveLength(1);
   });
 
+  it('새 구역 음원 로딩 중 백그라운드로 가면 이전 트랙 재생 위치를 새 트랙에 이어 쓰지 않는다', async () => {
+    engine.syncSettings({ bgmEnabled: true, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 });
+    await flushMicrotasks();
+
+    const ctx = contexts[0];
+    expect(ctx.bufferSources).toHaveLength(1);
+    engine.setBgmTrack('christmas');
+    ctx.currentTime = 22;
+
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushMicrotasks();
+
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushMicrotasks();
+
+    const latest = ctx.bufferSources[ctx.bufferSources.length - 1];
+    expect(fetchSpy).toHaveBeenLastCalledWith('/audio/bgm-little-lantern-loop-parade.mp3');
+    expect(latest.startedOffset).toBe(0);
+  });
+
   it('visibilitychange hidden / pagehide 시 즉시 전면 음소거하고 SFX 큐·쿨다운을 폐기한다', async () => {
     engine.syncSettings({ bgmEnabled: true, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 });
     await flushMicrotasks();

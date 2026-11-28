@@ -142,7 +142,9 @@ export class SoundEngine {
     if (this.disposed || this.bgmTrack === track) return;
     this.bgmTrack = track;
     this.pausedOffset = 0;
-    this.pausedByVisibility = false;
+    if (!this.isBackgrounded()) {
+      this.pausedByVisibility = false;
+    }
     if (!this.settings.bgmEnabled || this.isBackgrounded() || this.state === 'bg-muted') return;
     void this.switchBgmTrack(track);
   }
@@ -730,7 +732,7 @@ export class SoundEngine {
     }
 
     if (this.activeVoice) {
-      this.pausedOffset = this.getCurrentPosition();
+      this.pausedOffset = this.activeVoice.track === this.bgmTrack ? this.getCurrentPosition() : 0;
       this.pausedByVisibility = true;
     }
     this.state = 'bg-muted';
