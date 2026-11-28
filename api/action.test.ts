@@ -4,7 +4,7 @@
 // NodeNext 설정이 서버 모듈의 해상도를 정적으로 검사하므로 여기서는 중복하지 않는다.
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import handler, {
-  fastCatch, guildLogsOf, isSantaHatGiftActive, parseFortuneSetArgs, parseServerAction, recordsToDex,
+  catchLedgerCounts, fastCatch, guildLogsOf, isSantaHatGiftActive, parseFortuneSetArgs, parseServerAction, recordsToDex,
   SANTA_HAT_GIFT_KEY, SKIP_DETAIL,
 } from './action.js';
 import type { RecordRow, StateRow } from './_data/load.js';
@@ -138,6 +138,18 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
     // 요리와 기운 설정·기운 변환·물약 사용은 가방 개체를 쓰지 않아 스킵하고, 기운 얻기는 개체를 소비하므로 스킵하지 않는다
     for (const t of ['cook', 'cancelCook', 'eat', 'transmuteEnergy', 'usePotion', 'setEnergyTarget', 'resetEnergyTargets', 'dismissBaitRefund', 'setAutoLockOnCatch']) expect(SKIP_DETAIL.has(t), t).toBe(true);
     expect(SKIP_DETAIL.has('extractEnergy')).toBe(false);
+  });
+});
+
+
+describe('catchLedgerCounts', () => {
+  it('수동 포획과 방치 포획을 나누고, 방치 정산 결과를 음수 없이 더한다', () => {
+    const manual = { type: 'catch', payload: { judgment: 'good' } };
+    const auto = { type: 'catch', payload: { judgment: 'auto' } };
+    expect(catchLedgerCounts([manual])).toEqual({ manual: 1, idle: 0 });
+    expect(catchLedgerCounts([auto])).toEqual({ manual: 0, idle: 1 });
+    expect(catchLedgerCounts([], 4)).toEqual({ manual: 0, idle: 4 });
+    expect(catchLedgerCounts([manual, auto], 3)).toEqual({ manual: 1, idle: 4 });
   });
 });
 

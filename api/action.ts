@@ -1291,13 +1291,12 @@ async function route(req: Req, res: Res): Promise<void> {
   // 실패해도 상태는 되돌리지 않는다. 다만 조용히 잃지 않도록 보고한다.
   // 만료 정리는 읽을 때 이미 판정이 끝나 있어 늦거나 유실돼도 판정은 같다. 다음 수배 액션이 다시 정리한다.
   // 활동일은 DAU·리텐션의 장기 정본이다. 이 쓰기가 유실되면 예약 작업이 남아 있는 events로 다시 채운다
-  const catchEvents = out.events.filter(e => e.type === 'catch' || e.type === 'eventCatch');
-  const idleCatches = catchEvents.filter(e => e.payload.judgment === 'auto').length + (idleSettled?.result.catches ?? 0);
+  const catches = catchLedgerCounts(out.events, idleSettled?.result.catches ?? 0);
   const followUps: (SQL | null)[] = [
     eventsInsert(uid, out.events, eventNow, Object.keys(counterInc).length > 0,
       action.type === 'catch' ? integrityEval?.modifier ?? null : null),
     activeDayUpsert(uid, eventNow),
-    catchDailyUpsert(uid, eventNow, catchEvents.length - idleCatches, idleCatches),
+    catchDailyUpsert(uid, eventNow, catches.manual, catches.idle),
   ];
   if (nextVersion % SNAPSHOT_EVERY === 0) followUps.push(snapshotInsert(uid, out.state, nowISO));
   followUps.push(...expiredCleanup(uid, expired, dayStart));
@@ -1503,6 +1502,17 @@ export function clearQuestForAction(action: GameAction): BountyQuest | null {
 }
 
 /** 액션 이벤트가 길드 항해일지에 남기는 줄 — 전설 등급 캐치(돌연변이는 |variant 구분)와 네임드 토벌 납품 */
+
+/** 포획 이벤트와 방치 정산 결과를 수동·방치 원장 수로 나눈다. 방치 정산은 포획 이벤트 없이 결과 수만 온다 */
+export function catchLedgerCounts(
+  events: readonly GameEvent[],
+  idleSettledCatches = 0,
+): { manual: number; idle: number } {
+  const catchEvents = events.filter(e => e.type === 'catch' || e.type === 'eventCatch');
+  const auto = catchEvents.filter(e => e.payload.judgment === 'auto').length;
+  return { manual: catchEvents.length - auto, idle: auto + idleSettledCatches };
+}
+
 export function guildLogsOf(events: readonly GameEvent[]): { kind: GuildLogKind; detail: string }[] {
   return events.flatMap((e): { kind: GuildLogKind; detail: string }[] => {
     const p = e.payload as { fishId?: unknown; form?: unknown; questId?: unknown };

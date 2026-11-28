@@ -1,4 +1,4 @@
-// 활동 기록(play_sessions·user_active_days·daily_stats) 쓰기 소유 모듈.
+// 활동 기록(play_sessions·user_active_days·daily_stats·user_catch_daily·user_zone_visits) 쓰기 소유 모듈.
 // 접속 세션은 실시간 채널이 연결이 끝날 때, 활동일은 액션 확정의 후속 쓰기가, 일별 집계는 매일 예약 작업이 쓴다.
 // 날짜는 모두 KST 하루 축이다.
 import { sql } from 'drizzle-orm';
@@ -11,8 +11,8 @@ import { isCatchEventSql } from './telemetry.js';
 const SESSION_JOIN_GAP = sql`interval '2 minutes'`;
 
 /**
- * 연결이 열릴 때 세션을 시작한다. 직전 세션이 2분 안쪽에서 끝났거나 아직 열려 있으면 그 세션을 다시 열고,
- * 아니면 새 행을 넣는다. 돌려주는 시각은 이 연결이 이어받은 세션의 시작 시각이다.
+ * 연결이 열릴 때 세션을 시작한다. 끝난 세션이 2분 안쪽에서 끝났으면 그 세션을 다시 열고, 아니면 새 행을 넣는다.
+ * 최근에 열려 있는 세션은 다른 연결이 살아 있을 수 있어 건드리지 않는다. 돌려주는 시각은 이 연결이 이어받은 세션의 시작 시각이다.
  */
 export async function startSession(db: Executor, uid: string, startedISO: string, nowISO: string): Promise<string> {
   const started = at(startedISO);
