@@ -51,7 +51,7 @@ export function TabState({ loading, error, empty, emptyText, onRetry }: {
   loading?: boolean; error?: string | null; empty?: boolean; emptyText?: string;
   onRetry?: () => void;
 }) {
-  if (loading) return <Note size="xs" className="my-0">불러오는 중…</Note>;
+  if (loading) return <Note size="xs" className="my-0">불러오는 중</Note>;
   if (error) {
     return (
       <Inset tone="deep" className="flex flex-col items-start gap-2 p-3">

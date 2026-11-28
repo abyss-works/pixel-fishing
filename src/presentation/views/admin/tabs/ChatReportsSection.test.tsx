@@ -88,6 +88,10 @@ describe('ChatReportsSection', () => {
 
     const row = (await screen.findByText('무례유저(rude@example.com)')).closest('tr')!;
     fireEvent.click(within(row).getByRole('button', { name: '제재' }));
+    const dialog = await screen.findByRole('dialog', { name: '계정 제재' });
+    expect(within(dialog).getByText(/무례유저\(rude@example.com\) 계정의 게임 진행을 막아요/)).toBeInTheDocument();
+    expect(mocks.restrict).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '제재하기' }));
     await waitFor(() => expect(mocks.restrict).toHaveBeenCalledWith(RUDE, true));
     expect(await within(row).findByRole('button', { name: '제재 해제' })).toBeInTheDocument();
 

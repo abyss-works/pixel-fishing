@@ -752,6 +752,14 @@ describe('UI 시스템 가드', () => {
     expect(offenders).toEqual([]);
   });
 
+  const NATIVE_TITLE_ON_CONTROL_RE = /<(?:Button|ToggleChip|IconButton|PillButton)\b[^>]*\stitle=/;
+  it('버튼 계열 공용 컴포넌트에는 브라우저 기본 title을 넘기지 않는다', () => {
+    const offenders = presentationFiles.filter(f => NATIVE_TITLE_ON_CONTROL_RE.test(f.src)).map(f => f.path);
+    expect(offenders).toEqual([]);
+    expect(NATIVE_TITLE_ON_CONTROL_RE.test('<ToggleChip title="가" pressed>')).toBe(true);
+    expect(NATIVE_TITLE_ON_CONTROL_RE.test('<Button aria-label="가">')).toBe(false);
+  });
+
   it('게임 UI는 PillButton을 쓰지 않는다(admin/devtools 전용)', () => {
     const targets = presentationFiles.filter(f => isGameUi(f.path) && f.path !== 'ui/PillButton.tsx');
     const offenders = targets.filter(f => /\bPillButton\b/.test(f.src)).map(f => f.path);

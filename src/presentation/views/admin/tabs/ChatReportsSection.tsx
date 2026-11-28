@@ -5,8 +5,10 @@ import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
 import Note from '../../../ui/Note';
 import { cx } from '../../../ui/cx';
+import { useDialogs } from '../../../ui/useDialogs';
 import { fmtDT } from '../../../../features/admin/model/metrics';
 import { adminIdentityLookup } from '../../../../features/admin/model/adminViews';
+import { restrictConfirmSpec } from '../../../../features/admin/model/userActionConfirm';
 import { readAdminChatReports, readAdminUsers } from '../../../../features/admin/service/queries';
 import { adminKeys } from '../../../../features/admin/service/queryKeys';
 import { useAdminQuery } from '../../../../features/admin/service/useAdminQuery';
@@ -54,6 +56,7 @@ export default function ChatReportsSection({ onCompose }: {
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const { confirm, dialogs } = useDialogs();
 
   const reports = reportsQuery.data ?? NO_REPORTS;
   const users = usersQuery.data ?? NO_USERS;
@@ -69,6 +72,11 @@ export default function ChatReportsSection({ onCompose }: {
   const targetUserOf = (uid: string) => userByUid.get(uid.toLowerCase()) ?? null;
 
   const toggleRestrict = async (target: AdminUserRow) => {
+    const ok = await confirm({
+      layer: 'app',
+      ...restrictConfirmSpec(target, target.restricted === true),
+    });
+    if (!ok) return;
     setBusyUid(target.user_id);
     setActionError(null);
     try {
@@ -165,6 +173,7 @@ export default function ChatReportsSection({ onCompose }: {
                       onClose={() => setSelectedUid(null)} onCompose={onCompose} />
         </Suspense>
       )}
+      {dialogs}
     </>
   );
 }
