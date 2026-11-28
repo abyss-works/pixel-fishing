@@ -859,6 +859,34 @@ describe('이벤트 2: 강태공 분지 호수(championship)', () => {
     expect(hitsShoreRing).toBe(false);
   });
 
+  it('겨울 반짝임 상시 연출이 광원·서리·장식 세 층을 정해진 강도로 그린다', () => {
+    const champ = REGION_PACKS.championship;
+    const rects: Array<{ x: number; y: number; w: number; h: number; color: string }> = [];
+    let fillStyle = '';
+    const mockCtx = {
+      globalCompositeOperation: 'source-over',
+      save() {},
+      restore() {},
+      get fillStyle() { return fillStyle; },
+      set fillStyle(v: string) { fillStyle = v; },
+      fillRect(x: number, y: number, w: number, h: number) {
+        rects.push({ x, y, w, h, color: fillStyle });
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    champ.flavor!(mockCtx, 0);
+    const colors = rects.map(r => r.color);
+
+    expect(colors.some(c => c.startsWith('rgba(255, 213, 79,')), '따뜻한 광원').toBe(true);
+    expect(colors).toContain('rgba(229, 57, 53, 0.9)');
+    const frostAlpha = colors
+      .map(c => /^rgba\(205, 238, 255, ([0-9.]+)\)$/.exec(c)?.[1])
+      .filter((v): v is string => Boolean(v))
+      .map(Number);
+    expect(frostAlpha.length, '서리 반짝임').toBeGreaterThan(0);
+    expect(Math.max(...frostAlpha), '서리 반짝임 강도 30%').toBeLessThanOrEqual(0.24);
+  });
+
   it('분지 호수 어군 6곳이 배치되고 호수 4면 보행로·데크에서 모두 도달 가능하며 29개 장식이 겹치지 않는다', () => {
     const champ = REGION_PACKS.championship;
     const schools = schoolsOf('championship', TEST_DAY);
