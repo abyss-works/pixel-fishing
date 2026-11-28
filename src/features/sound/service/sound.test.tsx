@@ -18,7 +18,8 @@ import {
   emitRewardClaimSound,
   emitShopSellSound,
 } from './soundEvents';
-import { resetSoundSettings, useSoundSettings } from './useSound';
+import type { RegionId } from '../../../game/content/places';
+import { resetSoundSettings, useGameSound, useRegionBgm, useSoundSettings } from './useSound';
 
 describe('sound feature service', () => {
   beforeEach(() => {
@@ -55,6 +56,30 @@ describe('sound feature service', () => {
     expect(localStorage.getItem('pf-sound-sfx')).toBe('on');
     expect(localStorage.getItem('pf-sound-bgm-volume')).toBe('0.8');
     expect(localStorage.getItem('pf-sound-sfx-volume')).toBe('0.25');
+  });
+
+  it('useRegionBgm은 분지 호수에서 크리스마스 배경음, 다른 구역에서 기본 배경음을 요청한다', () => {
+    const spy = vi.spyOn(soundApi, 'setBgmTrack').mockImplementation(() => {});
+    const { rerender } = renderHook(({ region }: { region: RegionId }) => useRegionBgm(region), {
+      initialProps: { region: 'world' },
+    });
+
+    expect(spy).toHaveBeenLastCalledWith('voyage');
+    rerender({ region: 'championship' });
+    expect(spy).toHaveBeenLastCalledWith('christmas');
+    rerender({ region: 'world' });
+    expect(spy).toHaveBeenLastCalledWith('voyage');
+  });
+
+  it('useGameSound은 엔진 동기화 전에 현재 구역 트랙을 고른다', () => {
+    const trackSpy = vi.spyOn(soundApi, 'setBgmTrack').mockImplementation(() => {});
+    const syncSpy = vi.spyOn(soundApi, 'ensureSoundEngineSync').mockImplementation(() => {});
+
+    renderHook(() => useGameSound('championship'));
+
+    expect(trackSpy).toHaveBeenCalledWith('christmas');
+    expect(syncSpy).toHaveBeenCalled();
+    expect(trackSpy.mock.invocationCallOrder[0]).toBeLessThan(syncSpy.mock.invocationCallOrder[0]);
   });
 
   it('soundEvents는 명세된 조건과 우선순위로 playSfx를 호출한다', () => {
