@@ -27,7 +27,7 @@ export type LiveBusEvent =
   | { t: 'setFame'; uid: string; fame: number; sourcePodId?: string }
   | { t: 'setBoat'; uid: string; boat: number; sourcePodId?: string }
   | { t: 'setBlocked'; uid: string; ids: string[]; sourcePodId?: string }
-  | { t: 'setGuild'; uid: string; guild: string | null; sourcePodId?: string }
+  | { t: 'setGuild'; uid: string; guild: string | null; name: string | null; sourcePodId?: string }
   | { t: 'broadcastCatchFx'; uid: string; payload: CatchFxPayload; sourcePodId?: string }
   | { t: 'kickUser'; uid: string; reason?: string; sourcePodId?: string }
   | { t: 'disconnectWidget'; uid: string; sourcePodId?: string }
@@ -51,7 +51,7 @@ export interface LiveBus {
   setFame(uid: string, fame: number): Promise<void>;
   setBoat(uid: string, boat: number): Promise<void>;
   setBlocked(uid: string, ids: readonly string[]): Promise<void>;
-  setGuild(uid: string, guild: string | null): Promise<void>;
+  setGuild(uid: string, guild: string | null, name: string | null): Promise<void>;
   broadcastCatchFx(uid: string, payload: CatchFxPayload): Promise<void>;
   kickUser(uid: string, reason?: string, sourcePodId?: string): Promise<void>;
   disconnectWidget(uid: string): Promise<void>;
@@ -114,8 +114,8 @@ export class InProcessLiveBus implements LiveBus {
     this.emit({ t: 'setBlocked', uid, ids: [...ids] });
   }
 
-  async setGuild(uid: string, guild: string | null): Promise<void> {
-    this.emit({ t: 'setGuild', uid, guild });
+  async setGuild(uid: string, guild: string | null, name: string | null): Promise<void> {
+    this.emit({ t: 'setGuild', uid, guild, name });
   }
 
   async broadcastCatchFx(uid: string, payload: CatchFxPayload): Promise<void> {

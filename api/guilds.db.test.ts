@@ -20,7 +20,8 @@ const notes: [string, ServerMessage][] = [];
 provideNotify((uid, msg) => { notes.push([uid, msg]); });
 const guildNotes: [string, ServerMessage][] = [];
 provideNotifyGuild((guildId, msg) => { guildNotes.push([guildId, msg]); });
-const routes = guildRoutes((uid, guild) => { changes.push([uid, guild]); });
+const changeNames: [string, string | null][] = [];
+const routes = guildRoutes((uid, guild, name) => { changes.push([uid, guild]); changeNames.push([uid, name]); });
 
 beforeAll(async () => {
   env = await startActionEnv();
@@ -72,6 +73,7 @@ describe('길드 함수', () => {
     expect(made).toMatchObject({ status: 201 });
     const id = (made.body as { id: string }).id;
     expect(changes.at(-1)).toEqual([A, id]);
+    expect(changeNames.at(-1)).toEqual([A, '심해선단']);
     expect(await call('/api/guilds', 'POST', B, { body: { name: '심해선단' } })).toMatchObject({ status: 409, body: { error: 'name-taken' } });
 
     const code = (await mine(A)).guild!.code;
@@ -90,6 +92,7 @@ describe('길드 함수', () => {
       .toMatchObject({ status: 201, body: { id, result: 'joined' } });
     expect(await call('/api/guild-memberships', 'POST', C, { body: { code } })).toMatchObject({ status: 201 });
     expect(changes.at(-1)).toEqual([C, id]);
+    expect(changeNames.at(-1)).toEqual([C, '심해선단']);
     expect(await call('/api/guilds/:id', 'PATCH', B, { params: { id }, body: { joinMode: 'closed' } }))
       .toMatchObject({ status: 403, body: { error: 'not-leader' } });
 
@@ -114,6 +117,7 @@ describe('길드 함수', () => {
     expect(await call('/api/guilds/:id/members/:uid', 'DELETE', A, { params: { id, uid: C } }))
       .toMatchObject({ status: 200, body: { result: 'kicked' } });
     expect(changes.at(-1)).toEqual([C, null]);
+    expect(changeNames.at(-1)).toEqual([C, null]);
     expect(notes.at(-1)).toEqual([C, { t: 'guild', kind: 'updated', guild: '', nick: null }]);
     expect(guildNotes.at(-1)).toEqual([id, { t: 'guild', kind: 'updated', guild: '', nick: null }]);
     expect(await call('/api/guilds/:id/leader', 'PUT', A, { params: { id }, body: { uid: 'x' } })).toMatchObject({ status: 400 });
@@ -147,6 +151,7 @@ describe('길드 함수', () => {
     expect(await call('/api/guilds/:id/requests/:uid/approval', 'POST', A, { params: { id, uid: B } }))
       .toMatchObject({ status: 201, body: { result: 'approved' } });
     expect(changes.at(-1)).toEqual([B, id]);
+    expect(changeNames.at(-1)).toEqual([B, '승인선단']);
     expect(notes.at(-1)).toEqual([B, { t: 'guild', kind: 'approved', guild: '승인선단', nick: null }]);
     expect(await call('/api/guilds/:id/requests/:uid', 'DELETE', A, { params: { id, uid: C } }))
       .toMatchObject({ status: 200, body: { result: 'rejected' } });
@@ -255,6 +260,7 @@ describe('길드 이름 바꾸기 함수', () => {
     expect(await goldOf(F)).toBe(250_000);
     expect(await rename(F, id, ' 새이름 ')).toMatchObject({ status: 200, body: { name: '새이름', gold: 150_000 } });
     expect(await goldOf(F)).toBe(150_000);
+    expect(changeNames.slice(-1)).toEqual([[F, '새이름']]);
     expect(await rename(F, id, '또새이름')).toMatchObject({ status: 409, body: { error: 'renamed-today' } });
     const view = (await call('/api/guilds/me', 'GET', F)).body as { guild: {
       name: string; renamedAt: string | null; logbook: { kind: string; detail: string }[] } };
@@ -332,6 +338,7 @@ describe('길드 갱신 실시간 알림', () => {
 
     expect(await call('/api/guilds/:id/name', 'PUT', J, { params: { id }, body: { name: '새갱신선단' } })).toMatchObject({ status: 200 });
     expect(guildNotes).toHaveLength(7);
+    expect(changeNames.filter(([, n]) => n === '새갱신선단').map(([u]) => u).sort()).toEqual([J, K, L].sort());
 
     expect(await call('/api/guilds/:id/members/:uid', 'DELETE', L, { params: { id, uid: L } })).toMatchObject({ body: { result: 'left' } });
     expect(await call('/api/guilds/:id/members/:uid', 'DELETE', J, { params: { id, uid: K } })).toMatchObject({ body: { result: 'kicked' } });

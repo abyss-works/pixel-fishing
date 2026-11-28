@@ -133,6 +133,13 @@ export async function guildIdOf(db: Executor, uid: string): Promise<string | nul
   return rows[0]?.id ?? null;
 }
 
+/** 그 사용자가 지금 속한 길드의 이름. 없으면 null */
+export async function guildNameOf(db: Executor, uid: string): Promise<string | null> {
+  const { rows } = await db.execute<{ name: string }>(sql`select g.name from public.guild_members m
+    join public.guilds g on g.id = m.guild_id where m.user_id = ${uid} and m.left_at is null`);
+  return rows[0]?.name ?? null;
+}
+
 /** 내 길드와 길드원. 길드가 없으면 null */
 export async function myGuild(db: Executor, uid: string, nowISO: string): Promise<GuildView | null> {
   const { rows: [g] } = await db.execute<{
@@ -681,7 +688,7 @@ export async function setJoinSettings(db: Executor, uid: string, guildId: string
 }
 
 export type RenameGuildOutcome =
-  | { ok: true; name: string; gold: number }
+  | { ok: true; name: string; gold: number; members: string[] }
   | { ok: false; error: RenameError | 'not-member' | 'restricted' };
 
 /**
@@ -695,7 +702,7 @@ export async function renameGuild(withTransaction: Tx, uid: string, guildId: str
   return withTransaction(async tx => {
     const members = await lockMembers(tx, guildId);
     const me = members?.find(m => m.uid === uid);
-    if (!me) return { ok: false, error: 'not-member' };
+    if (!members || !me) return { ok: false, error: 'not-member' };
     const { rows: [g] } = await tx.execute<{ name: string; renamed_at: string | Date | null }>(sql`select name, renamed_at
       from public.guilds where id = ${guildId}`);
     const { rows: taken } = await tx.execute(sql`select 1 from public.guilds where lower(name) = lower(${name}) and id <> ${guildId}`);
@@ -710,7 +717,7 @@ export async function renameGuild(withTransaction: Tx, uid: string, guildId: str
     await tx.execute(sql`update public.guilds set name = ${name}, renamed_at = ${at(nowISO)} where id = ${guildId}`);
     await tx.execute(sql`insert into public.guild_logs (guild_id, user_id, kind, detail, created_at)
       values (${guildId}, ${uid}, 'rename', ${name}, ${at(nowISO)})`);
-    return { ok: true, name, gold: gold - GUILD_RENAME_COST };
+    return { ok: true, name, gold: gold - GUILD_RENAME_COST, members: members.map(m => m.uid) };
   });
 }
 
