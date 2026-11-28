@@ -77,7 +77,10 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
   const friends = useFriends(member);
   const moderation = useChatModeration(member);
   const [busy, setBusy] = useState(false);
-  const [reported, setReported] = useState(false);
+  const [reportedKey, setReportedKey] = useState<string | null>(null);
+  const reportKey = `${target.uid}:${target.chatId ?? ''}`;
+  const reported = reportedKey === reportKey;
+  const [subtab, setSubtab] = useState<ProfileSubtab>('achievements');
 
   if (loading) {
     return (
@@ -136,7 +139,7 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
   const report = (chatId: number) => run(async () => {
     const error = await moderation.report(chatId);
     if (error) return BLOCK_ERROR_TEXT[error];
-    setReported(true);
+    setReportedKey(reportKey);
     sendNotice(setToast, {
       kind: 'social.modalAction',
       text: '신고했어요. 운영자가 확인할게요.',
@@ -190,7 +193,7 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
     </div>
   );
 
-  return <ProfileDetail name={name} view={selectProfileView(profile)} actions={actions} />;
+  return <ProfileDetail name={name} view={selectProfileView(profile)} actions={actions} subtab={subtab} onSubtabChange={setSubtab} />;
 }
 
 // 등급색 — 가진 유물 칸의 테두리와 이름
@@ -205,12 +208,13 @@ const GRADE_STYLE: Record<NonNullable<ProfileView['collectibles']['artifacts']['
 };
 
 /** 상단 기본 정보 + 3개 서브탭(업적·수집품·도감 진척도) */
-function ProfileDetail({ name, view, actions }: {
+function ProfileDetail({ name, view, actions, subtab, onSubtabChange }: {
   name: string;
   view: ProfileView;
   actions: ReactNode;
+  subtab: ProfileSubtab;
+  onSubtabChange: (next: ProfileSubtab) => void;
 }) {
-  const [subtab, setSubtab] = useState<ProfileSubtab>('achievements');
   const [achCategory, setAchCategory] = useState<AchievementFilter>('all');
   const [claimedOnly, setClaimedOnly] = useState(false);
 
@@ -261,7 +265,7 @@ function ProfileDetail({ name, view, actions }: {
           { key: 'dex', label: '도감 진척도' },
         ]}
         activeKey={subtab}
-        onSelect={setSubtab}
+        onSelect={onSubtabChange}
       />
 
       {subtab === 'achievements' && (
