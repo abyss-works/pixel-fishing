@@ -81,6 +81,7 @@ import { guildMatesIn, sendRegion, useChat, useLive } from '../../../features/li
 import { useLiveNickSync } from '../../../features/live/service/useLiveNickSync';
 import { useNotices } from '../../../features/live/service/useNotices';
 import { useSpotState } from '../../../features/travel/service/useSpotState';
+import { useRegionBgm } from '../../../features/sound/service/useSound';
 import TraceCard from '../overlays/bounty/TraceCard';
 import RewardCard from '../overlays/rewards/RewardCard';
 import type { RewardWindow } from '../../../features/display/model/rewardsDue';
@@ -297,6 +298,7 @@ export default function GameView(props: GameViewProps) {
   const encounter = tracking ? selectEncounter(game, tracking, new Date().toISOString()) : null;
   const worldScene = scene.kind === 'region' && scene.id === 'world';
   const region: RegionId = scene.kind === 'region' ? scene.id : BASE_PACKS[scene.id].region;
+  useRegionBgm(region);
   // 미니맵의 길드원 점 — 지금 길드원(떠난 선원과 나 제외) 가운데 같은 바다에 접속한 사람
   const guildMates = useMemo(() => {
     const ids = new Set((guild?.members ?? []).filter(m => m.leftAt === null && m.uid !== chat.you).map(m => m.uid));

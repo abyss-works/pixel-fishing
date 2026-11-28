@@ -349,6 +349,42 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
     expect(contexts[0].bufferSources).toHaveLength(2);
   });
 
+  it('구역 배경음으로 전환하면 이벤트 음원을 지연 로드해 짧게 교차페이드하고 기본 음원 캐시를 재사용한다', async () => {
+    engine.syncSettings({ bgmEnabled: true, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 });
+    await flushMicrotasks();
+
+    const ctx = contexts[0];
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenLastCalledWith('/audio/bgm-pixel-voyage.mp3');
+    expect(ctx.bufferSources).toHaveLength(1);
+
+    engine.setBgmTrack('christmas');
+    await flushMicrotasks();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenLastCalledWith('/audio/bgm-little-lantern-loop-parade.mp3');
+    expect(ctx.bufferSources).toHaveLength(2);
+    expect(ctx.bufferSources[1].startedOffset).toBe(0);
+    expect(ctx.gains[4].gain.calls.some(c => c.method === 'linearRampToValueAtTime' && c.args[0] === 0)).toBe(true);
+    expect(ctx.gains[5].gain.calls.some(c => c.method === 'linearRampToValueAtTime' && c.args[0] === 1)).toBe(true);
+
+    engine.setBgmTrack('voyage');
+    await flushMicrotasks();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(ctx.bufferSources.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('배경음이 아직 재생되기 전에 구역을 바꾸면 바뀐 구역의 음원만 처음 재생한다', async () => {
+    engine.setBgmTrack('christmas');
+    engine.syncSettings({ bgmEnabled: true, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 });
+    await flushMicrotasks();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith('/audio/bgm-little-lantern-loop-parade.mp3');
+    expect(contexts[0].bufferSources).toHaveLength(1);
+  });
+
   it('visibilitychange hidden / pagehide 시 즉시 전면 음소거하고 SFX 큐·쿨다운을 폐기한다', async () => {
     engine.syncSettings({ bgmEnabled: true, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 });
     await flushMicrotasks();
