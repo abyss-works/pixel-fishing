@@ -12,6 +12,7 @@ let list: () => LiveOnline[] | Promise<LiveOnline[]> = () => [];
 let notify: (uid: string, msg: ServerMessage) => void = () => {};
 let nickUpdater: (uid: string, nick: string) => void = () => {};
 let fameUpdater: (uid: string, fame: number) => void = () => {};
+let boatUpdater: (uid: string, boat: number) => void = () => {};
 let catchFxBroadcaster: (uid: string, payload: CatchFxPayload) => void = () => {};
 let guildNotify: (guildId: string, msg: ServerMessage) => void = () => {};
 let allNotify: (msg: ServerMessage) => void = () => {};
@@ -86,6 +87,15 @@ export function provideSetFame(fn: (uid: string, fame: number) => void): void {
 /** 활성 실시간 연결의 명성을 즉시 갱신한다 */
 export function setFame(uid: string, fame: number): void {
   fameUpdater(uid, fame);
+}
+
+export function provideSetBoat(fn: (uid: string, boat: number) => void): void {
+  boatUpdater = fn;
+}
+
+/** 활성 실시간 연결의 배 단계를 즉시 갱신하고 접속자에게 알린다 */
+export function setBoat(uid: string, boat: number): void {
+  boatUpdater(uid, boat);
 }
 
 export function provideBroadcastCatchFx(fn: (uid: string, payload: CatchFxPayload) => void): void {
