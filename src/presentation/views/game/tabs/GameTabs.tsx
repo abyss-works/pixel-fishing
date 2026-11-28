@@ -9,6 +9,7 @@ import type { ZoneId } from '../../../../game/content/zones';
 import type { RegionId } from '../../../../game/content/places';
 import { accountLockState } from '../../../../features/account/service/accountActions';
 import { DEX_VIEWS, TAB_ORDER, tabHasViews, type DexView, type TabKey } from './tabs';
+import type { EventDexSnapshot } from '../../../../features/dex/model/eventCatalog';
 import { selectNamedDex } from '../../../../features/dex/model/catalog';
 import { hasModifier, useKeyScope } from '../../../ui/hotkeys';
 import PixelIcon from '../../../ui/PixelIcon';
@@ -30,6 +31,7 @@ interface GameTabsProps {
   /** 길드 가방 용량 보너스 비율 */
   bagBonus: number;
   region: RegionId;
+  eventDex?: EventDexSnapshot;
   activeTab: TabKey;
   setActiveTab: (tab: TabKey) => void;
   game: GameState;
@@ -134,7 +136,7 @@ export default function GameTabs(props: GameTabsProps) {
   return (
     <Sidebar tabs={tabs} activeKey={activeTab} onSelect={onTab}
              sheetOpen={props.sheetOpen} onSheetClose={() => props.onSheetOpenChange(false)}>
-      {activeTab === 'region' && <VRegion region={props.region} game={game} />}
+      {activeTab === 'region' && <VRegion region={props.region} game={game} eventDex={props.eventDex} />}
       {activeTab === 'bag' && <BagTab game={game} accountState={accountLockState(props.account, props.accountFailed)} sellBonus={props.sellBonus} bagBonus={props.bagBonus} dispatch={props.dispatch} setToast={props.setToast} />}
       {activeTab === 'dex' && (
         <DexTab

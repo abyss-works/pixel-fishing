@@ -760,6 +760,7 @@ export default function GameView(props: GameViewProps) {
 
       <GameTabs
         region={region}
+        eventDex={eventsSnap?.eventDex}
         activeTab={activeTab} setActiveTab={setActiveTab}
         sheetOpen={sheetOpen} onSheetOpenChange={setSheetOpen}
         manageAccountOpen={manageAccountOpen} onManageAccountOpenChange={setManageAccountOpen}

@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import type { Fish, GameState } from '../../../../../game/rules/logic';
+import type { EventFish } from '../../../../../game/content/eventFish';
+import type { FormId } from '../../../../../game/content/fish';
 import type { RegionId } from '../../../../../game/world';
 import { useSpotState } from '../../../../../features/travel/service/useSpotState';
 import { useSchools } from '../../../../../features/gameplay/service/schoolDay';
 import { selectRegionViewData } from '../../../../../features/travel/model/regionView';
 import type { SpotStatus } from '../../../../../features/travel/model/regionView';
+import type { EventDexSnapshot } from '../../../../../features/dex/model/eventCatalog';
 import { fmtCompact3, fmtNum } from '../../../../ui/format';
 import { cx } from '../../../../ui/cx';
 import Button from '../../../../ui/Button';
@@ -21,6 +24,7 @@ import { RARITY_ORDER } from '../../../../../game/content/rarity';
 import DataTable from '../../../../ui/DataTable';
 import Inset from '../../../../ui/Inset';
 import DexDetail from '../dex/DexDetail';
+import EventFishDetail from '../dex/EventFishDetail';
 import RegionLoreModal from './RegionLoreModal';
 
 // 가까운 어군 노출 개수 — 3개면 한눈에 들어온다(요구).
@@ -67,14 +71,15 @@ const LEVEL_CLS = {
 //  등급 분포: 최상위 존 서브트리의 어군 등급 흐름(높음/보통/낮음 — 정성 표시)
 //  어군 정보: 캐스팅 사거리 내 어군 상세(4등급 3열 격자) ⇄ 가까운 어군 목록(거리순 3개, 게임 축척 미터)
 // 좌표·어군·구역은 전역 스토어(Field가 기록, 저장 안 함 — 클라 신뢰).
-export default function VRegion({ region, game }: { region: RegionId; game: GameState }) {
+export default function VRegion({ region, game, eventDex }: { region: RegionId; game: GameState; eventDex?: EventDexSnapshot }) {
   const { spot: currentSpot, zone: storeZone, pos } = useSpotState();
   const schools = useSchools(region);
   const {
     focused, zone, parentZone, tableZone, tableSpots, nearby,
     focusedFishes, focusedStatus, focusedDex, nextBoat,
-  } = selectRegionViewData(game, region, schools, storeZone, currentSpot, pos);
+  } = selectRegionViewData(game, region, schools, storeZone, currentSpot, pos, eventDex);
   const [fishDetail, setFishDetail] = useState<{ fish: Fish; initialForm: number } | null>(null);
+  const [eventDetail, setEventDetail] = useState<{ fish: EventFish; form: FormId } | null>(null);
   const [loreOpen, setLoreOpen] = useState(false);
 
   return (
@@ -159,7 +164,7 @@ export default function VRegion({ region, game }: { region: RegionId; game: Game
                       <RarityText rarity={rarity} />
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
-                      {group.map(({ fish: f, discovered: caught, shown, name, price }) => {
+                      {group.map(({ fish: f, eventFish, discovered: caught, shown, name, price, valueKind }) => {
                         const body = (
                           <>
                             <NightMark fish={f} discovered={caught} />
@@ -171,15 +176,19 @@ export default function VRegion({ region, game }: { region: RegionId; game: Game
                             </div>
                             {caught && (
                               <div className="inline-flex items-center justify-center gap-0.5 text-2xs leading-tight text-gold tabular-nums mt-0.5">
-                                <PixelIcon glyph="coin" size={9} className="shrink-0" />
-                                <span>{fmtCompact3(price)}</span>
+                                {valueKind === 'score'
+                                  ? <span>{fmtCompact3(price)}점</span>
+                                  : <><PixelIcon glyph="coin" size={9} className="shrink-0" /><span>{fmtCompact3(price)}</span></>}
                               </div>
                             )}
                           </>
                         );
                         return caught ? (
                           <Frame as="button" type="button" key={f.id} data-rarity={f.rarity}
-                                 onClick={() => setFishDetail({ fish: f, initialForm: shown.index })}
+                                 onClick={() => {
+                                   if (eventFish) setEventDetail({ fish: eventFish, form: shown.form });
+                                   else setFishDetail({ fish: f, initialForm: shown.index });
+                                 }}
                                  className={cx(RARITY_CARD, 'min-h-[76px] p-1.5 cursor-pointer hover:border-accent flex flex-col items-center justify-center text-center min-w-0')}>
                             {body}
                           </Frame>
@@ -228,6 +237,7 @@ export default function VRegion({ region, game }: { region: RegionId; game: Game
         </Inset>
       )}
       {fishDetail && <DexDetail key={`${fishDetail.fish.id}-${fishDetail.initialForm}`} fish={fishDetail.fish} game={game} initialForm={fishDetail.initialForm} onClose={() => setFishDetail(null)} />}
+      {eventDetail && <EventFishDetail key={`${eventDetail.fish.id}-${eventDetail.form}`} fish={eventDetail.fish} eventDex={eventDex} initialForm={eventDetail.form} onClose={() => setEventDetail(null)} />}
       {loreOpen && <RegionLoreModal zone={zone} parentZone={parentZone} onClose={() => setLoreOpen(false)} />}
     </div>
   );

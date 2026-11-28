@@ -295,6 +295,31 @@ describe('PlayerInfo', () => {
     expect(s.profileRetry).toHaveBeenCalledTimes(1);
   });
 
+  it('다른 플레이어를 고르면 이전 채팅 신고 표시를 지운다', async () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: '이 채팅 신고' }));
+    expect(await screen.findByRole('button', { name: '신고함' })).toBeTruthy();
+
+    cleanup();
+    show({ target: { uid: 'u2', nick: '고등어' } });
+    expect(screen.queryByRole('button', { name: '신고함' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '이 채팅 신고' })).toBeNull();
+  });
+
+  it('다른 플레이어를 고르거나 프로필을 다시 읽어도 선택한 서브탭을 유지한다', () => {
+    const { rerender } = show();
+    fireEvent.click(screen.getByRole('button', { name: '도감 진척도' }));
+    expect(screen.getByRole('heading', { name: '해역별 도감' })).toBeTruthy();
+
+    s.loading = true;
+    rerender(<PlayerInfo target={{ uid: 'u2', nick: '고등어' }} self={false} account="me@example.com" setToast={vi.fn()} />);
+    expect(screen.getByText('정보를 불러오는 중이에요.')).toBeTruthy();
+
+    s.loading = false;
+    rerender(<PlayerInfo target={{ uid: 'u2', nick: '고등어' }} self={false} account="me@example.com" setToast={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: '해역별 도감' })).toBeTruthy();
+  });
+
   it('차단 정보를 읽지 못하면 차단 버튼 자리에 안내와 다시 확인 버튼을 보인다', () => {
     s.blocked = null;
     s.modFailed = true;
