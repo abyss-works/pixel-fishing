@@ -44,8 +44,8 @@ describe('이벤트 2 어종 및 표준 스펙 계약', () => {
       weights: [7400, 2000, 500, 100],
       variantEv: 1.25,
     });
-    expect(EVENT2_SETTLEMENT_RATES.idle).toEqual([9, 12, 19, 84, 84, 128, 260, 979, 4569, 19534]);
-    expect(EVENT2_SETTLEMENT_RATES.manual).toEqual([19, 24, 40, 208, 208, 318, 651, 2602, 12609, 55027]);
+    expect(EVENT2_SETTLEMENT_RATES.idle).toEqual([14, 18, 29, 129, 129, 197, 400, 1506, 7029, 30052]);
+    expect(EVENT2_SETTLEMENT_RATES.manual).toEqual([20, 26, 43, 224, 224, 343, 701, 2803, 13579, 59260]);
     expect(EVENT2_SETTLEMENT_RATES.fame).toBe(4);
     expect(EVENT1_TRIO_TARGETS).toEqual([
       { fishId: 'salmon', form: 'normal' },
