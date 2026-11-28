@@ -2,6 +2,51 @@
 
 이 파일은 생성된다. 직접 고치지 않는다. 형식은 Keep a Changelog를 따른다.
 
+## [0.21.1] - 2026-11-27
+
+### 기능
+
+- 강태공 분지 호수 북쪽 호안 산타 오두막 문에 도보 퇴장 트리거를 연결해 village 집 출입구와 동일하게 걸어 나갈 수 있도록 했다. src/game/world/types.ts TriggerDef 유니언에 leaveEventZone 액션을 추가하고, src/game/world/regions/championship.ts 산타 오두막 문 위치에 퇴장 트리거를 배치했다. src/game/runtime/fieldEngine.ts GameFieldEngine은 onLeaveEventZone 콜백과 latchedLeaveEventZone 재발화 방지 래치를 처리하고, Field.tsx와 GameView.tsx를 통해 기존 leaveEventZone(EventZoneVeil 전환·원래 모자 및 위치 복귀)과 연결했다.
+  - 산타 오두막 문 도보 퇴장 트리거 및 콜백 연결(types.ts·championship.ts·fieldEngine.ts·Field·GameView): 이전 강태공 분지 호수에서 이벤트 창 나가기 버튼으로만 퇴장 가능(산타 오두막 문 트리거 없음), 이후 TriggerDef leaveEventZone 추가, 산타 오두막 문 도보 진입 시 onLeaveEventZone 콜백과 재발화 래치로 즉시 퇴장 전환 실행
+  - 커밋: 32977fba, f5aa3b3b, 01bfe8c9
+
+### UI
+
+- 메시지 창과 관리자 토글에서 운영진 별 아이콘(admin 큰별·maintainer 작은별)은 기존 노란(금색) 별(text-gold)로 유지하고, 운영진 닉네임만 돌연변이 자홍(--c-mutation)과 구분되는 부드러운 체리 블라썸 핑크 토큰(--c-staff, #ff8fab)으로 표시하도록 확정했다. src/index.css의 --c-staff 값을 #ff8fab로 조정하고, MessageLog.tsx에서 staffBadge가 있는 메시지의 별 아이콘은 text-gold, 닉네임은 text-staff를 적용하되 메시지 본문은 채널 색상(기본 본문색 또는 길드색)을 유지하도록 했다. access.tsx의 AdminStaffBadgeToggle 미리보기 별 아이콘도 text-gold로 통일했다.
+  - 운영진 채팅 별 아이콘 골드 유지 및 닉네임 체리 블라썸 핑크(--c-staff) 구분(index.css·MessageLog·access): 이전 1차 진핑크(#ff3e96) 적용 시 별 아이콘과 닉네임 모두 진핑크로 표시, 이후 --c-staff를 #ff8fab(체리 블라썸 핑크)로 조정, 별 아이콘은 text-gold 유지, 닉네임만 text-staff 적용(본문 채널 색상 유지)
+  - 커밋: 9b3564cf, f1c5dd9e, b589194b, 4a28710c
+- 지역 탭 어군 정보의 등급별 어종 카드 밀도와 정보 구성을 개선했다. src/features/travel/model/regionView.ts는 수역 어종 반환 항목에 표시 폼 기준 판매가를 추가하고, src/presentation/views/game/tabs/region/VRegion.tsx는 어군 정보 카드를 3열 격자, 아이콘 스프라이트 확대 배치, 확인한 어종의 이름 아래 축약 가격 표시로 변경했다. regionView.test.ts와 VRegion.test.tsx에 표시 폼 가격 계산과 3열 카드·축약 가격 표시 검증을 추가했다.
+  - 지역 탭 어군 정보 3열 카드·어종 그림 확대 및 축약 가격 표시(regionView.ts·VRegion.tsx): 이전 어군 정보 카드가 넓은 열 배치로 어종 그림이 작고 확인한 어종의 축약 가격 미표시, 이후 3열 격자 배치 및 아이콘 스프라이트 확대, 표시 폼 기준 판매가 계산과 확인 어종 이름 아래 축약 가격 표시 적용
+  - 커밋: f6404e59, 11ff66aa
+- 지역 탭 상단 해역 설명을 2줄 요약 카드와 자세히 버튼으로 간결화하고, 클릭 시 양피지 두루마리 전체 오버레이로 해역 이야기를 읽을 수 있도록 개선했다. src/index.css에 클래식 양피지 두루마리 시맨틱 변수와 장식·펼침 스타일을 추가하고, src/presentation/ui/Modal.tsx에 app 레이어 전용 frameless 옵션을 도입했다. src/presentation/views/game/tabs/region/RegionLoreModal.tsx로 양피지 항해 두루마리 오버레이를 구현해 VRegion.tsx의 2줄 말줄임 요약·자세히 버튼과 연결했으며, layerOrder.test.ts(앱 모달 화이트리스트 등록)와 VRegion.test.tsx(요약 카드 및 두루마리 열기·닫기 검증)를 함께 갱신했다.
+  - 지역 탭 해역 설명 2줄 요약 및 양피지 두루마리 오버레이(VRegion.tsx·RegionLoreModal.tsx·Modal.tsx·index.css): 이전 지역 탭 상단에 해역 설명 전문이 그대로 표시됨, 이후 2줄 말줄임 요약 카드와 자세히 버튼으로 간결화하고, 버튼 클릭 시 양피지 두루마리 창(RegionLoreModal)으로 전체 해역 이야기를 표시
+  - 커밋: 7812c0c7, 12b6b8f8
+- 도감 1단 탭 구조를 일반·네임드·이벤트로 개편하고 서버 이벤트 어종 누적 도감 스냅샷과 이벤트 탭·상세 창을 추가했다. api/_data/events.ts는 loadEventDexSnapshot을 구현해 loadEventsSnapshot에 eventDex(전 회차 누적 합산·최신순 출현 이력·미래 회차 제외·게스트 빈 counts)를 연결하고, src/platform/api/types.ts·index.ts에 EventDexAppearance·EventDexSnapshot 계약을 추가했다. 클라이언트에서는 src/features/dex/model/eventCatalog.ts가 이벤트 도감 목록과 상세 뷰 모델을 구성하며, GameTabs.tsx·tabs.ts·DexTab.tsx·DexGrid.tsx가 도감 1단 서브탭(일반·네임드·이벤트)과 제목 줄 우측 돌연변이 토글을 관리한다. VDexEvent.tsx와 EventFishDetail.tsx는 이벤트 어종 그리드와 등장 이벤트 이름·기간 이력 상세 창을 구현하고, DexGrid.tsx·VDexEvent.tsx는 돌연변이 토글 활성 시에도 탭 제목(일반 어종·이벤트 어종)을 고정하고 수치에만 text-mutation 강조 색을 적용하도록 보완했다. events.db.test.ts·eventCatalog.test.ts·DexTab.test.tsx·GameTabs.test.tsx·App.test.tsx·layerOrder.test.ts·dexCards.test.tsx·nightMark.test.tsx를 함께 추가·갱신했다.
+  - 서버 이벤트 도감 누적 집계 스냅샷 추가(api/_data/events.ts·platform/api/types.ts): 이전 이벤트 어종의 전 회차 누적 도감 합산과 등장 이벤트 이력 스냅샷 부재, 이후 loadEventDexSnapshot 및 EventDexSnapshot 계약 추가, 전 회차 누적 집계와 최신순 등장 이력 제공
+  - 도감 1단 탭 개편 및 이벤트 어종 탭·상세 창 추가(DexTab·DexGrid·GameTabs·VDexEvent·EventFishDetail·eventCatalog): 이전 도감 서브탭이 일반·돌연변이·네임드 중심으로 분리되어 이벤트 어종 전용 도감 및 등장 이력 미제공, 이후 일반·네임드·이벤트 1단 탭과 일반/이벤트 내 돌연변이 토글로 정리하고, 이벤트 탭(VDexEvent)과 등장 이력 상세 창(EventFishDetail) 추가
+  - 커밋: 5e85f5a0, 6d04eaa6, 522f5d31, 133a9715, 88bde4ef, b8293f90
+- 오른쪽 위 게임 메뉴, 친구 관리 창, 도움말 안내에서 사용하던 소셜 명칭을 친구로 통일했다. src/presentation/views/overlays/menu/GameMenu.tsx의 메뉴 줄 라벨·접근성 이름·주석을 친구로 바꾸고, src/presentation/views/overlays/friends/FriendsModal.tsx의 창 제목·주석을 친구로 변경했으며, src/presentation/views/game/tabs/help/VHelp.tsx 메뉴 안내 문구의 소셜을 친구로 고쳤다. menuEntries.ts·BlockList.tsx·socialTable.ts·ChatBar.tsx 주석을 정리하고 GameMenu.test.tsx·FriendsModal.test.tsx·menuEntries.test.ts의 기대값과 테스트 설명을 갱신했다.
+  - 게임 메뉴·친구 창·도움말 표시 이름 및 테스트/주석 정리(GameMenu.tsx·FriendsModal.tsx·VHelp.tsx): 이전 게임 메뉴 줄, 친구 관리 창 제목, 도움말 메뉴 안내에 소셜 명칭 사용, 이후 화면 표시 이름과 접근성 라벨, 도움말 안내 및 관련 테스트·주석을 친구로 통일
+  - 커밋: 1120afc7
+
+### 밸런스
+
+- 이벤트 2 골드 정산 단가를 방치 2.0배·수동 1.4배로 상향했다. 표준 낚싯대 Lv20 기준 방치 8,819점/h·수동 GOOD 20,370점/h와 배 단계별 최고 진입 해역의 최소 스펙 시간당 골드를 사용하는 기존 산식을 유지하고 배율만 바꿔 10점당 골드 표를 다시 산출했다. 이벤트 어획 상수와 정산 규칙 테스트를 같은 값으로 갱신했고 명성 단가는 바꾸지 않았다.
+  - 정산 골드 산정 배율: 이전 방치·수동 모두 1.3배, 이후 방치 2.0배, 수동 1.4배
+  - 방치 10점당 골드(배 0\~9단계): 이전 9·12·19·84·84·128·260·979·4,569·19,534G, 이후 14·18·29·129·129·197·400·1,506·7,029·30,052G
+  - 수동 10점당 골드(배 0\~9단계): 이전 19·24·40·208·208·318·651·2,602·12,609·55,027G, 이후 20·26·43·224·224·343·701·2,803·13,579·59,260G
+  - 영향: 이벤트 호수 정산 골드가 스테이지 시작 시점 일반 해역 대비 방치 약 200%·수동 약 140%, 스테이지 후반 방치 약 123%·수동 약 133%가 된다. 명성 수입과 이벤트 순위 점수는 변하지 않는다. 정산 단가 상수를 이전 표로 되돌려 되돌릴 수 있다.
+  - 커밋: 24f73b16
+
+### 수정
+
+- 강태공 분지 호수(championship)에서 다른 플레이어가 물고기를 낚았을 때 실시간 포획 튀어오르기(catchFx)가 전달·표시되지 않던 문제를 수정했다. api/_server/live.ts의 catchFx 브로드캐스트 대상 지역 판정을 기존 바다(world) 한정에서 championship 등 정규 실시간 지역을 허용하도록 넓히고, api/_server/live.test.ts에 championship 구역 타 플레이어 catchFx 전파 검증을 추가했다.
+  - 실시간 catchFx 브로드캐스트 허용 구역(api/_server/live.ts): 이전 championship 이벤트 구역에서 타 플레이어에게 catchFx 포획 연출이 전달되지 않음, 이후 championship을 실시간 지역 대상에 포함해 동일 구역 타 플레이어에게 catchFx 정상 브로드캐스트
+  - 커밋: d2056bab, b2e39ac7
+- 이벤트 구역(championship)에서 이미 발견한 이벤트 어종의 돌연변이를 다시 낚을 때 첫 돌연변이 발견 토스트(catch.legendaryOrFirstVariant)가 반복 노출되던 문제를 수정했다. src/features/gameplay/model/catchNotice.ts classifyCatchNotice가 일반 도감(prevDexEntry?.count === 0)만 보던 판정에서 이벤트 전용 도감까지 일관되게 반영된 info.isNew 기준으로 통일해, 이벤트·일반 어종 모두 실제 첫 발견일 때만 알림이 뜨도록 고치고 catchNotice.test.ts에 재포획 회귀 테스트를 추가했다.
+  - 첫 돌연변이 발견 토스트 판정 기준(catchNotice.ts classifyCatchNotice): 이전 prevDexEntry?.count === 0 기준만 확인해 이벤트 전용 도감 보유 시에도 재포획마다 첫 돌연변이 알림 반복 노출, 이후 info.isNew 기준으로 통일해 일반·이벤트 어종 모두 실제 첫 돌연변이 발견 시에만 1회 노출
+  - 커밋: 32977fba, 2b77cae9
+
 ## [0.21.0] - 2026-11-27
 
 ### 기능
@@ -2009,6 +2054,7 @@
 - 미확인
   - 커밋: 92257ad
 
+[0.21.1]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.1
 [0.21.0]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.0
 [0.20.5]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.20.5
 [0.20.4]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.20.4

@@ -56,7 +56,7 @@ describe('computeSettlementReward', () => {
       });
     }
     expect(computeSettlementReward(800, 9, true)).toEqual({
-      gold: 80 * 55027,
+      gold: 80 * 59260,
       fame: 80 * 4,
     });
   });
@@ -67,7 +67,7 @@ describe('computeSettlementReward', () => {
     expect(computeSettlementReward(Number.NaN, 3, true)).toEqual({ gold: 0, fame: 0 });
     expect(computeSettlementReward(10, -2, false)).toEqual({ gold: EVENT2_SETTLEMENT_RATES.idle[0], fame: 4 });
     expect(computeSettlementReward(10, 99, true)).toEqual({ gold: EVENT2_SETTLEMENT_RATES.manual[9], fame: 4 });
-    expect(computeSettlementReward(15, 0, false)).toEqual({ gold: 13, fame: 6 });
+    expect(computeSettlementReward(15, 0, false)).toEqual({ gold: 21, fame: 6 });
   });
 });
 
