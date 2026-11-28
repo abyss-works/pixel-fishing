@@ -45,6 +45,33 @@ describe('지역 탭 파생 데이터', () => {
     expect(row).toMatchObject({ discovered: true, name: target.variant.name, shown: { form: 'variant', index: 1 } });
   });
 
+  it('이벤트 어종은 이벤트 도감의 발견 기록으로 이름·폼·점수를 표시한다', () => {
+    const game = newState();
+    const eventDex = {
+      counts: { 'event-boxfish': { normal: 2, variant: 0 }, 'event-gurnard': { normal: 0, variant: 1 } },
+      appearances: {},
+    };
+
+    const rows = selectFishAtSpot('championship', game, eventDex);
+    const normal = rows.find(row => row.fish.id === 'event-boxfish');
+    const variant = rows.find(row => row.fish.id === 'event-gurnard');
+    const missing = rows.find(row => row.fish.id === 'event-glaaki');
+
+    expect(normal).toMatchObject({
+      discovered: true, name: '거북복', price: 10, valueKind: 'score', shown: { form: 'normal', index: 0 },
+    });
+    expect(variant).toMatchObject({
+      discovered: true, name: '청동 성대', price: 60, valueKind: 'score', shown: { form: 'variant', index: 1 },
+    });
+    expect(missing).toMatchObject({ discovered: false, price: 400, valueKind: 'score' });
+  });
+
+  it('이벤트 도감이 없으면 이벤트 어종은 전부 미발견으로 보인다', () => {
+    const rows = selectFishAtSpot('championship', newState());
+    expect(rows).toHaveLength(9);
+    expect(rows.every(row => !row.discovered)).toBe(true);
+  });
+
   it('수역 어종 반환 항목에 표시 폼(일반·변이)에 맞는 가격을 포함한다', () => {
     const game = newState();
     const [first, second] = selectFishAtSpot(SPOTS[0].id, game);
