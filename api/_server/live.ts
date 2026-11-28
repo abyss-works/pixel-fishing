@@ -134,6 +134,8 @@ export interface LiveServer {
   setNick(uid: string, nick: string): void;
   /** 그 사용자의 명성이 바뀌었다. 활성 연결의 캐시를 즉시 갱신해 이후 합류·접속 상태에 반영한다 */
   setFame(uid: string, fame: number): void;
+  /** 그 사용자의 배 단계가 바뀌었다. 활성 연결의 캐시를 갱신하고 접속자에게 알린다 */
+  setBoat(uid: string, boat: number): void;
   /** 서버가 확정한 어획 점프 연출을 같은 지역의 다른 접속자에게 보낸다(게스트 발신 제외) */
   broadcastCatchFx(uid: string, payload: CatchFxPayload): void;
   /** 그 사용자의 연결에만 메시지를 보낸다. 연결돼 있지 않으면 아무것도 하지 않는다 */
@@ -298,6 +300,17 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         if (!c.user.guest && bus) void bus.publishPresence(c.presence, podId);
       }
     }
+  };
+  const applyLocalBoat = (uid: string, boat: number) => {
+    for (const c of conns.values()) {
+      if (c.user.uid !== uid) continue;
+      c.user.boat = boat;
+      if (c.presence) {
+        c.presence.boat = boat;
+        if (!c.user.guest && bus) void bus.publishPresence(c.presence, podId);
+      }
+    }
+    applyLocalSendToAll({ t: 'boat', uid, boat });
   };
   const applyLocalCatchFx = (uid: string, payload: CatchFxPayload) => {
     let senderWs: WebSocket | null = null;
@@ -518,6 +531,9 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         break;
       case 'setFame':
         applyLocalFame(event.uid, event.fame);
+        break;
+      case 'setBoat':
+        applyLocalBoat(event.uid, event.boat);
         break;
       case 'setBlocked':
         applyLocalBlocked(event.uid, event.ids);
@@ -766,6 +782,9 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     },
     setFame(uid, fame) {
       applyLocalFame(uid, fame);
+    },
+    setBoat(uid, boat) {
+      applyLocalBoat(uid, boat);
     },
     broadcastCatchFx(uid, payload) {
       applyLocalCatchFx(uid, payload);

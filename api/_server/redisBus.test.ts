@@ -90,6 +90,7 @@ describe('RedisLiveBus', () => {
     await bus.notifyAll({ t: 'notices', notices: [] });
     await bus.setNick('u1', '새닉');
     await bus.setFame('u1', 500);
+    await bus.setBoat('u1', 5);
     await bus.setBlocked('u1', ['u2']);
     await bus.setGuild('u1', 'g1');
     await bus.broadcastCatchFx('u1', { fishId: 'carp', form: 'normal' });
@@ -97,7 +98,7 @@ describe('RedisLiveBus', () => {
     await bus.disconnectWidget('u1');
 
     expect(subscriber.subscribe).toHaveBeenCalledWith('pf:preview:bus:events');
-    expect(client.publish).toHaveBeenCalledTimes(10);
+    expect(client.publish).toHaveBeenCalledTimes(11);
     expect(client.publish).toHaveBeenCalledWith('pf:preview:bus:events', expect.any(String));
     expect(received.map(e => e.t)).toEqual([
       'notifyUser',
@@ -105,6 +106,7 @@ describe('RedisLiveBus', () => {
       'notifyAll',
       'setNick',
       'setFame',
+      'setBoat',
       'setBlocked',
       'setGuild',
       'broadcastCatchFx',
@@ -114,7 +116,7 @@ describe('RedisLiveBus', () => {
 
     unsub();
     await bus.notifyUser('u1', { t: 'mail' });
-    expect(received).toHaveLength(10);
+    expect(received).toHaveLength(11);
     await bus.close();
   });
 

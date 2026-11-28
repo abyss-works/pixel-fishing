@@ -178,6 +178,10 @@ export class RedisLiveBus implements LiveBus {
     await this.publishEvent({ t: 'setFame', uid, fame });
   }
 
+  async setBoat(uid: string, boat: number): Promise<void> {
+    await this.publishEvent({ t: 'setBoat', uid, boat });
+  }
+
   async setBlocked(uid: string, ids: readonly string[]): Promise<void> {
     await this.publishEvent({ t: 'setBlocked', uid, ids: [...ids] });
   }

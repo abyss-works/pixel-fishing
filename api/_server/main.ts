@@ -33,7 +33,7 @@ import purgeAnon from '../cron/purge-anon.js';
 import { adminAuth, appAuth, sessionOf } from '../_auth/session.js';
 import { afterResponse, settleAfterResponse } from './afterResponse.js';
 import { attachLive } from './live.js';
-import { provideBroadcastCatchFx, provideIsUserOnline, provideNotify, provideNotifyAll, provideNotifyGuild, provideOnline, providePresence, provideSetFame, provideSetNick } from './livePresence.js';
+import { provideBroadcastCatchFx, provideIsUserOnline, provideNotify, provideNotifyAll, provideNotifyGuild, provideOnline, providePresence, provideSetBoat, provideSetFame, provideSetNick } from './livePresence.js';
 import { widgetHub } from './widgetHub.js';
 import { database } from '../_db/client.js';
 import { liveIdentity } from '../_data/profile.js';
@@ -291,6 +291,7 @@ if (embeddedLive) {
   provideNotifyAll(msg => embedded.sendToAll(msg));
   provideSetNick((uid, nick) => embedded.setNick(uid, nick));
   provideSetFame((uid, fame) => embedded.setFame(uid, fame));
+  provideSetBoat((uid, boat) => embedded.setBoat(uid, boat));
   provideBroadcastCatchFx((uid, payload) => embedded.broadcastCatchFx(uid, payload));
   provideSlowRequests(() => httpMetrics.slowRequests());
   provideRecentHttpSummary(() => httpMetrics.recentWindowSummary());
@@ -318,6 +319,7 @@ if (embeddedLive) {
   provideNotifyAll(msg => { void bus.notifyAll(msg); });
   provideSetNick((uid, nick) => { void bus.setNick(uid, nick); });
   provideSetFame((uid, fame) => { void bus.setFame(uid, fame); });
+  provideSetBoat((uid, boat) => { void bus.setBoat(uid, boat); });
   provideBroadcastCatchFx((uid, payload) => { void bus.broadcastCatchFx(uid, payload); });
   provideSlowRequests(async () => aggregatePodMetrics(await bus.listPodMetrics()).slowRequests);
   provideRecentHttpSummary(async () => aggregatePodMetrics(await bus.listPodMetrics()).http);

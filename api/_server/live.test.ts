@@ -774,6 +774,26 @@ describe('실시간 닉네임 즉시 동기화', () => {
     expect(b.messages).toEqual([]);
   });
 
+  it('setBoat은 활성 연결의 user.boat과 presence.boat을 갱신하고 연결된 클라이언트에 알린다', async () => {
+    const { url, live } = await start();
+    const a = connect(url, 'u1');
+    const b = connect(url, 'u2');
+    await a.next(); await b.next();
+
+    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 2, dir: 0, line: false }));
+    expect(await b.next()).toMatchObject({ t: 'join', presence: { uid: 'u1', boat: 2 } });
+
+    live.setBoat('u1', 5);
+    expect(live.presenceOf('u1')?.boat).toBe(5);
+    expect(await b.next()).toMatchObject({ t: 'boat', uid: 'u1', boat: 5 });
+
+    const c = connect(url, 'u3');
+    expect(await c.next()).toMatchObject({ t: 'hello', others: [expect.objectContaining({ uid: 'u1', boat: 5 })] });
+
+    live.setBoat('not-online', 9);
+    expect(b.messages).toEqual([]);
+  });
+
   it('setFame은 활성 연결의 user.fame과 presence.fame을 갱신해 이후 join과 hello.others에 반영한다', async () => {
     const { url, live } = await start();
     const a = connect(url, 'u1');
