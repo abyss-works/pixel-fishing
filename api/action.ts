@@ -16,7 +16,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { afterResponse } from './_server/afterResponse.js';
 import { advanceIdleQueue, clearIdleQueue, readIdleQueue, startIdleQueue, touchIdleQueueCatch } from './_server/idleQueue.js';
 import { markRateLimitReason } from './_server/httpMetrics.js';
-import { broadcastCatchFx, notifyGuild, setFame, setNick } from './_server/livePresence.js';
+import { broadcastCatchFx, notifyGuild, setBoat, setFame, setNick } from './_server/livePresence.js';
 import { isPrerenderRequest } from './_server/prerender.js';
 import { widgetHub } from './_server/widgetHub.js';
 // 확장자(.js) 필수 — Node 순수 ESM 로더가 src 모듈을 그대로 import한다
@@ -1282,6 +1282,7 @@ async function route(req: Req, res: Res): Promise<void> {
   }
   if (pendingNickname !== null) setNick(uid, pendingNickname);
   if (out.state.fame !== Number(row.fame)) setFame(uid, out.state.fame);
+  if (out.state.boat !== row.boat) setBoat(uid, out.state.boat);
   if (user.email !== null && action.type === 'catch' && out.result.type === 'catch') {
     broadcastCatchFx(uid, { fishId: out.result.fishId, form: out.result.info.form });
   }

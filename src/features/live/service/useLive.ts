@@ -104,6 +104,7 @@ function receive(msg: ServerMessage): void {
   const lookChanged = msg.t === 'move' && msg.look !== undefined
     && (prevLook?.shirt !== msg.look.shirt || prevLook?.pants !== msg.look.pants || prevLook?.hat !== msg.look.hat);
   const nickChanged = msg.t === 'nick' && state !== prev;
+  const boatChanged = msg.t === 'boat' && state !== prev;
   if (
     msg.t === 'hello'
     || msg.t === 'join'
@@ -116,6 +117,7 @@ function receive(msg: ServerMessage): void {
     || zoneChanged
     || lookChanged
     || nickChanged
+    || boatChanged
   ) {
     notify();
   }

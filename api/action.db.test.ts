@@ -11,7 +11,7 @@ import type { ServerMessage } from '../src/game/rules/live.js';
 import { saveChat } from './_data/chat.js';
 import { liveIdentity } from './_data/profile.js';
 import { attachLive } from './_server/live.js';
-import { provideBroadcastCatchFx, provideSetFame, provideSetNick } from './_server/livePresence.js';
+import { provideBroadcastCatchFx, provideSetBoat, provideSetFame, provideSetNick } from './_server/livePresence.js';
 import type { CatchFxPayload } from './_server/livePresence.js';
 import { achievementById } from '../src/game/content/achievements.js';
 import { artifactById, artifactLevelCost } from '../src/game/content/artifacts.js';
@@ -2528,6 +2528,30 @@ describe('일반 의뢰 진행도 동기 반영', () => {
     } finally {
       await env.client.query('drop trigger if exists test_block_bounty_progress_update on public.bounty_progress');
       await env.client.query('drop function if exists public.test_block_bounty_progress_update()');
+    }
+  });
+});
+
+describe('실시간 배 단계 갱신', () => {
+  it('배를 구매해 단계가 오르면 setBoat을 호출하고, 단계가 그대로면 호출하지 않는다', async () => {
+    const calls: Array<[string, number]> = [];
+    provideSetBoat((u, b) => { calls.push([u, b]); });
+    try {
+      const uid = await seed({ state: { boat: 0, gold: BOATS[0].price, fame: 500 } });
+
+      const rejectedBefore = await callAction(userToken(uid), { type: 'setNickname', nickname: '!' });
+      expect(rejectedBefore.status).toBe(422);
+      expect(calls).toEqual([]);
+
+      const bought = await callAction(userToken(uid), { type: 'buyBoat' });
+      expect(bought.status).toBe(200);
+      expect(calls).toEqual([[uid, 1]]);
+
+      const rejected = await callAction(userToken(uid), { type: 'setNickname', nickname: '!' });
+      expect(rejected.status).toBe(422);
+      expect(calls).toEqual([[uid, 1]]);
+    } finally {
+      provideSetBoat(() => {});
     }
   });
 });
