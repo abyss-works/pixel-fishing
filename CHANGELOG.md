@@ -2,6 +2,10 @@
 
 이 파일은 생성된다. 직접 고치지 않는다. 형식은 Keep a Changelog를 따른다.
 
+## [0.21.5] - 2026-11-29
+
+- 이 버전에 기록된 변경이 없다.
+
 ## [0.21.4] - 2026-11-29
 
 ### 수정
@@ -2091,6 +2095,7 @@
 - 미확인
   - 커밋: 92257ad
 
+[0.21.5]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.5
 [0.21.4]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.4
 [0.21.3]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.3
 [0.21.2]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.2
