@@ -1,13 +1,14 @@
-// 대시보드 시각 프리미티브 — 차트 라이브러리 없이(div) 구현한다(필요한 종류가 막대와 코호트 셀뿐이라
-// 로컬로 충분하다). 막대는 도감 크기 분포 그래프와 같은 언어로 그린다. 격자와 축은 점선·가는 선으로
-// 뒤로 물리고, 계열은 보조색 윗선과 옅어지는 면으로 그리며, 강조 하나(금일·최댓값)만 골드로 세운다.
+// 대시보드 시각 프리미티브, 차트 라이브러리 없이(div) 구현한다(필요한 종류가 막대와 코호트 셀뿐이라
+// 로컬로 충분하다). 막대는 도감 크기 분포 그래프와 같은 언어로 그린다. 격자와 축은 점선, 가는 선으로
+// 뒤로 물리고, 계열은 보조색 윗선과 옅어지는 면으로 그리며, 강조 하나(금일, 최댓값)만 골드로 세운다.
 // 데이터 해석은 탭의 몫이다. 여기서는 값 배열을 그릴 뿐 도메인을 모른다.
 import { cx } from '../../ui/cx';
+import Tip from '../../ui/Tip';
 import { fmtNum } from '../../../features/admin/model/metrics';
 
 // ---------- 막대 차트 ----------
 
-// 막대 면 — 보조색(기본)과 골드(강조)의 위에서 아래로 옅어지는 그라디언트. 윗선은 막대의 테두리가 맡는다
+// 막대 면, 보조색(기본)과 골드(강조)의 위에서 아래로 옅어지는 그라디언트. 윗선은 막대의 테두리가 맡는다
 const BODY = 'linear-gradient(180deg, color-mix(in oklab, var(--c-text-dim) 50%, transparent), '
   + 'color-mix(in oklab, var(--c-text-dim) 8%, transparent))';
 const BODY_HI = 'linear-gradient(180deg, color-mix(in oklab, var(--c-gold) 65%, transparent), '
@@ -15,7 +16,7 @@ const BODY_HI = 'linear-gradient(180deg, color-mix(in oklab, var(--c-gold) 65%, 
 
 const finite = (v: number): number => (Number.isFinite(v) ? v : 0);
 
-/** 눈금을 붙일 막대 번호 — 막대가 적으면 전부, 많으면 일정 간격으로 고른다 */
+/** 눈금을 붙일 막대 번호, 막대가 적으면 전부, 많으면 일정 간격으로 고른다 */
 function tickIndices(count: number, maxTicks = 6): number[] {
   const step = Math.max(1, Math.ceil(count / maxTicks));
   const out: number[] = [];
@@ -23,14 +24,14 @@ function tickIndices(count: number, maxTicks = 6): number[] {
   return out;
 }
 
-/** 가장 큰 값의 막대 번호 — 양수가 하나도 없으면 -1 */
+/** 가장 큰 값의 막대 번호, 양수가 하나도 없으면 -1 */
 function peakIndex(values: readonly number[]): number {
   let best = -1;
   values.forEach((v, i) => { if (v > 0 && (best < 0 || v > values[best])) best = i; });
   return best;
 }
 
-/** 막대 판 — 격자(위·가운데 점선, 바닥 실선)와 막대. 높이는 max 대비 비율이다 */
+/** 막대 판, 격자(위, 가운데 점선, 바닥 실선)와 막대. 높이는 max 대비 비율이다 */
 function BarPlot({ values, labels, height, max, mark, valueText }: {
   values: readonly number[];
   labels?: readonly string[];
@@ -47,17 +48,18 @@ function BarPlot({ values, labels, height, max, mark, valueText }: {
       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-px bg-line" />
       <div className="absolute inset-0 flex items-end gap-px">
         {values.map((v, i) => {
-          // 유한하지 않은 값은 집계되지 않은 칸이다 — 0(1px 선)과 구분되게 비워 둔다
+          // 유한하지 않은 값은 집계되지 않은 칸이다, 0(1px 선)과 구분되게 비워 둔다
           const missing = !Number.isFinite(v);
           const h = missing ? 0 : Math.max(v > 0 ? 4 : 1, Math.round(Math.max(0, v) / max * height));
           const hi = i === mark;
+          const tip = `${labels?.[i] ?? i}: ${missing ? '미집계' : valueText(v, i)}`;
           return (
-            <div key={i} className="flex h-full min-w-0 flex-1 flex-col justify-end"
-                 title={`${labels?.[i] ?? i}: ${missing ? '미집계' : valueText(v, i)}`}>
+            <Tip key={i} plain hoverOnly className="flex h-full min-w-0 flex-1 flex-col justify-end" text={tip}>
               <div className={cx('rounded-t-[1px]',
                                  v > 0 ? cx('border-t-2', hi ? 'border-gold' : 'border-text-dim') : !missing && 'bg-line')}
+                   data-label={tip}
                    style={{ height: h, backgroundImage: v > 0 ? (hi ? BODY_HI : BODY) : undefined }} />
-            </div>
+            </Tip>
           );
         })}
       </div>
@@ -65,7 +67,7 @@ function BarPlot({ values, labels, height, max, mark, valueText }: {
   );
 }
 
-/** 막대 아래 눈금 글자 — 처음은 왼쪽, 끝은 오른쪽에 붙이고 나머지는 막대 가운데에 맞춘다 */
+/** 막대 아래 눈금 글자, 처음은 왼쪽, 끝은 오른쪽에 붙이고 나머지는 막대 가운데에 맞춘다 */
 function BarTicks({ count, labels }: { count: number; labels: readonly string[] }) {
   return (
     <div aria-hidden="true" className="relative mt-1 h-3.5 text-2xs leading-none text-text-dim">
@@ -82,25 +84,25 @@ function BarTicks({ count, labels }: { count: number; labels: readonly string[] 
 }
 
 /**
- * 막대 차트 — 값 배열의 높이를 max 대비 비율로 그린다(양수는 최소 4px, 0은 1px 선).
+ * 막대 차트, 값 배열의 높이를 max 대비 비율로 그린다(양수는 최소 4px, 0은 1px 선).
  * 윗줄은 눈금 상한(왼쪽)과 강조한 막대의 값(오른쪽), 아랫줄은 눈금 글자다. 값은 마우스를 올리면 title로도 본다.
  */
 export function BarsChart({ values, labels, height = 88, max, highlight, highlightName, scaleLabel,
                             valueText = v => fmtNum(v), ariaLabel, className }: {
   values: readonly number[];
-  /** 막대마다의 이름 — 마우스를 올렸을 때와 눈금에 쓴다. 눈금은 일정 간격으로 골라 보인다 */
+  /** 막대마다의 이름, 마우스를 올렸을 때와 눈금에 쓴다. 눈금은 일정 간격으로 골라 보인다 */
   labels?: readonly string[];
   height?: number;
-  /** 눈금 상한 — 생략하면 값의 최댓값이다(1보다 작으면 1) */
+  /** 눈금 상한, 생략하면 값의 최댓값이다(1보다 작으면 1) */
   max?: number;
-  /** 골드로 세울 막대 — last = 맨 오른쪽(금일), peak = 가장 큰 값 */
+  /** 골드로 세울 막대, last = 맨 오른쪽(금일), peak = 가장 큰 값 */
   highlight?: 'last' | 'peak';
-  /** 강조한 막대 값 앞에 붙는 이름 — 생략하면 그 막대의 labels */
+  /** 강조한 막대 값 앞에 붙는 이름, 생략하면 그 막대의 labels */
   highlightName?: string;
-  /** 윗줄 왼쪽 문구 — 생략하면 "최대 N" */
+  /** 윗줄 왼쪽 문구, 생략하면 "최대 N" */
   scaleLabel?: string;
   valueText?: (value: number, index: number) => string;
-  /** 차트가 말하는 바 — 스크린 리더는 이 문장 하나로 읽는다 */
+  /** 차트가 말하는 바, 스크린 리더는 이 문장 하나로 읽는다 */
   ariaLabel: string;
   className?: string;
 }) {
@@ -126,14 +128,15 @@ export function BarsChart({ values, labels, height = 88, max, highlight, highlig
   );
 }
 
-/** 코호트 셀 — % 강도를 골드 알파로. null은 미관측(아직 미래 날짜) */
+/** 코호트 셀, % 강도를 골드 알파로. null은 미관측(아직 미래 날짜) */
 export function RetentionCell({ pct, hint }: { pct: number | null; hint: string }) {
   const alpha = pct === null ? 0 : Math.min(0.85, pct / 100 + 0.08);
   return (
     <td className="px-1 py-0.5 text-center text-2xs"
-        style={{ background: `rgba(255,213,79,${alpha.toFixed(2)})` }}
-        title={`${hint}: ${pct === null ? '—' : `${pct}%`}`}>
-      <span className={pct !== null && alpha > 0.5 ? 'text-bg' : 'text-text'}>{pct === null ? '' : pct}</span>
+        style={{ background: `rgba(255,213,79,${alpha.toFixed(2)})` }}>
+      <Tip plain hoverOnly text={`${hint}: ${pct === null ? '--' : `${pct}%`}`}>
+        <span className={pct !== null && alpha > 0.5 ? 'text-bg' : 'text-text'}>{pct === null ? '' : pct}</span>
+      </Tip>
     </td>
   );
 }

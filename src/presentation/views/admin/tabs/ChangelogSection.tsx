@@ -33,7 +33,7 @@ export default function ChangelogSection() {
         <Note size="2xs" className="my-0">
           {role === 'maintainer'
             ? '운영자 세션에서는 플레이어에게도 보이는 공개(public) 변경 기록만 보여줘요.'
-            : 'public은 플레이어에게도 보이는 변경이고, admin은 관리자만 보는 변경이에요.'}
+            : 'public은 플레이어에게도 보이는 변경이며 admin은 관리자만 보는 변경이에요.'}
         </Note>
         <TabState loading={loading && granted} error={error} onRetry={refresh} />
         {!granted && <Note className="my-0">운영 DB에 연결하거나 admins에 등록하면 채워져요.</Note>}

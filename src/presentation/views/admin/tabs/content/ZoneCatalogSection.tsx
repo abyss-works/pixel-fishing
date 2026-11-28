@@ -20,7 +20,7 @@ function ZoneHierarchyCard({ item }: { item: ZoneCatalogItem }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="pf-accent text-sm text-text">{item.name}</span>
-          <Badge>{item.isTopLevel ? '최상위 구역' : `하위 · ${item.parentName}`}</Badge>
+          <Badge>{item.isTopLevel ? '최상위 구역' : `하위 ${item.parentName}`}</Badge>
           <Badge>{item.groupLabel}</Badge>
         </div>
         <div className="flex flex-wrap items-center gap-1">
@@ -145,7 +145,7 @@ export default function ZoneCatalogSection({
 
       {showBases && (
         <div className="flex flex-col gap-1.5">
-          <Subheading>거점 · 항구 ({bases.length}곳)</Subheading>
+          <Subheading>거점 및 항구 ({bases.length}곳)</Subheading>
           <TableBox className="p-2">
             <DataTable>
               <thead>
@@ -153,7 +153,7 @@ export default function ZoneCatalogSection({
                   <th className="text-left">거점명</th>
                   <th className="text-left">식별자</th>
                   <th className="text-left">소속 지역</th>
-                  <th className="text-left">판매·기운 시설</th>
+                  <th className="text-left">판매 및 기운 시설</th>
                   <th className="text-left">수배 담당 구역</th>
                 </tr>
               </thead>
@@ -164,7 +164,7 @@ export default function ZoneCatalogSection({
                     <td className="font-mono text-xs text-text-dim">{b.id}</td>
                     <td className="whitespace-nowrap"><Badge>{b.regionLabel}</Badge></td>
                     <td className="whitespace-nowrap text-xs">{b.hasSaleFacility ? '있음' : '없음'}</td>
-                    <td className="whitespace-nowrap text-xs text-gold">{b.bountyZoneName ?? '—'}</td>
+                    <td className="whitespace-nowrap text-xs text-gold">{b.bountyZoneName ?? '--'}</td>
                   </tr>
                 ))}
               </tbody>

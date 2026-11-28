@@ -1,9 +1,10 @@
-// 관리자·운영 대시보드 전용 3단 상단 크롬 (1단 Topbar · 2단 5대 탭 · 3단 서브내비)
+// 관리자, 운영 대시보드 전용 3단 상단 크롬 (1단 Topbar, 2단 5대 탭, 3단 서브내비)
 import Badge from '../../ui/Badge';
 import Button from '../../ui/Button';
 import LinkButton from '../../ui/LinkButton';
 import PixelIcon from '../../ui/PixelIcon';
 import type { GlyphId } from '../../ui/PixelIcon';
+import Tip from '../../ui/Tip';
 import { fmtTimeKST } from '../../../features/admin/model/metrics';
 import { useAdminAuth } from '../../../features/admin/service/accessContext';
 import { useAdminRefresh } from '../../../features/admin/service/useAdminQuery';
@@ -14,7 +15,7 @@ import { useAdminViewMode } from './viewMode';
 import type { AdminViewMode } from './viewMode';
 import MetricSwitch from './widgets/MetricSwitch';
 
-/** 탭 아이콘 — 현황 나침반, 플레이어 열쇠, 소통·지급 봉투, 지표·밸런스 동전, 운영·콘텐츠 톱니 */
+/** 탭 아이콘, 현황 나침반, 플레이어 열쇠, 소통, 지급 봉투, 지표, 밸런스 동전, 운영, 콘텐츠 톱니 */
 const TAB_GLYPH: Record<AdminTab, GlyphId> = {
   overview: 'compass',
   players: 'key',
@@ -67,16 +68,17 @@ export default function AdminShellHeader({
               onChange={setViewMode}
               ariaLabel="보기 모드"
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={refresh}
-              disabled={access !== 'granted' || refreshing}
-              aria-label="현재 탭 새로고침"
-              title={lastUpdatedLabel}
-            >
-              {refreshing ? '...' : '↻'}
-            </Button>
+            <Tip wraps hoverOnly text={lastUpdatedLabel}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={refresh}
+                disabled={access !== 'granted' || refreshing}
+                aria-label="현재 탭 새로고침"
+              >
+                {refreshing ? '...' : '↻'}
+              </Button>
+            </Tip>
             <AdminStaffBadgeToggle />
             <LinkButton href="/" aria-label="게임으로 돌아가기" variant="ghost" className="text-sm">
               <PixelIcon glyph="exit" size={12} /> 게임으로

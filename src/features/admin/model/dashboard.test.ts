@@ -36,10 +36,10 @@ describe('시간 표기', () => {
   });
 
   it('값이 없거나 읽을 수 없으면 대시다', () => {
-    expect(fmtDuration(null)).toBe('—');
-    expect(fmtDuration(undefined)).toBe('—');
-    expect(fmtDuration(NaN)).toBe('—');
-    expect(fmtDuration(-1)).toBe('—');
+    expect(fmtDuration(null)).toBe('--');
+    expect(fmtDuration(undefined)).toBe('--');
+    expect(fmtDuration(NaN)).toBe('--');
+    expect(fmtDuration(-1)).toBe('--');
   });
 
   it('KST 날짜는 UTC 15시에 넘어간다', () => {
@@ -150,7 +150,7 @@ describe('실시간 접속', () => {
     expect(placeName('village', 'village')).toBe('마을');
     expect(placeName('world', 'indian')).toBe('인도양');
     expect(placeName('world', null)).toBe('대양');
-    expect(placeName(null, null)).toBe('—');
+    expect(placeName(null, null)).toBe('--');
   });
 
   it('오래 연결된 순으로 놓고 가입·게스트 수와 위치 분포를 센다', () => {

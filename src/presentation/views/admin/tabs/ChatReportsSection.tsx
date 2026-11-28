@@ -1,4 +1,4 @@
-// 채팅 신고 구역 — 플레이어가 신고한 채팅 메시지와 앞뒤 대화를 표시하고 상세 보기·원클릭 제재를 실행한다.
+// 채팅 신고 구역, 플레이어가 신고한 채팅 메시지와 앞뒤 대화를 표시하고 상세 보기, 원클릭 제재를 실행한다.
 import { Suspense, lazy, useState } from 'react';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
@@ -94,8 +94,8 @@ export default function ChatReportsSection({ onCompose }: {
         title={`채팅 신고 (${reports.length})`}
         badge={reports.length > 0 ? <Badge tone="danger" size="xs">{reports.length}건</Badge> : undefined}
       >
-        <AdminTableWrap className="max-h-[520px] overflow-auto">
-          <DataTable className="pf-admin-table">
+        <AdminTableWrap scroll>
+          <DataTable>
             <thead>
               <tr>
                 <th>시각</th>

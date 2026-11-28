@@ -66,7 +66,7 @@ describe('실시간 탭', () => {
     expect(within(tile('가장 오래 접속')).getByText('고참(old@example.com)')).toBeInTheDocument();
   });
 
-  it('maintainer 비식별 투영에서는 opHandle과 닉네임을 표시하고 이메일 빈칸(—)을 출력하지 않는다', async () => {
+  it('maintainer 비식별 투영에서는 opHandle과 닉네임을 표시하고 이메일 빈칸(--)을 출력하지 않는다', async () => {
     vi.mocked(api.admin.live).mockResolvedValueOnce({
       count: 1,
       online: [
@@ -86,6 +86,6 @@ describe('실시간 탭', () => {
     const rows = screen.getAllByRole('row');
     expect(within(rows[1]).getByText('선장')).toBeInTheDocument();
     expect(within(rows[1]).getByText('op-live01')).toBeInTheDocument();
-    expect(screen.queryByText(/—/)).toBeNull();
+    expect(screen.queryByText(/--/)).toBeNull();
   });
 });

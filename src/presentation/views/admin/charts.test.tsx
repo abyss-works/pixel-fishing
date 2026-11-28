@@ -1,15 +1,23 @@
 // 대시보드 막대 차트의 값→높이 대응과 강조·눈금 규칙을 고정한다.
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BarsChart } from './charts';
 
 afterEach(cleanup);
 
-/** 막대 하나의 감싸개(title을 가진 칸)와 그 안의 막대 요소 */
+/** 막대 하나의 감싸개(툴팁을 여는 칸)와 그 안의 막대 요소 */
 const bars = (root: HTMLElement) =>
-  [...root.querySelectorAll<HTMLElement>('[title]')].map(wrap => wrap.firstElementChild as HTMLElement);
+  [...root.querySelectorAll<HTMLElement>('span.cursor-help')].map(wrap => wrap.firstElementChild as HTMLElement);
 
 const heights = (root: HTMLElement) => bars(root).map(bar => bar.style.height);
+
+/** 막대 감싸개에 마우스를 올려 열린 툴팁의 글 */
+const tooltipOf = (wrap: HTMLElement) => {
+  fireEvent.mouseEnter(wrap);
+  const text = screen.getByRole('tooltip').textContent;
+  fireEvent.mouseLeave(wrap);
+  return text;
+};
 
 describe('막대 차트', () => {
   it('높이는 최댓값 대비 비율이고, 양수는 최소 4px · 0은 1px 선이다', () => {
@@ -26,14 +34,14 @@ describe('막대 차트', () => {
     const { container } = render(<BarsChart values={[NaN, 0, 10]} labels={['a', 'b', 'c']} height={20} ariaLabel="시험" />);
     expect(heights(container)).toEqual(['0px', '1px', '20px']);
     expect(bars(container)[0]).not.toHaveClass('bg-line');
-    expect(container.querySelector('[title]')?.getAttribute('title')).toBe('a: 미집계');
+    expect(tooltipOf(container.querySelector<HTMLElement>('span.cursor-help')!)).toBe('a: 미집계');
   });
 
-  it('차트의 접근성 이름과 막대별 title(이름: 값)을 가진다', () => {
+  it('차트의 접근성 이름과 막대별 툴팁(이름: 값)을 가진다', () => {
     const { container } = render(
       <BarsChart values={[3, 12000]} labels={['10-01', '10-02']} ariaLabel="일별 낚시 추이" />);
     expect(screen.getByRole('img', { name: '일별 낚시 추이' })).toBeInTheDocument();
-    expect([...container.querySelectorAll('[title]')].map(el => el.getAttribute('title')))
+    expect([...container.querySelectorAll<HTMLElement>('span.cursor-help')].map(tooltipOf))
       .toEqual(['10-01: 3', '10-02: 1.2만']);
   });
 

@@ -46,7 +46,7 @@ function NamedCatalogCard({
             <KeyValueRow label="수배 보상"
                          value={item.bountyRewardGold !== null
                            ? <span className="pf-accent text-gold">{fmtGold(item.bountyRewardGold)}</span>
-                           : '—'} />
+                           : '--'} />
             <KeyValueRow label="보상 유물"
                          value={item.rewardArtifact
                            ? (
@@ -55,10 +55,10 @@ function NamedCatalogCard({
                                <span data-rarity={item.rewardArtifact.grade} className="text-(--rarity-color)">
                                  ({item.rewardArtifact.gradeLabel})
                                </span>
-                               <span className="text-xs text-text-dim"> · 재료: {item.rewardArtifact.materialName}</span>
+                               <span className="text-xs text-text-dim"> 및 재료: {item.rewardArtifact.materialName}</span>
                              </span>
                            )
-                           : '—'} />
+                           : '--'} />
           </Inset>
         </div>
 

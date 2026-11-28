@@ -147,6 +147,7 @@
 }
 
 :root {
+  color-scheme: dark;
   /* 색 — 심해 남색 다크 팔레트. 캔버스 UI 팔레트(공통 렌더링 도구)와 값 동기(캔버스는 CSS 변수를 못 읽는다) */
   --c-bg: #0a1526;
   --c-surface: #14243d;
@@ -894,10 +895,6 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     position: sticky;
     top: 12px;
   }
-  .pf-admin-master-detail .pf-admin-table-wrap.is-scroll {
-    max-height: min(68vh, 680px);
-  }
-
   .pf-admin-card {
     background: var(--inset-base);
     border: 1px solid var(--c-line);
@@ -916,43 +913,6 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     gap: 8px;
     flex-wrap: wrap;
     margin: 0;
-  }
-
-  .pf-admin-table-wrap {
-    width: 100%;
-    overflow-x: auto;
-    border: 1px solid var(--c-line);
-    background: var(--inset-base);
-    padding: 8px;
-  }
-  .pf-admin-table-wrap.is-scroll {
-    max-height: 520px;
-    overflow-y: auto;
-  }
-  .pf-admin-table-wrap table.pf-admin-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 12px;
-  }
-  .pf-admin-table-wrap .pf-admin-table th,
-  .pf-admin-table-wrap .pf-admin-table td {
-    padding: 8px 10px;
-    text-align: left;
-    border-bottom: 1px solid var(--c-line-dim);
-    vertical-align: middle;
-  }
-  .pf-admin-table-wrap .pf-admin-table th {
-    background: var(--c-surface);
-    color: var(--c-text-dim);
-    font-weight: 700;
-    font-size: 11px;
-    white-space: nowrap;
-  }
-  .pf-admin-table-wrap .pf-admin-table tr:hover td {
-    background: rgba(79, 195, 247, 0.05);
-  }
-  .pf-admin-table-wrap .pf-admin-table tr.is-selected td {
-    background: rgba(255, 213, 79, 0.08);
   }
 
   .pf-admin-queue-list {

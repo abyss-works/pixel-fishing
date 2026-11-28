@@ -148,7 +148,7 @@ export function removeMailAttachment(
 
 /** 첨부 아이템 목록 요약 문구 */
 export function formatMailItemsSummary(items: readonly MailItemAttachment[]): string {
-  return items.map(att => formatItemQtyText(att.id, att.qty)).join(', ');
+  return items.map(att => formatItemQtyText(att.id, att.qty)).join(' 및 ');
 }
 
 const HAT_SEARCH_LIMIT = 10;
@@ -187,7 +187,7 @@ export function removeMailHat(list: readonly string[], id: string): string[] {
 
 /** 첨부 모자 목록 요약 문구 */
 export function formatMailHatsSummary(hats: readonly string[]): string {
-  return hats.map(id => hatById(id)?.name ?? id).join(', ');
+  return hats.map(id => hatById(id)?.name ?? id).join(' 및 ');
 }
 
 /** 미리보기·보내기에서 서버가 돌려준 형태 문제를 안내 문장으로 바꾼다 */
@@ -197,7 +197,7 @@ export const MAIL_PROBLEM_TEXT: Record<string, string> = {
   gold: '골드는 0 이상 10억 이하의 정수여야 해요.',
   items: '첨부 아이템 종류나 수량(상한 초과 포함)이 올바르지 않아요.',
   hats: '첨부 모자 정보가 올바르지 않아요.',
-  empty: '골드, 아이템, 모자 중 하나 이상을 보내야 해요.',
+  empty: '골드와 아이템과 모자 중 하나 이상을 보내야 해요.',
   recipients: '받는 사람이 없거나 계정 id 형식이 틀렸어요.',
   duplicate: '같은 계정이 두 번 이상 들어 있어요.',
   totalGold: '총 지급 골드가 일괄 발송 상한(5억 G)을 초과했어요.',

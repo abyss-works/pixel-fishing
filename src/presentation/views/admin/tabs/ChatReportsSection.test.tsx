@@ -61,7 +61,7 @@ describe('ChatReportsSection', () => {
     expect(screen.getByText('안녕하세요')).toBeTruthy();
     expect(screen.getByText('신고자(reporter@example.com)')).toBeTruthy();
     // 명부에 없는 보낸 사람도 같은 표기로 적는다
-    expect(screen.getByText('이름 없음(—)')).toBeTruthy();
+    expect(screen.getByText('이름 없음(--)')).toBeTruthy();
     expect(screen.getByText('bbbbbbbb')).toBeTruthy();
     // 명부에 없으면 제재 버튼은 비활성화되고 상세 보기는 열 수 있다
     expect(screen.getByRole('button', { name: '제재' })).toBeDisabled();
@@ -119,7 +119,7 @@ describe('ChatReportsSection', () => {
     expect(screen.getByText('신고자')).toBeInTheDocument();
     expect(screen.getByText('도배꾼')).toBeInTheDocument();
     expect(screen.getByText('bbbbbbbb')).toBeInTheDocument();
-    expect(screen.queryByText(/—/)).toBeNull();
+    expect(screen.queryByText(/--/)).toBeNull();
     expect(screen.getByRole('button', { name: '상세 보기' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '제재' })).toBeEnabled();
   });

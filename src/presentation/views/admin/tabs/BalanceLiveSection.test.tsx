@@ -34,7 +34,7 @@ describe('밸런스 라이브 지표 구역', () => {
     expect(screen.getByText('태평양 연안')).toBeInTheDocument();
     expect(screen.getByText('기록 없음')).toBeInTheDocument();
     expect(screen.getByText('6,165,488G')).toBeInTheDocument();
-    expect(screen.getByText('—', { selector: 'span' })).toBeInTheDocument(); // PERFECT 비율 빈 값
+    expect(screen.getByText('--', { selector: 'span' })).toBeInTheDocument(); // PERFECT 비율 빈 값
   });
 
   it('관리자 세션이 아니면 연결 안내를 보인다', () => {

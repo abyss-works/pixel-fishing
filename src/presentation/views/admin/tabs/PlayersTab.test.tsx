@@ -145,11 +145,14 @@ describe('플레이어 탭', () => {
     expect(dialog.closest('.pf-notch')).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: '상세' }));
     expect(await within(dialog).findByText('판매')).toBeInTheDocument();
-    expect(await within(dialog).findByText(/일반 12\/120, 돌연변이 3\/120, 네임드 1\/8/)).toBeInTheDocument();
+    expect(within(dialog).getByText('도감 일반').closest('div')).toHaveTextContent('12/120');
+    expect(within(dialog).getByText('도감 돌연변이').closest('div')).toHaveTextContent('3/120');
+    expect(within(dialog).getByText('도감 네임드').closest('div')).toHaveTextContent('1/8');
     expect(within(dialog).getByText(/침선의 나침반/)).toBeInTheDocument();
     expect(within(dialog).getByText(/빨간 모자/)).toBeInTheDocument();
     expect(within(dialog).getByText(/착용 중/)).toBeInTheDocument();
-    expect(within(dialog).getByText('가방 8마리, 전시 3마리')).toBeInTheDocument();
+    expect(within(dialog).getByText('가방').closest('div')).toHaveTextContent('8마리');
+    expect(within(dialog).getByText('전시 개체').closest('div')).toHaveTextContent('3마리');
     expect(within(dialog).getByText(/잉어 22.5cm/)).toBeInTheDocument();
     expect(within(dialog).getByText('2건')).toBeInTheDocument();
     expect(within(dialog).getByText('OPEN100')).toBeInTheDocument();
@@ -165,15 +168,15 @@ describe('플레이어 탭', () => {
     show('directory');
 
     const identity = await screen.findByText('바다친구(friend@example.com)');
-    expect(screen.queryByRole('heading', { name: /플레이어 상세·조치/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /플레이어 상세 및 조치/ })).toBeNull();
     expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
 
     fireEvent.click(identity);
-    expect(screen.getByRole('heading', { name: /플레이어 상세·조치/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /플레이어 상세 및 조치/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '전체 상세 모달' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
-    expect(screen.queryByRole('heading', { name: /플레이어 상세·조치/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /플레이어 상세 및 조치/ })).toBeNull();
     expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
   });
 
@@ -229,7 +232,7 @@ describe('플레이어 탭', () => {
     }]);
 
     show('directory', 'maintainer');
-    expect(screen.getByPlaceholderText('닉네임·UUID 검색')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('닉네임 또는 UUID 검색')).toBeInTheDocument();
     expect(await screen.findByText('원양어부')).toBeInTheDocument();
     expect(screen.getByText('aaaaaaaa')).toBeInTheDocument();
     expect(screen.queryByText(/원양어부\(/)).toBeNull();

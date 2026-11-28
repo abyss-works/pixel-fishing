@@ -49,7 +49,7 @@ export default function ProgressionTab() {
           <Note size="2xs" className="my-0 mt-2">
             {granted
               ? (boatHist.legend.filter(l => l.count > 0)
-                  .map(l => `${l.name} ${l.count}`).join(', ') || '데이터가 없어요.')
+                  .map(l => `${l.name} ${l.count}`).join('\n') || '데이터가 없어요.')
               : '운영 DB에 연결하면 채워져요.'}
           </Note>
         </AdminCard>
@@ -86,10 +86,10 @@ export default function ProgressionTab() {
             ariaLabel="오픈월드 존별 해금 유저 수"
           />
           <Note size="2xs" className="my-0 mt-2">
-            {zoneUnlocks.map(z => `${z.name} ${z.users}/${activeCount}${z.hasBounty ? '(수배)' : ''}`).join(', ')}
+            {zoneUnlocks.map(z => `${z.name} ${z.users}/${activeCount}${z.hasBounty ? '(수배)' : ''}`).join('\n')}
           </Note>
           <Note size="2xs" className="my-0">
-            {`visited 기준 현행 지역 도달: ${regionReach.map(r => `${REGION_NAMES[r.id]} ${r.users}/${activeCount}`).join(', ')}.`}
+            {`visited 기준 현행 지역 도달:\n${regionReach.map(r => `${REGION_NAMES[r.id]} ${r.users}/${activeCount}`).join('\n')}.`}
             {!granted && ' 운영 DB에 연결하면 채워져요.'}
           </Note>
         </AdminCard>
@@ -99,7 +99,7 @@ export default function ProgressionTab() {
             <Note size="2xs" className="my-0">운영 DB에 연결하면 채워져요.</Note>
           ) : stalled.length > 0 ? (
             <AdminTableWrap scroll>
-              <DataTable className="pf-admin-table">
+              <DataTable>
                 <thead>
                   <tr>
                     <th className="text-left">유저</th>
@@ -127,7 +127,7 @@ export default function ProgressionTab() {
               <Note size="2xs" className="my-0 pb-2">
                 총 {fmtNum(stalledSummary.total)}명이 다음 배 명성 조건에 막혀 있어요.
               </Note>
-              <DataTable className="pf-admin-table">
+              <DataTable>
                 <thead>
                   <tr>
                     <th className="text-left">다음 배</th>
