@@ -16,6 +16,14 @@ export interface PatchNote {
 // 이 영역은 생성 도구가 쓴다. 직접 고치지 않는다.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: '0.21.3',
+    date: '2026-11-29',
+    summary: '다른 플레이어가 지금 있는 해역을 함께 볼 수 있어요',
+    notes: [
+      { tag: '수정', text: '플레이어 목록 카드에서 닉네임 옆에 지금 있는 해역의 이름이 함께 보이도록 고쳤어요.', compact: '플레이어 목록에 현재 해역 표시' },
+    ],
+  },
+  {
     version: '0.21.2',
     date: '2026-11-29',
     summary: '이벤트 어종 정보를 이벤트 도감 기록에 맞췄어요.',

@@ -51,15 +51,15 @@ describe('PlayersModal(이 바다의 플레이어)', () => {
     const cards = within(listSection).getAllByRole('button', { pressed: undefined })
       .filter(el => el.getAttribute('aria-pressed') !== null && !el.closest('[aria-label="목록 정렬"]'));
     expect(cards.map(c => c.textContent)).toEqual([
-      '바다사냥꾼T9248,600',
-      'AlphaFisherT512,450',
-      '새벽낚시도보320',
+      '바다사냥꾼북대서양T9248,600',
+      'AlphaFisher인도양T512,450',
+      '새벽낚시태평양도보320',
     ]);
 
     expect(cards[0].getAttribute('aria-pressed')).toBe('true');
     // 배 이름, 해역, "명성" 텍스트 라벨은 2행 카드에 두지 않는다
     expect(cards[0]).not.toHaveTextContent('가공 플랜트선');
-    expect(cards[0]).not.toHaveTextContent('북대서양');
+    expect(cards[0]).toHaveTextContent('북대서양');
     expect(cards[0]).not.toHaveTextContent('명성');
     expect(cards[0].querySelector('[data-glyph="star"]')).not.toBeNull();
     // 확대된 2배율 아바타(32x44)
