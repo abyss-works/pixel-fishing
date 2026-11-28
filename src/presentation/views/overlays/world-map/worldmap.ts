@@ -25,9 +25,6 @@ export function minimapView(pack: RegionPack, player: Point): Rect {
 }
 
 /** schools = 이 지역의 현재 어군(세션 배치 날짜 기준) — 어군은 미니맵에만 그린다 */
-// 길드원 점 색 — 메시지 창 길드 채팅 본문색(--c-guild)과 같은 값. 캔버스는 CSS 변수를 못 읽는다
-const GUILD_DOT = '#d9b3ff';
-
 export function renderWorldMap(
   ctx: Ctx, pack: RegionPack, schools: School[], player: Point, boat: number,
   opts: { t?: number; view?: Rect; zoneName?: string | null; mates?: readonly Point[] } = {},
@@ -63,7 +60,7 @@ export function renderWorldMap(
   // 길드원 — 길드 채팅과 같은 보라 점(어두운 테두리). 내 점보다 작게, 내 점 아래에 그린다
   for (const m of opts.mates ?? []) {
     R(ctx, m.x - 5 * z, m.y - 5 * z, 10 * z, 10 * z, '#0a1526');
-    R(ctx, m.x - 4 * z, m.y - 4 * z, 8 * z, 8 * z, GUILD_DOT);
+    R(ctx, m.x - 4 * z, m.y - 4 * z, 8 * z, 8 * z, UI.guild);
   }
 
   // 점멸 점 — 표시 크기 일정 유지(zoom 보정)
