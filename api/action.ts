@@ -102,7 +102,7 @@ import { lastLetterAt, letterFragment } from './_data/mail.js';
 import { ensureProfile, nicknameTaken, profileExists, setNicknameFragment } from './_data/profile.js';
 import { ALWAYS_GUARD, blobInput, commitDebugBatch, instRow, seedState, snapshotInsert, stateRow, versionUpdate, writeFragments } from './_data/save.js';
 import { eventsInsert } from './_data/telemetry.js';
-import { activeDayUpsert } from './_data/activity.js';
+import { activeDayUpsert, catchDailyUpsert } from './_data/activity.js';
 import { recordDailyFortuneFragment, upsertDailyFortuneFragment } from './_data/fortune.js';
 import {
   activeEventOfKind, activeEventsOfKind, championshipSettleGate, findSettleableChampionshipRow,
@@ -1291,10 +1291,13 @@ async function route(req: Req, res: Res): Promise<void> {
   // 실패해도 상태는 되돌리지 않는다. 다만 조용히 잃지 않도록 보고한다.
   // 만료 정리는 읽을 때 이미 판정이 끝나 있어 늦거나 유실돼도 판정은 같다. 다음 수배 액션이 다시 정리한다.
   // 활동일은 DAU·리텐션의 장기 정본이다. 이 쓰기가 유실되면 예약 작업이 남아 있는 events로 다시 채운다
+  const catchEvents = out.events.filter(e => e.type === 'catch' || e.type === 'eventCatch');
+  const idleCatches = catchEvents.filter(e => e.payload.judgment === 'auto').length;
   const followUps: (SQL | null)[] = [
     eventsInsert(uid, out.events, eventNow, Object.keys(counterInc).length > 0,
       action.type === 'catch' ? integrityEval?.modifier ?? null : null),
     activeDayUpsert(uid, eventNow),
+    catchDailyUpsert(uid, eventNow, catchEvents.length - idleCatches, idleCatches),
   ];
   if (nextVersion % SNAPSHOT_EVERY === 0) followUps.push(snapshotInsert(uid, out.state, nowISO));
   followUps.push(...expiredCleanup(uid, expired, dayStart));

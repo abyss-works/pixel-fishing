@@ -6,7 +6,7 @@ import { fish, seedUser, testUid } from './actionHarness.js';
 export const USER_TABLES = [
   'saves_current', 'fish_instances', 'records', 'saves', 'profiles', 'events', 'letters', 'mails',
   'bounty_licenses', 'bounty_accepts', 'bounty_clears', 'bounty_progress', 'bounty_tickets', 'blocks',
-  'chat_messages', 'chat_reports', 'play_sessions', 'user_active_days', 'guild_members', 'guild_contributions', 'guild_logs',
+  'chat_messages', 'chat_reports', 'play_sessions', 'user_active_days', 'user_catch_daily', 'user_zone_visits', 'guild_members', 'guild_contributions', 'guild_logs',
   'guild_bonus_donations', 'guild_member_enhancements', 'guild_rejoin_cooldowns', 'last_positions', 'guild_join_requests', 'consent_records',
   'achievement_counters', 'daily_fortunes', 'ranking_weekly_fame', 'ranking_weekly_sell_gold', 'integrity_states', 'integrity_events',
   'coupon_redemptions', 'event_trio_progress', 'event_championship_scores', 'event_draws',
