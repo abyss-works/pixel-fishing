@@ -123,7 +123,7 @@ describe('적용 중인 효과 카드 표시 조건과 순서', () => {
     expect(selectEffectCard(game, at(HOUR), 'account')).toEqual({ state: 'empty', items: OFF(SEATS) });
   });
 
-  it('자리는 항상 도시락, 미끼, 비약, 운세 순서이고 미끼 슬롯이 둘이면 먼저 활성인 쪽을 보인다', () => {
+  it('자리는 항상 도시락, 미끼, 비약, 운세 순서이고 미끼 슬롯이 둘이면 남은 시간이 짧은 쪽을 보인다', () => {
     const day = gameDayOf(T0);
     const dual = seed({
       artifacts: ['sargasso-net'],
@@ -142,6 +142,16 @@ describe('적용 중인 효과 카드 표시 조건과 순서', () => {
     const afterFirst = selectEffectCard(dual, at(2 * MIN), 'account');
     expect(afterFirst.items.map(i => i.id)).toEqual(SEATS);
     expect(bait(afterFirst)).not.toBe(bait(card));
+  });
+
+  it('미끼 자리는 두 슬롯이 모두 켜져 있으면 남은 시간이 더 짧은 슬롯을, 하나만 켜져 있으면 그 슬롯을 보인다', () => {
+    const baitSeat = (slots: GameState['slots']) => selectEffectCard(seed({ artifacts: ['sargasso-net'], slots }), T0, 'account').items[1];
+    const rare = { id: 'cook-bait-rare', endsAt: at(5 * MIN) };
+    const epic = { id: 'cook-bait-epic', endsAt: at(2 * MIN) };
+    expect(baitSeat({ lunch: null, bait: rare, bait2: epic }).name).toBe(activeSlot(seed({ slots: { lunch: null, bait: epic } }), 'bait', T0)!.label);
+    expect(baitSeat({ lunch: null, bait: epic, bait2: rare }).name).toBe(activeSlot(seed({ slots: { lunch: null, bait: epic } }), 'bait', T0)!.label);
+    expect(baitSeat({ lunch: null, bait: null, bait2: rare }).name).toBe(activeSlot(seed({ slots: { lunch: null, bait: rare } }), 'bait', T0)!.label);
+    expect(baitSeat({ lunch: null, bait: { id: 'cook-bait-rare', endsAt: at(-1) }, bait2: epic }).name).toBe(activeSlot(seed({ slots: { lunch: null, bait: epic } }), 'bait', T0)!.label);
   });
 
   it('도시락과 미끼의 막대 비율은 남은 시간을 규칙의 전체 지속 시간으로 나눈 값이고 비약과 운세는 켜져 있으면 1이다', () => {
