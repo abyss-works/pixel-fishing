@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { drawHead, drawOtherPerson, drawPerson } from './actors';
+import { drawBoat, drawHead, drawOtherPerson, drawOtherShip, drawPerson } from './actors';
+import { fieldBoatLayout, nameplateLayout } from './fieldBoat';
+import { UI } from '../common';
 import { HATS } from '../../../content/wardrobe';
 import type { Ctx } from '../common';
 
@@ -24,6 +26,9 @@ function makeFakeCtx(): { ctx: Ctx; rects: RectCall[]; texts: { text: string; x:
     set globalAlpha(v: number) { globalAlpha = v; alphas.push(v); },
     font: '',
     textAlign: 'left',
+    drawImage() {},
+    translate() {},
+    scale() {},
     strokeStyle: '',
     lineWidth: 1,
     save() {},
@@ -122,5 +127,66 @@ describe('drawOtherPerson 도보 타 플레이어 렌더링', () => {
     }, 1.0);
     expect(stale.alphas[0]).toBeLessThan(0.5);
     expect(stale.rects.some(r => r.color === '#e53935')).toBe(false);
+  });
+});
+
+describe('drawOtherShip 필드 타 플레이어 배', () => {
+  const base = { x: 100, y: 120, nick: '강태공', line: false, stale: false, boat: 5 };
+
+  it('길드가 없으면 닉네임만 이름표 자리에 그린다', () => {
+    const c = makeFakeCtx();
+    drawOtherShip(c.ctx, base, 0);
+    const nameY = fieldBoatLayout(5, 100, 120, 0).nameY;
+    expect(c.texts.filter(t => t.text === '강태공').map(t => t.y)).toContain(nameY);
+    expect(c.texts.length).toBe(2); // 글자와 그림자
+  });
+
+  it('길드가 있으면 닉네임 아래 작은 한 줄로 길드 이름을 길드 채팅 색으로 그린다', () => {
+    const c = makeFakeCtx();
+    const colors: string[] = [];
+    Object.defineProperty(c.ctx, 'fillStyle', {
+      get: () => colors[colors.length - 1],
+      set: (v: string) => { colors.push(v); },
+    });
+    const texts: string[] = [];
+    c.ctx.fillText = ((s: string) => { texts.push(`${s}|${colors[colors.length - 1]}`); }) as typeof c.ctx.fillText;
+    drawOtherShip(c.ctx, { ...base, guild: '등대지기', bubble: '안녕' }, 0);
+    expect(texts).toContain(`등대지기|${UI.guild}`);
+    expect(UI.guild).toBe('#d9b3ff');
+  });
+
+  it('길드 줄은 이름표 자리, 닉네임은 그 위, 말풍선은 길드 줄만큼 더 올라간다', () => {
+    const c = makeFakeCtx();
+    drawOtherShip(c.ctx, { ...base, guild: '등대지기', bubble: '안녕', }, 0);
+    const lay = nameplateLayout(fieldBoatLayout(5, 100, 120, 0).nameY, true);
+    const y = (s: string) => c.texts.filter(t => t.text === s).at(-1)!.y; // 그림자 다음에 본 글자
+    expect(y('강태공')).toBe(lay.nickY);
+    expect(y('등대지기')).toBe(lay.guildY);
+    expect(y('안녕')).toBe(lay.bubbleY - 1);
+  });
+
+  it('길드가 null이거나 빈 문자열이면 길드 줄이 없다', () => {
+    for (const guild of [null, '']) {
+      const c = makeFakeCtx();
+      drawOtherShip(c.ctx, { ...base, guild }, 0);
+      expect(c.texts.length).toBe(2);
+    }
+  });
+
+  it('배 단계가 없으면 1단계로 그린다', () => {
+    const a = makeFakeCtx(), b = makeFakeCtx();
+    drawOtherShip(a.ctx, { x: 10, y: 50, nick: 'a', line: false, stale: false }, 0);
+    drawOtherShip(b.ctx, { x: 10, y: 50, nick: 'a', line: false, stale: false, boat: 1 }, 0);
+    expect(a.rects).toEqual(b.rects);
+  });
+});
+
+describe('drawBoat', () => {
+  it('단계가 주어지면 그 단계의 서는 열 발 자리에 사람을 세운다', () => {
+    const c = makeFakeCtx();
+    drawBoat(c.ctx, 100, 120, 0, undefined, 4);
+    const l = fieldBoatLayout(4, 100, 120, 0);
+    // 셔츠 사각형 왼쪽 위 = (footX - 3, footY - 10)
+    expect(c.rects.some(r => r.x === l.footX - 3 && r.y === l.footY - 10 && r.w === 6 && r.h === 7)).toBe(true);
   });
 });
