@@ -21,8 +21,8 @@ export function MarkDot({ tone, motion, className }: { tone: 'gold' | 'danger'; 
   );
 }
 
-/** 줄을 두르는 금색 테두리 - 부모(relative)를 안쪽으로 덮는다 */
-export function MarkBorder({ motion }: { motion?: Motion }) {
+/** 줄을 두르는 테두리 - 부모(relative)를 안쪽으로 덮는다. 기본은 받을 보상의 금색, danger는 새 알림의 위험색이다 */
+export function MarkBorder({ motion, tone = 'gold' }: { motion?: Motion; tone?: 'gold' | 'danger' }) {
   const animation = useMotionClass(motion);
-  return <span data-mark="border" aria-hidden="true" className={cx('pointer-events-none absolute inset-0 border border-gold', animation)} />;
+  return <span data-mark="border" data-tone={tone} aria-hidden="true" className={cx('pointer-events-none absolute inset-0 border', tone === 'danger' ? 'border-danger' : 'border-gold', animation)} />;
 }
