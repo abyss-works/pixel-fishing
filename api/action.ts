@@ -1282,7 +1282,7 @@ async function route(req: Req, res: Res): Promise<void> {
   }
   if (pendingNickname !== null) setNick(uid, pendingNickname);
   if (out.state.fame !== Number(row.fame)) setFame(uid, out.state.fame);
-  if (out.state.boat !== row.boat) setBoat(uid, out.state.boat);
+  if (out.state.boat !== row.boat && user.email !== null) setBoat(uid, out.state.boat);
   if (user.email !== null && action.type === 'catch' && out.result.type === 'catch') {
     broadcastCatchFx(uid, { fishId: out.result.fishId, form: out.result.info.form });
   }
