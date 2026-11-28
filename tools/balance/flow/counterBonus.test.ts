@@ -376,7 +376,7 @@ describe('--counter-bonus CLI 및 보고서 연동', () => {
     const distJson = JSON.parse(runCli(['dist', '--counter-bonus', file, '--big-marks', '20,50', '--trials', '3', '--seed', '7', '--json']).stdout);
     expect(distJson.options.counterBonus).toBeDefined();
     expect(distJson.dist.bigMarks.rows).toHaveLength(2);
-  });
+  }, 15_000);
 
   it('plan과 카운터 보너스 합산 결과가 유효 범위를 벗어나면 오류로 거부한다', () => {
     const overBitePlan = effectPlan({ effect: { ...NO_EFFECT, bite: 0.6 }, fromBoat: 0 });

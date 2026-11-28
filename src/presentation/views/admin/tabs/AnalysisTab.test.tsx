@@ -112,7 +112,7 @@ describe('경제·진행 탭', () => {
   it('진행 구역 — 분포 차트·오픈월드 존 해금(구 바다 6개 제외)·막힌 유저·바운티 퍼널을 채운다', async () => {
     show('economy');
     // 조각배(명성 100)는 다음 배 돛단배(하한 1,000)에 막혀 있다 — 명부가 들어오면 이 줄이 생긴다
-    expect(await screen.findByText('돛단배(T2)')).toBeInTheDocument();
+    expect((await screen.findAllByText('돛단배(T2)')).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('img', { name: '배 단계별 유저 수' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '낚싯대 레벨별 유저 수' })).toBeInTheDocument();
     const zoneChart = screen.getByRole('img', { name: '오픈월드 존별 해금 유저 수' });

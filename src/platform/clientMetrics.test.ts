@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 // 브라우저 클라이언트 체감 지표 수집기(Web Vitals·RTT·프레임·WS 재연결·비콘 플러시) 단위 테스트.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {

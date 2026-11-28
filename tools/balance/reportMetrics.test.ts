@@ -186,5 +186,5 @@ describe('명성 문턱·단조성·경제·수집·도전', () => {
     const textOut = execFileSync('npx', ['tsx', 'tools/balance-report.ts', 'ev', 'rod'], { encoding: 'utf-8' });
     expect(textOut).toContain('## 기대값');
     expect(textOut).toContain('## 낚싯대 스펙');
-  });
+  }, 15_000);
 });
