@@ -33,6 +33,19 @@
   @container basemenu (height < 400px) { @slot; }
 }
 
+/* 움직임 토큰 — 효과 길이 네 단계와 가감속 두 종류의 전역 단일 근원이다. 캔버스·TS 복제는 motion.ts이고
+   motion.test가 같은 값인지 검사한다. static이라 사용처가 없어도 항상 내보내 별도 스타일시트(PiP)가 참조할 수 있다. */
+@theme static {
+  --duration-instant: 80ms;  /* 눌림과 토글 */
+  --duration-short: 160ms;   /* 값 갱신과 배지 등장 */
+  --duration-base: 240ms;    /* 카드와 목록 행의 진입과 이동 */
+  --duration-long: 400ms;    /* 창 열림과 큰 카드 등장 */
+  --ease-enter: cubic-bezier(0, 0, 0.58, 1);       /* 나타남 - 감속 */
+  --ease-change: cubic-bezier(0.42, 0, 0.58, 1);   /* 바뀜 - 가감속 */
+  --default-transition-duration: var(--duration-short);
+  --default-transition-timing-function: var(--ease-change);
+}
+
 /* Tailwind 토큰 — 색 값의 근원은 아래 :root 변수 하나뿐, 여기선 참조/스케일 조정만.
    간격 토큰(구 --sp-N)은 Tailwind 기본 스케일과 정확히 일치해 걷어냈다 (p-1~4 = 4/8/12/16px). */
 @theme {
