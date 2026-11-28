@@ -30,7 +30,7 @@ export function revokeSessionsConfirmSpec(user: AdminIdentity): UserActionConfir
   return {
     title: '세션 강제 종료',
     confirmLabel: '종료하기',
-    body: `${adminUserLabel(user)} 계정의 활성 로그인 세션을 모두 종료해요. 진행 중인 게임과 관리자 세션이 풀려요.`,
+    body: `${adminUserLabel(user)} 계정의 활성 로그인 세션을 모두 종료해요. 진행 중인 게임을 포함한 모든 로그인 세션이 풀려요.`,
   };
 }
 

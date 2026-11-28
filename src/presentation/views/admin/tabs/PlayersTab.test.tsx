@@ -175,6 +175,23 @@ describe('플레이어 탭', () => {
     expect(within(dialog).queryByText('도감 ↔ 이벤트 대조')).toBeNull();
   });
 
+  it('명부 행은 키보드로 선택해 우측 상세 패널을 연다', async () => {
+    show('directory');
+    const row = (await screen.findByText('바다친구(friend@example.com)')).closest('tr')!;
+    expect(row).toHaveAttribute('tabindex', '0');
+
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('선택된 플레이어가 없어요.')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(row).toHaveAttribute('aria-selected', 'false');
+    fireEvent.keyDown(row, { key: ' ' });
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: '전체 상세 모달' })).toBeInTheDocument();
+  });
+
   it('플레이어 선택 전후 우측 상세 패널이 자리를 지키고 플레이스홀더와 상세가 바뀐다', async () => {
     show('directory');
 
@@ -261,6 +278,20 @@ describe('플레이어 탭', () => {
     fireEvent.click(await screen.findByRole('button', { name: '종료하기' }));
     await waitFor(() => expect(mocks.revokeSessions).toHaveBeenCalledWith(UID));
     expect(await within(dialog).findByText('활성 세션 2건을 종료했어요.')).toBeInTheDocument();
+  });
+
+  it('우측 상세 패널의 제재 해제는 확인 창을 거친 뒤에만 실행한다', async () => {
+    show('directory');
+    const row = (await screen.findByText('바다친구(friend@example.com)')).closest('tr')!;
+    fireEvent.click(row);
+    fireEvent.click(screen.getByRole('button', { name: '제재 해제' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '제재 해제' });
+    expect(within(dialog).getByText(/바다친구\(friend@example.com\) 계정의 제재를 풀어요/)).toBeInTheDocument();
+    expect(mocks.restrict).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '해제하기' }));
+    await waitFor(() => expect(mocks.restrict).toHaveBeenCalledWith(UID, false));
   });
 
   it('maintainer 역할도 검색·명부·상세 모달을 동일하게 사용하고 이메일·가입일 메타만 미노출한다', async () => {

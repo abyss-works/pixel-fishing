@@ -225,8 +225,15 @@ export default function UsersTab({ onCompose }: {
                 return (
                   <tr
                     key={u.user_id}
+                    tabIndex={0}
+                    aria-selected={isSelected}
                     onClick={() => selectPlayer(u)}
-                    className={isSelected ? 'cursor-pointer is-selected' : 'cursor-pointer'}
+                    onKeyDown={e => {
+                      if (e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      selectPlayer(u);
+                    }}
+                    className={`cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold${isSelected ? ' is-selected' : ''}`}
                   >
                     <td><UserIdentity user={u} /></td>
                     <td className="whitespace-nowrap text-xs">{boatNameOf(u.boat ?? 0)}</td>
