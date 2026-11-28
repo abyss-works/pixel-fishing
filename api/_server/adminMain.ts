@@ -23,6 +23,7 @@ import {
   provideNotifyGuild,
   provideOnline,
   providePresence,
+  provideSetBoat,
   provideSetFame,
   provideSetNick,
 } from './livePresence.js';
@@ -67,6 +68,7 @@ provideNotifyGuild((guildId, msg) => { void bus.notifyGuild(guildId, msg); });
 provideNotifyAll(msg => { void bus.notifyAll(msg); });
 provideSetNick((uid, nick) => { void bus.setNick(uid, nick); });
 provideSetFame((uid, fame) => { void bus.setFame(uid, fame); });
+provideSetBoat((uid, boat) => { void bus.setBoat(uid, boat); });
 provideBroadcastCatchFx((uid, payload) => { void bus.broadcastCatchFx(uid, payload); });
 provideSlowRequests(async () => aggregatePodMetrics(await bus.listPodMetrics()).slowRequests);
 provideRecentHttpSummary(async () => aggregatePodMetrics(await bus.listPodMetrics()).http);

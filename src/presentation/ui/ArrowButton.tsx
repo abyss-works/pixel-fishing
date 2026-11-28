@@ -25,7 +25,7 @@ export default function ArrowButton({ dir, tone = 'plain', full, className, ...p
       aria-label={dir < 0 ? '이전' : '다음'}
       className={cx('inline-flex items-center justify-center border border-line',
         NOTCH_SM,
-        'cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed',
+        'cursor-pointer transition duration-(--duration-instant) disabled:opacity-40 disabled:cursor-not-allowed',
         TONE[tone], full && 'w-full', className)}
       {...props}
     >

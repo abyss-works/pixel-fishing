@@ -166,7 +166,7 @@ export default function Modal({ layer, title, wide, xl, md, sm, narrow, width, w
   );
   const modal = (
     <ModalTitleContext.Provider value={titleCtx}>
-      <div className={cx(backdrop, 'flex items-center justify-center animate-fade-in')}
+      <div className={cx(backdrop, 'flex items-center justify-center animate-window-in')}
            onClick={closable ? onClose : undefined}>
         {hasAbove ? (
           <div className={cx(fixedWidth, 'max-w-[90vw] mobile:w-[calc(100%-48px)] mobile:max-w-none flex flex-col items-start gap-3.5 mobile:gap-3')}>

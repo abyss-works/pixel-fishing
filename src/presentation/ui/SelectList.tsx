@@ -21,7 +21,7 @@ export default function SelectList<T>({ label, items, keyOf, selectedKey, onSele
         return (
           <button key={key} type="button" role="option" aria-selected={selected}
                   onClick={() => onSelect(key)}
-                  className={cx('flex items-center gap-3 px-3 py-3 text-left cursor-pointer transition-colors',
+                  className={cx('flex items-center gap-3 px-3 py-3 text-left cursor-pointer transition-colors duration-(--duration-instant)',
                     selected ? 'bg-surface-2' : 'hover:bg-surface-2/50')}>
             {renderItem(item, selected)}
           </button>

@@ -186,7 +186,7 @@ export default function EncounterModal({ data, onResolve, onClose }: {
             >
               <div
                 data-duel="zone"
-                className="absolute top-0 bottom-0 bg-gold/70 transition-[left] duration-200"
+                className="absolute top-0 bottom-0 bg-gold/70 transition-[left] duration-(--duration-short)"
                 style={{ left: `${(center - CHALLENGE_YELLOW / 2) * 100}%`, width: `${CHALLENGE_YELLOW * 100}%` }}
               />
               <div

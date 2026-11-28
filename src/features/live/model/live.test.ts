@@ -22,6 +22,16 @@ describe('applyLiveMessage', () => {
     expect(Object.keys(s.others)).toEqual(['b']);
   });
 
+  it('boat 알림을 받으면 접속자 목록의 배 단계를 즉시 갱신한다', () => {
+    let s = applyLiveMessage(EMPTY_LIVE, { t: 'hello', you: 'me', others: [p('a', '가'), p('b', '나')], recentChat: [] }, 0);
+    s = applyLiveMessage(s, { t: 'boat', uid: 'a', boat: 5 }, 1);
+    expect(s.others.a.presence.boat).toBe(5);
+    expect(selectPlayersInRegion(s, 'sea').find(o => o.uid === 'a')?.boatTierLabel).toBe('T5');
+    expect(s.others.b.presence.boat).toBe(1);
+    expect(applyLiveMessage(s, { t: 'boat', uid: 'a', boat: 5 }, 2)).toBe(s);
+    expect(applyLiveMessage(s, { t: 'boat', uid: 'zz', boat: 9 }, 2)).toBe(s);
+  });
+
   it('이동 중에 오래 소식이 없을 때만 반투명이다', () => {
     const s = applyLiveMessage(applyLiveMessage(EMPTY_LIVE, { t: 'hello', you: 'me', others: [p('a', '가')], recentChat: [] }, 0),
       { t: 'move', uid: 'a', region: 'sea', x: 1, y: 1, dir: 0, line: false }, 100);

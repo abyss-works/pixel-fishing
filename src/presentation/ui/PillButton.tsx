@@ -14,7 +14,7 @@ export default function PillButton({ active, full, className, children, ...props
   return (
     <button
       className={cx('inline-flex items-center gap-1 border rounded-sm px-2 py-1 text-xs',
-        'cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed',
+        'cursor-pointer transition duration-(--duration-instant) disabled:opacity-40 disabled:cursor-not-allowed',
         active ? 'border-gold text-gold bg-surface-2'
                : 'border-line text-text-dim hover:text-gold hover:border-gold',
         full && 'w-full justify-center',

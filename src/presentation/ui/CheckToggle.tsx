@@ -17,7 +17,7 @@ export default function CheckToggle({ checked, onChange, label, disabled = false
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cx('inline-flex items-center gap-1.5 text-xs transition',
+      className={cx('inline-flex items-center gap-1.5 text-xs transition duration-(--duration-instant)',
         disabled ? 'text-line cursor-not-allowed' : checked ? 'text-gold cursor-pointer' : 'text-text-dim hover:text-text cursor-pointer', className)}
     >
       <PixelIcon glyph={checked && !disabled ? 'checkOn' : 'checkOff'} size={11} />

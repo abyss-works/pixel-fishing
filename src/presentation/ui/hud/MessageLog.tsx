@@ -212,7 +212,7 @@ export default function MessageLog({ log, onPick, topSlot, footer, you, filter =
       {!folded && <div ref={listRef} onScroll={onScroll} role="log" aria-label="메시지 기록"
            className={cx('pointer-events-auto pf-scroll-hud pf-notch border border-transparent px-2 py-1 text-sm',
              'flex flex-col [&>:first-child]:mt-auto pf-vscroll select-text',
-             'transition-[background-color,border-color] duration-150', GLASS_ON, GLASS_ALWAYS)}
+             'transition-[background-color,border-color] duration-(--duration-short)', GLASS_ON, GLASS_ALWAYS)}
            style={{ height: `calc(var(--log-lines, ${lines}) * ${LINE_EM}em + 0.5rem + 2px)` }}>
         {shown.map(m => (
           <Line key={`${m.channel}-${m.id}`} m={m} mine={you != null && m.from?.uid === you} onPick={onPick} />

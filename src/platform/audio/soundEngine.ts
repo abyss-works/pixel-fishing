@@ -11,8 +11,15 @@ import type { SfxKey } from './sfxSynth';
 
 export type { SfxKey } from './sfxSynth';
 
-export const BGM_ASSET_PATH = '/audio/bgm-pixel-voyage.mp3';
+export const BGM_TRACKS = {
+  voyage: { assetPath: '/audio/bgm-pixel-voyage.mp3' },
+  christmas: { assetPath: '/audio/bgm-little-lantern-loop-parade.mp3' },
+} as const;
+export type BgmTrackId = keyof typeof BGM_TRACKS;
+export const BGM_ASSET_PATH = BGM_TRACKS.voyage.assetPath;
+export const EVENT_BGM_ASSET_PATH = BGM_TRACKS.christmas.assetPath;
 export const BGM_CROSSFADE_SEC = 2.5;
+export const BGM_TRACK_CROSSFADE_SEC = 1;
 export const BGM_RESUME_FADE_IN_SEC = 0.3;
 const MAX_CONSECUTIVE_RESUME_FAILURES = 3;
 
@@ -29,6 +36,8 @@ interface BgmVoice {
   startCtxTime: number;
   startOffset: number;
   manualStop: boolean;
+  track: BgmTrackId;
+  buffer: AudioBuffer;
 }
 
 type AudioContextStateWithInterrupted = AudioContextState | 'interrupted';
@@ -78,10 +87,12 @@ export class SoundEngine {
   private bgmMaster: GainNode | null = null;
   private sfxMaster: GainNode | null = null;
 
-  private bgmBuffer: AudioBuffer | null = null;
-  private bgmFetchPromise: Promise<AudioBuffer | null> | null = null;
+  private bgmTrack: BgmTrackId = 'voyage';
+  private bgmBuffers = new Map<BgmTrackId, AudioBuffer>();
+  private bgmFetchPromises = new Map<BgmTrackId, Promise<AudioBuffer | null>>();
   private activeVoice: BgmVoice | null = null;
   private nextVoice: BgmVoice | null = null;
+  private retiringVoices = new Set<BgmVoice>();
   private crossfading = false;
   private crossfadeEndCtxTime = 0;
   private pausedOffset = 0;
@@ -122,6 +133,22 @@ export class SoundEngine {
     return this.settings;
   }
 
+  getBgmTrack(): BgmTrackId {
+    return this.bgmTrack;
+  }
+
+  /** 장면에 맞는 배경음 트랙을 고른다. 재생 중이면 짧은 교차페이드로 바꾼다 */
+  setBgmTrack(track: BgmTrackId): void {
+    if (this.disposed || this.bgmTrack === track) return;
+    this.bgmTrack = track;
+    this.pausedOffset = 0;
+    if (!this.isBackgrounded()) {
+      this.pausedByVisibility = false;
+    }
+    if (!this.settings.bgmEnabled || this.isBackgrounded() || this.state === 'bg-muted') return;
+    void this.switchBgmTrack(track);
+  }
+
   /** 저장된 기기 설정 변경을 엔진에 즉시 반영한다 */
   syncSettings(next: SoundSettings): void {
     if (this.disposed) return;
@@ -138,7 +165,7 @@ export class SoundEngine {
     this.syncChannelGains();
 
     if (next.bgmEnabled && !this.isBackgrounded()) {
-      if (!this.activeVoice && !this.bgmFetchPromise) {
+      if (!this.activeVoice) {
         void this.ensureAndPlayBgm(false);
       } else if (this.state === 'bg-muted') {
         this.handleForegroundReturn();
@@ -374,14 +401,17 @@ export class SoundEngine {
     }
   }
 
-  private async ensureBgmBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
-    if (this.bgmBuffer) return this.bgmBuffer;
-    if (this.bgmFetchPromise) return this.bgmFetchPromise;
+  private async ensureBgmBuffer(ctx: AudioContext, track: BgmTrackId): Promise<AudioBuffer | null> {
+    const cached = this.bgmBuffers.get(track);
+    if (cached) return cached;
+    const pending = this.bgmFetchPromises.get(track);
+    if (pending) return pending;
     if (!this.fetchImpl) return null;
 
-    const promise = (async () => {
+    let promise!: Promise<AudioBuffer | null>;
+    promise = (async () => {
       try {
-        const res = await this.fetchImpl!(BGM_ASSET_PATH);
+        const res = await this.fetchImpl!(BGM_TRACKS[track].assetPath);
         if (!res.ok) return null;
         const arr = await res.arrayBuffer();
         const decoded = await new Promise<AudioBuffer>((resolve, reject) => {
@@ -390,16 +420,18 @@ export class SoundEngine {
             (maybe as Promise<AudioBuffer>).then(resolve, reject);
           }
         });
-        this.bgmBuffer = decoded;
+        this.bgmBuffers.set(track, decoded);
         return decoded;
       } catch {
         return null;
       } finally {
-        this.bgmFetchPromise = null;
+        if (this.bgmFetchPromises.get(track) === promise) {
+          this.bgmFetchPromises.delete(track);
+        }
       }
     })();
 
-    this.bgmFetchPromise = promise;
+    this.bgmFetchPromises.set(track, promise);
     return promise;
   }
 
@@ -409,8 +441,9 @@ export class SoundEngine {
     if (!ctx) return;
 
     const gen = ++this.playGen;
-    const buffer = await this.ensureBgmBuffer(ctx);
-    if (!buffer || this.disposed || this.playGen !== gen || !this.settings.bgmEnabled) return;
+    const track = this.bgmTrack;
+    const buffer = await this.ensureBgmBuffer(ctx, track);
+    if (!buffer || this.disposed || this.playGen !== gen || this.bgmTrack !== track || !this.settings.bgmEnabled) return;
     if (this.isBackgrounded() || this.state === 'bg-muted') {
       this.pausedByVisibility = true;
       return;
@@ -418,15 +451,75 @@ export class SoundEngine {
 
     if (ctx.state !== 'running') {
       const resumed = await this.attemptResume(ctx);
-      if (!resumed || this.disposed || this.playGen !== gen || !this.settings.bgmEnabled || this.isBackgrounded()) {
+      if (!resumed || this.disposed || this.playGen !== gen || this.bgmTrack !== track || !this.settings.bgmEnabled || this.isBackgrounded()) {
         return;
       }
     }
 
-    this.startBgmVoiceAt(buffer, this.pausedOffset, fadeIn);
+    this.startBgmVoiceAt(buffer, this.pausedOffset, fadeIn, track);
   }
 
-  private startBgmVoiceAt(buffer: AudioBuffer, offset: number, fadeIn: boolean): void {
+  private async switchBgmTrack(track: BgmTrackId): Promise<void> {
+    if (this.disposed || !this.settings.bgmEnabled || this.isBackgrounded()) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const gen = ++this.playGen;
+    const buffer = await this.ensureBgmBuffer(ctx, track);
+    if (!buffer || this.disposed || this.playGen !== gen || this.bgmTrack !== track || !this.settings.bgmEnabled) return;
+    if (this.isBackgrounded() || this.state === 'bg-muted') return;
+
+    if (ctx.state !== 'running') {
+      const resumed = await this.attemptResume(ctx);
+      if (!resumed || this.disposed || this.playGen !== gen || this.bgmTrack !== track || !this.settings.bgmEnabled || this.isBackgrounded()) {
+        return;
+      }
+    }
+
+    if (!this.activeVoice) {
+      this.startBgmVoiceAt(buffer, 0, false, track);
+      return;
+    }
+    if (this.activeVoice.track === track) return;
+    this.crossfadeToTrack(buffer, track);
+  }
+
+  private crossfadeToTrack(buffer: AudioBuffer, track: BgmTrackId): void {
+    if (!this.ctx || !this.bgmMaster || !this.activeVoice) return;
+    const now = this.ctx.currentTime;
+    const oldVoice = this.activeVoice;
+    if (this.nextVoice) {
+      this.disposeVoice(this.nextVoice);
+      this.nextVoice = null;
+    }
+    this.crossfading = false;
+    this.crossfadeEndCtxTime = 0;
+
+    const next = this.spawnVoice(buffer, 0, 0, track);
+    next.gain.gain.cancelScheduledValues(now);
+    next.gain.gain.setValueAtTime(0, now);
+    next.gain.gain.linearRampToValueAtTime(1, now + BGM_TRACK_CROSSFADE_SEC);
+
+    const outGain = oldVoice.gain.gain;
+    outGain.cancelScheduledValues(now);
+    outGain.setValueAtTime(outGain.value, now);
+    outGain.linearRampToValueAtTime(0, now + BGM_TRACK_CROSSFADE_SEC);
+    oldVoice.manualStop = true;
+    this.retiringVoices.add(oldVoice);
+    try {
+      oldVoice.src.stop(now + BGM_TRACK_CROSSFADE_SEC);
+    } catch {
+      this.disposeVoice(oldVoice);
+      this.retiringVoices.delete(oldVoice);
+    }
+
+    this.activeVoice = next;
+    this.pausedOffset = 0;
+    this.pausedByVisibility = false;
+    this.scheduleTick();
+  }
+
+  private startBgmVoiceAt(buffer: AudioBuffer, offset: number, fadeIn: boolean, track: BgmTrackId): void {
     if (!this.ctx || !this.bgmMaster) return;
     this.stopVoices();
     const now = this.ctx.currentTime;
@@ -439,13 +532,13 @@ export class SoundEngine {
       this.bgmMaster.gain.setValueAtTime(targetGain, now);
     }
 
-    this.activeVoice = this.spawnVoice(buffer, offset, 1);
+    this.activeVoice = this.spawnVoice(buffer, offset, 1, track);
     this.pausedOffset = offset;
     this.pausedByVisibility = false;
     this.scheduleTick();
   }
 
-  private spawnVoice(buffer: AudioBuffer, offset: number, initialGain: number): BgmVoice {
+  private spawnVoice(buffer: AudioBuffer, offset: number, initialGain: number, track: BgmTrackId): BgmVoice {
     const ctx = this.ctx!;
     const now = ctx.currentTime;
     const src = ctx.createBufferSource();
@@ -464,10 +557,17 @@ export class SoundEngine {
       startCtxTime: now,
       startOffset: safeOffset,
       manualStop: false,
+      track,
+      buffer,
     };
 
     src.onended = () => {
-      if (voice.manualStop || this.disposed) return;
+      if (voice.manualStop || this.disposed) {
+        this.retiringVoices.delete(voice);
+        try { voice.src.disconnect(); } catch { /* noop */ }
+        try { voice.gain.disconnect(); } catch { /* noop */ }
+        return;
+      }
       if (
         this.activeVoice === voice
         && this.settings.bgmEnabled
@@ -476,8 +576,8 @@ export class SoundEngine {
       ) {
         if (this.nextVoice) {
           this.promoteNextVoice();
-        } else if (this.bgmBuffer) {
-          this.startBgmVoiceAt(this.bgmBuffer, 0, false);
+        } else {
+          this.startBgmVoiceAt(voice.buffer, 0, false, voice.track);
         }
       }
     };
@@ -487,8 +587,8 @@ export class SoundEngine {
   }
 
   private getCurrentPosition(): number {
-    if (!this.activeVoice || !this.ctx || !this.bgmBuffer) return this.pausedOffset;
-    const dur = this.bgmBuffer.duration || 90;
+    if (!this.activeVoice || !this.ctx) return this.pausedOffset;
+    const dur = this.activeVoice.buffer.duration || 90;
     const elapsed = Math.max(0, this.ctx.currentTime - this.activeVoice.startCtxTime);
     return Math.min(dur, this.activeVoice.startOffset + elapsed);
   }
@@ -497,7 +597,6 @@ export class SoundEngine {
     if (
       this.crossfading
       || !this.activeVoice
-      || !this.bgmBuffer
       || !this.ctx
       || !this.settings.bgmEnabled
       || this.isBackgrounded()
@@ -506,7 +605,7 @@ export class SoundEngine {
       return;
     }
     const now = this.ctx.currentTime;
-    const dur = this.bgmBuffer.duration;
+    const dur = this.activeVoice.buffer.duration;
     const pos = this.getCurrentPosition();
     const remain = Math.max(0.15, dur - pos);
     const fadeDur = Math.min(BGM_CROSSFADE_SEC, remain);
@@ -519,7 +618,7 @@ export class SoundEngine {
     outGain.setValueAtTime(1, now);
     outGain.linearRampToValueAtTime(0, now + fadeDur);
 
-    const nextV = this.spawnVoice(this.bgmBuffer, 0, 0);
+    const nextV = this.spawnVoice(this.activeVoice.buffer, 0, 0, this.activeVoice.track);
     const inGain = nextV.gain.gain;
     inGain.cancelScheduledValues(now);
     inGain.setValueAtTime(0, now);
@@ -550,6 +649,10 @@ export class SoundEngine {
   private stopVoices(): void {
     this.disposeVoice(this.activeVoice);
     this.disposeVoice(this.nextVoice);
+    for (const voice of this.retiringVoices) {
+      this.disposeVoice(voice);
+    }
+    this.retiringVoices.clear();
     this.activeVoice = null;
     this.nextVoice = null;
     this.crossfading = false;
@@ -570,14 +673,15 @@ export class SoundEngine {
     if (this.rafId !== null || typeof requestAnimationFrame !== 'function') return;
     const step = () => {
       this.rafId = null;
-      if (this.disposed || !this.activeVoice || !this.ctx || !this.bgmBuffer || this.state !== 'running') {
+      if (this.disposed || !this.activeVoice || !this.ctx || this.state !== 'running') {
         return;
       }
+      const activeBuffer = this.activeVoice.buffer;
       if (this.crossfading && this.ctx.currentTime >= this.crossfadeEndCtxTime) {
         this.promoteNextVoice();
-      } else if (!this.crossfading && this.bgmBuffer.duration > 0) {
-        const remain = this.bgmBuffer.duration - this.getCurrentPosition();
-        const crossfadeThreshold = Math.min(BGM_CROSSFADE_SEC, Math.max(0.15, this.bgmBuffer.duration * 0.25));
+      } else if (!this.crossfading && activeBuffer.duration > 0) {
+        const remain = activeBuffer.duration - this.getCurrentPosition();
+        const crossfadeThreshold = Math.min(BGM_CROSSFADE_SEC, Math.max(0.15, activeBuffer.duration * 0.25));
         if (remain <= crossfadeThreshold && remain > 0.05) {
           this.beginCrossfade();
         }
@@ -628,7 +732,7 @@ export class SoundEngine {
     }
 
     if (this.activeVoice) {
-      this.pausedOffset = this.getCurrentPosition();
+      this.pausedOffset = this.activeVoice.track === this.bgmTrack ? this.getCurrentPosition() : 0;
       this.pausedByVisibility = true;
     }
     this.state = 'bg-muted';
@@ -674,8 +778,9 @@ export class SoundEngine {
     void this.attemptResume(ctx).then(resumed => {
       if (!resumed || this.disposed || this.isBackgrounded()) return;
       if (this.settings.bgmEnabled) {
-        if (this.bgmBuffer) {
-          this.startBgmVoiceAt(this.bgmBuffer, this.pausedOffset, prevPausedByVis);
+        const cached = this.bgmBuffers.get(this.bgmTrack);
+        if (cached) {
+          this.startBgmVoiceAt(cached, this.pausedOffset, prevPausedByVis, this.bgmTrack);
         } else {
           void this.ensureAndPlayBgm(prevPausedByVis);
         }
@@ -733,8 +838,9 @@ export class SoundEngine {
       void this.attemptResume(ctx).then(resumed => {
         if (!resumed || this.disposed || this.isBackgrounded()) return;
         if (this.settings.bgmEnabled && !this.activeVoice) {
-          if (this.bgmBuffer) {
-            this.startBgmVoiceAt(this.bgmBuffer, this.pausedOffset, prevPaused);
+          const cached = this.bgmBuffers.get(this.bgmTrack);
+          if (cached) {
+            this.startBgmVoiceAt(cached, this.pausedOffset, prevPaused, this.bgmTrack);
           } else {
             void this.ensureAndPlayBgm(prevPaused);
           }

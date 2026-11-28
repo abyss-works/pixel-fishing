@@ -33,6 +33,19 @@
   @container basemenu (height < 400px) { @slot; }
 }
 
+/* 움직임 토큰 — 효과 길이 네 단계와 가감속 두 종류의 전역 단일 근원이다. 캔버스·TS 복제(렌더링 모션 모듈)는
+   그 테스트가 같은 값인지 검사한다. static이라 사용처가 없어도 항상 내보내 별도 스타일시트(PiP)가 참조할 수 있다. */
+@theme static {
+  --duration-instant: 80ms;  /* 눌림과 토글 */
+  --duration-short: 160ms;   /* 값 갱신과 배지 등장 */
+  --duration-base: 240ms;    /* 카드와 목록 행의 진입과 이동 */
+  --duration-long: 400ms;    /* 창 열림과 큰 카드 등장 */
+  --ease-enter: cubic-bezier(0, 0, 0.58, 1);       /* 나타남 - 감속 */
+  --ease-change: cubic-bezier(0.42, 0, 0.58, 1);   /* 바뀜 - 가감속 */
+  --default-transition-duration: var(--duration-short);
+  --default-transition-timing-function: var(--ease-change);
+}
+
 /* Tailwind 토큰 — 색 값의 근원은 아래 :root 변수 하나뿐, 여기선 참조/스케일 조정만.
    간격 토큰(구 --sp-N)은 Tailwind 기본 스케일과 정확히 일치해 걷어냈다 (p-1~4 = 4/8/12/16px). */
 @theme {
@@ -78,9 +91,10 @@
   --text-shadow-hud: 0 1px 2px rgba(0, 0, 0, 0.6); /* 캔버스 위 HUD 글자 — text-shadow-hud */
 
   /* 애니메이션 — animate-* 유틸로 노출. 파라미터(--i)는 사용처가 inline style로 주입 */
-  --animate-fade-in: fade-in 0.2s ease-out;
-  --animate-overlay-in: overlay-in 0.25s ease-out;
-  --animate-catch-pop: catch-pop 0.28s ease-out;
+  --animate-fade-in: fade-in var(--duration-short) var(--ease-enter);
+  --animate-window-in: fade-in var(--duration-long) var(--ease-enter);
+  --animate-overlay-in: overlay-in var(--duration-base) var(--ease-enter);
+  --animate-catch-pop: catch-pop var(--duration-base) var(--ease-enter);
   --animate-mutated-shimmer: mutated-shimmer 2.4s ease-in-out infinite;
   --animate-fx-wisp: fx-wisp 3s ease-in-out infinite;
   --animate-glow-legend: glow-legend 2.4s ease-in-out infinite;
@@ -527,7 +541,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     display: flex;
     flex-direction: column;
     min-height: 0;
-    animation: lore-scroll-unroll 0.22s ease-out;
+    animation: lore-scroll-unroll var(--duration-base) var(--ease-enter);
   }
   @keyframes lore-scroll-unroll {
     from { opacity: 0; transform: scaleY(0.92) translateY(6px); }

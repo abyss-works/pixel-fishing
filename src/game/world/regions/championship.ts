@@ -163,6 +163,60 @@ function drawSantaCabinDetail(ctx: CanvasRenderingContext2D, t: number) {
   }
 }
 
+const rgba = (rgb: readonly [number, number, number], alpha: number) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+
+function pixelGlow(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, rgb: readonly [number, number, number], alpha: number) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let r = radius; r >= 2; r -= 3) {
+    const a = alpha * (1 - r / (radius + 2));
+    ctx.fillStyle = rgba(rgb, a);
+    ctx.fillRect((x - r) | 0, (y - r) | 0, r * 2, r * 2);
+  }
+  ctx.restore();
+}
+
+function drawWinterSparkles(ctx: CanvasRenderingContext2D, t: number) {
+  const pulse = 0.55 + 0.45 * Math.sin(t * 1.6 * Math.PI * 2);
+  const lanterns = CHAMPIONSHIP.decorations.filter(d => d.kind === 'lantern');
+  for (const lantern of lanterns) {
+    pixelGlow(ctx, lantern.x + 3, lantern.y + 5, (12 + pulse * 3) * 0.5, [255, 213, 79], (0.18 + pulse * 0.1) * 0.5);
+  }
+  pixelGlow(
+    ctx,
+    CHAMPIONSHIP_CABIN.x + 14,
+    CHAMPIONSHIP_CABIN.y + 30,
+    (20 + pulse * 4) * 0.5,
+    [255, 213, 79],
+    (0.18 + pulse * 0.12) * 0.5,
+  );
+
+  for (let j = 0; j < 18; j++) {
+    const fx = 112 + (j * 29) % 244;
+    const fy = 116 + (j * 17) % 112;
+    const blink = (0.25 + 0.55 * Math.max(0, Math.sin(t * 1.4 + j))) * 0.3;
+    rect(ctx, fx, fy, 2, 1, rgba([205, 238, 255], blink));
+    rect(ctx, fx + 1, fy - 1, 1, 3, rgba([205, 238, 255], blink * 0.6));
+  }
+  pixelGlow(ctx, 232, 172, 54 * 0.5, [79, 195, 247], (0.06 + pulse * 0.03) * 0.5);
+
+  const trees = CHAMPIONSHIP.decorations.filter(d => d.kind === 'xmasTree');
+  const colors: readonly (readonly [number, number, number])[] = [[229, 57, 53], [255, 213, 79], [79, 195, 247]];
+  for (const [ti, tree] of trees.entries()) {
+    for (let li = 0; li < 7; li++) {
+      const on = Math.sin(t * 1.6 * Math.PI * 2 + li * 1.7 + ti) > -0.15;
+      if (!on) continue;
+      const c = colors[(li + ti) % colors.length];
+      rect(ctx, tree.x + 1 + (li * 3) % 11, tree.y + 3 + (li * 2) % 10, 2, 2, rgba(c, 0.9));
+    }
+    pixelGlow(ctx, tree.x + 6, tree.y + 6, 15, [255, 213, 79], 0.06 + pulse * 0.04);
+  }
+  const gifts = CHAMPIONSHIP.decorations.filter(d => d.kind === 'giftBox');
+  for (const gift of gifts) {
+    pixelGlow(ctx, gift.x + 4, gift.y + 5, 9, [255, 213, 79], 0.08 + pulse * 0.05);
+  }
+}
+
 function drawSnowfall(ctx: CanvasRenderingContext2D, t: number) {
   for (let i = 0; i < 32; i++) {
     const baseX = (i * 73 + 19) % CHAMPIONSHIP_W;
@@ -266,6 +320,7 @@ export const CHAMPIONSHIP: RegionPack = {
     drawCraterRim(ctx);
     drawLakeFrostRim(ctx);
     drawSantaCabinDetail(ctx, t);
+    drawWinterSparkles(ctx, t);
     drawSnowfall(ctx, t);
   },
 };
