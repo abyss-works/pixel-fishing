@@ -428,6 +428,7 @@ describe('Presence fame 필드 계약', () => {
       bob?: { x: number; y: number };
       look?: { shirt: number; pants: number; hat: string | null };
       idleMs?: number;
+      guild?: string | null;
     }>();
 
     const presence: Presence = {

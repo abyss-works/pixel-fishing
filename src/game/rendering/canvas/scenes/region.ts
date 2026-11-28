@@ -7,6 +7,7 @@ import type { Ctx } from '../../pixel/common.js';
 import { BUILDING_SPRITES } from '../../pixel/sprites/buildings.js';
 import { drawBoat, drawIdle, drawOtherPerson, drawOtherShip, drawPerson, drawSpeech } from '../../pixel/sprites/actors.js';
 import type { OtherShipView, Speech } from '../../pixel/sprites/actors.js';
+import { fieldBoatLayout } from '../../pixel/sprites/fieldBoat.js';
 import { drawMaskTerrain } from '../../pixel/sprites/mask.js';
 import {
   drawCandyCane, drawDeck, drawGiftBox, drawLabel, drawLand, drawSnowman, drawSnowPine, drawTree, drawWater,
@@ -141,10 +142,14 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
       else drawOtherPerson(ctx, otherView, v.t);
     }
   }
-  if (pack.movement === 'sail') drawBoat(ctx, v.player.x, v.player.y, v.t, look);
-  else drawPerson(ctx, v.player.x, v.player.y, look);
-  drawSpeech(ctx, v.player.x, v.player.y - 24, v.bubble ?? null);
-  drawIdle(ctx, v.player.x, v.player.y - 24, v.idle ?? null);
+  // 내 말풍선은 닉네임이 없으므로 다른 플레이어의 이름표 자리에 놓는다
+  let speechY = v.player.y - 24;
+  if (pack.movement === 'sail') {
+    drawBoat(ctx, v.player.x, v.player.y, v.t, look, v.boat);
+    speechY = fieldBoatLayout(v.boat, v.player.x, v.player.y, v.t).nameY;
+  } else drawPerson(ctx, v.player.x, v.player.y, look);
+  drawSpeech(ctx, v.player.x, speechY, v.bubble ?? null);
+  drawIdle(ctx, v.player.x, speechY, v.idle ?? null);
   drawTimingBar(ctx, v);
   if (v.judgment) drawJudgmentFx(ctx, v, v.judgment);
 

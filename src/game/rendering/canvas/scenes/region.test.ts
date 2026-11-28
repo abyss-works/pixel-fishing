@@ -119,7 +119,7 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       others: [peer],
     });
 
-    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, { shirt: 2, pants: 3, hat: 'santa-hat' });
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, { shirt: 2, pants: 3, hat: 'santa-hat' }, 1);
     expect(drawOtherShip).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ look: { shirt: 4, pants: 5, hat: 'santa-hat' } }),
@@ -165,7 +165,23 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       t: 0,
       look: myLook,
     });
-    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, myLook);
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, myLook, 1);
+  });
+
+  it('내 배는 내 배 단계의 그림으로 그린다', () => {
+    renderRegion(renderCtx(), basePack('world', 'sail'), {
+      boat: 6,
+      schools: [],
+      player: { x: 20, y: 20 },
+      phase: 'idle',
+      school: null,
+      biteT: null,
+      zone: 0,
+      red: 0,
+      redCenter: 0.5,
+      t: 0,
+    });
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, expect.anything(), 6);
   });
 });
 
