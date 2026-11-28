@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { Fish, GameState } from '../../../../../game/rules/logic';
 import type { EventFish } from '../../../../../game/content/eventFish';
-import { eventFishById } from '../../../../../game/content/eventFish';
 import type { FormId } from '../../../../../game/content/fish';
 import type { RegionId } from '../../../../../game/world';
 import { useSpotState } from '../../../../../features/travel/service/useSpotState';
@@ -165,7 +164,7 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
                       <RarityText rarity={rarity} />
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
-                      {group.map(({ fish: f, catalog, discovered: caught, shown, name, price, valueKind }) => {
+                      {group.map(({ fish: f, eventFish, discovered: caught, shown, name, price, valueKind }) => {
                         const body = (
                           <>
                             <NightMark fish={f} discovered={caught} />
@@ -187,7 +186,6 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
                         return caught ? (
                           <Frame as="button" type="button" key={f.id} data-rarity={f.rarity}
                                  onClick={() => {
-                                   const eventFish = catalog === 'event' ? eventFishById(f.id) : undefined;
                                    if (eventFish) setEventDetail({ fish: eventFish, form: shown.form });
                                    else setFishDetail({ fish: f, initialForm: shown.index });
                                  }}

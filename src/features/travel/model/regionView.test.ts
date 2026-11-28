@@ -64,6 +64,7 @@ describe('지역 탭 파생 데이터', () => {
       discovered: true, name: '청동 성대', price: 60, valueKind: 'score', shown: { form: 'variant', index: 1 },
     });
     expect(missing).toMatchObject({ discovered: false, price: 400, valueKind: 'score' });
+    expect(normal?.eventFish?.id).toBe('event-boxfish');
   });
 
   it('이벤트 도감이 없으면 이벤트 어종은 전부 미발견으로 보인다', () => {
