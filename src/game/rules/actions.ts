@@ -6,7 +6,7 @@ import {
   addCatch, buildCatchInfo, catchFameOf, makeInstance, migrate,
   redeemCoupon, rollCatchExtras, sellSelected, setLocked, applyAutoLock, applyCatchAutoLock, tryBuyBoat, tryUpgrade,
   overflowUids, release, instanceFish, formName, travel, applyRelief, moveExhibit,
-  addItem, takeItem, nextDexRec, mutationWeightsOf,
+  addItem, takeItem, nextDexRec, mutationWeightsOf, priceOf,
 } from './logic.js';
 import type { GameState, Judgment, CatchInfo, CatchExtras, DrawOptions, FishInstance, FormRecord, FormId, ReliefGrant, Fish, Coupon, CouponItem } from './logic.js';
 import { FISH } from '../content/fish.js';
@@ -36,6 +36,7 @@ import { artifactById, artifactLevelCost, artifactOfNamed } from '../content/art
 import { artifactLevelOf, commonWeightCutOf, extraCookChance, namedRewardOf } from './artifactLevel.js';
 import { isTutorialId } from '../content/tutorials.js';
 import type { SpotId } from '../content/spots.js';
+import type { CatchValue } from '../content/catalog.js';
 import type { LocationRef } from '../content/places.js';
 import { canBuyBoat, canBuyHat, canChangeClothes, canClaimAchievement, canClaimAllAchievements, canFish, canTravel, canUpgradeRod, canUsePotion, canWearHat, encounterQuests } from './rules.js';
 import { hatById } from '../content/wardrobe.js';
@@ -169,7 +170,8 @@ export type ActionResult =
    *  bountyProgressed = 서버에서 일반 의뢰 진행도가 실제로 올랐을 때만 true. 없으면 생략한다
    *  guildUpdated = 서버에서 길드 기여도·항해일지 등 길드 상태가 실제로 갱신됐을 때만 true. 없으면 생략한다 */
   | { type: 'catch'; fishId: string; uid: string; info: CatchInfo; released: ReleasedFish[]; extracted?: ReleasedFish[];
-      energy?: Record<RarityId, number>; ticket?: string; bountyProgressed?: true; guildUpdated?: true }
+      energy?: Record<RarityId, number>; ticket?: string; bountyProgressed?: true; guildUpdated?: true;
+      value?: CatchValue; hatsGranted?: string[]; eventDexCompleted?: ('normal' | 'variant')[]; isPersonalBest?: boolean }
   | { type: 'sell'; gold: number; guildUpdated?: true }
   | { type: 'coupon'; gold: number; items?: readonly CouponItem[]; desc: string }
   | { type: 'mail'; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[] }
@@ -630,7 +632,10 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       const claimCheck = redPos !== null
         ? verifyClaimedJudgment(action.judgment, pos, redPos, pz.yellow / 100, redWidth)
         : null;
+      const prevRec = state.dex[fish.id]?.[extras.form];
+      const isPersonalBest = prevRec !== undefined && prevRec.maxSize !== null && inst.size !== null && inst.size > prevRec.maxSize;
       const events: GameEvent[] = [{ type: 'catch', payload: {
+        mode: 'regular',
         // uid를 남긴다 — 이벤트 스트림과 가방 개체를 잇는 유일한 연결고리 (감사·집계의 근거)
         // judgment는 강등 확정값 — 감사에서 "PERFECT 주장이 서버에서 살아남았나"를 보려면 이 값이다
         uid: inst.uid, fishId: fish.id, judgment, spot: action.spot,
@@ -655,8 +660,17 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       return {
         ok: true,
         state: next,
-        result: { type: 'catch', fishId: fish.id, uid: inst.uid, info, released,
-          ...(taken.length > 0 ? { extracted, energy: plan.gain.byGrade } : {}), ...ticketResult },
+        result: {
+          type: 'catch',
+          fishId: fish.id,
+          uid: inst.uid,
+          info,
+          released,
+          value: { kind: 'gold', amount: priceOf(fish, inst.form) },
+          ...(isPersonalBest ? { isPersonalBest: true } : {}),
+          ...(taken.length > 0 ? { extracted, energy: plan.gain.byGrade } : {}),
+          ...ticketResult,
+        },
         events: [...events, ...ticketEvents],
       };
     }

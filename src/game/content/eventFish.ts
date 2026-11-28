@@ -178,10 +178,10 @@ export const EVENT2_STANDARD_SPEC = {
   variantEv: 1.25,
 } as const;
 
-/** 이벤트 2 10점당 정산 단가 (배 0~9단계 × 방치/수동 1.3배 골드, 명성 고정) */
+/** 이벤트 2 10점당 정산 단가 (배 0~9단계 × 방치 2.0배·수동 1.4배 골드, 명성 고정) */
 export const EVENT2_SETTLEMENT_RATES = {
-  idle: [9, 12, 19, 84, 84, 128, 260, 979, 4569, 19534] as const,
-  manual: [19, 24, 40, 208, 208, 318, 651, 2602, 12609, 55027] as const,
+  idle: [14, 18, 29, 129, 129, 197, 400, 1506, 7029, 30052] as const,
+  manual: [20, 26, 43, 224, 224, 343, 701, 2803, 13579, 59260] as const,
   fame: 4,
 } as const;
 
