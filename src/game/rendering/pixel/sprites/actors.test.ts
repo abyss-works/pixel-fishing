@@ -47,7 +47,7 @@ function makeFakeCtx(): { ctx: Ctx; rects: RectCall[]; texts: { text: string; x:
 }
 
 describe('drawPerson 모자 픽셀 경계', () => {
-  it('60종 모든 모자의 fillRect 좌표가 person(16x22, 원점 7,21) 경계 안에 들어간다', () => {
+  it('61종 모든 모자의 fillRect 좌표가 person(16x22, 원점 7,21) 경계 안에 들어간다', () => {
     const px = 7;
     const py = 21;
     // drawPerson 호출 시 머리, 몸통, 바지 외에 모자가 그리는 rect만 추출
@@ -69,7 +69,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
         expect(r.x, `${hat.id} x`).toBeGreaterThanOrEqual(px - 6);
         expect(r.x + r.w, `${hat.id} x+w`).toBeLessThanOrEqual(px + 8);
         expect(r.y, `${hat.id} y`).toBeGreaterThanOrEqual(py - 20);
-        expect(r.y + r.h, `${hat.id} y+h`).toBeLessThanOrEqual(py - 13);
+        expect(r.y + r.h, `${hat.id} y+h`).toBeLessThanOrEqual(py - (hat.id === 'snowman-head' ? 9 : 13));
       }
 
       if (hat.source === 'achievement') {
