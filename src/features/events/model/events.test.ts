@@ -367,7 +367,7 @@ describe('events 모델 셀렉터', () => {
   });
 
   it('selectEventDrawView는 날짜별 보드를 라벨·기록 인원·내 줄까지 매핑한다', () => {
-    const look = { shirt: 2, pants: 7, hat: null, outfit: 'base' };
+    const look = { shirt: 2, pants: 7, hat: null, outfit: 'base', costume: null };
     const top = Array.from({ length: 10 }, (_, i) => ({
       rank: i + 1,
       userId: `u${i + 1}`,

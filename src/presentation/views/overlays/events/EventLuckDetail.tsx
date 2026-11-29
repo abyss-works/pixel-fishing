@@ -185,10 +185,10 @@ function LuckBoardTab({ view }: { view: EventDrawView }) {
               data-day-status={day.status}
               aria-pressed={isSelected}
               onClick={() => setPickedDay(day.day)}
+              hoverAccent={!isSelected}
               className={cx(
                 'p-2 flex flex-col items-center justify-between gap-1 text-center min-h-[78px] cursor-pointer',
                 day.status === 'upcoming' && 'border-dashed',
-                !isSelected && 'hover:border-accent',
               )}
             >
               <span className={cx('text-2xs font-bold', isSelected ? 'text-gold' : 'text-text-dim')}>

@@ -1044,7 +1044,7 @@ export interface EventDrawDayBoardRow {
   rank: number;
   userId: string;
   nickname: string | null;
-  look: { shirt: number; pants: number; hat: string | null; outfit: string };
+  look: { shirt: number; pants: number; hat: string | null; outfit: string; costume?: string | null };
   kind: FortuneKind;
   index: 3 | 5;
   score: number;
