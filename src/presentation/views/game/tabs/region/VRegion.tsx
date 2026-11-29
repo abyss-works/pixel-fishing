@@ -178,7 +178,7 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
                               <div className="inline-flex items-center justify-center gap-0.5 text-2xs leading-tight text-gold tabular-nums mt-0.5">
                                 {valueKind === 'score'
                                   ? <span>{fmtCompact3(price)}점</span>
-                                  : <><PixelIcon glyph="coin" size={9} className="shrink-0" /><span>{fmtCompact3(price)}</span></>}
+                                  : <span>{fmtCompact3(price)}</span>}
                               </div>
                             )}
                           </>

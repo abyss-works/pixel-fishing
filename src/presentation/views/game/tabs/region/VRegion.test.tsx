@@ -76,6 +76,9 @@ describe('VRegion', () => {
     expect(knownBtn.className).toContain('min-h-[76px]');
     expect(unknownCards[0].className).toContain('min-h-[76px]');
     expect(knownBtn).toHaveTextContent(fmtCompact3(priceOf(crucian, 'normal')));
+    const priceLine = knownBtn.querySelector('.text-gold');
+    expect(priceLine).not.toBeNull();
+    expect(priceLine!.querySelector('svg')).toBeNull();
     expect(unknownCards[0]).not.toHaveTextContent(/\d/);
 
     fireEvent.click(knownBtn);
