@@ -106,7 +106,7 @@ export const REGION_ENTRY_TARGET = {
   indian: [3, 4],
   madagascar: [9, 10],
   southatlantic: [25, 27],
-  arctic: [90, 105],
+  arctic: [140, 145],
 } as const satisfies Record<string, readonly [number, number]>;
 
 /** 알려진 예외: 도착 해역별 지역 진입 전환 시간의 현재 값(시간) */
@@ -116,11 +116,8 @@ export const KNOWN_TIME_RANGE: Partial<Record<SpotId, number>> = {
   benguela: 13.6,
 };
 
-/** 알려진 예외: 도착 해역별 전환 시간이 직전 전환보다 줄어든 폭의 현재 값(시간).
- *  그린란드 피오르는 스발바르 가격 단계 반올림 때문에 출구가 입구보다 0.76시간 짧다. */
-export const KNOWN_TIME_ORDER: Partial<Record<SpotId, number>> = {
-  greenlandfjord: 0.76,
-};
+/** 알려진 예외: 도착 해역별 전환 시간이 직전 전환보다 줄어든 폭의 현재 값(시간). 현재 예외는 없다 */
+export const KNOWN_TIME_ORDER: Partial<Record<SpotId, number>> = {};
 
 /** 범위에서 벗어난 정도. 아래쪽은 음수, 위쪽은 양수, 안은 0 */
 const signedOutside = (hours: number, [lo, hi]: readonly [number, number]) => (hours < lo ? hours - lo : hours > hi ? hours - hi : 0);
