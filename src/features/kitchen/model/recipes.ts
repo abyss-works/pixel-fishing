@@ -36,9 +36,12 @@ export function recipeTitle(recipe: Recipe): RecipeTitle {
 }
 
 /** 화면에 쓰는 레시피 이름 문자열 — 등급이 있으면 이름 뒤에 등급을 괄호로 붙인다. 메시지 기록과 접근성 이름이 쓴다 */
-export function recipeLabel(recipe: Recipe): string {
-  const { name, grade } = recipeTitle(recipe);
+export function titleLabel({ name, grade }: RecipeTitle): string {
   return grade === null ? name : gradeName(name, DISPLAY_GRADE[grade].name);
+}
+
+export function recipeLabel(recipe: Recipe): string {
+  return titleLabel(recipeTitle(recipe));
 }
 
 /** 그 종류의 효과가 걸리는 낚시 - 보너스 탭, 칩 툴팁, 부엌 창이 같은 표기를 쓴다 */
