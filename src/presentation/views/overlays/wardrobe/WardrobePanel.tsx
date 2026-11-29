@@ -55,7 +55,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
         <PersonSprite look={preview} scale={2} boatTier={game.boat} ariaLabel="배 위 미리보기" />
         <div className="flex flex-col gap-1 min-w-0">
           <span className="text-2xs text-text-dim">{caption}</span>
-          <b className="text-base text-text truncate">
+          <b className="text-base text-text break-keep leading-tight line-clamp-2">
             {outfitName(previewOutfit)}, {colorsName(colorPick)} 색, {hatById(hatOnPreview)?.name ?? '모자 없음'}
           </b>
         </div>
@@ -81,7 +81,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                           form={d.worn ? 'pressed' : locked ? 'sunken' : 'raised'} picked={outfitPick === o.id}
                           onSelect={() => setOutfitPick(o.id)}
                           className="flex flex-col items-center gap-0.5 py-1.5 min-h-[96px]">
-                  <span className="relative shrink-0 bg-(--inset-light) px-2 pt-1">
+                  <span className="relative shrink-0 bg-(--c-line) px-2 pt-1">
                     <PersonSprite look={{ ...colorPick, outfit: o.id, hat: null }} scale={3} />
                     {locked && <PixelIcon glyph="lock" size={12} className="absolute -right-1 -top-1 text-text-dim" />}
                   </span>
