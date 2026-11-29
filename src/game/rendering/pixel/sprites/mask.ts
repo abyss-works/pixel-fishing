@@ -6,7 +6,7 @@ import { R, label } from '../common.js';
 import type { Ctx } from '../common.js';
 import { WATER_STYLE } from '../styles.js';
 import type { CompiledMap, MapCellDef, Rect } from '../../../world/types';
-import { snowAt, snowHash, snowProbability, zoneLabelAnchors } from '../../../world/mask';
+import { snowAt, snowProbability, zoneLabelAnchors } from '../../../world/mask';
 
 const LAND = '#74c69d', LAND_HI = '#8fd6b0', SAND = '#e9c46a', SPECK = '#2d6a4f';
 // 빙하·만년설 팔레트 — 육지 landStyle 'ice'. 이동 판정은 육지와 같고 색만 다르다
@@ -23,9 +23,8 @@ const FAINT = 'rgba(242,247,251,0.5)';
 const MONO_WATER_TOP: RGB = [86, 94, 102], MONO_WATER_BOT: RGB = [36, 41, 48];
 const MONO_LAND = '#7e8882', MONO_LAND_HI = '#949e98', MONO_SAND = '#a8b0ac', MONO_SPECK = '#4c554f';
 
-// 라벨 앵커 캐시 — zoneLabelAnchors는 지도 전체 셀을 순회한다(병합 바다 105k셀). 지도 객체는
-// 모듈 상수라 같은 격자를 프레임마다 다시 훑을 이유가 없다(WeakMap — 지도 교체 시 자동 폐기).
-const LABEL_CACHE = new WeakMap<CompiledMap, { text: string; x: number; y: number }[]>();
+// 라벨 앵커는 world/mask의 WeakMap 캐시가 지도 객체당 한 번만 계산한다(병합 바다 105k셀,
+// 세계지도 505k셀) — 여기서 따로 캐시하지 않는다.
 
 type RGB = readonly [number, number, number];
 const rgbOf = (h: string): RGB => {
@@ -78,13 +77,8 @@ export function drawMaskTerrain(
  *  지형 패스에 섞으면 동쪽 경계에서 다음 사본의 지형이 앞 사본의 라벨을 덮는다.
  *  라벨은 절대 좌표라 사본 변환(호출자의 translate)을 그대로 탄다. */
 export function drawMaskLabels(ctx: Ctx, map: CompiledMap): void {
-  // 자동 배치 (label 파생 — 위치는 격자가 결정. 전체 순회라 캐시 필수)
-  let anchors = LABEL_CACHE.get(map);
-  if (!anchors) {
-    anchors = zoneLabelAnchors(map);
-    LABEL_CACHE.set(map, anchors);
-  }
-  for (const a of anchors) {
+  // 자동 배치 (label 파생 — 위치는 격자가 결정. 전체 순회라 world/mask이 WeakMap으로 캐시한다)
+  for (const a of zoneLabelAnchors(map)) {
     label(ctx, a.text, a.x, a.y - 6, FAINT, 9);
   }
 }
@@ -147,12 +141,25 @@ function paintGrid(
   }
 
   // 1.5패스 — 위도 기반 눈. 물·얼음(i)·빙하(G)는 제외하고 육지 풀에만 찍는다.
-  // 확률은 58N→70N으로 부드럽게 올라가고, 셀 해시로 듬성듬성 패치를 만들어 하드 라인이 없다.
+  // 확률은 70N→85N으로 부드럽게 올라가고(85N 0.98), 공통 격자 해시가 셀 단위로 눈 여부를 정한다.
+  // 셀 하나는 잔점 몇 개가 아니라 덩이 패치로 덮는다 — 위도 확률이 높을수록 덮는 면적이 커져,
+  // 이웃한 눈 셀이 이어지며 자연스러운 눈밭이 된다(하드 라인 없음).
   if (map.snow) {
     const { latTop, latPerRow, lonLeft, lonPerCol } = map.snow;
+    const op = map.snow.opacity ?? 1;
+    const snowFill = op === 1 ? SNOW : `rgba(255,255,255,${(0.92 * op).toFixed(2)})`;
+    const snowShade = op === 1 ? SNOW_SHADE : `rgba(214,232,244,${(0.8 * op).toFixed(2)})`;
+    // 패치 무늬는 화면 셀 인덱스로 뽑는다 — 공통 격자 판정(눈 여부)은 그대로 두고,
+    // 필드에서 공통 셀 하나가 덮는 2×2 화면 셀이 같은 무늬를 반복하지 않게 한다.
+    const cellRand = (c: number, r: number, salt: number): number => {
+      let h = Math.imul(c + 1, 73856093) ^ Math.imul(r + 1, 19349663) ^ Math.imul(salt, 83492791);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
     for (let r = r0; r <= r1; r++) {
       const lat = latTop - (r + 0.5) * latPerRow;
-      if (snowProbability(lat, map.snow) <= 0) continue;
+      const p = snowProbability(lat, map.snow);
+      if (p <= 0) continue;
       const rowMono = monoRow(r);
       for (let c = c0; c <= c1; c++) {
         if (rowMono || monoCol(c)) continue;
@@ -163,16 +170,20 @@ function paintGrid(
         const x = c * sw, y = r * sh;
         if (!detail) {
           // 미니맵·세계지도 — 축소해도 보이게 셀 안쪽을 한 덩이로 밝힌다
-          R(ctx, x + 1, y + 2, sw - 2, sh - 4, SNOW);
+          R(ctx, x + 1, y + 2, sw - 2, sh - 4, snowFill);
           continue;
         }
-        const n = 1 + Math.floor(snowHash(lon, lat, map.snow, 1) * 3);
-        for (let i = 0; i < n; i++) {
-          const hx = snowHash(lon, lat, map.snow, 2 + i * 2);
-          const hy = snowHash(lon, lat, map.snow, 3 + i * 2);
-          R(ctx, x + 1 + Math.floor(hx * (sw - 4)), y + 1 + Math.floor(hy * (sh - 4)),
-            3, 2, i % 2 === 0 ? SNOW : SNOW_SHADE);
-        }
+        // 셀 안 패치 — 확률이 높을수록 큰 덩이가 셀을 넓게 덮는다(저위도는 작은 패치 하나).
+        const blob = (bx: number, by: number, bw: number, bh: number, color: string) => {
+          const px = x + Math.max(0, Math.min(sw - bw, Math.round(bx)));
+          const py = y + Math.max(0, Math.min(sh - bh, Math.round(by)));
+          R(ctx, px, py, bw, bh, color);
+        };
+        const bw = 4 + Math.round(p * 3), bh = 3 + Math.round(p * 3);
+        blob(cellRand(c, r, 1) * (sw - bw), cellRand(c, r, 2) * (sh - bh), bw, bh, snowFill);
+        if (p > 0.2) blob(cellRand(c, r, 3) * (sw - 4), cellRand(c, r, 4) * (sh - 3), 4, 3, snowShade);
+        if (p > 0.5) blob(cellRand(c, r, 5) * (sw - 3), cellRand(c, r, 6) * (sh - 3), 3, 3, snowFill);
+        if (p > 0.8) blob(1, 1, sw - 2, sh - 2, snowShade); // 고위도 — 셀 대부분이 이어진 눈밭
       }
     }
   }

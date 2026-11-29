@@ -3,8 +3,8 @@
 // 앞 사본 라벨을 덮는다. 라벨은 전 사본 지형이 끝난 뒤 drawMaskLabels 한 번으로 그린다.
 import { describe, expect, it } from 'vitest';
 import { drawMaskLabels, drawMaskTerrain } from './mask';
-import { compileMap, SNOW_GRID, SNOW_ORIGIN, snowFieldOf, snowProbability } from '../../../world/mask';
-import type { MapCellDef } from '../../../world/types';
+import { compileMap, SNOW_GRID, SNOW_ORIGIN, snowAt, snowFieldOf, snowProbability } from '../../../world/mask';
+import type { CompiledMap, MapCellDef } from '../../../world/types';
 
 const legend: Record<string, MapCellDef> = {
   '.': { water: true },
@@ -63,60 +63,76 @@ describe('drawMaskTerrain 수역 라벨 분리', () => {
 });
 
 describe('위도 기반 눈', () => {
-  // 75N에서 한 행씩 1° 내려가는 전부 육지인 격자 — 58N 미만까지 포함한다
-  const snowRows = Array.from({ length: 20 }, () => 'L'.repeat(40));
-  const snow = { latTop: 75, latPerRow: 1, lonLeft: -20, lonPerCol: 1, fromLat: 58, toLat: 70 };
+  // 86N에서 반 행(0.5°)씩 내려가는 전부 육지인 격자 — 70N 미만까지 포함한다
+  const snowRows = Array.from({ length: 40 }, () => 'L'.repeat(40));
+  const snow = { latTop: 86, latPerRow: 0.5, lonLeft: -20, lonPerCol: 1 };
   const snowMap = compileMap(8, 11, { L: { land: true } }, snowRows, undefined, snow);
   const { ctx, rects } = paintCtx();
   drawMaskTerrain(ctx, snowMap, false);
 
   const snowRects = rects.filter(r => r.color === 'rgba(255,255,255,0.92)');
   const rowOf = (r: number) => snowRects.filter(x => Math.floor(x.y / 11) === r).length;
+  // 행 중심 위도 — r행은 86 - (r + 0.5) * 0.5
+  const rowLat = (r: number) => snow.latTop - (r + 0.5) * snow.latPerRow;
 
-  it('58N 미만에는 눈이 없다', () => {
-    for (const r of [18, 19]) expect(rowOf(r), `${r}행`).toBe(0);
+  it('70N 미만에는 눈이 없다', () => {
+    const below = Array.from({ length: 40 }, (_, r) => r).filter(r => rowLat(r) < 70);
+    expect(below.length).toBeGreaterThan(0);
+    for (const r of below) expect(rowOf(r), `${r}행(${rowLat(r)}N)`).toBe(0);
+    // 58~70N에 남는 눈이 없다 — 옛 구간의 잔여가 사라졌다
+    for (const lat of [58, 64, 69.5, 69.99]) expect(snowAt(10, lat, snow), `${lat}N`).toBe(false);
   });
 
-  it('58~70N은 일부만 덮고, 70N 이상은 98%를 넘으며 빈 셀이 남는다', () => {
-    const mid = [12, 13, 14, 15, 16].reduce((n, r) => n + rowOf(r), 0);
-    const total = 5 * 40;
-    const high = [0, 1, 2, 3, 4].reduce((n, r) => n + rowOf(r), 0);
+  it('70~85N에서만 확률적으로 덮고, 85N 부근은 98% 상한에 닿되 빈 셀이 남는다', () => {
+    const midRows = Array.from({ length: 40 }, (_, r) => r).filter(r => rowLat(r) > 70 && rowLat(r) < 84.5);
+    const mid = midRows.reduce((n, r) => n + rowOf(r), 0);
     expect(mid).toBeGreaterThan(0);
-    expect(mid).toBeLessThan(total);
-    expect(high / total).toBeGreaterThanOrEqual(0.98);
-    expect(high).toBeLessThan(total);
+    expect(mid).toBeLessThan(midRows.length * 40);
+    // 85N 이상(포화 구간)은 0.98 확률 — 98% 이상이되 전부는 아니다
+    const highRows = Array.from({ length: 40 }, (_, r) => r).filter(r => rowLat(r) >= 85);
+    expect(highRows).toEqual([0, 1]);
+    const high = highRows.reduce((n, r) => n + rowOf(r), 0);
+    const highTotal = highRows.length * 40;
+    expect(high / highTotal).toBeGreaterThanOrEqual(0.98);
+    expect(high).toBeLessThan(highTotal);
   });
 
-  it('58~70N 확률은 위도가 높을수록 단조 증가한다', () => {
+  it('70~85N 확률은 위도가 높을수록 단조 증가하고 85N에서 0.98이다', () => {
     const p = (lat: number) => snowProbability(lat, snow);
-    expect(p(57.9)).toBe(0);
-    expect(p(58)).toBe(0);
-    expect(p(70)).toBe(0.98);
-    expect(p(75)).toBe(0.98);
-    for (let lat = 58; lat < 70; lat += 0.5) expect(p(lat + 0.5)).toBeGreaterThanOrEqual(p(lat));
+    expect(p(69.9)).toBe(0);
+    expect(p(70)).toBe(0);
+    expect(p(85)).toBe(0.98);
+    expect(p(86)).toBe(0.98);
+    expect(p(80)).toBeLessThan(0.98);
+    expect(p(70.1)).toBeGreaterThan(0);
+    for (let lat = 70; lat < 85; lat += 0.5) expect(p(lat + 0.5)).toBeGreaterThanOrEqual(p(lat));
   });
 
   it('전이 구간의 한 행 안에서 눈 셀과 아닌 셀이 섞인다(하드 라인 없음)', () => {
-    const mixedRow = [12, 13, 14, 15, 16].some(r => rowOf(r) > 0 && rowOf(r) < 40);
+    const mixedRow = Array.from({ length: 40 }, (_, r) => r)
+      .some(r => rowLat(r) > 70 && rowOf(r) > 0 && rowOf(r) < 40);
     expect(mixedRow).toBe(true);
   });
 
   it('필드 2×2 렌더 셀이 세계지도 1셀과 같은 눈을 갖는다', () => {
-    const painted = (map: ReturnType<typeof compileMap>, cells: number): boolean[] => {
-      const { ctx, rects } = paintCtx();
-      drawMaskTerrain(ctx, map, false);
-      return Array.from({ length: cells }, (_, i) => rects.some(r =>
-        r.color === 'rgba(255,255,255,0.92)' && r.x === (i % 2) * 8 + 1 && r.y === Math.floor(i / 2) * 11 + 2));
+    const painted = (map: CompiledMap, cols: number, rows: number): boolean[] => {
+      const { ctx: c, rects: rs } = paintCtx();
+      drawMaskTerrain(c, map, false);
+      return Array.from({ length: cols * rows }, (_, i) => {
+        const cx = (i % cols) * 8, cy = Math.floor(i / cols) * 11;
+        return rs.some(r => r.color === 'rgba(255,255,255,0.92)'
+          && r.x >= cx && r.x < cx + 8 && r.y >= cy && r.y < cy + 11);
+      });
     };
     const seen = new Set<boolean>();
-    // 58~70N(63~67N 포함) 공통 격자 칸에서 필드 2×2와 세계지도 1셀을 비교한다
-    for (const k of [26, 28, 31, 35, 39]) {
+    // 70~85N 공통 격자 칸에서 필드 2×2와 세계지도 1셀을 비교한다
+    for (const k of [0, 2, 5, 10, 15, 18, 20]) {
       const latTop = SNOW_ORIGIN.lat - k * SNOW_GRID.lat;
       const win = { lonMin: 10, lonMax: 10.5, latMin: latTop - SNOW_GRID.lat, latMax: latTop };
       const world = compileMap(8, 11, { L: { land: true } }, ['LL', 'LL'], undefined, snowFieldOf(win, 2, 2));
       const earth = compileMap(8, 11, { L: { land: true } }, ['L'], undefined, snowFieldOf(win, 1, 1));
-      const worldSnow = painted(world, 4);
-      const earthSnow = painted(earth, 1)[0];
+      const worldSnow = painted(world, 2, 2);
+      const earthSnow = painted(earth, 1, 1)[0];
       expect(worldSnow, `${k}번째 격자`).toEqual([earthSnow, earthSnow, earthSnow, earthSnow]);
       seen.add(earthSnow);
     }
@@ -124,18 +140,24 @@ describe('위도 기반 눈', () => {
     expect(seen.has(false), '눈 없는 칸').toBe(true);
   });
 
-  it('detail=true 필드 경로에서도 눈 패치를 찍는다', () => {
+  it('detail=true 필드 경로는 잔점이 아니라 덩이 패치를 찍는다', () => {
     const { ctx: c2, rects: r2 } = paintCtx();
     drawMaskTerrain(c2, snowMap, true);
     const patches = r2.filter(r => r.color === 'rgba(255,255,255,0.92)' || r.color === 'rgba(214,232,244,0.8)');
     expect(patches.length).toBeGreaterThan(0);
+    // 낱개 점(3×2)이 아니라 셀을 넓게 덮는 패치다
+    for (const p of patches) expect(p.w * p.h, `${p.w}×${p.h}`).toBeGreaterThanOrEqual(9);
+    // 한 눈 셀이 덮는 면적은 셀의 1/3 이상 — 고위도일수록 커진다
+    const snowCells = new Set(patches.map(p => `${Math.floor(p.x / 8)},${Math.floor(p.y / 11)}`));
+    const covered = patches.reduce((sum, p) => sum + p.w * p.h, 0);
+    expect(covered / (snowCells.size * 8 * 11)).toBeGreaterThanOrEqual(1 / 3);
   });
 
   it('눈은 물·얼음(i)·빙하(G)에는 찍히지 않는다', () => {
     const mixed = compileMap(8, 11, {
       L: { land: true }, i: { land: true, landStyle: 'ice' }, G: { land: true, landStyle: 'glacier' },
       '.': { water: true },
-    }, ['LiG.', 'LiG.'], undefined, { latTop: 72, latPerRow: 1, lonLeft: -2, lonPerCol: 1 });
+    }, ['LiG.', 'LiG.'], undefined, { latTop: 86, latPerRow: 0.5, lonLeft: -2, lonPerCol: 1 });
     const { ctx: c2, rects: r2 } = paintCtx();
     drawMaskTerrain(c2, mixed, false);
     const snowRects2 = r2.filter(r => r.color === 'rgba(255,255,255,0.92)');
