@@ -240,92 +240,55 @@ describe('조건부 슬롯 갱신 주기(slotPollIntervalMs)', () => {
   });
 });
 
-describe('효과 카드 툴팁 묶음과 접근성 이름', () => {
+describe('효과 카드 툴팁 줄 목록과 접근성 이름', () => {
   const day = gameDayOf(T0);
+  const shape = (d: ReturnType<typeof selectEffectCardDetail>) => d.lines.map(l => [l.kind, l.on, l.left, l.right]);
 
-  it('모두 꺼져 있으면 네 자리가 자리 순서대로 없음이고 켜는 방법 문장 없이 안내 한 줄만 둔다', () => {
-    const d = selectEffectCardDetail(seed(), T0, 'account');
-    expect(d.seats.map(s => [s.kind, s.on, s.offValue, s.entries.length])).toEqual([
-      ['lunch', false, '없음', 0], ['bait', false, '없음', 0], ['potion', false, '없음', 0], ['fortune', false, '없음', 0],
-    ]);
-    expect(Object.keys(d.seats[0]).sort()).toEqual(['entries', 'kind', 'offValue', 'on', 'seatName']);
-    expect(d.note).toBe('꺼진 자리는 가방에서 사용하면 켜져요.');
-    expect(d.ariaLabel).toBe('적용 중인 효과. 도시락 없음. 미끼 없음. 비약 없음. 운세 없음. 꺼진 자리는 가방에서 사용하면 켜져요.');
+  it('모두 꺼져 있으면 네 자리가 자리 순서대로 자리 이름과 없음이다', () => {
+    const d = selectEffectCardDetail(seed(), T0);
+    expect(shape(d)).toEqual([['lunch', false, '도시락', '없음'], ['bait', false, '미끼', '없음'], ['potion', false, '비약', '없음'], ['fortune', false, '운세', '없음']]);
+    expect(Object.keys(d).sort()).toEqual(['ariaLabel', 'lines']);
+    expect(d.ariaLabel).toBe('적용 중인 효과. 도시락 없음. 미끼 없음. 비약 없음. 운세 없음.');
   });
 
-  it('네 자리가 모두 켜져 있으면 안내 한 줄이 없다', () => {
-    const game = seed({
-      slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(HOUR) }, bait: { id: 'cook-bait-rare', endsAt: at(HOUR) } },
-      potions: { 'luck-small': day }, fortune: { day, kind: 'fish', index: 5 },
-    });
-    const d = selectEffectCardDetail(game, T0, 'account');
-    expect(d.seats.every(s => s.on && s.offValue === null)).toBe(true);
-    expect(d.note).toBeNull();
-    expect(d.ariaLabel.endsWith('.')).toBe(true);
-  });
-
-  it('켜진 자리는 효과 창과 같은 이름, 남은 시간, 효과 줄을 갖는다', () => {
+  it('켜진 줄은 효과 이름과 남은 시간이고 비약과 운세는 하루 동안이다', () => {
     const game = seed({
       slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(8 * HOUR + 12 * MIN) }, bait: null },
       potions: { 'luck-small': day }, fortune: { day, kind: 'fish', index: 5 },
     });
-    const view = selectActiveEffectsView(game, T0);
-    const d = selectEffectCardDetail(game, T0, 'account');
-    expect(d.seats[0].entries).toEqual(view.lunch.map(e => expect.objectContaining({ title: e.title, durationText: e.durationText, stats: e.stats })));
-    expect(d.seats[1].offValue).toBe('없음');
-    expect(d.seats[2].entries[0]).toMatchObject({ durationText: '하루 동안' });
-    expect(d.seats[3].entries[0]).toMatchObject({ durationText: '하루 동안' });
-    const lunchLabel = activeSlot(game, 'lunch', T0)!.label;
-    const stats = (kind: 'lunch' | 'potion' | 'fortune') => d.seats.find(x => x.kind === kind)!.entries.flatMap(e => e.stats)
-      .map(st => ('text' in st ? st.text : `${st.label} ${st.value}`)).join(', ');
-    const lunchNote = view.lunch[0].description;
-    expect(d.ariaLabel).toBe([
-      '적용 중인 효과.',
-      `도시락 ${lunchLabel} 8시간 12분 남음. ${stats('lunch')}. ${lunchNote}`,
-      '미끼 없음.',
-      `비약 작은 바다 영약(특수) 하루 동안. ${stats('potion')}.`,
-      `운세 만선 풍어운 하루 동안. ${stats('fortune')}.`,
-      '꺼진 자리는 가방에서 사용하면 켜져요.',
-    ].join(' '));
+    const d = selectEffectCardDetail(game, T0);
+    const lunch = activeSlot(game, 'lunch', T0)!;
+    expect(shape(d)).toEqual([
+      ['lunch', true, lunch.label, '8시간 12분'],
+      ['bait', false, '미끼', '없음'],
+      ['potion', true, '작은 바다 영약(특수)', '하루 동안'],
+      ['fortune', true, '만선 풍어운', '하루 동안'],
+    ]);
+    expect(d.lines[0].title).toEqual(lunch.title);
+    expect(d.ariaLabel).toBe(`적용 중인 효과. ${lunch.label} 8시간 12분. 미끼 없음. 작은 바다 영약(특수) 하루 동안. 만선 풍어운 하루 동안.`);
   });
 
-  it('카드 툴팁 묶음의 줄 목록은 같은 입력의 효과 창 칸과 같고 설명 줄도 담고 접근성 이름에도 들어간다', () => {
-    const game = seed({
-      artifacts: ['sargasso-net'],
-      slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(HOUR) }, bait: { id: 'cook-bait-rare', endsAt: at(5 * MIN) }, bait2: { id: 'cook-bait-epic', endsAt: at(2 * MIN) } },
-      potions: { 'luck-small': day }, fortune: { day, kind: 'fish', index: 5 },
-    });
-    const view = selectActiveEffectsView(game, T0);
-    const d = selectEffectCardDetail(game, T0, 'account');
-    const modalEntries = [view.lunch, view.bait.slots, view.potions, view.fortune ? [view.fortune] : []];
-    d.seats.forEach((seat, i) => {
-      expect(seat.entries.map(e => e.lines)).toEqual(modalEntries[i].map(e => [...e.stats, ...(e.description ? [{ text: e.description }] : [])]));
-    });
-    const description = view.lunch[0].description!;
-    expect(d.seats[0].entries[0].lines.at(-1)).toEqual({ text: description });
-    expect(d.ariaLabel).toContain(description);
-  });
-
-  it('미끼가 둘이면 접근성 이름에 쉼표로 이어 두 항목을 적는다', () => {
+  it('미끼 두 슬롯이 켜져 있으면 슬롯마다 한 줄이다', () => {
     const game = seed({
       artifacts: ['sargasso-net'],
       slots: { lunch: null, bait: { id: 'cook-bait-rare', endsAt: at(5 * MIN) }, bait2: { id: 'cook-bait-epic', endsAt: at(2 * MIN) } },
     });
     const a = activeSlot(game, 'bait', T0)!.label;
     const b = activeSlot(game, 'bait2', T0)!.label;
-    const d = selectEffectCardDetail(game, T0, 'account');
-    expect(d.seats[1].entries).toHaveLength(2);
-    expect(d.ariaLabel).toContain(`미끼 ${a} 5분 남음, ${b} 2분 남음. `);
+    const d = selectEffectCardDetail(game, T0);
+    expect(shape(d).filter(l => l[0] === 'bait')).toEqual([['bait', true, a, '5분'], ['bait', true, b, '2분']]);
+    expect(d.ariaLabel).toContain(`${a} 5분. ${b} 2분.`);
   });
 
-  it('안내 한 줄은 확인 실패, 요리 해금 전, 꺼진 자리 순으로 하나만 고른다', () => {
-    const locked = seed({ boat: COOKING_UNLOCK_BOAT - 1, potions: { 'luck-small': day } });
-    const cooking = '인도양 항로가 열리면 부엌에서 도시락과 미끼를 만들 수 있어요.';
-    expect(selectEffectCardDetail(locked, T0, 'account').note).toBe(cooking);
-    expect(selectEffectCardDetail(locked, T0, 'unverified').note).toBe(UNVERIFIED_LOCK_TEXT);
-    const d = selectEffectCardDetail(locked, T0, 'account');
-    expect(d.ariaLabel.endsWith(` ${cooking}`)).toBe(true);
-    expect(d.ariaLabel.split(cooking)).toHaveLength(2);
-    expect(selectEffectCardDetail(seed({ potions: { 'luck-small': day } }), T0, 'unverified').note).toBe(UNVERIFIED_LOCK_TEXT);
+  it('효과 줄, 설명, 안내 문장이 줄 목록과 접근성 이름에 없다', () => {
+    const game = seed({
+      boat: COOKING_UNLOCK_BOAT - 1,
+      slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(HOUR) }, bait: null },
+      potions: { 'luck-small': day },
+    });
+    const d = selectEffectCardDetail(game, T0);
+    expect(d.lines.every(l => Object.keys(l).sort().join() === 'kind,left,on,right,title')).toBe(true);
+    expect(d.ariaLabel).not.toMatch(/효과가 있어요|켜져요|만들 수 있어요|남음/);
+    expect(d.ariaLabel.endsWith('운세 없음.')).toBe(true);
   });
 });
