@@ -23,6 +23,8 @@ import type { GameState } from './logic.js';
 import { canFish } from './rules.js';
 import type { BountyCtx } from './rules.js';
 import { gameDayOf } from './time.js';
+import { calculateIntegrityModifier, processIntegrityInput, sanitizeIntegrityState } from './integrity.js';
+import type { IntegrityConfig, IntegrityEvaluation, IntegrityState } from './integrity.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -64,6 +66,8 @@ export interface SettleIdleWindowInput {
   bounty?: BountyCtx | null;
   guest?: boolean;
   integrityModifier?: number;
+  /** 방치 정산 중 캐치별로 갱신할 무결성 압력 상태와 설정 */
+  integrity?: { state: IntegrityState; config: IntegrityConfig };
   newUid?: (index: number, atIso: string) => string;
   rules?: IdleSettleRules;
 }
@@ -99,6 +103,8 @@ export interface IdleSettleResult {
   commitData: IdleSettleCommitData;
   settledAtMs: number;
   settledMs: number;
+  integrityState?: IntegrityState;
+  integrityEvaluations?: IntegrityEvaluation[];
 }
 
 const EMPTY_WRITES: StateWrites = {
@@ -297,6 +303,8 @@ export function settleIdleWindow(input: SettleIdleWindowInput): IdleSettleResult
   const trioMap = new Map<string, { fishId: string; form: 'normal' | 'variant'; count: number; lastAt: string }>();
   const fortuneMap = new Map<string, DailyFortune>();
   const initialFortuneDay = state.fortune?.day ?? null;
+  let integrityState = input.integrity ? sanitizeIntegrityState(input.integrity.state) : null;
+  const integrityEvaluations: IntegrityEvaluation[] = [];
 
   while (cursorMs < effectiveEndMs) {
     const cursorIso = new Date(cursorMs).toISOString();
@@ -322,7 +330,9 @@ export function settleIdleWindow(input: SettleIdleWindowInput): IdleSettleResult
     const catchIso = new Date(catchAtMs).toISOString();
     const integrity = typeof rules?.integrityModifier === 'function'
       ? rules.integrityModifier({ ...cycleCtx, atMs: catchAtMs, atIso: catchIso })
-      : (rules?.integrityModifier ?? input.integrityModifier);
+      : (rules?.integrityModifier ?? (input.integrity && integrityState
+        ? calculateIntegrityModifier(integrityState.pressure, input.integrity.config)
+        : input.integrityModifier));
 
     const deps: ActionDeps = {
       rng,
@@ -340,6 +350,15 @@ export function settleIdleWindow(input: SettleIdleWindowInput): IdleSettleResult
     if (!out.ok) break;
 
     currentState = out.state;
+    if (input.integrity && integrityState) {
+      const evaluation = processIntegrityInput(
+        integrityState,
+        { kind: 'catch-break', at: catchAtMs },
+        input.integrity.config,
+      );
+      integrityState = evaluation.state;
+      integrityEvaluations.push(evaluation);
+    }
     if (currentState.fortune && currentState.fortune.day !== prevFortuneDay && currentState.fortune.day !== initialFortuneDay) {
       fortuneMap.set(currentState.fortune.day, currentState.fortune);
     }
@@ -420,5 +439,6 @@ export function settleIdleWindow(input: SettleIdleWindowInput): IdleSettleResult
     },
     settledAtMs,
     settledMs,
+    ...(input.integrity && integrityState ? { integrityState, integrityEvaluations } : {}),
   };
 }
