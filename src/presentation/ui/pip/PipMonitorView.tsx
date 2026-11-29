@@ -258,6 +258,7 @@ export default function PipMonitorView({
   return (
     <section
       className="pf-pip-root"
+      data-reduced-motion={reducedMotion || undefined}
       aria-label="낚시 미니 모니터"
       style={{ '--pf-pip-zoom': String(zoom) } as React.CSSProperties}
     >

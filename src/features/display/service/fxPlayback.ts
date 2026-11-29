@@ -35,6 +35,11 @@ function currentReducedMotion(): boolean {
   return reducedMotionCache;
 }
 
+/** 효과 중재자가 쓰는 동작 축소 판정. 렌더러는 OS 설정을 따로 읽지 않고 이 값을 따른다 */
+export function useFxReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeReducedMotion, currentReducedMotion, currentReducedMotion);
+}
+
 const isPeer = (d: FxDirective): boolean => d.request.kind === 'live.peerCatch';
 
 /** 다른 포획의 잡기 홀드가 진행 중이면 늦게 온 요청은 그 카드의 지시를 바꾸지 않는다 */

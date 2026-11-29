@@ -222,11 +222,11 @@ describe('pipMonitor 순수 모델', () => {
     const item = buildPipCatchItem(makeCatchResult({ fishId: FISH[0].id, uid: 'c-1' }), 100)!;
     let s = pipMonitorReducer(initialPipMonitorState, { type: 'append', item });
     expect(s.leapTrigger).toBeNull();
-    s = pipMonitorReducer(s, { type: 'play', item, intensity: 'largest' });
-    expect(s.leapTrigger).toEqual({ seq: 1, item, intensity: 'largest' });
+    s = pipMonitorReducer(s, { type: 'play', item, intensity: 'largest', reducedMotion: false });
+    expect(s.leapTrigger).toEqual({ seq: 1, item, intensity: 'largest', reducedMotion: false });
     expect(s.recentCatches).toHaveLength(1);
-    const next = pipMonitorReducer(s, { type: 'play', item, intensity: 'small' });
-    expect(next.leapTrigger).toEqual({ seq: 2, item, intensity: 'small' });
+    const next = pipMonitorReducer(s, { type: 'play', item, intensity: 'small', reducedMotion: true });
+    expect(next.leapTrigger).toEqual({ seq: 2, item, intensity: 'small', reducedMotion: true });
   });
 
   it('같은 항목을 다시 append해도 상태가 바뀌지 않는다', () => {

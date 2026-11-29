@@ -186,11 +186,12 @@ describe('획득 카드', () => {
     }
   });
 
-  it('등장 애니메이션 catch-pop은 scale 팝이 아니라 좌측 슬라이드 인(translate -24px → 0, 나타남 가감속)이다', () => {
+  it('등장 애니메이션 catch-pop은 투명도 키프레임과 좌측 슬라이드 인 전환(시작 스타일 translate -24px, 나타남 가감속)이다', () => {
     const css = readFileSync('src/index.css', 'utf-8');
-    expect(css).toMatch(/--animate-catch-pop:\s*catch-pop\s+var\(--duration-base\)\s+var\(--ease-enter\),\s*catch-pop-shift\s+var\(--duration-base\)\s+var\(--ease-enter\);/);
+    expect(css).toMatch(/--animate-catch-pop:\s*catch-pop\s+var\(--duration-base\)\s+var\(--ease-enter\);/);
     expect(css).toMatch(/@keyframes catch-pop\s*\{\s*from\s*\{\s*opacity:\s*0;\s*\}\s*to\s*\{\s*opacity:\s*1;\s*\}\s*\}/);
-    expect(css).toMatch(/@keyframes catch-pop-shift\s*\{\s*from\s*\{\s*translate:\s*-24px 0;\s*\}\s*to\s*\{\s*translate:\s*0 0;\s*\}\s*\}/);
+    expect(css).not.toContain('catch-pop-shift');
+    expect(css).toMatch(/@starting-style[\s\S]*?\.animate-catch-pop\s*\{\s*translate:\s*-24px 0;/);
     expect(css).toContain('--animate-glow-legend:');
     expect(css).toContain('.catch-card-sweep');
     expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);

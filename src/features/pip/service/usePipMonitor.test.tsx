@@ -12,6 +12,13 @@ vi.mock('../../../platform/api/documentPip', () => ({
   resizeDocumentPipWindow: () => {},
 }));
 
+const motion = vi.hoisted(() => ({ reduced: false, listeners: new Set<() => void>() }));
+vi.mock('../../display/service/reducedMotion', () => ({
+  getReducedMotion: () => motion.reduced,
+  subscribeReducedMotion: (listener: () => void) => { motion.listeners.add(listener); return () => { motion.listeners.delete(listener); }; },
+}));
+const setReducedMotion = (value: boolean) => { motion.reduced = value; for (const l of motion.listeners) l(); };
+
 import { requestFx, resetFxPlayback } from '../../display/service/fxPlayback';
 import { recordPipCatch, resetPipLiveState, setPipFishingPhase } from './pipLiveStore';
 import { usePipMonitor } from './usePipMonitor';
@@ -54,7 +61,7 @@ beforeEach(() => {
   resetFxPlayback();
   resetPipLiveState();
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); resetPipLiveState(); resetFxPlayback(); });
+afterEach(() => { setReducedMotion(false); cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); resetPipLiveState(); resetFxPlayback(); });
 
 describe('usePipMonitor 효과 지시 연동', () => {
   it('버퍼가 먼저 오고 지시가 나중에 와도 도약을 한 번만 재생한다', async () => {
@@ -101,6 +108,13 @@ describe('usePipMonitor 효과 지시 연동', () => {
     const { result } = await mountOpen();
     act(() => { recordPipCatch(catchResult('c-5')); fxFor('c-5', 'catch.legendaryOrFirstVariant'); });
     expect(result.current.leapTrigger?.intensity).toBe('largest');
+  });
+
+  it('지시에 실린 동작 축소 값을 도약에 싣는다', async () => {
+    const { result } = await mountOpen();
+    act(() => { setReducedMotion(true); });
+    act(() => { recordPipCatch(catchResult('c-6')); fxFor('c-6'); });
+    expect(result.current.leapTrigger?.reducedMotion).toBe(true);
   });
 });
 

@@ -91,25 +91,20 @@
   --text-shadow-hud: 0 1px 2px rgba(0, 0, 0, 0.6); /* 캔버스 위 HUD 글자 — text-shadow-hud */
 
   /* 애니메이션 — animate-* 유틸로 노출. 파라미터(--i)는 사용처가 inline style로 주입 */
-  --animate-fade-in: fade-in var(--duration-short) var(--ease-enter), fade-in-shift var(--duration-short) var(--ease-enter);
-  --animate-window-in: fade-in var(--duration-long) var(--ease-enter), fade-in-shift var(--duration-long) var(--ease-enter);
+  --animate-fade-in: fade-in var(--duration-short) var(--ease-enter);
+  --animate-window-in: fade-in var(--duration-long) var(--ease-enter);
   --animate-overlay-in: overlay-in var(--duration-base) var(--ease-enter);
-  --animate-catch-pop: catch-pop var(--duration-base) var(--ease-enter), catch-pop-shift var(--duration-base) var(--ease-enter);
+  --animate-catch-pop: catch-pop var(--duration-base) var(--ease-enter);
   --animate-mutated-shimmer: mutated-shimmer 2.4s ease-in-out infinite;
   --animate-fx-wisp: fx-wisp 3s ease-in-out infinite, fx-wisp-shift 3s ease-in-out infinite;
   --animate-glow-legend: glow-legend 2.4s ease-in-out infinite;
   --animate-mark-blink: mark-blink 2.4s ease-in-out infinite;
   --animate-mark-sparkle: mark-sparkle 1.2s ease-in-out infinite;
 
-  /* 3px 슬라이드(fade-in-shift)는 translate 속성이라 translate 유틸을 가진 요소에는 쓰지 말 것 */
+  /* 등장 이동은 키프레임이 아니라 components 레이어의 시작 스타일 전환이 맡는다. 키프레임은 불투명도와 크기만 움직인다 */
   @keyframes fade-in {
     from { opacity: 0; }
     to   { opacity: 1; }
-  }
-  /* 키프레임 규칙: 위치 이동은 translate 속성만 쓰는 별도 -shift 키프레임으로 분리하고, 불투명도와 크기 키프레임에는 위치를 두지 않는다 */
-  @keyframes fade-in-shift {
-    from { translate: 0 3px; }
-    to   { translate: 0 0; }
   }
   /* 주의: transform을 건드리지 않는다 — translate 중앙정렬과의 점프 충돌 방지 (구 status-overlay 버그) */
   @keyframes overlay-in {
@@ -117,20 +112,17 @@
     to   { opacity: 1; }
   }
   /* 세로 중앙 정렬(-translate-y-1/2)은 부모 슬롯에 두고 카드 래퍼 자체에는 translate 유틸을 두지 않아,
-     좌측 슬라이드 인(translate 속성)과 점프 충돌하지 않는다. */
+     좌측 슬라이드 인(translate 전환)과 점프 충돌하지 않는다. */
   @keyframes catch-pop {
     from { opacity: 0; }
     to   { opacity: 1; }
-  }
-  @keyframes catch-pop-shift {
-    from { translate: -24px 0; }
-    to   { translate: 0 0; }
   }
   @keyframes mutated-shimmer {
     0%, 100% { text-shadow: 0 0 6px rgba(244, 114, 182, 0.72); opacity: 1; }
     50%      { text-shadow: 0 0 14px rgba(244, 114, 182, 0.92); opacity: 0.85; }
   }
-  /* 정적 X 오프셋은 transform이 들고 있고 상승은 translate 속성 키프레임이 맡아 서로 충돌하지 않는다 */
+  /* 정적 X 오프셋은 transform이 들고 있고 상승은 translate 속성 키프레임이 맡아 서로 충돌하지 않는다.
+     무한 반복 이동이라 전환으로 낼 수 없어 위치 키프레임 가드의 이름 단위 예외다 */
   @keyframes fx-wisp {
     0%   { opacity: 0; }
     35%  { opacity: 0.95; }
@@ -282,6 +274,16 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
    clip-path 노치 + 눌림에 반전되는 inset 베벨은 유틸 조합으로 표현할 수 없어 여기 남는다.
    ============================================================ */
 @layer components {
+  /* 등장 이동 - 위치는 키프레임이 아니라 시작 스타일에서 제자리로 오는 translate 전환이 맡는다.
+     이 요소들에는 translate 유틸(중앙 정렬 등)을 두지 않고, 정렬은 바깥 래퍼에 둔다 */
+  .animate-fade-in { transition: translate var(--duration-short) var(--ease-enter); }
+  .animate-window-in { transition: translate var(--duration-long) var(--ease-enter); }
+  .animate-catch-pop { transition: translate var(--duration-base) var(--ease-enter); }
+  @starting-style {
+    .animate-fade-in, .animate-window-in { translate: 0 3px; }
+    .animate-catch-pop { translate: -24px 0; }
+    .pf-lore-scroll { translate: 0 6px; }
+  }
   .pf-accent { font-family: var(--font-pixel); letter-spacing: 0.5px; }
 
   /* 노치·베벨 단품 — 프레임이 아닌 표면(HUD 알약 등)에 유틸과 조합해 쓴다 */
@@ -555,16 +557,12 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     display: flex;
     flex-direction: column;
     min-height: 0;
-    animation: lore-scroll-unroll var(--duration-base) var(--ease-enter),
-      lore-scroll-unroll-shift var(--duration-base) var(--ease-enter);
+    animation: lore-scroll-unroll var(--duration-base) var(--ease-enter);
+    transition: translate var(--duration-base) var(--ease-enter);
   }
   @keyframes lore-scroll-unroll {
     from { opacity: 0; transform: scaleY(0.92); }
     to   { opacity: 1; transform: none; }
-  }
-  @keyframes lore-scroll-unroll-shift {
-    from { translate: 0 6px; }
-    to   { translate: 0 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     .pf-lore-scroll { animation: none; }

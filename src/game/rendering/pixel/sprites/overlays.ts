@@ -12,6 +12,7 @@ import type { RarityId } from '../../../content/rarity';
 import { DEFAULT_FISH_ART_STYLE, fishArt } from '../fishArt/index.js';
 import type { FishArtStyle } from '../fishArt/index.js';
 import { JUMP_S, jumpHeight, orbit } from './schoolView.js';
+import { MOTION_MS } from '../../motion.js';
 
 const fishById = (id: string) => FISH.find(f => f.id === id) ?? eventFishById(id);
 
@@ -282,15 +283,38 @@ const GLYPHS: Readonly<Record<string, readonly string[]>> = {
   D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
 };
 
-function drawPixelText(ctx: Ctx, text: string, cx: number, top: number, color: string) {
+/** 튀어나옴 시작 배율(%)과 튀어나옴 구간, 떠오름 시작 시점(전체 시간 대비 비율), 최대 떠오름 픽셀 */
+const POP_PCT = 150;
+const POP_END = 0.25;
+const RISE_START = 0.7;
+const RISE_PX = 3;
+
+/** 판정 글자의 시간에 따른 크기(%)와 위 방향 오프셋(px, 음수가 위). 둘 다 정수다.
+ *  처음 잠깐 제 크기보다 크게 나왔다가 돌아오고, 끝에서 위로 떠오른다. 동작 축소에서는 변하지 않는다 */
+export function judgmentFrame(t: number, reducedMotion: boolean): { scalePct: number; rise: number } {
+  if (reducedMotion) return { scalePct: 100, rise: 0 };
+  const p = Math.min(1, Math.max(0, t * 1000 / MOTION_MS.long));
+  const scalePct = p < POP_END ? Math.round(POP_PCT - (POP_PCT - 100) * (p / POP_END)) : 100;
+  const rise = p < RISE_START ? 0 : -Math.min(RISE_PX, Math.floor(((p - RISE_START) / (1 - RISE_START)) * (RISE_PX + 1)));
+  return { scalePct, rise };
+}
+
+/** 글리프 칸 경계를 정수로 반올림해 늘려 그린다. 부분 픽셀 칸이나 보간이 없다 */
+function drawPixelText(ctx: Ctx, text: string, cx: number, top: number, color: string, scalePct: number, rise: number) {
+  const k = scalePct / 100;
   const width = text.length * (GLYPH_W + GLYPH_GAP) - GLYPH_GAP;
-  const left = Math.round(cx - width / 2);
+  const left = Math.round(cx - width * k / 2);
+  const originY = Math.round(top + GLYPH_H / 2 - GLYPH_H * k / 2) + rise;
   for (const [ink, dx, dy] of [[JUDGMENT_SHADOW, 1, 1], [color, 0, 0]] as const) {
     for (let n = 0; n < text.length; n++) {
       const rows = GLYPHS[text[n]];
       for (let y = 0; y < GLYPH_H; y++) {
         for (let x = 0; x < GLYPH_W; x++) {
-          if (rows[y][x] === '#') R(ctx, left + n * (GLYPH_W + GLYPH_GAP) + x + dx, top + y + dy, 1, 1, ink);
+          if (rows[y][x] !== '#') continue;
+          const gx = n * (GLYPH_W + GLYPH_GAP) + x;
+          const x0 = Math.round(gx * k);
+          const y0 = Math.round(y * k);
+          R(ctx, left + x0 + dx, originY + y0 + dy, Math.round((gx + 1) * k) - x0, Math.round((y + 1) * k) - y0, ink);
         }
       }
     }
@@ -298,7 +322,8 @@ function drawPixelText(ctx: Ctx, text: string, cx: number, top: number, color: s
 }
 
 /** 판정 순간 사라진 타이밍 바 자리에 판정 글자를 그린다 */
-export function drawJudgmentFx(ctx: Ctx, v: Pick<GearView, 'player'>, fx: JudgmentFx) {
+export function drawJudgmentFx(ctx: Ctx, v: Pick<GearView, 'player' | 'reducedMotion'>, fx: JudgmentFx) {
   const style = JUDGMENT_STYLE[fx.grade];
-  drawPixelText(ctx, style.text, v.player.x, v.player.y + 10, style.color);
+  const { scalePct, rise } = judgmentFrame(fx.t, v.reducedMotion === true);
+  drawPixelText(ctx, style.text, v.player.x, v.player.y + 10, style.color, scalePct, rise);
 }

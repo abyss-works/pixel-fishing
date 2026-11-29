@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BLOOM_COUNT, BLOOM_TOTAL_S, drawFishJump, drawFishingGear, drawJudgmentFx, drawSchools, drawTimingBar, goldBloomParticles, jumpPoint } from './overlays';
+import { BLOOM_COUNT, BLOOM_TOTAL_S, drawFishJump, drawFishingGear, drawJudgmentFx, drawSchools, judgmentFrame, drawTimingBar, goldBloomParticles, jumpPoint } from './overlays';
 import type { GearView, JumpFx } from './overlays';
 import { JUMP_S, jumpHeight } from './schoolView';
 import { fishArt } from '../fishArt/index';
@@ -257,15 +257,46 @@ describe('동작 축소', () => {
   });
 });
 
+describe('judgmentFrame', () => {
+  const samples = Array.from({ length: 41 }, (_, i) => i / 100);
+
+  it('크기와 오프셋이 항상 정수다', () => {
+    for (const t of samples) {
+      const f = judgmentFrame(t, false);
+      expect(Number.isInteger(f.scalePct)).toBe(true);
+      expect(Number.isInteger(f.rise)).toBe(true);
+    }
+  });
+
+  it('제 크기보다 크게 나와 제 크기로 돌아오고, 사라질 때 최대 3픽셀 떠오른다', () => {
+    expect(judgmentFrame(0, false).scalePct).toBeGreaterThan(100);
+    expect(judgmentFrame(0.2, false)).toEqual({ scalePct: 100, rise: 0 });
+    const last = judgmentFrame(0.399, false);
+    expect(last.rise).toBeLessThan(0);
+    expect(Math.min(...samples.map(t => judgmentFrame(t, false).rise))).toBeGreaterThanOrEqual(-3);
+  });
+
+  it('동작 축소에서는 튀어나옴과 떠오름이 없다', () => {
+    for (const t of samples) expect(judgmentFrame(t, true)).toEqual({ scalePct: 100, rise: 0 });
+  });
+});
+
 describe('drawJudgmentFx', () => {
+  it('동작 축소에서는 모든 시점에 같은 그림이다', () => {
+    const at = (t: number) => { const { ctx, calls } = recorder(); drawJudgmentFx(ctx, { player: { x: 80, y: 80 }, reducedMotion: true }, { grade: 'perfect', t }); return calls; };
+    expect(at(0)).toEqual(at(0.39));
+  });
+
   it('글꼴 없이 불투명 정수 칸으로만 그린다', () => {
     for (const grade of ['perfect', 'good'] as const) {
-      const { ctx, calls } = recorder();
-      drawJudgmentFx(ctx, { player: { x: 80, y: 80 } }, { grade, t: 0.1 });
-      expect(calls.length).toBeGreaterThan(0);
-      for (const c of calls) {
-        expect(c).not.toMatch(/^text:/);
-        expect(c).toMatch(/^#[0-9a-f]{6}@-?\d+,-?\d+,1,1$/);
+      for (const t of [0, 0.05, 0.2, 0.3, 0.39]) {
+        const { ctx, calls } = recorder();
+        drawJudgmentFx(ctx, { player: { x: 80, y: 80 }, reducedMotion: false }, { grade, t });
+        expect(calls.length).toBeGreaterThan(0);
+        for (const c of calls) {
+          expect(c).not.toMatch(/^text:/);
+          expect(c).toMatch(/^#[0-9a-f]{6}@-?\d+,-?\d+,[1-9]\d*,[1-9]\d*$/);
+        }
       }
     }
   });
