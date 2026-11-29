@@ -36,12 +36,16 @@ describe('우편함 HTTP 어댑터', () => {
         id: 1, title: '물약 선물', body: '본문', gold: 0,
         items: [{ id: 'luck-small', qty: 2 }],
         hats: ['santa-hat'],
+        outfits: [],
+        costumes: [],
         createdAt: '2026-11-25T00:00:00.000Z', readAt: null, claimedAt: null,
       },
       {
         id: 2, title: '골드만', body: '본문', gold: 100,
         items: [],
         hats: [],
+        outfits: [],
+        costumes: [],
         createdAt: '2026-11-24T00:00:00.000Z', readAt: null, claimedAt: null,
       },
     ]);
