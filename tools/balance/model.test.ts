@@ -23,12 +23,12 @@ describe('밸런스 측정 모델', () => {
     expect(headroom(100, 90)).toBeCloseTo(-0.1);
   });
 
-  it('진입 레벨 스펙은 노란 존만 있고 방치 배수는 최대다', () => {
+  it('진입 레벨 스펙은 노란 존만 있고 방치 배수는 1이다', () => {
     const spot = SPOTS[2].id;
     const spec = rodSpec(spot, entryLevel(spot));
-    expect(spec.yellow).toBe(10);
+    expect(spec.yellow).toBe(20);
     expect(spec.red).toBe(0);
-    expect(spec.idleBoost).toBe(5);
+    expect(spec.idleBoost).toBe(1);
     expect(axisAvailable(spec, 'good')).toBe(true);
     expect(axisAvailable(spec, 'perfect')).toBe(false);
   });
@@ -46,11 +46,11 @@ describe('밸런스 측정 모델', () => {
     for (let i = 1; i < j.arrivals.length; i++) expect(j.arrivals[i].hours).toBeGreaterThanOrEqual(j.arrivals[i - 1].hours);
   });
 
-  it('여유 스펙은 진입 레벨 +4이고 모든 해역의 방치 배수는 진입 5, 플래토 3이다', () => {
-    expect(SPEC_MARGIN).toBe(4);
+  it('여유 스펙은 진입 레벨 +3이고 모든 해역의 방치 배수는 진입과 플래토 모두 1이다', () => {
+    expect(SPEC_MARGIN).toBe(3);
     for (const s of SPOTS) {
-      expect(rodSpec(s.id, entryLevel(s.id)).idleBoost, s.id).toBe(5);
-      expect(rodSpec(s.id, entryLevel(s.id) + SPEC_MARGIN).idleBoost, s.id).toBe(3);
+      expect(rodSpec(s.id, entryLevel(s.id)).idleBoost, s.id).toBe(1);
+      expect(rodSpec(s.id, entryLevel(s.id) + SPEC_MARGIN).idleBoost, s.id).toBe(1);
     }
   });
 
@@ -103,12 +103,12 @@ describe('파워 미달 페널티', () => {
     expect(spec.biteExtra).toBe(0);
   });
 
-  it('미달 레벨마다 일반 가중치 배수가 2배가 되고 4레벨부터 16배 상한이다', () => {
+  it('미달 레벨마다 일반 가중치 배수가 2배가 되고 상한이 없다', () => {
     const entry = entryLevel(spot);
-    expect(rodSpec(spot, entry - 1).gateMult).toBe(2);
-    expect(rodSpec(spot, entry - 2).gateMult).toBe(4);
-    expect(rodSpec(spot, entry - 4).gateMult).toBe(16);
-    expect(rodSpec(spot, entry - 4).biteExtra).toBe(5);
+    expect(rodSpec(spot, entry - 1).gateMult).toBe(4);
+    expect(rodSpec(spot, entry - 2).gateMult).toBe(8);
+    expect(rodSpec(spot, entry - 4).gateMult).toBe(32);
+    expect(rodSpec(spot, entry - 4).biteExtra).toBe(0);
   });
 
   it('미달이면 존이 없고 수동 축은 무판정만 가능하다', () => {
@@ -119,8 +119,8 @@ describe('파워 미달 페널티', () => {
 
   it('미달 다이얼은 방치 배수에 페널티를 곱하고 수동 축에는 일반 가중치로 얹는다', () => {
     const spec = rodSpec(spot, entryLevel(spot) - 2);
-    expect(axisOptions(spec, 'idle')).toEqual({ commonMult: spec.idleBoost * 4 });
-    expect(axisOptions(spec, 'normal')).toEqual({ rareMult: 1, commonMult: 4 });
+    expect(axisOptions(spec, 'idle')).toEqual({ commonMult: spec.idleBoost * 8 });
+    expect(axisOptions(spec, 'normal')).toEqual({ rareMult: 1, commonMult: 8 });
   });
 
   it('미달이 깊을수록 시간당 골드가 줄고 일반 비율이 늘며 사이클이 길어진다', () => {

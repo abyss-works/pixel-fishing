@@ -11,13 +11,13 @@ import type { Spot } from '../../../game/content/spots';
 import { ZONE_IDS, topZoneOfSpot, zoneById } from '../../../game/content/zones';
 
 export interface SimOverrides {
-  /** 수역별 희귀, 영웅, 전설 만분율 오버라이드, 일반은 입력이 아니라 나머지로 계산한다 */
+  /** 수역별 희귀, 영웅, 전설 가중치 오버라이드, 일반은 입력이 아니라 나머지로 계산한다 */
   budgets: Record<string, Partial<RarityPermyriad>>;
   fishWeights: Record<string, Record<string, number>>;
   price: Record<string, number>;
 }
 
-/** 축의 추첨 다이얼. 방치 두 축의 배수는 모든 해역이 같다(power.idleDialsOf) */
+/** 축의 추첨 다이얼. 방치 축은 모든 해역에서 ×1이다(power.idleDialsOf) */
 export const SIM_AXES = [
   { key: 'normal', label: '무판정', mult: (): DrawOptions => ({}), group: 'manual' },
   { key: 'good', label: 'GOOD', mult: (): DrawOptions => ({ rareMult: JUDGMENT_MULT.good }), group: 'manual' },
@@ -236,7 +236,7 @@ export function buildFishSnapshotExport(
       };
     }),
     notes: {
-      drawModel: '2단 구성 및 등급 가중치(만분율 기준이며 일반은 나머지이고 부재 등급은 재균등) × 개체 균등 배분',
+      drawModel: '2단 구성 및 등급 가중치(합 50000 기준이며 일반은 나머지이고 부재 등급은 재균등) × 개체 균등 배분',
       dialAxes: 'commonMult=일반 가중치 × / rareMult=일반 가중치 ÷ (판정 및 방치 다이얼)',
       fieldsSbX: 'sb* = 관리자 화면의 미확정 오버라이드. null = 원본 값 사용 중',
       evAxes: `simEV keys = ${SIM_AXES.map(axis => axis.key).join('/')}`,

@@ -1,6 +1,6 @@
 import { FISH, canFishSpot, judgeTiming, redZoneCenter } from '../rules/logic';
 import type { CatchInfo, GameState, Judgment, RarityId } from '../rules/logic';
-import { EVENT2_STANDARD_SPEC, eventFishById } from '../content/eventFish';
+import { EVENT2_STANDARD_SPEC, EVENT2_ZONE, eventFishById } from '../content/eventFish';
 import type { SpotId } from '../content/spots';
 import { zoneOfSpot, topZoneOf } from '../content/zones';
 import type { ZoneId } from '../content/zones';
@@ -8,7 +8,7 @@ import type { ActionResult, GameAction } from '../rules/actions';
 import type { RejectReason } from '../rules/rules';
 import { nextPhase, phaseDurationMs, resultAtOf } from '../rules/fishing';
 import type { FishingPhase } from '../rules/fishing';
-import { rodAxes, powerZones, zonesFor, POWER_RULES } from '../rules/stats';
+import { rodAxes, powerZones, POWER_RULES } from '../rules/stats';
 import { achievementBonusesOf } from '../rules/achievements';
 import { biteWaitOf, createPlayerContext, moveSpeedOf } from '../rules/effects';
 import { NO_GUILD_EFFECTS } from '../rules/guild';
@@ -387,9 +387,7 @@ export class GameFieldEngine {
       const biteElapsed = Date.now() - this.biteStart;
       const sweep = rodAxes(isEvent2 ? { ...this.game, rod: EVENT2_STANDARD_SPEC.rodLevel } : this.game).sweep.value;
       const elapsed = biteElapsed / 1000 / sweep;
-      const zones = isEvent2
-        ? zonesFor(EVENT2_STANDARD_SPEC.power, EVENT2_STANDARD_SPEC.powerReq)
-        : powerZones(this.game, school.spot);
+      const zones = isEvent2 ? EVENT2_ZONE : powerZones(this.game, school.spot);
       if (zones.yellow === 0) this.callbacks.onEvent({ type: 'line-cut' });
       this.hookFish(judgeTiming(elapsed, zones.yellow / 100, zones.red / 100, this.redCenter), biteElapsed);
       return;
@@ -601,9 +599,7 @@ export class GameFieldEngine {
     const isEvent2 = this.isEvent2();
     const axes = rodAxes(isEvent2 ? { ...this.game, rod: EVENT2_STANDARD_SPEC.rodLevel } : this.game);
     const zones = this.school
-      ? (isEvent2
-        ? zonesFor(EVENT2_STANDARD_SPEC.power, EVENT2_STANDARD_SPEC.powerReq)
-        : powerZones(this.game, this.school.spot))
+      ? (isEvent2 ? EVENT2_ZONE : powerZones(this.game, this.school.spot))
       : null;
     renderRegion(ctx, this.def, {
       player: this.pos,

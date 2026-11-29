@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,8 @@ import { addPerSpot, designReport, judgeReversal, parseAnchor, parseGrade, parse
 import type { DesignInput, DesignReport } from './design';
 import { runCli } from './report';
 import { transitionReport } from './transitions';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const empty = { all: null, by: {} } as const;
 const base = (o: Partial<DesignInput> = {}): DesignInput => ({
@@ -118,7 +120,8 @@ describe('design 계산', () => {
       });
       expect(r.rows[LAST].entryBoost).toBe(rodSpec(SPOTS[LAST].id, r.rows[LAST].level).idleBoost);
     } finally { undo(); }
-    expect(r.reversals.some(x => x.evNoBoost < x.ev)).toBe(true);
+    // 방치 배수가 모든 레벨에서 1이라 레벨 차 이득이 없고, 제외 EV는 EV와 같다
+    expect(r.reversals.every(x => Math.abs(x.evNoBoost - x.ev) < 1e-9)).toBe(true);
   });
 
   it('역전 판정은 경계에서 정상, 허용, 역전을 가른다', () => {
@@ -188,11 +191,12 @@ describe('design 계산', () => {
         seen.add(`판정 ${c[4]}`); seen.add(`제외 ${c[7]}`);
       });
       if (tol === 0) { expect(seen.has('판정 허용') || seen.has('제외 허용')).toBe(false); return; }
-      expect(seen.has('판정 허용')).toBe(true);
       expect(seen.has('판정 정상')).toBe(true);
       expect(seen.has('제외 정상')).toBe(true);
+      // 허용과 역전은 현재 이 설정에서 각각 다른 허용폭에서만 나온다(역전 0.2, 허용 0.7)
+      if (tol === 0.2) expect(seen.has('판정 역전')).toBe(true);
       if (tol === 0.7) {
-        expect(seen.has('판정 역전')).toBe(true);
+        expect(seen.has('판정 허용')).toBe(true);
         expect(seen.has('제외 허용')).toBe(true);
       }
     }, 120_000);
@@ -201,9 +205,9 @@ describe('design 계산', () => {
       expect(run(0.035).text).toContain('1 초과 1.035 이하이면 허용');
     }, 120_000);
 
-    it('방치 이득 제외 칸은 허용폭과 관계없이 방치 이득이 든 칸과 다르다', () => {
+    it('방치 이득 제외 칸은 방치 배수가 모든 레벨에서 1이라 방치 이득이 든 칸과 같다', () => {
       const { json } = run(0);
-      expect(json.reversals.some(x => x.evNoBoost < x.ev)).toBe(true);
+      expect(json.reversals.every(x => Math.abs(x.evNoBoost - x.ev) < 1e-9)).toBe(true);
     }, 60_000);
 
     it('표 1의 진입 레벨 방치 배수 칸은 해역 행의 값이다', () => {

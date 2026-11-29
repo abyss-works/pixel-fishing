@@ -20,8 +20,8 @@ afterEach(() => { cleanup(); sessionStorage.clear(); });
 // 방치 두 축의 배수는 모든 해역이 같다(power.idleDialsOf)
 const AXES = [
   { key: 'normal', mult: () => ({}) },
-  { key: 'good', mult: () => ({ rareMult: 1.6 }) },
-  { key: 'perfect', mult: () => ({ rareMult: 2.0 }) },
+  { key: 'good', mult: () => ({ rareMult: 1.1 }) },
+  { key: 'perfect', mult: () => ({ rareMult: 1.4 }) },
   { key: 'idleBest', mult: (id: SpotId) => ({ commonMult: idleDialsOf(id).plateau }) },
   { key: 'idleWorst', mult: (id: SpotId) => ({ commonMult: idleDialsOf(id).entry }) },
 ] as const;

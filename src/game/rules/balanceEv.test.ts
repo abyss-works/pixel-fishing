@@ -77,17 +77,14 @@ describe('balanceEv 통합 EV 엔진', () => {
     }
   });
 
-  it('plateauLevel은 방치 배수 하한에 도달하는 최소 레벨(entryLevel + 4)과 일치한다', () => {
+  it('plateauLevel은 진입 레벨 + 3이다', () => {
     for (const s of SPOTS) {
       const entry = entryLevel(s.id);
       const plateau = plateauLevel(s.id);
       const target = idleDialsOf(s.id).plateau;
 
-      expect(plateau).toBe(entry + 4);
+      expect(plateau).toBe(entry + 3);
       expect(relativeIdleBoost(powerOfLevel(plateau), s.id)).toBe(target);
-      if (plateau > entry) {
-        expect(relativeIdleBoost(powerOfLevel(plateau - 1), s.id)).toBeGreaterThan(target);
-      }
     }
   });
 
@@ -173,12 +170,12 @@ describe('balanceEv 통합 EV 엔진', () => {
     });
 
     expect(custom.entryLevel('sea')).toBe(4);
-    expect(custom.plateauLevel('sea')).toBe(6);
+    expect(custom.plateauLevel('sea')).toBe(7);
     expect(custom.rodSpec('sea', 4).power).toBe(40);
-    expect(custom.spotAxisHourlyGold('sea').plateauLevel).toBe(6);
+    expect(custom.spotAxisHourlyGold('sea').plateauLevel).toBe(7);
 
     // 기본 엔진은 영향받지 않는다
     expect(entryLevel('sea')).toBe(6);
-    expect(plateauLevel('sea')).toBe(10);
+    expect(plateauLevel('sea')).toBe(9);
   });
 });

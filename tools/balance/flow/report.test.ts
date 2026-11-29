@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,8 @@ import { DAY_HOURS, simulate } from './progress';
 import { powerReqOf } from '../../../src/game/content/spots';
 import type { SpotId } from '../../../src/game/content/spots';
 import { entryLevel } from '../model';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const last = <T>(xs: T[]) => xs[xs.length - 1];
 

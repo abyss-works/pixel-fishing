@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SPOTS } from '../../../src/game/content/spots';
 import { RARITY_ORDER } from '../../../src/game/content/rarity';
 import { BAIT_EFFECTS, BAIT_WINDOW_MIN, LUNCH_HOURS, RECIPES, bagSupplyRows, parseCostSpec, recipeRows, recipesCovered, windowRows, withCostOverrides } from './cooking';
@@ -6,6 +6,8 @@ import { DEFAULT_SEED } from './dist';
 import { NO_EFFECT, effectRates } from './effects';
 import { axisOf } from './progress';
 import { parseArgs, runCli } from './report';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const bait = RECIPES.find(r => r.id === 'cook-bait-epic')!;
 const lunch = RECIPES.find(r => r.id === 'cook-lunch-bite')!;

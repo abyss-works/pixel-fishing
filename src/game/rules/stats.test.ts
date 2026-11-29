@@ -35,55 +35,32 @@ describe('파워 수치화 — 레벨당 5씩 단조 증가 (선형)', () => {
   });
 });
 
-describe('해역 파워 게이트 — 선형 존 보너스 + 투트랙 미달 페널티', () => {
-  it('초과 — 총 보너스 = min(100, 초과+10)% (기본 10%), 초과 30 미만은 빨간 없음, mult=1', () => {
-    const z = zonesFor(43, 40); // 초과 3 → 총 13
-    expect(z.mult).toBe(1);
-    expect(z.yellow).toBe(13);
-    expect(z.red).toBe(0);
-    expect(z.biteExtra).toBe(0);
+describe('해역 파워 게이트 — 미달 ×4부터 두 배씩, 초과 존', () => {
+  it('기준 — 초과 0은 GOOD 20, PERFECT 0', () => {
+    const z = zonesFor(40, 40);
+    expect(z).toMatchObject({ yellow: 20, red: 0, mult: 1, biteExtra: 0 });
   });
 
-  it('사용자 예시 — 초과 0→노란 10 / 초과 50: 빨간 20 + 노란 40 / 초과 100: 빨간 20 + 노란 80', () => {
-    expect(zonesFor(40, 40).yellow).toBe(10); // 초과 0 → 기본 10
-    const fifty = zonesFor(90, 40);  // 초과 50 → 총 60, 빨간이 20을 먼저 차지
-    expect(fifty.red).toBe(20);
-    expect(fifty.yellow).toBe(40);
-    const hundred = zonesFor(100, 0); // 초과 100 → 총 100(캡) − 빨간 20
-    expect(hundred.red).toBe(20);
-    expect(hundred.yellow).toBe(80);
-    // 초과 30~50 구간 — 빨간이 채우는 동안 노란은 40에서 동결된다 (red 우선 분배)
-    expect(zonesFor(80, 40).yellow).toBe(40); // 초과 40 → 총 50 − red 10
-    expect(zonesFor(80, 40).red).toBe(10);
+  it('초과 1, 2레벨 — GOOD 40, 60', () => {
+    expect(zonesFor(45, 40)).toMatchObject({ yellow: 40, red: 0, mult: 1 });
+    expect(zonesFor(50, 40)).toMatchObject({ yellow: 60, red: 0, mult: 1 });
   });
 
-  it('빨간 존 — 초과 30부터 1씩 증가·상한 20 (30→0, 31→1)', () => {
-    const g = zonesFor(70, 40); // 초과 30 → red 0 (경계)
-    expect(g.red).toBe(0);
-    const just = zonesFor(71, 40); // 초과 31 → red 1
-    expect(just.red).toBe(1);
-    const cap = zonesFor(94, 40); // 초과 54 → red 20 (상한)
-    expect(cap.red).toBe(20);
+  it('초과 3레벨 이상 — GOOD 60, PERFECT 20, 상한', () => {
+    expect(zonesFor(55, 40)).toMatchObject({ yellow: 60, red: 20, mult: 1 });
+    expect(zonesFor(100, 40)).toMatchObject({ yellow: 60, red: 20, mult: 1 });
   });
 
-  it('미달 — 존 0, 일반 가중치 ×min(16, 2^k) (k = ⌈부족/5⌉, 낚싯대 레벨 단위), 입질 +부족/4초', () => {
-    expect(zonesFor(38, 40)).toMatchObject({ yellow: 0, red: 0, mult: 2, biteExtra: 0.5 }); // 부족 2 → 1레벨
-    expect(zonesFor(35, 40).mult).toBe(2);   // 부족 5 (경계) → 1레벨
-    expect(zonesFor(34, 40).mult).toBe(4);   // 부족 6 → 2레벨
-    expect(zonesFor(30, 40).mult).toBe(4);   // 부족 10 (경계) → 2레벨
-    expect(zonesFor(29, 40).mult).toBe(8);   // 부족 11 → 3레벨
-    expect(zonesFor(25, 40).mult).toBe(8);   // 부족 15 (경계) → 3레벨
-    expect(zonesFor(24, 40).mult).toBe(16);  // 부족 16 → 4레벨
-    expect(zonesFor(32, 60)).toMatchObject({ mult: 16, biteExtra: 7 }); // 부족 28 → 상한
-    const far = zonesFor(1, 60); // 부족 59 → 상한 ×16
-    expect(far.mult).toBe(16);
-    expect(far.biteExtra).toBe(14.75);
+  it('미달 — 존 0, 일반 비중 ×4/×8/×16, 입질 추가 없음', () => {
+    expect(zonesFor(35, 40)).toMatchObject({ yellow: 0, red: 0, mult: 4, biteExtra: 0 });
+    expect(zonesFor(30, 40)).toMatchObject({ yellow: 0, red: 0, mult: 8, biteExtra: 0 });
+    expect(zonesFor(25, 40)).toMatchObject({ yellow: 0, red: 0, mult: 16, biteExtra: 0 });
+    expect(zonesFor(20, 40)).toMatchObject({ yellow: 0, red: 0, mult: 32, biteExtra: 0 });
+    expect(zonesFor(1, 60).mult).toBe(8192);
   });
 
   it('수역 연동 — powerZones가 요구량을 반영한다', () => {
-    // 연못은 10이라 Lv1(P10)과 동급 → 노란 10
-    expect(powerZones(s({ rod: 1 }), 'pond').yellow).toBe(10);
-    // 배리어리프는 65라 낮은 레벨에선 미달
+    expect(powerZones(s({ rod: 1 }), 'pond').yellow).toBe(20);
     expect(powerZones(s({ rod: 1 }), 'barrierreef').yellow).toBe(0);
   });
 });
@@ -99,7 +76,7 @@ describe('도움말 문장 — 담백한 정보 제공형, 수치 금지', () =>
     expect(autoPenaltyHelpText().split('\n')).toHaveLength(3);
   });
 
-  it('파워는 해역별 요구 차이를, 페널티는 방치의 결과를 사실로 알린다', () => {
+  it('파워는 해역별 요구 차이를, 미달은 파워의 결과를 사실로 알린다', () => {
     expect(powerHelpText()).toContain('요구하는 파워가 달라서');
     expect(autoPenaltyHelpText()).toContain('희귀한 어종이 잘 걸리지 않아요');
   });

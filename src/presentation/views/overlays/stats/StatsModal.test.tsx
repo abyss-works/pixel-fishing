@@ -198,6 +198,6 @@ describe('StatsModal(스탯창)', () => {
     const notice = screen.getByText(/GOOD과 PERFECT 영역이 사라지고/);
     expect(notice).toBeInTheDocument();
     expect(notice.className).toContain('whitespace-pre-line');
-    expect(notice.textContent).toBe('필요 파워(35)보다 낮아요.\nGOOD과 PERFECT 영역이 사라지고 희귀한 물고기가 덜 걸리며 입질이 늦어져요.');
+    expect(notice.textContent).toBe('필요 파워(35)보다 낮아요.\nGOOD과 PERFECT 영역이 사라지고 희귀한 물고기가 덜 걸려요.');
   });
 });

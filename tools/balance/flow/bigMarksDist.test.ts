@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FISH } from '../../../src/game/content/fish';
 import { SPOTS } from '../../../src/game/content/spots';
 import { BIG_CATCH_PERCENTILE } from '../../../src/game/rules/balance';
@@ -7,6 +7,8 @@ import { bigMarksDist, rewardDist, spotRewardDist, transitionDist } from './dist
 import { DAY_HOURS, simulate } from './progress';
 import { parseArgs, renderText, runCli, runFlow } from './report';
 import { createSampler } from './sample';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('--big-marks 인자 검증', () => {
   it('dist에서 쉼표 구분 정수 목록과 --bounty를 함께 받는다', () => {

@@ -1700,7 +1700,7 @@ describe('스탯창 — 자원 바 클릭 진입 (v0.6.1)', () => {
     openTab('낚싯대');
     expect(dialog.getByText('왕복 속도')).toBeInTheDocument();
     expect(dialog.getByText('입질 최소 대기')).toBeInTheDocument();
-    expect(dialog.getByText('방치 효율')).toBeInTheDocument();
+    expect(dialog.getByText('방치 배수')).toBeInTheDocument();
     expect(dialog.getByRole('row', { name: /마을 연못/ })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(dialog.getByRole('row', { name: /마을 강/ }));
     expect(dialog.getByRole('row', { name: /마을 강/ })).toHaveAttribute('aria-selected', 'true');
