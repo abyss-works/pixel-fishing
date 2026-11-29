@@ -2,7 +2,7 @@
 // 상태 저장 맵(items)에 들어가는 모든 스택 아이템 종류와 표시-저장 단위 변환 규칙을 통합한다.
 // 상대경로 import에는 .js 확장자를 쓴다 — Node 순수 ESM 서버의 import 그래프에 포함된다.
 import { ARTIFACTS } from './artifacts.js';
-import { ENERGY_ITEM_IDS, ENERGY_UNIT, RECIPES } from './cooking.js';
+import { ENERGY_DESCRIPTIONS, ENERGY_ITEM_IDS, ENERGY_UNIT, RECIPES } from './cooking.js';
 import { POTIONS } from './potions.js';
 import { RARITY, RARITY_ORDER } from './rarity.js';
 import type { DisplayGradeId, RarityId } from './rarity.js';
@@ -43,6 +43,7 @@ const ENERGY_ITEMS: readonly StackableItem[] = RARITY_ORDER.map(r => ({
   rarity: r,
   unitSize: ENERGY_UNIT,
   attachable: true,
+  description: ENERGY_DESCRIPTIONS[r],
 }));
 
 const COOK_ITEMS: readonly StackableItem[] = RECIPES.map(r => ({
@@ -61,7 +62,7 @@ const MATERIAL_ITEMS: readonly StackableItem[] = ARTIFACTS.map(a => ({
   name: a.materialName,
   unitSize: 1,
   attachable: true,
-  description: a.lore,
+  description: a.materialDescription,
 }));
 
 export const STACKABLE_ITEMS: readonly StackableItem[] = [

@@ -11,13 +11,14 @@ describe('비약 카탈로그', () => {
       id: 'luck-small',
       name: '작은 바다 영약',
       grade: 'special',
-      description: '마시면 하루 동안 희귀 이상 출현 비중, 판매가, 네임드 조우 확률이 ×1.05 올라요.',
+      description: '엄지손가락만 한 작은 유리병에 맑은 물약이 담겨 있다. 물가로 나서기 전 어부들이 하루 조업이 순조롭길 바라며 마개를 열어 단숨에 비운다.',
       duration: 'game-day',
       effects: {
         luck: { rarity: 0.05, sell: 0.05, named: 0.05 },
       },
     });
     expect(luckSmall!.description).not.toContain('%p');
+    expect(luckSmall!.description).not.toMatch(/\d/);
   });
 
   it('모든 비약은 고유 id와 금지 문자 없는 이름·설명을 가진다', () => {
