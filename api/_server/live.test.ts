@@ -11,7 +11,7 @@ import { InProcessLiveBus } from './realtimeBus.js';
 import { createSharedCooldown, createSharedSlidingRateLimiter } from './rateLimit.js';
 import {
   CHAT_RATE_MAX, CHAT_RECENT, GLOBAL_CHAT_COOLDOWN_MS,
-  LIVE_CLOSE_OUTDATED, LIVE_CLOSE_REPLACED, LIVE_CLOSE_RESTART, LIVE_MAX_PER_SEC, LIVE_PATH,
+  LIVE_CLOSE_OUTDATED, LIVE_CLOSE_REPLACED, LIVE_CLOSE_RESTART, LIVE_MAX_CONNECTIONS_PER_ACCOUNT, LIVE_MAX_PER_SEC, LIVE_PATH,
   MAX_NOTICES,
 } from '../../src/game/rules/live.js';
 import type { ChatLine, ChatRoom, NoticeItem, ServerMessage } from '../../src/game/rules/live.js';
@@ -318,8 +318,8 @@ describe('실시간 채널 서버', () => {
     expect(await b.next()).toEqual({ t: 'leave', uid: 'u1' });
   });
 
-  it('같은 계정으로 다시 연결하면 이전 연결을 교체 코드로 닫고 leave는 한 번만 간다', async () => {
-    const { url } = await start();
+  it('같은 계정으로 다시 연결해도 이전 연결을 닫지 않고, 접속자 목록에는 계정이 하나만 보인다', async () => {
+    const { url, live } = await start();
     const a = connect(url, 'u1');
     const b = connect(url, 'u2');
     await a.next(); await b.next();
@@ -327,10 +327,38 @@ describe('실시간 채널 서버', () => {
     expect((await b.next()).t).toBe('join');
     const a2 = connect(url, 'u1');
     await a2.next();
-    expect(await a.closed).toBe(LIVE_CLOSE_REPLACED);
-    expect(await b.next()).toEqual({ t: 'leave', uid: 'u1' });
+    // 두 연결이 함께 살아 있고, u2는 떠남 알림을 받지 않는다
+    expect(a.ws.readyState).toBe(WebSocket.OPEN);
+    expect(live.online().map(o => o.uid).sort()).toEqual(['u1', 'u2']);
+    await new Promise(r => setTimeout(r, 30));
+    expect(b.messages).toEqual([]);
+    // 연결 하나가 끊겨도 남은 연결이 위치를 계속 유지한다
+    a.ws.close();
+    await new Promise(r => setTimeout(r, 30));
+    expect(b.messages).toEqual([]);
+    expect(live.online().map(o => o.uid).sort()).toEqual(['u1', 'u2']);
     a2.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 1, dir: 0, line: false }));
     expect((await b.next()).t).toBe('join');
+    // 마지막 연결이 끊기면 그때 떠남을 한 번 알린다
+    a2.ws.close();
+    expect(await b.next()).toEqual({ t: 'leave', uid: 'u1' });
+  });
+
+  it('계정당 연결 수 상한을 넘으면 가장 오래된 연결을 교체 코드로 닫고 새 연결을 받는다', async () => {
+    const { url, live } = await start();
+    const conns: Client[] = [];
+    for (let i = 0; i < LIVE_MAX_CONNECTIONS_PER_ACCOUNT; i++) {
+      const c = connect(url, 'u1');
+      await c.next();
+      conns.push(c);
+    }
+    expect(live.online().map(o => o.uid)).toEqual(['u1']);
+    const extra = connect(url, 'u1');
+    await extra.next();
+    expect(await conns[0].closed).toBe(LIVE_CLOSE_REPLACED);
+    // 남은 연결과 새 연결은 그대로 살아 있다
+    for (const c of conns.slice(1)) expect(c.ws.readyState).toBe(WebSocket.OPEN);
+    expect(live.online().map(o => o.uid)).toEqual(['u1']);
   });
 
   it('초당 상한을 넘게 보내면 연결을 끊는다', async () => {
@@ -411,17 +439,21 @@ describe('실시간 채널 접속 목록과 세션 기록', () => {
     expect(ends[0]).toMatchObject({ uid: 'u1', startedAt: '2030-01-01T00:00:00.000Z' });
   });
 
-  it('같은 계정의 새 연결로 교체된 연결과 무응답으로 정리된 연결도 세션으로 기록한다', async () => {
-    const { url, sessions } = await start({ sweepMs: 20, idleMs: 300 });
-    const a = connect(url, 'u1');
-    await a.next();
-    const a2 = connect(url, 'u1');
-    await a2.next();
-    expect(await a.closed).toBe(LIVE_CLOSE_REPLACED);
-    expect(sessions.map(s => s.uid)).toEqual(['u1']);
-    // 교체한 새 연결은 아무것도 보내지 않아 정리된다
-    expect(await a2.closed).toBe(1006);
-    await until(() => sessions.length === 2);
+  it('연결 수 상한으로 닫힌 연결과 무응답으로 정리된 연결도 세션으로 기록한다', async () => {
+    const { url, sessions } = await start({ sweepMs: 20, idleMs: 60 });
+    const oldest = connect(url, 'u1');
+    await oldest.next();
+    // 상한까지 채워 다음 연결이 가장 오래된 연결을 닫게 한다
+    for (let i = 1; i < LIVE_MAX_CONNECTIONS_PER_ACCOUNT; i++) {
+      const c = connect(url, 'u1');
+      await c.next();
+    }
+    const extra = connect(url, 'u1');
+    await extra.next();
+    expect(await oldest.closed).toBe(LIVE_CLOSE_REPLACED);
+    await until(() => sessions.some(s => s.uid === 'u1'));
+    // 나머지는 무응답으로 정리된다
+    await until(() => sessions.length >= LIVE_MAX_CONNECTIONS_PER_ACCOUNT + 1);
     expect(sessions.every(isoOrdered)).toBe(true);
   });
 
@@ -1333,15 +1365,19 @@ describe('실시간 채널 관측 지표 및 오류 훅', () => {
     expect(await errCli.closed).toBe(1008);
     await new Promise(r => setTimeout(r, 20));
 
-    // 4. 동일 계정 교체 종료(4000) -> normal 1회
+    // 4. 연결 수 상한 초과 종료(4000) -> normal 1회
     admitMsg = true;
-    const rep1 = connect(url, 'u-rep');
-    await rep1.next();
-    const rep2 = connect(url, 'u-rep');
-    await rep2.next();
-    expect(await rep1.closed).toBe(LIVE_CLOSE_REPLACED);
-    rep2.ws.close(1000);
-    await rep2.closed;
+    const reps: Client[] = [];
+    for (let i = 0; i < LIVE_MAX_CONNECTIONS_PER_ACCOUNT; i++) {
+      const rep = connect(url, 'u-rep');
+      await rep.next();
+      reps.push(rep);
+    }
+    const rep5 = connect(url, 'u-rep');
+    await rep5.next();
+    expect(await reps[0].closed).toBe(LIVE_CLOSE_REPLACED);
+    rep5.ws.close(1000);
+    await rep5.closed;
     await new Promise(r => setTimeout(r, 20));
 
     expect(closes).toEqual([
@@ -1355,7 +1391,7 @@ describe('실시간 채널 관측 지표 및 오류 훅', () => {
   });
 });
 
-describe('프리렌더 차단 및 업그레이드 세대 경합 방지', () => {
+describe('프리렌더 차단 및 같은 계정의 동시 업그레이드', () => {
   it('Sec-Purpose 또는 Purpose 프리렌더·프리페치 업그레이드 요청을 인증 전에 403으로 거부한다', async () => {
     const authenticate = vi.fn(async () => ({ uid: 'u1', nick: 'n-u1', boat: 1, fame: 0, guest: false }));
     const rejectedStatuses: number[] = [];
@@ -1374,7 +1410,7 @@ describe('프리렌더 차단 및 업그레이드 세대 경합 방지', () => {
     expect(rejectedStatuses).toEqual([403, 403]);
   });
 
-  it('같은 계정의 선행 업그레이드가 비동기 조회 중 지연되는 동안 후속 업그레이드가 먼저 열려도 신 연결은 4000으로 끊기지 않는다', async () => {
+  it('같은 계정의 선행 업그레이드가 비동기 조회 중 지연되는 동안 후속 업그레이드가 먼저 열려도 두 연결을 모두 받는다', async () => {
     let recentCall = 0;
     let releaseFirstRecent!: (lines: ChatLine[]) => void;
     const firstRecentStarted = new Promise<void>((resolve) => {
@@ -1415,25 +1451,28 @@ describe('프리렌더 차단 및 업그레이드 세대 경합 방지', () => {
     expect(await second.next()).toEqual({ t: 'hello', you: 'u1', others: [], recentChat: [], globalCooldownExempt: false });
     expect(live.isOnline('u1')).toBe(true);
 
-    // 지연되던 첫 번째 업그레이드를 뒤늦게 완료시킨다
+    // 지연되던 첫 번째 업그레이드를 뒤늦게 완료시킨다 — 두 번째 연결이 열려 있어도 그대로 받는다
     resolveFirstRecent([]);
-    expect(await first.closed).not.toBe(0);
+    expect((await first.next()).t).toBe('hello');
     await new Promise(r => setTimeout(r, 30));
 
-    // 신 연결은 4000(LIVE_CLOSE_REPLACED)으로 끊기지 않고 그대로 살아 있어야 한다
+    expect(first.ws.readyState).toBe(WebSocket.OPEN);
     expect(second.ws.readyState).toBe(WebSocket.OPEN);
     expect(live.isOnline('u1')).toBe(true);
-    expect(events).toEqual(['ok']);
+    expect(live.online().map(o => o.uid)).toEqual(['u1']);
+    expect(events).toEqual(['ok', 'ok']);
 
-    // 신 연결 정상 종료 후 재연결(메모리 누수·잔류 세대 없음)도 정상 동작한다
+    // 두 연결을 모두 정상 종료하고 다시 연결해도 접속 상태는 그대로다
+    first.ws.close(1000);
     second.ws.close(1000);
+    expect(await first.closed).toBe(1000);
     expect(await second.closed).toBe(1000);
     const third = connect(url, 'u1');
     expect((await third.next()).t).toBe('hello');
     expect(live.isOnline('u1')).toBe(true);
   });
 
-  it('선행 업그레이드의 authenticate가 후속 업그레이드 완료 뒤에 늦게 끝나도 신 연결을 끊지 않는다', async () => {
+  it('선행 업그레이드의 authenticate가 후속 업그레이드 완료 뒤에 늦게 끝나도 두 연결을 모두 받는다', async () => {
     let authCall = 0;
     let notifyFirstAuth!: () => void;
     const firstAuthStarted = new Promise<void>((resolve) => { notifyFirstAuth = resolve; });
@@ -1458,11 +1497,13 @@ describe('프리렌더 차단 및 업그레이드 세대 경합 방지', () => {
     expect(live.isOnline('u1')).toBe(true);
 
     resolveFirstAuth({ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, guest: false });
-    await first.closed;
+    expect((await first.next()).t).toBe('hello');
     await new Promise(r => setTimeout(r, 30));
 
+    expect(first.ws.readyState).toBe(WebSocket.OPEN);
     expect(second.ws.readyState).toBe(WebSocket.OPEN);
     expect(live.isOnline('u1')).toBe(true);
+    expect(live.online().map(o => o.uid)).toEqual(['u1']);
   });
 
   it('지역 미동기화 상태의 local 채팅은 저장하거나 에코하지 않고, region 동기화 후 정상 저장·중계한다', async () => {
@@ -1652,7 +1693,7 @@ describe('멀티 파드 실시간 중계', () => {
     expect(c.messages).toEqual([]);
   });
 
-  it('다른 파드에서 같은 계정이 접속하면 구 파드 연결을 4000으로 닫고 신 파드 프레즌스를 유지한다', async () => {
+  it('다른 파드에서 같은 계정이 접속해도 구 파드 연결을 닫지 않고, 계정 온라인 명부는 하나로 유지한다', async () => {
     const bus = new InProcessLiveBus();
     const podA = await startPod(bus, 'pod-a');
     const podB = await startPod(bus, 'pod-b');
@@ -1666,13 +1707,25 @@ describe('멀티 파드 실시간 중계', () => {
 
     const second = connect(podB.url, 'u1');
     await second.next();
-    expect(await first.closed).toBe(LIVE_CLOSE_REPLACED);
+    await new Promise(r => setTimeout(r, 20));
+    expect(first.ws.readyState).toBe(WebSocket.OPEN);
 
-    // 구 파드가 닫힌 뒤에도 신 파드의 온라인·프레즌스 정보는 남아있어야 한다
+    // 두 파드의 연결 중 마지막으로 움직인 연결의 프레즌스가 남는다
     second.ws.send(JSON.stringify({ t: 'move', region: 'pacific', x: 30, y: 40, dir: 1, line: false }));
     await new Promise(r => setTimeout(r, 30));
     expect(await bus.isUserOnline('u1')).toBe(true);
     expect(await bus.presenceOf('u1')).toMatchObject({ uid: 'u1', region: 'pacific', x: 30, y: 40 });
+
+    // 한 파드의 연결만 끊기면 다른 파드가 들고 있으므로 온라인 명부는 남는다
+    first.ws.close();
+    await first.closed;
+    await new Promise(r => setTimeout(r, 30));
+    expect(await bus.isUserOnline('u1')).toBe(true);
+
+    // 마지막 연결이 끊기면 명부를 지운다
+    second.ws.close();
+    await second.closed;
+    await vi.waitFor(async () => expect(await bus.isUserOnline('u1')).toBe(false));
   });
 
   it('버스 이벤트(notifyUser/broadcastCatchFx/setBlocked/setNick)를 타 파드 연결에 반영한다', async () => {
@@ -1760,7 +1813,6 @@ describe('멀티 파드 실시간 중계', () => {
     // 파드 B로 재접속해도 10초 전체 쿨다운이 공유되어 차단된다
     const b = connect(podB.url, 'u1');
     await b.next();
-    await a.closed;
     b.ws.send(JSON.stringify({ t: 'chat', text: '두번째 전체', room: 'global' }));
     expect(await b.next()).toMatchObject({ t: 'error', code: 'chat-global-cooldown' });
   });
@@ -1798,7 +1850,7 @@ describe('멀티 파드 실시간 중계', () => {
     expect(kv.size).toBe(1);
   });
 
-  it('타 파드 교체(kickUser replaced)는 onUserDisconnect를 호출하지 않고 구 파드 버스 정리를 수행한다', async () => {
+  it('다른 파드가 같은 계정을 온라인으로 들고 있으면 마지막 연결이 끊겨도 이 파드의 명부를 지우지 않는다', async () => {
     const bus = new InProcessLiveBus();
     const removePresenceSpy = vi.spyOn(bus, 'removePresence');
     const removeOnlineSpy = vi.spyOn(bus, 'removeOnline');
@@ -1809,16 +1861,30 @@ describe('멀티 파드 실시간 중계', () => {
     const podB = await startPod(bus, 'pod-b', undefined, { onUserDisconnect: onDisconnectB });
     cleanup = async () => { await podA.stop(); await podB.stop(); await bus.close(); };
 
+    const watcher = connect(podA.url, 'u9');
+    await watcher.next();
     const first = connect(podA.url, 'u1');
     await first.next();
+    first.ws.send(JSON.stringify({ t: 'move', region: 'village', x: 5, y: 5, dir: 1, line: false }));
+    expect((await watcher.next()).t).toBe('join');
 
     const second = connect(podB.url, 'u1');
     await second.next();
-    expect(await first.closed).toBe(LIVE_CLOSE_REPLACED);
 
+    // 파드 A에 남은 연결이 없어도 파드 B가 같은 계정을 들고 있으므로 떠남 알림과 명부 정리를 하지 않는다
+    first.ws.close();
+    await first.closed;
+    await new Promise(r => setTimeout(r, 30));
     expect(onDisconnectA).not.toHaveBeenCalled();
-    expect(onDisconnectB).not.toHaveBeenCalled();
-    expect(removePresenceSpy).toHaveBeenCalledWith('u1', 'pod-a');
-    expect(removeOnlineSpy).toHaveBeenCalledWith('u1', 'pod-a');
+    expect(removePresenceSpy).not.toHaveBeenCalledWith('u1', 'pod-a');
+    expect(removeOnlineSpy).not.toHaveBeenCalledWith('u1', 'pod-a');
+    expect(watcher.messages).toEqual([]);
+
+    // 마지막 연결이 끊긴 파드가 명부를 지우고 떠남을 알린다
+    second.ws.close();
+    await second.closed;
+    await vi.waitFor(() => expect(onDisconnectB).toHaveBeenCalledWith('u1'));
+    expect(removePresenceSpy).toHaveBeenCalledWith('u1', 'pod-b');
+    expect(removeOnlineSpy).toHaveBeenCalledWith('u1', 'pod-b');
   });
 });
