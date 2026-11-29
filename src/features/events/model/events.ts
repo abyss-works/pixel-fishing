@@ -694,7 +694,7 @@ export function selectEventDrawView(
     const status: EventDrawDayStatus =
       d.score !== null
         ? 'attended'
-        : currentDay !== null && d.day >= currentDay
+        : currentDay !== null && d.day > currentDay
           ? 'upcoming'
           : 'missed';
     return {

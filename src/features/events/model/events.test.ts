@@ -327,7 +327,7 @@ describe('events 모델 셀렉터', () => {
     expect(fallbackView.days[2]).toMatchObject({ label: '12/3', status: 'upcoming', attended: false });
   });
 
-  it('selectEventDrawView는 당일 미출석 칸을 upcoming으로 분류하고 config.days를 우선 반영한다', () => {
+  it('selectEventDrawView는 당일 미출석 칸을 missed로 분류하고 config.days를 우선 반영한다', () => {
     const fiveDayEv: LiveEventSummary = {
       ...EV_DRAW,
       startsAt: '2026-11-30T21:00:00.000Z',
@@ -341,7 +341,7 @@ describe('events 모델 셀렉터', () => {
     expect(todayUnattended.days.map(d => [d.day, d.status])).toEqual([
       ['2026-12-01', 'attended'],
       ['2026-12-02', 'missed'],
-      ['2026-12-03', 'upcoming'],
+      ['2026-12-03', 'missed'],
       ['2026-12-04', 'upcoming'],
       ['2026-12-05', 'upcoming'],
     ]);
@@ -355,7 +355,7 @@ describe('events 모델 셀렉터', () => {
     }, midNow);
     expect(configuredView.days.map(d => [d.day, d.status])).toEqual([
       ['2026-12-01', 'attended'],
-      ['2026-12-03', 'upcoming'],
+      ['2026-12-03', 'missed'],
       ['2026-12-05', 'upcoming'],
     ]);
 
