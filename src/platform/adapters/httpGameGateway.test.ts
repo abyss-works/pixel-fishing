@@ -649,3 +649,62 @@ describe('HttpGameGateway의 클라이언트 RTT 계측', () => {
     expect(spy).toHaveBeenCalledWith('action', expect.any(Number), { timeout: true });
   });
 });
+
+describe('HttpGameGateway의 창 식별자와 인계 요청', () => {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  const patch = (): StatePatch => ({
+    version: 5, baseVersion: 4, scalars: pickScalars(newState()),
+    writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
+  });
+  const storage = (): Storage => {
+    const values = new Map<string, string>();
+    return {
+      get length() { return values.size; },
+      clear: () => values.clear(),
+      getItem: (key: string) => values.get(key) ?? null,
+      key: (index: number) => [...values.keys()][index] ?? null,
+      removeItem: (key: string) => { values.delete(key); },
+      setItem: (key: string, value: string) => { values.set(key, value); },
+    };
+  };
+
+  it('저장된 창 식별자를 쓰고, 인계 표시는 다음 접속 요청 하나에만 싣는다', async () => {
+    const fake = storage();
+    fake.setItem('pf:client-id', '11111111-1111-4111-8111-111111111111');
+    vi.stubGlobal('sessionStorage', fake);
+    const { markWindowClaim } = await import('./clientWindow');
+    markWindowClaim();
+    me.value = { cur: { data: newState(), gold: 0, fame: 0, boat: 0, rod: 1, version: 4 }, instances: [], records: [], counters: {}, clearedNamed: [], legacy: null };
+    const sent: Record<string, string>[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent.push(init.headers as Record<string, string>);
+      return json({ patch: patch(), result: { type: 'none' } });
+    });
+
+    await new HttpGameGateway().dispatch({ type: 'boot' });
+    await new HttpGameGateway().dispatch({ type: 'boot' });
+
+    expect(sent[0]['x-client-id']).toBe('11111111-1111-4111-8111-111111111111');
+    expect(sent[0]['x-claim-window']).toBe('1');
+    expect(sent[1]['x-client-id']).toBe('11111111-1111-4111-8111-111111111111');
+    expect(sent[1]['x-claim-window']).toBeUndefined();
+  });
+
+  it('접속이 아닌 요청은 인계 표시를 싣거나 지우지 않는다', async () => {
+    const fake = storage();
+    fake.setItem('pf:client-id', '11111111-1111-4111-8111-111111111111');
+    vi.stubGlobal('sessionStorage', fake);
+    const { markWindowClaim } = await import('./clientWindow');
+    markWindowClaim();
+    me.value = { cur: { data: newState(), gold: 0, fame: 0, boat: 0, rod: 1, version: 4 }, instances: [], records: [], counters: {}, clearedNamed: [], legacy: null };
+    const sent: Record<string, string>[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent.push(init.headers as Record<string, string>);
+      return json({ patch: patch(), result: { type: 'none' } });
+    });
+
+    await new HttpGameGateway().dispatch({ type: 'upgradeRod' });
+    expect(sent[0]['x-claim-window']).toBeUndefined();
+    expect(fake.getItem('pf:claim-window')).toBe('1');
+  });
+});

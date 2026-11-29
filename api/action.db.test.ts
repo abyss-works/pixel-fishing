@@ -34,6 +34,7 @@ import type { GameState } from '../src/game/rules/logic.js';
 import { powerZones, rodAxes } from '../src/game/rules/stats.js';
 import { NAMED_PITY_CATCHES, PITY_DONE, SPECIES_PITY_K } from '../src/game/rules/pity.js';
 import { APP_VERSION } from '../src/version.js';
+import { ACTIVE_CLIENT_HOLD_MS } from './action.js';
 import { database } from './_db/client.js';
 import {
   LOCAL_ORIGIN, callAction, captureRealClock, dumpUser, fish, normalize, seedUser, seededRandom,
@@ -1060,7 +1061,7 @@ describe('캐치 간격과 활성 창', () => {
   const CLIENT_A = '11111111-1111-4111-8111-111111111111';
   const CLIENT_B = '22222222-2222-4222-8222-222222222222';
   const ago = (ms: number) => new Date(Date.parse(NOW) - ms).toISOString();
-  const column = async (uid: string, name: 'last_catch_at' | 'active_client') =>
+  const column = async (uid: string, name: 'last_catch_at' | 'active_client' | 'active_client_at') =>
     (await env.client.query(`select ${name} as v from public.saves_current where user_id = $1`, [uid])).rows[0].v as unknown;
 
   it('직전 캐치로부터 낚시 한 사이클이 지나지 않은 catch는 429와 Retry-After 헤더로 응답한다', async () => {
@@ -1084,27 +1085,84 @@ describe('캐치 간격과 활성 창', () => {
     expect((await column(uid, 'last_catch_at') as Date).toISOString()).toBe(NOW);
   });
 
-  it('활성 창이 아닌 창의 액션은 423이다', async () => {
-    const uid = await seed({ state: {}, activeClient: CLIENT_A });
+  it('다른 창이 2분 안에 조작했으면 그 밖의 창 액션은 423이다', async () => {
+    const uid = await seed({ state: {}, activeClient: CLIENT_A, activeClientAt: NOW });
     expect(await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' }, { clientId: CLIENT_B }))
       .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
     expect(await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' }, { clientId: CLIENT_A }))
       .toMatchObject({ status: 200 });
   });
 
-  it('boot한 창이 활성 창이 되고 이전 창의 액션은 423이 된다', async () => {
-    const uid = await seed({ state: {}, activeClient: CLIENT_A });
+  it('boot는 다른 창의 활성 창을 밀어내지 않는다', async () => {
+    const uid = await seed({ state: {}, activeClient: CLIENT_A, activeClientAt: NOW });
     expect(await callAction(userToken(uid), { type: 'boot', buildId: 'dev' }, { clientId: CLIENT_B }))
       .toMatchObject({ status: 200 });
-    expect(await column(uid, 'active_client')).toBe(CLIENT_B);
+    expect(await column(uid, 'active_client')).toBe(CLIENT_A);
+    expect((await column(uid, 'active_client_at') as Date).toISOString()).toBe(NOW);
     vi.setSystemTime(Date.parse(NOW) + 60_000);
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+  });
+
+  it('첫 게임 액션이 활성 창을 차지하고, 그 창의 다음 액션이 시각을 갱신한다', async () => {
+    const uid = await seed({ state: { gold: 10_000 } });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+    expect(await column(uid, 'active_client')).toBe(CLIENT_B);
+    expect((await column(uid, 'active_client_at') as Date).toISOString()).toBe(NOW);
+    vi.setSystemTime(Date.parse(NOW) + 60_000);
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+    expect((await column(uid, 'active_client_at') as Date).toISOString()).toBe(new Date(Date.parse(NOW) + 60_000).toISOString());
+  });
+
+  it('마지막 조작 뒤 인계 기준 시간이 지나면 다른 창의 액션이 활성 창을 이어받는다', async () => {
+    const uid = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: ago(ACTIVE_CLIENT_HOLD_MS + 1_000) });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+    expect(await column(uid, 'active_client')).toBe(CLIENT_B);
+    expect((await column(uid, 'active_client_at') as Date).toISOString()).toBe(NOW);
+    // 권한을 넘겨받은 뒤에는 이전 창의 액션이 423이다
     expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_A }))
       .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+  });
+
+  it('인계 기준 시간 경계에서는 지난 것으로 보고 이어받고, 1ms 이르면 거부한다', async () => {
+    const held = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: ago(ACTIVE_CLIENT_HOLD_MS - 1) });
+    expect(await callAction(userToken(held), { type: 'upgradeRod' }, { clientId: CLIENT_B }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+
+    const due = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: ago(ACTIVE_CLIENT_HOLD_MS) });
+    expect(await callAction(userToken(due), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+    expect(await column(due, 'active_client')).toBe(CLIENT_B);
+  });
+
+  it('423 뒤 접속에 실은 인계 요청은 그 창에 창을 넘긴다', async () => {
+    const uid = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: NOW });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+    expect(await callAction(userToken(uid), { type: 'boot', buildId: 'dev' },
+      { clientId: CLIENT_B, headers: { 'x-claim-window': '1' } })).toMatchObject({ status: 200 });
+    expect(await column(uid, 'active_client')).toBe(CLIENT_B);
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_A }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+  });
+
+  it('인계 요청은 접속에만 적용되고 다른 액션의 창 판정을 바꾸지 않는다', async () => {
+    const uid = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: NOW });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' },
+      { clientId: CLIENT_B, headers: { 'x-claim-window': '1' } }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+    expect(await column(uid, 'active_client')).toBe(CLIENT_A);
   });
 
   it('활성 창 기록이 없으면 창 식별자 없이도 받는다', async () => {
     const uid = await seed({ state: {} });
     expect(await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' })).toMatchObject({ status: 200 });
+  });
+
+  it('활성 창 기록이 있으면 창 식별자 없는 게임 액션은 423이다', async () => {
+    const uid = await seed({ state: {}, activeClient: CLIENT_A, activeClientAt: NOW });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
   });
 });
 

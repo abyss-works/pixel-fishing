@@ -16,11 +16,10 @@ import type { RejectReason } from '../../game/rules/rules';
 import { getPhaseOverride } from './timeOverride';
 import { CONSENT_REQUIRED_CODE, throwConsentRequired } from './requestFailure';
 import { recordClientApiRtt } from '../clientMetrics';
+import { clientId, takeWindowClaim } from './clientWindow';
 
 type Row = Record<string, never> | Record<string, unknown>;
 
-// 창 식별자 — 창(탭)마다 새로 만든다. 서버는 마지막으로 접속(boot)한 창의 액션만 받는다
-const CLIENT_ID = crypto.randomUUID();
 
 /** 세 소스 + 런타임 업적 근거에서 GameState를 조립한다. 서버 조립과 같은 규칙을 적용한다. */
 function assemble(cur: Row, instances: Row[], records: Row[],
@@ -206,7 +205,9 @@ export class HttpGameGateway implements GameGateway {
           // 버전은 릴리즈 때만 올라가서 dev 배포 사이를 못 가르므로 둘 다 보낸다
           'x-build-id': BUILD_ID,
           'x-client-version': APP_VERSION,
-          'x-client-id': CLIENT_ID,
+          'x-client-id': clientId(),
+          // 423 안내의 새로고침 경로가 남긴 인계 표시 — 접속 요청에 한 번만 싣는다
+          ...(action.type === 'boot' && takeWindowClaim() ? { 'x-claim-window': '1' } : {}),
         },
         body: JSON.stringify(payload),
         // 무한 대기 방지 — catch 페이즈가 결과 도착까지 홀드되므로(Field), 상한 없으면 영구 정지

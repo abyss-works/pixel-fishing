@@ -124,6 +124,36 @@ describe('테스트 데이터베이스', () => {
     });
   });
 
+  describe('활성 창 저장 시각 (0068)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    it('시각 열이 비어 있는 값을 허용하고, 기록이 있는 창의 기존 행은 마지막 저장 시각으로 채운다', async () => {
+      const { rows } = await client.query<{ nullable: string }>(
+        `select is_nullable as nullable from information_schema.columns
+         where table_schema = 'public' and table_name = 'saves_current' and column_name = 'active_client_at'`);
+      expect(rows).toEqual([{ nullable: 'YES' }]);
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(migration('0068_active_client_at.down.sql'));
+        const uid = randomUUID();
+        await other.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, true)`, [uid, `${uid}@anonymous.invalid`]);
+        await other.query(
+          `insert into public.saves_current (user_id, data, updated_at, active_client) values ($1, '{}'::jsonb, '2030-01-02T03:04:05Z', 'client-a')`,
+          [uid]);
+        await other.query(migration('0068_active_client_at.sql'));
+        const { rows: filled } = await other.query<{ active_client_at: Date }>(
+          `select active_client_at from public.saves_current where user_id = $1`, [uid]);
+        expect(filled[0].active_client_at.toISOString()).toBe('2030-01-02T03:04:05.000Z');
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
   describe('편지 처리 시각 (0022)', () => {
     const column = async (c: Client): Promise<{ nullable: string }[]> => (await c.query<{ nullable: string }>(
       `select is_nullable as nullable from information_schema.columns
