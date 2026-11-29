@@ -1,18 +1,20 @@
 // 지형 마스크 컴파일러 — 문자 격자(rows)를 격자 판정용 코드 배열로 바꾼다.
 // "작성은 ASCII, 판정은 격자 조회, 렌더는 픽셀" — 저작 편의와 실행 구조를 분리하는 유일한 층.
 // 셀은 비등방(cellW×cellH): 세로 배율로 지형 종횡비를 조정한다(기본 1:1, 항해 지역 8×11).
-import type { CompiledMap, MapCellDef, Point, Rect } from './types';
+import type { CompiledMap, MapCellDef, Point, Rect, SnowField } from './types';
 
 /** 격자(창)가 전지구 격자 안에서 놓인 자리 — 생성 마스크가 싣는 값이다 */
 export interface GridPlacement { colOffset: number; rowOffset: number; globalCols: number }
 
-/** placement를 생략하면 격자의 서북 모서리가 원점이다(전지구 격자를 쓰지 않는 마스크) */
+/** placement를 생략하면 격자의 서북 모서리가 원점이다(전지구 격자를 쓰지 않는 마스크).
+ *  snow를 주면 렌더러가 셀 위도에 따라 눈 패치를 찍는다(지구 지형 마스크 전용). */
 export function compileMap(
   cellW: number,
   cellH: number,
   legend: Record<string, MapCellDef>,
   rows: string[],
   placement?: GridPlacement,
+  snow?: SnowField,
 ): CompiledMap {
   const cols = rows[0]?.length ?? 0;
   const codes = new Uint8Array(cols * rows.length);
@@ -38,6 +40,7 @@ export function compileMap(
   return {
     cellW, cellH, cols, rows: rows.length, codes, palette,
     colOffset, rowOffset, globalCols, originX: colOffset * cellW, originY: rowOffset * cellH,
+    ...(snow ? { snow } : {}),
   };
 }
 

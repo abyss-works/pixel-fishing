@@ -12,6 +12,18 @@ const legend: Record<string, MapCellDef> = {
 };
 const map = compileMap(8, 11, legend, ['zz..', 'z...']);
 
+function paintCtx() {
+  const rects: { x: number; y: number; w: number; h: number; color: string }[] = [];
+  const ctx = {
+    save: () => {}, restore: () => {}, translate: () => {},
+    fillStyle: '',
+    fillRect: (x: number, y: number, w: number, h: number) => { rects.push({ x, y, w, h, color: String(ctx.fillStyle) }); },
+    fillText: () => {},
+    measureText: () => ({ width: 10 }),
+  } as unknown as CanvasRenderingContext2D;
+  return { ctx, rects };
+}
+
 function recordingCtx() {
   const texts: string[] = [];
   const ctx = {
@@ -47,5 +59,41 @@ describe('drawMaskTerrain 수역 라벨 분리', () => {
     const { ctx, texts } = recordingCtx();
     drawMaskTerrain(ctx, map, false);
     expect(texts).toEqual([]);
+  });
+});
+
+describe('위도 기반 눈', () => {
+  // 75N에서 한 행씩 1° 내려가는 전부 육지인 격자 — 58N 미만까지 포함한다
+  const snowRows = Array.from({ length: 20 }, () => 'L'.repeat(40));
+  const snowMap = compileMap(8, 11, { L: { land: true } }, snowRows, undefined,
+    { latTop: 75, latPerRow: 1, fromLat: 58, toLat: 70 });
+  const { ctx, rects } = paintCtx();
+  drawMaskTerrain(ctx, snowMap, false);
+
+  const snowRects = rects.filter(r => r.color === 'rgba(255,255,255,0.92)');
+  const rowOf = (r: number) => snowRects.filter(x => Math.floor(x.y / 11) === r).length;
+
+  it('58N 미만에는 눈이 없다', () => {
+    for (const r of [18, 19]) expect(rowOf(r), `${r}행`).toBe(0);
+  });
+
+  it('58~70N은 일부만 덮고, 70N 이상은 거의 전부 덮는다', () => {
+    const mid = [12, 13, 14, 15, 16].reduce((n, r) => n + rowOf(r), 0);
+    const high = [0, 1, 2, 3, 4, 5].reduce((n, r) => n + rowOf(r), 0);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(5 * 40);
+    expect(high).toBeGreaterThanOrEqual(Math.round(0.85 * 6 * 40));
+  });
+
+  it('눈은 물·얼음(i)·빙하(G)에는 찍히지 않는다', () => {
+    const mixed = compileMap(8, 11, {
+      L: { land: true }, i: { land: true, landStyle: 'ice' }, G: { land: true, landStyle: 'glacier' },
+      '.': { water: true },
+    }, ['LiG.', 'LiG.'], undefined, { latTop: 72, latPerRow: 1 });
+    const { ctx: c2, rects: r2 } = paintCtx();
+    drawMaskTerrain(c2, mixed, false);
+    const snow = r2.filter(r => r.color === 'rgba(255,255,255,0.92)');
+    expect(snow.length).toBeGreaterThan(0);
+    for (const r of snow) expect(Math.floor(r.x / 8), '눈은 첫 열(L)에만').toBe(0);
   });
 });

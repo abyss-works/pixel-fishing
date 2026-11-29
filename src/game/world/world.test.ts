@@ -640,6 +640,26 @@ describe('북극해 마스크', () => {
     expect(cellDefAt(map, WORLD_BOUNDS.w - 1, 6)?.zone, '동단').toBe('arctic');
   });
 
+  it('북극 q는 날짜변경선까지 전 경도를 덮고, 스발바르·그린란드 특수 해역은 데드존 밖이다', () => {
+    const map = WORLD.map!;
+    let westQ = false, eastQ = false;
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        const def = map.palette[map.codes[r * map.cols + c]];
+        if (!def?.zone) continue;
+        if (def.zone === 'arctic' && !def.label) {
+          if (c * map.cellW < SEAM_SCHOOL_DEAD_ZONE) westQ = true;
+          if ((c + 1) * map.cellW > WORLD.bounds.w - SEAM_SCHOOL_DEAD_ZONE) eastQ = true;
+        }
+        if (!['svalbard', 'greenlandfjord'].includes(def.zone)) continue;
+        expect(c * map.cellW, `(${c},${r})`).toBeGreaterThanOrEqual(SEAM_SCHOOL_DEAD_ZONE);
+        expect((c + 1) * map.cellW).toBeLessThanOrEqual(WORLD.bounds.w - SEAM_SCHOOL_DEAD_ZONE);
+      }
+    }
+    expect(westQ, '서단').toBe(true);
+    expect(eastQ, '동단').toBe(true);
+  });
+
   it('빙하 육지(i)는 그린란드·스발바르 상자 밖에 없다', () => {
     const map = WORLD.map!;
     const boxes = [{ lonMin: -60, lonMax: -20, latMin: 67, latMax: 84 }, { lonMin: 10, lonMax: 30, latMin: 76, latMax: 81 }];
@@ -655,6 +675,13 @@ describe('북극해 마스크', () => {
   it('열린 바다 p는 40E·66.5N까지, q는 그 위 북극권을 덮는다', () => {
     expect(zoneOf(WORLD, ...worldAt(0, 60))).toBe('northatlantic');
     expect(zoneOf(WORLD, ...worldAt(30, 75))).toBe('arctic');
+  });
+
+  it('월드·세계지도 마스크에 위도·눈 설정이 실린다', () => {
+    expect(WORLD_MAP.snow).toMatchObject({ latTop: 85.0344827586207 });
+    expect(WORLD_MAP.snow!.latPerRow).toBeCloseTo((85.0344827586207 + 36) / 351, 6);
+    expect(EARTH_MAP.snow).toMatchObject({ latTop: 85 });
+    expect(EARTH_MAP.snow!.latPerRow).toBeCloseTo(170 / 247, 6);
   });
 
   it('세계지도(earth)도 같은 문자와 얼음 육지를 상속한다', () => {
