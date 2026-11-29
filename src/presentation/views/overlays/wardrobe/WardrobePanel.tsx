@@ -209,15 +209,17 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
           </div>
           <SelectedActionRow game={game} pick={pick} busy={busy}
                              onBuyOutfit={onBuyOutfit} onWearOutfit={onWearOutfit} onWearCostume={onWearCostume} />
-          <div className="flex items-center justify-between gap-2 shrink-0">
-            <span className="text-2xs text-text-dim">색을 고르면 미리보기에만 먼저 보여요.</span>
-            <div className="flex gap-2">
-              <Button variant="ghost" aria-label="색 되돌리기" disabled={!colorsDiffer || busy}
-                      onClick={() => setColorPick({ shirt: game.look.shirt, pants: game.look.pants })}>되돌리기</Button>
-              <Button variant="primary" aria-label="색 입기" disabled={!colorsDiffer || busy}
-                      onClick={() => onChangeClothes(colorPick.shirt, colorPick.pants)}>입기</Button>
+          {colorsDiffer && (
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <span className="text-2xs text-text-dim">색을 고르면 미리보기에만 먼저 보여요.</span>
+              <div className="flex gap-2">
+                <Button variant="ghost" aria-label="색 되돌리기" disabled={busy}
+                        onClick={() => setColorPick({ shirt: game.look.shirt, pants: game.look.pants })}>색 되돌리기</Button>
+                <Button variant="ghost" aria-label="색 적용" disabled={busy}
+                        onClick={() => onChangeClothes(colorPick.shirt, colorPick.pants)}>색 적용</Button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
       {screen === 'hats' && (

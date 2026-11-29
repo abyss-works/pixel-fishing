@@ -107,7 +107,8 @@ export interface CompiledMap {
   snow?: SnowField;
 }
 
-/** 위도 기반 눈 — 70N부터 85N까지 확률·밀도가 올라간다(남반구 자산은 fromLat/toLat로 조정) */
+/** 위도 기반 눈 — 58N부터 63N까지 확률·밀도가 올라가고 63N 이상은 0.98로 포화된다
+ *  (남반구 자산은 fromLat/toLat로 조정) */
 export interface SnowField {
   /** 첫 행 북쪽 가장자리의 위도 */
   latTop: number;

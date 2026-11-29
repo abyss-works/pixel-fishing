@@ -130,9 +130,13 @@ const hashCell = (x: number, y: number): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-/** 눈 확률 — 70N 미만 0, 70N부터 85N까지 단조 증가해 85N에서 0.98에 닿는 smoothstep */
+/** 기본 눈 전이 구간 — 필드·미니맵·세계지도가 같은 기본값을 공유한다 */
+export const SNOW_FROM_LAT = 58, SNOW_TO_LAT = 63;
+
+/** 눈 확률 — 58N 미만 0, 58N부터 63N까지 단조 증가해 63N에서 0.98에 닿는 smoothstep.
+ *  북극(63~85N)과 그 아래 북유럽·캐나다·러시아 북부까지 넓게 덮이고, 애매 구간은 58~63N의 5° 하나뿐이다. */
 export function snowProbability(lat: number, snow: SnowField): number {
-  const from = snow.fromLat ?? 70, to = snow.toLat ?? 85;
+  const from = snow.fromLat ?? SNOW_FROM_LAT, to = snow.toLat ?? SNOW_TO_LAT;
   if (lat <= from) return 0;
   const t = Math.min(1, (lat - from) / Math.max(1e-6, to - from));
   return Math.min(0.98, t * t * (3 - 2 * t));
@@ -149,9 +153,9 @@ export function snowGridCell(lon: number, lat: number, snow: SnowField): { x: nu
 
 /** 한 지점에 눈이 있는가 — 필드·미니맵·세계지도가 같은 함수를 쓴다.
  *  눈 여부는 공통 격자 칸이 정한다(칸 중심 위도의 확률과 칸 해시). 그래서 같은 칸에 속한
- *  지도 해상도의 셀은 모두 같은 답을 얻고, 70N 미만은 확률 구간 밖이라 눈이 없다. */
+ *  지도 해상도의 셀은 모두 같은 답을 얻고, 58N 미만은 확률 구간 밖이라 눈이 없다. */
 export function snowAt(lon: number, lat: number, snow: SnowField): boolean {
-  const from = snow.fromLat ?? 70;
+  const from = snow.fromLat ?? SNOW_FROM_LAT;
   if (lat <= from) return false;
   const g = snow.snowGrid ?? SNOW_GRID;
   const { x, y } = snowGridCell(lon, lat, snow);
