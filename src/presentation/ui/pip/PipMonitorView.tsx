@@ -1,6 +1,6 @@
 import {
   formatPipCatchTip,
-  pipCatchFlashes,
+  pipCardFxIntensity,
   type PipBagTone,
   type PipCatchItem,
   type PipLeapTrigger,
@@ -12,6 +12,7 @@ import type { FishArtStyle } from '../../../game/rendering/pixel/fishArt';
 import PixelIcon from '../PixelIcon';
 import { cx } from '../cx';
 import FishSprite from '../fish/FishSprite';
+import { catchCardLayers } from '../hud/catchCardFx';
 import PipDioramaStage from './PipDioramaStage';
 
 const MUTANT_WISP_SPECS = [
@@ -134,12 +135,11 @@ export default function PipMonitorView({
     }
 
     const latestTip = latest ? formatPipCatchTip(latest) : '';
-    // 효과 강도는 등급이 정한 후보의 상한이다. 이 항목에 지시가 붙지 않았으면 등급만으로 그린다
-    const fxIntensity = latest && leapTrigger?.item.eventId === latest.eventId ? leapTrigger.intensity : null;
-    const showRarityGlow = (latest?.rarity === 'epic' || latest?.rarity === 'legendary')
-      && fxIntensity !== 'small';
-    const isLegendary = latest?.rarity === 'legendary' && (fxIntensity === null || fxIntensity === 'largest');
-    const shouldFlash = Boolean(latest && catchFxSeq > 0) && pipCatchFlashes(fxIntensity);
+    // 효과 강도는 도약 지시와 같은 값을 쓴다. 메인 앱 잡기 결과 카드와 같은 판정 함수가 레이어를 고른다
+    const fxIntensity = pipCardFxIntensity(latest, leapTrigger);
+    const layers = latest ? catchCardLayers(latest.rarity, latest.isMutant, fxIntensity, reducedMotion) : null;
+    // 등장 이동은 강도와 무관하게 새 포획마다 재생한다
+    const shouldFlash = Boolean(latest && catchFxSeq > 0);
     const borderClass = latest?.rarity === 'legendary'
       ? 'is-legendary'
       : latest?.rarity === 'epic'
@@ -153,10 +153,10 @@ export default function PipMonitorView({
         <div className="pf-pip-split">
           <div
             key={`${latest?.eventId ?? 'empty'}-${catchFxSeq}`}
-            className={cx('pf-pip-latest-wrap', isLegendary && 'is-legendary', shouldFlash && 'catch-flash')}
+            className={cx('pf-pip-latest-wrap', layers?.legendGlow && 'has-legend-glow', shouldFlash && 'catch-flash')}
             data-rarity={latest?.rarity ?? 'common'}
           >
-            {latest && showRarityGlow && (
+            {latest && layers?.cornerGlow && (
               <>
                 <span className="pf-pip-corner tl" aria-hidden="true" />
                 <span className="pf-pip-corner tr" aria-hidden="true" />
@@ -175,7 +175,7 @@ export default function PipMonitorView({
             >
               {latest ? (
                 <>
-                  {latest.isMutant && (
+                  {layers?.wisps && (
                     <div className="pf-pip-wisps" aria-hidden="true">
                       {MUTANT_WISP_SPECS.map((wisp, idx) => (
                         <span
@@ -186,10 +186,10 @@ export default function PipMonitorView({
                       ))}
                     </div>
                   )}
-                  {isLegendary && <span className="pf-pip-sweep" aria-hidden="true" />}
+                  {layers?.sweep && <span className="pf-pip-sweep" aria-hidden="true" />}
                   <div className="pf-pip-latest-grid">
                     <div className="pf-pip-inset pf-pip-thumb-box">
-                      {showRarityGlow && <span className="pf-pip-portrait-glow" aria-hidden="true" />}
+                      {layers?.cornerGlow && <span className="pf-pip-portrait-glow" aria-hidden="true" />}
                       <FishSprite
                         fish={latest.fishSubject}
                         preset="thumb"
@@ -199,7 +199,7 @@ export default function PipMonitorView({
                     </div>
                     <div className="pf-pip-latest-meta">
                       <div className="pf-pip-latest-row1">
-                        <span className={cx('pf-pip-fish-name', latest.rarity, latest.isMutant && 'is-mutant')}>
+                        <span className={cx('pf-pip-fish-name', latest.rarity, latest.isMutant && 'is-mutant', layers?.shimmer && 'has-shimmer')}>
                           {latest.name}
                         </span>
                         <CatchBadges item={latest} />

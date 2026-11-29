@@ -7,11 +7,17 @@ import type { Ctx } from '../../pixel/common.js';
 import { fishArt } from '../../pixel/fishArt/index.js';
 import type { FishArtStyle, FishArtSubject } from '../../pixel/fishArt/index.js';
 import { drawPerson } from '../../pixel/sprites/actors.js';
+import { BLOOM_TOTAL_S, goldBloomParticles } from '../../pixel/sprites/overlays.js';
+
+/** 효과 중재자가 정한 효과 강도. 작게는 스파크·피어오름을 내지 않는다 */
+export type PipLeapIntensity = 'small' | 'large' | 'largest';
 
 export interface PipDioramaLeap {
   elapsedS: number;
   flipped: boolean;
   rarity: RarityId;
+  /** 효과 강도. 전설 스파크 하한과 피어오름, 확산 링을 정한다 */
+  intensity: PipLeapIntensity;
   form: FormId;
   fishSubject: FishArtSubject;
 }
@@ -43,6 +49,9 @@ interface SkyStop {
 
 const JUMP_DURATION_S = 0.6;
 const JUMP_HEIGHT_PX = 14;
+const TRAIL_STEP_S = 0.055;
+/** 도약 상태 수명 — 물고기 본체 0.6초 뒤 전설 피어오름이 끝날 때까지 */
+export const PIP_LEAP_TOTAL_S = JUMP_DURATION_S + BLOOM_TOTAL_S;
 
 const DEEP_SKY_STOPS: readonly SkyStop[] = [
   { h: 0.0, skyTop: '#060b16', skyBot: '#0e1b33', cloud: '#1d304f', waterTop: '#223f61', waterMid: '#0b2545', waterBot: '#051329', horizon: '#5a8ab8', star: 1.0, glow: 0.9 },
@@ -112,6 +121,30 @@ function rect(
   ctx.fillRect(Math.round(x) * scale, Math.round(y) * scale, Math.round(w) * scale, Math.round(h) * scale);
 }
 
+export interface PipTrailPoint {
+  x: number;
+  y: number;
+}
+
+/** 도약 경로의 지난 위치 목록. 가까운 과거부터 차례로 돌려준다 */
+export function pipJumpTrail(
+  elapsedS: number,
+  count: number,
+  bobX: number,
+  bobY: number,
+): PipTrailPoint[] {
+  const points: PipTrailPoint[] = [];
+  for (let k = 1; k <= count; k++) {
+    const sampleT = elapsedS - TRAIL_STEP_S * k;
+    if (sampleT <= 0) break;
+    const sampleP = sampleT / JUMP_DURATION_S;
+    const lift = Math.round(Math.sin(sampleP * Math.PI) * JUMP_HEIGHT_PX);
+    const offset = (k % 2 === 0 ? 1 : -1) * (k <= 2 ? 1 : 2);
+    points.push({ x: Math.round(bobX) + offset, y: Math.round(bobY) - lift });
+  }
+  return points;
+}
+
 function drawJumpSparks(
   ctx: Ctx,
   scale: number,
@@ -119,64 +152,31 @@ function drawJumpSparks(
   bobY: number,
   jumpElapsedS: number,
   rarity: RarityId,
+  intensity: PipLeapIntensity,
   ringW: number,
 ): void {
-  if (rarity !== 'epic' && rarity !== 'legendary') return;
+  if (intensity === 'small') return;
+  const sparkRarity: RarityId = intensity === 'large' && rarity === 'legendary' ? 'epic' : rarity;
+  if (sparkRarity !== 'epic' && sparkRarity !== 'legendary') return;
   if (jumpElapsedS <= 0 || jumpElapsedS >= JUMP_DURATION_S) return;
 
-  const progress = jumpElapsedS / JUMP_DURATION_S;
-  const spread = 0.72 + progress * 0.36;
+  const count = sparkRarity === 'legendary' ? 8 : 7;
+  const points = pipJumpTrail(jumpElapsedS, count, bobX, bobY);
 
-  if (rarity === 'legendary') {
-    const xOffsets = [-10, 10, -7, 8, -1, -11, 11, 5];
-    const yOffsets = [-6, -8, -1, -2, -11, 2, 1, -13];
-
-    for (let k = 1; k <= 8; k++) {
-      const sampleT = Math.max(0.02, jumpElapsedS - 0.034 * k);
-      const sampleP = sampleT / JUMP_DURATION_S;
-      const sampleLift = Math.round(Math.sin(sampleP * Math.PI) * JUMP_HEIGHT_PX);
-      const sx = Math.max(130, Math.min(154, Math.round(bobX + xOffsets[k - 1] * spread)));
-      const sy = Math.round(bobY - sampleLift + yOffsets[k - 1]);
-
+  for (let k = 1; k <= points.length; k++) {
+    const { x: sx, y: sy } = points[k - 1];
+    if (sparkRarity === 'legendary') {
       if (k <= 2) {
-        rect(ctx, scale, sx - 2, sy, 5, 1, '#ffd54f');
-        rect(ctx, scale, sx, sy - 2, 1, 5, '#ffd54f');
-        rect(ctx, scale, sx - 1, sy, 3, 1, '#fff59d');
-        rect(ctx, scale, sx, sy - 1, 1, 3, '#fff59d');
-        rect(ctx, scale, sx, sy, 1, 1, '#ffffff');
-      } else if (k <= 5) {
         rect(ctx, scale, sx - 1, sy, 3, 1, '#ffd54f');
         rect(ctx, scale, sx, sy - 1, 1, 3, '#ffd54f');
         rect(ctx, scale, sx, sy, 1, 1, '#fff8e1');
-      } else if (k <= 7) {
+      } else if (k <= 5) {
         rect(ctx, scale, sx, sy, 2, 2, '#ffd54f');
       } else {
         rect(ctx, scale, sx, sy, 1, 1, '#fff8e1');
       }
+      continue;
     }
-
-    rect(
-      ctx,
-      scale,
-      bobX - ringW + 1,
-      bobY + 2,
-      Math.max(3, (ringW - 1) * 2 + 1),
-      1,
-      'rgba(255, 213, 79, 0.75)',
-    );
-    return;
-  }
-
-  const xOffsets = [-9, 9, -6, 8, -10, 6, -2];
-  const yOffsets = [-5, -7, -1, 1, -10, -3, -12];
-
-  for (let k = 1; k <= 7; k++) {
-    const sampleT = Math.max(0.02, jumpElapsedS - 0.036 * k);
-    const sampleP = sampleT / JUMP_DURATION_S;
-    const sampleLift = Math.round(Math.sin(sampleP * Math.PI) * JUMP_HEIGHT_PX);
-    const sx = Math.max(129, Math.min(155, Math.round(bobX + xOffsets[k - 1] * spread)));
-    const sy = Math.round(bobY - sampleLift + yOffsets[k - 1]);
-
     if (k <= 3) {
       rect(ctx, scale, sx - 1, sy, 3, 1, '#ba68c8');
       rect(ctx, scale, sx, sy - 1, 1, 3, '#ba68c8');
@@ -186,6 +186,19 @@ function drawJumpSparks(
     } else {
       rect(ctx, scale, sx, sy, 1, 1, '#ba68c8');
     }
+  }
+
+  // 확산 링은 가장 큰 강도의 전설에만 붙인다
+  if (sparkRarity === 'legendary' && intensity === 'largest') {
+    rect(
+      ctx,
+      scale,
+      bobX - ringW + 1,
+      bobY + 2,
+      Math.max(3, (ringW - 1) * 2 + 1),
+      1,
+      'rgba(255, 213, 79, 0.75)',
+    );
   }
 }
 
@@ -363,7 +376,7 @@ export function renderPipDiorama(
     const offsetWorldPx = Math.round(Math.sin(progress * Math.PI) * JUMP_HEIGHT_PX);
     const ringW = Math.round(3 + progress * 8);
 
-    drawJumpSparks(ctx, scale, bobX, bobY, leapSampleS, leap.rarity, ringW);
+    drawJumpSparks(ctx, scale, bobX, bobY, leapSampleS, leap.rarity, leap.intensity, ringW);
 
     if (offsetWorldPx > 0) {
       const fishX = bobX;
@@ -388,6 +401,20 @@ export function renderPipDiorama(
       rect(ctx, scale, bobX - 5, bobY - 2 - dropLift, 1, 1, 'rgba(242, 247, 251, 0.8)');
       rect(ctx, scale, bobX + 5, bobY - 3 - dropLift, 1, 1, 'rgba(242, 247, 251, 0.8)');
       rect(ctx, scale, bobX + 1, bobY - 4 - dropLift, 1, 1, 'rgba(159, 216, 255, 0.85)');
+    }
+  }
+
+  // 전설 피어오름 — 도약이 끝난 뒤 찌 위치에서 금빛 입자가 피어오른다
+  if (
+    !reduced
+    && leap
+    && leap.intensity === 'largest'
+    && leap.rarity === 'legendary'
+    && leap.elapsedS >= JUMP_DURATION_S
+  ) {
+    const age = leap.elapsedS - JUMP_DURATION_S;
+    for (const p of goldBloomParticles(age, bobX, bobY)) {
+      rect(ctx, scale, p.x, p.y, p.size, p.size, p.color);
     }
   }
 

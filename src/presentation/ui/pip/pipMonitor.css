@@ -351,7 +351,7 @@
   }
 }
 
-.pf-pip-latest-wrap.is-legendary {
+.pf-pip-latest-wrap.has-legend-glow {
   animation: pf-pip-glow-legend 2.4s ease-in-out infinite;
 }
 
@@ -599,6 +599,10 @@
 
 .pf-pip-fish-name.is-mutant {
   color: var(--c-mutation);
+}
+
+/* 이름 쉬머는 강도가 켠 광택 레이어다. 돌연변이 이름 색과 분리한다 */
+.pf-pip-fish-name.has-shimmer {
   animation: pf-pip-mutated-shimmer 2.4s ease-in-out infinite;
 }
 
@@ -777,12 +781,12 @@
   display: none !important;
 }
 
-.pf-pip-root[data-reduced-motion] .pf-pip-latest-wrap.is-legendary {
+.pf-pip-root[data-reduced-motion] .pf-pip-latest-wrap.has-legend-glow {
   animation: none !important;
   filter: drop-shadow(0 0 6px rgba(255, 213, 79, 0.65));
 }
 
-.pf-pip-root[data-reduced-motion] .pf-pip-fish-name.is-mutant {
+.pf-pip-root[data-reduced-motion] .pf-pip-fish-name.has-shimmer {
   animation: none !important;
   filter: drop-shadow(0 0 5px rgba(244, 114, 182, 0.78));
 }
