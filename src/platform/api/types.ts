@@ -166,8 +166,20 @@ export interface GuildInfo {
 export interface GuildMyRequest { code: string; name: string; requestedAt: string }
 /** 내 길드 조회 결과 — 길드가 있으면 request는 null이며, 재가입 대기 중이 아니면 cooldownUntil은 null이다 */
 export interface GuildState { guild: GuildInfo | null; request: GuildMyRequest | null; cooldownUntil?: string | null }
-/** 초대 링크 미리보기 — 로그인 없이 읽는 길드 요약 */
-export interface GuildInvitePreview { code: string; name: string; level: number; members: number; cap: number; joinMode: GuildJoinMode }
+/** 초대 링크 미리보기 — 로그인 없이 읽는 길드 요약. 초대 키 머리글을 보냈을 때만 그 키의 상태를 key에 싣는다 */
+export interface GuildInvitePreview {
+  code: string; name: string; level: number; members: number; cap: number; joinMode: GuildJoinMode;
+  /** 보낸 초대 키가 유효한지(valid) 만료됐는지(expired). 키를 보내지 않았으면 없다 */
+  key?: 'valid' | 'expired';
+}
+/** 유효한 초대 키 한 줄 — 키 값과 해시는 싣지 않는다 */
+export interface GuildInviteKeyView { id: string; uid: string; nick: string | null; createdAt: string; expiresAt: string }
+/** 초대 키 발급 응답 — key 평문은 이 응답에만 있다 */
+export interface GuildInviteKeyCreated { id: string; key: string; createdAt: string; expiresAt: string }
+/** 초대 키 발급 결과 — 동시 유효 상한(invite-limit) 같은 거부는 오류 코드다 */
+export type GuildInviteKeyIssueResult = { ok: true; invite: GuildInviteKeyCreated } | { ok: false; error: string };
+/** 초대 키 폐기 결과 — 실패는 서버 오류 코드(not-leader, not-member, no-invite 등) */
+export type GuildInviteKeyRevokeResult = { ok: true } | { ok: false; error: string };
 /** 공개 길드 목록 한 줄 — 자유·승인·닫힘·만석 길드 요약(고유 코드 비노출). 서버는 joinMode를 항상 채운다 */
 export interface PublicGuildItem {
   guildId: string; name: string; level: number; members: number; cap: number; joinMode?: GuildJoinMode; pitch: string;
@@ -175,7 +187,7 @@ export interface PublicGuildItem {
 }
 export type GuildOp =
   | { op: 'create'; name: string }
-  | { op: 'join'; code: string; via?: 'link' }
+  | { op: 'join'; code: string; key?: string }
   | { op: 'joinPublic'; guildId: string }
   | { op: 'rename'; guildId: string; name: string }
   | { op: 'settings'; guildId: string; joinMode?: GuildJoinMode; pitch?: string | null }
