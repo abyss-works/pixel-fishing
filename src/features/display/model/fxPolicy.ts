@@ -42,6 +42,7 @@ export interface JudgmentFxSubject {
 }
 
 /** 판정 글자를 띄우는 시간(ms) */
+// 판정 글자는 공용 효과 길이 단계(최장 400ms)보다 길어 단계에 맞지 않는다
 export const JUDGMENT_MS = 700;
 
 /** at은 Date.now() 벽시계 ms(UTC epoch)다 */

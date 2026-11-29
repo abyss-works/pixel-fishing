@@ -1,5 +1,6 @@
 import {
   formatPipCatchTip,
+  pipCatchFlashes,
   type PipBagTone,
   type PipCatchItem,
   type PipLeapTrigger,
@@ -138,7 +139,7 @@ export default function PipMonitorView({
     const showRarityGlow = (latest?.rarity === 'epic' || latest?.rarity === 'legendary')
       && fxIntensity !== 'small';
     const isLegendary = latest?.rarity === 'legendary' && (fxIntensity === null || fxIntensity === 'largest');
-    const shouldFlash = Boolean(latest && catchFxSeq > 0);
+    const shouldFlash = Boolean(latest && catchFxSeq > 0) && pipCatchFlashes(fxIntensity);
     const borderClass = latest?.rarity === 'legendary'
       ? 'is-legendary'
       : latest?.rarity === 'epic'

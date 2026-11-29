@@ -41,11 +41,13 @@ const VARIANT_LINES = [
 // 획득 오버레이 — 2열 가로형 고정 크기(340×160) 노치 카드(좌측 어종 액자 + 우측 등급·배지·이름·변이 문구·크기/판매가).
 // 스프라이트만 캔버스, 나머지(등급/배지/이름/변이 문구/크기/판매가)는 전부 DOM — 폰트·그림자·CSS 애니메이션.
 // 돌연변이여도 초상화 액자의 겉 테두리는 어종 등급색으로 고정하고, 우상단 배지는 왕관 → 돌연변이 → NEW 순서로 우측 정렬한다.
-export default function CatchCard({ fish, info, fxIntensity = null }: {
+export default function CatchCard({ fish, info, fxIntensity = null, fxReducedMotion = false }: {
   fish: Fish;
   info: CatchInfo | null;
   /** 효과 중재자가 정한 강도. 없으면 작게로 그린다 */
   fxIntensity?: FxPlayIntensity | null;
+  /** 같은 지시가 알리는 동작 축소 판정 */
+  fxReducedMotion?: boolean;
 }) {
   // 문구 선택은 이번 캐치의 크기 롤(이미 랜덤)에서 파생 — 렌더 순수성 유지 + 카드 떠 있는 동안 고정
   const isVariant = info?.form === 'variant';
@@ -54,7 +56,7 @@ export default function CatchCard({ fish, info, fxIntensity = null }: {
   const catchValue = catchValueDisplay(fish, form);
   const valueLabel = catchValue.label;
   const valueText = catchValue.kind === 'score' ? `${catchValue.amount.toLocaleString('ko-KR')}점` : fmtGold(catchValue.amount);
-  const layers = catchCardLayers(fish.rarity, isVariant, fxIntensity);
+  const layers = catchCardLayers(fish.rarity, isVariant, fxIntensity, fxReducedMotion);
   return (
     <div data-rarity={fish.rarity} className="relative w-[340px] max-w-full h-[160px] shrink-0 pointer-events-none">
       {/* 이펙트 레이어 — 카드의 쌓임 맥락 안에 두면 카드 층에 갇혀 채팅과 헤더 뒤로 가려지므로
