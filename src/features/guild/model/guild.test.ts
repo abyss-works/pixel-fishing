@@ -436,9 +436,9 @@ describe('초대 확인 창', () => {
     expect(inviteDialogView(preview({ members: 10 }), viewer, 'code')).toEqual({ state: 'full', action: null, text: '길드 인원이 가득 찼어요.' });
   });
 
-  it('초대 링크로 오면 승인 가입 길드도 들어가기이고, 닫힘과 인원 가득은 그대로 받지 않는다', () => {
-    expect(inviteDialogView(preview({ joinMode: 'approval' }), viewer, 'link')).toEqual({ state: 'open', action: { label: '들어가기' },
-      text: '들어가면 길드 채팅과 길드 스킬을 바로 함께 써요.' });
+  it('링크 경로 표시만으로는 승인 가입이 바로 가입이 되지 않고, 닫힘과 인원 가득은 그대로 받지 않는다', () => {
+    expect(inviteDialogView(preview({ joinMode: 'approval' }), viewer, 'link')).toEqual({ state: 'approval', action: { label: '가입 신청' },
+      text: '길드장이 승인하면 들어가요.\n신청은 7일 동안 남아요.' });
     expect(inviteDialogView(preview({ joinMode: 'closed' }), viewer, 'link')).toMatchObject({ state: 'closed', action: null });
     expect(inviteDialogView(preview({ joinMode: 'approval', members: 10 }), viewer, 'link')).toMatchObject({ state: 'full', action: null });
   });
