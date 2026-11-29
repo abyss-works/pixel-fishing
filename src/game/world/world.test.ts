@@ -17,9 +17,9 @@ import {
   CHAMPIONSHIP_W, CHAMPIONSHIP_H, CHAMPIONSHIP_CABIN, CHAMPIONSHIP_SPAWN, CHAMPIONSHIP_SCHOOLS,
 } from './index';
 import { CAST_RANGE } from '../rules/balance';
-import { cellDefAt, compileMap, mapBounds, snowAt } from './mask';
+import { cellDefAt, compileMap, mapBounds } from './mask';
 import { WORLD_LEGEND } from './regions/world';
-import { ANCHORS as WORLD_ANCHORS, WINDOW as WORLD_WINDOW, ROWS as WORLD_ROWS } from './regions/generated/world.mask';
+import { ANCHORS as WORLD_ANCHORS, WINDOW as WORLD_WINDOW, ROWS as WORLD_ROWS, COLS as WORLD_COLS } from './regions/generated/world.mask';
 import { EARTH_MAP, worldToEarth, implementedRect } from '../../presentation/views/overlays/world-map/atlas';
 
 // 대양 어군은 날짜 시드 배치다 — 팩 공통 검증은 고정 날짜 하나로, 도달 가능성은 여러 날로 본다
@@ -644,13 +644,9 @@ describe('북극해 마스크', () => {
   it('빙하(G)는 총 21칸·8패치이고 각 1~3칸이며 북극 육지 위에서 통행 불가다', () => {
     const map = WORLD.map!;
     const cells = new Set<number>();
-    const special = new Set<number>();
     for (let r = 0; r < map.rows; r++) {
       for (let c = 0; c < map.cols; c++) {
-        const i = r * map.cols + c;
-        const def = map.palette[map.codes[i]];
-        if (def?.landStyle === 'glacier') cells.add(i);
-        if (def?.zone === 'svalbard' || def?.zone === 'greenlandfjord' || def?.label === '북극해') special.add(i);
+        if (map.palette[map.codes[r * map.cols + c]]?.landStyle === 'glacier') cells.add(r * map.cols + c);
       }
     }
     expect(cells.size).toBe(21);
@@ -686,11 +682,18 @@ describe('북극해 마스크', () => {
       const c = i % map.cols, r = (i - c) / map.cols;
       const lat = WORLD_WINDOW.latMax - (r + 0.5) * (WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS;
       const x = c * map.cellW + 4, y = r * map.cellH + 5;
-      expect(lat, `(${c},${r})`).toBeGreaterThanOrEqual(70.5); // q 경계(66.5N)에서 충분히 북쪽
-      expect(special.has(i), '스발바르/그린란드/북극해 라벨과 비겹침').toBe(false);
+      expect(lat, `(${c},${r})`).toBeGreaterThanOrEqual(66.5); // 북극 육지(해수면 q 경계는 이웃 검사)
       expect(harborRects.some(rect => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h),
         `항구와 비겹침 (${c},${r})`).toBe(false);
       expect(canMove(WORLD, x, y), `(${c},${r})`).toBe(false);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const nd = map.palette[map.codes[(r + dr) * map.cols + c + dc]];
+          const near = nd?.zone === 'arctic' || nd?.zone === 'svalbard' || nd?.zone === 'greenlandfjord' || nd?.label === '북극해';
+          expect(near, `(${c},${r}) 이웃 (${dc},${dr})`).toBe(false);
+        }
+      }
     }
   });
 
@@ -724,7 +727,7 @@ describe('북극해 마스크', () => {
     for (let r = 0; r < map.rows; r++) {
       for (let c = 0; c < map.cols; c++) {
         if (map.palette[map.codes[r * map.cols + c]]?.landStyle !== 'ice') continue;
-        const lon = WORLD_WINDOW.lonMin + (c + 0.5) * (WORLD_WINDOW.lonMax - WORLD_WINDOW.lonMin) / 1440, lat = WORLD_WINDOW.latMax - (r + 0.5) * (WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS;
+        const lon = WORLD_WINDOW.lonMin + (c + 0.5) * (WORLD_WINDOW.lonMax - WORLD_WINDOW.lonMin) / WORLD_COLS, lat = WORLD_WINDOW.latMax - (r + 0.5) * (WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS;
         expect(boxes.some(b => lon >= b.lonMin && lon <= b.lonMax && lat >= b.latMin && lat <= b.latMax), `(${c},${r})`).toBe(true);
       }
     }
@@ -740,13 +743,6 @@ describe('북극해 마스크', () => {
     expect(WORLD_MAP.snow!.latPerRow).toBeCloseTo((WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS, 6);
     expect(EARTH_MAP.snow).toMatchObject({ latTop: 85, lonLeft: -180 });
     expect(EARTH_MAP.snow!.latPerRow).toBeCloseTo(170 / 247, 6);
-  });
-
-  it('필드·미니맵·세계지도가 같은 경위도에서 같은 눈을 갖는다', () => {
-    const samples: [number, number][] = [[5.3, 60], [5.3, 70], [0, 66], [-100, 75], [140, 62], [179.9, 69]];
-    for (const [lon, lat] of samples) {
-      expect(snowAt(lon, lat, WORLD_MAP.snow!), `${lon}E ${lat}N`).toBe(snowAt(lon, lat, EARTH_MAP.snow!));
-    }
   });
 
   it('세계지도(earth)도 같은 문자와 얼음 육지를 상속한다', () => {

@@ -3,7 +3,7 @@
 // 앞 사본 라벨을 덮는다. 라벨은 전 사본 지형이 끝난 뒤 drawMaskLabels 한 번으로 그린다.
 import { describe, expect, it } from 'vitest';
 import { drawMaskLabels, drawMaskTerrain } from './mask';
-import { compileMap, snowProbability } from '../../../world/mask';
+import { compileMap, SNOW_GRID, SNOW_ORIGIN, snowFieldOf, snowProbability } from '../../../world/mask';
 import type { MapCellDef } from '../../../world/types';
 
 const legend: Record<string, MapCellDef> = {
@@ -77,26 +77,51 @@ describe('위도 기반 눈', () => {
     for (const r of [18, 19]) expect(rowOf(r), `${r}행`).toBe(0);
   });
 
-  it('58~70N은 일부만 덮고, 70N 이상은 전부 덮는다', () => {
+  it('58~70N은 일부만 덮고, 70N 이상은 98%를 넘으며 빈 셀이 남는다', () => {
     const mid = [12, 13, 14, 15, 16].reduce((n, r) => n + rowOf(r), 0);
+    const total = 5 * 40;
     const high = [0, 1, 2, 3, 4].reduce((n, r) => n + rowOf(r), 0);
     expect(mid).toBeGreaterThan(0);
-    expect(mid).toBeLessThan(5 * 40);
-    expect(high / (5 * 40)).toBeGreaterThanOrEqual(0.98);
+    expect(mid).toBeLessThan(total);
+    expect(high / total).toBeGreaterThanOrEqual(0.98);
+    expect(high).toBeLessThan(total);
   });
 
   it('58~70N 확률은 위도가 높을수록 단조 증가한다', () => {
     const p = (lat: number) => snowProbability(lat, snow);
     expect(p(57.9)).toBe(0);
     expect(p(58)).toBe(0);
-    expect(p(70)).toBe(1);
-    expect(p(75)).toBe(1);
+    expect(p(70)).toBe(0.98);
+    expect(p(75)).toBe(0.98);
     for (let lat = 58; lat < 70; lat += 0.5) expect(p(lat + 0.5)).toBeGreaterThanOrEqual(p(lat));
   });
 
   it('전이 구간의 한 행 안에서 눈 셀과 아닌 셀이 섞인다(하드 라인 없음)', () => {
     const mixedRow = [12, 13, 14, 15, 16].some(r => rowOf(r) > 0 && rowOf(r) < 40);
     expect(mixedRow).toBe(true);
+  });
+
+  it('필드 2×2 렌더 셀이 세계지도 1셀과 같은 눈을 갖는다', () => {
+    const painted = (map: ReturnType<typeof compileMap>, cells: number): boolean[] => {
+      const { ctx, rects } = paintCtx();
+      drawMaskTerrain(ctx, map, false);
+      return Array.from({ length: cells }, (_, i) => rects.some(r =>
+        r.color === 'rgba(255,255,255,0.92)' && r.x === (i % 2) * 8 + 1 && r.y === Math.floor(i / 2) * 11 + 2));
+    };
+    const seen = new Set<boolean>();
+    // 58~70N(63~67N 포함) 공통 격자 칸에서 필드 2×2와 세계지도 1셀을 비교한다
+    for (const k of [26, 28, 31, 35, 39]) {
+      const latTop = SNOW_ORIGIN.lat - k * SNOW_GRID.lat;
+      const win = { lonMin: 10, lonMax: 10.5, latMin: latTop - SNOW_GRID.lat, latMax: latTop };
+      const world = compileMap(8, 11, { L: { land: true } }, ['LL', 'LL'], undefined, snowFieldOf(win, 2, 2));
+      const earth = compileMap(8, 11, { L: { land: true } }, ['L'], undefined, snowFieldOf(win, 1, 1));
+      const worldSnow = painted(world, 4);
+      const earthSnow = painted(earth, 1)[0];
+      expect(worldSnow, `${k}번째 격자`).toEqual([earthSnow, earthSnow, earthSnow, earthSnow]);
+      seen.add(earthSnow);
+    }
+    expect(seen.has(true), '눈 있는 칸').toBe(true);
+    expect(seen.has(false), '눈 없는 칸').toBe(true);
   });
 
   it('detail=true 필드 경로에서도 눈 패치를 찍는다', () => {

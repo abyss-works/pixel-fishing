@@ -52,14 +52,14 @@
   ],
   "_note_glaciers": "작은 빙하(G) 패치 — 북극 육지 위에 산발로 찍는다. 상자 안의 기존 육지(L/i)를 G로 바꾸며 이동 판정은 육지와 같다. 항구·특수 해역·열린 바다 경계와 겹치지 않게 배치한다.",
   "glaciers": [
-    { "lonMin": -111.0, "lonMax": -110.25, "latMin": 72.4, "latMax": 72.8 },
-    { "lonMin": -95.5,  "lonMax": -94.75,  "latMin": 80.0, "latMax": 80.35 },
-    { "lonMin": -60.0,  "lonMax": -59.25,  "latMin": 80.0, "latMax": 80.35 },
-    { "lonMin": -35.0,  "lonMax": -34.25,  "latMin": 83.0, "latMax": 83.35 },
-    { "lonMin": -156.0, "lonMax": -155.25, "latMin": 71.0, "latMax": 71.35 },
-    { "lonMin": 100.0,  "lonMax": 100.75,  "latMin": 75.0, "latMax": 75.35 },
-    { "lonMin": 139.75, "lonMax": 140.5,   "latMin": 75.4, "latMax": 75.7 },
-    { "lonMin": 26.5,   "lonMax": 27.0,    "latMin": 79.9, "latMax": 80.2 }
+    { "lonMin": -99.975, "lonMax": -99.275, "latMin": 73.0379, "latMax": 73.2379 },
+    { "lonMin": -69.975, "lonMax": -69.275, "latMin": 82.3483, "latMax": 82.5483 },
+    { "lonMin": -44.975, "lonMax": -44.275, "latMin": 81.6586, "latMax": 81.8586 },
+    { "lonMin": -24.975, "lonMax": -24.275, "latMin": 80.969, "latMax": 81.169 },
+    { "lonMin": 18.025, "lonMax": 18.725, "latMin": 78.5552, "latMax": 78.7552 },
+    { "lonMin": 59.775, "lonMax": 60.475, "latMin": 75.4517, "latMax": 75.6517 },
+    { "lonMin": 99.775, "lonMax": 100.225, "latMin": 75.7966, "latMax": 75.9966 },
+    { "lonMin": 139.775, "lonMax": 139.975, "latMin": 70.969, "latMax": 71.169 }
   ],
   "islands": [
     { "name": "세인트헬레나", "lon": -5.7, "lat": -15.95 },

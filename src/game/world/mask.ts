@@ -105,9 +105,13 @@ export function snowFieldOf(
     latPerRow: (win.latMax - win.latMin) / rows,
     lonLeft: win.lonMin,
     lonPerCol: (win.lonMax - win.lonMin) / cols,
-    snowGrid: { lon: 0.5, lat: 0.5 },
+    snowGrid: { ...SNOW_GRID },
   };
 }
+
+/** 눈 공통 격자 — 세계지도 셀(0.5°×0.688°) 이상. 필드 2×2 셀이 이 한 칸에 들어간다 */
+export const SNOW_ORIGIN = { lon: -180, lat: 85.0344827586207 };
+export const SNOW_GRID = { lon: 0.5, lat: 2 / 2.9 };
 
 const SNOW_HASH_A = 374761393, SNOW_HASH_B = 668265263;
 const hashCell = (x: number, y: number): number => {
@@ -116,19 +120,21 @@ const hashCell = (x: number, y: number): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-/** 눈 확률 — 58N 미만 0, 70N 이상 1로 단조 증가하는 smoothstep */
+/** 눈 확률 — 58N 미만 0, 70N 이상 0.98로 단조 증가하는 smoothstep */
 export function snowProbability(lat: number, snow: SnowField): number {
   const from = snow.fromLat ?? 58, to = snow.toLat ?? 70;
   if (lat <= from) return 0;
-  if (lat >= to) return 1;
-  const t = (lat - from) / Math.max(1e-6, to - from);
-  return t * t * (3 - 2 * t);
+  const t = Math.min(1, (lat - from) / Math.max(1e-6, to - from));
+  return Math.min(0.98, t * t * (3 - 2 * t));
 }
 
-/** 공통 경위도 격자의 칸 — 지도 해상도와 무관하게 같은 지점은 같은 칸이다 */
+/** 공통 경위도 격자의 칸 — 원점 기준 내림이라 지도 해상도와 무관하게 같은 지점은 같은 칸이다 */
 export function snowGridCell(lon: number, lat: number, snow: SnowField): { x: number; y: number } {
-  const g = snow.snowGrid ?? { lon: 0.5, lat: 0.5 };
-  return { x: Math.round(lon / g.lon), y: Math.round(lat / g.lat) };
+  const g = snow.snowGrid ?? SNOW_GRID;
+  return {
+    x: Math.floor((lon - SNOW_ORIGIN.lon) / g.lon),
+    y: Math.floor((SNOW_ORIGIN.lat - lat) / g.lat),
+  };
 }
 
 /** 한 지점의 눈 해시 — salt는 셀 내부 패치 모양용 */
