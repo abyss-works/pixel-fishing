@@ -288,9 +288,13 @@ export interface AdminDailyStatsRow {
   sessions: number; sessionMinutes: number; medianSessionMinutes: number | null;
   catches: number; goldIn: number; goldOut: number; actions: number;
 }
-/** 가입일 코호트 리텐션. day는 가입일(KST), d1·d7·d30은 0~1 비율이고 아직 그날이 오지 않았으면 null이다 */
+/** 가입일 코호트 리텐션. day는 가입일(KST), d1·d7·d14·d30은 0~1 비율이고 아직 그날이 오지 않았으면 null이다 */
 export interface AdminRetentionRow {
-  day: string; size: number; d1: number | null; d7: number | null; d30: number | null;
+  day: string; size: number; d1: number | null; d7: number | null; d14: number | null; d30: number | null;
+}
+/** 게스트가 아닌 전체 계정 기준 길드·친구 가입률 스냅샷 */
+export interface AdminSocialAdoption {
+  accounts: number; guildMembers: number; friendUsers: number;
 }
 /** 끝난 접속 세션 한 건. 시각은 ISO 문자열이다 */
 export interface AdminSessionRow {
@@ -858,6 +862,8 @@ export interface AdminApi {
   dailyStats(from: string, to: string): Promise<AdminDailyStatsRow[]>;
   /** 가입일 코호트 리텐션 */
   retention(): Promise<AdminRetentionRow[]>;
+  /** 게스트가 아닌 전체 계정 기준 길드·친구 가입률 스냅샷 */
+  socialAdoption(): Promise<AdminSocialAdoption>;
   /** 끝난 접속 세션(최근 순). userId를 주면 그 사람의 기록만 */
   sessions(userId?: string, limit?: number): Promise<AdminSessionRow[]>;
   economy(days: number): Promise<AdminEconomyRow[]>;

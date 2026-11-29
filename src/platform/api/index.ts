@@ -56,7 +56,7 @@ export type {
   RankingBoardId, RankingWindow, RankingRow, RankingBoard, MailItem, MailItemAttachment, FriendItem, FriendOp, FriendOpResult,
   GuildBonusItem, GuildDonorItem, GuildInfo, GuildInvitePreview, GuildJoinRequestItem, GuildLogItem, GuildMemberItem, GuildMyRequest, GuildOp,
   GuildOpResult, GuildState, PublicGuildItem,
-  AdminUserRow, AdminUserState, AdminUserAggregates, AdminOverview, AdminRetentionRow, AdminEconomyRow, AdminBountyFunnelRow,
+  AdminUserRow, AdminUserState, AdminUserAggregates, AdminOverview, AdminRetentionRow, AdminSocialAdoption, AdminEconomyRow, AdminBountyFunnelRow,
   AdminHttpMetricRouteGroup, AdminHttpLatencySummary, AdminHttpLatencyBuckets, AdminHttpRateLimitReasons,
   AdminHttpMetricCounts, AdminHttpMetricDayRow, AdminHttpMetricRouteRow, AdminHttpMetricRawRow, AdminHttpMetrics,
   AdminClientLatencyStat, AdminClientMetricsDayRow, AdminClientMetrics,

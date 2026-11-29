@@ -629,9 +629,30 @@ export function signupRetention(db: Executor): Promise<unknown[]> {
       from auth.users u, today t
       where u.created_at >= (t.d - 59)::timestamp at time zone 'Asia/Seoul'
     )
-    select c.day, count(*)::int as size, ${ratio(1)} as d1, ${ratio(7)} as d7, ${ratio(30)} as d30
+    select c.day, count(*)::int as size, ${ratio(1)} as d1, ${ratio(7)} as d7, ${ratio(14)} as d14, ${ratio(30)} as d30
     from cohort c cross join today t
     group by c.day, t.d`, sql`t.day desc`);
+}
+
+/** 게스트가 아닌 전체 계정 기준 길드·친구 가입률 스냅샷 */
+export async function socialAdoption(db: Executor): Promise<{ accounts: number; guildMembers: number; friendUsers: number }> {
+  const { rows } = await db.execute<{ accounts: number; guild_members: number; friend_users: number }>(sql`select
+      (select count(*)::int from auth.users u where not u.is_anonymous) as accounts,
+      (select count(distinct g.user_id)::int
+        from public.guild_members g join auth.users u on u.id = g.user_id
+        where g.left_at is null and not u.is_anonymous) as guild_members,
+      (select count(distinct f.user_id)::int
+        from (
+          select requester_id as user_id from public.friends where accepted_at is not null
+          union
+          select addressee_id as user_id from public.friends where accepted_at is not null
+        ) f join auth.users u on u.id = f.user_id
+        where not u.is_anonymous) as friend_users`);
+  return {
+    accounts: Number(rows[0]?.accounts ?? 0),
+    guildMembers: Number(rows[0]?.guild_members ?? 0),
+    friendUsers: Number(rows[0]?.friend_users ?? 0),
+  };
 }
 
 /** 접속 세션 목록. 시작이 늦은 순으로 limit건(1~500, 기본 100)이고, 사용자를 주면 그 사람의 세션만 준다 */

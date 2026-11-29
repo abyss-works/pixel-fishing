@@ -165,9 +165,9 @@ describe('GET /api/admin/retention', () => {
     await user(964, 60, [1]);
     const rows = (await call('/api/admin/retention')).body as Row[];
     expect(rows).toEqual([
-      { day: await kstDay(0), size: 3, d1: null, d7: null, d30: null },
-      { day: await kstDay(-8), size: 2, d1: 0.5, d7: 1, d30: null },
-      { day: await kstDay(-40), size: 1, d1: 1, d7: 0, d30: 1 },
+      { day: await kstDay(0), size: 3, d1: null, d7: null, d14: null, d30: null },
+      { day: await kstDay(-8), size: 2, d1: 0.5, d7: 1, d14: null, d30: null },
+      { day: await kstDay(-40), size: 1, d1: 1, d7: 0, d14: 0, d30: 1 },
     ]);
   });
 });

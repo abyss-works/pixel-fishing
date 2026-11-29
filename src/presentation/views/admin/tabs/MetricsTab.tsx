@@ -12,7 +12,7 @@ import type { AdminViewMode } from '../viewMode';
 import type { DayRange } from './dayRange';
 
 const RETENTION_COLS = [
-  { key: 'd1', label: 'D+1' }, { key: 'd7', label: 'D+7' }, { key: 'd30', label: 'D+30' },
+  { key: 'd1', label: 'D+1' }, { key: 'd7', label: 'D+7' }, { key: 'd14', label: 'D+14' }, { key: 'd30', label: 'D+30' },
 ] as const;
 
 // 코호트 표에 보이는 가입일 수

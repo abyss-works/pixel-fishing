@@ -85,6 +85,7 @@ class LocalAdmin implements AdminApi {
   live(): Promise<never> { return rejected(); }
   dailyStats(_from: string, _to: string): Promise<never[]> { return rejected(); }
   retention(): Promise<never[]> { return rejected(); }
+  socialAdoption(): Promise<never> { return rejected(); }
   sessions(_userId?: string, _limit?: number): Promise<never[]> { return rejected(); }
   economy(_days: number): Promise<never[]> { return rejected(); }
   bountyFunnel(_days: number): Promise<never[]> { return rejected(); }

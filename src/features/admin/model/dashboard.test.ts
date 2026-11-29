@@ -100,10 +100,10 @@ describe('개요 지표', () => {
 
   it('리텐션은 값이 정해진 가장 최근 코호트를 고른다', () => {
     const rows = [
-      { day: '2026-11-04', size: 3, d1: null, d7: null, d30: null },
-      { day: '2026-11-03', size: 4, d1: 0.5, d7: null, d30: null },
-      { day: '2026-10-20', size: 0, d1: 0, d7: 0, d30: null },
-      { day: '2026-10-25', size: 5, d1: 0.6, d7: 0.2, d30: null },
+      { day: '2026-11-04', size: 3, d1: null, d7: null, d14: null, d30: null },
+      { day: '2026-11-03', size: 4, d1: 0.5, d7: null, d14: null, d30: null },
+      { day: '2026-10-20', size: 0, d1: 0, d7: 0, d14: null, d30: null },
+      { day: '2026-10-25', size: 5, d1: 0.6, d7: 0.2, d14: null, d30: null },
     ];
     expect(latestRetention(rows, 'd1')).toEqual({ day: '2026-11-03', size: 4, pct: 50 });
     expect(latestRetention(rows, 'd7')).toEqual({ day: '2026-10-25', size: 5, pct: 20 });
@@ -112,13 +112,13 @@ describe('개요 지표', () => {
 
   it('코호트 표는 최근 가입일부터 자르고 비율을 백분율로 바꾼다', () => {
     const table = selectRetentionTable([
-      { day: '2026-11-01', size: 2, d1: 0.5, d7: null, d30: null },
-      { day: '2026-11-03', size: 4, d1: 0.25, d7: null, d30: null },
-      { day: '2026-10-01', size: 1, d1: 1, d7: 1, d30: 0 },
+      { day: '2026-11-01', size: 2, d1: 0.5, d7: null, d14: null, d30: null },
+      { day: '2026-11-03', size: 4, d1: 0.25, d7: null, d14: null, d30: null },
+      { day: '2026-10-01', size: 1, d1: 1, d7: 1, d14: null, d30: 0 },
     ], 2);
     expect(table).toEqual([
-      { day: '2026-11-03', size: 4, d1: 25, d7: null, d30: null },
-      { day: '2026-11-01', size: 2, d1: 50, d7: null, d30: null },
+      { day: '2026-11-03', size: 4, d1: 25, d7: null, d14: null, d30: null },
+      { day: '2026-11-01', size: 2, d1: 50, d7: null, d14: null, d30: null },
     ]);
   });
 

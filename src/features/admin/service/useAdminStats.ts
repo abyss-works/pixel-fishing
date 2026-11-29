@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useAdminAuth } from './accessContext';
-import { readAdminClientMetrics, readAdminDailyStats, readAdminHttpMetrics, readAdminLive, readAdminOnboardingFunnel, readAdminOpsHealth, readAdminOverview, readAdminRetention, readAdminSessions, readAdminUsers } from './queries';
+import { readAdminClientMetrics, readAdminDailyStats, readAdminHttpMetrics, readAdminLive, readAdminOnboardingFunnel, readAdminOpsHealth, readAdminOverview, readAdminRetention, readAdminSessions, readAdminSocialAdoption, readAdminUsers } from './queries';
 import { adminKeys } from './queryKeys';
 import { useAdminQuery } from './useAdminQuery';
 import type { AdminQuery } from './useAdminQuery';
-import type { AdminClientMetrics, AdminDailyStatsRow, AdminHttpMetrics, AdminLive, AdminOnboardingFunnel, AdminOpsHealth, AdminOverview, AdminRetentionRow, AdminSessionRow, AdminUserAggregates, AdminUserRow } from '../model/types';
+import type { AdminClientMetrics, AdminDailyStatsRow, AdminHttpMetrics, AdminLive, AdminOnboardingFunnel, AdminOpsHealth, AdminOverview, AdminRetentionRow, AdminSessionRow, AdminSocialAdoption, AdminUserAggregates, AdminUserRow } from '../model/types';
 
 // 운영 지표 조회 — 개요 통합, 일별 집계, 실시간 접속, 코호트 리텐션, 접속 세션. 관리자 판정이 granted일 때만 서버에 읽는다.
 // 개요 통합 조회가 성공하면 정규 캐시 키(users·spamFlags·live·retention·dailyStats·sessions)를 채워
@@ -93,6 +93,11 @@ export function useAdminRetention(): AdminQuery<AdminRetentionRow[]> {
 export function useAdminSessions(userId: string | null, limit: number): AdminQuery<AdminSessionRow[]> {
   return useAdminQuery(adminKeys.sessions(userId, limit),
     () => readAdminSessions(userId ?? undefined, limit), useGranted());
+}
+
+/** 게스트 제외 전체 계정 기준 길드·친구 가입률 */
+export function useAdminSocialAdoption(): AdminQuery<AdminSocialAdoption> {
+  return useAdminQuery(adminKeys.socialAdoption, readAdminSocialAdoption, useGranted());
 }
 
 /** 온보딩 퍼널 조회 */
