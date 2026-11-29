@@ -1,0 +1,91 @@
+{
+  "id": "antarctic",
+  "geo": "src/game/world/geo/land-50m.geo.json",
+  "cell": {
+    "w": 8,
+    "h": 11
+  },
+  "grid": {
+    "cols": 1440,
+    "rows": 87
+  },
+  "window": {
+    "lonMin": -180,
+    "latMax": -54.96551724137931,
+    "lonMax": 180,
+    "latMin": -84.96551724137932
+  },
+  "globalGrid": {
+    "origin": {
+      "lon": -180,
+      "lat": 85.0344827586207
+    },
+    "cellsPerDeg": {
+      "lon": 4,
+      "lat": 2.9
+    }
+  },
+  "_note_globalGrid": "북극 world와 같은 전지구 고정 원점·해상도(32px/°)를 쓴다. 남극 자산을 나중에 지역 팩으로 열 때 같은 경위도가 같은 게임 좌표를 갖게 하기 위해서다.",
+  "_note_window": "향후 남극 지역용 지형 자산 — 플레이 가능한 world 팩·존·어종·항구·저장에는 연결하지 않는다. 전 경도 -180..180, 위도 -85..-55이며 32px/°(경도 4열/°, 위도 2.9행/°)다.",
+  "_note_surface": "남극 대륙은 해안의 L(육지)과 내륙의 i(얼음)를 섞고, 그 위에 작은 G(빙하) 패치를 산발로 찍는다. 이동 판정은 나중에 지역으로 열 때 L과 i와 G 모두 육지(통행 불가)로 다룬다.",
+  "_note_ice": "남극 내륙을 덮는 얼음 상자 — 이 위도(-85..-72)는 벤더 지형에서 남극 대륙이다. 해안 띠(-72..-55)는 육지 L로 남겨 지형 윤곽이 읽히게 한다.",
+  "iceBoxes": [
+    {
+      "lonMin": -180,
+      "lonMax": 180,
+      "latMin": -85,
+      "latMax": -72
+    }
+  ],
+  "glaciers": [
+    {
+      "lonMin": -120.0,
+      "lonMax": -119.25,
+      "latMin": -78.9,
+      "latMax": -78.5
+    },
+    {
+      "lonMin": -62.2,
+      "lonMax": -61.5,
+      "latMin": -75.0,
+      "latMax": -74.6
+    },
+    {
+      "lonMin": -30.0,
+      "lonMax": -29.25,
+      "latMin": -80.35,
+      "latMax": -80.0
+    },
+    {
+      "lonMin": 30.0,
+      "lonMax": 30.75,
+      "latMin": -79.35,
+      "latMax": -79.0
+    },
+    {
+      "lonMin": 90.0,
+      "lonMax": 90.75,
+      "latMin": -77.35,
+      "latMax": -77.0
+    },
+    {
+      "lonMin": 150.0,
+      "lonMax": 150.75,
+      "latMin": -78.35,
+      "latMax": -78.0
+    },
+    {
+      "lonMin": 166.8,
+      "lonMax": 167.5,
+      "latMin": -77.75,
+      "latMax": -77.35
+    },
+    {
+      "lonMin": -148.75,
+      "lonMax": -148.0,
+      "latMin": -77.4,
+      "latMax": -77.0
+    }
+  ],
+  "anchors": {}
+}
