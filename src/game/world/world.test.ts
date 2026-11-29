@@ -40,13 +40,18 @@ interface Reachability {
   reachedRect: (r: { x: number; y: number; w: number; h: number }) => boolean;
   reachedPoint: (p: { x: number; y: number }) => boolean;
 }
-/** 같은 팩·시작점의 360° BFS는 한 번만 돈다 — 테스트마다 반복하면 부하 시 5초를 넘긴다 */
-const reachCache = new Map<string, Reachability>();
+/** 같은 팩·시작점의 360° BFS는 한 번만 돈다 — 테스트마다 반복하면 부하 시 5초를 넘긴다.
+ *  키는 팩 **신원**이다 — id·bounds가 같은 다른 팩(지도 교체)이 결과를 섞지 않게 한다. */
+const reachCache = new WeakMap<RegionPack, Map<string, Reachability>>();
 
 function reachabilityCheck(pack: RegionPack, start: { x: number; y: number } = pack.spawn) {
-  const cacheKey = `${pack.id}:${pack.bounds.x},${pack.bounds.y},${pack.bounds.w},${pack.bounds.h}:`
-    + `${Math.round(start.x)},${Math.round(start.y)}`;
-  const cached = reachCache.get(cacheKey);
+  const cacheKey = `${Math.round(start.x)},${Math.round(start.y)}`;
+  let byStart = reachCache.get(pack);
+  if (!byStart) {
+    byStart = new Map();
+    reachCache.set(pack, byStart);
+  }
+  const cached = byStart.get(cacheKey);
   if (cached) return cached;
   const STEP = 4;
   // 탐색 격자는 이동 영역(bounds)의 서북 모서리에서 시작한다
@@ -94,7 +99,7 @@ function reachabilityCheck(pack: RegionPack, start: { x: number; y: number } = p
     return cx >= 0 && cy >= 0 && cx < cols && cy < rows && visited[key(cx, cy)] === 1;
   };
   const result = { reachableNear, reachedRect, reachedPoint };
-  reachCache.set(cacheKey, result);
+  byStart.set(cacheKey, result);
   return result;
 }
 
@@ -140,6 +145,30 @@ describe('대양 어군 — 날짜가 바뀌어도 시작점에서 바다로 닿
     for (const s of generateWorldSchools(day)) {
       expect(reachableNear(s), `${day} ${s.id}에 닿을 자리가 없음`).toBe(true);
     }
+  });
+});
+
+
+describe('도달성 캐시 키', () => {
+  it('팩 신원별이다 — 같은 id·bounds라도 지도가 다르면 앞선 결과를 돌려주지 않는다', () => {
+    const original = reachabilityCheck(WORLD);
+    const school = generateWorldSchools(TEST_DAY).find(s =>
+      original.reachableNear(s) && Math.hypot(s.x - WORLD.spawn.x, s.y - WORLD.spawn.y) > CAST_RANGE);
+    expect(school).toBeDefined();
+
+    // 같은 id·bounds·시작점에 모든 칸이 육지인 지도 — 이동할 곳이 없어 어떤 군집에도 닿지 않는다
+    const landRows = Array.from({ length: WORLD_MAP.rows }, () => 'L'.repeat(WORLD_MAP.cols));
+    const barren: RegionPack = {
+      ...WORLD,
+      map: compileMap(WORLD_MAP.cellW, WORLD_MAP.cellH, { L: { land: true } }, landRows),
+    };
+    expect(barren.id).toBe(WORLD.id);
+    expect(barren.bounds).toEqual(WORLD.bounds);
+    expect(reachabilityCheck(barren).reachableNear(school!)).toBe(false);
+
+    // 원래 팩의 결과는 새 팩 때문에 바뀌지 않는다
+    expect(reachabilityCheck(WORLD)).toBe(original);
+    expect(reachabilityCheck(WORLD).reachableNear(school!)).toBe(true);
   });
 });
 
