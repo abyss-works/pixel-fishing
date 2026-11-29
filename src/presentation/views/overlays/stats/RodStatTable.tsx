@@ -51,7 +51,7 @@ export function FitText({ fit, className }: { fit: SpotFit; className?: string }
 }
 
 const perfectText = (row: StatsSpotRow): string =>
-  row.data.powerZones.red > 0 ? `${Math.round(row.data.powerZones.red)}%` : row.data.powerZones.yellow > 0 ? '-' : '파워 부족';
+  row.data.underpowered ? '파워 부족' : row.data.powerZones.red > 0 ? `${Math.round(row.data.powerZones.red)}%` : '-';
 
 /** 한 줄: 이름은 왼쪽(보조색), 값은 오른쪽 */
 function RodStatLine({ label, children }: { label: ReactNode; children: ReactNode }) {

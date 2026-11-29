@@ -36,19 +36,19 @@ describe('파워 수치화 — 레벨당 5씩 단조 증가 (선형)', () => {
 });
 
 describe('해역 파워 게이트 — 미달 ×4부터 두 배씩, 초과 존', () => {
-  it('기준 — 초과 0은 GOOD 20, PERFECT 0', () => {
+  it('기준 — 초과 0은 GOOD 0, PERFECT 0', () => {
     const z = zonesFor(40, 40);
-    expect(z).toMatchObject({ yellow: 20, red: 0, mult: 1, biteExtra: 0 });
+    expect(z).toMatchObject({ yellow: 0, red: 0, mult: 1, biteExtra: 0 });
   });
 
-  it('초과 1, 2레벨 — GOOD 40, 60', () => {
-    expect(zonesFor(45, 40)).toMatchObject({ yellow: 40, red: 0, mult: 1 });
-    expect(zonesFor(50, 40)).toMatchObject({ yellow: 60, red: 0, mult: 1 });
+  it('초과 1, 2레벨 — GOOD 20, 40', () => {
+    expect(zonesFor(45, 40)).toMatchObject({ yellow: 20, red: 0, mult: 1 });
+    expect(zonesFor(50, 40)).toMatchObject({ yellow: 40, red: 0, mult: 1 });
   });
 
-  it('초과 3레벨 이상 — GOOD 60, PERFECT 20, 상한', () => {
-    expect(zonesFor(55, 40)).toMatchObject({ yellow: 60, red: 20, mult: 1 });
-    expect(zonesFor(100, 40)).toMatchObject({ yellow: 60, red: 20, mult: 1 });
+  it('초과 3레벨 이상 — GOOD 40, PERFECT 20, 상한', () => {
+    expect(zonesFor(55, 40)).toMatchObject({ yellow: 40, red: 20, mult: 1 });
+    expect(zonesFor(100, 40)).toMatchObject({ yellow: 40, red: 20, mult: 1 });
   });
 
   it('미달 — 존 0, 일반 비중 ×4/×8/×16, 입질 추가 없음', () => {
@@ -60,7 +60,7 @@ describe('해역 파워 게이트 — 미달 ×4부터 두 배씩, 초과 존', 
   });
 
   it('수역 연동 — powerZones가 요구량을 반영한다', () => {
-    expect(powerZones(s({ rod: 1 }), 'pond').yellow).toBe(20);
+    expect(powerZones(s({ rod: 1 }), 'pond').yellow).toBe(0);
     expect(powerZones(s({ rod: 1 }), 'barrierreef').yellow).toBe(0);
   });
 });
