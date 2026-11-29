@@ -29,8 +29,9 @@ vi.mock('../../../../platform/api', () => ({
         day: todayKST(), dau: 5, newUsers: 2, newAccounts: 1, sessions: 7, sessionMinutes: 70,
         medianSessionMinutes: 8, catches: 40, goldIn: 1000, goldOut: 300, actions: 90,
       }]),
+      socialAdoption: vi.fn(async () => ({ accounts: 2, guildMembers: 1, friendUsers: 1 })),
       retention: vi.fn(async () => [
-        { day: '2026-10-01', size: 4, d1: 0.5, d7: null, d30: null },
+        { day: '2026-10-01', size: 4, d1: 0.5, d7: null, d14: null, d30: null },
       ]),
       bountyFunnel: vi.fn(async () => [{
         day: todayKST(), named_accepts: 3, tickets: 2, duels_won: 1, duels_lost: 1,

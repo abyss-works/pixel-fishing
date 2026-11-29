@@ -9,7 +9,7 @@ describe('admin 계층 규약', () => {
   it('싱글톤과 두 팩토리 모두 AdminApi 전면을 노출한다', () => {
     const local = createLocalApi().admin;
     for (const m of ['access', 'overview', 'users', 'searchAdminUsers', 'live', 'dailyStats', 'retention', 'sessions', 'economy', 'bountyFunnel',
-      'onboardingFunnel', 'httpMetrics', 'clientMetrics', 'opsHealth',
+      'onboardingFunnel', 'socialAdoption', 'httpMetrics', 'clientMetrics', 'opsHealth',
       'spamFlags',
       'recentEvents', 'userEvents', 'userState', 'letters', 'changelog', 'chatReports', 'notices', 'coupons', 'balanceLive',
       'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeCoupon', 'setStaffBadge',
@@ -33,6 +33,7 @@ describe('admin 계층 규약', () => {
     await expect(admin.balanceLive()).rejects.toThrow(/클라우드/);
     await expect(admin.balanceLive(3)).rejects.toThrow(/클라우드/);
     await expect(admin.onboardingFunnel()).rejects.toThrow(/클라우드/);
+    await expect(admin.socialAdoption()).rejects.toThrow(/클라우드/);
     await expect(admin.httpMetrics()).rejects.toThrow(/클라우드/);
     await expect(admin.httpMetrics(7)).rejects.toThrow(/클라우드/);
     await expect(admin.clientMetrics()).rejects.toThrow(/클라우드/);

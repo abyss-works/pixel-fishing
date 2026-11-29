@@ -7,7 +7,7 @@ export const USER_TABLES = [
   'saves_current', 'fish_instances', 'records', 'saves', 'profiles', 'events', 'letters', 'mails',
   'bounty_licenses', 'bounty_accepts', 'bounty_clears', 'bounty_progress', 'bounty_tickets', 'blocks',
   'chat_messages', 'chat_reports', 'play_sessions', 'user_active_days', 'guild_members', 'guild_contributions', 'guild_logs',
-  'guild_bonus_donations', 'guild_member_enhancements', 'guild_rejoin_cooldowns', 'last_positions', 'guild_join_requests', 'consent_records',
+  'guild_bonus_donations', 'guild_member_enhancements', 'guild_rejoin_cooldowns', 'guild_invite_keys', 'last_positions', 'guild_join_requests', 'consent_records',
   'achievement_counters', 'daily_fortunes', 'ranking_weekly_fame', 'ranking_weekly_sell_gold', 'integrity_states', 'integrity_events',
   'coupon_redemptions', 'event_trio_progress', 'event_championship_scores', 'event_draws',
   'widget_auth_codes', 'widget_tokens',
@@ -95,6 +95,8 @@ export async function seedFullAccount(client: Client, spec: AccountSpec & { nick
   await client.query(`insert into public.guild_logs (guild_id, user_id, kind) values ($1, $2, 'join')`, [guild.id, uid]);
   await client.query(`insert into public.guild_bonus_donations (guild_id, user_id, bonus, gold) values ($1, $2, 'sell', 100)`, [guild.id, uid]);
   await client.query(`insert into public.guild_member_enhancements (guild_id, user_id, bonus, rank) values ($1, $2, 'sell', 1)`, [guild.id, uid]);
+  const inviteHash = `${guild.id.replaceAll('-', '')}${'0'.repeat(64)}`.slice(0, 64);
+  await client.query('insert into public.guild_invite_keys (guild_id, user_id, key_hash) values ($1, $2, $3)', [guild.id, uid, inviteHash]);
   await client.query(`insert into public.guild_rejoin_cooldowns (user_id, left_at) values ($1, now())`, [uid]);
   await client.query(`insert into public.guild_join_requests (user_id, guild_id) values ($1, $2)`, [uid, guild.id]);
   await client.query(`insert into public.play_sessions (user_id, started_at, ended_at, duration_sec) values ($1, now(), now(), 0)`, [uid]);

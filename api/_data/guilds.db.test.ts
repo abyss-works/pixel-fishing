@@ -120,11 +120,13 @@ describe('guilds', () => {
     expect(await decideJoinRequest(tx(), leader, g.id, b, true, LATER)).toEqual({ ok: false, error: 'no-request' });
   });
 
-  it('링크로 오면 승인 가입 길드에도 바로 들어오고, 닫힘과 인원 가득은 링크로도 받지 않는다', async () => {
+  it('유효한 초대 키로 오면 승인 가입 길드에도 바로 들어오고, 닫힘과 인원 가득은 키보다 먼저 받지 않는다', async () => {
     const leader = await user();
     const g = await make(leader);
     const a = await user();
-    expect(await joinByCode(tx(), a, g.code, NOW, 'link')).toEqual({ ok: true, id: g.id, result: 'joined' });
+    const keyHash = 'a'.repeat(64);
+    await client.query('insert into public.guild_invite_keys (guild_id, user_id, key_hash) values ($1, $2, $3)', [g.id, leader, keyHash]);
+    expect(await joinByCode(tx(), a, g.code, NOW, 'link', keyHash)).toEqual({ ok: true, id: g.id, result: 'joined' });
     expect(await guildIdOf(database.db, a)).toBe(g.id);
     expect(await myJoinRequest(database.db, a, NOW)).toBeNull();
     const pending = await user();

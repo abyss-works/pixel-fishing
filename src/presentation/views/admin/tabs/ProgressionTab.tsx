@@ -37,6 +37,9 @@ export default function ProgressionTab() {
           전체 {fmtNum(totalCount)}명 중 휴면 게스트 {fmtNum(dormantCount)}명을 제외한 활성 플레이어 {fmtNum(activeCount)}명 기준이에요.
         </Note>
       )}
+      {granted && social.error && (
+        <Note size="2xs" tone="warn" className="my-0">가입률을 불러오지 못했어요.</Note>
+      )}
       {granted && social.data && social.data.accounts > 0 && (
         <Note size="2xs" className="my-0">
           게스트 제외 계정 {fmtNum(social.data.accounts)}명 기준, 길드 가입률 {fmtPct(Math.round(100 * social.data.guildMembers / social.data.accounts))}, 친구 가입률 {fmtPct(Math.round(100 * social.data.friendUsers / social.data.accounts))}
