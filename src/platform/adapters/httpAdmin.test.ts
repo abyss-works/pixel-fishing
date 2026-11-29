@@ -202,7 +202,7 @@ describe('HttpAdmin', () => {
   });
 
   it('서버 응답 본문을 그대로 돌려준다', async () => {
-    const rows = [{ day: '2026-10-18', size: 3, d1: 0.5, d7: null, d30: null }];
+    const rows = [{ day: '2026-10-18', size: 3, d1: 0.5, d7: null, d14: null, d30: null }];
     fetchMock.mockResolvedValue(new Response(JSON.stringify(rows), { status: 200 }));
     await expect(admin.retention()).resolves.toEqual(rows);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ kind: 'denied', uid: 'u-1' }), { status: 200 }));

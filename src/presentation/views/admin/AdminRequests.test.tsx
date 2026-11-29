@@ -38,7 +38,7 @@ const overviewPayload = () => ({
   dailyStats: [
     { day: '2026-11-04', dau: 1, newUsers: 0, newAccounts: 0, sessions: 1, sessionMinutes: 30, medianSessionMinutes: 30, catches: 5, goldIn: 500, goldOut: 0, actions: 10 },
   ],
-  retention: [{ day: '2026-11-04', size: 1, d1: null, d7: null, d30: null }],
+  retention: [{ day: '2026-11-04', size: 1, d1: null, d7: null, d14: null, d30: null }],
   sessions: [{ id: 1, userId: UID, nick: '테스트어부', startedAt: '2026-11-05T01:00:00Z', endedAt: '2026-11-05T01:30:00Z', durationSec: 1800 }],
   live: { count: 1, online: [{ uid: UID, nick: '테스트어부', nickname: '테스트어부', email: 'angler@example.com', region: 'world', zone: 'pacific', connectedAt: '2026-11-05T02:00:00Z', guest: false }] },
 });
