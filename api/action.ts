@@ -47,10 +47,10 @@ import type { DailyFortune, FortuneKind } from '../src/game/rules/fortune.js';
 import { bountyById, isQuestOffered } from '../src/game/content/bounties.js';
 import type { BountyKind, BountyQuest } from '../src/game/content/bounties.js';
 import type { SpotId } from '../src/game/content/spots.js';
-import { EVENT_FISH, EVENT2_SETTLEMENT_RATES, EVENT2_STANDARD_SPEC, EVENT_HAT_IDS } from '../src/game/content/eventFish.js';
+import { EVENT_FISH, EVENT2_SETTLEMENT_RATES, EVENT2_STANDARD_SPEC, EVENT2_ZONE, EVENT_HAT_IDS } from '../src/game/content/eventFish.js';
 import type { Coupon } from '../src/game/content/coupons.js';
 import { COUPONS } from '../src/game/content/coupons.js';
-import { applyAction, commonWeightMultiplier, drawCatch, namedWeightBonus, pickScalars, prepareCatchDraw } from '../src/game/rules/actions.js';
+import { applyAction, drawCatch, namedWeightBonus, pickScalars, prepareCatchDraw } from '../src/game/rules/actions.js';
 import type { ActionDeps, ApplyOutcome, DebugStepInput, GameAction, GameEvent, ReleasedFish, StatePatch, StateWrites } from '../src/game/rules/actions.js';
 import { AWAY_SETTLE_EVENT_TYPE } from '../src/game/rules/away.js';
 import { DEFAULT_MAX_IDLE_WINDOW_MS, settleIdleWindow } from '../src/game/rules/awaySettle.js';
@@ -67,6 +67,7 @@ import {
 } from '../src/game/rules/debug.js';
 import { guestActionVerdict, guestCouponVerdict } from '../src/game/rules/guest.js';
 import type { DebugTableCommand } from '../src/game/rules/debug.js';
+import { event2CommonWeightOf } from '../src/game/rules/events.js';
 import { expiredTicketIssuedAt } from '../src/game/rules/challenge.js';
 import { clearsOf, splitQuestRows } from '../src/game/rules/bountyRows.js';
 import type { QuestRow } from '../src/game/rules/bountyRows.js';
@@ -75,7 +76,7 @@ import type { DayPhase } from '../src/game/rules/time.js';
 import { aggregateIntegrityEvaluations, parseIntegrityConfig, processIntegrityInput } from '../src/game/rules/integrity.js';
 import type { IntegrityEvaluation, IntegrityInput, IntegrityState } from '../src/game/rules/integrity.js';
 import { checkNickname, pickGuestName } from '../src/game/rules/nickname.js';
-import { powerZones, rodPower, zonesFor } from '../src/game/rules/stats.js';
+import { powerZones, rodPower } from '../src/game/rules/stats.js';
 import { MIN_ACTION_GAP_MS, SNAPSHOT_EVERY } from '../src/game/rules/balance.js';
 import { catchWaitMs } from '../src/game/rules/pacing.js';
 import { APP_VERSION } from '../src/version.js';
@@ -1787,7 +1788,7 @@ async function championshipCatch(
   }
   const prev = await step('db-read', { uid, action: 'catch' }, () => readChampionshipRow(db, uid, activeChamp.id));
 
-  const pz = zonesFor(EVENT2_STANDARD_SPEC.power, EVENT2_STANDARD_SPEC.powerReq);
+  const pz = EVENT2_ZONE;
   const judgment = demoteJudgment(claimedJudgment, pz);
   const { pos, redPos, redWidth, claimCheck } = evaluateCatchTiming({
     claimedJudgment,
@@ -1797,10 +1798,10 @@ async function championshipCatch(
     redZoneSeed: `${uid}:${Number(row.version)}`,
   });
 
-  const m = commonWeightMultiplier(judgment, EVENT2_STANDARD_SPEC.power, 'championship', pz.mult);
+  const commonMult = event2CommonWeightOf(judgment);
   const [wCommon, wRare, wEpic, wLegendary] = EVENT2_STANDARD_SPEC.weights;
   const rarity = pickWeightedEvent([
-    ['common', wCommon * m.total],
+    ['common', wCommon * commonMult],
     ['rare', wRare * integrityModifier],
     ['epic', wEpic * integrityModifier],
     ['legendary', wLegendary * integrityModifier * integrityModifier],

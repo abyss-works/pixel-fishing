@@ -82,12 +82,17 @@ export function nextUnlockedEventHats(
   return unlocked;
 }
 
+/** 이벤트 2 표준 스펙의 일반 가중치 배수 — 클라와 서버가 같은 값을 쓴다. */
+export function event2CommonWeightOf(judgment: Judgment): number {
+  return judgment === 'auto'
+    ? EVENT2_STANDARD_SPEC.idleBoost
+    : 1 / EVENT2_JUDGMENT_MULT[judgment];
+}
+
 /** 이벤트 2 표준 스펙 어종·폼 추첨 — 외부 보정과 낮·밤 없이 고정 등급 비중과 25% 변이를 쓴다 */
 export function rollEvent2Catch(judgment: Judgment, rng: () => number): Event2CatchDraw {
   const [commonW, rareW, epicW, legendaryW] = EVENT2_STANDARD_SPEC.weights;
-  const adjustedCommon = judgment === 'auto'
-    ? commonW * EVENT2_STANDARD_SPEC.idleBoost
-    : commonW / EVENT2_JUDGMENT_MULT[judgment];
+  const adjustedCommon = commonW * event2CommonWeightOf(judgment);
   const gradeWeights: readonly (readonly [RarityId, number])[] = [
     [RARITY_ORDER[0], adjustedCommon],
     [RARITY_ORDER[1], rareW],

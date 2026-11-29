@@ -63,10 +63,9 @@ describe('최초 10분 분포', () => {
     expect(openingDist({ judgment: 'normal', trials: 40, seed: 7 })).toEqual(openingDist({ judgment: 'normal', trials: 40, seed: 7 }));
   });
 
-  // 일반 가중치 비중이 커져 캐치 가격이 치우치면서, 기대값 경로가 강화·배 문턱을 표본보다 늦게 넘는다.
-  // 300회 표본 평균은 해석 기댓값보다 약 29% 짧고, 시드를 바꿔도 같은 폭이다.
-  it('도착 시간 평균이 해석 기댓값과 35% 안에서 맞는다', () => {
-    expect(Math.abs(d.arrival!.mean! / d.analytic - 1)).toBeLessThan(0.35);
+  // 기대값 경로의 보장 어종 선택을 중간값으로 두어 표본 평균과 맞춘다.
+  it('도착 시간 평균이 해석 기댓값과 25% 안에서 맞는다', () => {
+    expect(Math.abs(d.arrival!.mean! / d.analytic - 1)).toBeLessThan(0.25);
   });
 
   it('시도 횟수가 1보다 작으면 거부한다', () => {

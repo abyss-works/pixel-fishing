@@ -204,7 +204,7 @@ describe('2단 추첨 — 등급 축·개체 축 분리 (v0.6.6)', () => {
     expect(goldEV('barrierreef')).toBeCloseTo(manual, 6);
     // 회귀 앵커: 중립, GOOD, 방치 대표값
     expect(goldEV('pond')).toBeCloseTo(9.7, 0);
-    expect(goldEV('barrierreef', { rareMult: 1.6 })).toBeCloseTo(89.9, 0);
+    expect(goldEV('barrierreef', { rareMult: 1.1 })).toBeCloseTo(65.5, 0);
     expect(goldEV('pond', { commonMult: 10 })).toBeCloseTo(4.0, 0);
   });
 
@@ -1297,27 +1297,23 @@ describe('아이템 (세이브 v8 접기 — 가산 필드 자가 치유)', () =
 });
 
 describe('인도양 밸런스 (관리자 시뮬레이션 반영 — EV 앵커)', () => {
-  // 시뮬 JSON의 simEV를 그대로 앵커로 고정한다 — 등급 예산 ×2 + 만새기/꽁치 weight 2 +
-  // 마카라 17,500·눈다랑어 3,400·고래상어 3,800 → 383.1/503.3.
-  // 이전 확정 대비 인도양 common 164→328(×2) + 가격 재조정 반영 — 다음 재밸런스 시 앵커가 의도적 변경임을 강제.
-  // 인도양 지역의 덮어쓰기를 지우고 안정화 프리셋(희귀 2000·영웅 500·전설 100)으로 정규화하면서
-  // 어종 가격을 확정 가격표로 다시 정했다. 합 50000 기준 앵커다.
+  // 합 50000 기준 앵커다. 인도양은 안정화 프리셋(희귀 2000·영웅 500·전설 100)을 쓴다.
   const dials = {
     normal: {},
-    perfect: { rareMult: 2 },
-    idleEntry: { commonMult: 5 },
+    perfect: { rareMult: 1.4 },
+    idleEntry: { commonMult: 1 },
   } as const;
 
-  it('인도양 — normal 84.5 / perfect 151.6 / 방치 진입 ×5 25.5', () => {
+  it('인도양 — normal 84.5 / perfect 112.1 / 방치 기준 84.5', () => {
     expect(goldEV('indian', dials.normal)).toBeCloseTo(84.5, 1);
-    expect(goldEV('indian', dials.perfect)).toBeCloseTo(151.6, 1);
-    expect(goldEV('indian', dials.idleEntry)).toBeCloseTo(25.5, 1);
+    expect(goldEV('indian', dials.perfect)).toBeCloseTo(112.1, 1);
+    expect(goldEV('indian', dials.idleEntry)).toBeCloseTo(84.5, 1);
   });
 
-  it('남인도양 — normal 164.8 / perfect 294.9 / 방치 진입 ×5 50.5', () => {
+  it('남인도양 — normal 164.8 / perfect 218.4 / 방치 기준 164.8', () => {
     expect(goldEV('southindian', dials.normal)).toBeCloseTo(164.8, 1);
-    expect(goldEV('southindian', dials.perfect)).toBeCloseTo(294.9, 1);
-    expect(goldEV('southindian', dials.idleEntry)).toBeCloseTo(50.5, 1);
+    expect(goldEV('southindian', dials.perfect)).toBeCloseTo(218.4, 1);
+    expect(goldEV('southindian', dials.idleEntry)).toBeCloseTo(164.8, 1);
   });
 
   it('개체 가중치 — 전갱이·꽁치만 ×2, drawRows 배분에 반영된다', () => {

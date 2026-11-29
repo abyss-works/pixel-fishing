@@ -153,7 +153,7 @@ export function createBalanceEvEngine(rules: Partial<RodRuleEvalFns> = {}) {
   }
 
   /** 해역에서 이 레벨 낚싯대의 스펙 — 입질 대기는 낚싯대 레벨 곡선 그대로다(파워 초과로 줄지 않는다).
-   *  파워가 해역 요구에 못 미치면 일반 가중치 배수와 입질 대기 추가 초가 붙는다 */
+   *  파워가 해역 요구에 못 미치면 일반 가중치 벌점이 붙는다 */
   function rodSpec(spot: SpotId, level: number): RodSpec {
     const st = rodStats(level);
     const power = evalFns.powerOfLevel(level);
@@ -177,7 +177,7 @@ export function createBalanceEvEngine(rules: Partial<RodRuleEvalFns> = {}) {
   const axisAvailable = (spec: RodSpec, axis: Axis): boolean =>
     axis === 'perfect' ? spec.red > 0 : axis === 'good' ? spec.yellow > 0 : true;
 
-  /** 축의 추첨 다이얼 — 리듀서와 같은 계산(수동 = 판정 배수, 방치 = 해역 요구 파워 대비 방치 배수).
+  /** 축의 추첨 다이얼 — 리듀서와 같은 계산(수동 = 판정 배수, 방치 = 기준 배수).
    *  파워 미달 배수는 일반 가중치에 곱해진다. 미달이 아니면 수동 축은 판정 배수만 담는다 */
   function axisOptions(spec: RodSpec, axis: Axis): DrawOptions {
     if (axis === 'idle') return { commonMult: spec.idleBoost * spec.gateMult };
