@@ -157,10 +157,10 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       zone: 0, red: 0, redCenter: 0.5, t: 3.7, reducedMotion, others: [peer],
     });
     renderRegion(renderCtx(), basePack('world', 'sail'), view(true));
-    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 0, expect.anything());
+    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 0, expect.anything(), 1);
     expect(drawOtherShip).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 0);
     renderRegion(renderCtx(), basePack('world', 'sail'), view(false));
-    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 3.7, expect.anything());
+    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 3.7, expect.anything(), 1);
   });
 
   it('동작 축소에서는 어군이 도는 움직임이 시간에 따라 변하지 않는다', () => {
