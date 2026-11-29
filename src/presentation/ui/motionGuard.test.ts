@@ -1,6 +1,6 @@
 // 효과 길이 가드 - 효과 길이는 전역 스타일 테마의 기준값 토큰(--duration-*)만 쓴다. 토큰 정의 밖의 스타일시트와 표현 코드에
 // 길이 리터럴(ms, s)이 새로 생기지 않게 막는다. 무한 반복 주기도 같다. 연출과 홀드가 정하는 길이는 예외다. 예외 목록은 줄이기만 한다(새 예외를 더하지 않는다).
-// 키프레임 가드 - 키프레임은 불투명도와 크기만 움직이고, 위치 이동은 translate 속성만 쓰는 별도 -shift 키프레임이 맡는다.
+// 키프레임 가드 - 키프레임은 불투명도와 크기만 움직이고 위치는 건드리지 않는다. 등장 이동은 시작 스타일의 translate 전환이 맡는다.
 /// <reference types="node" />
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -62,11 +62,14 @@ const EXCEPTIONS = new Map<string, string>([
   ['presentation/ui/pip/pipMonitor.css|animation: pf-pip-mutant-wisp 2.4s ease-in-out infinite', LOOP],
   ['presentation/ui/pip/pipMonitor.css|animation: pf-pip-mutated-shimmer 2.4s ease-in-out infinite', LOOP],
   ['presentation/ui/pip/pipMonitor.css|animation: pf-pip-cover-dot 1.2s ease-in-out infinite', LOOP],
-  ['presentation/ui/pip/pipMonitor.css|animation: pf-pip-slot-pop var(--duration-base) var(--ease-enter), pf-pip-glow-legend 2.4s ease-in-out infinite', LOOP],
-]);
+  ]);
 
-/** 키프레임 가드 예외 - 경로. 이동 키프레임을 -shift로 분리하는 정리 전까지 둔다 */
-const KEYFRAME_EXCEPTION_FILES = new Set(['presentation/ui/pip/pipMonitor.css']);
+/** 키프레임 가드 예외 - 키프레임 이름. 무한 반복 이동이라 한 번 재생하는 전환으로 낼 수 없다 */
+const KEYFRAME_EXCEPTIONS = new Map<string, string>([
+  ['fx-wisp-shift', '무한 반복 상승 - 전환으로 낼 수 없다'],
+  ['catch-card-sweep-shift', '무한 반복 빛줄기 이동 - 전환으로 낼 수 없다'],
+  ['pf-pip-mutant-wisp', '무한 반복 상승 - 전환으로 낼 수 없다'],
+]);
 
 const norm = (v: string) => v.replace(/\s+/g, ' ').trim();
 
@@ -89,16 +92,16 @@ export function durationOffenders(path: string, raw: string): string[] {
   return [...new Set(found)];
 }
 
-/** 키프레임 본문의 위치 이동 위반. translate 속성은 -shift 키프레임에서만 쓰고, transform은 이동 함수를 쓰지 못한다 */
+/** 키프레임 본문의 위치 이동 위반. translate 속성과 transform 이동 함수는 예외 이름 밖의 키프레임에서 쓰지 못한다 */
 export function keyframeOffenders(path: string, raw: string): string[] {
   const found: string[] = [];
   const src = stripComments(raw);
   for (const m of src.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/g)) {
     const [, name, bodyText] = m;
+    if (KEYFRAME_EXCEPTIONS.has(name)) continue;
     const body = bodyText.replace(/\s+/g, ' ');
-    if (/(?<![\w-])translate\s*:/.test(body) && !name.endsWith('-shift')) found.push(`${path}|${name}: translate는 -shift 키프레임에서만`);
+    if (/(?<![\w-])translate\s*:/.test(body)) found.push(`${path}|${name}: translate 속성`);
     if (/(?<![\w-])transform\s*:[^;}]*\b(?:translate\w*|rotate\w*|matrix\w*|perspective)\(/.test(body)) found.push(`${path}|${name}: transform에 이동 함수`);
-    if (name.endsWith('-shift') && /(?<![\w-])(?:opacity|transform|scale)\s*:/.test(body)) found.push(`${path}|${name}: -shift에는 translate만`);
   }
   return found;
 }
@@ -137,14 +140,20 @@ describe('효과 길이 가드', () => {
 });
 
 describe('키프레임 가드', () => {
-  it('키프레임은 위치를 움직이지 않는다(위치는 translate 속성만 쓰는 -shift 키프레임)', () => {
-    expect(files.filter(f => f.path.endsWith('.css') && !KEYFRAME_EXCEPTION_FILES.has(f.path)).flatMap(f => keyframeOffenders(f.path, f.src))).toEqual([]);
+  it('키프레임은 위치를 움직이지 않는다(예외는 이름 단위)', () => {
+    expect(files.filter(f => f.path.endsWith('.css')).flatMap(f => keyframeOffenders(f.path, f.src))).toEqual([]);
   });
 
-  it('transform 이동과 -shift 밖의 translate를 잡는다', () => {
+  it('예외 목록에 더는 해당하는 키프레임이 없는 이름이 남지 않는다', () => {
+    const names = new Set(files.filter(f => f.path.endsWith('.css')).flatMap(f => [...stripComments(f.src).matchAll(/@keyframes\s+([\w-]+)/g)].map(m => m[1])));
+    expect([...KEYFRAME_EXCEPTIONS.keys()].filter(k => !names.has(k))).toEqual([]);
+  });
+
+  it('transform 이동과 translate 속성을 잡는다', () => {
     expect(keyframeOffenders('a.css', '@keyframes a { from { transform: translateY(3px); } to { transform: none; } }')).toHaveLength(1);
     expect(keyframeOffenders('a.css', '@keyframes a { from { translate: 0 3px; opacity: 0; } }')).toHaveLength(1);
-    expect(keyframeOffenders('a.css', '@keyframes a-shift { from { translate: 0 3px; opacity: 0; } }')).toHaveLength(1);
-    expect(keyframeOffenders('a.css', '@keyframes a { from { opacity: 0; transform: scale(0.8); } } @keyframes a-shift { from { translate: 0 3px; } }')).toEqual([]);
+    expect(keyframeOffenders('a.css', '@keyframes a-shift { from { translate: 0 3px; } }')).toHaveLength(1);
+    expect(keyframeOffenders('a.css', '@keyframes a { from { opacity: 0; transform: scale(0.8); } }')).toEqual([]);
+    expect(keyframeOffenders('a.css', '@keyframes fx-wisp-shift { from { translate: 0 3px; } }')).toEqual([]);
   });
 });

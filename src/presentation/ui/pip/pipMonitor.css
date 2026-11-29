@@ -329,17 +329,6 @@
   --rarity-color: var(--c-legend);
 }
 
-@keyframes pf-pip-slot-pop {
-  from {
-    transform: translateX(-8px);
-    opacity: 0.4;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
 @keyframes pf-pip-glow-legend {
   0%,
   100% {
@@ -350,16 +339,20 @@
   }
 }
 
+/* 등장 이동은 키프레임이 아니라 시작 스타일에서 제자리로 오는 전환이 맡는다 */
 .pf-pip-latest-wrap.catch-flash {
-  animation: pf-pip-slot-pop var(--duration-base) var(--ease-enter);
+  transition: translate var(--duration-base) var(--ease-enter), opacity var(--duration-base) var(--ease-enter);
+}
+
+@starting-style {
+  .pf-pip-latest-wrap.catch-flash {
+    translate: -8px 0;
+    opacity: 0.4;
+  }
 }
 
 .pf-pip-latest-wrap.is-legendary {
   animation: pf-pip-glow-legend 2.4s ease-in-out infinite;
-}
-
-.pf-pip-latest-wrap.is-legendary.catch-flash {
-  animation: pf-pip-slot-pop var(--duration-base) var(--ease-enter), pf-pip-glow-legend 2.4s ease-in-out infinite;
 }
 
 .pf-pip-corner {
@@ -493,6 +486,7 @@
   animation: pf-pip-sweep 3.2s ease-in-out infinite;
 }
 
+/* 무한 반복 이동이라 전환으로 낼 수 없어 위치 키프레임 가드의 이름 단위 예외다 */
 @keyframes pf-pip-mutant-wisp {
   0% {
     transform: translateY(18px);
@@ -668,48 +662,35 @@
   flex-shrink: 0;
 }
 
-@keyframes pf-pip-log-enter {
-  from {
-    transform: translateY(-16px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-@keyframes pf-pip-log-down {
-  from {
-    transform: translateY(-16px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes pf-pip-log-exit {
-  from {
-    transform: translateY(-16px);
-    opacity: 1;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 0;
-  }
-}
-
 .pf-pip-log-row.slide-enter {
-  animation: pf-pip-log-enter var(--duration-base) var(--ease-enter) forwards;
+  transition: translate var(--duration-base) var(--ease-enter), opacity var(--duration-base) var(--ease-enter);
 }
 
 .pf-pip-log-row.slide-shift {
-  animation: pf-pip-log-down var(--duration-base) var(--ease-change) forwards;
+  transition: translate var(--duration-base) var(--ease-change);
 }
 
 .pf-pip-log-row.slide-exit {
-  animation: pf-pip-log-exit var(--duration-base) var(--ease-enter) forwards;
+  translate: 0 0;
+  opacity: 0;
+  transition: translate var(--duration-base) var(--ease-enter), opacity var(--duration-base) var(--ease-enter);
   pointer-events: none;
+}
+
+@starting-style {
+  .pf-pip-log-row.slide-enter {
+    translate: 0 -16px;
+    opacity: 0;
+  }
+
+  .pf-pip-log-row.slide-shift {
+    translate: 0 -16px;
+  }
+
+  .pf-pip-log-row.slide-exit {
+    translate: 0 -16px;
+    opacity: 1;
+  }
 }
 
 .pf-pip-floating-tip {
@@ -796,8 +777,7 @@
     display: none !important;
   }
 
-  .pf-pip-latest-wrap.is-legendary,
-  .pf-pip-latest-wrap.is-legendary.catch-flash {
+  .pf-pip-latest-wrap.is-legendary {
     animation: none !important;
     filter: drop-shadow(0 0 6px rgba(255, 213, 79, 0.65));
   }
