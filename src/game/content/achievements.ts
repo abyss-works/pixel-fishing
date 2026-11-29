@@ -640,8 +640,8 @@ export function namedSpoilerPlace(namedId: string): string {
 
 /** 명성 낚싯대 파워 단계 — stats.fameRodBonusOf와 같은 값을 본다(단일 정본은 단계 표) */
 export const FAME_ROD_THRESHOLDS = [400_000, 1_000_000, 2_000_000, 4_000_000] as const;
-/** 단계별 파워 증가분 — 4단계 각 +1 (합계 +4) */
-export const FAME_ROD_DELTAS = [1, 1, 1, 1] as const;
+/** 단계별 파워 증가분 — 4단계 각 +5 (합계 +20). 낚싯대 레벨 1단계분씩이라 파워가 5단위를 유지한다 */
+export const FAME_ROD_DELTAS = [5, 5, 5, 5] as const;
 
 const GLOBAL_BONUS_SERIES: readonly CumulativeBonusSeries[] = [
   {
