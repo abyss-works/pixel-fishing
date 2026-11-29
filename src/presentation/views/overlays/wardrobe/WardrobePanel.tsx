@@ -3,7 +3,7 @@ import { HATS, hatById } from '../../../../game/content/wardrobe';
 import type { Look } from '../../../../game/content/wardrobe';
 import type { GameState } from '../../../../game/rules/logic';
 import {
-  hatCountText, hatDetail, outfitChanged, outfitCountText, outfitDetail, outfitName, visibleHats, visibleOutfits,
+  hatCountText, hatDetail, outfitChanged, outfitDetail, outfitName, visibleHats, visibleOutfits,
 } from '../../../../features/wardrobe/model/wardrobe';
 import Button from '../../../ui/Button';
 import Inset from '../../../ui/Inset';
@@ -52,7 +52,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyHat, onWe
       </Inset>
       <TabBar
         tabs={[
-          { key: 'clothes' as Screen, label: `옷 ${outfitCountText(game)}` },
+          { key: 'clothes' as Screen, label: '옷' },
           { key: 'hats' as Screen, label: `모자 ${hatCountText(game)}` },
         ]}
         activeKey={screen}
