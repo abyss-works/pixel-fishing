@@ -52,7 +52,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
     const py = 21;
     // drawPerson 호출 시 머리, 몸통, 바지 외에 모자가 그리는 rect만 추출
     const base = makeFakeCtx();
-    drawPerson(base.ctx, px, py, { outfit: 'default', hat: null });
+    drawPerson(base.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: null });
     // 모자 없을 때는 머리(1), 머리카락(2), 셔츠(1), 바지(1) = 5개
     expect(base.rects.length).toBe(5);
 
@@ -60,7 +60,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
 
     for (const hat of HATS) {
       const { ctx, rects } = makeFakeCtx();
-      drawPerson(ctx, px, py, { outfit: 'default', hat: hat.id });
+      drawPerson(ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: hat.id });
       // 머리(index 0), 모자(index 1 .. length-3), 셔츠(length-2), 바지(length-1)
       const hatRects = rects.slice(1, -2);
       expect(hatRects.length, `${hat.id} hatRects`).toBeGreaterThan(0);
@@ -81,7 +81,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
     expect(achSignatures.size).toBe(52);
 
     const santa = makeFakeCtx();
-    drawPerson(santa.ctx, px, py, { outfit: 'default', hat: 'santa-hat' });
+    drawPerson(santa.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: 'santa-hat' });
     const santaRects = santa.rects.slice(1, -2);
     expect(santaRects.some(r => r.color === '#c62828')).toBe(true);
     expect(santaRects.some(r => r.color === '#eceff1')).toBe(true);
@@ -97,7 +97,7 @@ describe('drawHead 모자 픽셀 경계 (headOnly 12x10)', () => {
 
     for (const hatId of [null, ...HATS.map(hat => hat.id)]) {
       const { ctx, rects } = makeFakeCtx();
-      drawHead(ctx, hx, hy, { outfit: 'default', hat: hatId });
+      drawHead(ctx, hx, hy, { shirt: 0, pants: 0, outfit: 'default', hat: hatId });
       expect(rects.length, `${hatId ?? 'none'} rects`).toBeGreaterThan(0);
       for (const r of rects) {
         expect(r.x, `${hatId ?? 'none'} x`).toBeGreaterThanOrEqual(0);

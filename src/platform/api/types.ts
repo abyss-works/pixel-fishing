@@ -101,6 +101,7 @@ export interface MailItem {
   id: number; title: string; body: string; gold: number;
   items: MailItemAttachment[];
   hats?: string[];
+  outfits?: string[];
   createdAt: string; readAt: string | null; claimedAt: string | null;
 }
 
@@ -425,15 +426,16 @@ export interface AdminSentMailRow extends MailItem { userId: string }
 export interface AdminMailRequest {
   title: string; body: string;
   target:
-    | { kind: 'users'; recipients: { userId: string; gold?: number; items?: MailItemAttachment[]; hats?: string[] }[] }
-    | { kind: 'all'; gold?: number; items?: MailItemAttachment[]; hats?: string[] };
+    | { kind: 'users'; recipients: { userId: string; gold?: number; items?: MailItemAttachment[]; hats?: string[]; outfits?: string[] }[] }
+    | { kind: 'all'; gold?: number; items?: MailItemAttachment[]; hats?: string[]; outfits?: string[] };
   items?: MailItemAttachment[];
   hats?: string[];
+  outfits?: string[];
   idempotencyKey?: string;
 }
 /** 관리자 — 우편 미리보기·보내기 결과. problems가 있으면 미리보기가 없고 보내지 않는다 */
 export interface AdminMailPlan {
-  problems: ('title' | 'body' | 'gold' | 'items' | 'hats' | 'empty' | 'recipients' | 'duplicate' | 'totalGold')[];
+  problems: ('title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'empty' | 'recipients' | 'duplicate' | 'totalGold')[];
   duplicates?: string[];
   preview: {
     count: number;
@@ -1005,7 +1007,7 @@ export interface EventLeaderboardRow {
   nickname: string | null;
   score: number;
   catches?: number;
-  look?: { outfit: string; hat: string | null } | null;
+  look?: { shirt: number; pants: number; hat: string | null; outfit: string } | null;
   me: boolean;
 }
 

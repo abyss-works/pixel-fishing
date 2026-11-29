@@ -28,7 +28,7 @@ import type { ArtifactHolder } from './artifactLevel.js';
 import { namedById } from '../content/named.js';
 import { isTutorialId } from '../content/tutorials.js';
 import type { TutorialId } from '../content/tutorials.js';
-import { DEFAULT_LOOK, hatById, isStarterOutfit, safeLook, safeOutfits } from '../content/wardrobe.js';
+import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, inPalette, isStarterOutfit, safeLook, safeOutfits } from '../content/wardrobe.js';
 import type { Look } from '../content/wardrobe.js';
 import { isAchievementCounterKey } from '../content/achievements.js';
 import type { AchievementCounters, AchievementMap } from '../content/achievements.js';
@@ -1264,7 +1264,9 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
 function sanitizeLook(look: Look, hats: readonly string[], outfits: readonly string[]): Look {
   const hat = look.hat === null || hats.includes(look.hat) ? look.hat : null;
   const outfit = isStarterOutfit(look.outfit) || outfits.includes(look.outfit) ? look.outfit : DEFAULT_LOOK.outfit;
-  return { outfit, hat };
+  const shirt = inPalette(look.shirt, SHIRT_COLORS) ? look.shirt : DEFAULT_LOOK.shirt;
+  const pants = inPalette(look.pants, PANTS_COLORS) ? look.pants : DEFAULT_LOOK.pants;
+  return { shirt, pants, hat, outfit };
 }
 
 /** 자동 잠금 추적 맵 위생 — 비어 있지 않은 문자열 키와 문자열 uid만 살린다.

@@ -1,11 +1,11 @@
-import { DEFAULT_LOOK, HATS, OUTFITS, hatById, isAchievementHat, isEventHat, isStarterOutfit, outfitById } from '../../../game/content/wardrobe';
+import { DEFAULT_LOOK, HATS, LOOK_PRESETS, OUTFITS, hatById, isAchievementHat, isEventHat, outfitById } from '../../../game/content/wardrobe';
 import type { Hat, HatSource, Look, Outfit } from '../../../game/content/wardrobe';
 import { achievementForHatId, namedSpoilerPlace } from '../../../game/content/achievements';
 import { achievementProgress } from '../../../game/rules/achievements';
-import { REJECT_TEXT, canBuyHat } from '../../../game/rules/rules';
+import { REJECT_TEXT, canBuyHat, canBuyOutfit } from '../../../game/rules/rules';
 import type { GameState } from '../../../game/rules/logic';
 
-// 옷장 창의 파생 모델 — 판정은 게임 규칙(canBuyHat)을 그대로 쓰고, 여기서는 화면이 읽을 값으로 묶는다.
+// 옷장 창의 파생 모델 — 판정은 게임 규칙(canBuyHat·canBuyOutfit)을 그대로 쓰고, 여기서는 화면이 읽을 값으로 묶는다.
 
 const EVENT_HAT_UNOWNED_HINT: Readonly<Record<string, string>> = {
   'santa-hat': '겨울 이벤트 기간에 접속하면 우편함으로 받을 수 있어요.',
@@ -14,6 +14,8 @@ const EVENT_HAT_OWNED_HINT: Readonly<Record<string, string>> = {
   'santa-hat': '겨울 이벤트 접속 선물',
 };
 const DEFAULT_EVENT_HAT_UNOWNED_HINT = '이벤트에서 얻을 수 있는 한정 모자예요.';
+/** 이벤트 의상을 아직 가지지 않았을 때의 안내 — 명세 문구 그대로 둔다 */
+export const EVENT_OUTFIT_UNOWNED_HINT = '이벤트맵에 입장하면 우편으로 받을 수 있어요.';
 
 export interface HatDisplayInfo {
   id: string;
@@ -31,51 +33,63 @@ export function resolveHatDisplay(id: string): HatDisplayInfo {
   };
 }
 
-/** 고른 의상이 지금 입은 의상과 다른가 — [입기]·[되돌리기] 활성 기준 */
-export function outfitChanged(worn: Look, pick: string): boolean {
-  return worn.outfit !== pick;
+/** 고른 색이 지금 입은 색과 다른가 — [입기]·[되돌리기] 활성 기준 */
+export function clothesChanged(worn: Look, pick: { shirt: number; pants: number }): boolean {
+  return worn.shirt !== pick.shirt || worn.pants !== pick.pants;
 }
 
-/** 의상 이름 — `<이름> 옷`, 모르는 id는 기본 옷 */
+/** 색 조합 이름 — 프리셋과 같으면 프리셋 이름, 아니면 직접 고른 색 */
+export function colorsName(pick: { shirt: number; pants: number }): string {
+  const preset = LOOK_PRESETS.find(p => p.shirt === pick.shirt && p.pants === pick.pants);
+  return preset ? preset.name : '직접 고른 색';
+}
+
+/** 의상 이름 — 모르는 id는 기본 의상 */
 export function outfitName(id: string): string {
-  const outfit = outfitById(id);
-  if (!outfit) return '기본 옷';
-  return outfit.source === 'starter' ? `${outfit.name} 옷` : outfit.name;
+  return outfitById(id)?.name ?? '기본';
 }
 
-/** 옷장 옷 탭에 보이는 의상 — 시작 의상과 이미 받은 이벤트 의상만 */
-export function visibleOutfits(game: Pick<GameState, 'outfits'>): readonly Outfit[] {
-  return OUTFITS.filter(o => o.source === 'starter' || game.outfits.includes(o.id));
-}
+/** 의상 탭 격자 — 기본·골드·이벤트 의상을 모두 보인다 */
+export const OUTFIT_GRID: readonly Outfit[] = OUTFITS;
 
-/** 옷 탭 라벨의 가진 수/보이는 수 — 격자에 보이는 의상만 센다. 아직 받지 않은 이벤트 의상 수는 드러내지 않는다 */
-export function outfitCountText(game: Pick<GameState, 'outfits'>): string {
-  const visible = visibleOutfits(game).length;
-  return `${visible}/${visible}`;
-}
+export type OutfitActionKind = 'wear' | 'buy' | 'locked';
 
 export interface OutfitDetail {
   name: string;
   source: Outfit['source'];
+  price: number;
   /** 지금 입고 있는가 */
   worn: boolean;
-  /** 입을 수 있는가 — 시작 의상이거나 보유 목록에 있다 */
+  /** 가지거나 처음부터 입을 수 있는가 */
   owned: boolean;
-  /** 입기가 막힌 이유. 입을 수 있으면 null */
-  block: string | null;
+  action: OutfitActionKind;
+  /** 사기를 막는 이유 문구. 살 수 있거나 사기 버튼이 아니면 null */
+  buyBlock: string | null;
+  /** 이벤트 의상의 획득 안내. 골드·기본 의상이면 null */
+  eventHint: string | null;
 }
 
-/** 의상 상세 칸의 이름·출처·버튼 판정 */
+/** 의상 상세 칸의 이름·가격·버튼 판정 */
 export function outfitDetail(game: GameState, id: string): OutfitDetail {
-  const outfit = outfitById(id);
-  if (!outfit) return { name: '기본 옷', source: 'starter', worn: false, owned: false, block: '없는 옷이에요.' };
-  const owned = isStarterOutfit(outfit.id) || game.outfits.includes(outfit.id);
+  const outfit = outfitById(id) ?? OUTFITS[0];
+  const owned = outfit.source === 'starter' || game.outfits.includes(outfit.id);
+  const worn = game.look.outfit === outfit.id;
+  if (owned) {
+    return {
+      name: outfit.name, source: outfit.source, price: outfit.price, owned, worn,
+      action: 'wear', buyBlock: null, eventHint: null,
+    };
+  }
+  if (outfit.source === 'event') {
+    return {
+      name: outfit.name, source: outfit.source, price: outfit.price, owned, worn,
+      action: 'locked', buyBlock: EVENT_OUTFIT_UNOWNED_HINT, eventHint: EVENT_OUTFIT_UNOWNED_HINT,
+    };
+  }
+  const check = canBuyOutfit(game, outfit.id);
   return {
-    name: outfit.name,
-    source: outfit.source,
-    worn: game.look.outfit === outfit.id,
-    owned,
-    block: owned ? null : '이벤트에서 받아야 입을 수 있어요.',
+    name: outfit.name, source: outfit.source, price: outfit.price, owned, worn,
+    action: 'buy', buyBlock: check.ok ? null : REJECT_TEXT[check.reason], eventHint: null,
   };
 }
 

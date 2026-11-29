@@ -32,7 +32,7 @@ export default function WardrobeCatalogSection({
   const [selectedHatId, setSelectedHatId] = useState<string | null>(wardrobe.hats[0]?.id ?? null);
   const [sourceFilter, setSourceFilter] = useState<'all' | 'gold' | 'achievement' | 'event'>('all');
 
-  const previewLook = { outfit: outfitId, hat: selectedHatId };
+  const previewLook = { ...wardrobe.defaultLook, outfit: outfitId, hat: selectedHatId };
   const selectedHat = wardrobe.hats.find(h => h.id === selectedHatId) ?? null;
 
   const visibleHats = sourceFilter === 'all'
@@ -71,16 +71,16 @@ export default function WardrobeCatalogSection({
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <Subheading>의상 ({wardrobe.outfits.length}종, 시작 {wardrobe.starterOutfitCount} / 이벤트 {wardrobe.eventOutfitCount})</Subheading>
+          <Subheading>의상 ({wardrobe.outfits.length}종, 시작 {wardrobe.starterOutfitCount} / 골드 {wardrobe.goldOutfitCount} / 이벤트 {wardrobe.eventOutfitCount})</Subheading>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {wardrobe.outfits.map(o => (
               <SlotCell key={o.id} ariaLabel={`${o.name} 의상 미리보기`}
                         picked={outfitId === o.id}
                         onSelect={() => setOutfitId(o.id)}
                         className="flex flex-col items-center gap-1 py-2">
-                <PersonSprite look={{ outfit: o.id, hat: selectedHatId }} scale={3} />
+                <PersonSprite look={{ ...wardrobe.defaultLook, outfit: o.id, hat: selectedHatId }} scale={3} />
                 <span className="text-xs">{o.name}</span>
-                <span className="text-2xs text-text-dim">{o.sourceLabel}</span>
+                <span className="text-2xs text-text-dim">{o.source === 'gold' ? `${o.sourceLabel} ${fmtGold(o.price)}` : o.sourceLabel}</span>
               </SlotCell>
             ))}
           </div>
@@ -116,7 +116,7 @@ export default function WardrobeCatalogSection({
                           picked={selectedHatId === h.id}
                           onSelect={() => setSelectedHatId(h.id)}
                           className="flex flex-col items-center gap-1 p-2">
-                  <PersonSprite look={{ outfit: outfitId, hat: h.id }} scale={3} headOnly />
+                  <PersonSprite look={{ ...wardrobe.defaultLook, outfit: outfitId, hat: h.id }} scale={3} headOnly />
                   <span className="text-xs text-center leading-tight">{h.name}</span>
                   <span className="text-2xs text-text-dim">
                     {h.source === 'gold' ? fmtGold(h.price) : h.source === 'event' ? eventHatAcquired(h.id) : (h.zoneName ?? '업적')}
@@ -140,7 +140,7 @@ export default function WardrobeCatalogSection({
                 <tbody>
                   {visibleHats.map(h => (
                     <tr key={h.id} onClick={() => setSelectedHatId(h.id)} className="cursor-pointer hover:bg-surface-2">
-                      <td><PersonSprite look={{ outfit: outfitId, hat: h.id }} scale={2} headOnly /></td>
+                      <td><PersonSprite look={{ ...wardrobe.defaultLook, outfit: outfitId, hat: h.id }} scale={2} headOnly /></td>
                       <td className="whitespace-nowrap font-medium text-text">{h.name}</td>
                       <td className="whitespace-nowrap"><Badge>{h.sourceLabel}</Badge></td>
                       <td className="whitespace-nowrap">

@@ -23,6 +23,7 @@ import { GradeName, HighlightRarityText } from '../../../ui/fish/RarityTag';
 import { fmtGold, fmtMinutes, fmtNum } from '../../../ui/format';
 import type { Notify } from '../../../ui/hud/messageFeed';
 import HatBadge from '../../../ui/HatBadge';
+import OutfitBadge from '../../../ui/OutfitBadge';
 import Inset from '../../../ui/Inset';
 import ItemBadge from '../../../ui/ItemBadge';
 import ItemSprite from '../../../ui/ItemSprite';
@@ -236,6 +237,9 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                         })}
                         {(selected.hats ?? []).map(hatId => (
                           <HatBadge key={hatId} id={hatId} />
+                        ))}
+                        {(selected.outfits ?? []).map(outfitId => (
+                          <OutfitBadge key={outfitId} id={outfitId} />
                         ))}
                       </div>
                       <div className="shrink-0">

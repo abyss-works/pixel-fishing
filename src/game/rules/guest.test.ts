@@ -56,7 +56,8 @@ describe('게스트 액션 판정 (guestActionVerdict)', () => {
   it('닉네임 변경, 편지, 옷장, 의뢰, 보상 수령 같은 그 밖의 액션은 계정 전용 코드로 거부한다', () => {
     const rejected: GameAction[] = [
       { type: 'setNickname', nickname: 'x' }, { type: 'sendLetter', text: 'x' },
-      { type: 'wearOutfit', outfit: 'default' }, { type: 'takeSnowGift' }, { type: 'buyHat', hat: 'a' }, { type: 'wearHat', hat: null },
+      { type: 'wearOutfit', outfit: 'base' }, { type: 'buyOutfit', outfit: 'raincoat' }, { type: 'changeClothes', shirt: 0, pants: 0 },
+      { type: 'buyHat', hat: 'a' }, { type: 'wearHat', hat: null },
       { type: 'acceptQuest', questId: 'q', port: 'harbor' }, { type: 'deliverBounty', questId: 'q' },
       { type: 'abandonQuest', questId: 'q' },
       { type: 'resolveChallenge', questId: 'q', success: true, hits: 1, misses: 0 },

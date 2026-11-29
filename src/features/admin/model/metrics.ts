@@ -118,7 +118,8 @@ export const EVENT_LABELS: Record<string, string> = {
   buyBoat: '배 구매',
   buyHat: '모자 구매',
   wearOutfit: '의상 입기',
-  snowGift: '눈사람 선물',
+  buyOutfit: '의상 구매',
+  changeClothes: '옷 색 변경',
   visit: '지역 첫 도달',
   coupon: '쿠폰',
   claimRelief: '지원 코드',
@@ -172,7 +173,8 @@ export function eventSummary(type: string, p: Record<string, unknown> | null | u
     case 'buyBoat': return `T${String(pay.tier ?? '?')} −${fmtNum(Number(pay.cost ?? 0))}G`;
     case 'buyHat': return `${s(pay.hat) || '?'} −${fmtNum(Number(pay.cost ?? 0))}G`;
     case 'wearOutfit': return `${s(pay.outfit) || '?'} 입기`;
-    case 'snowGift': return `모자 ${Array.isArray(pay.hats) ? pay.hats.length : 0}개, 의상 ${Array.isArray(pay.outfits) ? pay.outfits.length : 0}개`;
+    case 'buyOutfit': return `${s(pay.outfit) || '?'} −${fmtNum(Number(pay.cost ?? 0))}G`;
+    case 'changeClothes': return `웃옷 ${String(pay.shirt ?? '?')}번, 바지 ${String(pay.pants ?? '?')}번`;
     case 'visit': return `첫 도달: ${s(pay.region)}`;
     case 'coupon': return `${s(pay.code)} +${fmtNum(Number(pay.gold ?? 0))}G`;
     case 'claimRelief': return `${s(pay.code)} 지급`;

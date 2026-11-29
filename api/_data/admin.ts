@@ -275,9 +275,9 @@ export function economy(db: Executor, days: number): Promise<unknown[]> {
            coalesce(sum((payload->>'gold')::numeric) filter (where type in ('claimAchievement', 'claimAllAchievements')), 0) as achievement_gold,
            coalesce(sum((payload->>'cost')::numeric) filter (where type = 'upgradeRod'), 0) as rod_cost,
            coalesce(sum((payload->>'cost')::numeric) filter (where type = 'buyBoat'), 0) as boat_cost,
-           coalesce(sum((payload->>'cost')::numeric) filter (where type = 'buyHat'), 0) as hat_cost
+           coalesce(sum((payload->>'cost')::numeric) filter (where type in ('buyHat', 'buyOutfit')), 0) as hat_cost
     from public.events
-    where type in ('sell', 'coupon', 'claimMail', 'deliverBounty', 'claimAchievement', 'claimAllAchievements', 'upgradeRod', 'buyBoat', 'buyHat')
+    where type in ('sell', 'coupon', 'claimMail', 'deliverBounty', 'claimAchievement', 'claimAllAchievements', 'upgradeRod', 'buyBoat', 'buyHat', 'buyOutfit')
     group by day`);
 }
 

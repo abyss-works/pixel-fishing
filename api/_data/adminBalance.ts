@@ -87,7 +87,7 @@ export async function balanceLive(db: Executor, days: number | null): Promise<un
           'achievementGold', coalesce(sum((payload->>'gold')::numeric) filter (where type in ('claimAchievement', 'claimAllAchievements')), 0),
           'rodCost', coalesce(sum((payload->>'cost')::numeric) filter (where type = 'upgradeRod'), 0),
           'boatCost', coalesce(sum((payload->>'cost')::numeric) filter (where type = 'buyBoat'), 0),
-          'hatCost', coalesce(sum((payload->>'cost')::numeric) filter (where type = 'buyHat'), 0))
+          'hatCost', coalesce(sum((payload->>'cost')::numeric) filter (where type in ('buyHat', 'buyOutfit')), 0))
         from ev),
       'dau', ${list(sql`
         select (created_at at time zone 'Asia/Seoul')::date as day, count(distinct user_id)::int as dau

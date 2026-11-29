@@ -3,45 +3,47 @@ import { HATS, isAchievementHat, isEventHat } from '../../../game/content/wardro
 import { newState } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
 import {
-  hatCountText, hatDetail, outfitChanged, outfitCountText, outfitDetail, outfitName, resolveHatDisplay, visibleHats, visibleOutfits,
+  OUTFIT_GRID, clothesChanged, colorsName, hatCountText, hatDetail, outfitDetail, outfitName, resolveHatDisplay, visibleHats,
 } from './wardrobe';
 
 const seed = (over: Partial<GameState> = {}): GameState => ({ ...newState(), ...over });
 
-describe('outfitChanged', () => {
-  it('고른 의상이 입은 것과 같으면 바뀐 것이 없다', () => {
-    expect(outfitChanged({ outfit: 'fisher', hat: 'cap-red' }, 'fisher')).toBe(false);
+describe('clothesChanged와 colorsName', () => {
+  it('고른 색이 입은 색과 같으면 바뀐 것이 없다', () => {
+    expect(clothesChanged({ shirt: 0, pants: 0, outfit: 'base', hat: 'cap-red' }, { shirt: 0, pants: 0 })).toBe(false);
   });
-  it('의상이 다르면 바뀐 것이다 (모자는 보지 않는다)', () => {
-    expect(outfitChanged({ outfit: 'fisher', hat: null }, 'navy')).toBe(true);
+  it('색이 다르면 바뀐 것이다 (의상·모자는 보지 않는다)', () => {
+    expect(clothesChanged({ shirt: 6, pants: 1, outfit: 'base', hat: null }, { shirt: 2, pants: 7 })).toBe(true);
   });
-});
-
-describe('outfitName', () => {
-  it('등록된 의상은 의상 이름에 옷을 붙인다', () => {
-    expect(outfitName('fisher')).toBe('어부 옷');
-    expect(outfitName('default')).toBe('기본 옷');
-    expect(outfitName('snowman-body')).toBe('눈사람 몸');
-  });
-  it('모르는 의상 id는 기본 옷이다', () => {
-    expect(outfitName('nope')).toBe('기본 옷');
+  it('프리셋과 같은 색은 프리셋 이름, 아니면 직접 고른 색이다', () => {
+    expect(colorsName({ shirt: 6, pants: 1 })).toBe('어부');
+    expect(colorsName({ shirt: 3, pants: 3 })).toBe('직접 고른 색');
   });
 });
 
-describe('visibleOutfits와 outfitCountText, outfitDetail', () => {
-  it('시작 의상은 처음부터 보이고, 이벤트 의상은 받은 뒤에 보인다', () => {
-    expect(visibleOutfits(seed()).map(o => o.id)).toEqual(['default', 'fisher', 'sunset', 'navy', 'forest', 'nightsea']);
-    expect(visibleOutfits(seed({ outfits: ['snowman-body'] })).map(o => o.id)).toContain('snowman-body');
-    expect(outfitCountText(seed())).toBe('6/6');
-    expect(outfitCountText(seed({ outfits: ['snowman-body'] }))).toBe('7/7');
+describe('outfitName과 OUTFIT_GRID', () => {
+  it('등록된 의상은 이름을 돌려주고, 모르는 id는 기본이다', () => {
+    expect(outfitName('raincoat')).toBe('우비');
+    expect(outfitName('base')).toBe('기본');
+    expect(outfitName('nope')).toBe('기본');
+  });
+  it('격자는 기본·골드·이벤트 의상 7종을 모두 보인다', () => {
+    expect(OUTFIT_GRID.map(o => o.id)).toEqual(['base', 'raincoat', 'vest', 'uniform', 'coat', 'hood', 'snowman-body']);
+  });
+});
+
+describe('outfitDetail', () => {
+  it('기본 의상은 무료로 입고, 골드 의상은 미보유면 사기 판정을 본다', () => {
+    expect(outfitDetail(seed(), 'base')).toMatchObject({ owned: true, worn: true, source: 'starter', action: 'wear' });
+    expect(outfitDetail(seed(), 'raincoat')).toMatchObject({ owned: false, worn: false, source: 'gold', action: 'buy', price: 50_000 });
+    expect(outfitDetail(seed({ gold: 10_000 }), 'raincoat').buyBlock).toBeTruthy();
+    expect(outfitDetail(seed({ gold: 500_000 }), 'raincoat').buyBlock).toBeNull();
   });
 
-  it('시작 의상은 보유했고, 받지 않은 이벤트 의상은 입기 막힘 문구가 있다', () => {
-    expect(outfitDetail(seed(), 'fisher')).toMatchObject({ owned: true, worn: false, block: null, name: '어부' });
-    expect(outfitDetail(seed({ look: { outfit: 'navy', hat: null } }), 'navy')).toMatchObject({ owned: true, worn: true });
-    expect(outfitDetail(seed(), 'snowman-body')).toMatchObject({ owned: false, source: 'event' });
-    expect(outfitDetail(seed(), 'snowman-body').block).toBeTruthy();
-    expect(outfitDetail(seed({ outfits: ['snowman-body'] }), 'snowman-body')).toMatchObject({ owned: true, block: null });
+  it('보유한 골드 의상은 입을 수 있고, 미보유 이벤트 의상은 잠김 안내를 보인다', () => {
+    expect(outfitDetail(seed({ outfits: ['vest'] }), 'vest')).toMatchObject({ owned: true, action: 'wear' });
+    expect(outfitDetail(seed(), 'snowman-body')).toMatchObject({ owned: false, source: 'event', action: 'locked' });
+    expect(outfitDetail(seed(), 'snowman-body').eventHint).toBe('이벤트맵에 입장하면 우편으로 받을 수 있어요.');
   });
 });
 
@@ -64,7 +66,7 @@ describe('hatDetail', () => {
     expect(hatDetail(seed({ hats: ['cap-red'] }), 'cap-red')).toMatchObject({ owned: true, worn: false, action: 'wear' });
   });
   it('쓰고 있는 모자는 벗기 버튼이다', () => {
-    const game = seed({ hats: ['cap-red'], look: { outfit: 'default', hat: 'cap-red' } });
+    const game = seed({ hats: ['cap-red'], look: { shirt: 0, pants: 0, outfit: 'base', hat: 'cap-red' } });
     expect(hatDetail(game, 'cap-red')).toMatchObject({ owned: true, worn: true, action: 'unwear' });
   });
   it('없는 모자는 사기 버튼이고 골드가 충분하면 막지 않는다', () => {
@@ -100,7 +102,7 @@ describe('hatDetail', () => {
     });
     expect(d.unlock!.target).toBeGreaterThan(0);
 
-    const worn = hatDetail(seed({ hats: ['straw-hat'], look: { outfit: 'default', hat: 'straw-hat' } }), 'straw-hat');
+    const worn = hatDetail(seed({ hats: ['straw-hat'], look: { shirt: 0, pants: 0, outfit: 'base', hat: 'straw-hat' } }), 'straw-hat');
     expect(worn).toMatchObject({ owned: true, worn: true, source: 'achievement', action: 'unwear' });
     expect(worn.unlock).toEqual(d.unlock);
   });
@@ -171,7 +173,7 @@ describe('hatDetail', () => {
       eventHint: '겨울 이벤트 접속 선물',
     });
 
-    const worn = hatDetail(seed({ hats: ['santa-hat'], look: { outfit: 'default', hat: 'santa-hat' } }), 'santa-hat');
+    const worn = hatDetail(seed({ hats: ['santa-hat'], look: { shirt: 0, pants: 0, outfit: 'base', hat: 'santa-hat' } }), 'santa-hat');
     expect(worn).toMatchObject({
       owned: true,
       worn: true,
@@ -187,7 +189,7 @@ describe('resolveHatDisplay', () => {
     expect(resolveHatDisplay('santa-hat')).toEqual({
       id: 'santa-hat',
       name: '산타모자',
-      look: { outfit: 'default', hat: 'santa-hat' },
+      look: { shirt: 0, pants: 0, outfit: 'base', hat: 'santa-hat' },
     });
     expect(resolveHatDisplay('unknown-hat')).toEqual({
       id: 'unknown-hat',

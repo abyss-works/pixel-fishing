@@ -9,6 +9,7 @@ import { fmtGold } from '../../../ui/format';
 import HatBadge from '../../../ui/HatBadge';
 import Inset from '../../../ui/Inset';
 import ItemBadge from '../../../ui/ItemBadge';
+import OutfitBadge from '../../../ui/OutfitBadge';
 import Modal from '../../../ui/Modal';
 import Note from '../../../ui/Note';
 import NumberStepper from '../../../ui/NumberStepper';
@@ -628,6 +629,7 @@ export default function MailTab({ to = null }: {
                 {filteredMails.map(m => {
                   const items = m.items ?? [];
                   const hats = m.hats ?? [];
+                  const outfits = m.outfits ?? [];
                   return (
                     <tr key={m.id}>
                       <td className="text-2xs text-text-dim whitespace-nowrap">{fmtDT(m.createdAt)}</td>
@@ -635,10 +637,11 @@ export default function MailTab({ to = null }: {
                       <td className="text-xs">{m.title}</td>
                       <td className="text-xs text-right">{m.gold > 0 ? fmtGold(m.gold) : '-'}</td>
                       <td className="text-xs">
-                        {items.length > 0 || hats.length > 0 ? (
+                        {items.length > 0 || hats.length > 0 || outfits.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {items.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
                             {hats.map(hatId => <HatBadge key={hatId} id={hatId} />)}
+                            {outfits.map(outfitId => <OutfitBadge key={outfitId} id={outfitId} />)}
                           </div>
                         ) : <span className="text-text-dim">-</span>}
                       </td>

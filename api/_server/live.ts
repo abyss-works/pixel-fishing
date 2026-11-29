@@ -650,6 +650,8 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
               const prevLook = conn.presence?.look;
               const lookChanged = nextLook !== undefined && (
                 prevLook === undefined
+                || prevLook.shirt !== nextLook.shirt
+                || prevLook.pants !== nextLook.pants
                 || prevLook.outfit !== nextLook.outfit
                 || prevLook.hat !== nextLook.hat
               );

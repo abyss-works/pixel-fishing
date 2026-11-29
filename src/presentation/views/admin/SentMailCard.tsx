@@ -3,6 +3,7 @@ import Badge from '../../ui/Badge';
 import HatBadge from '../../ui/HatBadge';
 import Inset from '../../ui/Inset';
 import ItemBadge from '../../ui/ItemBadge';
+import OutfitBadge from '../../ui/OutfitBadge';
 import KeyValueRow from '../../ui/KeyValueRow';
 import { fmtGold } from '../../ui/format';
 import type { AdminIdentity } from '../../../features/admin/model/adminViews';
@@ -23,6 +24,7 @@ export default function SentMailCard({ mail, recipient }: {
 }) {
   const items = mail.items ?? [];
   const hats = mail.hats ?? [];
+  const outfits = mail.outfits ?? [];
   const status = sentMailStatus(mail);
 
   return (
@@ -48,10 +50,11 @@ export default function SentMailCard({ mail, recipient }: {
         <KeyValueRow compact label="수령 시각" value={mail.claimedAt ? fmtDT(mail.claimedAt) : '미수령'} />
       </Inset>
 
-      {(items.length > 0 || hats.length > 0) && (
+      {(items.length > 0 || hats.length > 0 || outfits.length > 0) && (
         <div className="flex flex-wrap gap-1">
           {items.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
           {hats.map(hatId => <HatBadge key={hatId} id={hatId} />)}
+          {outfits.map(outfitId => <OutfitBadge key={outfitId} id={outfitId} />)}
         </div>
       )}
     </Inset>

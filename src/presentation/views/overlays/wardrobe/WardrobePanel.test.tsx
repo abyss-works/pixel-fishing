@@ -11,6 +11,8 @@ function openHatsTab(game: GameState) {
     <WardrobePanel
       game={game}
       busy={false}
+      onWearOutfit={vi.fn()}
+      onBuyOutfit={vi.fn()}
       onChangeClothes={vi.fn()}
       onBuyHat={vi.fn()}
       onWearHat={vi.fn()}
@@ -70,5 +72,42 @@ describe('WardrobePanel(옷장 창) 모자 상세', () => {
     expect(screen.getByText(/이벤트 한정/)).toBeTruthy();
     expect(screen.getByText('겨울 이벤트 접속 선물')).toBeTruthy();
     expect(screen.getByRole('button', { name: '쓰기' })).toBeTruthy();
+  });
+});
+
+describe('WardrobePanel(옷장 창) 의상 상세', () => {
+  afterEach(cleanup);
+
+  function openOutfits(game: GameState) {
+    render(
+      <WardrobePanel
+        game={game}
+        busy={false}
+        onWearOutfit={vi.fn()}
+        onBuyOutfit={vi.fn()}
+        onChangeClothes={vi.fn()}
+        onBuyHat={vi.fn()}
+        onWearHat={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+  }
+
+  it('미보유 이벤트 의상은 잠긴 카드로 보이고 상세에 입장 우편 안내를 보인다', () => {
+    openOutfits(seed());
+    fireEvent.click(screen.getByRole('button', { name: '눈사람 몸 의상 고르기, 잠김' }));
+
+    expect(screen.getByText('이벤트맵에 입장하면 우편으로 받을 수 있어요.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '잠김' })).toBeTruthy();
+    expect(screen.queryByText(/50,000G/)).toBeNull();
+  });
+
+  it('골드가 모자라면 사기 버튼을 막고 이유를 보인다', () => {
+    openOutfits(seed({ gold: 0 }));
+    fireEvent.click(screen.getByRole('button', { name: '우비 의상 고르기, 잠김' }));
+
+    expect(screen.getByText('50,000G')).toBeTruthy();
+    expect(screen.getByText('골드가 부족해요.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /사기 50,000G/ })).toBeDisabled();
   });
 });

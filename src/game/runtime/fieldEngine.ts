@@ -109,8 +109,6 @@ export interface FieldCallbacks {
   onFrame?: (elapsedMs: number) => void;
   /** 이벤트 구역 도보 퇴장 트리거에 닿았을 때 알린다 */
   onLeaveEventZone?: () => void;
-  /** 눈사람 선물 트리거에 닿았을 때 알린다 — 사각형을 벗어날 때까지 다시 부르지 않는다 */
-  onSnowGift?: () => void;
   /** 일반 해역에 낚싯줄을 던졌을 때 서버 방치 큐 등록을 알린다 */
   onIdleStart?: (spot: SpotId) => void;
   /** 일반 해역에서 줄을 거두거나 이동으로 낚시를 멈췄을 때 서버 방치 큐 해제를 알린다 */
@@ -156,7 +154,6 @@ export class GameFieldEngine {
   /** 이벤트 구역 퇴장 트리거가 발동된 뒤 이동 입력을 떼거나 충분히 떨어질 때까지 재발화를 막는 래치 */
   private latchedLeaveEventZone: Point | null = null;
   /** 눈사람 선물 트리거가 발동된 뒤 그 사각형을 벗어날 때까지 재발화를 막는 래치 */
-  private latchedSnowGift = false;
   private readonly keys = new Set<string>();
   /** 모바일 원 패드의 이동 방향(길이 1). 패드가 없으면 null */
   private padDir: Point | null = null;
@@ -531,14 +528,6 @@ export class GameFieldEngine {
         this.callbacks.onLeaveEventZone?.();
         continue;
       }
-      if (trigger.action === 'snowGift') {
-        // 눈사람은 지나갈 수 있다. 사각형에 들어올 때 한 번만 알리고, 벗어날 때까지 다시 부르지 않는다
-        if (!this.latchedSnowGift) {
-          this.latchedSnowGift = true;
-          this.callbacks.onSnowGift?.();
-        }
-        continue;
-      }
       if (trigger.action === 'travel') {
         if (this.game.boat >= trigger.requiredBoat) {
           const to: SceneRef = { kind: 'region', id: trigger.to };
@@ -578,13 +567,6 @@ export class GameFieldEngine {
       ) >= BLOCK_RENEW_DISTANCE
     ) {
       this.latchedLeaveEventZone = null;
-    }
-    // 선물 사각형 밖으로 나가면 래치를 풀어 다시 들어올 때 한 번 더 알린다
-    if (this.latchedSnowGift && !this.def.triggers.some(
-      trigger => trigger.action === 'snowGift'
-        && inTrigger(this.pos, trigger.rect, this.def.wrapX ? this.def.bounds : undefined),
-    )) {
-      this.latchedSnowGift = false;
     }
     if (this.guestNotice.step(guestBlocked, this.pos, this.def.wrapX ? this.def.bounds.w : undefined)) this.callbacks.onEvent({ type: 'guest-blocked' });
     if (this.triggerNotice.step(triggerBlocked !== null, this.pos, this.def.wrapX ? this.def.bounds.w : undefined) && triggerBlocked !== null) {

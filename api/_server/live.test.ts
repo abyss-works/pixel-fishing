@@ -317,15 +317,15 @@ describe('실시간 채널 서버', () => {
     const a = connect(url, 'u1');
     const b = connect(url, 'u2');
     await a.next(); await b.next();
-    const look = { outfit: 'sunset', hat: 'cap-red' };
+    const look = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red' };
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 1, dir: 1, line: false, look }));
     expect(await b.next()).toMatchObject({ t: 'join', presence: { uid: 'u1', look } });
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 2, y: 1, dir: 1, line: false }));
     expect(await b.next()).toEqual({ t: 'move', uid: 'u1', region: 'sea', zone: null, x: 2, y: 1, dir: 1, line: false });
     expect(live.presenceOf('u1')?.look).toEqual(look);
-    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 2, y: 1, dir: 1, line: false, look: { outfit: 'nope', hat: null } }));
-    expect(await b.next()).toMatchObject({ t: 'move', look: { outfit: 'default', hat: null } });
-    expect(live.presenceOf('u1')?.look).toEqual({ outfit: 'default', hat: null });
+    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 2, y: 1, dir: 1, line: false, look: { shirt: 99, pants: 99, outfit: 'nope', hat: 'nope' } }));
+    expect(await b.next()).toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, outfit: 'base', hat: null } });
+    expect(live.presenceOf('u1')?.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null });
   });
 
   it('나중에 연결한 사람은 hello로 위치를 보낸 사람만 받고, 끊기면 leave가 간다', async () => {
@@ -1164,22 +1164,22 @@ describe('실시간 채팅 3방·지역 격리·쿨다운·중복 차단·공지
     await a.next();
     await b.next();
 
-    const actualLook = { outfit: 'sunset', hat: 'cap-red' };
+    const actualLook = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red' };
     a.ws.send(JSON.stringify({ t: 'move', region: 'championship', x: 1, y: 2, dir: 1, line: false, look: actualLook }));
     expect(await b.next()).toMatchObject({
       t: 'join',
-      presence: { uid: 'u1', region: 'championship', look: { outfit: 'sunset', hat: 'santa-hat' } },
+      presence: { uid: 'u1', region: 'championship', look: { shirt: 2, pants: 7, outfit: 'vest', hat: 'santa-hat' } },
     });
-    expect(live.presenceOf('u1')?.look).toEqual({ outfit: 'sunset', hat: 'santa-hat' });
+    expect(live.presenceOf('u1')?.look).toEqual({ shirt: 2, pants: 7, outfit: 'vest', hat: 'santa-hat' });
 
     // 구역 안에서 외형을 바꿔 보내도 모자는 산타모자로 고정되고, 벗어날 때 실제 외형이 복원된다
-    const updatedLook = { outfit: 'forest', hat: null };
+    const updatedLook = { shirt: 4, pants: 2, outfit: 'coat', hat: null };
     a.ws.send(JSON.stringify({ t: 'move', region: 'championship', x: 2, y: 2, dir: 1, line: false, look: updatedLook }));
     expect(await b.next()).toMatchObject({
       t: 'move',
       uid: 'u1',
       region: 'championship',
-      look: { outfit: 'forest', hat: 'santa-hat' },
+      look: { shirt: 4, pants: 2, outfit: 'coat', hat: 'santa-hat' },
     });
 
     // look 없이 일반 구역으로 나가도 직전에 기록한 실제 외형으로 복원된다
@@ -1198,9 +1198,9 @@ describe('실시간 채팅 3방·지역 격리·쿨다운·중복 차단·공지
       t: 'move',
       uid: 'u1',
       region: 'championship',
-      look: { outfit: 'forest', hat: 'santa-hat' },
+      look: { shirt: 4, pants: 2, outfit: 'coat', hat: 'santa-hat' },
     });
-    expect(live.presenceOf('u1')?.look).toEqual({ outfit: 'forest', hat: 'santa-hat' });
+    expect(live.presenceOf('u1')?.look).toEqual({ shirt: 4, pants: 2, outfit: 'coat', hat: 'santa-hat' });
   });
 });
 
