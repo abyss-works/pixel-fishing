@@ -231,6 +231,21 @@ describe('nextPositionMessage', () => {
     expect(nextPositionMessage(still, { ...at(1, 1), region: 'deep' }).msg).toMatchObject({ t: 'move', region: 'deep' });
   });
 
+  it('경계를 넘는 이동 방향은 최단 동서 차이로 고른다', () => {
+    const world = (x: number) => ({ ...at(x, 10), region: 'world' });
+    // 11515 → 5는 동쪽(1)이다. raw 차이(-11510)로는 서쪽(3)으로 뒤집힌다.
+    let r = nextPositionMessage(null, world(11515));
+    r = nextPositionMessage(r.sent, world(5));
+    expect(r.msg).toMatchObject({ t: 'move', region: 'world', x: 5, dir: 1 });
+    // 반대(5 → 11515)는 서쪽이다
+    let back = nextPositionMessage(null, world(5));
+    back = nextPositionMessage(back.sent, world(11515));
+    expect(back.msg).toMatchObject({ t: 'move', x: 11515, dir: 3 });
+    // 지역이 바뀌면 좌표계가 달라 wrap하지 않고 raw 차이로 방향을 고른다 (x=11515 → 104는 서쪽)
+    const moved = nextPositionMessage(back.sent, { ...at(104, 10), region: 'village' });
+    expect(moved.msg).toMatchObject({ t: 'move', region: 'village', dir: 3 });
+  });
+
   it('찌 위치를 함께 보내고, 같은 자리에서 다른 어군으로 던지면 move를 다시 보낸다', () => {
     const cast = nextPositionMessage(null, at(1, 1, true, { x: 30, y: 8 }));
     expect(cast.msg).toMatchObject({ t: 'move', line: true, bob: { x: 30, y: 8 } });

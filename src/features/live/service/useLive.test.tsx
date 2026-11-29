@@ -27,6 +27,7 @@ import { allowConsentGate, blockConsentGate, holdConsentGate, resetConsentGate }
 import { activeFieldDirectives, resetFxPlayback } from '../../display/service/fxPlayback';
 import { getSchoolDay, resetSchoolDay } from '../../gameplay/service/schoolDay';
 import { GLOBAL_CHAT_COOLDOWN_MS } from '../model/live';
+import { WORLD } from '../../../game/world';
 import {
   applyLocalNick,
   onMailEvent,
@@ -36,6 +37,7 @@ import {
   useChat,
   useLive,
   useLiveNotices,
+  liveFrame,
   usePlayersIn,
 } from './useLive';
 
@@ -431,5 +433,70 @@ describe('useLive 약관 수락 게이트 및 3방·공지 연동', () => {
     expect(activeFieldDirectives('world', Date.now())).toHaveLength(1);
     act(() => { blockConsentGate(); });
     expect(activeFieldDirectives('world', Date.now())).toEqual([]);
+  });
+});
+
+describe('경계를 넘는 peer의 화면 위치', () => {
+  const W = WORLD.bounds.w;
+  const worldMove = (x: number, bobX: number) => ({
+    t: 'move' as const, uid: 'u2', region: 'world', zone: null, x, y: 1000, dir: 1 as const, line: true,
+    bob: { x: bobX, y: 1005 },
+  });
+  const openWorldPeer = (x: number) => {
+    renderHook(() => useLive());
+    act(() => {
+      liveMock.connections[0].onMessage({
+        t: 'hello', you: 'u1', recentChat: [], schoolDay: '2026-11-20',
+        others: [{ uid: 'u2', nick: 'peer', boat: 1, fame: 0, region: 'world', x, y: 1000, dir: 1, line: false }],
+      });
+    });
+  };
+
+  it('peer x를 정본으로 접고 bob을 같은 사본에 맞춰 줄이 화면을 가로지르지 않는다', () => {
+    openWorldPeer(11510);
+    act(() => {
+      liveMock.connections[0].onMessage(worldMove(11510, 11500));
+      liveMock.connections[0].onMessage(worldMove(10, 20));
+    });
+    // 경계를 넘는 중간 프레임 — 보간 좌표는 주기 밖(11525)이지만 그리는 x는 정본이어야 한다
+    const frame = liveFrame('world', performance.now() + 75);
+    expect(frame.others).toHaveLength(1);
+    const peer = frame.others[0];
+    expect(peer.x).toBeGreaterThanOrEqual(0);
+    expect(peer.x).toBeLessThan(W);
+    expect(peer.bob).not.toBeNull();
+    const hand = fieldBoatHand(fieldBoatLayout(peer.boat, peer.x, peer.y, 0));
+    expect(Math.abs(peer.bob!.x - peer.x)).toBeLessThanOrEqual(W / 2);
+    expect(Math.abs(peer.bob!.x - hand.x)).toBeLessThanOrEqual(W / 2);
+  });
+
+  it('같은 바다 안 이동은 wrap 주기로 보간한다 — 경계를 넘어도 11,520px 스냅이 아니다', () => {
+    openWorldPeer(11510);
+    act(() => {
+      liveMock.connections[0].onMessage(worldMove(11510, 11500));
+      liveMock.connections[0].onMessage(worldMove(10, 20));
+    });
+    // 25ms는 송신 주기의 1/4 — 이전 위치 근처(11515)에서 미끄러지는 중이지 10으로 튀지 않는다
+    const peer = liveFrame('world', performance.now() + 25).others[0];
+    expect(peer.x).toBeGreaterThan(W / 2);
+  });
+
+  it('지역이 바뀌면 좌표 차가 작아도 바로 옮긴다 (좌표계가 다르다)', () => {
+    openWorldPeer(100);
+    act(() => {
+      liveMock.connections[0].onMessage(worldMove(100, 90));
+      liveMock.connections[0].onMessage({ ...worldMove(104, 94), region: 'village', y: 100 });
+    });
+    // 이전 코드는 거리 4px라 100→104를 100ms 동안 미끄러뜨렸다 — 지역 변경은 즉시 반영이다
+    expect(liveFrame('village', performance.now()).others[0].x).toBe(104);
+  });
+
+  it('접속자 키가 프로토타입 이름이어도 "이미 아는 peer"로 오인하지 않는다', () => {
+    openWorldPeer(100);
+    expect(() => {
+      act(() => {
+        liveMock.connections[0].onMessage({ ...worldMove(200, 190), uid: 'constructor' });
+      });
+    }).not.toThrow();
   });
 });

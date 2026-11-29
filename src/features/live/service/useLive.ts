@@ -5,7 +5,7 @@ import type { Look } from '../../../game/content/wardrobe';
 import type { Bob, ChatLine, NoticeItem, Presence, ServerMessage } from '../../../game/rules/live';
 import { glidePosition, LIVE_MOVE_MS, nextGlide } from '../../../game/rules/live';
 import type { Glide } from '../../../game/rules/live';
-import { REGION_PACKS } from '../../../game/world';
+import { nearestCopyX, REGION_PACKS, wrapX } from '../../../game/world';
 import type { RegionId } from '../../../game/world';
 
 import { fieldBoatHand, fieldBoatLayout } from '../../../game/rendering/pixel/sprites/fieldBoat';
@@ -25,14 +25,9 @@ import {
   othersInRegion,
   selectPlayersInRegion,
   withoutAuthor,
+  wrapPeriodOf,
 } from '../model/live';
 import type { Bubble, ChatError, ChatRoom, LiveState, MyPosition, PlayerListItem, SentPosition } from '../model/live';
-
-/** 그 지역이 동서 원통이면 x 주기(px), 아니면 undefined — 보간 거리를 wrap으로 잰다 */
-function wrapPeriodOf(region: string): number | undefined {
-  const pack = REGION_PACKS[region as RegionId];
-  return pack?.wrapX ? pack.bounds.w : undefined;
-}
 
 // 실시간 채널 연결과 다른 플레이어 상태 — 게임 화면이 떠 있는 동안 연결을 유지한다.
 // 연결은 로그인 쿠키로 인증되므로 세션이 선 뒤 열고, 계정이 바뀌면 새 쿠키로 다시 연다.
@@ -117,15 +112,19 @@ function receive(msg: ServerMessage): void {
   if (msg.t === 'guild') for (const listener of guildListeners) listener(msg);
   if (msg.t === 'nick') for (const listener of nickListeners) listener(msg);
   if (msg.t === 'mail') for (const listener of mailListeners) listener();
-  // 바다 사이 이동(지역 변경)은 좌표계가 달라지므로 wrap 없이 재서 멀리 떨어진 목표로 바로 옮긴다
-  const samePeerRegion = msg.t === 'move' && prev.others[msg.uid]?.presence.region === msg.region;
+  // 접속자 id는 임의 문자열이라 프로토타입 키(constructor 등)를 아는 접속자로 오인하지 않게 직접 확인한다
+  const prevPeer = 'uid' in msg && Object.hasOwn(prev.others, msg.uid) ? prev.others[msg.uid] : undefined;
   if (msg.t === 'move') {
-    const period = msg.uid in prev.others && !samePeerRegion ? undefined : wrapPeriodOf(msg.region);
-    glides.set(msg.uid, nextGlide(glides.get(msg.uid) ?? null, msg, performance.now(), period));
+    const samePeerRegion = prevPeer?.presence.region === msg.region;
+    const at = performance.now();
+    // 지역이 바뀌면 좌표계가 달라진다 — 거리와 무관하게 그 자리로 바로 옮긴다
+    glides.set(msg.uid, prevPeer && !samePeerRegion
+      ? { from: { x: msg.x, y: msg.y }, to: { x: msg.x, y: msg.y }, at }
+      : nextGlide(glides.get(msg.uid) ?? null, msg, at, wrapPeriodOf(msg.region)));
   }
-  const regionChanged = msg.t === 'move' && prev.others[msg.uid]?.presence.region !== msg.region;
-  const zoneChanged = msg.t === 'move' && (prev.others[msg.uid]?.presence.zone ?? null) !== (msg.zone ?? null);
-  const prevLook = msg.t === 'move' ? prev.others[msg.uid]?.presence.look : undefined;
+  const regionChanged = msg.t === 'move' && prevPeer?.presence.region !== msg.region;
+  const zoneChanged = msg.t === 'move' && (prevPeer?.presence.zone ?? null) !== (msg.zone ?? null);
+  const prevLook = prevPeer?.presence.look;
   const lookChanged = msg.t === 'move' && msg.look !== undefined
     && (prevLook?.outfit !== msg.look.outfit || prevLook?.hat !== msg.look.hat);
   const nickChanged = msg.t === 'nick' && state !== prev;
@@ -259,10 +258,15 @@ export function liveFrame(region: string, now: number): {
   const others = othersInRegion(state, region).map(o => {
     const { uid, x, y, nick, line, bob, look, boat, guild } = o.presence;
     const pos = glidePosition(glides.get(uid) ?? nextGlide(null, { x, y }, now), now);
+    const pack = REGION_PACKS[region as RegionId];
+    const period = pack?.wrapX ? pack.bounds.w : undefined;
+    // wrap 팩은 그리는 x를 정본으로 접고, 찌도 같은 사본으로 맞춘다 — 줄이 화면을 가로지르지 않게
+    const px = period ? wrapX(pos.x, pack!.bounds) : pos.x;
+    const pbob = bob ? { x: period ? nearestCopyX(bob.x, px, period) : bob.x, y: bob.y } : null;
     const bubble = speechOf(bubbleOf(said.get(uid) ?? null, typingAt.get(uid) ?? null, now));
     // 말풍선이 떠 있는 동안에는 방치 시간을 그리지 않는다
     const idle = bubble === null ? idleLabel(o.idleSince, wall) : null;
-    return { x: pos.x, y: pos.y, nick, line, bob: bob ?? null, stale: isStale(o, wall), bubble, idle, boat, guild: guild ?? null, ...(look ? { look } : {}) };
+    return { x: px, y: pos.y, nick, line, bob: pbob, stale: isStale(o, wall), bubble, idle, boat, guild: guild ?? null, ...(look ? { look } : {}) };
   });
   const mine = state.you === null ? null : said.get(state.you) ?? null;
   const bubble = speechOf(bubbleOf(mine, myTypingAt, now));
