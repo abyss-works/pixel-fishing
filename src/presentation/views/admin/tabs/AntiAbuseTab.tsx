@@ -5,8 +5,10 @@ import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
 import Note from '../../../ui/Note';
 import { cx } from '../../../ui/cx';
+import { useDialogs } from '../../../ui/useDialogs';
 import { adminGradeName, fmtNum, fmtDT } from '../../../../features/admin/model/metrics';
 import { adminIdentityLookup, selectAntiAbuseRows } from '../../../../features/admin/model/adminViews';
+import { integrityReleaseConfirmSpec, restrictConfirmSpec } from '../../../../features/admin/model/userActionConfirm';
 import {
   readAdminSpamFlags,
   readAdminUsers,
@@ -70,6 +72,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const { confirm, dialogs } = useDialogs();
 
   const users = usersQuery.data ?? NO_USERS;
   const flags = flagsQuery.data ?? NO_FLAGS;
@@ -103,11 +106,13 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
   );
   const stageCount = (stageNum: number) => stages.find(s => s.stage === stageNum)?.count ?? 0;
 
-  const releaseRestriction = async (userId: string) => {
-    setBusyUid(userId);
+  const releaseRestriction = async (target: AdminUserRow) => {
+    const ok = await confirm({ layer: 'app', ...restrictConfirmSpec(target, true) });
+    if (!ok) return;
+    setBusyUid(target.user_id);
     setActionError(null);
     try {
-      await actions.restrict(userId, false);
+      await actions.restrict(target.user_id, false);
     } catch (e) {
       setActionError(String((e as { message?: unknown }).message ?? e));
     } finally {
@@ -116,6 +121,8 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
   };
 
   const releaseIntegrity = async (userId: string) => {
+    const ok = await confirm({ layer: 'app', ...integrityReleaseConfirmSpec(identityOf(userId)) });
+    if (!ok) return;
     setBusyUid(userId);
     setActionError(null);
     try {
@@ -167,7 +174,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                       <td className="whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-1">
                           <Button size="xs" variant="primary" disabled={busy}
-                                  onClick={() => void releaseRestriction(u.user_id)}>
+                                  onClick={() => void releaseRestriction(u)}>
                             해제
                           </Button>
                           <Button size="xs" variant="ghost" onClick={() => setSelectedUid(u.user_id)}>
@@ -382,6 +389,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                       onClose={() => setSelectedUid(null)} onCompose={onCompose} />
         </Suspense>
       )}
+      {dialogs}
     </div>
   );
 }

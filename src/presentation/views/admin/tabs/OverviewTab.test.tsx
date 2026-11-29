@@ -154,6 +154,22 @@ describe('개요 탭', () => {
     expect(vi.mocked(api.admin.httpMetrics)).not.toHaveBeenCalled();
   });
 
+  it('즉시 처리 큐의 제재 해제는 확인 창을 거친 뒤에만 실행한다', async () => {
+    vi.mocked(api.admin.chatReports).mockResolvedValueOnce([{
+      id: 1, user_id: 'u2', message_id: 11, target_id: 'u1', created_at: '2026-11-05T02:30:00Z',
+      lines: [{ id: 11, uid: 'u1', nick: '어부', text: '신고된 말', at: '2026-11-05T02:30:00.000Z' }],
+    }]);
+    show('granted', 'admin', 'summary');
+
+    const queue = (await screen.findByRole('heading', { name: /즉시 처리 큐/ })).closest('section')!;
+    fireEvent.click(await within(queue).findByRole('button', { name: '제재 해제' }));
+    const dialog = await screen.findByRole('dialog', { name: '제재 해제' });
+    expect(vi.mocked(api.admin.restrict)).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '해제하기' }));
+    await waitFor(() => expect(vi.mocked(api.admin.restrict)).toHaveBeenCalledWith('u1', false));
+  });
+
   it('maintainer 역할에서 명부 시각·수치가 null이어도 userAggregates로 DAU·WAU·MAU·신규·등록 수를 표시한다', async () => {
     vi.mocked(api.admin.overview).mockResolvedValueOnce({
       ...sampleOverview(),

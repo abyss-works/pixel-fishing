@@ -13,6 +13,7 @@ import { cx } from '../../../ui/cx';
 import { useDialogs } from '../../../ui/useDialogs';
 import { adminGradeName, fmtNum, fmtDT, eventSummary, EVENT_LABELS, formatAdminEnergy, RISKY_EVENT_TYPES } from '../../../../features/admin/model/metrics';
 import { adminBoatName, adminNumber, adminUserLabel, selectAdminUserDetail } from '../../../../features/admin/model/adminViews';
+import { restrictConfirmSpec, revokeSessionsConfirmSpec } from '../../../../features/admin/model/userActionConfirm';
 import { fmtDuration } from '../../../../features/admin/model/dashboard';
 import { REGION_NAMES, formatAdminLocation } from '../../../../features/admin/model/regions';
 import { readAdminSpamFlags, readAdminUserEvents, readAdminUserState } from '../../../../features/admin/service/queries';
@@ -412,21 +413,12 @@ function UserActions({ user, onCompose, confirm }: {
   };
 
   const toggleRestrict = async () => {
-    const ok = await confirm(restricted
-      ? { layer: 'app', title: '제재 해제', confirmLabel: '해제하기',
-          body: `${adminUserLabel(user)} 계정의 제재를 풀어요. 다시 게임을 진행할 수 있어요.` }
-      : { layer: 'app', title: '계정 제재', confirmLabel: '제재하기',
-          body: `${adminUserLabel(user)} 계정의 게임 진행을 막아요. 자산과 기록은 그대로 남고, 나중에 해제할 수 있어요.` });
+    const ok = await confirm({ layer: 'app', ...restrictConfirmSpec(user, restricted) });
     if (ok) await run(() => actions.restrict(user.user_id, !restricted));
   };
 
   const revokeAllSessions = async () => {
-    const ok = await confirm({
-      layer: 'app',
-      title: '세션 강제 종료',
-      confirmLabel: '종료하기',
-      body: `${adminUserLabel(user)} 계정의 활성 로그인 세션을 모두 종료해요. 진행 중인 게임과 관리자 세션이 풀려요.`,
-    });
+    const ok = await confirm({ layer: 'app', ...revokeSessionsConfirmSpec(user) });
     if (ok) {
       await run(async () => {
         const res = await actions.revokeSessions(user.user_id);

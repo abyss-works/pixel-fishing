@@ -5,8 +5,10 @@ import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
 import Note from '../../../ui/Note';
 import { cx } from '../../../ui/cx';
+import { useDialogs } from '../../../ui/useDialogs';
 import { fmtNum, fmtDT, lastNDays, EVENT_LABELS, eventSummary, RISKY_EVENT_TYPES } from '../../../../features/admin/model/metrics';
 import { adminIdentityLookup, selectRiskSignals } from '../../../../features/admin/model/adminViews';
+import { restrictConfirmSpec } from '../../../../features/admin/model/userActionConfirm';
 import {
   fmtDuration, latestRetention, selectActiveUsers, selectDailySeries,
   selectTotalUsersCount,
@@ -77,6 +79,7 @@ export default function OverviewTab({
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const { confirm, dialogs } = useDialogs();
 
   const isSummarySection = section === 'summary';
   const overview = useAdminOverview(DEFAULT_RANGE_DAYS);
@@ -124,6 +127,11 @@ export default function OverviewTab({
   ];
 
   const toggleRestrict = async (target: AdminUserRow) => {
+    const ok = await confirm({
+      layer: 'app',
+      ...restrictConfirmSpec(target, target.restricted === true),
+    });
+    if (!ok) return;
     setBusyUid(target.user_id);
     setActionError(null);
     try {
@@ -385,6 +393,7 @@ export default function OverviewTab({
                       onClose={() => setSelectedUid(null)} onCompose={onCompose} />
         </Suspense>
       )}
+      {dialogs}
     </div>
   );
 }

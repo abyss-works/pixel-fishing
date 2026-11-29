@@ -118,26 +118,37 @@ function show(section: 'directory' | 'sanctions', role: AdminRole = 'admin', vie
 }
 
 describe('플레이어 탭', () => {
-  it('검색·명부 구역 — 4종 필터·7열 압축 표·인라인 상세 패널·전체 상세 모달 드릴다운이 동작한다', async () => {
+  it('검색·명부 구역 — 4종 필터·6열 압축 표·상시 2열 상세 패널·전체 상세 모달 드릴다운이 동작한다', async () => {
     show('directory');
     expect(await screen.findByText('바다친구(friend@example.com)')).toBeInTheDocument();
     expect(screen.getByText('1/1명')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '무결성 감등' })).toBeInTheDocument();
+    const filters = screen.getByRole('group', { name: '명부 빠른 필터' });
+    expect(within(filters).getAllByRole('button')).toHaveLength(4);
+    expect(within(filters).getByRole('button', { name: '무결성 감등' })).toBeInTheDocument();
+    expect(within(filters).getByRole('button', { name: '전체' })).toHaveAttribute('data-tier', 'emphasis');
 
     const row = screen.getByText('바다친구(friend@example.com)').closest('tr')!;
     expect(within(row).getByText('30')).toBeInTheDocument();
     expect(within(row).getByText('1,200')).toBeInTheDocument();
     expect(within(row).getByText('제재')).toBeInTheDocument();
     expect(await within(row).findByText('감등 1')).toBeInTheDocument();
+    // 표는 6열 압축 구성이며 행에 즉시 동작 버튼을 두지 않는다
+    expect(row.closest('table')!.querySelectorAll('th')).toHaveLength(6);
+    expect(within(row).queryByRole('button')).toBeNull();
 
-    fireEvent.click(within(row).getByRole('button', { name: '우편' }));
-    expect(mocks.compose).toHaveBeenCalledWith(UID);
+    // 미선택 우측 패널은 자리를 지키는 플레이스홀더다
+    expect(screen.getByText('선택된 플레이어가 없어요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '전체 상세 모달' })).toBeNull();
 
-    // 행 클릭 시 선택 강조되고 표 아래 인라인 상세·조치 패널이 열린다
+    // 행 클릭 시 선택 강조되고 우측 상세·조치 패널이 채워진다
     fireEvent.click(screen.getByText('바다친구(friend@example.com)'));
     expect(row).toHaveClass('is-selected');
+    expect(screen.queryByText('선택된 플레이어가 없어요.')).toBeNull();
     expect(await screen.findByText('태평양')).toBeInTheDocument();
     expect(screen.getByText('1시간 23분')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '우편 보내기' }));
+    expect(mocks.compose).toHaveBeenCalledWith(UID);
 
     // [전체 상세 모달] 버튼으로 기존 UserDetail 모달을 연다
     fireEvent.click(screen.getByRole('button', { name: '전체 상세 모달' }));
@@ -164,20 +175,50 @@ describe('플레이어 탭', () => {
     expect(within(dialog).queryByText('도감 ↔ 이벤트 대조')).toBeNull();
   });
 
-  it('플레이어 선택 시 상세·조치 패널이 열리고 닫기 클릭 시 사라진다', async () => {
+  it('명부 행은 키보드로 선택해 우측 상세 패널을 연다', async () => {
+    show('directory');
+    const row = (await screen.findByText('바다친구(friend@example.com)')).closest('tr')!;
+    expect(row).toHaveAttribute('tabindex', '0');
+
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('선택된 플레이어가 없어요.')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(row).toHaveAttribute('aria-selected', 'false');
+    fireEvent.keyDown(row, { key: ' ' });
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: '전체 상세 모달' })).toBeInTheDocument();
+  });
+
+  it('플레이어 선택 전후 우측 상세 패널이 자리를 지키고 플레이스홀더와 상세가 바뀐다', async () => {
     show('directory');
 
     const identity = await screen.findByText('바다친구(friend@example.com)');
-    expect(screen.queryByRole('heading', { name: /플레이어 상세 및 조치/ })).toBeNull();
+    expect(screen.getByRole('heading', { name: '플레이어 상세 및 조치' })).toBeInTheDocument();
+    expect(screen.getByText('선택된 플레이어가 없어요.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
 
     fireEvent.click(identity);
     expect(screen.getByRole('heading', { name: /플레이어 상세 및 조치/ })).toBeInTheDocument();
+    expect(screen.queryByText('선택된 플레이어가 없어요.')).toBeNull();
     expect(screen.getByRole('button', { name: '전체 상세 모달' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
-    expect(screen.queryByRole('heading', { name: /플레이어 상세 및 조치/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
+    expect(screen.getByText('선택된 플레이어가 없어요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '전체 상세 모달' })).toBeNull();
+  });
+
+  it('명부 로딩은 스켈레톤으로, 빈 목록은 공용 빈 상태로 표시한다', async () => {
+    vi.mocked(api.admin.users).mockImplementationOnce(() => new Promise(() => {}));
+    show('directory');
+    expect(screen.getByRole('status', { name: '유저 명부를 불러오는 중' })).toBeInTheDocument();
+
+    cleanup();
+    vi.mocked(api.admin.users).mockResolvedValueOnce([]);
+    show('directory');
+    expect(await screen.findByText('조건에 맞는 플레이어가 없어요.')).toBeInTheDocument();
   });
 
   it('제재·무결성 구역 — 요약 보기에서 활성 제재와 무결성 단계 2열만, 상세 보기에서 이상치 표를 함께 그린다', async () => {
@@ -189,12 +230,28 @@ describe('플레이어 탭', () => {
     expect(screen.queryByRole('heading', { name: /PERFECT 판정 비율 이상치/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '오탐 해제' }));
+    expect(vi.mocked(api.admin.releaseIntegrityStage)).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: '해제하기' }));
     await waitFor(() => expect(vi.mocked(api.admin.releaseIntegrityStage)).toHaveBeenCalledWith(UID));
 
     cleanup();
     show('sanctions', 'admin', 'detail');
     expect(await screen.findByRole('heading', { name: /PERFECT 판정 비율 이상치/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /무결성 등급 분포 비교/ })).toBeInTheDocument();
+  });
+
+  it('활성 제재 해제는 확인 창을 거친 뒤에만 실행한다', async () => {
+    show('sanctions');
+    const sanctions = screen.getByRole('heading', { name: '활성 제재 현황' }).closest('section')!;
+    const row = (await within(sanctions).findByText('바다친구(friend@example.com)')).closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: '해제' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '제재 해제' });
+    expect(within(dialog).getByText(/바다친구\(friend@example.com\) 계정의 제재를 풀어요/)).toBeInTheDocument();
+    expect(mocks.restrict).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '해제하기' }));
+    await waitFor(() => expect(mocks.restrict).toHaveBeenCalledWith(UID, false));
   });
 
   it('사용자 상세의 관리 조치 — 우편 보내기, 확인을 거친 제재 해제, 세션 강제 종료', async () => {
@@ -221,6 +278,20 @@ describe('플레이어 탭', () => {
     fireEvent.click(await screen.findByRole('button', { name: '종료하기' }));
     await waitFor(() => expect(mocks.revokeSessions).toHaveBeenCalledWith(UID));
     expect(await within(dialog).findByText('활성 세션 2건을 종료했어요.')).toBeInTheDocument();
+  });
+
+  it('우측 상세 패널의 제재 해제는 확인 창을 거친 뒤에만 실행한다', async () => {
+    show('directory');
+    const row = (await screen.findByText('바다친구(friend@example.com)')).closest('tr')!;
+    fireEvent.click(row);
+    fireEvent.click(screen.getByRole('button', { name: '제재 해제' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '제재 해제' });
+    expect(within(dialog).getByText(/바다친구\(friend@example.com\) 계정의 제재를 풀어요/)).toBeInTheDocument();
+    expect(mocks.restrict).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '해제하기' }));
+    await waitFor(() => expect(mocks.restrict).toHaveBeenCalledWith(UID, false));
   });
 
   it('maintainer 역할도 검색·명부·상세 모달을 동일하게 사용하고 이메일·가입일 메타만 미노출한다', async () => {
