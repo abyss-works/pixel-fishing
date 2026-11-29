@@ -27,7 +27,7 @@ import type { ArtifactHolder } from './artifactLevel.js';
 import { namedById } from '../content/named.js';
 import { isTutorialId } from '../content/tutorials.js';
 import type { TutorialId } from '../content/tutorials.js';
-import { DEFAULT_LOOK, hatById, safeLook } from '../content/wardrobe.js';
+import { DEFAULT_LOOK, hatById, isStarterOutfit, safeLook, safeOutfits } from '../content/wardrobe.js';
 import type { Look } from '../content/wardrobe.js';
 import { isAchievementCounterKey } from '../content/achievements.js';
 import type { AchievementCounters, AchievementMap } from '../content/achievements.js';
@@ -162,10 +162,12 @@ export interface GameState {
   firstCatch: FirstCatch;
   /** 본 튜토리얼 — 트리거마다 한 번만 뜨게 한다. 세이브 v8에 접어서 도입(없으면 빈 목록) */
   tutorials: TutorialId[];
-  /** 캐릭터 외형 — 웃옷·바지 팔레트 번호와 쓴 모자. 세이브 v8에 접어서 도입(없으면 기본 외형) */
+  /** 캐릭터 외형 — 입은 의상과 쓴 모자. 세이브 v8에 접어서 도입(없으면 기본 외형) */
   look: Look;
   /** 가진 모자 id — 쓴 모자(look.hat)는 이 목록에 있다. 없으면 빈 목록 */
   hats: string[];
+  /** 받은 이벤트 의상 id — 시작 의상은 여기 없다. 없으면 빈 목록 */
+  outfits: string[];
   /** 업적 상태 — id에서 수령 가능·수령 완료로. 모르는 업적 id도 보존한다 */
   achievements: AchievementMap;
   /** 업적 카운터 — 런타임·패치 전달용 */
@@ -515,6 +517,7 @@ export function newState(): GameState {
     tutorials: [],
     look: DEFAULT_LOOK,
     hats: [],
+    outfits: [],
     achievements: {},
     achievementCounters: {},
     clearedNamed: [],
@@ -1199,6 +1202,7 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
   }
   // 최종 위생 처리 — 손상된 필드는 기본값으로
   const hats = safeHats(s.hats);
+  const outfits = safeOutfits(s.outfits);
   const look = safeLook(s.look);
   const dex = safeDex(s.dex);
   const fame = typeof s.fame === 'number' ? s.fame : 0;
@@ -1227,8 +1231,9 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     namedPity: safeNamedPity(s.namedPity),
     firstCatch: safeFirstCatch(s.firstCatch, dex, fame),
     tutorials: Array.isArray(s.tutorials) ? s.tutorials.filter(isTutorialId) : [],
-    look: look.hat === null || hats.includes(look.hat) ? look : { ...look, hat: null },
+    look: sanitizeLook(look, hats, outfits),
     hats,
+    outfits,
     achievements: safeAchievements(s.achievements),
     achievementCounters: safeAchievementCounters(s.achievementCounters),
     clearedNamed: safeStrings(s.clearedNamed),
@@ -1237,6 +1242,14 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     fortune: safeFortune(s.fortune),
     potions: safePotions(s.potions),
   };
+}
+
+/** 외형 위생 — 모자는 보유 목록에 있어야 하고, 의상은 시작 의상이거나 보유 목록에 있어야 한다.
+ *  어긋나면 각각 모자 없음·기본 의상으로 되돌린다 */
+function sanitizeLook(look: Look, hats: readonly string[], outfits: readonly string[]): Look {
+  const hat = look.hat === null || hats.includes(look.hat) ? look.hat : null;
+  const outfit = isStarterOutfit(look.outfit) || outfits.includes(look.outfit) ? look.outfit : DEFAULT_LOOK.outfit;
+  return { outfit, hat };
 }
 
 /** 자동 잠금 추적 맵 위생 — 비어 있지 않은 문자열 키와 문자열 uid만 살린다.

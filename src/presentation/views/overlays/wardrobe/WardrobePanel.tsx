@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { HATS, LOOK_PRESETS, PANTS_COLORS, SHIRT_COLORS, hatById } from '../../../../game/content/wardrobe';
+import { HATS, hatById } from '../../../../game/content/wardrobe';
 import type { Look } from '../../../../game/content/wardrobe';
 import type { GameState } from '../../../../game/rules/logic';
-import { clothesChanged, hatCountText, hatDetail, outfitName, visibleHats } from '../../../../features/wardrobe/model/wardrobe';
+import {
+  hatCountText, hatDetail, outfitChanged, outfitCountText, outfitDetail, outfitName, visibleHats, visibleOutfits,
+} from '../../../../features/wardrobe/model/wardrobe';
 import Button from '../../../ui/Button';
-import ColorSwatch from '../../../ui/ColorSwatch';
 import Inset from '../../../ui/Inset';
 import ModalCard from '../../../ui/ModalCard';
 import PersonSprite from '../../../ui/PersonSprite';
@@ -20,22 +21,23 @@ type Screen = 'clothes' | 'hats';
 
 // 옷장 창 — 680 폭, 높이 고정. 제목 아래 미리보기 줄(확대 그림, 배 위 필드 크기 그림, 이름)은 어느 탭에서나 같은 자리에 두고,
 // 그 아래 탭 둘(옷, 모자 가진 수/전체)을 둔다.
-// 옷 탭은 고르면 미리보기에만 반영하고 아래 줄의 [입기]로 확정한다. 모자 탭은 칸을 고르면 미리보기에 씌워 보이고, 상세 칸의 버튼으로 사거나 쓴다.
-export default function WardrobePanel({ game, busy, onChangeClothes, onBuyHat, onWearHat, onClose }: {
+// 옷 탭은 의상 칸을 고르면 미리보기에만 반영하고 아래 줄의 [입기]로 확정한다. 모자 탭은 칸을 고르면 미리보기에 씌워 보이고, 상세 칸의 버튼으로 사거나 쓴다.
+export default function WardrobePanel({ game, busy, onWearOutfit, onBuyHat, onWearHat, onClose }: {
   game: GameState;
   busy: boolean;
-  onChangeClothes: (shirt: number, pants: number) => void;
+  onWearOutfit: (outfitId: string) => void;
   onBuyHat: (hatId: string) => void;
   onWearHat: (hatId: string | null) => void;
   onClose: () => void;
 }) {
   const hats = visibleHats(game);
+  const outfits = visibleOutfits(game);
   const [screen, setScreen] = useState<Screen>('clothes');
-  const [pick, setPick] = useState({ shirt: game.look.shirt, pants: game.look.pants });
+  const [pick, setPick] = useState(game.look.outfit);
   const [hatId, setHatId] = useState(game.look.hat ?? HATS[0].id);
-  const changed = clothesChanged(game.look, pick);
+  const changed = outfitChanged(game.look, pick);
   const hatOnPreview = screen === 'hats' ? hatId : game.look.hat;
-  const preview: Look = { shirt: pick.shirt, pants: pick.pants, hat: hatOnPreview };
+  const preview: Look = { outfit: pick, hat: hatOnPreview };
   const caption = screen === 'hats' ? '써 본 모습' : changed ? '고른 모습' : '지금 입은 모습';
 
   return (
@@ -50,7 +52,7 @@ export default function WardrobePanel({ game, busy, onChangeClothes, onBuyHat, o
       </Inset>
       <TabBar
         tabs={[
-          { key: 'clothes' as Screen, label: '옷' },
+          { key: 'clothes' as Screen, label: `옷 ${outfitCountText(game)}` },
           { key: 'hats' as Screen, label: `모자 ${hatCountText(game)}` },
         ]}
         activeKey={screen}
@@ -60,27 +62,29 @@ export default function WardrobePanel({ game, busy, onChangeClothes, onBuyHat, o
         <div className="flex flex-col gap-2 flex-1 min-h-0">
           <div className={`flex flex-col gap-3 flex-1 min-h-0 ${SCROLL_Y}`}>
             <div>
-              <Subheading>기본 옷차림</Subheading>
-              <div className="grid grid-cols-6 gap-2 mobile:grid-cols-3">
-                {LOOK_PRESETS.map(p => (
-                  <SlotCell key={p.name} ariaLabel={`${p.name} 옷 고르기`}
-                            picked={pick.shirt === p.shirt && pick.pants === p.pants}
-                            onSelect={() => setPick({ shirt: p.shirt, pants: p.pants })}
-                            className="flex flex-col items-center gap-0.5 py-1.5">
-                    <PersonSprite look={{ shirt: p.shirt, pants: p.pants, hat: null }} scale={3} />
-                    <span className="text-xs">{p.name}</span>
-                  </SlotCell>
-                ))}
+              <Subheading>의상</Subheading>
+              <div className="grid grid-cols-4 gap-2 mobile:grid-cols-3">
+                {outfits.map(o => {
+                  const worn = game.look.outfit === o.id;
+                  return (
+                    <SlotCell key={o.id} ariaLabel={`${o.name} 옷 고르기${worn ? ', 입는 중' : ''}`}
+                              form={worn ? 'pressed' : 'raised'} picked={pick === o.id}
+                              onSelect={() => setPick(o.id)}
+                              className="flex flex-col items-center gap-0.5 py-1.5">
+                      <PersonSprite look={{ outfit: o.id, hat: null }} scale={3} />
+                      <span className="text-xs">{o.name}</span>
+                    </SlotCell>
+                  );
+                })}
               </div>
             </div>
-            <ColorRow title="웃옷" colors={SHIRT_COLORS} picked={pick.shirt} onPick={shirt => setPick(v => ({ ...v, shirt }))} />
-            <ColorRow title="바지" colors={PANTS_COLORS} picked={pick.pants} onPick={pants => setPick(v => ({ ...v, pants }))} />
+            <OutfitDetailBox game={game} outfitId={pick} />
           </div>
           <div className="flex justify-end gap-2 shrink-0">
             <Button variant="ghost" disabled={!changed || busy}
-                    onClick={() => setPick({ shirt: game.look.shirt, pants: game.look.pants })}>되돌리기</Button>
+                    onClick={() => setPick(game.look.outfit)}>되돌리기</Button>
             <Button variant="primary" disabled={!changed || busy}
-                    onClick={() => onChangeClothes(pick.shirt, pick.pants)}>입기</Button>
+                    onClick={() => onWearOutfit(pick)}>입기</Button>
           </div>
         </div>
       ) : (
@@ -94,7 +98,7 @@ export default function WardrobePanel({ game, busy, onChangeClothes, onBuyHat, o
                           form={worn ? 'pressed' : owned ? 'raised' : 'sunken'} picked={hatId === h.id}
                           onSelect={() => setHatId(h.id)}
                           className="flex flex-col items-center gap-0.5 py-1.5">
-                  <PersonSprite look={{ shirt: pick.shirt, pants: pick.pants, hat: h.id }} scale={3} />
+                  <PersonSprite look={{ outfit: pick, hat: h.id }} scale={3} />
                   <span className="text-xs">{h.name}</span>
                 </SlotCell>
               );
@@ -107,22 +111,18 @@ export default function WardrobePanel({ game, busy, onChangeClothes, onBuyHat, o
   );
 }
 
-/** 색 칸 한 줄 — 팔레트 색마다 고르는 칸이다 */
-function ColorRow({ title, colors, picked, onPick }: {
-  title: string; colors: readonly string[]; picked: number; onPick: (index: number) => void;
-}) {
+/** 고른 의상의 상세 칸 — 높이를 고정해 버튼이 바뀌어도 배치가 흔들리지 않는다 */
+function OutfitDetailBox({ game, outfitId }: { game: GameState; outfitId: string }) {
+  const d = outfitDetail(game, outfitId);
+  const state = d.worn ? '입고 있어요.' : d.owned ? '입을 수 있어요.' : '아직 없어요.';
   return (
-    <div>
-      <Subheading>{title}</Subheading>
-      <div className="grid grid-cols-12 gap-1.5 mobile:grid-cols-6">
-        {colors.map((c, i) => (
-          <SlotCell key={c} ariaLabel={`${title} ${i + 1}번 색`} picked={picked === i} onSelect={() => onPick(i)}
-                    className="flex items-center justify-center p-1.5">
-            <ColorSwatch color={c} big />
-          </SlotCell>
-        ))}
-      </div>
-    </div>
+    <Inset className="flex flex-col gap-1 min-h-[64px] py-2 px-3 shrink-0">
+      <b className="pf-accent text-base text-gold">{d.name}</b>
+      <span className="text-xs text-text-dim break-keep break-words">
+        {d.source === 'starter' ? '처음부터 입을 수 있는 옷' : (d.block ?? '이벤트에서 받은 옷')}
+      </span>
+      {d.owned && <span className="text-xs text-text-dim">{state}</span>}
+    </Inset>
   );
 }
 

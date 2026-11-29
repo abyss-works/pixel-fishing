@@ -10,7 +10,7 @@ import { RECIPES, recipeWaitMs } from '../../../game/content/cooking';
 import { FISH } from '../../../game/content/fish';
 import { NAMED } from '../../../game/content/named';
 import { SPOTS } from '../../../game/content/spots';
-import { HATS, LOOK_PRESETS, PANTS_COLORS, SHIRT_COLORS } from '../../../game/content/wardrobe';
+import { HATS, OUTFITS } from '../../../game/content/wardrobe';
 import { ZONE_IDS, ZONES } from '../../../game/content/zones';
 import { isBigSize } from '../../../game/rules/logic';
 import {
@@ -119,17 +119,18 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(summaryOf('bonus-zone-variant-pacific')).toBe('태평양 도감 돌연변이 포획 수');
   });
 
-  it('5) 모자 60종(상점 5 + 업적 52 + 이벤트 3)과 의상 팔레트·프리셋 6종이 정본과 일치한다', () => {
+  it('5) 모자 61종(상점 5 + 업적 52 + 이벤트 4)과 의상 7종이 정본과 일치한다', () => {
     const w = CONTENT_CATALOG.wardrobe;
     expect(w.hats).toHaveLength(HATS.length);
-    expect(w.hats).toHaveLength(60);
+    expect(w.hats).toHaveLength(61);
     expect(w.shopHatCount).toBe(5);
     expect(w.achievementHatCount).toBe(52);
-    expect(w.eventHatCount).toBe(3);
-    expect(w.shirtColors).toHaveLength(SHIRT_COLORS.length);
-    expect(w.pantsColors).toHaveLength(PANTS_COLORS.length);
-    expect(w.presets).toHaveLength(LOOK_PRESETS.length);
-    expect(w.presets).toHaveLength(6);
+    expect(w.eventHatCount).toBe(4);
+    expect(w.outfits).toHaveLength(OUTFITS.length);
+    expect(w.outfits).toHaveLength(7);
+    expect(w.starterOutfitCount).toBe(6);
+    expect(w.eventOutfitCount).toBe(1);
+    expect(w.defaultLook).toEqual({ outfit: 'default', hat: null });
 
     for (const h of w.hats.filter(it => it.source === 'achievement')) {
       expect(h.achievementName).not.toBeNull();
@@ -139,6 +140,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
       { id: 'event-hat-basin-conical', sourceLabel: '이벤트' },
       { id: 'event-hat-abyss-crown', sourceLabel: '이벤트' },
       { id: 'santa-hat', sourceLabel: '이벤트' },
+      { id: 'snowman-head', sourceLabel: '이벤트' },
     ]);
   });
 

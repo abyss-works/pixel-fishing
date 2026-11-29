@@ -1,5 +1,5 @@
-import { DEFAULT_LOOK, HATS, LOOK_PRESETS, hatById, isAchievementHat, isEventHat } from '../../../game/content/wardrobe';
-import type { Hat, HatSource, Look } from '../../../game/content/wardrobe';
+import { DEFAULT_LOOK, HATS, OUTFITS, hatById, isAchievementHat, isEventHat, isStarterOutfit, outfitById } from '../../../game/content/wardrobe';
+import type { Hat, HatSource, Look, Outfit } from '../../../game/content/wardrobe';
 import { achievementForHatId, namedSpoilerPlace } from '../../../game/content/achievements';
 import { achievementProgress } from '../../../game/rules/achievements';
 import { REJECT_TEXT, canBuyHat } from '../../../game/rules/rules';
@@ -31,15 +31,50 @@ export function resolveHatDisplay(id: string): HatDisplayInfo {
   };
 }
 
-/** 고른 옷이 지금 입은 옷과 다른가 — [입기]·[되돌리기] 활성 기준 */
-export function clothesChanged(worn: Look, pick: { shirt: number; pants: number }): boolean {
-  return worn.shirt !== pick.shirt || worn.pants !== pick.pants;
+/** 고른 의상이 지금 입은 의상과 다른가 — [입기]·[되돌리기] 활성 기준 */
+export function outfitChanged(worn: Look, pick: string): boolean {
+  return worn.outfit !== pick;
 }
 
-/** 옷 조합 이름 — 프리셋과 같으면 `<프리셋 이름> 옷`, 아니면 직접 고른 옷 */
-export function outfitName(pick: { shirt: number; pants: number }): string {
-  const preset = LOOK_PRESETS.find(p => p.shirt === pick.shirt && p.pants === pick.pants);
-  return preset ? `${preset.name} 옷` : '직접 고른 옷';
+/** 의상 이름 — `<이름> 옷`, 모르는 id는 기본 옷 */
+export function outfitName(id: string): string {
+  const outfit = outfitById(id);
+  return outfit ? `${outfit.name} 옷` : '기본 옷';
+}
+
+/** 옷장 옷 탭에 보이는 의상 — 시작 의상과 이미 받은 이벤트 의상만 */
+export function visibleOutfits(game: Pick<GameState, 'outfits'>): readonly Outfit[] {
+  return OUTFITS.filter(o => o.source === 'starter' || game.outfits.includes(o.id));
+}
+
+/** 옷 탭 라벨의 가진 수/전체 — 시작 의상은 처음부터 가진 것으로 센다 */
+export function outfitCountText(game: Pick<GameState, 'outfits'>): string {
+  return `${visibleOutfits(game).length}/${OUTFITS.length}`;
+}
+
+export interface OutfitDetail {
+  name: string;
+  source: Outfit['source'];
+  /** 지금 입고 있는가 */
+  worn: boolean;
+  /** 입을 수 있는가 — 시작 의상이거나 보유 목록에 있다 */
+  owned: boolean;
+  /** 입기가 막힌 이유. 입을 수 있으면 null */
+  block: string | null;
+}
+
+/** 의상 상세 칸의 이름·출처·버튼 판정 */
+export function outfitDetail(game: GameState, id: string): OutfitDetail {
+  const outfit = outfitById(id);
+  if (!outfit) return { name: '기본 옷', source: 'starter', worn: false, owned: false, block: '없는 옷이에요.' };
+  const owned = isStarterOutfit(outfit.id) || game.outfits.includes(outfit.id);
+  return {
+    name: outfit.name,
+    source: outfit.source,
+    worn: game.look.outfit === outfit.id,
+    owned,
+    block: owned ? null : '이벤트에서 받아야 입을 수 있어요.',
+  };
 }
 
 /** 옷장 모자 목록에 보이는 모자 — 보유하지 않은 이벤트 한정 모자는 목록과 전체 수에서 뺀다 */

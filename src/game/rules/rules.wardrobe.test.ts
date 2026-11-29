@@ -1,20 +1,26 @@
 // 옷장 판정 — 서버 리듀서와 화면이 같은 함수를 부른다
 import { describe, it, expect } from 'vitest';
-import { canBuyHat, canChangeClothes, canWearHat, REJECT_TEXT } from './rules';
+import { canBuyHat, canWearHat, canWearOutfit, REJECT_TEXT } from './rules';
 import { newState } from './logic';
 import type { GameState } from './logic';
 
 const seed = (over: Partial<GameState> = {}): GameState => ({ ...newState(), ...over });
 
-describe('canChangeClothes', () => {
-  it('팔레트 안의 번호면 통과한다 (경계 0과 11 포함)', () => {
-    expect(canChangeClothes(0, 0)).toEqual({ ok: true });
-    expect(canChangeClothes(11, 11)).toEqual({ ok: true });
+describe('canWearOutfit', () => {
+  it('시작 의상은 보유 목록에 없어도 입을 수 있다', () => {
+    for (const id of ['default', 'fisher', 'sunset', 'navy', 'forest', 'nightsea']) {
+      expect(canWearOutfit(seed(), id), id).toEqual({ ok: true });
+    }
   });
 
-  it('범위 밖이거나 정수가 아니면 bad-request다', () => {
-    for (const [s, p] of [[12, 0], [0, 12], [-1, 0], [0, -1], [1.5, 0], ['1', 0], [0, null], [undefined, 0]]) {
-      expect(canChangeClothes(s, p), `${String(s)},${String(p)}`).toEqual({ ok: false, reason: 'bad-request' });
+  it('이벤트 의상은 보유 목록에 있어야 하고, 없으면 거부한다', () => {
+    expect(canWearOutfit(seed({ outfits: ['snowman-body'] }), 'snowman-body')).toEqual({ ok: true });
+    expect(canWearOutfit(seed(), 'snowman-body')).toEqual({ ok: false, reason: 'bad-request' });
+  });
+
+  it('없는 의상 id나 의상이 아닌 값은 bad-request다', () => {
+    for (const id of ['nope', null, 3, {}, undefined]) {
+      expect(canWearOutfit(seed(), id), String(id)).toEqual({ ok: false, reason: 'bad-request' });
     }
   });
 });

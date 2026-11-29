@@ -993,7 +993,7 @@ export interface EventLeaderboardRow {
   nickname: string | null;
   score: number;
   catches?: number;
-  look?: { shirt: number; pants: number; hat: string | null } | null;
+  look?: { outfit: string; hat: string | null } | null;
   me: boolean;
 }
 

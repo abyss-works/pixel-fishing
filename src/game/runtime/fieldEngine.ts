@@ -108,6 +108,8 @@ export interface FieldCallbacks {
   onFrame?: (elapsedMs: number) => void;
   /** 이벤트 구역 도보 퇴장 트리거에 닿았을 때 알린다 */
   onLeaveEventZone?: () => void;
+  /** 눈사람 선물 트리거에 닿았을 때 알린다 — 사각형을 벗어날 때까지 다시 부르지 않는다 */
+  onSnowGift?: () => void;
   /** 일반 해역에 낚싯줄을 던졌을 때 서버 방치 큐 등록을 알린다 */
   onIdleStart?: (spot: SpotId) => void;
   /** 일반 해역에서 줄을 거두거나 이동으로 낚시를 멈췄을 때 서버 방치 큐 해제를 알린다 */
@@ -152,6 +154,8 @@ export class GameFieldEngine {
   private latchedBase: { id: BaseId; anchor: Point } | null = null;
   /** 이벤트 구역 퇴장 트리거가 발동된 뒤 이동 입력을 떼거나 충분히 떨어질 때까지 재발화를 막는 래치 */
   private latchedLeaveEventZone: Point | null = null;
+  /** 눈사람 선물 트리거가 발동된 뒤 이동 입력을 떼거나 충분히 떨어질 때까지 재발화를 막는 래치 */
+  private latchedSnowGift: Point | null = null;
   private readonly keys = new Set<string>();
   /** 모바일 원 패드의 이동 방향(길이 1). 패드가 없으면 null */
   private padDir: Point | null = null;
@@ -480,6 +484,7 @@ export class GameFieldEngine {
     let triggerBlocked: string | null = null;
     let latchedBaseHit = false;
     let latchedLeaveHit = false;
+    let latchedSnowHit = false;
     for (const trigger of this.def.triggers) {
       if (!inTrigger(this.pos, trigger.rect)) continue;
       if (trigger.action === 'base') {
@@ -522,6 +527,28 @@ export class GameFieldEngine {
         this.callbacks.onLeaveEventZone?.();
         continue;
       }
+      if (trigger.action === 'snowGift') {
+        if (this.latchedSnowGift) {
+          if (movedFrom) {
+            this.pos.x = movedFrom.x;
+            this.pos.y = movedFrom.y;
+            setPlayerPos({ x: this.pos.x, y: this.pos.y });
+          }
+          this.latchedSnowGift = { x: this.pos.x, y: this.pos.y };
+          latchedSnowHit = true;
+          continue;
+        }
+        if (movedFrom) {
+          this.pos.x = movedFrom.x;
+          this.pos.y = movedFrom.y;
+          setPlayerPos({ x: this.pos.x, y: this.pos.y });
+        }
+        if (this.keys.size > 0 || this.padDir) {
+          this.latchedSnowGift = movedFrom ? { ...movedFrom } : { x: this.pos.x, y: this.pos.y };
+        }
+        this.callbacks.onSnowGift?.();
+        continue;
+      }
       if (trigger.action === 'travel') {
         if (this.game.boat >= trigger.requiredBoat) {
           const to: SceneRef = { kind: 'region', id: trigger.to };
@@ -555,6 +582,12 @@ export class GameFieldEngine {
       && Math.hypot(this.pos.x - this.latchedLeaveEventZone.x, this.pos.y - this.latchedLeaveEventZone.y) >= BLOCK_RENEW_DISTANCE
     ) {
       this.latchedLeaveEventZone = null;
+    }
+    if (
+      !latchedSnowHit && this.latchedSnowGift
+      && Math.hypot(this.pos.x - this.latchedSnowGift.x, this.pos.y - this.latchedSnowGift.y) >= BLOCK_RENEW_DISTANCE
+    ) {
+      this.latchedSnowGift = null;
     }
     if (this.guestNotice.step(guestBlocked, this.pos)) this.callbacks.onEvent({ type: 'guest-blocked' });
     if (this.triggerNotice.step(triggerBlocked !== null, this.pos) && triggerBlocked !== null) {

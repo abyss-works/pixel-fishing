@@ -18,12 +18,14 @@ describe('parseClientMessage', () => {
 
   it('move의 외형은 검사해서 싣고, 잘못된 값은 기본 외형으로 바꾼다', () => {
     const base = '"t":"move","region":"sea","x":1,"y":2,"dir":1,"line":false';
-    expect(parseClientMessage(`{${base},"look":{"shirt":3,"pants":4,"hat":"cap-red","x":1}}`))
-      .toEqual({ t: 'move', region: 'sea', x: 1, y: 2, dir: 1, line: false, look: { shirt: 3, pants: 4, hat: 'cap-red' } });
-    for (const look of ['{"shirt":12,"pants":0,"hat":null}', '{"shirt":0,"pants":0,"hat":"cap-x"}', '"bad"', '5', 'null']) {
+    expect(parseClientMessage(`{${base},"look":{"outfit":"navy","hat":"cap-red","x":1}}`))
+      .toEqual({ t: 'move', region: 'sea', x: 1, y: 2, dir: 1, line: false, look: { outfit: 'navy', hat: 'cap-red' } });
+    for (const look of ['{"outfit":"nope","hat":null}', '{}', '"bad"', '5', 'null']) {
       expect(parseClientMessage(`{${base},"look":${look}}`), look)
-        .toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, hat: null } });
+        .toMatchObject({ t: 'move', look: { outfit: 'default', hat: null } });
     }
+    expect(parseClientMessage(`{${base},"look":{"outfit":"fisher","hat":"cap-x"}}`))
+      .toMatchObject({ t: 'move', look: { outfit: 'fisher', hat: null } });
     expect(parseClientMessage(`{${base}}`)).not.toHaveProperty('look');
   });
 
@@ -426,7 +428,7 @@ describe('Presence fame 필드 계약', () => {
       dir: 0 | 1 | 2 | 3;
       line: boolean;
       bob?: { x: number; y: number };
-      look?: { shirt: number; pants: number; hat: string | null };
+      look?: { outfit: string; hat: string | null };
       idleMs?: number;
     }>();
 

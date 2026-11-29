@@ -136,7 +136,7 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
           >
             <Inset tone="deep" className="size-10 shrink-0 flex items-center justify-center">
               <PersonSprite
-                look={{ shirt: 0, pants: 0, hat: hat.id }}
+                look={{ outfit: 'default', hat: hat.id }}
                 scale={3}
                 headOnly
                 ariaLabel={hat.name}

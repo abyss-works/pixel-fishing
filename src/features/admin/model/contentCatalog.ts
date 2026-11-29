@@ -43,14 +43,8 @@ import type { DisplayGradeId, RarityId } from '../../../game/content/rarity';
 import { FISH_SPRITES, FISH_SPRITES_GENERATED, spriteKey } from '../../../game/content/sprites/index';
 import { SPOTS, spotById } from '../../../game/content/spots';
 import type { SpotId } from '../../../game/content/spots';
-import {
-  DEFAULT_LOOK,
-  HATS,
-  LOOK_PRESETS,
-  PANTS_COLORS,
-  SHIRT_COLORS,
-} from '../../../game/content/wardrobe';
-import type { Hat, HatSource, Look } from '../../../game/content/wardrobe';
+import { DEFAULT_LOOK, HATS, OUTFITS } from '../../../game/content/wardrobe';
+import type { Hat, HatSource, Look, OutfitSource } from '../../../game/content/wardrobe';
 import {
   ZONE_IDS,
   ZONES,
@@ -280,12 +274,11 @@ export interface HatCatalogItem {
   zoneName: string | null;
 }
 
-export interface LookPresetItem {
+export interface OutfitCatalogItem {
+  id: string;
   name: string;
-  shirt: number;
-  pants: number;
-  shirtHex: string;
-  pantsHex: string;
+  source: OutfitSource;
+  sourceLabel: string;
 }
 
 export interface WardrobeCatalog {
@@ -293,9 +286,9 @@ export interface WardrobeCatalog {
   shopHatCount: number;
   achievementHatCount: number;
   eventHatCount: number;
-  shirtColors: readonly string[];
-  pantsColors: readonly string[];
-  presets: readonly LookPresetItem[];
+  outfits: readonly OutfitCatalogItem[];
+  starterOutfitCount: number;
+  eventOutfitCount: number;
   defaultLook: Look;
 }
 
@@ -840,12 +833,11 @@ export function buildContentCatalog(): ContentCatalog {
     };
   });
 
-  const presets: LookPresetItem[] = LOOK_PRESETS.map(p => ({
-    name: p.name,
-    shirt: p.shirt,
-    pants: p.pants,
-    shirtHex: SHIRT_COLORS[p.shirt] ?? SHIRT_COLORS[0],
-    pantsHex: PANTS_COLORS[p.pants] ?? PANTS_COLORS[0],
+  const outfitItems: OutfitCatalogItem[] = OUTFITS.map(o => ({
+    id: o.id,
+    name: o.name,
+    source: o.source,
+    sourceLabel: o.source === 'starter' ? '시작 의상' : '이벤트',
   }));
 
   const recipeItems: RecipeCatalogItem[] = [...RECIPES]
@@ -1021,9 +1013,9 @@ export function buildContentCatalog(): ContentCatalog {
       shopHatCount: hatItems.filter(h => h.source === 'gold').length,
       achievementHatCount: hatItems.filter(h => h.source === 'achievement').length,
       eventHatCount: hatItems.filter(h => h.source === 'event').length,
-      shirtColors: [...SHIRT_COLORS],
-      pantsColors: [...PANTS_COLORS],
-      presets,
+      outfits: outfitItems,
+      starterOutfitCount: outfitItems.filter(o => o.source === 'starter').length,
+      eventOutfitCount: outfitItems.filter(o => o.source === 'event').length,
       defaultLook: { ...DEFAULT_LOOK },
     },
     cooking: {

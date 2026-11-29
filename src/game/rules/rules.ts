@@ -22,7 +22,7 @@ import { potionById } from '../content/potions.js';
 import type { BaseId, LocationRef } from '../content/places.js';
 import { ARTIFACT_MAX_LEVEL, artifactById, artifactHasLevel, artifactLevelCost } from '../content/artifacts.js';
 import { artifactLevelOf, dailyClearCap } from './artifactLevel.js';
-import { PANTS_COLORS, SHIRT_COLORS, hatById } from '../content/wardrobe.js';
+import { hatById, isStarterOutfit, outfitById } from '../content/wardrobe.js';
 import { ACHIEVEMENTS, achievementById } from '../content/achievements.js';
 import {
   upgradeCost, CHALLENGE_MISS_LIMIT,
@@ -161,10 +161,11 @@ export function canExhibit(state: GameState, uid: string, slot: number | null, b
   return state.exhibit[slot] ? no('slot-taken') : OK;
 }
 
-/** 옷 바꾸기 — 웃옷·바지 번호가 각 팔레트 안의 정수여야 한다 */
-export function canChangeClothes(shirt: unknown, pants: unknown): RuleCheck {
-  const inRange = (n: unknown, len: number) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < len;
-  return inRange(shirt, SHIRT_COLORS.length) && inRange(pants, PANTS_COLORS.length) ? OK : no('bad-request');
+/** 의상 입기 — 있는 의상 id이고 시작 의상이거나 보유 목록에 있어야 한다 */
+export function canWearOutfit(state: GameState, outfit: unknown): RuleCheck {
+  const o = outfitById(outfit);
+  if (!o) return no('bad-request');
+  return isStarterOutfit(o.id) || state.outfits.includes(o.id) ? OK : no('bad-request');
 }
 
 /** 모자 사기 — 있는 모자, 골드로 사는 모자, 아직 없는 모자, 골드가 가격 이상 */

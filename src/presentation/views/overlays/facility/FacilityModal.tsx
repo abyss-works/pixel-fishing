@@ -106,7 +106,7 @@ export default function FacilityModal({ panel, game, dispatch, setToast, confirm
       )}
       {panel === 'wardrobe' && (
         <WardrobePanel game={game} busy={busy} onClose={onClose}
-          onChangeClothes={(shirt, pants) => run({ type: 'changeClothes', shirt, pants }, () => {
+          onWearOutfit={outfit => run({ type: 'wearOutfit', outfit }, () => {
             sendNotice(setToast, { kind: 'wardrobe.lookChanged', text: '옷을 갈아입었어요.' });
           })}
           onBuyHat={hatId => run({ type: 'buyHat', hat: hatId }, () => {

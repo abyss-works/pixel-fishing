@@ -287,6 +287,58 @@ describe('GameFieldEngine 위치 재설정', () => {
     engine.dispose();
   });
 
+  it('snowGift 트리거 진입 시 onSnowGift를 1회 호출하고 사각형을 벗어날 때까지 다시 부르지 않는다', () => {
+    const onSnowGift = vi.fn();
+    const game = { ...newState() };
+    const engine = new GameFieldEngine('championship', game, [], { x: 146, y: 102 });
+    engine.updateContext(game, false, {
+      dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+      onEvent: noop,
+      onScene: noop,
+      onSnowGift,
+    });
+    const frame = (now: number, last: number) =>
+      (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, now, last);
+
+    // 눈사람 발치(y: 88..98)로 위로 이동 진입
+    engine.handleKeyDown('ArrowUp', noop);
+    let t = 1000;
+    for (let i = 0; i < 20 && onSnowGift.mock.calls.length === 0; i++) {
+      frame(t + 50, t);
+      t += 50;
+    }
+    expect(onSnowGift).toHaveBeenCalledTimes(1);
+
+    // 키를 유지한 채 이후 프레임에 연속 발화하지 않는다
+    for (let i = 0; i < 10; i++) {
+      frame(t + 50, t);
+      t += 50;
+    }
+    expect(onSnowGift).toHaveBeenCalledTimes(1);
+
+    // 사각형 밖으로 충분히 벗어났다 돌아와 다시 들어서면 다시 발화한다
+    engine.releaseKey('ArrowUp');
+    engine.handleKeyDown('ArrowRight', noop);
+    for (let i = 0; i < 8; i++) {
+      frame(t + 50, t);
+      t += 50;
+    }
+    engine.releaseKey('ArrowRight');
+    engine.handleKeyDown('ArrowLeft', noop);
+    for (let i = 0; i < 8; i++) {
+      frame(t + 50, t);
+      t += 50;
+    }
+    engine.releaseKey('ArrowLeft');
+    engine.handleKeyDown('ArrowUp', noop);
+    for (let i = 0; i < 40 && onSnowGift.mock.calls.length < 2; i++) {
+      frame(t + 50, t);
+      t += 50;
+    }
+    expect(onSnowGift).toHaveBeenCalledTimes(2);
+    engine.dispose();
+  });
+
   it('낚시 중이면 줄을 거두고 대기 상태로 돌아간다', () => {
     const { engine } = setup();
     engine.updateContext(newState(), false, {
@@ -1131,7 +1183,7 @@ describe('GameFieldEngine 빨간 존 위치와 챔질 경과', () => {
   });
 
   it('renderFrame은 현재 구역에 맞는 effectiveLookForRegion 결과를 renderRegion에 넘긴다', () => {
-    const game = { ...newState(), look: { shirt: 2, pants: 3, hat: 'cap-red' } };
+    const game = { ...newState(), look: { outfit: 'sunset', hat: 'cap-red' } };
     const engine = new GameFieldEngine('world', game, [], WORLD_SPAWN);
     (engine as unknown as { def: RegionPack }).def = { ...WORLD, id: 'championship' as never };
     (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, 1000, 950);
@@ -1139,7 +1191,7 @@ describe('GameFieldEngine 빨간 존 위치와 챔질 경과', () => {
     expect(renderRegion).toHaveBeenCalledWith(
       ctx,
       expect.objectContaining({ id: 'championship' }),
-      expect.objectContaining({ look: { shirt: 2, pants: 3, hat: 'santa-hat' } }),
+      expect.objectContaining({ look: { outfit: 'sunset', hat: 'santa-hat' } }),
     );
     expect(game.look.hat).toBe('cap-red');
     engine.dispose();
