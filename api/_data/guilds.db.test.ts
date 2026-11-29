@@ -457,14 +457,14 @@ describe('길드 이름 바꾸기', () => {
     expect(await renameGuild(tx(), g.leader, g.id, 'mysea', NOW)).toMatchObject({ ok: true, name: 'mysea' });
   });
 
-  it('같은 게임 날짜(한국 시간 새벽 4시 경계)에는 한 번만 바꾸고, 다음 게임 날짜에는 다시 바꾼다', async () => {
+  it('같은 게임 날짜(한국 시간 새벽 6시 경계)에는 한 번만 바꾸고, 다음 게임 날짜에는 다시 바꾼다', async () => {
     const g = await rich();
-    // 2026-11-05T03:00Z = 11월 5일 12:00 KST. 다음 게임 날짜는 11월 6일 04:00 KST = 11월 5일 19:00Z
+    // 2026-11-05T03:00Z = 11월 5일 12:00 KST. 다음 게임 날짜는 11월 6일 06:00 KST = 11월 5일 21:00Z
     expect(await renameGuild(tx(), g.leader, g.id, '일번', NOW)).toMatchObject({ ok: true });
-    expect(await renameGuild(tx(), g.leader, g.id, '이번', '2026-11-05T18:59:00.000Z')).toEqual({ ok: false, error: 'renamed-today' });
+    expect(await renameGuild(tx(), g.leader, g.id, '이번', '2026-11-05T20:59:00.000Z')).toEqual({ ok: false, error: 'renamed-today' });
     expect(await nameOf(g.id)).toBe('일번');
     expect(await saveOf(g.leader)).toEqual({ gold: 200_000, version: 3 });
-    expect(await renameGuild(tx(), g.leader, g.id, '이번', '2026-11-05T19:00:00.000Z')).toEqual({ ok: true, name: '이번', gold: 100_000 });
+    expect(await renameGuild(tx(), g.leader, g.id, '이번', '2026-11-05T21:00:00.000Z')).toEqual({ ok: true, name: '이번', gold: 100_000 });
     expect(await renameLogs(g.id)).toEqual([[g.leader, '일번'], [g.leader, '이번']]);
   });
 

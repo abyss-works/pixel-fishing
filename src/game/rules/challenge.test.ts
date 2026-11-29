@@ -28,19 +28,19 @@ describe('strikeChallenge', () => {
   });
 });
 
-describe('도전권 유효 — 발급한 게임 날짜가 끝나는 KST 04:00까지', () => {
-  it('오전에 발급하면 4시간이 지나도 다음 날 04:00까지 유효하다', () => {
+describe('도전권 유효 — 발급한 게임 날짜가 끝나는 KST 06:00까지', () => {
+  it('오전에 발급하면 4시간이 지나도 다음 날 06:00까지 유효하다', () => {
     const issued = '2026-10-20T00:30:00.000Z'; // KST 09:30
-    const expires = Date.parse('2026-10-20T19:00:00.000Z'); // 다음 날 KST 04:00
+    const expires = Date.parse('2026-10-20T21:00:00.000Z'); // 다음 날 KST 06:00
     expect(ticketExpiresAtMs(issued)).toBe(expires);
     expect(ticketRemainingMs(issued, Date.parse(issued) + 5 * 3600_000)).toBe(expires - Date.parse(issued) - 5 * 3600_000);
     expect(ticketRemainingMs(issued, expires - 60_000)).toBe(60_000);
     expect(ticketRemainingMs(issued, expires)).toBe(0);
   });
 
-  it('KST 04:00 직전에 발급하면 경계에서 바로 만료된다', () => {
-    const issued = '2026-10-20T18:50:00.000Z'; // KST 03:50 — 전날 게임 날짜
-    expect(ticketExpiresAtMs(issued)).toBe(Date.parse('2026-10-20T19:00:00.000Z'));
+  it('KST 06:00 직전에 발급하면 경계에서 바로 만료된다', () => {
+    const issued = '2026-10-20T20:50:00.000Z'; // KST 05:50 — 전날 게임 날짜
+    expect(ticketExpiresAtMs(issued)).toBe(Date.parse('2026-10-20T21:00:00.000Z'));
   });
 
   it('깨진 시각이면 만료로 본다', () => {
@@ -48,7 +48,7 @@ describe('도전권 유효 — 발급한 게임 날짜가 끝나는 KST 04:00까
   });
 
   it('안내 문구는 경계 시각을 쓰고 시간대 내부 용어를 노출하지 않는다', () => {
-    expect(TICKET_EXPIRY_TEXT).toBe('다음 날 새벽 4시까지');
+    expect(TICKET_EXPIRY_TEXT).toBe('다음 날 새벽 6시까지');
     expect(TICKET_EXPIRY_TEXT).not.toContain('한국 시간');
   });
 });

@@ -1,6 +1,6 @@
 // 오프라인(로컬) 게이트웨이의 바운티 헌팅 — 같은 리듀서를 쓰지만 서버가 주입하는 수배 진실
 // (오늘 클리어 횟수·수주 중 의뢰·진행도)이 없어 수주·납품·결투 확정이 닫혀 있다.
-// 클리어 기준 한도와 04:00 만료는 DB 행을 읽는 서버의 몫이라 로컬에서는 우회할 길이 없다.
+// 클리어 기준 한도와 06:00 만료는 DB 행을 읽는 서버의 몫이라 로컬에서는 우회할 길이 없다.
 import { describe, expect, it } from 'vitest';
 import { LocalGameGateway } from './localGameGateway';
 import { LICENSE_GRADES, newState, zoneDexMissing } from '../../game/rules/logic';

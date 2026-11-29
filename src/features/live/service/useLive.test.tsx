@@ -24,6 +24,7 @@ vi.mock('../../account/service/session', () => ({
 
 import { allowConsentGate, blockConsentGate, holdConsentGate, resetConsentGate } from '../../account/service/consentGate';
 import { activeFieldDirectives, resetFxPlayback } from '../../display/service/fxPlayback';
+import { getSchoolDay, resetSchoolDay } from '../../gameplay/service/schoolDay';
 import { GLOBAL_CHAT_COOLDOWN_MS } from '../model/live';
 import {
   applyLocalNick,
@@ -56,7 +57,29 @@ describe('useLive 약관 수락 게이트 및 3방·공지 연동', () => {
     cleanup();
     setPrerendering(undefined);
     resetConsentGate();
+    resetSchoolDay();
     vi.useRealTimers();
+  });
+
+  it('hello의 schoolDay와 schoolDay 메시지로 세션 중 어군 날짜를 갱신한다', () => {
+    renderHook(() => useLive());
+    act(() => {
+      liveMock.connections[0].onMessage({
+        t: 'hello', you: 'u1', others: [], recentChat: [], schoolDay: '2026-11-20',
+      });
+    });
+    expect(getSchoolDay()).toBe('2026-11-20');
+
+    // schoolDay가 없는 hello는 날짜를 그대로 둔다
+    act(() => {
+      liveMock.connections[0].onMessage({ t: 'hello', you: 'u1', others: [], recentChat: [] });
+    });
+    expect(getSchoolDay()).toBe('2026-11-20');
+
+    act(() => {
+      liveMock.connections[0].onMessage({ t: 'schoolDay', day: '2026-11-21' });
+    });
+    expect(getSchoolDay()).toBe('2026-11-21');
   });
 
   it('프리렌더 중에는 세션·약관이 준비되어도 openLive를 호출하지 않고 prerenderingchange 이후에만 연다', () => {

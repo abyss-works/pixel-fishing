@@ -172,7 +172,7 @@ export function handoverOutcome(actor: GuildActor, targetUid: string): 'ok' | 's
 }
 
 // ── 이름 바꾸기 ──────────────────────────────────────────
-// 길드장만, 길드장의 골드를 내고, 하루(게임 날짜, 한국 시간 새벽 4시 경계)에 한 번 바꾼다.
+// 길드장만, 길드장의 골드를 내고, 하루(게임 날짜, 한국 시간 새벽 6시 경계)에 한 번 바꾼다.
 
 /** 이름을 바꾸는 비용(길드장의 골드) */
 export const GUILD_RENAME_COST = 100_000;
@@ -441,7 +441,7 @@ export function enhanceResetOutcome(
   return { ok: true, recovered, cost };
 }
 
-/** 기여를 세는 하루 — 의뢰 클리어 한도와 같은 게임 날짜(한국 시간 새벽 4시 경계)다 */
+/** 기여를 세는 하루 — 의뢰 클리어 한도와 같은 게임 날짜(한국 시간 새벽 6시 경계)다 */
 export function contributionDayOf(nowISO: string): string {
   return gameDayOf(nowISO);
 }

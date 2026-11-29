@@ -20,7 +20,7 @@ import { waitUntilActivated } from '../../account/service/prerender';
 import { allowConsentGate, blockConsentGate, holdConsentGate, resetConsentGate } from '../../account/service/consentGate';
 import { guestProgress } from '../../account/model/accountRules';
 import { newlyClaimable } from '../../achievement/model/achievements';
-import { setSchoolDay } from './schoolDay';
+import { getSchoolDay, setSchoolDay, subscribeSchoolDay } from './schoolDay';
 import { queueFortuneModal, resetFortuneModalSession } from '../../fortune/service/fortuneModal';
 import { applyLocalNick, onNickEvent } from '../../live/service/useLive';
 import { setSharedProfileStatus } from './profileStatus';
@@ -53,6 +53,7 @@ const SYNC_LABEL: Record<SyncState, string | null> = {
 export const GUEST_VILLAGE_ONLY_TEXT = POLICY['guest-village-only'].message;
 
 const VILLAGE_GREETING_TEXT = '마을 연못 어군에서 낚시하고, 집에 들어가 정비해 보세요.';
+const SCHOOL_DAY_CHANGED_TEXT = '날이 밝아 어군이 새 자리로 옮겼어요. 하던 낚시는 멈췄으니 새 자리에서 찌를 다시 던져 주세요.';
 
 function isInitialVillageEntry(game: Pick<GameState, 'location' | 'fortune' | 'fame' | 'dex'>): boolean {
   return game.location.kind === 'region'
@@ -166,6 +167,18 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
   consentPromptRef.current = consentPrompt;
   const bootedRef = useRef(false);
   const greetedRef = useRef(false);
+  // 어군 날짜가 세션 중 바뀌면(서버 06:00 알림) 새 어군으로 바뀐 사실을 알린다.
+  // 접속·계정 교체의 초기 boot 설정은 알리지 않는다.
+  useEffect(() => {
+    let seen = getSchoolDay();
+    return subscribeSchoolDay(() => {
+      const next = getSchoolDay();
+      if (next === seen) return;
+      seen = next;
+      if (!bootedRef.current) return;
+      sendNotice(setToast, { kind: 'school.dayChanged', text: SCHOOL_DAY_CHANGED_TEXT });
+    });
+  }, [setToast]);
   const emitGreetingOnce = () => {
     if (greetedRef.current) return;
     greetedRef.current = true;

@@ -26,7 +26,7 @@ export interface Presence { uid: string; nick: string; boat: number; fame: numbe
 export interface ChatLine { id: number; uid: string; nick: string; text: string; at: string; staffBadge?: 'admin' | 'maintainer' }
 
 export type ServerMessage =
-  | { t: 'hello'; you: string; others: Presence[]; recentChat: ChatLine[]; recentLocalChat?: ChatLine[]; recentGuildChat?: ChatLine[]; notices?: NoticeItem[]; globalCooldownExempt?: boolean } // recentGuildChat: 길드원일 때만, notices: 마감 전·최근 마감 공지, globalCooldownExempt: 전체 채팅 쿨다운 면제 여부
+  | { t: 'hello'; you: string; others: Presence[]; recentChat: ChatLine[]; recentLocalChat?: ChatLine[]; recentGuildChat?: ChatLine[]; notices?: NoticeItem[]; globalCooldownExempt?: boolean; schoolDay?: string } // recentGuildChat: 길드원일 때만, notices: 마감 전·최근 마감 공지, globalCooldownExempt: 전체 채팅 쿨다운 면제 여부, schoolDay: 현재 어군 날짜(서버가 채운다)
   | { t: 'move'; uid: string; region: string; zone?: string | null; x: number; y: number; dir: Dir; line: boolean; bob?: Bob; look?: Look; idleMs?: number }
   | { t: 'stop'; uid: string }
   | { t: 'join'; presence: Presence }
@@ -43,6 +43,7 @@ export type ServerMessage =
   | { t: 'guild'; kind: 'request' | 'approved' | 'rejected' | 'updated'; guild: string; nick: string | null }
   | { t: 'mail' } // 새 우편 도착 알림. 받는 사람에게만 간다
   | { t: 'catchFx'; uid: string; region: RegionId; x: number; y: number; toX?: number; toY?: number; fishId: string; form?: FormId } // 다른 플레이어가 물고기를 낚았을 때 수면 튀어오르기 연출
+  | { t: 'schoolDay'; day: string } // KST 06:00 경계에 연결된 전체 연결에 새 어군 날짜를 보낸다
   | { t: 'error'; code: 'chat-guest' | 'chat-rate' | 'chat-length' | 'chat-restricted' | 'chat-no-guild' | 'chat-global-cooldown'; retryAfterMs?: number };
 
 /** WebSocket 경로. 게임 서버와 같은 오리진이다 */

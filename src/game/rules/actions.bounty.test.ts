@@ -436,7 +436,7 @@ describe('resolveChallenge', () => {
       .toEqual({ ok: false, error: 'bad-request' });
   });
 
-  it('결투 중 KST 04:00을 넘겨 의뢰가 만료됐으면 ticket-expired', () => {
+  it('결투 중 KST 06:00을 넘겨 의뢰가 만료됐으면 ticket-expired', () => {
     // 2026-10-08 KST 09:30 발급, 그 게임 날짜가 끝나 의뢰도 수주 목록에서 빠졌다
     const out = applyAction(ready(), act(), deps({ ...dyn,
       bounty: ctx({ active: [], tickets: ticket('2026-10-08T00:30:00.000Z') }) }));
@@ -461,12 +461,12 @@ describe('resolveChallenge', () => {
     expect(out).toEqual({ ok: false, error: 'ticket-expired' });
   });
 
-  it('발급 4시간이 지나도 같은 게임 날짜면 유효하고, KST 04:00을 넘기면 ticket-expired', () => {
-    const issued = ticket('2026-10-09T00:30:00.000Z'); // KST 09:30 → 2026-10-09T19:00Z(KST 04:00)까지
+  it('발급 4시간이 지나도 같은 게임 날짜면 유효하고, KST 06:00을 넘기면 ticket-expired', () => {
+    const issued = ticket('2026-10-09T00:30:00.000Z'); // KST 09:30 → 2026-10-09T21:00Z(KST 06:00)까지
     const at = (now: string) => applyAction(ready(), act(), deps({ ...dyn, now,
       bounty: ctx({ active: ['pacific-named-megalodon'], tickets: issued }) }));
     expect(at('2026-10-09T06:00:00.000Z').ok).toBe(true);
-    expect(at('2026-10-09T19:00:00.000Z')).toEqual({ ok: false, error: 'ticket-expired' });
+    expect(at('2026-10-09T21:00:00.000Z')).toEqual({ ok: false, error: 'ticket-expired' });
   });
 
   it('주장 정합성이 깨지면 bad-request (네임드 체력 미만 히트로 성공 주장)', () => {
