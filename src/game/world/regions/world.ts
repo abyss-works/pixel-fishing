@@ -58,7 +58,7 @@ export const WORLD_LEGEND: Record<string, MapCellDef> = {
   '.': { water: true, style: 'sea' }, // 구역 밖 잉여 물(내륙해 등) — 통행만, 낚시·구역 아님
 };
 
-// 눈 전이 — 지리 창과 격자에서 공통 식으로 파생한다(58N부터 70N까지 확률·밀도 상승)
+// 눈 전이 — 지리 창과 격자에서 공통 식으로 파생한다(70N부터 85N까지 확률·밀도 상승)
 export const WORLD_MAP = compileMap(CELL_W, CELL_H, WORLD_LEGEND, MASK_ROWS,
   { colOffset: GRID_OFFSET.col, rowOffset: GRID_OFFSET.row, globalCols: GLOBAL_COLS },
   snowFieldOf(WINDOW, ROWS, COLS));

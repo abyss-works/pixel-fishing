@@ -23,9 +23,14 @@ import { gameToLonLat } from '../../../../game/world/geo';
 
 const EARTH_W = E_COLS * E_CW, EARTH_H = E_ROWS * E_CH;
 
-/** 전지구 컴파일 마스크 — world와 같은 legend(문자 체계를 extends로 상속받았다) */
+/** 지구 마스크의 눈 불투명도 배율 — 지도 위 육지가 눈에 잠기지 않을 만큼만 남긴다 */
+export const EARTH_SNOW_OPACITY = 0.3;
+
+/** 전지구 컴파일 마스크 — world와 같은 legend(문자 체계를 extends로 상속받았다).
+ *  눈은 옅게 찍는다(지구 마스크는 축소 지도라 흰 눈이 해안선·구역을 덮으면 읽기 어렵다).
+ *  필드·미니맵의 눈 밀도는 그대로다. */
 export const EARTH_MAP: CompiledMap = compileMap(E_CW, E_CH, WORLD_LEGEND, EARTH_MASK_ROWS, undefined,
-  snowFieldOf(EARTH_WINDOW, E_ROWS, E_COLS));
+  snowFieldOf(EARTH_WINDOW, E_ROWS, E_COLS, EARTH_SNOW_OPACITY));
 
 // 화면 크기 — 지구(5760×2717)를 폭 1280에 맞춘다(세계지도 2배 확대).
 // 배면만 커지고 모달 표시 폭은 .pf-modal-worldmap(전역 스타일, 레이어 밖)이 min(1280px, 96vw)로

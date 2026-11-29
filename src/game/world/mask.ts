@@ -74,8 +74,13 @@ export function indexCenter(map: CompiledMap, idx: number): Point {
 }
 
 /** 수역 라벨 앵커 파생 — 같은 label을 가진 셀 군집의 bbox 상단 중앙.
- *  마스크 재생성/수역 이동 시 라벨이 자동 추적한다 (하드코딩 금지 규칙). */
+ *  마스크 재생성/수역 이동 시 라벨이 자동 추적한다 (하드코딩 금지 규칙).
+ *  지도 전체(세계지도 50만 셀)를 훑으므로 지도 객체별로 한 번만 계산해 WeakMap에 둔다 —
+ *  프레임마다 부르는 동적 오버레이도 같은 배열을 받는다(지도 교체 시 자동 폐기). */
+const LABEL_ANCHOR_CACHE = new WeakMap<CompiledMap, { text: string; x: number; y: number }[]>();
 export function zoneLabelAnchors(map: CompiledMap): { text: string; x: number; y: number }[] {
+  const cached = LABEL_ANCHOR_CACHE.get(map);
+  if (cached) return cached;
   const boxes = new Map<number, { x0: number; x1: number; r0: number }>();
   for (let r = 0; r < map.rows; r++) {
     for (let c = 0; c < map.cols; c++) {
@@ -87,18 +92,22 @@ export function zoneLabelAnchors(map: CompiledMap): { text: string; x: number; y
       else boxes.set(code, { x0: c, x1: c, r0: r });
     }
   }
-  return [...boxes.entries()].map(([code, b]) => ({
+  const anchors = [...boxes.entries()].map(([code, b]) => ({
     text: map.palette[code]?.label ?? '',
     x: map.originX + ((b.x0 + b.x1 + 1) / 2) * map.cellW,
     y: map.originY + b.r0 * map.cellH,
   }));
+  LABEL_ANCHOR_CACHE.set(map, anchors);
+  return anchors;
 }
 
-/** 지리 창과 격자 크기에서 눈 설정을 파생한다 — 월드·지구 마스크가 같은 식을 쓴다 */
+/** 지리 창과 격자 크기에서 눈 설정을 파생한다 — 월드·지구 마스크가 같은 식을 쓴다.
+ *  opacity를 주면 그 마스크의 눈만 옅게 찍는다(지구 마스크는 지도 가독성을 위해 옅게). */
 export function snowFieldOf(
   win: { lonMin: number; lonMax: number; latMin: number; latMax: number },
   rows: number,
   cols: number,
+  opacity?: number,
 ): SnowField {
   return {
     latTop: win.latMax,
@@ -106,6 +115,7 @@ export function snowFieldOf(
     lonLeft: win.lonMin,
     lonPerCol: (win.lonMax - win.lonMin) / cols,
     snowGrid: { ...SNOW_GRID },
+    ...(opacity !== undefined ? { opacity } : {}),
   };
 }
 
@@ -120,9 +130,9 @@ const hashCell = (x: number, y: number): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-/** 눈 확률 — 58N 미만 0, 70N 이상 0.98로 단조 증가하는 smoothstep */
+/** 눈 확률 — 70N 미만 0, 70N부터 85N까지 단조 증가해 85N에서 0.98에 닿는 smoothstep */
 export function snowProbability(lat: number, snow: SnowField): number {
-  const from = snow.fromLat ?? 58, to = snow.toLat ?? 70;
+  const from = snow.fromLat ?? 70, to = snow.toLat ?? 85;
   if (lat <= from) return 0;
   const t = Math.min(1, (lat - from) / Math.max(1e-6, to - from));
   return Math.min(0.98, t * t * (3 - 2 * t));
@@ -137,13 +147,14 @@ export function snowGridCell(lon: number, lat: number, snow: SnowField): { x: nu
   };
 }
 
-/** 한 지점의 눈 해시 — salt는 셀 내부 패치 모양용 */
-export function snowHash(lon: number, lat: number, snow: SnowField, salt = 0): number {
-  const { x, y } = snowGridCell(lon, lat, snow);
-  return hashCell(x + salt * 131, y + salt * 977);
-}
-
-/** 한 지점에 눈이 있는가 — 필드·미니맵·세계지도가 같은 함수를 쓴다 */
+/** 한 지점에 눈이 있는가 — 필드·미니맵·세계지도가 같은 함수를 쓴다.
+ *  눈 여부는 공통 격자 칸이 정한다(칸 중심 위도의 확률과 칸 해시). 그래서 같은 칸에 속한
+ *  지도 해상도의 셀은 모두 같은 답을 얻고, 70N 미만은 확률 구간 밖이라 눈이 없다. */
 export function snowAt(lon: number, lat: number, snow: SnowField): boolean {
-  return snowHash(lon, lat, snow) < snowProbability(lat, snow);
+  const from = snow.fromLat ?? 70;
+  if (lat <= from) return false;
+  const g = snow.snowGrid ?? SNOW_GRID;
+  const { x, y } = snowGridCell(lon, lat, snow);
+  const cellLat = SNOW_ORIGIN.lat - (y + 0.5) * g.lat;
+  return hashCell(x, y) < snowProbability(cellLat, snow);
 }
