@@ -319,6 +319,27 @@ describe('EventsModal', () => {
           { day: '2026-12-01', kind: 'grand-catch', index: 5, score: 97 },
           { day: '2026-12-03', kind: 'fish', index: 5, score: 88 },
         ],
+        dayBoards: [
+          {
+            day: '2026-12-01',
+            attendedCount: 12,
+            upcoming: false,
+            rows: [
+              { rank: 1, userId: 'u9', nickname: '운빨왕', look: { shirt: 1, pants: 2, hat: null, outfit: 'base' }, kind: 'grand-catch', index: 5, score: 97, me: false },
+              { rank: 2, userId: 'me', nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base' }, kind: 'grand-catch', index: 5, score: 97, me: true },
+            ],
+            my: null,
+          },
+          {
+            day: '2026-12-03',
+            attendedCount: 7,
+            upcoming: false,
+            rows: [
+              { rank: 1, userId: 'u2', nickname: '행운아', look: { shirt: 4, pants: 2, hat: null, outfit: 'coat' }, kind: 'fish', index: 5, score: 88, me: false },
+            ],
+            my: { rank: 12, nickname: '내캐릭터', score: 88, kind: 'fish', index: 5 },
+          },
+        ],
         rank: 4,
         top: [
           ...SAMPLE_SNAP.draw!.top.map(r => ({ ...r, me: false })),
@@ -340,14 +361,32 @@ describe('EventsModal', () => {
     expect(myBar.querySelector('[data-glyph="clover"]')).not.toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '점괘판' }));
-    expect(screen.getByText('오늘의 운세를 확인할 때마다 점괘판이 한 칸씩 채워져요.')).toBeInTheDocument();
+    expect(screen.getByText('날짜를 고르면 그날의 점괘와 순위를 볼 수 있어요.')).toBeInTheDocument();
     const board = screen.getByLabelText('행운 출석 점괘판');
     expect(board.children).toHaveLength(5);
     expect(within(board).getByText('12/1')).toBeInTheDocument();
     expect(within(board).getByText('97')).toBeInTheDocument();
     expect(within(board).getAllByText('미출석')).toHaveLength(1);
     expect(within(board).getAllByText('예정')).toHaveLength(2);
-    expect(screen.getByText('동점이면 출석 일수가 많은 쪽이 앞서요.')).toBeInTheDocument();
+    expect(screen.getByText('동점이면 기간 누적 점수, 출석 일수가 많은 쪽이 앞서요.')).toBeInTheDocument();
+
+    // 처음에는 오늘(12/3) 순위를 보여 주고, 내가 10명 밖이면 목록 맨 아래에 내 줄이 붙는다
+    const todayRank = screen.getByLabelText('날짜별 순위');
+    expect(within(todayRank).getByText('오늘')).toBeInTheDocument();
+    expect(within(todayRank).getByText('7명 기록')).toBeInTheDocument();
+    expect(within(todayRank).getByText('행운아')).toBeInTheDocument();
+    expect(within(todayRank).queryByText('12명 기록')).toBeNull();
+    expect(within(todayRank).getByText('12위')).toBeInTheDocument();
+    expect(within(todayRank).getByText('나')).toBeInTheDocument();
+
+    // 날짜 칸을 누르면 그날 순위로 바뀌고, 내가 상위 10명 안이면 그 줄 하나에만 나로 표시된다
+    fireEvent.click(within(board).getByText('12/1'));
+    const dayRank = screen.getByLabelText('날짜별 순위');
+    expect(within(dayRank).getByText('1일째')).toBeInTheDocument();
+    expect(within(dayRank).getByText('12명 기록')).toBeInTheDocument();
+    expect(within(dayRank).getByText('운빨왕')).toBeInTheDocument();
+    expect(within(dayRank).getAllByText('나')).toHaveLength(1);
+    expect(within(dayRank).queryByText('12위')).toBeNull();
   });
 
   it('진행 예정·종료 이벤트는 진행 중 배지를 달지 않고, 트리오 추첨 대기(rewardPin 없음)에서는 알림점을 띄우지 않는다', async () => {

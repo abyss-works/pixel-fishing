@@ -78,11 +78,39 @@ export interface EventLuckDayStamp {
   score: number | null;
 }
 
+export interface EventDrawDayBoardRow {
+  rank: number;
+  userId: string;
+  nickname: string | null;
+  look: Look;
+  kind: FortuneKind;
+  index: 3 | 5;
+  score: number;
+  me: boolean;
+}
+
+export interface EventDrawDayBoardMy {
+  rank: number;
+  nickname: string | null;
+  score: number;
+  kind: FortuneKind;
+  index: 3 | 5;
+}
+
+export interface EventDrawDayBoard {
+  day: string;
+  attendedCount: number;
+  upcoming: boolean;
+  rows: EventDrawDayBoardRow[];
+  my: EventDrawDayBoardMy | null;
+}
+
 export interface EventDrawState {
   eventId: string;
   totalScore: number;
   attendedDays: number;
   days: EventLuckDayStamp[];
+  dayBoards: EventDrawDayBoard[];
   rank: number | null;
   top: EventLeaderboardRow[];
   won: boolean;
@@ -688,13 +716,16 @@ async function loadChampionshipState(db: Executor, uid: string, event: LiveEvent
 
 // ---------- 이벤트 3: 천하제일 행운왕 ----------
 
+type LuckDayRow = { day: string; kind: FortuneKind; index: 3 | 5; score: number };
+
 type LuckAggregateRow = {
   userId: string;
   nickname: string | null;
-  look: ReturnType<typeof safeLook>;
+  look: Look;
   totalScore: number;
   attendedDays: number;
   firstReachedMs: number;
+  dayRows: LuckDayRow[];
 };
 
 async function computeLuckRankings(
@@ -710,6 +741,7 @@ async function computeLuckRankings(
     attended_days: number;
     first_reached: string;
     null_rows: Array<{ day: string; kind: FortuneKind; index: number }>;
+    day_rows: Array<{ day: string; kind: FortuneKind; index: number; score: number | null }>;
   }>(sql`select
       df.user_id::text as user_id,
       p.nickname,
@@ -718,7 +750,8 @@ async function computeLuckRankings(
       count(*)::int as attended_days,
       ${isoOf('max(df.created_at)')} as first_reached,
       coalesce(json_agg(json_build_object('day', df.day, 'kind', df.kind, 'index', df.index))
-        filter (where df.score is null), '[]'::json) as null_rows
+        filter (where df.score is null), '[]'::json) as null_rows,
+      coalesce(json_agg(json_build_object('day', df.day, 'kind', df.kind, 'index', df.index, 'score', df.score)), '[]'::json) as day_rows
     from public.daily_fortunes df
     join auth.users u on u.id = df.user_id and not u.is_anonymous
     left join public.saves_current sc on sc.user_id = df.user_id
@@ -739,6 +772,17 @@ async function computeLuckRankings(
       totalScore: Number(r.known_score) + fallbackSum,
       attendedDays: Number(r.attended_days),
       firstReachedMs: Date.parse(r.first_reached),
+      dayRows: (r.day_rows ?? []).map(dr => {
+        const index = Number(dr.index) as 3 | 5;
+        return {
+          day: dr.day,
+          kind: dr.kind,
+          index,
+          score: typeof dr.score === 'number'
+            ? dr.score
+            : fortuneScoreOf({ day: dr.day, kind: dr.kind, index }),
+        };
+      }),
     };
   });
 
@@ -749,6 +793,60 @@ async function computeLuckRankings(
     || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
 
   return entries;
+}
+
+/** 기간 날짜마다 그날 기록 인원과 상위 10명·내 줄을 만든다. 아직 오지 않은 날짜는 예정으로 둔다. */
+function buildLuckDayBoards(
+  allDays: readonly string[],
+  currentDay: string,
+  rankings: readonly LuckAggregateRow[],
+  uid: string,
+): EventDrawDayBoard[] {
+  const byDay = new Map<string, Array<{ row: LuckAggregateRow; entry: LuckDayRow }>>();
+  for (const row of rankings) {
+    for (const entry of row.dayRows) {
+      const list = byDay.get(entry.day);
+      if (list) list.push({ row, entry });
+      else byDay.set(entry.day, [{ row, entry }]);
+    }
+  }
+
+  return allDays.map(day => {
+    if (day > currentDay) return { day, attendedCount: 0, upcoming: true, rows: [], my: null };
+    const list = (byDay.get(day) ?? []).sort((a, b) =>
+      (b.entry.score - a.entry.score)
+      || (b.row.totalScore - a.row.totalScore)
+      || (b.row.attendedDays - a.row.attendedDays)
+      || (a.row.firstReachedMs - b.row.firstReachedMs)
+      || (a.row.userId < b.row.userId ? -1 : a.row.userId > b.row.userId ? 1 : 0));
+    const myIndex = list.findIndex(item => item.row.userId === uid);
+    const rows: EventDrawDayBoardRow[] = list.slice(0, TOP_LIMIT).map((item, idx) => ({
+      rank: idx + 1,
+      userId: item.row.userId,
+      nickname: item.row.nickname,
+      look: item.row.look,
+      kind: item.entry.kind,
+      index: item.entry.index,
+      score: item.entry.score,
+      me: item.row.userId === uid,
+    }));
+    const myRow = myIndex >= TOP_LIMIT ? list[myIndex] : null;
+    return {
+      day,
+      attendedCount: list.length,
+      upcoming: false,
+      rows,
+      my: myRow
+        ? {
+            rank: myIndex + 1,
+            nickname: myRow.row.nickname,
+            score: myRow.entry.score,
+            kind: myRow.entry.kind,
+            index: myRow.entry.index,
+          }
+        : null,
+    };
+  });
 }
 
 async function loadDrawState(
@@ -806,6 +904,7 @@ async function loadDrawState(
     totalScore,
     attendedDays,
     days,
+    dayBoards: buildLuckDayBoards(allDays, currentDay, rankings, uid),
     rank: myRank,
     top,
     won: Boolean(wonRes.rows[0]?.won),
