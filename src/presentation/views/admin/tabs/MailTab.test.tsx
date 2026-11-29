@@ -215,7 +215,7 @@ describe('MailTab', () => {
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '빈 보상' } });
     fireEvent.change(screen.getByLabelText('본문'), { target: { value: '본문' } });
     fireEvent.click(screen.getByRole('button', { name: '미리보기' }));
-    expect(await screen.findByText('골드와 아이템과 모자 중 하나 이상을 보내야 해요.')).toBeTruthy();
+    expect(await screen.findByText('골드와 아이템과 모자와 의상 중 하나 이상을 보내야 해요.')).toBeTruthy();
     expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled();
   });
 
