@@ -63,6 +63,7 @@ const schemas = {
   eat: z.object({ type: z.literal('eat'), item: z.string(), replaceSlot: z.enum(['bait', 'bait2']).optional() }),
   usePotion: z.object({ type: z.literal('usePotion'), id: z.string() }),
   seeTutorial: z.object({ type: z.literal('seeTutorial'), id: z.string() }),
+  wearCostume: z.object({ type: z.literal('wearCostume'), costume: z.unknown() }),
   wearOutfit: z.object({ type: z.literal('wearOutfit'), outfit: z.unknown() }),
   buyOutfit: z.object({ type: z.literal('buyOutfit'), outfit: z.unknown() }),
   changeClothes: z.object({ type: z.literal('changeClothes'), shirt: z.unknown(), pants: z.unknown() }),
@@ -104,7 +105,7 @@ const ActionSchema = z.discriminatedUnion('type', [
   schemas.claimAchievement, schemas.claimAllAchievements,
   schemas.enterEventZone, schemas.leaveEventZone, schemas.settleEventReward,
   schemas.startIdle, schemas.stopIdle, schemas.settleIdle,
-  schemas.import, schemas.seeTutorial, schemas.wearOutfit, schemas.buyOutfit, schemas.changeClothes, schemas.buyHat, schemas.wearHat,
+  schemas.import, schemas.seeTutorial, schemas.wearCostume, schemas.wearOutfit, schemas.buyOutfit, schemas.changeClothes, schemas.buyHat, schemas.wearHat,
 ]);
 
 /** 미검증 body → GameAction. 실패는 null (호출자가 400 bad-action으로). */

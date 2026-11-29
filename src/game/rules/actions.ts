@@ -30,6 +30,7 @@ import { itemStorageAmount } from '../content/itemCatalog.js';
 import { potionById } from '../content/potions.js';
 import { RARITY_ORDER } from '../content/rarity.js';
 import type { RarityId } from '../content/rarity.js';
+import { LEGACY_SNOWMAN_ITEMS } from '../content/wardrobe.js';
 import { spotById } from '../content/spots.js';
 import { bountyById } from '../content/bounties.js';
 import { artifactById, artifactLevelCost, artifactOfNamed } from '../content/artifacts.js';
@@ -38,8 +39,8 @@ import { isTutorialId } from '../content/tutorials.js';
 import type { SpotId } from '../content/spots.js';
 import type { CatchValue } from '../content/catalog.js';
 import type { LocationRef } from '../content/places.js';
-import { canBuyBoat, canBuyHat, canBuyOutfit, canChangeClothes, canClaimAchievement, canClaimAllAchievements, canFish, canTravel, canUpgradeRod, canUsePotion, canWearHat, canWearOutfit, encounterQuests } from './rules.js';
-import { hatById, outfitById } from '../content/wardrobe.js';
+import { canBuyBoat, canBuyHat, canBuyOutfit, canChangeClothes, canClaimAchievement, canClaimAllAchievements, canFish, canTravel, canUpgradeRod, canUsePotion, canWearCostume, canWearHat, canWearOutfit, encounterQuests } from './rules.js';
+import { costumeById, hatById, outfitById } from '../content/wardrobe.js';
 import { ACHIEVEMENTS, achievementById } from '../content/achievements.js';
 import { achievementBonusesOf, counterIncrementsForEvents, evaluateAchievements } from './achievements.js';
 import { NO_ACHIEVEMENT_BONUSES, bagCapacityOf, createPlayerContext } from './effects.js';
@@ -95,6 +96,7 @@ export type GameAction =
   | { type: 'boot'; buildId?: unknown }                      // 접속(부팅) 기록 — DAU 정본. 그날 첫 접속이면 운세를 굴려 고정한다
   | { type: 'setNickname'; nickname: unknown }     // 닉네임 변경 — 형태는 리듀서, 중복은 서버(DB)가 본다
   | { type: 'seeTutorial'; id: unknown }           // 튜토리얼 창을 봤다 — 같은 트리거에서 다시 뜨지 않게 남긴다
+  | { type: 'wearCostume'; costume: unknown }       // 코스튬 입기 — null이면 벗는다, 보유 코스튬만
   | { type: 'wearOutfit'; outfit: unknown }         // 의상 입기 — 기본 의상 또는 보유 의상, 비용 없음
   | { type: 'buyOutfit'; outfit: unknown }          // 의상 사기 — 골드 소모, 보유 의상에 더한다
   | { type: 'changeClothes'; shirt: unknown; pants: unknown } // 옷 색 바꾸기 — 팔레트 번호, 비용 없음
@@ -126,7 +128,7 @@ const ACTION_TYPE_MAP: Record<GameAction['type'], true> = {
   dismissBaitRefund: true, extractEnergy: true, setEnergyTarget: true, resetEnergyTargets: true, cook: true, cancelCook: true, transmuteEnergy: true, eat: true, usePotion: true,
   boot: true, import: true,
   acceptQuest: true, deliverBounty: true, abandonQuest: true, exchangeArtifact: true, levelUpArtifact: true, exhibit: true, resolveChallenge: true,
-  seeTutorial: true, wearOutfit: true, buyOutfit: true, changeClothes: true, buyHat: true, wearHat: true,
+  seeTutorial: true, wearCostume: true, wearOutfit: true, buyOutfit: true, changeClothes: true, buyHat: true, wearHat: true,
   claimAchievement: true, claimAllAchievements: true,
   enterEventZone: true, leaveEventZone: true, settleEventReward: true,
   startIdle: true, stopIdle: true, settleIdle: true,
@@ -152,7 +154,7 @@ export interface ActionDeps {
    *  로컬 dev(LocalGameGateway)엔 항상 없다 — 오프라인 수주·납품 불가가 의도다. */
   bounty?: BountyCtx | null;
   /** 받을 우편 — 서버가 본인의 받지 않은 우편(골드·아이템·모자 첨부)을 조회해 공급한다. 로컬 dev엔 항상 없다 */
-  mail?: { id: number; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[]; outfits?: readonly string[] } | null;
+  mail?: { id: number; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[]; outfits?: readonly string[]; costumes?: readonly string[] } | null;
   /** 길드 보너스 효과 — 서버가 소속 길드의 보너스 단계로 계산해 공급한다. 로컬 dev엔 길드가 없어 항상 없다 */
   guild?: GuildEffects | null;
   /** 라이브 이벤트 활성·정산 진실 — 서버가 DB에서 조회해 공급한다. 로컬 dev엔 없다 */
@@ -176,7 +178,7 @@ export type ActionResult =
       value?: CatchValue; hatsGranted?: string[]; eventDexCompleted?: ('normal' | 'variant')[]; isPersonalBest?: boolean }
   | { type: 'sell'; gold: number; guildUpdated?: true }
   | { type: 'coupon'; gold: number; items?: readonly CouponItem[]; desc: string }
-  | { type: 'mail'; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[]; outfits?: readonly string[] }
+  | { type: 'mail'; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[]; outfits?: readonly string[]; costumes?: readonly string[] }
   /** energy = 이번 기운 얻기로 얻은 등급별 기운(저장 단위) */
   | { type: 'extract'; energy: Record<RarityId, number> }
   /** 조리 취소 결과 — 취소된 레시피·수량과 등급별 환급 기운(저장 단위) */
@@ -809,9 +811,25 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
         nextOutfits.push(outfit.id);
         claimedOutfits.push(outfit.id);
       }
+      const nextCostumes = [...state.costumes];
+      const claimedCostumes: string[] = [];
+      const claimedCostumeIds = [
+        ...(deps.mail.costumes ?? []),
+        // 마이그레이션 전 우편에 남은 은퇴 눈사람 세트 첨부도 코스튬으로 받는다
+        ...(deps.mail.hats ?? []),
+        ...(deps.mail.outfits ?? []),
+      ];
+      for (const rawCostumeId of claimedCostumeIds) {
+        const id = costumeById(rawCostumeId)?.id
+          ?? LEGACY_SNOWMAN_ITEMS[rawCostumeId]?.costume;
+        if (!id || nextCostumes.includes(id)) continue;
+        nextCostumes.push(id);
+        claimedCostumes.push(id);
+      }
       const itemsField = claimedItems.length > 0 ? { items: claimedItems } : {};
       const hatsField = claimedHats.length > 0 ? { hats: claimedHats } : {};
       const outfitsField = claimedOutfits.length > 0 ? { outfits: claimedOutfits } : {};
+      const costumesField = claimedCostumes.length > 0 ? { costumes: claimedCostumes } : {};
       return {
         ok: true,
         state: {
@@ -819,9 +837,10 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
           gold: next.gold + deps.mail.gold,
           hats: claimedHats.length > 0 ? nextHats : next.hats,
           outfits: claimedOutfits.length > 0 ? nextOutfits : next.outfits,
+          costumes: claimedCostumes.length > 0 ? nextCostumes : next.costumes,
         },
-        result: { type: 'mail', gold: deps.mail.gold, ...itemsField, ...hatsField, ...outfitsField },
-        events: [{ type: 'claimMail', payload: { mailId: deps.mail.id, gold: deps.mail.gold, ...itemsField, ...hatsField, ...outfitsField } }],
+        result: { type: 'mail', gold: deps.mail.gold, ...itemsField, ...hatsField, ...outfitsField, ...costumesField },
+        events: [{ type: 'claimMail', payload: { mailId: deps.mail.id, gold: deps.mail.gold, ...itemsField, ...hatsField, ...outfitsField, ...costumesField } }],
       };
     }
     case 'extractEnergy': {
@@ -1045,6 +1064,18 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       if (!isTutorialId(action.id)) return { ok: false, error: 'bad-request' };
       if (state.tutorials.includes(action.id)) return { ok: true, state, result: { type: 'none' }, events: [] };
       return { ok: true, state: { ...state, tutorials: [...state.tutorials, action.id] }, result: { type: 'none' }, events: [] };
+    }
+    case 'wearCostume': {
+      const check = canWearCostume(state, action.costume);
+      if (!check.ok) return { ok: false, error: check.reason };
+      const costume = action.costume as string | null;
+      if (state.look.costume === costume) {
+        return { ok: true, state, result: { type: 'none' }, events: [] };
+      }
+      return {
+        ok: true, state: { ...state, look: { ...state.look, costume } },
+        result: { type: 'none' }, events: [{ type: 'wearCostume', payload: { costume } }],
+      };
     }
     case 'wearOutfit': {
       // 옷장은 집에서만 열리는 것을 화면이 보장한다. 업그레이드·배 구매처럼 서버는 위치를 따로 검사하지 않는다.

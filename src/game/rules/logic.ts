@@ -28,7 +28,7 @@ import type { ArtifactHolder } from './artifactLevel.js';
 import { namedById } from '../content/named.js';
 import { isTutorialId } from '../content/tutorials.js';
 import type { TutorialId } from '../content/tutorials.js';
-import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, inPalette, isStarterOutfit, safeLook, safeOutfits } from '../content/wardrobe.js';
+import { DEFAULT_LOOK, LEGACY_SNOWMAN_ITEMS, PANTS_COLORS, SHIRT_COLORS, hatById, inPalette, isStarterOutfit, safeCostumes, safeLook, safeOutfits } from '../content/wardrobe.js';
 import type { Look } from '../content/wardrobe.js';
 import { isAchievementCounterKey } from '../content/achievements.js';
 import type { AchievementCounters, AchievementMap } from '../content/achievements.js';
@@ -169,8 +169,10 @@ export interface GameState {
   look: Look;
   /** 가진 모자 id — 쓴 모자(look.hat)는 이 목록에 있다. 없으면 빈 목록 */
   hats: string[];
-  /** 받은 이벤트 의상 id — 시작 의상은 여기 없다. 없으면 빈 목록 */
+  /** 산 골드 의상 id — 시작 의상은 여기 없다. 없으면 빈 목록 */
   outfits: string[];
+  /** 보유 코스튬 id — 전신 코스튬 보상으로 받는다. 없으면 빈 목록 */
+  costumes: string[];
   /** 업적 상태 — id에서 수령 가능·수령 완료로. 모르는 업적 id도 보존한다 */
   achievements: AchievementMap;
   /** 업적 카운터 — 런타임·패치 전달용 */
@@ -522,6 +524,7 @@ export function newState(): GameState {
     look: DEFAULT_LOOK,
     hats: [],
     outfits: [],
+    costumes: [],
     achievements: {},
     achievementCounters: {},
     clearedNamed: [],
@@ -1215,9 +1218,12 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     v++;
   }
   // 최종 위생 처리 — 손상된 필드는 기본값으로
-  const hats = safeHats(s.hats);
-  const outfits = safeOutfits(s.outfits);
-  const look = safeLook(s.look);
+  // 은퇴한 눈사람 세트는 위생 함수가 legacy id를 버리기 전에 먼저 코스튬으로 옮긴다.
+  const retired = retireSnowmanSet(s);
+  const hats = safeHats(retired.hats);
+  const outfits = safeOutfits(retired.outfits);
+  const costumes = safeCostumes(retired.costumes);
+  const look = safeLook(retired.look);
   const dex = safeDex(s.dex);
   const fame = typeof s.fame === 'number' ? s.fame : 0;
   const cooking = safeCooking(s.cooking, uidGen);
@@ -1246,9 +1252,10 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     namedPity: safeNamedPity(s.namedPity),
     firstCatch: safeFirstCatch(s.firstCatch, dex, fame),
     tutorials: Array.isArray(s.tutorials) ? s.tutorials.filter(isTutorialId) : [],
-    look: sanitizeLook(look, hats, outfits),
+    look: sanitizeLook(look, hats, outfits, costumes),
     hats,
     outfits,
+    costumes,
     achievements: safeAchievements(s.achievements),
     achievementCounters: safeAchievementCounters(s.achievementCounters),
     clearedNamed: safeStrings(s.clearedNamed),
@@ -1259,14 +1266,46 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
   };
 }
 
+/** 은퇴한 눈사람 세트를 코스튬으로 옮긴다 — 보유·착용 어느 쪽이든 legacy가 있으면 `snowman`을 지급한다.
+ *  legacy id는 목록과 외형에서 지우고, 착용 중이었고 이미 코스튬이 없으면 `snowman`을 입힌다.
+ *  legacy가 없으면 원본을 그대로 돌려준다. 같은 세이브를 다시 이관해도 결과가 같다. */
+function retireSnowmanSet(s: AnySave): AnySave {
+  const hats = Array.isArray(s.hats) ? s.hats : null;
+  const outfits = Array.isArray(s.outfits) ? s.outfits : null;
+  const legacyHatOwned = hats?.some(h => typeof h === 'string' && LEGACY_SNOWMAN_ITEMS[h] !== undefined) ?? false;
+  const legacyOutfitOwned = outfits?.some(o => typeof o === 'string' && LEGACY_SNOWMAN_ITEMS[o] !== undefined) ?? false;
+  const rec = typeof s.look === 'object' && s.look !== null ? s.look as Record<string, unknown> : null;
+  const wearingHat = rec?.hat === 'snowman-head';
+  const wearingOutfit = rec?.outfit === 'snowman-body';
+  if (!legacyHatOwned && !legacyOutfitOwned && !wearingHat && !wearingOutfit) return s;
+
+  const costumes = Array.isArray(s.costumes) ? [...s.costumes] : [];
+  if (!costumes.includes('snowman')) costumes.push('snowman');
+  const look = rec === null ? s.look : {
+    ...rec,
+    ...(wearingHat ? { hat: null } : {}),
+    ...(wearingOutfit ? { outfit: 'base' } : {}),
+    ...((wearingHat || wearingOutfit) && (rec.costume === undefined || rec.costume === null)
+      ? { costume: 'snowman' } : {}),
+  };
+  return {
+    ...s,
+    ...(hats ? { hats: hats.filter(h => !(typeof h === 'string' && LEGACY_SNOWMAN_ITEMS[h] !== undefined)) } : {}),
+    ...(outfits ? { outfits: outfits.filter(o => !(typeof o === 'string' && LEGACY_SNOWMAN_ITEMS[o] !== undefined)) } : {}),
+    costumes,
+    look,
+  };
+}
+
 /** 외형 위생 — 모자는 보유 목록에 있어야 하고, 의상은 시작 의상이거나 보유 목록에 있어야 한다.
- *  어긋나면 각각 모자 없음·기본 의상으로 되돌린다 */
-function sanitizeLook(look: Look, hats: readonly string[], outfits: readonly string[]): Look {
+ *  코스튬도 보유 목록에 있어야 한다. 어긋나면 각각 모자 없음·기본 의상·코스튬 없음으로 되돌린다 */
+function sanitizeLook(look: Look, hats: readonly string[], outfits: readonly string[], costumes: readonly string[]): Look {
   const hat = look.hat === null || hats.includes(look.hat) ? look.hat : null;
   const outfit = isStarterOutfit(look.outfit) || outfits.includes(look.outfit) ? look.outfit : DEFAULT_LOOK.outfit;
+  const costume = look.costume === null || costumes.includes(look.costume) ? look.costume : null;
   const shirt = inPalette(look.shirt, SHIRT_COLORS) ? look.shirt : DEFAULT_LOOK.shirt;
   const pants = inPalette(look.pants, PANTS_COLORS) ? look.pants : DEFAULT_LOOK.pants;
-  return { shirt, pants, hat, outfit };
+  return { shirt, pants, hat, outfit, costume };
 }
 
 /** 자동 잠금 추적 맵 위생 — 비어 있지 않은 문자열 키와 문자열 uid만 살린다.
