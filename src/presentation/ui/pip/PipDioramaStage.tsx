@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import {
   computePipLeapFrame,
-  pipSparkRarity,
   PIP_BASE_WIDTH,
   PIP_DIORAMA_HEIGHT,
   PIP_JUMP_DURATION_S,
@@ -13,7 +12,7 @@ import {
 } from '../../../features/pip/model/pipMonitor';
 import type { Look } from '../../../game/content/wardrobe';
 import type { FishArtStyle } from '../../../game/rendering/pixel/fishArt';
-import { renderPipDiorama } from '../../../game/rendering/canvas/scenes/pipDiorama';
+import { PIP_LEAP_TOTAL_S, renderPipDiorama } from '../../../game/rendering/canvas/scenes/pipDiorama';
 import PixelIcon from '../PixelIcon';
 import { cx } from '../cx';
 
@@ -141,7 +140,11 @@ export default function PipDioramaStage({
       const leap = leapStateRef.current;
       if (leap) {
         leap.elapsedS += dt;
-        if (leap.elapsedS >= PIP_JUMP_DURATION_S) {
+        // 전설 피어오름이 붙는 가장 큰 강도만 도약 상태를 피어오름이 끝날 때까지 유지한다
+        const lifetimeS = leap.item.rarity === 'legendary' && leap.intensity === 'largest'
+          ? PIP_LEAP_TOTAL_S
+          : PIP_JUMP_DURATION_S;
+        if (leap.elapsedS >= lifetimeS) {
           leapStateRef.current = null;
         }
       }
@@ -160,11 +163,12 @@ export default function PipDioramaStage({
           look,
           fishArtStyle,
           reducedMotion: false,
-          leap: activeLeap && frame?.active
+          leap: activeLeap
             ? {
                 elapsedS: activeLeap.elapsedS,
-                flipped: frame.flipped,
-                rarity: pipSparkRarity(activeLeap.item.rarity, activeLeap.intensity),
+                flipped: frame?.flipped ?? false,
+                rarity: activeLeap.item.rarity,
+                intensity: activeLeap.intensity,
                 form: activeLeap.item.form,
                 fishSubject: activeLeap.item.fishSubject,
               }

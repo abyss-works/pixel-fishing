@@ -1,7 +1,7 @@
 // 브라우저 Document PiP 미니 모니터 순수 모델 (React 비의존).
 import { eventFishById } from '../../../game/content/eventFish';
 import { fishById, type FormId } from '../../../game/content/fish';
-import { RARITY, type RarityId } from '../../../game/content/rarity';
+import { RARITY } from '../../../game/content/rarity';
 import { spotById } from '../../../game/content/spots';
 import { zoneById } from '../../../game/content/zones';
 import { effectiveLookForRegion, type Look } from '../../../game/content/wardrobe';
@@ -55,16 +55,13 @@ export interface PipLeapTrigger {
   reducedMotion: boolean;
 }
 
-/** 도약 스파크에 넘기는 등급. 등급이 후보를 정하고 중재자 강도가 상한이 된다 */
-export function pipSparkRarity(rarity: RarityId, intensity: FxPlayIntensity): RarityId {
-  if (intensity === 'small') return 'common';
-  if (intensity === 'large' && rarity === 'legendary') return 'epic';
-  return rarity;
-}
-
-/** 슬라이드 팝은 중재자 지시가 붙은 포획에서만 낸다 */
-export function pipCatchFlashes(intensity: FxPlayIntensity | null): boolean {
-  return intensity !== null;
+/** 최신 포획 카드가 쓸 효과 강도. 도약 지시가 같은 포획에 붙었을 때만 그 강도를 쓴다 */
+export function pipCardFxIntensity(
+  item: PipCatchItem | null,
+  trigger: PipLeapTrigger | null,
+): FxPlayIntensity | null {
+  if (!item || !trigger || trigger.item.eventId !== item.eventId) return null;
+  return trigger.intensity;
 }
 
 export interface PipLeapFrame {
