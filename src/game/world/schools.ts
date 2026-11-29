@@ -16,11 +16,11 @@ import { canMove } from './engine';
 export const GENERAL_SCHOOLS = { min: 7, max: 8 } as const;
 export const SPECIAL_SCHOOLS = { min: 1, max: 2 } as const;
 
-/** 어군 사이 최소 간격(px) = 캐스팅 판정 반경(CAST_RANGE 40)의 2.5배.
+/** 어군 사이 최소 간격(px) = 캐스팅 판정 반경(CAST_RANGE 48)의 2.5배.
  *  두 어군이 한 캐스팅 반경에 함께 들어오지 않고(2배 초과), 마커 24px가 겹쳐 보이지 않는다.
  *  밸런스 상수를 여기서 import하면 층서(rules → world)가 뒤집히므로 값을 두고 테스트가 대조한다.
  *  항구 앞(스폰·접안 트리거) 여유로도 같은 값을 쓴다 — 접안 직후 바로 캐스팅되지 않게. */
-export const SCHOOL_MIN_GAP = 100;
+export const SCHOOL_MIN_GAP = 120;
 
 /** 일반 해역 첫 어군의 대응 항구 출항점 기준 근접 반경(px) */
 export const HARBOR_NEARBY_RANGE = { min: SCHOOL_MIN_GAP, max: 220 } as const;
