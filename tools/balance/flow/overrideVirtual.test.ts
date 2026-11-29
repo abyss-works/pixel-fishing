@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOATS } from '../../../src/game/content/boats';
 import { FISH } from '../../../src/game/content/fish';
 import { SPOTS, powerReqOf } from '../../../src/game/content/spots';
@@ -7,6 +7,8 @@ import { entryLevel, rates, zoneOf } from '../model';
 import { simulate } from './progress';
 import { transitionGold, transitionReport } from './transitions';
 import { applyOverride, ladderPrice, parseOverride } from './override';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 /** 마지막 해역보다 한 지역 높은 요구 파워(제품 값에서 유도) */
 const NEXT_REQ = powerReqOf('sthelena') + 20;

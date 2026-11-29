@@ -37,7 +37,7 @@ export default function SummaryTab({ game, summary, row, here }: {
               badge={<Badge tone="dim-plain" size="2xs">{FIT_LABEL[row.fit]}</Badge>}
               description={data.underpowered ? undefined : POWERED_NOTE}
               bullets={data.underpowered
-                ? ['GOOD과 PERFECT 영역이 사라지고 희귀한 물고기가 덜 걸려요.', '입질도 늦어져요.']
+                ? ['GOOD과 PERFECT 영역이 사라지고 희귀한 물고기가 덜 걸려요.']
                 : undefined}
               status={data.underpowered
                 ? {
@@ -56,7 +56,7 @@ export default function SummaryTab({ game, summary, row, here }: {
         <PowerMeter power={data.currentPower} requirement={data.requirement} />
         {data.underpowered && (
           <p className="text-2xs text-orange leading-snug whitespace-pre-line">
-            {`필요 파워(${data.requirement})보다 낮아요.\nGOOD과 PERFECT 영역이 사라지고 희귀한 물고기가 덜 걸리며 입질이 늦어져요.`}
+            {`필요 파워(${data.requirement})보다 낮아요.\nGOOD과 PERFECT 영역이 사라지고 희귀한 물고기가 덜 걸려요.`}
           </p>
         )}
         <div className="grid grid-cols-3">

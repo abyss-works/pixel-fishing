@@ -449,7 +449,7 @@ export function namedWeightBonus(
 }
 
 /** 일반 등급 가중치에 걸리는 기본 규칙 배수 — 보너스 효과는 포함하지 않는다.
- *  judgment는 나누는 판정 배수(수동: JUDGMENT_MULT, 방치: 1), idle은 방치 배수(수동: 1), penalty는 파워 미달 페널티,
+ *  judgment는 나누는 판정 배수(수동: JUDGMENT_MULT, 방치: 1), idle은 방치 기준(수동: 1), penalty는 파워 미달 벌점,
  *  total은 실제 곱해지는 값 idle × penalty ÷ judgment다. 표시는 이 값을 읽어 실제 적용값과 맞춘다. */
 export interface CommonWeightMultiplier { judgment: number; idle: number; penalty: number; total: number }
 export function commonWeightMultiplier(

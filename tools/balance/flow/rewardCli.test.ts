@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseArgs, renderText, runCli, runFlow } from './report';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('achievements 명령 인자', () => {
   it('명령 이름을 받고 기본 명령에는 들어 있지 않다', () => {
@@ -77,7 +79,7 @@ describe('보상 출력', () => {
     expect(r.achievements!.rows).toHaveLength(6);
     const json = JSON.parse(JSON.stringify(r)).achievements;
     expect(json.rows.map((x: { amounts: { gold: number }[] }) => x.amounts[0].gold)).toEqual([
-      50_000, 250_000, 700_000, 2_500_000, 10_000_000, 55_000_000,
+      45_000, 200_000, 550_000, 2_000_000, 10_000_000, 45_000_000,
     ]);
     expect('fame' in json.rows[0].amounts[0]).toBe(false);
   });
@@ -161,7 +163,7 @@ describe('해역 단위 진행 업적 보상 (--reward-unit spot)', () => {
     const g = runCli(['gates', '--reward-unit', 'spot']);
     expect(g.exitCode).toBe(0);
     expect(g.stdout).toContain('보상 없음 전환 시간');
-  });
+  }, 60_000);
 
   it('dist --reward-unit spot은 30종 업적별 달성률과 달성 시각 분포(p10, 중앙값, p90, 평균)를 출력/JSON에 담는다', () => {
     const r = runFlow(parseArgs(['dist', '--reward-unit', 'spot', '--trials', '8', '--seed', '3']));

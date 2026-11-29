@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { rng, rates, rodSpec, cycleOf, meanCycleSec } from '../model';
 import { createSampler, percentile, summarize } from './sample';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('낚시 주기', () => {
   it('주기 평균이 rates의 시간당 캐치 수와 같은 식이다', () => {

@@ -22,8 +22,8 @@ export const WALK_SPEED = 100; // 마을 도보 (배는 data의 배별 speed). �
 // 판정별 배수 — 수동 어드밴티지의 핵심. **일반 가중치를 이 값으로 나눈다**(희귀 데이터 불변,
 // 단일 추첨에서 "희귀 ×배수"와 동치 — rollFish 주석). perfect = 빨간 존, good = 노란 존.
 export const JUDGMENT_MULT = {
-  perfect: 2,
-  good: 1.6,
+  perfect: 1.4,
+  good: 1.1,
   normal: 1,
 } as const;
 

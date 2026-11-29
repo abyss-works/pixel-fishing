@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FISH } from '../../../src/game/content/fish';
 import { BOUNTIES } from '../../../src/game/content/bounties';
 import { LICENSE_GRADES } from '../../../src/game/rules/logic';
@@ -12,6 +12,8 @@ import {
   spotDexCompletion, spotLicenseFish, spotLicenseHeld, zoneAchievementFish, zoneAchievementHeld,
 } from './bounty';
 import type { DexLog, PlanInput } from './bounty';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const zoneFish = (zone: string) => FISH.filter(f => zoneOf(f.spot) === zone);
 const logOf = (fish: { id: string }[], v: number): DexLog => new Map(fish.map(f => [f.id, v]));

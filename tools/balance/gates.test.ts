@@ -9,7 +9,8 @@ const keyOf = (r: { spot: string; pool: string }) => `${r.spot} ${r.pool}`;
 
 describe('이동 직후 수입 게이트', () => {
   let restore: (() => void) | null = null;
-  afterEach(() => { restore?.(); restore = null; });
+  const cleanups: (() => void)[] = [];
+  afterEach(() => { restore?.(); restore = null; cleanups.splice(0).forEach(f => f()); });
 
   it('현재 값에서는 위반과 개선이 없고 알려진 역전만 (해역, 풀) 단위로 예외다', () => {
     const rows = gateRows();
@@ -31,7 +32,9 @@ describe('이동 직후 수입 게이트', () => {
   });
 
   it('판정: 목록에 있으면 알려진 값과 같으면 예외, 좋아지면 개선(0 이상 포함), 나빠지면 위반이다', () => {
-    const known = KNOWN_INVERSIONS.indian!.day;
+    const known = -100;
+    KNOWN_INVERSIONS.indian = { day: known, mixed: known };
+    cleanups.push(() => { delete KNOWN_INVERSIONS.indian; });
     expect(judgeGate('indian', 'day', known)).toBe('예외');
     expect(judgeGate('indian', 'day', known + 0.4)).toBe('예외');
     expect(judgeGate('indian', 'day', known + 1)).toBe('개선');
@@ -40,9 +43,10 @@ describe('이동 직후 수입 게이트', () => {
   });
 
   it('예외 목록이 낡은 경우: 한 풀만 0 이상으로 바뀌어도 그 줄이 개선이다', () => {
-    const known = KNOWN_INVERSIONS.dragonhole!;
+    KNOWN_INVERSIONS.dragonhole = { day: -100, mixed: -100 };
+    cleanups.push(() => { delete KNOWN_INVERSIONS.dragonhole; });
     expect(judgeGate('dragonhole', 'day', 5)).toBe('개선');
-    expect(judgeGate('dragonhole', 'mixed', known.mixed)).toBe('예외');
+    expect(judgeGate('dragonhole', 'mixed', -100)).toBe('예외');
   });
 
   it('예외 목록에 없는 해역의 어종 가격을 크게 낮추면 그 전환이 위반이다', () => {
@@ -52,6 +56,9 @@ describe('이동 직후 수입 게이트', () => {
   });
 
   it('반례: 예외 목록의 해역이 알려진 값보다 나빠지면 위반이다(인도양, 드래곤 홀 배율 0.3)', () => {
+    KNOWN_INVERSIONS.indian = { day: 0, mixed: 0 };
+    KNOWN_INVERSIONS.dragonhole = { day: 0, mixed: 0 };
+    cleanups.push(() => { delete KNOWN_INVERSIONS.indian; delete KNOWN_INVERSIONS.dragonhole; });
     restore = applyOverride({ spots: { indian: { priceMult: 0.3 }, dragonhole: { priceMult: 0.3 } } });
     const rows = gateRows();
     expect(rows.find(r => r.spot === 'indian' && r.pool === 'day')!.verdict).toBe('위반');

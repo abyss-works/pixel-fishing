@@ -211,7 +211,7 @@ export function rodStats(level: number): RodStats {
 /** 추첨 시뮬레이션 옵션 — 미지정 필드는 현행 규칙값. 관리자 샌드박스 전용 오버라이드 포함. */
 export interface DrawOptions {
   rareMult?: number;                     // 일반 가중치 ÷rareMult (판정 배수)
-  commonMult?: number;                   // 일반 가중치 ×commonMult (방치 부스트·게이트 페널티)
+  commonMult?: number;                   // 일반 가중치 ×commonMult (파워 게이트·방치 기준)
   /** 등급 예산 오버라이드 — 샌드박스용(저장 안 됨). 미지 등급은 수역 값 */
   budgets?: Partial<Record<RarityId, number>>;
   /** 개체 가중치 오버라이드 — fishId → 가중치(기본 1). 등급 내 배분 비율을 바꾼다 */
@@ -222,7 +222,7 @@ export interface DrawOptions {
   /** 밤 깊이(0~1) — 낮 0, 밤 시작(22:00) 0 → 정점(02:00) 1 → 06:00 0. 미지정 시 1 */
   nightDepth?: number;
   /** 등급 가중치에 걸리는 보너스 효과의 합(미끼 +, 길드 희귀 어종 보너스 −). 등급마다 (1 + 합)을 한 번 곱한다.
-   *  효과는 addGradeEffect로 더하고, 다이얼(판정·방치·페널티)과는 곱한다 */
+   *  효과는 addGradeEffect로 더하고, 다이얼(판정·방치 기준·파워 미달)과는 곱한다 */
   weightEffects?: Partial<Record<RarityId, number>>;
   /** 행운 배수 — 희귀 이상 등급 가중치에 곱하는 최종 배수(풍어운·만선 대길·비약). 다른 보너스를 다 적용한 마지막 곱이다 */
   rarityLuck?: number;

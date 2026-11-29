@@ -43,7 +43,7 @@ describe('관리자 대시보드 페이지', () => {
   it('지역 내 변화량 — 수동 사다리는 연쇄 %, 방치는 폭 하나(두 행에 개별 Δ 없음)', async () => {
     await openFish();
     expect(document.body.textContent).toMatch(/\+\d+%/);
-    expect(document.body.textContent).toMatch(/폭 \+\d+%/);
+    expect(document.body.textContent).toMatch(/폭 \d+%/);
   });
 
   it('신규 게임 상태와 무관한 확정 데이터 뷰다', () => {

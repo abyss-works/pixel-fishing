@@ -14,14 +14,14 @@ describe('등급 가중치 프리셋', () => {
   });
 
   it('덮어쓰기 없는 해역은 지역 단계 프리셋을 쓰고 일반은 나머지다', () => {
-    expect(rarityWeightsOf('pond')).toEqual({ common: 7400, rare: 2000, epic: 500, legendary: 100 });
-    expect(rarityWeightsOf('deep')).toEqual({ common: 7400, rare: 2000, epic: 500, legendary: 100 });
+    expect(rarityWeightsOf('pond')).toEqual({ common: 47400, rare: 2000, epic: 500, legendary: 100 });
+    expect(rarityWeightsOf('deep')).toEqual({ common: 47400, rare: 2000, epic: 500, legendary: 100 });
   });
 
   it('덮어쓰기 해역은 명시한 값을 쓴다', () => {
-    expect(rarityWeightsOf('coron')).toEqual({ common: 7000, rare: 2000, epic: 900, legendary: 100 });
-    expect(rarityWeightsOf('barrierreef')).toEqual({ common: 7400, rare: 2300, epic: 0, legendary: 300 });
-    expect(rarityWeightOf('coron', 'common')).toBe(7000);
+    expect(rarityWeightsOf('coron')).toEqual({ common: 47000, rare: 2000, epic: 900, legendary: 100 });
+    expect(rarityWeightsOf('barrierreef')).toEqual({ common: 47400, rare: 2300, epic: 0, legendary: 300 });
+    expect(rarityWeightOf('coron', 'common')).toBe(47000);
   });
 
   it('덮어쓰기가 남는 해역은 코론 침선 지대와 그레이트 배리어 리프뿐이다', () => {
@@ -29,8 +29,8 @@ describe('등급 가중치 프리셋', () => {
   });
 
   it('마다가스카르 지역은 안정화, 남대서양 지역은 한 단계 이전, 북대서양은 최신 프리셋을 쓴다', () => {
-    const stable = { common: 7400, rare: 2000, epic: 500, legendary: 100 };
-    const previous = { common: 7545, rare: 2000, epic: 400, legendary: 55 };
+    const stable = { common: 47400, rare: 2000, epic: 500, legendary: 100 };
+    const previous = { common: 47545, rare: 2000, epic: 400, legendary: 55 };
     expect(rarityWeightsOf('indian')).toEqual(stable);
     expect(rarityWeightsOf('southindian')).toEqual(stable);
     expect(rarityWeightsOf('mozstrait')).toEqual(stable);
@@ -40,17 +40,17 @@ describe('등급 가중치 프리셋', () => {
   });
 
   it('북대서양 두 해역은 덮어쓰기 없이 최신 지역 프리셋을 쓴다', () => {
-    const latest = { common: 7690, rare: 2000, epic: 300, legendary: 10 };
+    const latest = { common: 47690, rare: 2000, epic: 300, legendary: 10 };
     expect(rarityWeightsOf('azores')).toEqual(latest);
     expect(rarityWeightsOf('bermuda')).toEqual(latest);
   });
 
   it('전역 기본 확률은 안정화 프리셋이다', () => {
-    expect(stableRarityShare('common')).toBeCloseTo(0.74, 10);
-    expect(stableRarityShare('legendary')).toBeCloseTo(0.01, 10);
+    expect(stableRarityShare('common')).toBeCloseTo(0.948, 10);
+    expect(stableRarityShare('legendary')).toBeCloseTo(0.002, 10);
   });
 
-  it('가드: 모든 프리셋과 해역에서 일반 > 0, 합 10000, 0 이상 정수', () => {
+  it('가드: 모든 프리셋과 해역에서 일반 > 0, 합 50000, 0 이상 정수', () => {
     const sets = [
       ...Object.values(RARITY_PRESETS).map(p => ({ common: RARITY_TOTAL - p.rare - p.epic - p.legendary, ...p })),
       ...SPOTS.map(s => rarityWeightsOf(s.id)),
@@ -94,17 +94,17 @@ describe('지역 단계에 따른 프리셋 선택', () => {
 
   it('소속 지역이 가장 최근 지역이면 최신 프리셋을 쓴다', async () => {
     const m = await load(['village']);
-    expect(m.rarityWeightsOf('pond')).toEqual({ common: 7690, rare: 2000, epic: 300, legendary: 10 });
+    expect(m.rarityWeightsOf('pond')).toEqual({ common: 47690, rare: 2000, epic: 300, legendary: 10 });
   });
 
   it('소속 지역이 한 단계 이전이면 한 단계 이전 프리셋을 쓴다', async () => {
     const m = await load(['village', 'pacific']);
-    expect(m.rarityWeightsOf('pond')).toEqual({ common: 7545, rare: 2000, epic: 400, legendary: 55 });
+    expect(m.rarityWeightsOf('pond')).toEqual({ common: 47545, rare: 2000, epic: 400, legendary: 55 });
   });
 
   it('두 단계 이상 이전이면 안정화 프리셋을 쓴다', async () => {
     const m = await load(['village', 'pacific', 'seasia']);
-    expect(m.rarityWeightsOf('pond')).toEqual({ common: 7400, rare: 2000, epic: 500, legendary: 100 });
+    expect(m.rarityWeightsOf('pond')).toEqual({ common: 47400, rare: 2000, epic: 500, legendary: 100 });
   });
 
   it('지역 목록에서 소속 지역을 찾지 못하면 예외를 던진다', async () => {

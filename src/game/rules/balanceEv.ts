@@ -13,7 +13,7 @@ import type { Fish } from '../content/fish.js';
 import { RARITY } from '../content/rarity.js';
 import type { RarityId } from '../content/rarity.js';
 import { minLevelOfPower, powerOfLevel, zonesFor } from './stats.js';
-import { IDLE_BOOST_STEPS, idleDialsOf, relativeIdleBoost } from './power.js';
+import { relativeIdleBoost } from './power.js';
 import { drawRows, rodStats, variantShare } from './logic.js';
 import type { DrawOptions } from './logic.js';
 import { CATCH_MS, JUDGMENT_MULT, VARIANT_PRICE_MULT } from './balance.js';
@@ -33,8 +33,8 @@ export const NIGHT_DEPTH_WEIGHTS: readonly [number, number][] = (() => {
 
 export const VARIANT_EV = 1 + variantShare() * (VARIANT_PRICE_MULT - 1);
 
-/** 여유 스펙 — 진입 레벨에서 몇 레벨 위를 함께 재는가. 태평양 이후 해역에서 방치 배수가 하한에 닿는 레벨 차다 */
-export const SPEC_MARGIN = IDLE_BOOST_STEPS.length - 1;
+/** 여유 스펙 — 진입 레벨에서 3레벨 위. PERFECT 존이 최대가 되는 레벨이다. */
+export const SPEC_MARGIN = 3;
 
 export type Axis = 'normal' | 'good' | 'perfect' | 'idle';
 /** 방치가 기준 축이므로 먼저 둔다 */
@@ -147,17 +147,9 @@ export function createBalanceEvEngine(rules: Partial<RodRuleEvalFns> = {}) {
 
   const entryLevel = (spot: SpotId): number => evalFns.minLevelOfPower(spotOf(spot).powerReq ?? 0);
 
-  /** 방치 배수가 해역 플래토(하한)에 도달하는 최초 레벨 */
+  /** 여유 스펙 — 진입 레벨 +3. 방치에는 초과 이득이 없으므로 방치 축은 진입과 같은 값이다. */
   function plateauLevel(spot: SpotId): number {
-    const entry = entryLevel(spot);
-    const target = idleDialsOf(spot).plateau;
-    const maxLevel = entry + 200;
-    for (let lv = entry; lv <= maxLevel; lv++) {
-      if (evalFns.relativeIdleBoost(evalFns.powerOfLevel(lv), spot) <= target) {
-        return lv;
-      }
-    }
-    return maxLevel;
+    return entryLevel(spot) + SPEC_MARGIN;
   }
 
   /** 해역에서 이 레벨 낚싯대의 스펙 — 입질 대기는 낚싯대 레벨 곡선 그대로다(파워 초과로 줄지 않는다).

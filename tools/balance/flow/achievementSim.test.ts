@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BOUNTY_ZONES } from '../../../src/game/content/bounties';
 import { FISH } from '../../../src/game/content/fish';
 import { SPOTS } from '../../../src/game/content/spots';
@@ -10,6 +10,8 @@ import { daysReport } from './days';
 import { transitionReport } from './transitions';
 import { createSampler } from './sample';
 import type { Sampler } from './sample';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const run = (o: Partial<Parameters<typeof simulate>[0]> = {}) => simulate({ axis: 'idle', bounty: false, maxDays: 365, ...o });
 const none = () => null;

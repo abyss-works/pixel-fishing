@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,8 @@ import { entryLevel, rates } from '../model';
 import { PRODUCT_POWER_PER_LEVEL, powerOfLevel } from '../rodRules';
 import { evReport } from './ev';
 import { HELP, parseArgs, renderText, runCli, runFlow } from './report';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });

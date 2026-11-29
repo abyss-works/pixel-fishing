@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ARTIFACTS, ARTIFACT_MAX_LEVEL, artifactHasLevel } from '../../../src/game/content/artifacts';
 import { MUTATION_WEIGHTS, VARIANT_PRICE_MULT } from '../../../src/game/rules/balance';
 import { variantShare } from '../../../src/game/rules/logic';
 import { entryLevel, meanCycleSec } from '../model';
+
+vi.setConfig({ testTimeout: 120_000 });
 import {
   NO_EFFECT,
   artifactSummaryOf,

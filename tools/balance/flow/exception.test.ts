@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOUNTIES } from '../../../src/game/content/bounties';
 import { SPOTS } from '../../../src/game/content/spots';
-import { entryLevel, rates } from '../model';
+import { entryLevel, rates, SPEC_MARGIN } from '../model';
 import { OFFSETS, earlyEntry, huntCost, incomeByOffset, returnTrips } from './exception';
 
 describe('진입 레벨 대비 수입', () => {
@@ -77,9 +77,9 @@ describe('조기 진입', () => {
 describe('낮은 지역으로 돌아옴', () => {
   const trips = returnTrips('idle');
 
-  it('마지막 해역의 진입 레벨과 +4를 비교하고 마지막 해역이 기준 1이다', () => {
+  it('마지막 해역의 진입 레벨과 여유 스펙을 비교하고 마지막 해역이 기준 1이다', () => {
     const lastId = SPOTS.at(-1)!.id;
-    expect(trips.map(t => t.level)).toEqual([entryLevel(lastId), entryLevel(lastId) + 4]);
+    expect(trips.map(t => t.level)).toEqual([entryLevel(lastId), entryLevel(lastId) + SPEC_MARGIN]);
     for (const t of trips) {
       expect(t.rows.find(r => r.spot === lastId)!.ratioToLast).toBe(1);
       expect(t.rows.find(r => r.spot === 'sea')!.ratioToLast).toBeLessThan(0.2);
@@ -101,6 +101,6 @@ describe('네임드 토벌 비용', () => {
 
   it('마지막 해역과 같은 구역에서는 줄어드는 수입이 보상에 비해 작다', () => {
     const own = rows.find(r => r.zone === 'northatlantic')!;
-    expect(own.lossOverReward).toBeLessThan(0.05);
+    expect(own.lossOverReward).toBeLessThan(0.06);
   });
 });

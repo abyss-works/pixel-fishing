@@ -1,6 +1,7 @@
 // 라이브 이벤트(이벤트 1 삼총사, 이벤트 2 강태공 선수권 대회, 이벤트 3 행운왕) 순수 판정·보상 규칙.
 // 상대경로 import에는 .js 확장자를 쓴다 — Node 순수 ESM 서버가 직접 불러온다.
 import {
+  EVENT2_JUDGMENT_MULT,
   EVENT2_SETTLEMENT_RATES,
   EVENT2_STANDARD_SPEC,
   EVENT_FISH,
@@ -12,7 +13,6 @@ import type { FormId } from '../content/fish.js';
 import { RARITY_ORDER } from '../content/rarity.js';
 import type { RarityId } from '../content/rarity.js';
 import type { SpotId } from '../content/spots.js';
-import { JUDGMENT_MULT } from './balance.js';
 import { pickWeighted } from './logic.js';
 import type { Judgment } from './logic.js';
 
@@ -87,7 +87,7 @@ export function rollEvent2Catch(judgment: Judgment, rng: () => number): Event2Ca
   const [commonW, rareW, epicW, legendaryW] = EVENT2_STANDARD_SPEC.weights;
   const adjustedCommon = judgment === 'auto'
     ? commonW * EVENT2_STANDARD_SPEC.idleBoost
-    : commonW / JUDGMENT_MULT[judgment];
+    : commonW / EVENT2_JUDGMENT_MULT[judgment];
   const gradeWeights: readonly (readonly [RarityId, number])[] = [
     [RARITY_ORDER[0], adjustedCommon],
     [RARITY_ORDER[1], rareW],
