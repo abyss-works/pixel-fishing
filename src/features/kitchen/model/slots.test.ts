@@ -85,12 +85,12 @@ describe('적용 중인 효과 카드 표시 조건과 순서', () => {
       .toEqual({ state: 'locked', lines: LOCK_LINES, items: OFF(SEATS) });
   });
 
-  it('게스트는 해금 전+활성 효과 없음이면 진행 조건 잠금이고, 해금 뒤+활성 효과 없음이면 게스트 잠금이다', () => {
+  it('게스트는 해금 전+적용 중인 효과 없음이면 진행 조건 잠금이고, 해금 뒤+적용 중인 효과 없음이면 게스트 잠금이다', () => {
     expect(selectEffectCard(seed({ boat: COOKING_UNLOCK_BOAT - 1 }), T0, 'guest')).toMatchObject({ state: 'locked', lines: LOCK_LINES });
     expect(selectEffectCard(seed({ boat: COOKING_UNLOCK_BOAT }), T0, 'guest')).toMatchObject({ state: 'locked', lines: [...GUEST_LOCK_DEFAULT_LINES] });
   });
 
-  it('확인 실패 상태이고 활성 효과가 없으면 확인 실패 잠금이 먼저다', () => {
+  it('확인 실패 상태이고 적용 중인 효과가 없으면 확인 실패 잠금이 먼저다', () => {
     expect(selectEffectCard(seed({ boat: COOKING_UNLOCK_BOAT - 1 }), T0, 'unverified')).toMatchObject({ state: 'locked', lines: [UNVERIFIED_LOCK_TEXT] });
   });
 
@@ -110,7 +110,7 @@ describe('적용 중인 효과 카드 표시 조건과 순서', () => {
     });
   });
 
-  it('요리가 열린 뒤 활성 효과가 하나도 없으면 꺼진 네 자리를 담은 empty를 낸다', () => {
+  it('요리가 열린 뒤 적용 중인 효과가 하나도 없으면 꺼진 네 자리를 담은 empty를 낸다', () => {
     expect(selectEffectCard(seed(), T0, 'account')).toEqual({ state: 'empty', items: OFF(SEATS) });
   });
 
@@ -176,7 +176,7 @@ describe('적용 중인 효과 카드 표시 조건과 순서', () => {
 });
 
 describe('적용 중인 효과 창 모델', () => {
-  it('selectActiveEffectsView는 비어 있는 상태와 4종 활성 효과(비약·운세 곱연산 배수 포함)를 구획별로 돌려준다', () => {
+  it('selectActiveEffectsView는 비어 있는 상태와 4종 적용 중인 효과(비약·운세 곱연산 배수 포함)를 구획별로 돌려준다', () => {
     expect(selectActiveEffectsView(seed(), T0)).toEqual({
       hasAny: false,
       lunch: [],

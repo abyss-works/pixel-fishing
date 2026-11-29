@@ -91,41 +91,54 @@
   --text-shadow-hud: 0 1px 2px rgba(0, 0, 0, 0.6); /* 캔버스 위 HUD 글자 — text-shadow-hud */
 
   /* 애니메이션 — animate-* 유틸로 노출. 파라미터(--i)는 사용처가 inline style로 주입 */
-  --animate-fade-in: fade-in var(--duration-short) var(--ease-enter);
-  --animate-window-in: fade-in var(--duration-long) var(--ease-enter);
+  --animate-fade-in: fade-in var(--duration-short) var(--ease-enter), fade-in-shift var(--duration-short) var(--ease-enter);
+  --animate-window-in: fade-in var(--duration-long) var(--ease-enter), fade-in-shift var(--duration-long) var(--ease-enter);
   --animate-overlay-in: overlay-in var(--duration-base) var(--ease-enter);
-  --animate-catch-pop: catch-pop var(--duration-base) var(--ease-enter);
+  --animate-catch-pop: catch-pop var(--duration-base) var(--ease-enter), catch-pop-shift var(--duration-base) var(--ease-enter);
   --animate-mutated-shimmer: mutated-shimmer 2.4s ease-in-out infinite;
-  --animate-fx-wisp: fx-wisp 3s ease-in-out infinite;
+  --animate-fx-wisp: fx-wisp 3s ease-in-out infinite, fx-wisp-shift 3s ease-in-out infinite;
   --animate-glow-legend: glow-legend 2.4s ease-in-out infinite;
   --animate-mark-blink: mark-blink 2.4s ease-in-out infinite;
   --animate-mark-sparkle: mark-sparkle 1.2s ease-in-out infinite;
 
-  /* transform으로 3px 슬라이드 — translate/rotate 유틸을 가진 요소에는 쓰지 말 것(아래 ⚠ 규칙) */
+  /* 3px 슬라이드(fade-in-shift)는 translate 속성이라 translate 유틸을 가진 요소에는 쓰지 말 것 */
   @keyframes fade-in {
-    from { opacity: 0; transform: translateY(3px); }
-    to   { opacity: 1; transform: none; }
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  /* 키프레임 규칙: 위치 이동은 translate 속성만 쓰는 별도 -shift 키프레임으로 분리하고, 불투명도와 크기 키프레임에는 위치를 두지 않는다 */
+  @keyframes fade-in-shift {
+    from { translate: 0 3px; }
+    to   { translate: 0 0; }
   }
   /* 주의: transform을 건드리지 않는다 — translate 중앙정렬과의 점프 충돌 방지 (구 status-overlay 버그) */
   @keyframes overlay-in {
     from { opacity: 0; }
     to   { opacity: 1; }
   }
-  /* ⚠ 키프레임 규칙: 세로 중앙 정렬(-translate-y-1/2)은 부모 슬롯(catchSlot)에 두고 카드 래퍼 자체에는
-     Tailwind translate 유틸을 두지 않아, 좌측 슬라이드 인(translateX)과 점프 충돌하지 않는다. */
+  /* 세로 중앙 정렬(-translate-y-1/2)은 부모 슬롯에 두고 카드 래퍼 자체에는 translate 유틸을 두지 않아,
+     좌측 슬라이드 인(translate 속성)과 점프 충돌하지 않는다. */
   @keyframes catch-pop {
-    from { opacity: 0; transform: translateX(-24px); }
-    to   { opacity: 1; transform: translateX(0); }
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  @keyframes catch-pop-shift {
+    from { translate: -24px 0; }
+    to   { translate: 0 0; }
   }
   @keyframes mutated-shimmer {
     0%, 100% { text-shadow: 0 0 6px rgba(244, 114, 182, 0.72); opacity: 1; }
     50%      { text-shadow: 0 0 14px rgba(244, 114, 182, 0.92); opacity: 0.85; }
   }
-  /* translate 속성만 애니메이션 — 정적 X 오프셋은 transform이 들고 있어 서로 충돌하지 않는다 */
+  /* 정적 X 오프셋은 transform이 들고 있고 상승은 translate 속성 키프레임이 맡아 서로 충돌하지 않는다 */
   @keyframes fx-wisp {
-    0%   { translate: 0 26px; opacity: 0; }
+    0%   { opacity: 0; }
     35%  { opacity: 0.95; }
-    100% { translate: 0 -60px; opacity: 0; }
+    100% { opacity: 0; }
+  }
+  @keyframes fx-wisp-shift {
+    0%   { translate: 0 26px; }
+    100% { translate: 0 -60px; }
   }
   @keyframes glow-legend {
     0%, 100% { filter: drop-shadow(0 0 6px rgba(255, 213, 79, 0.45)); }
@@ -139,10 +152,10 @@
     0%, 100% { opacity: 1; transform: scale(1); }
     50%      { opacity: 0.45; transform: scale(0.8); }
   }
-  @keyframes catch-card-sweep {
-    0%   { transform: translateX(-80%); }
-    45%  { transform: translateX(80%); }
-    100% { transform: translateX(80%); }
+  @keyframes catch-card-sweep-shift {
+    0%   { translate: -80% 0; }
+    45%  { translate: 80% 0; }
+    100% { translate: 80% 0; }
   }
 }
 
@@ -491,8 +504,8 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
       rgba(255, 248, 225, 0.12) 54%,
       transparent 62%
     );
-    transform: translateX(-80%);
-    animation: catch-card-sweep 3.2s ease-in-out infinite;
+    translate: -80% 0;
+    animation: catch-card-sweep-shift 3.2s ease-in-out infinite;
   }
   .catch-portrait-glow {
     box-shadow: inset 0 0 14px color-mix(in srgb, var(--fx-color) 45%, transparent);
@@ -542,11 +555,16 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     display: flex;
     flex-direction: column;
     min-height: 0;
-    animation: lore-scroll-unroll var(--duration-base) var(--ease-enter);
+    animation: lore-scroll-unroll var(--duration-base) var(--ease-enter),
+      lore-scroll-unroll-shift var(--duration-base) var(--ease-enter);
   }
   @keyframes lore-scroll-unroll {
-    from { opacity: 0; transform: scaleY(0.92) translateY(6px); }
+    from { opacity: 0; transform: scaleY(0.92); }
     to   { opacity: 1; transform: none; }
+  }
+  @keyframes lore-scroll-unroll-shift {
+    from { translate: 0 6px; }
+    to   { translate: 0 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     .pf-lore-scroll { animation: none; }
