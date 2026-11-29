@@ -60,11 +60,11 @@ describe('격자 배치(창)', () => {
 });
 
 describe('대양 좌표계', () => {
-  it('창의 서북 모서리는 원점에서 정수 칸 떨어져 있고 경위도 82W 44N이다', () => {
-    expect(WORLD.bounds).toEqual({ x: 392 * 8, y: 119 * 11, w: 956 * 8, h: 232 * 11 });
+  it('창의 서북 모서리는 원점과 같고 경위도 180W 85.03N이다', () => {
+    expect(WORLD.bounds).toEqual({ x: 0, y: 0, w: 1440 * 8, h: 351 * 11 });
     const nw = gameToLonLat(WORLD.bounds.x, WORLD.bounds.y);
-    expect(nw.lon).toBeCloseTo(-82, 9);
-    expect(nw.lat).toBeCloseTo(44, 9);
+    expect(nw.lon).toBeCloseTo(-180, 9);
+    expect(nw.lat).toBeCloseTo(85.0344827586207, 6);
   });
 
   it('원점은 경도 -180에서 열 0, 북위 85 이상에서 행 0이다', () => {
@@ -94,8 +94,6 @@ describe('대양 좌표계', () => {
     const { x, y, w, h } = WORLD.bounds;
     const midX = x + w / 2, midY = y + h / 2;
     const outside: [string, number, number][] = [
-      ['옛 원점', 0, 0],
-      ['옛 창 좌표계의 출발점 자리', 3088, 399],
       ['서쪽', x - 20, midY],
       ['동쪽', x + w + 20, midY],
       ['북쪽', midX, y - 20],
@@ -133,7 +131,7 @@ describe('대양 좌표계', () => {
 
   it('지도 전체 칸 인덱스는 전지구 격자 안에 있다', () => {
     const last = cellIndex(WORLD_MAP, WORLD_MAP.cols - 1, WORLD_MAP.rows - 1);
-    expect(last).toBe((119 + 231) * 1440 + 660 + 687);
+    expect(last).toBe((0 + WORLD_MAP.rows - 1) * 1440 + (0 + WORLD_MAP.cols - 1));
   });
 });
 
