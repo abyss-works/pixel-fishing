@@ -13,7 +13,7 @@ export const CATCH_MS_BY_RARITY: Partial<Record<RarityId, number>> = {
   legendary: CATCH_MS_LEGENDARY,
 };
 
-// 어군 캐스팅 판정 반경(px) — "어군 위/옆"의 정의 (40 → 48 완화: 던지기가 덜 빡빡하게)
+// 어군 캐스팅 판정 반경(px) — "어군 위/옆"의 정의. 큰 필드 배에서도 던지기가 빡빡하지 않은 거리
 export const CAST_RANGE = 48;
 
 // 이동 속도(px/s)

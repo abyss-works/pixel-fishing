@@ -124,7 +124,7 @@ describe('generateWorldSchools — 자리 규칙', () => {
     }
   });
 
-  it('일반 해역은 대응 항구 출항점 기준 근접 반경(100~220px) 안에 자기 존 첫 어군을 최소 1개 배치한다', () => {
+  it('일반 해역은 대응 항구 출항점 기준 근접 반경(어군 최소 간격~220px) 안에 자기 존 첫 어군을 최소 1개 배치한다', () => {
     const pairs = [
       { spot: 'sea', harbor: 'harbor', departure: HARBORS.harbor.departure },
       { spot: 'indian', harbor: 'colombo', departure: HARBORS.colombo.departure },
