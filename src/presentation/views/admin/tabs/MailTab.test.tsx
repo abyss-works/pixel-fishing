@@ -182,8 +182,8 @@ describe('MailTab', () => {
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '비약 선물' } });
     fireEvent.change(screen.getByLabelText('본문'), { target: { value: '행운이 함께하길!' } });
 
-    fireEvent.change(screen.getByLabelText(/첨부 수량/), { target: { value: '3' } });
-    fireEvent.change(screen.getByLabelText(/첨부 아이템 찾기/), { target: { value: '바다 영약' } });
+    fireEvent.change(screen.getByLabelText('아이템 수량'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText(/아이템 찾기/), { target: { value: '바다 영약' } });
     fireEvent.click(screen.getByRole('option', { name: /작은 바다 영약/ }));
 
     expect(screen.getByLabelText('첨부된 아이템')).toHaveTextContent('작은 바다 영약×3');
@@ -227,7 +227,7 @@ describe('MailTab', () => {
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '산타 선물' } });
     fireEvent.change(screen.getByLabelText('본문'), { target: { value: '산타모자를 드려요.' } });
 
-    fireEvent.change(screen.getByLabelText(/첨부 모자 찾기/), { target: { value: '산타' } });
+    fireEvent.change(screen.getByLabelText(/모자 찾기/), { target: { value: '산타' } });
     fireEvent.click(screen.getByRole('option', { name: /산타모자/ }));
     expect(screen.getByLabelText('첨부된 모자')).toHaveTextContent('모자 산타모자');
 
