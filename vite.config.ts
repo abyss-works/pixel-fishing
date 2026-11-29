@@ -12,6 +12,7 @@ const DOM_ONLY_TS_TESTS = [
   'src/features/alerts/service/bagFullAlert.test.ts',
   'src/features/announcements/service/whatsNew.test.ts',
   'src/features/bounty/service/encounterAlert.test.ts',
+  'src/features/events/service/eventReturnSpot.test.ts',
   'src/features/inventory/service/baitRefund.test.ts',
   'src/platform/adapters/announcements.test.ts',
   'src/platform/adapters/attention.test.ts',

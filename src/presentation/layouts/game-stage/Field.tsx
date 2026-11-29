@@ -1,4 +1,4 @@
-import type { PointerEvent } from 'react';
+import type { PointerEvent, RefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { FISH, REJECT_TEXT, SPOTS } from '../../../game/rules/logic';
@@ -64,6 +64,8 @@ interface Props {
   /** 게스트가 마을 밖으로 나가려다 되밀렸을 때 */
   onGuestBlocked?: () => void;
   initialPos?: Point;
+  /** 프레임마다 갱신되는 현재 플레이어 좌표 — 이벤트 구역 입장 전 자리를 기억할 때 읽는다 */
+  playerPosRef?: RefObject<Point | null>;
   /** 장소 지정 순번 — 마운트 뒤에 바뀌면 같은 지역 안에서 플레이어를 initialPos(없으면 지역 출발점)로 옮긴다 */
   placeSeq?: number;
   /** 켜면 이동, 접안, 낚시 시작 같은 게임 조작이 멈춘다(여객선 전환 중). 화면 표시는 계속된다 */
@@ -204,7 +206,7 @@ function presentEvent(event: FieldEvent, setToast: Props['setToast'], game: Game
 }
 
 export default function Field({
-  region, game, dispatch, setToast, onScene, onLeaveEventZone, guest, onGuestBlocked, initialPos, placeSeq, locked, paused, statusSlot, catchSlot, uid, saveVersion,
+  region, game, dispatch, setToast, onScene, onLeaveEventZone, guest, onGuestBlocked, initialPos, playerPosRef, placeSeq, locked, paused, statusSlot, catchSlot, uid, saveVersion,
 }: Props) {
   const mobile = useMobileLayout();
   // 현재 어군 — 세션의 배치 날짜가 정한다. 부트 결과로 날짜가 바뀌면 엔진에 교체해 준다.
@@ -310,7 +312,10 @@ export default function Field({
       onLeaveEventZone: () => onLeaveEventZoneRef.current?.(),
       onIdleStart: spot => { if (serverIdleAvailable) void dispatch({ type: 'startIdle', spot }); },
       onIdleStop: () => { if (serverIdleAvailable) void dispatch({ type: 'stopIdle' }); },
-      onFrame: reportCanvasFrame,
+      onFrame: elapsed => {
+        reportCanvasFrame(elapsed);
+        if (playerPosRef) playerPosRef.current = engine.getPosition();
+      },
       guest,
       seedContext: () => {
         const version = saveVersion?.() ?? null;
@@ -318,7 +323,7 @@ export default function Field({
       },
     };
     engine.updateContext(game, dayPhaseNow === 'night', callbacks);
-  }, [engine, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion]);
+  }, [engine, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
 
   useEffect(() => { engine.setSchools(schools); }, [engine, schools]);
 

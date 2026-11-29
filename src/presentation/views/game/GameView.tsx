@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { GameState } from '../../../game/rules/logic';
 import type { GameAction } from '../../../game/rules/actions';
@@ -10,7 +10,7 @@ import { useBountyAlerts } from '../../../features/bounty/service/useBountyAlert
 import { sendNotice } from '../../../features/display/model/toastPolicy';
 import { useSlotExpiryAlerts } from '../../../features/kitchen/service/useSlotExpiryAlerts';
 import type { DispatchResult, MaybePromise } from '../../../features/gameplay/service/types';
-import { BASE_PACKS, REGION_PACKS, boardingOf } from '../../../game/world';
+import { BASE_PACKS, REGION_PACKS, boardingOf, resumePoint } from '../../../game/world';
 import type { FurnitureId, Point, SceneRef } from '../../../game/world';
 import type { BaseId, RegionId } from '../../../game/content/places';
 import { zoneById } from '../../../game/content/zones';
@@ -49,6 +49,7 @@ import MobileEventHudButton from '../overlays/events/MobileEventHudButton';
 import EventsModal from '../overlays/events/EventsModal';
 import { hasActiveEvents, hasEventsAlert } from '../../../features/events/model/events';
 import { useEvents } from '../../../features/events/service/useEvents';
+import { clearEventReturn, readEventReturn, rememberEventReturn } from '../../../features/events/service/eventReturnSpot';
 import MailboxModal from '../overlays/mailbox/MailboxModal';
 import FriendsModal from '../overlays/friends/FriendsModal';
 import GuildModal from '../overlays/guild/GuildModal';
@@ -453,6 +454,8 @@ export default function GameView(props: GameViewProps) {
   };
   const isEventZone = scene.kind === 'region' && scene.id === 'championship';
   const onOpenMap = () => setWorldMapOpen(true);
+  /** 이벤트 구역 입장 전 자리 — 엔진 프레임이 채우는 현재 좌표를 입장 순간에 읽는다 */
+  const playerPosRef = useRef<Point | null>(null);
 
   const enterEventZone = (eventId: string) => {
     if (trip || eventTrip || eventBusy) return;
@@ -473,6 +476,8 @@ export default function GameView(props: GameViewProps) {
     if (eventTrip.mode === 'enter') {
       const settled = await settleAction(() => props.dispatch({ type: 'enterEventZone', eventId: eventTrip.eventId }));
       if (settled.ok) {
+        const pos = playerPosRef.current ?? props.entryPos;
+        if (pos) rememberEventReturn(props.uid, props.scene, pos);
         resetPanels();
         props.onPlace({ kind: 'region', id: 'championship' }, REGION_PACKS.championship.spawn);
         sendNotice(props.setToast, {
@@ -502,7 +507,13 @@ export default function GameView(props: GameViewProps) {
         ? ({ kind: 'region', id: 'village' } as const)
         : ({ kind: 'base', id: 'harbor' } as const);
       const dest = nextLocation ?? fallbackDest;
-      props.onPlace(dest);
+      const remembered = dest.kind === 'region' ? readEventReturn(props.uid) : null;
+      const entry = remembered && remembered.scene.kind === 'region' && remembered.scene.id === dest.id
+        ? resumePoint(dest.id, { region: dest.id, x: remembered.x, y: remembered.y })
+        : null;
+      clearEventReturn(props.uid);
+      if (entry) props.onPlace(dest, entry);
+      else props.onPlace(dest);
       const destName = dest.kind === 'base'
         ? BASE_PACKS[dest.id].name
         : REGION_PACKS[dest.id].info.shortName;
@@ -575,7 +586,7 @@ export default function GameView(props: GameViewProps) {
         ) : (
           <Field key={scene.id} region={scene.id} game={game} dispatch={props.dispatch} setToast={props.setToast}
                  onScene={go} onLeaveEventZone={leaveEventZone} guest={isConfirmedGuest(props.account, props.accountChecked)} onGuestBlocked={onGuestBlocked} paused={encounter !== null || props.blocker != null}
-                 initialPos={props.entryPos ?? undefined} placeSeq={props.placeSeq}
+                 initialPos={props.entryPos ?? undefined} playerPosRef={playerPosRef} placeSeq={props.placeSeq}
                  locked={transitionLocked} statusSlot={statusSlot} catchSlot={catchSlot} uid={props.uid} saveVersion={props.saveVersion} />
         )}
 

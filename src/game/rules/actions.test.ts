@@ -1202,11 +1202,79 @@ describe('라이브 이벤트 구역 전환 및 정산 액션', () => {
     );
     if (!entered.ok) throw new Error(entered.error);
     expect(entered.state.location).toEqual({ kind: 'region', id: 'championship' });
+    expect(entered.state.eventReturn).toEqual({ kind: 'region', id: 'village' });
     expect(entered.events).toEqual([{ type: 'enterEventZone', payload: { eventId: 'evt-2' } }]);
 
     const left = applyAction(entered.state, { type: 'leaveEventZone' }, deps());
     if (!left.ok) throw new Error(left.error);
-    expect(left.state.location).toEqual({ kind: 'base', id: 'home' });
+    expect(left.state.location).toEqual({ kind: 'region', id: 'village' });
+    expect(left.state.eventReturn).toBeNull();
+  });
+
+  it('이벤트 구역 입장 전 장소를 기억했다가 퇴장 시 그 장소로 돌아가고 기억을 비운다', () => {
+    const entered = applyAction(
+      seed({ boat: 3, location: { kind: 'region', id: 'world' } }),
+      { type: 'enterEventZone' },
+      deps({ event: { championshipActive: true } }),
+    );
+    if (!entered.ok) throw new Error(entered.error);
+    expect(entered.state.eventReturn).toEqual({ kind: 'region', id: 'world' });
+
+    // 이미 이벤트 구역이면 다시 눌러도 입장 전 장소를 덮어쓰지 않는다
+    const again = applyAction(
+      entered.state,
+      { type: 'enterEventZone' },
+      deps({ event: { championshipActive: true } }),
+    );
+    if (!again.ok) throw new Error(again.error);
+    expect(again.state.eventReturn).toEqual({ kind: 'region', id: 'world' });
+
+    const left = applyAction(again.state, { type: 'leaveEventZone' }, deps());
+    if (!left.ok) throw new Error(left.error);
+    expect(left.state.location).toEqual({ kind: 'region', id: 'world' });
+    expect(left.state.eventReturn).toBeNull();
+    expect(left.events).toEqual([{ type: 'leaveEventZone', payload: { to: 'world' } }]);
+  });
+
+  it('거점에서 들어갔으면 그 거점으로 돌아온다', () => {
+    const entered = applyAction(
+      seed({ boat: 3, location: { kind: 'base', id: 'manila' } }),
+      { type: 'enterEventZone' },
+      deps({ event: { championshipActive: true } }),
+    );
+    if (!entered.ok) throw new Error(entered.error);
+    const left = applyAction(entered.state, { type: 'leaveEventZone' }, deps());
+    if (!left.ok) throw new Error(left.error);
+    expect(left.state.location).toEqual({ kind: 'base', id: 'manila' });
+    expect(left.state.eventReturn).toBeNull();
+  });
+
+  it('기억한 장소가 없거나 쓸 수 없으면 배 단계에 따라 고향 항구·집으로 돌아간다', () => {
+    const harbor = applyAction(
+      seed({ boat: 1, location: { kind: 'region', id: 'championship' } }),
+      { type: 'leaveEventZone' }, deps(),
+    );
+    if (!harbor.ok) throw new Error(harbor.error);
+    expect(harbor.state.location).toEqual({ kind: 'base', id: 'harbor' });
+
+    const home = applyAction(
+      seed({ boat: 0, location: { kind: 'region', id: 'championship' } }),
+      { type: 'leaveEventZone' }, deps(),
+    );
+    if (!home.ok) throw new Error(home.error);
+    expect(home.state.location).toEqual({ kind: 'base', id: 'home' });
+
+    const bad = applyAction(
+      seed({
+        boat: 1,
+        location: { kind: 'region', id: 'championship' },
+        eventReturn: { kind: 'region', id: 'championship' },
+      }),
+      { type: 'leaveEventZone' }, deps(),
+    );
+    if (!bad.ok) throw new Error(bad.error);
+    expect(bad.state.location).toEqual({ kind: 'base', id: 'harbor' });
+    expect(bad.state.eventReturn).toBeNull();
   });
 
   it('settleEventReward는 미정산 보상이 없으면 거부하고, 주입된 골드·명성을 더한다', () => {
