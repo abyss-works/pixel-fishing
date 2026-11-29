@@ -6,21 +6,140 @@ import WardrobePanel from './WardrobePanel';
 
 const seed = (over: Partial<GameState> = {}): GameState => ({ ...newState(), ...over });
 
-function openHatsTab(game: GameState) {
-  render(
-    <WardrobePanel
-      game={game}
-      busy={false}
-      onWearOutfit={vi.fn()}
-      onBuyOutfit={vi.fn()}
-      onChangeClothes={vi.fn()}
-      onBuyHat={vi.fn()}
-      onWearHat={vi.fn()}
-      onClose={vi.fn()}
-    />,
-  );
-  fireEvent.click(screen.getByRole('button', { name: /모자/ }));
+function renderPanel(game: GameState, over: Partial<Parameters<typeof WardrobePanel>[0]> = {}) {
+  const props = {
+    game,
+    busy: false,
+    onWearOutfit: vi.fn(),
+    onBuyOutfit: vi.fn(),
+    onChangeClothes: vi.fn(),
+    onBuyHat: vi.fn(),
+    onWearHat: vi.fn(),
+    onWearCostume: vi.fn(),
+    onClose: vi.fn(),
+    ...over,
+  };
+  render(<WardrobePanel {...props} />);
+  return props;
 }
+
+function openHatsTab(game: GameState, over: Partial<Parameters<typeof WardrobePanel>[0]> = {}) {
+  const props = renderPanel(game, over);
+  fireEvent.click(screen.getByRole('button', { name: /^모자/ }));
+  return props;
+}
+
+const costumed = (over: Partial<GameState> = {}) => seed({
+  costumes: ['snowman'],
+  look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman' },
+  ...over,
+});
+
+describe('WardrobePanel(옷장 창) 탭과 옷 탭 구성', () => {
+  afterEach(cleanup);
+
+  it('탭은 옷과 모자 둘이고 의상·색 탭은 없다', () => {
+    renderPanel(seed());
+    expect(screen.getByRole('button', { name: '옷' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^모자/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '의상' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '색' })).toBeNull();
+  });
+
+  it('옷 탭에 코스튬 카드, 의상 6칸, 프리셋 6칸, 웃옷·바지 색을 위에서 아래로 둔다', () => {
+    renderPanel(seed());
+    expect(screen.getByRole('button', { name: /눈사람 코스튬 고르기/ })).toBeTruthy();
+    for (const name of ['기본', '우비', '노을 조끼', '해군 제복', '숲 코트', '밤바다 두건']) {
+      expect(screen.getByRole('button', { name: new RegExp(`^${name} 의상 고르기`) })).toBeTruthy();
+    }
+    expect(screen.getByRole('button', { name: '밤바다 색 조합 고르기' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '웃옷 1번 색' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '바지 12번 색' })).toBeTruthy();
+  });
+});
+
+describe('WardrobePanel(옷장 창) 코스튬', () => {
+  afterEach(cleanup);
+
+  it('미보유 코스튬은 잠긴 카드와 이벤트 안내를 보이고 입기 버튼이 잠겨 있다', () => {
+    renderPanel(seed());
+    expect(screen.getByRole('button', { name: '눈사람 코스튬 고르기, 잠김' })).toBeDisabled();
+    expect(screen.getByText('이벤트에서 받을 수 있어요.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '눈사람 코스튬 잠김' })).toBeDisabled();
+  });
+
+  it('가진 코스튬은 [입기]로 바로 입고, 입는 중이면 [벗기]로 벗는다', () => {
+    const props = renderPanel(seed({ costumes: ['snowman'] }));
+    fireEvent.click(screen.getByRole('button', { name: '눈사람 코스튬 입기' }));
+    expect(props.onWearCostume).toHaveBeenCalledWith('snowman');
+    cleanup();
+
+    const worn = renderPanel(costumed());
+    fireEvent.click(screen.getByRole('button', { name: '눈사람 코스튬 벗기' }));
+    expect(worn.onWearCostume).toHaveBeenCalledWith(null);
+  });
+
+  it('코스튬을 입고 있으면 옷 탭 맨 위 배너와 [벗기]를 보인다', () => {
+    const props = renderPanel(costumed());
+    expect(screen.getByText(/코스튬이 옷과 모자를 덮고 있어요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '벗기' }));
+    expect(props.onWearCostume).toHaveBeenCalledWith(null);
+  });
+
+  it('모자 탭에서도 코스튬이 모자를 덮는다고 알린다', () => {
+    openHatsTab(costumed());
+    expect(screen.getByText(/코스튬이 모자를 덮고 있어요/)).toBeTruthy();
+    expect(screen.getByText(/코스튬을 벗었을 때 보여요/)).toBeTruthy();
+  });
+
+  it('코스튬 카드를 고르면 입어 본 모습 캡션을 보인다', () => {
+    renderPanel(seed({ costumes: ['snowman'] }));
+    fireEvent.click(screen.getByRole('button', { name: '눈사람 코스튬 고르기' }));
+    expect(screen.getByText('입어 본 모습')).toBeTruthy();
+    expect(screen.getAllByText('눈사람 코스튬').length).toBeGreaterThan(0);
+  });
+
+  it('코스튬을 입고 색을 고르면 코스튬을 벗긴 밑모습 캡션을 보인다', () => {
+    renderPanel(costumed());
+    fireEvent.click(screen.getByRole('button', { name: '웃옷 5번 색' }));
+    expect(screen.getByText('코스튬을 벗으면 이 모습이에요')).toBeTruthy();
+  });
+
+  it('코스튬을 입지 않았으면 색을 고를 때 고른 모습 캡션을 보인다', () => {
+    renderPanel(seed());
+    fireEvent.click(screen.getByRole('button', { name: '웃옷 5번 색' }));
+    expect(screen.getByText('고른 모습')).toBeTruthy();
+  });
+});
+
+describe('WardrobePanel(옷장 창) 의상 카드', () => {
+  afterEach(cleanup);
+
+  it('미보유 의상은 가격과 [사기]를 카드 안에 보이고 상세 칸은 두지 않는다', () => {
+    renderPanel(seed({ gold: 0 }));
+    expect(screen.getByText('50,000G')).toBeTruthy();
+    expect(screen.getAllByText('골드가 부족해요.').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: '우비 의상 사기' })).toBeDisabled();
+    expect(screen.queryByText('아직 없어요.')).toBeNull();
+  });
+
+  it('골드가 충분하면 [사기]가 구매를 보낸다', () => {
+    const props = renderPanel(seed({ gold: 50_000 }));
+    fireEvent.click(screen.getByRole('button', { name: '우비 의상 사기' }));
+    expect(props.onBuyOutfit).toHaveBeenCalledWith('raincoat');
+  });
+
+  it('보유한 의상의 [입기]가 의상 입기를 보낸다', () => {
+    const props = renderPanel(seed({ outfits: ['raincoat'] }));
+    fireEvent.click(screen.getByRole('button', { name: '우비 의상 입기' }));
+    expect(props.onWearOutfit).toHaveBeenCalledWith('raincoat');
+  });
+
+  it('입고 있는 의상 카드는 입는 중 버튼이다', () => {
+    renderPanel(seed());
+    expect(screen.getByRole('button', { name: '기본 의상 입는 중' })).toBeDisabled();
+  });
+});
 
 describe('WardrobePanel(옷장 창) 모자 상세', () => {
   afterEach(cleanup);
@@ -73,41 +192,10 @@ describe('WardrobePanel(옷장 창) 모자 상세', () => {
     expect(screen.getByText('겨울 이벤트 접속 선물')).toBeTruthy();
     expect(screen.getByRole('button', { name: '쓰기' })).toBeTruthy();
   });
-});
 
-describe('WardrobePanel(옷장 창) 의상 상세', () => {
-  afterEach(cleanup);
-
-  function openOutfits(game: GameState) {
-    render(
-      <WardrobePanel
-        game={game}
-        busy={false}
-        onWearOutfit={vi.fn()}
-        onBuyOutfit={vi.fn()}
-        onChangeClothes={vi.fn()}
-        onBuyHat={vi.fn()}
-        onWearHat={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
-  }
-
-  it('미보유 이벤트 의상은 잠긴 카드로 보이고 상세에 입장 우편 안내를 보인다', () => {
-    openOutfits(seed());
-    fireEvent.click(screen.getByRole('button', { name: '눈사람 몸 의상 고르기, 잠김' }));
-
-    expect(screen.getByText('이벤트맵에 입장하면 우편으로 받을 수 있어요.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '잠김' })).toBeTruthy();
-    expect(screen.queryByText(/50,000G/)).toBeNull();
-  });
-
-  it('골드가 모자라면 사기 버튼을 막고 이유를 보인다', () => {
-    openOutfits(seed({ gold: 0 }));
-    fireEvent.click(screen.getByRole('button', { name: '우비 의상 고르기, 잠김' }));
-
-    expect(screen.getByText('50,000G')).toBeTruthy();
-    expect(screen.getByText('골드가 부족해요.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /사기 50,000G/ })).toBeDisabled();
+  it('모자 칸을 고르면 코스튬을 벗긴 모습으로 미리보고 캡션을 보인다', () => {
+    openHatsTab(costumed({ hats: ['cap-red'] }));
+    fireEvent.click(screen.getByRole('button', { name: '빨간 모자' }));
+    expect(screen.getByText('코스튬을 벗으면 이 모습이에요')).toBeTruthy();
   });
 });

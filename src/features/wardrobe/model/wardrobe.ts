@@ -1,5 +1,8 @@
-import { DEFAULT_LOOK, HATS, LOOK_PRESETS, OUTFITS, hatById, isAchievementHat, isEventHat, outfitById } from '../../../game/content/wardrobe';
-import type { Hat, HatSource, Look, Outfit } from '../../../game/content/wardrobe';
+import {
+  COSTUMES, DEFAULT_LOOK, HATS, LEGACY_SNOWMAN_ITEMS, LOOK_PRESETS, OUTFITS, costumeById,
+  hatById, isAchievementHat, isEventHat, outfitById,
+} from '../../../game/content/wardrobe';
+import type { Costume, Hat, HatSource, Look, Outfit } from '../../../game/content/wardrobe';
 import { achievementForHatId, namedSpoilerPlace } from '../../../game/content/achievements';
 import { achievementProgress } from '../../../game/rules/achievements';
 import { REJECT_TEXT, canBuyHat, canBuyOutfit } from '../../../game/rules/rules';
@@ -14,8 +17,6 @@ const EVENT_HAT_OWNED_HINT: Readonly<Record<string, string>> = {
   'santa-hat': '겨울 이벤트 접속 선물',
 };
 const DEFAULT_EVENT_HAT_UNOWNED_HINT = '이벤트에서 얻을 수 있는 한정 모자예요.';
-/** 이벤트 의상을 아직 가지지 않았을 때의 안내 — 명세 문구 그대로 둔다 */
-export const EVENT_OUTFIT_UNOWNED_HINT = '이벤트맵에 입장하면 우편으로 받을 수 있어요.';
 
 export interface HatDisplayInfo {
   id: string;
@@ -49,10 +50,10 @@ export function outfitName(id: string): string {
   return outfitById(id)?.name ?? '기본';
 }
 
-/** 의상 탭 격자 — 기본·골드·이벤트 의상을 모두 보인다 */
+/** 옷 탭 의상 격자 — 기본과 유료 5종, 6칸 */
 export const OUTFIT_GRID: readonly Outfit[] = OUTFITS;
 
-export type OutfitActionKind = 'wear' | 'buy' | 'locked';
+export type OutfitActionKind = 'wear' | 'buy';
 
 export interface OutfitDetail {
   name: string;
@@ -65,11 +66,9 @@ export interface OutfitDetail {
   action: OutfitActionKind;
   /** 사기를 막는 이유 문구. 살 수 있거나 사기 버튼이 아니면 null */
   buyBlock: string | null;
-  /** 이벤트 의상의 획득 안내. 골드·기본 의상이면 null */
-  eventHint: string | null;
 }
 
-/** 의상 상세 칸의 이름·가격·버튼 판정 */
+/** 의상 카드의 이름·가격·버튼 판정 */
 export function outfitDetail(game: GameState, id: string): OutfitDetail {
   const outfit = outfitById(id) ?? OUTFITS[0];
   const owned = outfit.source === 'starter' || game.outfits.includes(outfit.id);
@@ -77,20 +76,58 @@ export function outfitDetail(game: GameState, id: string): OutfitDetail {
   if (owned) {
     return {
       name: outfit.name, source: outfit.source, price: outfit.price, owned, worn,
-      action: 'wear', buyBlock: null, eventHint: null,
-    };
-  }
-  if (outfit.source === 'event') {
-    return {
-      name: outfit.name, source: outfit.source, price: outfit.price, owned, worn,
-      action: 'locked', buyBlock: EVENT_OUTFIT_UNOWNED_HINT, eventHint: EVENT_OUTFIT_UNOWNED_HINT,
+      action: 'wear', buyBlock: null,
     };
   }
   const check = canBuyOutfit(game, outfit.id);
   return {
     name: outfit.name, source: outfit.source, price: outfit.price, owned, worn,
-    action: 'buy', buyBlock: check.ok ? null : REJECT_TEXT[check.reason], eventHint: null,
+    action: 'buy', buyBlock: check.ok ? null : REJECT_TEXT[check.reason],
   };
+}
+
+/** 코스튬 id의 표시 이름 — 은퇴한 눈사람 세트 id는 과거 기록용 이름으로 푼다 */
+export function costumeName(id: string): string {
+  return costumeById(id)?.name ?? LEGACY_SNOWMAN_ITEMS[id]?.name ?? id;
+}
+
+/** 옷 탭 코스튬 격자 — 지금은 이벤트 보상 1종, 늘면 같은 줄에 붙는다 */
+export const COSTUME_GRID: readonly Costume[] = COSTUMES;
+
+export type CostumeActionKind = 'wear' | 'unwear' | 'locked';
+
+export interface CostumeDetail {
+  name: string;
+  owned: boolean;
+  worn: boolean;
+  action: CostumeActionKind;
+  /** 미보유 코스튬의 획득 안내. 보유했으면 null */
+  hint: string | null;
+}
+
+/** 코스튬 카드의 보유·착용·버튼 판정 */
+export function costumeDetail(game: GameState, id: string): CostumeDetail {
+  const costume = costumeById(id) ?? COSTUMES[0];
+  const owned = game.costumes.includes(costume.id);
+  const worn = game.look.costume === costume.id;
+  return {
+    name: costume.name,
+    owned,
+    worn,
+    action: worn ? 'unwear' : owned ? 'wear' : 'locked',
+    hint: owned ? null : '이벤트에서 받을 수 있어요.',
+  };
+}
+
+/** 미리보기 모드 — stored = 저장 외형(코스튬 포함), underlying = 코스튬을 벗긴 편집 초안, candidate = 고른 코스튬을 적용한 외형 */
+export type PreviewMode = 'stored' | 'underlying' | 'candidate';
+
+/** 옷장 미리보기 외형 — 모드에 따라 저장값·밑모습·고른 코스튬 외형을 고른다 */
+export function previewLook(game: GameState, pick: Partial<Look>, mode: PreviewMode): Look {
+  if (mode === 'stored') return game.look;
+  const base: Look = { ...game.look, ...pick };
+  if (mode === 'underlying') return { ...base, costume: null };
+  return { ...base, costume: pick.costume ?? game.look.costume };
 }
 
 /** 옷장 모자 목록에 보이는 모자 — 보유하지 않은 이벤트 한정 모자는 목록과 전체 수에서 뺀다 */
