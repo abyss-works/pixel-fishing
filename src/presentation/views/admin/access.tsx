@@ -12,6 +12,7 @@ import Inset from '../../ui/Inset';
 import Note from '../../ui/Note';
 import PixelIcon from '../../ui/PixelIcon';
 import ToggleChip from '../../ui/ToggleChip';
+import { useDialogs } from '../../ui/useDialogs';
 import { GOOGLE_BUTTON_LABEL } from '../../../features/account/model/googleFlow';
 import { useAdminAccess } from '../../../features/admin/service/useAdminAccess';
 import { useAdminSession } from '../../../features/admin/service/useAdminSession';
@@ -72,6 +73,16 @@ function AdminSignIn() {
 /** 권한 없음, 관리자 명부에 없는 계정이거나 판정 왕복이 실패했다. 로그아웃만 할 수 있다 */
 function AdminDenied({ uid }: { uid: string | null }) {
   const { signOut } = useAdminSession();
+  const { confirm, dialogs } = useDialogs();
+  const askSignOut = async () => {
+    const ok = await confirm({
+      layer: 'app',
+      title: '로그아웃',
+      confirmLabel: '로그아웃',
+      body: '관리자 대시보드에서 로그아웃할까요?',
+    });
+    if (ok) await signOut();
+  };
   return (
     <>
       {uid ? (
@@ -84,7 +95,8 @@ function AdminDenied({ uid }: { uid: string | null }) {
       ) : (
         <Note tone="warn" className="my-0">접근 권한을 확인하지 못했어요. 잠시 후 새로고침해 주세요.</Note>
       )}
-      <Button full onClick={() => void signOut()}>로그아웃</Button>
+      <Button full onClick={() => void askSignOut()}>로그아웃</Button>
+      {dialogs}
     </>
   );
 }
@@ -109,8 +121,23 @@ export function AdminGateBanner() {
 export function AdminSignOutButton() {
   const { access } = useAdminAuth();
   const { signOut } = useAdminSession();
+  const { confirm, dialogs } = useDialogs();
   if (access !== 'granted') return null;
-  return <Button variant="ghost" size="sm" onClick={() => void signOut()}>로그아웃</Button>;
+  const askSignOut = async () => {
+    const ok = await confirm({
+      layer: 'app',
+      title: '로그아웃',
+      confirmLabel: '로그아웃',
+      body: '관리자 대시보드에서 로그아웃할까요?',
+    });
+    if (ok) await signOut();
+  };
+  return (
+    <>
+      <Button variant="ghost" size="sm" onClick={() => void askSignOut()}>로그아웃</Button>
+      {dialogs}
+    </>
+  );
 }
 
 /** 대시보드 머리의 계정별 채팅 운영진 별 표기 토글, 관리자, 운영자 세션일 때만 보인다 */
@@ -118,13 +145,24 @@ export function AdminStaffBadgeToggle() {
   const { access, role, showStaffBadge, setStaffBadge } = useAdminAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { confirm, dialogs } = useDialogs();
   if (access !== 'granted') return null;
 
   const toggle = async () => {
+    const next = !showStaffBadge;
+    const ok = await confirm({
+      layer: 'app',
+      title: next ? '채팅 별 표기 켜기' : '채팅 별 표기 끄기',
+      confirmLabel: next ? '켜기' : '끄기',
+      body: next
+        ? '채팅 이름 옆에 운영진 별 표기를 표시할까요?'
+        : '채팅 이름 옆 운영진 별 표기를 숨길까요?',
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     try {
-      await setStaffBadge(!showStaffBadge);
+      await setStaffBadge(next);
     } catch (e) {
       setError(String((e as { message?: unknown }).message ?? e));
     } finally {
@@ -146,6 +184,7 @@ export function AdminStaffBadgeToggle() {
         <span>별 표기</span>
       </ToggleChip>
       {error && <span role="alert" className="text-2xs text-danger">{error}</span>}
+      {dialogs}
     </div>
   );
 }

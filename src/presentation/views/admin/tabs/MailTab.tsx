@@ -11,7 +11,9 @@ import Inset from '../../../ui/Inset';
 import ItemBadge from '../../../ui/ItemBadge';
 import Modal from '../../../ui/Modal';
 import Note from '../../../ui/Note';
+import NumberStepper from '../../../ui/NumberStepper';
 import SelectList from '../../../ui/SelectList';
+import Subheading from '../../../ui/Subheading';
 import TextArea from '../../../ui/TextArea';
 import TextInput from '../../../ui/TextInput';
 import { useDialogs } from '../../../ui/useDialogs';
@@ -37,6 +39,7 @@ import {
   upsertMailAttachment,
 } from '../../../../features/admin/model/mailDraft';
 import type { MailItemAttachment } from '../../../../features/admin/model/mailDraft';
+import { ITEM_CAP } from '../../../../features/inventory/model/items';
 import { adminIdentityLookup, adminUserLabel } from '../../../../features/admin/model/adminViews';
 import { filterSentMails, sentMailStatus } from '../../../../features/admin/model/sentMailView';
 import { readAdminMails, readAdminUsers, searchAdminUsers } from '../../../../features/admin/service/queries';
@@ -94,7 +97,7 @@ export default function MailTab({ to = null }: {
   const [allGold, setAllGold] = useState('0');
   const [attachments, setAttachments] = useState<MailItemAttachment[]>([]);
   const [itemQuery, setItemQuery] = useState('');
-  const [itemQty, setItemQty] = useState('1');
+  const [itemQty, setItemQty] = useState(1);
   const [itemError, setItemError] = useState<string | undefined>(undefined);
   const [hatAttachments, setHatAttachments] = useState<string[]>([]);
   const [hatQuery, setHatQuery] = useState('');
@@ -169,7 +172,7 @@ export default function MailTab({ to = null }: {
           setFailure(`${result.problems.map(p => MAIL_PROBLEM_TEXT[p] ?? p).join(' ')}${extraDupes}`);
         } else {
           setTitle(''); setBody(''); setRecipientText(''); setAllGold('0'); setUserDefaultGold('0');
-          setAttachments([]); setItemQuery(''); setItemQty('1'); setItemError(undefined);
+          setAttachments([]); setItemQuery(''); setItemQty(1); setItemError(undefined);
           setHatAttachments([]); setHatQuery(''); setHatError(undefined);
           setIdempotencyKey(newDraftKey());
           const itemSuffix = itemsSummary ? `. 첨부 아이템 ${itemsSummary}` : '';
@@ -222,8 +225,7 @@ export default function MailTab({ to = null }: {
 
   const foundItems = searchAttachableItems(itemQuery);
   const pickItem = (id: string) => {
-    const qty = Number(itemQty);
-    const next = upsertMailAttachment(attachments, id, qty);
+    const next = upsertMailAttachment(attachments, id, itemQty);
     if (next.error) {
       setItemError(next.error);
       return;
@@ -374,47 +376,54 @@ export default function MailTab({ to = null }: {
               <TextArea rows={4} value={body} maxLength={2000} onChange={e => edit(setBody)(e.target.value)} />
             </Field>
 
-            <AdminSplit variant="3" className="items-start">
-              <div className="flex flex-col gap-2">
-                {kind === 'all' ? (
+            <Inset tone="deep" className="flex min-w-0 flex-col gap-2.5 p-3">
+              <Subheading className="mb-0 text-text">골드 첨부</Subheading>
+              {kind === 'all' ? (
+                <div className="w-full max-w-56">
                   <Field label="한 사람당 골드" hint="0 이상 정수">
                     <TextInput inputMode="numeric" value={allGold} onChange={e => edit(setAllGold)(e.target.value)} />
                   </Field>
-                ) : (
-                  <div className="flex flex-col gap-1.5">
-                    <Field label="골드 첨부" hint="새 칩 추가 시 기본 골드">
+                </div>
+              ) : (
+                <div className="flex min-w-0 flex-col gap-2">
+                  <div className="w-full max-w-56">
+                    <Field label="기본 골드" hint="새 칩을 추가할 때 적용">
                       <TextInput
                         inputMode="numeric"
                         value={userDefaultGold}
                         onChange={e => setUserDefaultGold(e.target.value)}
                       />
                     </Field>
-                    {parsed.recipients.length > 0 && (
-                      <Button size="xs" variant="ghost" onClick={applyDefaultGoldToAll}>
-                        선택된 {parsed.recipients.length}명 일괄 적용
-                      </Button>
-                    )}
                   </div>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <div className="grid grid-cols-[1fr_4.5rem] gap-1.5 items-start">
-                  <Field label="첨부 아이템 찾기">
-                    <TextInput
-                      value={itemQuery}
-                      onChange={e => setItemQuery(e.target.value)}
-                      placeholder="이름 또는 종류"
-                    />
-                  </Field>
-                  <Field label="첨부 수량" error={itemError}>
-                    <TextInput
-                      inputMode="numeric"
-                      value={itemQty}
-                      onChange={e => { setItemQty(e.target.value); setItemError(undefined); }}
-                    />
-                  </Field>
+                  {parsed.recipients.length > 0 && (
+                    <Button size="xs" variant="ghost" className="self-start" onClick={applyDefaultGoldToAll}>
+                      선택된 {parsed.recipients.length}명 일괄 적용
+                    </Button>
+                  )}
                 </div>
+              )}
+            </Inset>
+
+            <AdminSplit variant="2" className="items-start">
+              <Inset as="section" tone="deep" className="flex min-w-0 flex-col gap-3 p-3">
+                <Subheading className="mb-0 text-text">아이템 첨부</Subheading>
+                <Field label="아이템 찾기">
+                  <TextInput
+                    value={itemQuery}
+                    onChange={e => setItemQuery(e.target.value)}
+                    placeholder="이름 또는 종류"
+                  />
+                </Field>
+                <Field label="수량" hint="아이템을 고를 때 적용" error={itemError}>
+                  <NumberStepper
+                    ariaLabel="아이템"
+                    value={itemQty}
+                    min={1}
+                    max={ITEM_CAP}
+                    onChange={v => { setItemQty(v); setItemError(undefined); }}
+                    className="self-start"
+                  />
+                </Field>
                 {foundItems.length > 0 && (
                   <SelectList
                     label="아이템 검색 결과"
@@ -423,7 +432,7 @@ export default function MailTab({ to = null }: {
                     selectedKey=""
                     onSelect={pickItem}
                     renderItem={item => (
-                      <span className="flex items-center gap-2 min-w-0">
+                      <span className="flex min-w-0 items-center gap-2">
                         <Badge size="2xs">{STACKABLE_ITEM_KIND_LABEL[item.kind]}</Badge>
                         <ItemBadge id={item.id} />
                       </span>
@@ -434,26 +443,26 @@ export default function MailTab({ to = null }: {
                   <Note size="xs" className="my-0">찾는 아이템이 없어요.</Note>
                 )}
                 {attachments.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5" aria-label="첨부된 아이템">
+                  <div className="flex min-w-0 flex-wrap gap-1.5" aria-label="첨부된 아이템">
                     {attachments.map(att => (
-                      <span key={att.id} className="inline-flex items-center gap-1">
+                      <span key={att.id} className="inline-flex min-w-0 items-center gap-1">
                         <ItemBadge id={att.id} qty={att.qty} />
                         <Button
                           size="xs"
-                          variant="ghost"
                           onClick={() => removeItem(att.id)}
                           aria-label={`${findStackableItem(att.id)?.name ?? att.id} 첨부 빼기`}
                         >
-                          삭제
+                          빼기
                         </Button>
                       </span>
                     ))}
                   </div>
                 )}
-              </div>
+              </Inset>
 
-              <div className="flex flex-col gap-2">
-                <Field label="첨부 모자 찾기" error={hatError}>
+              <Inset as="section" tone="deep" className="flex min-w-0 flex-col gap-3 p-3">
+                <Subheading className="mb-0 text-text">모자 첨부</Subheading>
+                <Field label="모자 찾기" hint="한 번에 한 개씩 첨부돼요." error={hatError}>
                   <TextInput
                     value={hatQuery}
                     onChange={e => { setHatQuery(e.target.value); setHatError(undefined); }}
@@ -468,7 +477,7 @@ export default function MailTab({ to = null }: {
                     selectedKey=""
                     onSelect={pickHat}
                     renderItem={hat => (
-                      <span className="flex items-center gap-2 min-w-0">
+                      <span className="flex min-w-0 items-center gap-2">
                         <Badge size="2xs">{HAT_SOURCE_LABEL[hat.source]}</Badge>
                         <HatBadge id={hat.id} />
                       </span>
@@ -479,23 +488,22 @@ export default function MailTab({ to = null }: {
                   <Note size="xs" className="my-0">찾는 모자가 없어요.</Note>
                 )}
                 {hatAttachments.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5" aria-label="첨부된 모자">
+                  <div className="flex min-w-0 flex-wrap gap-1.5" aria-label="첨부된 모자">
                     {hatAttachments.map(hatId => (
-                      <span key={hatId} className="inline-flex items-center gap-1">
+                      <span key={hatId} className="inline-flex min-w-0 items-center gap-1">
                         <HatBadge id={hatId} />
                         <Button
                           size="xs"
-                          variant="ghost"
                           onClick={() => removeHat(hatId)}
                           aria-label={`${resolveHatDisplay(hatId).name} 첨부 빼기`}
                         >
-                          삭제
+                          빼기
                         </Button>
                       </span>
                     ))}
                   </div>
                 )}
-              </div>
+              </Inset>
             </AdminSplit>
 
             {visibleProblems.length > 0 && (

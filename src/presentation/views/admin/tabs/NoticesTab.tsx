@@ -3,12 +3,17 @@ import { useEffect, useRef, useState } from 'react';
 import type { NoticeItem } from '../../../../game/rules/live';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
+import ButtonRow from '../../../ui/ButtonRow';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Field from '../../../ui/Field';
 import Inset from '../../../ui/Inset';
+import Modal from '../../../ui/Modal';
+import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
 import { stripNoticeMarkdown } from '../../../ui/noticeMarkdownText';
 import SectionTitle from '../../../ui/SectionTitle';
+import Skeleton from '../../../ui/Skeleton';
 import TextArea from '../../../ui/TextArea';
 import TextInput from '../../../ui/TextInput';
 import { useDialogs } from '../../../ui/useDialogs';
@@ -181,6 +186,7 @@ export default function NoticesTab() {
   };
 
   const closeForm = () => {
+    if (busy) return;
     resetForm();
     setFailure(null);
     setFormOpen(false);
@@ -219,6 +225,16 @@ export default function NoticesTab() {
       setFailure(DRAFT_ERROR_TEXT[normalized.code]);
       return;
     }
+    const editing = editingId !== null;
+    const ok = await confirm({
+      layer: 'app',
+      title: editing ? '공지 수정 저장' : '공지 등록',
+      confirmLabel: editing ? '저장' : '등록',
+      body: editing
+        ? `'${normalized.draft.title}' 공지 수정을 저장하면 게임의 공지 목록에 바로 반영돼요.`
+        : `'${normalized.draft.title}' 공지를 등록하면 게임의 공지 목록에 바로 반영돼요.`,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       if (editingId !== null) {
@@ -302,83 +318,93 @@ export default function NoticesTab() {
 
   return (
     <>
-      <TabState loading={noticesQuery.loading && granted} error={noticesQuery.error} onRetry={noticesQuery.refresh} />
+      <TabState error={noticesQuery.error} onRetry={noticesQuery.refresh} />
       {!granted && <Note className="my-0">운영 DB에 연결하거나 admins에 등록하면 채워져요.</Note>}
       {!formOpen && failure && <Note tone="warn" className="my-0">{failure}</Note>}
       {done && <Note className="my-0">{done}</Note>}
 
       {formOpen && (
-        <AdminCard
-          title={editingId !== null ? '공지 수정' : '새 공지'}
-          actions={<Button size="xs" variant="ghost" disabled={busy} onClick={closeForm}>닫기</Button>}
-        >
-          <AdminSplit variant="2" className="items-start">
-            <div className="flex flex-col gap-3">
-              <Field label="제목" hint={`최대 ${NOTICE_TITLE_MAX}자`}>
-                <TextInput
-                  value={title}
-                  maxLength={NOTICE_TITLE_MAX}
-                  onChange={e => { setTitle(e.target.value); setFailure(null); setDone(null); }}
-                />
-              </Field>
-              <AdminSplit variant="2">
-                <Field label="시작 시각">
-                  <TextInput
-                    type="datetime-local"
-                    value={startsInput}
-                    onChange={e => { setStartsInput(e.target.value); setFailure(null); setDone(null); }}
-                  />
-                </Field>
-                <Field label="마감 시각">
-                  <TextInput
-                    type="datetime-local"
-                    value={endsInput}
-                    onChange={e => { setEndsInput(e.target.value); setFailure(null); setDone(null); }}
-                  />
-                </Field>
-              </AdminSplit>
-              <div className="flex flex-col gap-1.5">
-                <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="마크다운 빠른 서식">
-                  <Button type="button" size="xs" variant="ghost" onClick={() => insertFormat('bold')}>굵게</Button>
-                  <Button type="button" size="xs" variant="ghost" onClick={() => insertFormat('italic')}>기울임</Button>
-                  <Button type="button" size="xs" variant="ghost" onClick={() => insertFormat('code')}>인라인 코드</Button>
-                  <Button type="button" size="xs" variant="ghost" onClick={() => insertFormat('codeblock')}>코드블록</Button>
-                  <Button type="button" size="xs" variant="ghost" onClick={() => insertFormat('list')}>목록</Button>
-                </div>
-                <Field label="본문" hint={`최대 ${NOTICE_BODY_MAX}자`}>
-                  <TextArea
-                    ref={bodyRef}
-                    rows={6}
-                    value={body}
-                    maxLength={NOTICE_BODY_MAX}
-                    onChange={e => { setBody(e.target.value); setFailure(null); setDone(null); }}
-                  />
-                </Field>
-              </div>
-              {failure && <Note tone="warn" className="my-0">{failure}</Note>}
-              <div className="flex flex-wrap justify-end gap-2">
+        <Modal layer="app" xl bare frameless onClose={closeForm}>
+          <ModalCard
+            title={editingId !== null ? '공지 수정' : '새 공지'}
+            onClose={busy ? undefined : closeForm}
+            confirm={(
+              <ButtonRow>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={closeForm}>취소</Button>
                 <Button size="sm" variant="primary" disabled={!granted || busy} onClick={() => void submit()}>
                   {editingId !== null ? '수정 저장' : '공지 등록'}
                 </Button>
+              </ButtonRow>
+            )}
+          >
+            <AdminSplit variant="2">
+              <div className="flex flex-col gap-3">
+                <Field label="제목" hint={`최대 ${NOTICE_TITLE_MAX}자`}>
+                  <TextInput
+                    value={title}
+                    maxLength={NOTICE_TITLE_MAX}
+                    onChange={e => { setTitle(e.target.value); setFailure(null); setDone(null); }}
+                  />
+                </Field>
+                <AdminSplit variant="2">
+                  <Field label="시작 시각">
+                    <TextInput
+                      type="datetime-local"
+                      value={startsInput}
+                      onChange={e => { setStartsInput(e.target.value); setFailure(null); setDone(null); }}
+                    />
+                  </Field>
+                  <Field label="마감 시각">
+                    <TextInput
+                      type="datetime-local"
+                      value={endsInput}
+                      onChange={e => { setEndsInput(e.target.value); setFailure(null); setDone(null); }}
+                    />
+                  </Field>
+                </AdminSplit>
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <Inset
+                    tone="base"
+                    role="toolbar"
+                    aria-label="마크다운 빠른 서식"
+                    className="flex flex-wrap items-center gap-1 p-1.5"
+                  >
+                    <Button type="button" size="xs" onClick={() => insertFormat('bold')}>굵게</Button>
+                    <Button type="button" size="xs" onClick={() => insertFormat('italic')}>기울임</Button>
+                    <Button type="button" size="xs" onClick={() => insertFormat('code')}>인라인 코드</Button>
+                    <Button type="button" size="xs" onClick={() => insertFormat('codeblock')}>코드블록</Button>
+                    <Button type="button" size="xs" onClick={() => insertFormat('list')}>목록</Button>
+                  </Inset>
+                  <Field label="본문" hint={`최대 ${NOTICE_BODY_MAX}자`}>
+                    <TextArea
+                      ref={bodyRef}
+                      rows={10}
+                      className="min-h-[220px] flex-1"
+                      value={body}
+                      maxLength={NOTICE_BODY_MAX}
+                      onChange={e => { setBody(e.target.value); setFailure(null); setDone(null); }}
+                    />
+                  </Field>
+                </div>
+                {failure && <Note tone="warn" className="my-0">{failure}</Note>}
               </div>
-            </div>
 
-            <Inset tone="deep" className="flex flex-col gap-3 p-3">
-              <SectionTitle className="my-0">게임 내 공지 미리보기</SectionTitle>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-2xs font-bold text-text-dim">상단 공지 배너</span>
-                <NoticeBanner notice={previewNotice} onDismiss={() => {}} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-2xs font-bold text-text-dim">공지사항 창</span>
-                <Inset tone="base" className="flex flex-col">
-                  <NoticeModalCard notice={previewNotice} />
-                </Inset>
-              </div>
-            </Inset>
-          </AdminSplit>
-        </AdminCard>
+              <Inset tone="deep" className="flex flex-col gap-3 p-3">
+                <SectionTitle className="my-0">게임 내 공지 미리보기</SectionTitle>
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-2xs font-bold text-text-dim">상단 공지 배너</span>
+                  <NoticeBanner notice={previewNotice} onDismiss={() => {}} />
+                </div>
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <span className="text-2xs font-bold text-text-dim">공지사항 창</span>
+                  <Inset tone="base" className="flex min-h-[220px] flex-1 flex-col">
+                    <NoticeModalCard notice={previewNotice} />
+                  </Inset>
+                </div>
+              </Inset>
+            </AdminSplit>
+          </ModalCard>
+        </Modal>
       )}
 
       <AdminCard
@@ -389,6 +415,15 @@ export default function NoticesTab() {
           </Button>
         )}
       >
+        {granted && noticesQuery.loading ? (
+          <div role="status" aria-label="공지 목록을 불러오는 중" className="flex flex-col gap-2 p-3">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+          </div>
+        ) : notices.length === 0 ? (
+          <EmptyState message="등록된 공지가 없어요." />
+        ) : (
         <AdminTableWrap scroll>
           <DataTable>
             <thead>
@@ -460,16 +495,10 @@ export default function NoticesTab() {
                   </tr>
                 );
               })}
-              {notices.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-3 text-center text-text-dim">
-                    등록된 공지가 없어요.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </DataTable>
         </AdminTableWrap>
+        )}
       </AdminCard>
       {dialogs}
     </>
