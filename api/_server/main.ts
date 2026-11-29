@@ -33,14 +33,14 @@ import purgeAnon from '../cron/purge-anon.js';
 import { adminAuth, appAuth, sessionOf } from '../_auth/session.js';
 import { afterResponse, settleAfterResponse } from './afterResponse.js';
 import { attachLive } from './live.js';
+import { liveUserOf } from './liveAuth.js';
 import { provideBroadcastCatchFx, provideIsUserOnline, provideNotify, provideNotifyAll, provideNotifyGuild, provideOnline, providePresence, provideSetBoat, provideSetFame, provideSetNick } from './livePresence.js';
 import { widgetHub } from './widgetHub.js';
 import { database } from '../_db/client.js';
-import { liveIdentity } from '../_data/profile.js';
 import { blockedIds } from '../_data/blocks.js';
 import { recentChat, recentGuildChat, recentLocalChat, saveChat } from '../_data/chat.js';
 import { listLiveNotices } from '../_data/notices.js';
-import { guildIdOf, guildNameOf } from '../_data/guilds.js';
+import { guildIdOf } from '../_data/guilds.js';
 import { recordSession, startSession, touchSession } from '../_data/activity.js';
 import { flushClientMetrics } from '../_data/clientMetrics.js';
 import { flushHttpMetrics } from '../_data/httpMetrics.js';
@@ -241,12 +241,7 @@ if (embeddedLive) {
     authenticate: async (req) => {
       const session = await sessionOf(req.headers);
       if (!session) return null;
-      const { nick, boat, fame, staff } = await liveIdentity(database().db, session.id);
-      // 프로필은 첫 액션에서 생긴다. 그 전에 연결한 게스트는 기본 이름으로 보인다
-      return {
-        uid: session.id, nick: nick ?? '낚시꾼', boat, fame, guest: session.email === null, staff: Boolean(staff),
-        guild: await guildNameOf(database().db, session.id),
-      };
+      return liveUserOf(database().db, session);
     },
     chat: {
       save: (user, text, guild, room, region) => saveChat(database().db, {
