@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   computePipLeapFrame,
+  pipSparkRarity,
   PIP_BASE_WIDTH,
   PIP_DIORAMA_HEIGHT,
   PIP_JUMP_DURATION_S,
@@ -74,7 +75,7 @@ export default function PipDioramaStage({
     displayGameHourRef.current = displayGameHour;
   }, [getLiveGameHour, displayGameHour]);
 
-  const leapStateRef = useRef<{ item: PipCatchItem; elapsedS: number; seq: number } | null>(null);
+  const leapStateRef = useRef<{ item: PipCatchItem; elapsedS: number; seq: number; intensity: PipLeapTrigger['intensity'] } | null>(null);
   const lastAppliedLeapSeqRef = useRef(0);
 
   useEffect(() => {
@@ -95,6 +96,7 @@ export default function PipDioramaStage({
     leapStateRef.current = {
       seq: leapTrigger.seq,
       item: leapTrigger.item,
+      intensity: leapTrigger.intensity,
       elapsedS: 0,
     };
   }, [leapTrigger, fishingActive, paused]);
@@ -104,7 +106,7 @@ export default function PipDioramaStage({
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const activeItem = leapStateRef.current?.item ?? null;
+    const staticLeap = leapStateRef.current;
     renderPipDiorama(ctx, canvas.width, canvas.height, {
       timeMs: 0,
       gameHour: getLiveGameHourRef.current() ?? displayGameHourRef.current,
@@ -114,13 +116,13 @@ export default function PipDioramaStage({
       look,
       fishArtStyle,
       reducedMotion: true,
-      leap: fishingActive && activeItem
+      leap: fishingActive && staticLeap
         ? {
             elapsedS: PIP_JUMP_DURATION_S / 2,
             flipped: false,
-            rarity: activeItem.rarity,
-            form: activeItem.form,
-            fishSubject: activeItem.fishSubject,
+            rarity: pipSparkRarity(staticLeap.item.rarity, staticLeap.intensity),
+            form: staticLeap.item.form,
+            fishSubject: staticLeap.item.fishSubject,
           }
         : null,
     });
@@ -169,7 +171,7 @@ export default function PipDioramaStage({
             ? {
                 elapsedS: activeLeap.elapsedS,
                 flipped: frame.flipped,
-                rarity: activeLeap.item.rarity,
+                rarity: pipSparkRarity(activeLeap.item.rarity, activeLeap.intensity),
                 form: activeLeap.item.form,
                 fishSubject: activeLeap.item.fishSubject,
               }

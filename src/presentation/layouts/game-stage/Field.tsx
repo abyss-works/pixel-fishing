@@ -424,8 +424,8 @@ export default function Field({
         <div data-phase={snapshot.phase} className="status-overlay contents">
           {snapshot.phase === 'catch' && fish ? (
             catchSlot !== undefined
-              ? (catchSlot != null ? createPortal(<CatchCard fish={fish} info={snapshot.catchInfo} fxIntensity={cardFx?.intensity ?? null} />, catchSlot) : null)
-              : <CatchCard fish={fish} info={snapshot.catchInfo} fxIntensity={cardFx?.intensity ?? null} />
+              ? (catchSlot != null ? createPortal(<CatchCard fish={fish} info={snapshot.catchInfo} fxIntensity={cardFx?.intensity ?? null} fxReducedMotion={cardFx?.reducedMotion ?? false} />, catchSlot) : null)
+              : <CatchCard fish={fish} info={snapshot.catchInfo} fxIntensity={cardFx?.intensity ?? null} fxReducedMotion={cardFx?.reducedMotion ?? false} />
           ) : (
             statusSlot != null && statusBand ? createPortal(statusBand, statusSlot) : null
           )}
