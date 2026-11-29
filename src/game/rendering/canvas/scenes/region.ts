@@ -117,7 +117,9 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
 
   // 동적: 어군/낚싯줄/점프 연출/플레이어/타이밍 바
   drawSchools(ctx, v.schools, v.boat, motionT, true, 1, v);
-  drawFishingGear(ctx, v);
+  // 배 위에서는 단계별로 사람이 서는 자리에서 줄이 나간다(다른 플레이어와 같은 기준)
+  const stand = pack.movement === 'sail' ? fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT) : null;
+  drawFishingGear(ctx, v, stand ? { x: stand.footX, y: stand.footY - 13 } : undefined);
   const jumpMinX = cam.x - 32;
   const jumpMaxX = cam.x + view.w + 32;
   const jumpMinY = cam.y - 48;
