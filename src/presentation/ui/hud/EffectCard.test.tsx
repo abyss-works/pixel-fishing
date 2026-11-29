@@ -25,17 +25,18 @@ describe('EffectCard (적용 중인 효과 카드)', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('인도양 항로가 열리면 부엌에서 도시락과 미끼를 만들 수 있어요.');
   });
 
-  it('요리가 열린 뒤 적용 중인 효과가 없으면 네 자리가 모두 꺼진 누를 수 있는 카드이고 카드 전체 호버 툴팁 하나가 네 자리의 켜는 방법을 묶는다', () => {
+  it('요리가 열린 뒤 적용 중인 효과가 없으면 네 자리가 모두 꺼진 누를 수 있는 카드이고 카드 전체 호버 툴팁 하나가 네 자리의 없음과 안내 한 줄을 묶는다', () => {
     const onOpenEffects = vi.fn();
     render(<EffectCard game={{ ...newState(), boat: COOKING_UNLOCK_BOAT }} accountState="account" onOpenEffects={onOpenEffects} />);
-    const btn = screen.getByRole('button', { name: /^적용 중인 효과\. 도시락 없음\. .+ 미끼 없음\. .+ 비약 없음\. .+ 운세 없음\. .+$/ });
+    const btn = screen.getByRole('button', { name: /^적용 중인 효과\. 도시락 없음\. 미끼 없음\. 비약 없음\. 운세 없음\. .+$/ });
     expect([...btn.children].map(el => el.getAttribute('data-on'))).toEqual(['false', 'false', 'false', 'false']);
     expect(btn.querySelector('[data-glyph="lock"]')).toBeNull();
     fireEvent.mouseEnter(btn.parentElement!);
     const tip = screen.getByRole('tooltip');
     expect(tip).toHaveTextContent('적용 중인 효과');
-    expect(tip).toHaveTextContent('부엌에서 만든 도시락을 가방에서 사용하면 켜져요.');
-    expect(tip).toHaveTextContent('물고기를 낚으면 오늘의 운세가 정해져요.');
+    expect(tip).toHaveTextContent('도시락없음미끼없음비약없음운세없음');
+    expect(tip).toHaveTextContent('꺼진 자리는 가방에서 사용하면 켜져요.');
+    expect(tip).not.toHaveTextContent('물고기를 낚으면');
     fireEvent.click(btn);
     expect(onOpenEffects).toHaveBeenCalledTimes(1);
   });

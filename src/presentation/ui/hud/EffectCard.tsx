@@ -8,14 +8,14 @@ import type { GameState } from '../../../game/rules/logic';
 import type { AccountLockState } from '../../../features/display/model/menuLock';
 import { useNow } from '../../../features/gameplay/service/useGameTime';
 import { selectEffectCard, selectEffectCardDetail, slotPollIntervalMs } from '../../../features/kitchen/model/slots';
-import type { EffectCardDetail, EffectCardKind } from '../../../features/kitchen/model/slots';
+import type { EffectCardDetail, EffectCardDetailSeat, EffectCardKind } from '../../../features/kitchen/model/slots';
 import { cx } from '../cx';
 import Locked from '../Locked';
 import PixelIcon from '../PixelIcon';
 import type { GlyphId } from '../PixelIcon';
 import ProgressMeter from '../ProgressMeter';
-import Tip, { TipCard } from '../Tip';
-import type { TipRow } from '../Tip';
+import { GradeName, HighlightRarityText } from '../fish/RarityTag';
+import Tip, { TipCard, TipList } from '../Tip';
 import HudPanel from './HudPanel';
 
 const CARD_TITLE = '적용 중인 효과';
@@ -24,13 +24,35 @@ const CARD = 'pointer-events-auto grid w-full grid-cols-2 gap-x-2 gap-y-1.5 px-2
 
 const GLYPH: Record<EffectCardKind, GlyphId> = { lunch: 'lunch', bait: 'bait', potion: 'sparkle', fortune: 'clover' };
 
-function tipRows(detail: EffectCardDetail): TipRow[] {
-  return detail.seats.flatMap((seat): TipRow[] => seat.entries.length === 0
-    ? [{ text: seat.seatName }, ...(seat.offText ? [{ text: seat.offText }] : [])]
-    : seat.entries.flatMap((entry): TipRow[] => [
-      { label: entry.label, value: entry.durationText },
-      ...entry.lines.map((line): TipRow => ('text' in line ? { text: line.text } : { label: line.label, value: line.value })),
-    ]));
+const ON_TEXT = 'text-text';
+
+/** 켜진 자리는 자리 이름과 값(효과 이름)을 본문색으로, 그 아래 남은 시간을 보조색으로 두고 효과 줄은 한 단 들여 같은 목록 꼴로 둔다. 꺼진 자리는 보조색 한 줄이다 */
+function SeatRows({ seat }: { seat: EffectCardDetailSeat }) {
+  if (!seat.on) return <TipList rows={[{ label: seat.seatName, value: <span className="text-text-dim">{seat.offValue}</span> }]} />;
+  return (
+    <>
+      {seat.entries.map((entry, i) => (
+        <span key={entry.id} className="flex flex-col">
+          <TipList rows={[
+            { label: <span className={ON_TEXT}>{i === 0 ? seat.seatName : ''}</span>, value: <GradeName name={entry.title.name} grade={entry.title.grade} /> },
+            { label: '', value: <span className="text-text-dim">{entry.durationText}</span> },
+          ]} />
+          <span className="flex flex-col pl-3">
+            {entry.lines.map((line, j) => 'text' in line
+              ? <span key={j} className="py-0.5 text-text-dim leading-snug"><HighlightRarityText text={line.text} /></span>
+              : <TipList key={j} rows={[{ label: line.label, value: line.value }]} />)}
+          </span>
+        </span>
+      ))}
+    </>
+  );
+}
+
+function EffectTip({ detail }: { detail: EffectCardDetail }) {
+  return (
+    <TipCard title={CARD_TITLE} note={detail.note}
+             description={<span className="flex flex-col">{detail.seats.map(seat => <SeatRows key={seat.kind} seat={seat} />)}</span>} />
+  );
 }
 
 export default function EffectCard({ game, accountState, onOpenEffects }: {
@@ -59,7 +81,7 @@ export default function EffectCard({ game, accountState, onOpenEffects }: {
   const detail = selectEffectCardDetail(game, now, accountState);
   return (
     <Tip wraps hoverOnly className="block w-full"
-         text={<TipCard title={CARD_TITLE} rows={tipRows(detail)} note={detail.cookingNote} />}>
+         text={<EffectTip detail={detail} />}>
       <HudPanel as="button" aria-label={detail.ariaLabel} onClick={onOpenEffects}
                 className={cx(CARD, 'cursor-pointer text-accent hover:border-accent')}>
         {seats}
