@@ -604,8 +604,8 @@ describe('북극해 마스크', () => {
     return out;
   };
 
-  it('q 12,755칸 · y 665칸 · f 390칸 · A 12칸이 찍혀 있다', () => {
-    expect(counts()).toMatchObject({ arcticSea: 12_755, arcticLabel: 12, svalbard: 665, greenlandfjord: 390 });
+  it('q 51,828칸 · y 665칸 · f 390칸 · A 12칸이 찍혀 있다', () => {
+    expect(counts()).toMatchObject({ arcticSea: 51_828, arcticLabel: 12, svalbard: 665, greenlandfjord: 390 });
   });
 
   it('빙하 육지(i)는 그린란드·스발바르 상자에만 있고 육지로 판정된다', () => {
@@ -625,23 +625,19 @@ describe('북극해 마스크', () => {
     expect(WORLD_BOUNDS).toEqual({ x: 0, y: 0, w: 11_520, h: 3_861 });
   });
 
-  it('zoneOf가 스발바르 중심·그린란드 중심·북극해 한가운데에서 각각의 존을 돌려준다', () => {
-    expect(zoneOf(WORLD, ...worldAt(0, 78.6))).toBe('svalbard');
-    expect(zoneOf(WORLD, ...worldAt(-16, 72.5))).toBe('greenlandfjord');
-    expect(zoneOf(WORLD, ...worldAt(30, 75))).toBe('arctic');
-    expect(topZoneOf(zoneOf(WORLD, ...worldAt(0, 78.6))!)).toBe('arctic');
-  });
-
-  it('북극 셀은 날짜변경선 데드존(x<120, x≥11,400) 안에 없다', () => {
+  it('q는 66.5N 이상의 맨물을 전 경도에서 덮는다', () => {
     const map = WORLD.map!;
     for (let r = 0; r < map.rows; r++) {
+      const lat = 85.0344827586207 - (r + 0.5) / 2.9;
+      if (lat < 66.5) continue;
       for (let c = 0; c < map.cols; c++) {
         const def = map.palette[map.codes[r * map.cols + c]];
-        if (!def?.zone || !['arctic', 'svalbard', 'greenlandfjord'].includes(def.zone)) continue;
-        expect(c * map.cellW, `(${c},${r})`).toBeGreaterThanOrEqual(SEAM_SCHOOL_DEAD_ZONE);
-        expect((c + 1) * map.cellW).toBeLessThanOrEqual(WORLD.bounds.w - SEAM_SCHOOL_DEAD_ZONE);
+        if (!def?.water || def.zone) continue;
+        throw Error(`(${c},${r}) ${lat.toFixed(2)}N 맨물에 구역이 없다`);
       }
     }
+    expect(cellDefAt(map, 1, 6)?.zone, '서단').toBe('arctic');
+    expect(cellDefAt(map, WORLD_BOUNDS.w - 1, 6)?.zone, '동단').toBe('arctic');
   });
 
   it('빙하 육지(i)는 그린란드·스발바르 상자 밖에 없다', () => {

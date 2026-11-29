@@ -66,7 +66,7 @@
     { "ch": "m", "lonMin": 20,   "lonMax": 50.5, "latMin": -36, "latMax": 26 },
     { "ch": "a", "lonMin": -82,  "lonMax": 20,   "latMin": -36, "latMax": 0 },
     { "ch": "p", "lonMin": -82,  "lonMax": 40,   "latMin": 0,   "latMax": 66.5 },
-    { "ch": "q", "lonMin": -60,  "lonMax": 40,   "latMin": 66.5, "latMax": 85 }
+    { "ch": "q", "lonMin": -180, "lonMax": 180,  "latMin": 66.5, "latMax": 85 }
   ],
 
   "anchors": {
