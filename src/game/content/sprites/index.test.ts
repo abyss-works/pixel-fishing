@@ -19,6 +19,9 @@ const HAND_MADE = new Set([
   'nightalfonsino', 'sunkenecho',
   'sargassumfish', 'americaneel', 'cobia', 'spottedeagleray', 'atlantictarpon', 'unraveledknot',
   'nightporcupine', 'vanishingpoint',
+  'atlanticherring', 'polarcod', 'greenlandhalibut', 'starwolffish', 'greenlandshark', 'nighthalibut',
+  'hafgufa', 'aegir', 'ran', 'capelin', 'arcticflounder', 'greenlandcod', 'nightsquid', 'arcticchar',
+  'nightsalmon', 'stallo', 'tupilaq', 'draugr',
 ]);
 const SHAPE_ONLY = new Set(['orangeroughy', 'kianda', 'kalunga']);
 

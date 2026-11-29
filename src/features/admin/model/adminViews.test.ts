@@ -45,6 +45,7 @@ describe('관리자 화면 파생 데이터', () => {
       ['madagascar', 0],
       ['southatlantic', 0],
       ['northatlantic', 0],
+      ['arctic', 0],
     ]);
     expect(data.stalled[0]).toMatchObject({ user: expect.objectContaining({ user_id: 'user-2' }) });
   });

@@ -25,7 +25,7 @@ export const STACKABLE_ITEM_KIND_LABEL: Record<StackableItemKind, string> = {
   energy: '생명의 기운',
   dish: '도시락',
   bait: '미끼',
-  material: '재료',
+  material: '교환 재료',
 };
 
 const SPRITE_KIND: Record<StackableItemKind, ItemSpriteKind | null> = {
@@ -96,23 +96,25 @@ export function resolveItemDetail(id: string): ItemDetailInfo | null {
     };
   }
   if (item.kind === 'energy') {
+    if (!item.rarity) return null;
     return {
       ...base,
       grade: item.grade ?? null,
       effects: [],
       durationMinutes: null,
       durationLabel: null,
-      note: item.rarity ? energyDetailNote(item.rarity) : '부엌에서 도시락과 미끼를 만들 때 써요.',
+      note: energyDetailNote(item.rarity),
     };
   }
   const artifact = ARTIFACTS.find(a => a.materialId === id);
+  if (!artifact) return null;
   return {
     ...base,
     grade: item.grade ?? null,
     effects: [],
     durationMinutes: null,
     durationLabel: null,
-    note: artifact ? materialDetailNote(artifact) : '수배판 유물 탭에서 유물과 교환할 때 써요.',
+    note: materialDetailNote(artifact),
   };
 }
 

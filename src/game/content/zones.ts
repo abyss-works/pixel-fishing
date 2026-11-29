@@ -6,7 +6,7 @@
 // 하위 존 id는 스팟 id와 **같은 문자열**을 쓴다(deep 존 + deep 스팟) — ZoneId/SpotId가
 // 별개 타입이라 충돌하지 않고, "그 범위의 어군" 대응이 이름에서 읽힌다.
 // spot 자체(수역 데이터 — id·fish.spot 소속)는 절대 불변. zone은 그 위의 조회 뷰다.
-// entryBoat = 이 존으로 진입할 때 필요한 배 tier — **최상위 경계 3곳만** 존재한다.
+// entryBoat = 이 존으로 진입할 때 필요한 배 tier — **최상위 경계에만** 존재한다.
 // 하위 존(해구 등)은 항해 가능, 캐스팅만 스팟의 배 레벨을 서버가 검증한다.
 import { EVENT_SPOTS, SPOTS } from './spots.js';
 import type { SpotId, Spot } from './spots.js';
@@ -14,9 +14,9 @@ import type { RegionId } from './places.js';
 import { boatGateText } from './boats.js';
 
 export type ZoneId =
-  | 'village' | 'pacific' | 'seasia' | 'indian' | 'madagascar' | 'southatlantic' | 'northatlantic'  // 최상위 존
+  | 'village' | 'pacific' | 'seasia' | 'indian' | 'madagascar' | 'southatlantic' | 'northatlantic' | 'arctic'  // 최상위 존
   | 'deep' | 'dragonhole' | 'coron' | 'barrierreef' | 'southindian' | 'comorodeep' // 하위 존 (id = 스팟 id)
-  | 'benguela' | 'sthelena' | 'azores' | 'bermuda'
+  | 'benguela' | 'sthelena' | 'azores' | 'bermuda' | 'svalbard' | 'greenlandfjord'
   | 'championship';
 
 /** 씬 지역 — 최상위 존만 명시한다. 하위 존은 부모 체인으로 파생(zoneGroup). */
@@ -288,6 +288,47 @@ const DATA: Zone[] = [
     lore: '서대서양의 해류가 둥글게 감아 도는 가운데에 끝없는 모자반 숲이 떠 있다. 물결은 잔잔한데 나침반 바늘이 제멋대로 돌아 뱃길을 잃기 쉽다. 뱃사람들은 이곳에서 소리가 멀리 퍼지지 않고 물속으로 빨려 들어간다고 말한다. 닻을 내린 자리가 아침이면 다른 곳에 가 있어도, 아무도 이유를 적지 못한다.',
     spots: ['bermuda'],
   },
+  {
+    id: 'arctic',
+    name: '북극해',
+    shortName: '북극해',
+    group: 'world',
+    tagline: '얼음이 물을 덮은 것이 아니라, 물이 얼음을 참고 있는 바다',
+    lore: '잔잔한 날일수록 물밑이 보이지 않는다. 두 해역의 물은 조용하고, 조용함이 먼저 눈에 띈다.',
+    tips: [
+      `북극권 경계(66.5N)를 넘으려면 ${boatGateText(10)}이 있어야 해요.`,
+      '스발바르 폴리냐의 니올레순항에서 정비하고, 마을이나 다른 항구로 여객선을 탈 수 있어요.',
+      '스발바르 폴리냐와 그린란드 피오르는 같은 배 한 척으로 오갈 수 있어요.',
+    ],
+    controls: [
+      '항해: 방향키 또는 WASD',
+      '낚시: 어군 위에서 스페이스(또는 화면 누르기)',
+    ],
+    // 최상위 스팟 없음 — q(북극해 열린 바다)는 통행 전용이다.
+    spots: [],
+    entryBoat: 10,
+    get gateMsg(): string {
+      return `${boatGateText(10)}이 있어야 북극해에 들어설 수 있어요.`;
+    },
+  },
+  {
+    id: 'svalbard',
+    parent: 'arctic',
+    name: '스발바르 폴리냐',
+    shortName: '스발바르',
+    tagline: '빙연 사이로 김이 오르는 검푸른 물',
+    lore: '빙연 가장자리의 물은 잔잔하고, 그 아래는 보이지 않는다.',
+    spots: ['svalbard'],
+  },
+  {
+    id: 'greenlandfjord',
+    parent: 'arctic',
+    name: '그린란드 피오르',
+    shortName: '그린란드',
+    tagline: '빙하가 깎아 낸 협만, 거울 같은 물 아래의 다른 바다',
+    lore: '빙하가 물속으로 흘러드는 협만. 수면은 거울 같고, 거울 아래는 다른 바다다.',
+    spots: ['greenlandfjord'],
+  },
 ];
 
 export const ZONES: readonly Zone[] = DATA;
@@ -316,7 +357,7 @@ const ALL_ZONES: readonly Zone[] = [...DATA, ...EVENT_ZONES];
 /** 아직 열지 않은 바다에 들어서려 할 때의 안내문 — 구역 게이트 안내와 같은 토스트로 나간다 */
 export const CLOSED_SEA_MSG = '아직 열리지 않은 바다라 들어설 수 없어요.';
 
-/** 최상위 존 순서의 단일 출처 — 도감 서브탭·Tab 순환(등록 순서 = 마을→태평양→동남아→인도양).
+/** 최상위 존 순서의 단일 출처 — 도감 서브탭·Tab 순환(등록 순서 = 마을→태평양→…→북대서양→북극해).
  *  하위 존은 순환 대상이 아니다 — 로어는 셀 구역(하위 존)으로 자연 승격된다. */
 export const ZONE_IDS: ZoneId[] = DATA.filter(z => !z.parent).map(z => z.id);
 

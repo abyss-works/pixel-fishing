@@ -47,6 +47,7 @@ const BASE_LABELS: Record<BaseId, string> = {
   toamasina: '투아마시나항',
   walvisbay: '월비스베이항',
   lisbon: '리스본항',
+  nyalesund: '니올레순항',
 };
 
 export interface DevBaseTarget {

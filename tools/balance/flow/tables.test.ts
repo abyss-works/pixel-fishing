@@ -90,11 +90,11 @@ describe('누적 명성 곡선', () => {
 
   it('가상 해역과 새 배를 더하면 그 전환까지 곡선이 이어진다', () => {
     const previous = BOATS.find(b => b.tier === SPOTS.at(-1)!.boatTier)!.fameReq;
-    restore = applyOverride(parseOverride({ addSpots: [{ id: 'next', like: 'sthelena', powerReq: powerReqOf('sthelena') + 20, zone: 'z', boat: { price: 5000000, fameReq: 400000 } }] }));
+    restore = applyOverride(parseOverride({ addSpots: [{ id: 'next', like: 'sthelena', powerReq: powerReqOf('sthelena') + 20, zone: 'z', boat: { price: 5000000, fameReq: 900000 } }] }));
     const last = fameRows().at(-1)!;
     expect(last.to).toBe('next');
-    expect(last.cumulative).toBe(400000);
+    expect(last.cumulative).toBe(900000);
     expect(last.previous).toBe(previous);
-    expect(last.increment).toBe(400000 - previous);
+    expect(last.increment).toBe(900000 - previous);
   });
 });

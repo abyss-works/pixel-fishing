@@ -118,9 +118,9 @@ describe('pipMonitor 순수 모델', () => {
     }
   });
 
-  it('전체 129종(일반+이벤트) 어종과 일반·돌연변이 폼을 빠짐없이 조립한다', () => {
+  it('전체 147종(일반+이벤트) 어종과 일반·돌연변이 폼을 빠짐없이 조립한다', () => {
     const totalSpecies = FISH.length + EVENT_FISH.length;
-    expect(totalSpecies).toBe(129);
+    expect(totalSpecies).toBe(147);
     for (const f of FISH) {
       for (const form of ['normal', 'variant'] as const) {
         const item = buildPipCatchItem(

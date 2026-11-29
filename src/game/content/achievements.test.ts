@@ -18,22 +18,22 @@ describe('업적 콘텐츠', () => {
     ]);
   });
 
-  it('수령형 업적 82종(진행 30 + 치장 52)과 누적 보너스 37종(전역 11 + 지역 18 + 유물 8)으로 총 119종이 중복 없는 id로 정의되어 있다', () => {
-    expect(ACHIEVEMENTS).toHaveLength(82);
-    expect(new Set(ACHIEVEMENTS.map(a => a.id)).size).toBe(82);
+  it('수령형 업적 86종(진행 34 + 치장 52)과 누적 보너스 40종(전역 11 + 지역 21 + 유물 8)으로 총 126종이 중복 없는 id로 정의되어 있다', () => {
+    expect(ACHIEVEMENTS).toHaveLength(86);
+    expect(new Set(ACHIEVEMENTS.map(a => a.id)).size).toBe(86);
 
     const progress = ACHIEVEMENTS.filter(a => a.tab === 'progress');
-    expect(progress).toHaveLength(30);
+    expect(progress).toHaveLength(34);
     const cosmetic = ACHIEVEMENTS.filter(a => a.tab === 'cosmetic');
     expect(cosmetic).toHaveLength(52);
     expect(ACHIEVEMENTS.filter(a => a.reward.kind === 'hat')).toHaveLength(52);
 
-    expect(CUMULATIVE_BONUS_SERIES).toHaveLength(37);
-    expect(CUMULATIVE_BONUS_COUNT).toBe(37);
-    expect(ACHIEVEMENTS.length + CUMULATIVE_BONUS_COUNT).toBe(119);
-    expect(new Set(CUMULATIVE_BONUS_SERIES.map(s => s.id)).size).toBe(37);
+    expect(CUMULATIVE_BONUS_SERIES).toHaveLength(40);
+    expect(CUMULATIVE_BONUS_COUNT).toBe(40);
+    expect(ACHIEVEMENTS.length + CUMULATIVE_BONUS_COUNT).toBe(126);
+    expect(new Set(CUMULATIVE_BONUS_SERIES.map(s => s.id)).size).toBe(40);
     expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'global')).toHaveLength(11);
-    expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'zone')).toHaveLength(18);
+    expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'zone')).toHaveLength(21);
     expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'artifact')).toHaveLength(8);
   });
 
@@ -49,7 +49,8 @@ describe('업적 콘텐츠', () => {
     }
   });
 
-  it('진행 업적 골드 보상이 해역별 표와 일치하고 총합이 103,451,480G다', () => {
+  // 총액은 기존 103,451,480G에 북극해 두 해역 120,000,000G·260,000,000G를 더한 값이다
+  it('진행 업적 골드 보상이 해역별 표와 일치하고 총합이 483,451,480G다', () => {
     const expected: Record<string, number> = {
       'spot-basic-pond': 140,
       'spot-full-pond': 140,
@@ -81,6 +82,10 @@ describe('업적 콘텐츠', () => {
       'spot-full-azores': 12_000_000,
       'spot-basic-bermuda': 30_000_000,
       'spot-full-bermuda': 30_000_000,
+      'spot-basic-svalbard': 60_000_000,
+      'spot-full-svalbard': 60_000_000,
+      'spot-basic-greenlandfjord': 130_000_000,
+      'spot-full-greenlandfjord': 130_000_000,
     };
     let total = 0;
     for (const [id, gold] of Object.entries(expected)) {
@@ -89,8 +94,8 @@ describe('업적 콘텐츠', () => {
       expect(a!.reward).toEqual({ kind: 'gold', gold });
       total += gold;
     }
-    expect(total).toBe(103_451_480);
-    for (let i = 0; i < 30; i += 2) {
+    expect(total).toBe(483_451_480);
+    for (let i = 0; i < 34; i += 2) {
       expect((ACHIEVEMENTS[i].reward as { gold: number }).gold)
         .toBeLessThanOrEqual((ACHIEVEMENTS[i + 1].reward as { gold: number }).gold);
     }
@@ -127,9 +132,9 @@ describe('업적 콘텐츠', () => {
     }
   });
 
-  it('바다 6구역 지역 누적 업적 18종만 도감 포획 수 기준 이름·문구·metric을 쓰고 전역/수동 6종은 유지한다', () => {
+  it('바다 7구역 지역 누적 업적 21종만 도감 포획 수 기준 이름·문구·metric을 쓰고 전역/수동 6종은 유지한다', () => {
     const seaZones = ZONE_IDS.filter(z => z !== 'village');
-    expect(seaZones).toHaveLength(6);
+    expect(seaZones).toHaveLength(7);
 
     for (const zone of seaZones) {
       const zoneName = zoneById(zone)!.shortName;

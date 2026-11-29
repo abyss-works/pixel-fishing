@@ -1078,7 +1078,7 @@ describe('api/admin 핸들러 단위 테스트', () => {
     expect(agg.progression.boats).toEqual([
       { tier: 0, count: 1 }, { tier: 1, count: 1 }, { tier: 2, count: 1 },
       { tier: 3, count: 0 }, { tier: 4, count: 0 }, { tier: 5, count: 0 },
-      { tier: 6, count: 0 }, { tier: 7, count: 0 }, { tier: 8, count: 0 }, { tier: 9, count: 0 },
+      { tier: 6, count: 0 }, { tier: 7, count: 0 }, { tier: 8, count: 0 }, { tier: 9, count: 0 }, { tier: 10, count: 0 },
     ]);
     expect(agg.progression.rods).toEqual([
       { level: 2, count: 1 }, { level: 3, count: 1 }, { level: 4, count: 1 },

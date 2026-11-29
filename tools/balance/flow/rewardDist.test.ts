@@ -73,10 +73,10 @@ describe('업적 지급 시점 분포', () => {
   });
 });
 
-describe('해역 단위(spot) 26종 업적 분포', () => {
+describe('해역 단위(spot) 34종 업적 분포', () => {
   const d = spotRewardDist(opts);
 
-  it('전체 13개 해역 × 기초·숙련 = 26종 행을 순서대로 낸다', () => {
+  it('전체 17개 해역 × 기초·숙련 = 34종 행을 순서대로 낸다', () => {
     expect(d).toHaveLength(SPOTS.length * 2);
     expect(d.map(r => `${r.spot}:${r.tier}`)).toEqual(SPOTS.flatMap(s => [`${s.id}:basic`, `${s.id}:named`]));
     for (const r of d) {
@@ -104,7 +104,8 @@ describe('해역 단위(spot) 26종 업적 분포', () => {
     const mid = d.find(r => r.spot === 'indian' && r.tier === 'basic')!;
     expect(mid.to).toBe('southindian');
     expect(mid.shortened).not.toBeNull();
-    expect(d.find(r => r.spot === 'bermuda')!.to).toBeNull();
+    expect(d.find(r => r.spot === 'bermuda')!.to).toBe('svalbard');
+    expect(d.find(r => r.spot === 'greenlandfjord')!.to).toBeNull();
   });
 
   it('같은 시드와 인자는 같은 결과를 내고 시드가 다르면 달라진다', () => {

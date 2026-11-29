@@ -29,7 +29,7 @@ import { fmtMinutes, fmtNum, josa } from '../../../../ui/format';
 import RecipeEffectTip from '../../../../ui/RecipeEffectTip';
 import Inset from '../../../../ui/Inset';
 import ItemSprite from '../../../../ui/ItemSprite';
-import Locked, { LockReason } from '../../../../ui/Locked';
+import Locked, { LockReason, LockTip } from '../../../../ui/Locked';
 import Note from '../../../../ui/Note';
 import PageTitle from '../../../../ui/PageTitle';
 import PixelIcon from '../../../../ui/PixelIcon';
@@ -226,7 +226,17 @@ function EnergyCards({ energy, lockLines, selectedId, onSelect }: {
   return (
     <div className="mb-2">
       <Subheading>
-        <Tip text={<TipBullets items={splitTipLines(ITEM_GROUP_HINT.energy)} />}>{ITEM_GROUPS[0].title}</Tip>
+        {lockLines ? (
+          <LockTip
+            title={ITEM_GROUPS[0].title}
+            description={<TipBullets items={splitTipLines(ITEM_GROUP_HINT.energy)} />}
+            lines={lockLines}
+          >
+            {ITEM_GROUPS[0].title}
+          </LockTip>
+        ) : (
+          <Tip text={<TipBullets items={splitTipLines(ITEM_GROUP_HINT.energy)} />}>{ITEM_GROUPS[0].title}</Tip>
+        )}
       </Subheading>
       {lockLines ? (
         <Tip
@@ -320,7 +330,7 @@ function PotionCards({ title, rows, busy, selectedId, onSelect, onUse }: {
   );
 }
 
-/** 교환 재료 2열 카드 격자 — 등급 괄호 없는 재료명, 연결 유물, 보유 수량을 보이고 누르면 항목 상세 창을 연다 */
+/** 교환 재료 2열 카드 격자 — 등급 괄호 없는 재료명, 출처 구역, 보유 수량을 보이고 누르면 항목 상세 창을 연다 */
 function MaterialCards({ title, hint, rows, selectedId, onSelect }: {
   title: string;
   hint: string;
@@ -355,9 +365,6 @@ function MaterialCards({ title, hint, rows, selectedId, onSelect }: {
                   <ItemSprite kind="material" id={row.id} preset="list" className="shrink-0" />
                   <span className="min-w-0 flex-1 flex flex-col gap-0.5">
                     <span className="text-xs leading-snug break-keep">{row.name}</span>
-                    <span className="text-2xs text-text-dim leading-snug break-keep">
-                      <GradeName name={row.artifact.name} grade={row.artifact.grade} />
-                    </span>
                   </span>
                 </span>
                 <span className="mt-auto pt-1.5 border-t border-line-dim flex items-center justify-between gap-1">
@@ -376,7 +383,7 @@ function MaterialCards({ title, hint, rows, selectedId, onSelect }: {
 /**
  * 아이템 섹션 - 생명의 기운 4장 카드, 도시락과 미끼 카드 격자, 물약 카드 격자. 먹기(쓰기)와 물약 사용은 어디서나 한다.
  * 이미 효과가 든 슬롯에 넣으려면(같은 것도 같다) 교체 확인 창을 거친다. 요리를 쓸 수 없는 동안(해금 전, 게스트)은
- * 세 묶음 자리를 잠금으로 보이고 빈 상태 안내를 둔다. 판정과 문안은 기능 모델이 정한다.
+ * 다섯 묶음 중 잠긴 자리를 잠금으로 보이고 빈 상태 안내를 둔다. 판정과 문안은 기능 모델이 정한다.
  */
 export default function ItemSection({ game, accountState, dispatch, setToast }: {
   game: GameState;

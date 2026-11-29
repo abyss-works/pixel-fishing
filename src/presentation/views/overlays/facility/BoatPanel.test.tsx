@@ -29,7 +29,7 @@ describe('조선소', () => {
     expect(within(ladder).getByText(last.name)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: `구매 (-${fmtGold(last.price)})` })).toBeEnabled();
     const row = screen.getByText('새 해역').closest('tr')!;
-    expect(row).toHaveTextContent('새 해역아조레스 해령');
+    expect(row).toHaveTextContent('새 해역스발바르 폴리냐');
   });
 
   it('다음 배가 자동 기운 얻기 배일 때만 그 효과 설명이 나온다', () => {

@@ -13,7 +13,7 @@ import {
   entryPoint, furnitureAt, inClosedSea, HOME_FURNITURE, HARBOR_FURNITURE, MANILA_FURNITURE, COLOMBO_FURNITURE,
   TOAMASINA_FURNITURE, WALVISBAY_FURNITURE,
   VILLAGE, VILLAGE_W, V_POND, V_HOUSE, V_DOOR, V_SPAWN, V_BRIDGE, V_PIER, V_PORT, V_SCHOOLS,
-  WORLD, WORLD_MAP, WORLD_SPAWN, HARBORS, schoolsOf, generateWorldSchools,
+  WORLD, WORLD_MAP, WORLD_SPAWN, WORLD_BOUNDS, HARBORS, schoolsOf, generateWorldSchools, SEAM_SCHOOL_DEAD_ZONE,
   CHAMPIONSHIP_W, CHAMPIONSHIP_H, CHAMPIONSHIP_CABIN, CHAMPIONSHIP_SPAWN, CHAMPIONSHIP_SCHOOLS,
 } from './index';
 import { CAST_RANGE } from '../rules/balance';
@@ -584,6 +584,138 @@ describe('작은 섬 — 세인트헬레나, 울릉도, 독도', () => {
         }
       }
     }
+  });
+});
+
+// ============ 북극해 — 마스크·존·항구·게이트 ============
+
+describe('북극해 마스크', () => {
+  const counts = () => {
+    const map = WORLD.map!;
+    const out = { arcticSea: 0, arcticLabel: 0, svalbard: 0, greenlandfjord: 0, ice: 0 };
+    for (let i = 0; i < map.codes.length; i++) {
+      const def = map.palette[map.codes[i]];
+      if (!def) continue;
+      if (def.zone === 'arctic') { if (def.label) out.arcticLabel++; else out.arcticSea++; }
+      else if (def.zone === 'svalbard') out.svalbard++;
+      else if (def.zone === 'greenlandfjord') out.greenlandfjord++;
+      if (def.landStyle === 'ice') out.ice++;
+    }
+    return out;
+  };
+
+  it('q 12,755칸 · y 665칸 · f 390칸 · A 12칸이 찍혀 있다', () => {
+    expect(counts()).toMatchObject({ arcticSea: 12_755, arcticLabel: 12, svalbard: 665, greenlandfjord: 390 });
+  });
+
+  it('빙하 육지(i)는 그린란드·스발바르 상자에만 있고 육지로 판정된다', () => {
+    const { ice } = counts();
+    expect(ice).toBeGreaterThan(0);
+    expect(cellDefAt(WORLD.map!, ...worldAt(-40, 75))?.landStyle, '그린란드 빙하').toBe('ice');
+    expect(canMove(WORLD, ...worldAt(-40, 75)), '빙하 통행 불가').toBe(false);
+    expect(cellDefAt(WORLD.map!, ...worldAt(130, 60))?.landStyle, '시베리아는 얼음 아님').toBeUndefined();
+  });
+
+  it('범례 q/y/f/A/i가 정의되어 있고 항해 창 크기는 그대로다', () => {
+    expect(WORLD_LEGEND.q).toMatchObject({ water: true, zone: 'arctic' });
+    expect(WORLD_LEGEND.y).toMatchObject({ water: true, zone: 'svalbard', label: '스발바르 폴리냐' });
+    expect(WORLD_LEGEND.f).toMatchObject({ water: true, zone: 'greenlandfjord', label: '그린란드 피오르' });
+    expect(WORLD_LEGEND.A).toMatchObject({ water: true, zone: 'arctic', label: '북극해' });
+    expect(WORLD_LEGEND.i).toMatchObject({ land: true, landStyle: 'ice' });
+    expect(WORLD_BOUNDS).toEqual({ x: 0, y: 0, w: 11_520, h: 3_861 });
+  });
+
+  it('zoneOf가 스발바르 중심·그린란드 중심·북극해 한가운데에서 각각의 존을 돌려준다', () => {
+    expect(zoneOf(WORLD, ...worldAt(0, 78.6))).toBe('svalbard');
+    expect(zoneOf(WORLD, ...worldAt(-16, 72.5))).toBe('greenlandfjord');
+    expect(zoneOf(WORLD, ...worldAt(30, 75))).toBe('arctic');
+    expect(topZoneOf(zoneOf(WORLD, ...worldAt(0, 78.6))!)).toBe('arctic');
+  });
+
+  it('북극 셀은 날짜변경선 데드존(x<120, x≥11,400) 안에 없다', () => {
+    const map = WORLD.map!;
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        const def = map.palette[map.codes[r * map.cols + c]];
+        if (!def?.zone || !['arctic', 'svalbard', 'greenlandfjord'].includes(def.zone)) continue;
+        expect(c * map.cellW, `(${c},${r})`).toBeGreaterThanOrEqual(SEAM_SCHOOL_DEAD_ZONE);
+        expect((c + 1) * map.cellW).toBeLessThanOrEqual(WORLD.bounds.w - SEAM_SCHOOL_DEAD_ZONE);
+      }
+    }
+  });
+
+  it('빙하 육지(i)는 그린란드·스발바르 상자 밖에 없다', () => {
+    const map = WORLD.map!;
+    const boxes = [{ lonMin: -60, lonMax: -20, latMin: 67, latMax: 84 }, { lonMin: 10, lonMax: 30, latMin: 76, latMax: 81 }];
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        if (map.palette[map.codes[r * map.cols + c]]?.landStyle !== 'ice') continue;
+        const lon = -180 + (c + 0.25) / 4, lat = 85.0344827586207 - (r + 0.5) * (1 / 2.9);
+        expect(boxes.some(b => lon >= b.lonMin && lon <= b.lonMax && lat >= b.latMin && lat <= b.latMax), `(${c},${r})`).toBe(true);
+      }
+    }
+  });
+
+  it('열린 바다 p는 40E·66.5N까지, q는 그 위 북극권을 덮는다', () => {
+    expect(zoneOf(WORLD, ...worldAt(0, 60))).toBe('northatlantic');
+    expect(zoneOf(WORLD, ...worldAt(30, 75))).toBe('arctic');
+  });
+
+  it('세계지도(earth)도 같은 문자와 얼음 육지를 상속한다', () => {
+    const earthCount = { arctic: 0, svalbard: 0, greenlandfjord: 0, ice: 0 };
+    for (const code of EARTH_MAP.codes) {
+      const def = EARTH_MAP.palette[code];
+      if (!def) continue;
+      if (def.zone === 'arctic') earthCount.arctic++;
+      else if (def.zone === 'svalbard') earthCount.svalbard++;
+      else if (def.zone === 'greenlandfjord') earthCount.greenlandfjord++;
+      if (def.landStyle === 'ice') earthCount.ice++;
+    }
+    for (const [key, n] of Object.entries(earthCount)) expect(n, key).toBeGreaterThan(0);
+  });
+});
+
+describe('니올레순항 — 항해·접안·게이트', () => {
+  const nyalesund = HARBORS.nyalesund;
+
+  it('앵커·출항점이 확정 좌표이고 항구 목록이 7곳이다', () => {
+    expect(WORLD_ANCHORS.nyalesund).toEqual({ x: 6157, y: 195, facing: 'west' });
+    expect(Object.keys(HARBORS)).toHaveLength(7);
+    expect(nyalesund.departure).toEqual({ x: 6109, y: 195 });
+  });
+
+  it('출항점·접안 트리거가 폴리냐(y) 위이고 건물은 육지다', () => {
+    expect(zoneOf(WORLD, nyalesund.departure.x, nyalesund.departure.y)).toBe('svalbard');
+    const trig = WORLD.triggers.find(t => t.action === 'base' && t.base === 'nyalesund')!;
+    expect(trig.rect).toEqual(nyalesund.berth);
+    expect(zoneOf(WORLD, trig.rect.x + trig.rect.w / 2, trig.rect.y + trig.rect.h / 2)).toBe('svalbard');
+    expect(WORLD.labels.some(l => l.text === '니올레순항')).toBe(true);
+    expect(WORLD.buildings.some(b => b.rect === nyalesund.building && b.sprite === 'harbor')).toBe(true);
+    expect(WORLD.decks!.some(d => d.rect === nyalesund.dock)).toBe(true);
+  });
+
+  it('고향 항구·북대서양에서 니올레순항과 두 해역 어군에 닿는다', () => {
+    const fromHome = reachabilityCheck(WORLD);
+    const fromLisbon = reachabilityCheck(WORLD, BASE_PACKS.lisbon.exitAt!);
+    expect(fromHome.reachedPoint(nyalesund.departure), '고향→니올레순항').toBe(true);
+    expect(fromLisbon.reachedPoint(nyalesund.departure), '리스본→니올레순항').toBe(true);
+    for (const day of SCHOOL_DAYS) {
+      for (const s of generateWorldSchools(day).filter(sc => sc.spot === 'svalbard' || sc.spot === 'greenlandfjord')) {
+        expect(fromLisbon.reachableNear(s), `${day} ${s.id}`).toBe(true);
+      }
+    }
+  });
+
+  it('배 9단계는 66.5N 북극권 경계에서 되밀리고 10단계는 통과한다', () => {
+    const gate = new ZoneTracker();
+    gate.init('northatlantic');
+    const blocked = gate.step('arctic', 0, 9);
+    expect(blocked.revert).toBe(true);
+    expect(blocked.blocked).toContain('극지쇄빙선(10단계)');
+    expect(blocked.blocked).toContain('북극해');
+    const passed = gate.step('arctic', 0, 10);
+    expect(passed.revert).toBe(false);
+    expect(gate.step('arctic', 400, 10).enteredTop).toBe('arctic');
   });
 });
 

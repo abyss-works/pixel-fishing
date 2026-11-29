@@ -74,6 +74,8 @@ export type Decoration = {
 export interface MapCellDef {
   /** 육지 — sail 지역에서 통행 불가. 렌더러는 풀+모래테로 찍는다 */
   land?: boolean;
+  /** 육지 표면 — 생략하면 풀(grass). ice는 빙하·만년설 팔레트로 찍는다(이동 판정은 land와 같다) */
+  landStyle?: 'grass' | 'ice';
   /** 물 — walk 지역에서 통행 불가 */
   water?: boolean;
   style?: WaterStyleId;   // 물 색 토큰 (WATER_STYLE)

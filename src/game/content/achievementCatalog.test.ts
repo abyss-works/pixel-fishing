@@ -18,10 +18,10 @@ const fishInZone = (zone: string) => FISH.filter(f => topZoneOfSpot(f.spot) === 
 const fishInSpot = (spot: string) => FISH.filter(f => f.spot === spot);
 
 describe('업적 카탈로그', () => {
-  it('진행 30종과 치장 52종 총 82종이 규칙·카탈로그·정의로 1:1 대응한다', () => {
-    expect(ACHIEVEMENTS).toHaveLength(82);
-    expect(ACHIEVEMENT_RULES).toHaveLength(82);
-    expect(ACHIEVEMENT_CATALOG).toHaveLength(82);
+  it('진행 34종과 치장 52종 총 86종이 규칙·카탈로그·정의로 1:1 대응한다', () => {
+    expect(ACHIEVEMENTS).toHaveLength(86);
+    expect(ACHIEVEMENT_RULES).toHaveLength(86);
+    expect(ACHIEVEMENT_CATALOG).toHaveLength(86);
     expect(ACHIEVEMENTS.map(a => a.id)).toEqual(ACHIEVEMENT_RULES.map(r => r.id));
     expect(ACHIEVEMENT_CATALOG.map(e => e.rule.id)).toEqual(ACHIEVEMENT_RULES.map(r => r.id));
   });
@@ -124,7 +124,7 @@ describe('업적 카탈로그', () => {
         expect(hat!.achievementId, rule.id).toBe(rule.id);
       }
     }
-    expect(ACHIEVEMENT_RULES.filter(r => r.reward.kind === 'gold')).toHaveLength(30);
+    expect(ACHIEVEMENT_RULES.filter(r => r.reward.kind === 'gold')).toHaveLength(34);
     expect(ACHIEVEMENT_RULES.filter(r => r.reward.kind === 'hat')).toHaveLength(52);
   });
 
