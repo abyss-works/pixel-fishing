@@ -502,3 +502,51 @@ describe('ChatLine staffBadge 필드 계약', () => {
     });
   });
 });
+
+describe('glide 경계(동서 원통)', () => {
+  const W = 11520;
+
+  it('경계를 넘는 좌표는 최단 경로로 잇고, 11,520px 미끄러지거나 스냅하지 않는다', () => {
+    // x=11510에서 x=10으로 넘어가는 배 — 직선이면 11,500px 차이라 SNAP 대상이다
+    const g = nextGlide(nextGlide(null, { x: 11510, y: 100 }, 0), { x: 10, y: 100 }, 1000, W);
+    expect(g.to).toEqual({ x: 11530, y: 100 });
+    expect(glidePosition(g, 1000)).toEqual({ x: 11510, y: 100 });
+    expect(glidePosition(g, 1000 + LIVE_MOVE_MS / 2)).toEqual({ x: 11520, y: 100 });
+    expect(glidePosition(g, 1000 + LIVE_MOVE_MS)).toEqual({ x: 11530, y: 100 });
+  });
+
+  it('반대 방향(동→서)도 최단 경로다', () => {
+    const g = nextGlide(nextGlide(null, { x: 5, y: 0 }, 0), { x: 11515, y: 0 }, 0, W);
+    expect(g.to.x).toBe(-5);
+    expect(glidePosition(g, LIVE_MOVE_MS)).toEqual({ x: -5, y: 0 });
+  });
+
+  it('주기가 없으면 직선 좌표계 그대로다 — 먼 목표는 바로 옮긴다', () => {
+    const g = nextGlide(nextGlide(null, { x: 5, y: 0 }, 0), { x: 11515, y: 0 }, 0);
+    expect(g).toEqual({ from: { x: 11515, y: 0 }, to: { x: 11515, y: 0 }, at: 0 });
+  });
+
+  it('두 클라이언트 시뮬레이션: 경계를 넘는 배의 화면 위치는 프레임마다 송신 간격만큼만 움직인다', () => {
+    // B가 10Hz로 보낸다: 11500 → 11508 → 4 → 12 (경계 통과). A는 60fps로 그린다.
+    const sends: { at: number; x: number }[] = [
+      { at: 0, x: 11500 }, { at: 100, x: 11508 }, { at: 200, x: 4 }, { at: 300, x: 12 },
+    ];
+    let glide = nextGlide(null, { x: sends[0].x, y: 50 }, sends[0].at, W);
+    let send = 1;
+    let prev = glidePosition(glide, 0).x;
+    for (let frame = 1; frame <= 24; frame++) {
+      const at = frame * 16;
+      while (send < sends.length && sends[send].at <= at) {
+        glide = nextGlide(glide, { x: sends[send].x, y: 50 }, sends[send].at, W);
+        send++;
+      }
+      const x = glidePosition(glide, at).x;
+      // 한 프레임(16ms)에 이동하는 최대 거리는 10Hz 간격의 8px를 넘지 않는다
+      expect(Math.abs(x - prev), `frame ${frame}`).toBeLessThanOrEqual(8);
+      prev = x;
+    }
+    // 경계를 넘어도 좌표는 연속이다 — 11520을 지나 11532 근처에서 끝난다(화면 사본이 12로 감싼다)
+    expect(prev).toBeGreaterThan(W);
+    expect(prev - W).toBeLessThanOrEqual(12);
+  });
+});

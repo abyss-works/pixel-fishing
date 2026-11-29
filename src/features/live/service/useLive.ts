@@ -7,6 +7,7 @@ import { glidePosition, LIVE_MOVE_MS, nextGlide } from '../../../game/rules/live
 import type { Glide } from '../../../game/rules/live';
 import { REGION_PACKS } from '../../../game/world';
 import type { RegionId } from '../../../game/world';
+
 import { fieldBoatHand, fieldBoatLayout } from '../../../game/rendering/pixel/sprites/fieldBoat';
 import { clearFx, requestFx } from '../../display/service/fxPlayback';
 import { setSchoolDay } from '../../gameplay/service/schoolDay';
@@ -26,6 +27,12 @@ import {
   withoutAuthor,
 } from '../model/live';
 import type { Bubble, ChatError, ChatRoom, LiveState, MyPosition, PlayerListItem, SentPosition } from '../model/live';
+
+/** 그 지역이 동서 원통이면 x 주기(px), 아니면 undefined — 보간 거리를 wrap으로 잰다 */
+function wrapPeriodOf(region: string): number | undefined {
+  const pack = REGION_PACKS[region as RegionId];
+  return pack?.wrapX ? pack.bounds.w : undefined;
+}
 
 // 실시간 채널 연결과 다른 플레이어 상태 — 게임 화면이 떠 있는 동안 연결을 유지한다.
 // 연결은 로그인 쿠키로 인증되므로 세션이 선 뒤 열고, 계정이 바뀌면 새 쿠키로 다시 연다.
@@ -110,7 +117,12 @@ function receive(msg: ServerMessage): void {
   if (msg.t === 'guild') for (const listener of guildListeners) listener(msg);
   if (msg.t === 'nick') for (const listener of nickListeners) listener(msg);
   if (msg.t === 'mail') for (const listener of mailListeners) listener();
-  if (msg.t === 'move') glides.set(msg.uid, nextGlide(glides.get(msg.uid) ?? null, msg, performance.now()));
+  // 바다 사이 이동(지역 변경)은 좌표계가 달라지므로 wrap 없이 재서 멀리 떨어진 목표로 바로 옮긴다
+  const samePeerRegion = msg.t === 'move' && prev.others[msg.uid]?.presence.region === msg.region;
+  if (msg.t === 'move') {
+    const period = msg.uid in prev.others && !samePeerRegion ? undefined : wrapPeriodOf(msg.region);
+    glides.set(msg.uid, nextGlide(glides.get(msg.uid) ?? null, msg, performance.now(), period));
+  }
   const regionChanged = msg.t === 'move' && prev.others[msg.uid]?.presence.region !== msg.region;
   const zoneChanged = msg.t === 'move' && (prev.others[msg.uid]?.presence.zone ?? null) !== (msg.zone ?? null);
   const prevLook = msg.t === 'move' ? prev.others[msg.uid]?.presence.look : undefined;
