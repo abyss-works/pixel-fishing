@@ -63,54 +63,60 @@ describe('drawMaskTerrain 수역 라벨 분리', () => {
 });
 
 describe('위도 기반 눈', () => {
-  // 86N에서 반 행(0.5°)씩 내려가는 전부 육지인 격자 — 70N 미만까지 포함한다
-  const snowRows = Array.from({ length: 40 }, () => 'L'.repeat(40));
+  // 86N에서 반 행(0.5°)씩 내려가는 전부 육지인 격자 — 58N 미만까지 포함한다
+  const snowRows = Array.from({ length: 57 }, () => 'L'.repeat(40));
   const snow = { latTop: 86, latPerRow: 0.5, lonLeft: -20, lonPerCol: 1 };
   const snowMap = compileMap(8, 11, { L: { land: true } }, snowRows, undefined, snow);
   const { ctx, rects } = paintCtx();
   drawMaskTerrain(ctx, snowMap, false);
 
+  const rows = snowRows.length;
+  const allRows = Array.from({ length: rows }, (_, r) => r);
   const snowRects = rects.filter(r => r.color === 'rgba(255,255,255,0.92)');
   const rowOf = (r: number) => snowRects.filter(x => Math.floor(x.y / 11) === r).length;
   // 행 중심 위도 — r행은 86 - (r + 0.5) * 0.5
   const rowLat = (r: number) => snow.latTop - (r + 0.5) * snow.latPerRow;
 
-  it('70N 미만에는 눈이 없다', () => {
-    const below = Array.from({ length: 40 }, (_, r) => r).filter(r => rowLat(r) < 70);
+  it('58N 미만에는 눈이 없다', () => {
+    const below = allRows.filter(r => rowLat(r) < 58);
     expect(below.length).toBeGreaterThan(0);
     for (const r of below) expect(rowOf(r), `${r}행(${rowLat(r)}N)`).toBe(0);
-    // 58~70N에 남는 눈이 없다 — 옛 구간의 잔여가 사라졌다
-    for (const lat of [58, 64, 69.5, 69.99]) expect(snowAt(10, lat, snow), `${lat}N`).toBe(false);
+    // 56~57.9N은 모두 58N 확률 구간 밖이다
+    for (const lat of [56, 57, 57.5, 57.9]) expect(snowAt(10, lat, snow), `${lat}N`).toBe(false);
+    expect(snowProbability(57.9, snow)).toBe(0);
+    expect(snowProbability(57, snow)).toBe(0);
   });
 
-  it('70~85N에서만 확률적으로 덮고, 85N 부근은 98% 상한에 닿되 빈 셀이 남는다', () => {
-    const midRows = Array.from({ length: 40 }, (_, r) => r).filter(r => rowLat(r) > 70 && rowLat(r) < 84.5);
+  it('58~63N에서만 확률적으로 덮고, 63N 이상은 98% 상한에 닿되 빈 셀이 남는다', () => {
+    const midRows = allRows.filter(r => rowLat(r) > 58 && rowLat(r) < 63);
+    expect(midRows.length).toBeGreaterThan(0);
     const mid = midRows.reduce((n, r) => n + rowOf(r), 0);
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(midRows.length * 40);
-    // 85N 이상(포화 구간)은 0.98 확률 — 98% 이상이되 전부는 아니다
-    const highRows = Array.from({ length: 40 }, (_, r) => r).filter(r => rowLat(r) >= 85);
-    expect(highRows).toEqual([0, 1]);
+    // 63N 이상(포화 구간)은 0.98 확률 — 98% 이상이되 전부는 아니다
+    const highRows = allRows.filter(r => rowLat(r) >= 63);
+    expect(highRows[0]).toBe(0);
+    expect(highRows[highRows.length - 1]).toBe(45);
     const high = highRows.reduce((n, r) => n + rowOf(r), 0);
     const highTotal = highRows.length * 40;
     expect(high / highTotal).toBeGreaterThanOrEqual(0.98);
     expect(high).toBeLessThan(highTotal);
   });
 
-  it('70~85N 확률은 위도가 높을수록 단조 증가하고 85N에서 0.98이다', () => {
+  it('58~63N 확률은 위도가 높을수록 단조 증가하고 63N에서 0.98이다', () => {
     const p = (lat: number) => snowProbability(lat, snow);
-    expect(p(69.9)).toBe(0);
-    expect(p(70)).toBe(0);
+    expect(p(57.9)).toBe(0);
+    expect(p(58)).toBe(0);
+    expect(p(63)).toBe(0.98);
     expect(p(85)).toBe(0.98);
-    expect(p(86)).toBe(0.98);
-    expect(p(80)).toBeLessThan(0.98);
-    expect(p(70.1)).toBeGreaterThan(0);
-    for (let lat = 70; lat < 85; lat += 0.5) expect(p(lat + 0.5)).toBeGreaterThanOrEqual(p(lat));
+    expect(p(60)).toBeLessThan(0.98);
+    expect(p(58.1)).toBeGreaterThan(0);
+    for (let lat = 58; lat < 63; lat += 0.5) expect(p(lat + 0.5)).toBeGreaterThanOrEqual(p(lat));
   });
 
   it('전이 구간의 한 행 안에서 눈 셀과 아닌 셀이 섞인다(하드 라인 없음)', () => {
-    const mixedRow = Array.from({ length: 40 }, (_, r) => r)
-      .some(r => rowLat(r) > 70 && rowOf(r) > 0 && rowOf(r) < 40);
+    const mixedRow = allRows
+      .some(r => rowLat(r) > 58 && rowLat(r) < 63 && rowOf(r) > 0 && rowOf(r) < 40);
     expect(mixedRow).toBe(true);
   });
 
@@ -125,8 +131,10 @@ describe('위도 기반 눈', () => {
       });
     };
     const seen = new Set<boolean>();
-    // 70~85N 공통 격자 칸에서 필드 2×2와 세계지도 1셀을 비교한다
-    for (const k of [0, 2, 5, 10, 15, 18, 20]) {
+    // 63N 이상 포화·58~63N 전이·58N 미만 공통 격자 칸에서 필드 2×2와 세계지도 1셀을 비교한다.
+    // 58.5N이 속한 칸도 포함해 전이 경계 자체의 일치를 확인한다.
+    const key585 = Math.floor((SNOW_ORIGIN.lat - 58.5) / SNOW_GRID.lat);
+    for (const k of [0, 25, 30, 33, 34, 35, 36, 37, key585, 39]) {
       const latTop = SNOW_ORIGIN.lat - k * SNOW_GRID.lat;
       const win = { lonMin: 10, lonMax: 10.5, latMin: latTop - SNOW_GRID.lat, latMax: latTop };
       const world = compileMap(8, 11, { L: { land: true } }, ['LL', 'LL'], undefined, snowFieldOf(win, 2, 2));
