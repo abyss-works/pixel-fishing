@@ -330,6 +330,8 @@ describe('실시간 채널 서버', () => {
     // 두 연결이 함께 살아 있고, u2는 떠남 알림을 받지 않는다
     expect(a.ws.readyState).toBe(WebSocket.OPEN);
     expect(live.online().map(o => o.uid).sort()).toEqual(['u1', 'u2']);
+    // 계정 목록은 하나로 세고, 연결 수는 연결마다 센다
+    expect(live.connections()).toBe(3);
     await new Promise(r => setTimeout(r, 30));
     expect(b.messages).toEqual([]);
     // 연결 하나가 끊겨도 남은 연결이 위치를 계속 유지한다

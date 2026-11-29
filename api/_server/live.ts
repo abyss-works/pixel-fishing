@@ -131,6 +131,8 @@ export interface LiveServer {
   isOnline(uid: string): boolean;
   /** 지금 연결된 사용자 전부(계정 하나에 한 번, 연결한 순서) */
   online(): LiveOnline[];
+  /** 지금 열린 실시간 연결 수 — 여러 연결을 가진 계정은 연결마다 센다 */
+  connections(): number;
   /** 그 사용자의 차단 목록이 바뀌었다. 이후 채팅부터 바뀐 목록으로 거른다 */
   setBlocked(uid: string, ids: readonly string[]): void;
   /** 그 사용자의 소속 길드가 바뀌었다(null은 길드 없음). 이후 길드 채팅부터 바뀐 길드로 주고받는다 */
@@ -789,6 +791,9 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         uid: c.user.uid, nick: c.user.nick, region: c.presence?.region ?? null, zone: c.presence?.zone ?? null,
         connectedAt: new Date(c.connectedAt).toISOString(), guest: c.user.guest,
       }));
+    },
+    connections() {
+      return conns.size;
     },
     setBlocked(uid, ids) {
       applyLocalBlocked(uid, ids);
