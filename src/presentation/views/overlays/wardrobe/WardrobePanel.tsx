@@ -42,8 +42,11 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
   const [hatId, setHatId] = useState(game.look.hat ?? HATS[0].id);
   const colorsDiffer = clothesChanged(game.look, colorPick);
   const hatOnPreview = screen === 'hats' ? hatId : game.look.hat;
-  const preview: Look = { ...colorPick, outfit: outfitPick, hat: hatOnPreview };
-  const caption = screen === 'hats' ? '써 본 모습' : screen === 'colors' && colorsDiffer ? '고른 모습' : '지금 입은 모습';
+  const outfitOwned = outfitPick === 'base' || game.outfits.includes(outfitPick);
+  const previewOutfit = screen === 'colors' && !outfitOwned ? game.look.outfit : outfitPick;
+  const preview: Look = { ...colorPick, outfit: previewOutfit, hat: hatOnPreview };
+  const changed = previewOutfit !== game.look.outfit || colorsDiffer;
+  const caption = screen === 'hats' ? '써 본 모습' : changed ? '고른 모습' : '지금 입은 모습';
 
   return (
     <ModalCard title="옷장" onClose={onClose} fixed>
@@ -53,7 +56,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
         <div className="flex flex-col gap-1 min-w-0">
           <span className="text-2xs text-text-dim">{caption}</span>
           <b className="text-base text-text truncate">
-            {outfitName(outfitPick)}, {colorsName(colorPick)}, {hatById(hatOnPreview)?.name ?? '모자 없음'}
+            {outfitName(previewOutfit)}, {colorsName(colorPick)} 색, {hatById(hatOnPreview)?.name ?? '모자 없음'}
           </b>
         </div>
       </Inset>
@@ -68,7 +71,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
       />
       {screen === 'outfits' && (
         <div className="flex flex-col gap-2 flex-1 min-h-0">
-          <div className={`grid grid-cols-6 gap-2 flex-1 min-h-0 content-start mobile:grid-cols-3 ${SCROLL_Y}`}>
+          <div className={`grid grid-cols-6 gap-2 flex-1 min-h-0 content-start auto-rows-min mobile:grid-cols-3 ${SCROLL_Y}`}>
             {OUTFIT_GRID.map(o => {
               const d = outfitDetail(game, o.id);
               const locked = !d.owned;
@@ -77,13 +80,12 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                           ariaLabel={`${o.name} 의상 고르기${d.worn ? ', 입는 중' : locked ? ', 잠김' : ''}`}
                           form={d.worn ? 'pressed' : locked ? 'sunken' : 'raised'} picked={outfitPick === o.id}
                           onSelect={() => setOutfitPick(o.id)}
-                          className="flex flex-col items-center gap-0.5 py-1.5">
-                  <span className={locked ? 'blur-[2px]' : ''}>
+                          className="flex flex-col items-center gap-0.5 py-1.5 min-h-[96px]">
+                  <span className="relative shrink-0 bg-(--inset-light) px-2 pt-1">
                     <PersonSprite look={{ ...colorPick, outfit: o.id, hat: null }} scale={3} />
+                    {locked && <PixelIcon glyph="lock" size={12} className="absolute -right-1 -top-1 text-text-dim" />}
                   </span>
-                  {locked
-                    ? <PixelIcon glyph="lock" size={12} className="text-text-dim" />
-                    : <span className="text-xs truncate max-w-full px-1">{o.name}</span>}
+                  <span className="text-xs truncate max-w-full px-1">{o.name}</span>
                 </SlotCell>
               );
             })}
@@ -103,7 +105,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                             picked={colorPick.shirt === p.shirt && colorPick.pants === p.pants}
                             onSelect={() => setColorPick({ shirt: p.shirt, pants: p.pants })}
                             className="flex flex-col items-center gap-0.5 py-1.5">
-                    <PersonSprite look={{ ...colorPick, shirt: p.shirt, pants: p.pants, outfit: outfitPick, hat: null }} scale={3} />
+                    <PersonSprite look={{ ...colorPick, shirt: p.shirt, pants: p.pants, outfit: previewOutfit, hat: null }} scale={3} />
                     <span className="text-xs">{p.name}</span>
                   </SlotCell>
                 ))}
@@ -133,7 +135,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                           form={worn ? 'pressed' : owned ? 'raised' : 'sunken'} picked={hatId === h.id}
                           onSelect={() => setHatId(h.id)}
                           className="flex flex-col items-center gap-0.5 py-1.5">
-                  <PersonSprite look={{ ...colorPick, outfit: outfitPick, hat: h.id }} scale={3} />
+                  <PersonSprite look={{ ...colorPick, outfit: previewOutfit, hat: h.id }} scale={3} />
                   <span className="text-xs">{h.name}</span>
                 </SlotCell>
               );
@@ -182,6 +184,8 @@ function OutfitDetailBox({ game, outfitId, busy, onBuy, onWear }: {
           <span className="text-xs text-text-dim break-keep break-words">
             {d.eventHint ?? '이벤트 우편 보상'}
           </span>
+        ) : d.owned ? (
+          <span className="text-xs text-text-dim">산 의상이에요.</span>
         ) : (
           <span className="text-xs text-text-dim">가격 <span className="pf-accent text-text">{fmtGold(d.price)}</span></span>
         )}
