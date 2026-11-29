@@ -581,6 +581,8 @@ function formatArtifactEffects(art: Artifact, level: number): string[] {
   }
   if ((e.biteWaitCut ?? 0) > 0) lines.push(`입질 대기 −${fmtDecimal(e.biteWaitCut! * 100)}%`);
   if ((e.commonWeightCut ?? 0) > 0) lines.push(`일반 어종 출현 비중 −${fmtDecimal(e.commonWeightCut! * 100)}%`);
+  if ((e.rareWeight ?? 0) > 0) lines.push(`희귀 이상 출현 비중 +${fmtDecimal(e.rareWeight! * 100)}%`);
+  if ((e.epicWeight ?? 0) > 0) lines.push(`영웅 이상 출현 비중 +${fmtDecimal(e.epicWeight! * 100)}%`);
   if ((e.bagCap ?? 0) > 0) lines.push(`가방 용량 +${fmtDecimal(e.bagCap! * 100)}%`);
   const cookChance = artifactExtraCookChanceAt(art, level);
   if (cookChance > 0) lines.push(`요리 추가 완성 +${fmtDecimal(cookChance * 100)}%`);

@@ -186,7 +186,7 @@ export type ArtifactEffectKey = keyof ArtifactEffects | 'extraCookChance';
 
 // 요리 추가 완성은 도시락과 미끼 요리가 낚시를 돕는 효과를 늘리므로 낚시 갈래에 둔다
 const EFFECT_CATEGORY: Record<ArtifactEffectKey, BonusCategory> = {
-  sail: 'move', mutationWeight: 'fish', duelSpeedupCut: 'duel', biteWaitCut: 'fish', commonWeightCut: 'fish', bagCap: 'fish', extraCookChance: 'fish',
+  sail: 'move', mutationWeight: 'fish', duelSpeedupCut: 'duel', biteWaitCut: 'fish', commonWeightCut: 'fish', rareWeight: 'fish', epicWeight: 'fish', bagCap: 'fish', extraCookChance: 'fish',
 };
 
 /** 길드 보너스의 갈래 — 판매가는 상점, 네임드 조우는 결투, 나머지는 낚시 */
@@ -464,6 +464,8 @@ export function selectBonusTableRows(
     }
     if (e.biteWaitCut !== undefined) pushRelic('fish', 'biteWaitCut', '입질 대기', '−', artifact.name, e.biteWaitCut);
     if (e.commonWeightCut !== undefined) pushRelic('fish', 'commonWeightCut', '일반 어종 출현 비중', '−', artifact.name, e.commonWeightCut);
+    if (e.rareWeight !== undefined) pushRelic('fish', 'rareWeight', '희귀 이상 출현 비중', '+', artifact.name, e.rareWeight);
+    if (e.epicWeight !== undefined) pushRelic('fish', 'epicWeight', '영웅 이상 출현 비중', '+', artifact.name, e.epicWeight);
     if (e.bagCap !== undefined) pushRelic('fish', 'bagCap', '가방 용량', '+', artifact.name, e.bagCap);
     const cookChance = artifactExtraCookChanceAt(artifact, level);
     if (cookChance > 0) pushRelic('fish', 'extraCookChance', '요리 추가 완성', '+', artifact.name, cookChance);

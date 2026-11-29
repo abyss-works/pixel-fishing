@@ -16,6 +16,10 @@ export interface ArtifactEffects {
   biteWaitCut?: number;
   /** 일반 등급 가중치 감소율 — 일반 등급 가중치에 (1 − 합)을 곱한다 (예: 0.1 = 10% 감소) */
   commonWeightCut?: number;
+  /** 희귀 이상 가중치 증가율 — 희귀·영웅·전설 등급 가중치에 (1 + 값)을 곱한다 (예: 0.1 = +10%) */
+  rareWeight?: number;
+  /** 영웅 이상 가중치 증가율 — 영웅·전설 등급 가중치에 (1 + 값)을 곱한다 (예: 0.2 = +20%) */
+  epicWeight?: number;
   /** 가방 용량 증가율 — 배 기본 가방 용량에 (1 + 합)을 곱한다 (예: 0.1 = +10%) */
   bagCap?: number;
   /** 폼 가중치 — 전역 기본 가중치(돌연변이 1 : 일반 3) 기준 Lv1 값이다. 돌연변이 가중치가 기본보다 올린 몫(여기서는 +25%)이
@@ -107,7 +111,7 @@ export const ARTIFACTS: readonly Artifact[] = [
     materialId: 'mat-salted-vertebra', materialName: '소금 절인 등마디',
     materialDescription: '두 손으로 감싸 쥘 만큼 굵고 허연 등뼈가 소금에 절어 빳빳하다. 표면을 덮은 소금 막이 손끝에 닿을 때마다 마른 조개껍데기처럼 서걱거린다.',
     lore: '아조레스 해령의 연승 줄에 매달려 올라온 소금 절인 등마디다. 이것을 뱃머리에 두면 흔한 떼고기들이 먼저 비켜서고, 깊은 물의 귀한 것들이 바늘 가까이 다가온다.',
-    effects: { commonWeightCut: 0.1 } },
+    effects: { rareWeight: 0.1 } },
   { id: 'sargasso-net', namedId: 'guabancex', name: '사르가소의 그물망', zone: 'northatlantic', grade: 'legendary',
     materialId: 'mat-wet-sargasso-rope', materialName: '젖은 모자반 밧줄',
     materialDescription: '거친 올 사이로 바닷말 줄기가 엉겨 붙어 밧줄 타래가 한층 무겁다. 물을 한껏 머금은 채 갑판에 놓이자마자, 꼬인 틈에서 짠물이 배어 나온다.',
@@ -122,7 +126,7 @@ export const ARTIFACTS: readonly Artifact[] = [
     materialId: 'mat-mossy-sinker', materialName: '이끼 낀 그물추',
     materialDescription: '건져 올린 그물추가 이끼에 덮인 채 놓여 있다. 겉은 미끄럽고 차갑게 젖어 손에 무겁다. 닦고 매달기 전이라 어디에도 쓰이지 않은 채 놓여 있다.',
     lore: '협만 어귀에서 건져 올린 그물추를 닦아 매단 것이다. 표면에는 작은 불빛 같은 점액 자국이 남아 있다. 이 추를 단 그물은 바람 멎은 밤에도 가라앉는 법이 없었다.',
-    effects: { commonWeightCut: 0.1 } },
+    effects: { epicWeight: 0.2 } },
 ];
 
 const ARTIFACT_BY_ID = new Map(ARTIFACTS.map(a => [a.id, a]));

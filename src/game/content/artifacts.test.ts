@@ -19,11 +19,12 @@ describe('artifacts 데이터 계약', () => {
     }
   });
 
-  it('등급 — 시스템 효과(고정 보너스·페널티)는 전설, 낚시·결투 결과를 바꾸는 유물(변이 확률·결투 가속·일반 가중치 감소)은 영웅, 나머지는 희귀', () => {
+  it('등급 — 시스템 효과(고정 보너스·페널티)는 전설, 낚시·결투 결과를 바꾸는 유물(변이 확률·결투 가속·등급 가중치 증가)은 영웅, 나머지는 희귀', () => {
     for (const a of ARTIFACTS) {
       const decisive = a.effects.mutationWeight !== undefined
         || a.effects.duelSpeedupCut !== undefined
-        || a.effects.commonWeightCut !== undefined;
+        || a.effects.rareWeight !== undefined
+        || a.effects.epicWeight !== undefined;
       expect(a.grade).toBe(a.system ? 'legendary' : decisive ? 'epic' : 'rare');
     }
   });
@@ -37,10 +38,10 @@ describe('artifacts 데이터 계약', () => {
     });
   });
 
-  it('북대서양 유물 2종은 영웅(일반 가중치 감소)과 전설(다중 미끼·미끼 지속 감소)이다', () => {
+  it('북대서양 유물 2종은 영웅(희귀 이상 가중치 증가)과 전설(다중 미끼·미끼 지속 감소)이다', () => {
     expect(artifactOfNamed('gloucester-serpent')).toMatchObject({
       id: 'gloucester-vertebra', name: '글로스터의 등마디', grade: 'epic', zone: 'northatlantic',
-      materialName: '소금 절인 등마디', effects: { commonWeightCut: 0.1 },
+      materialName: '소금 절인 등마디', effects: { rareWeight: 0.1 },
     });
     expect(artifactOfNamed('guabancex')).toMatchObject({
       id: 'sargasso-net', name: '사르가소의 그물망', grade: 'legendary', zone: 'northatlantic',
@@ -50,14 +51,14 @@ describe('artifacts 데이터 계약', () => {
     expect(artifactOfNamed('guabancex')!.lore).not.toMatch(/[·—–\d]/);
   });
 
-  it('북극해 유물 2종은 희귀(이동 속도)와 영웅(일반 가중치 감소)이다', () => {
+  it('북극해 유물 2종은 희귀(이동 속도)와 영웅(영웅 이상 가중치 증가)이다', () => {
     expect(artifactOfNamed('kalupiruk')).toMatchObject({
       id: 'floe-anchor', name: '빙연의 닻줄', grade: 'rare', zone: 'arctic',
       materialId: 'mat-frozen-anchor', materialName: '얼어붙은 닻줄', effects: { sail: 0.1 },
     });
     expect(artifactOfNamed('aupallovik')).toMatchObject({
       id: 'fjord-sinker', name: '협만의 그물추', grade: 'epic', zone: 'arctic',
-      materialId: 'mat-mossy-sinker', materialName: '이끼 낀 그물추', effects: { commonWeightCut: 0.1 },
+      materialId: 'mat-mossy-sinker', materialName: '이끼 낀 그물추', effects: { epicWeight: 0.2 },
     });
     expect(artifactOfNamed('aupallovik')!.system).toBeUndefined();
     expect(artifactOfNamed('kalupiruk')!.lore).toBe('얼음 가장자리에서 끌어 올린 닻줄을 풀어 말린 것이다. 매듭 사이마다 소금기가 하얗게 남아 있다. 이 닻줄을 쓴 배는 얼음 사이에서 노를 덜 저었다.');
