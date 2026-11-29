@@ -18,6 +18,7 @@ const CALLS: [method: string, call: () => Promise<unknown>, url: string][] = [
   ['economy', () => admin.economy(90), '/api/admin?q=economy&days=90'],
   ['bountyFunnel', () => admin.bountyFunnel(7), '/api/admin?q=bountyFunnel&days=7'],
   ['onboardingFunnel', () => admin.onboardingFunnel(), '/api/admin?q=onboardingFunnel'],
+  ['socialAdoption', () => admin.socialAdoption(), '/api/admin?q=socialAdoption'],
   ['httpMetrics', () => admin.httpMetrics(30), '/api/admin?q=httpMetrics&days=30'],
   ['clientMetrics', () => admin.clientMetrics(7), '/api/admin?q=clientMetrics&days=7'],
   ['opsHealth', () => admin.opsHealth(7), '/api/admin?q=opsHealth&days=7'],

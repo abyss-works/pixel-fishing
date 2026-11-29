@@ -1134,6 +1134,7 @@ describe('역할 분리(admin·maintainer) · Zero-PII 투영 · 배지 토글 �
         ['economy', { days: '7' }],
         ['bountyFunnel', { days: '7' }],
         ['onboardingFunnel', {}],
+        ['socialAdoption', {}],
         ['httpMetrics', { days: '7' }],
         ['clientMetrics', { days: '7' }],
         ['opsHealth', { days: '7' }],

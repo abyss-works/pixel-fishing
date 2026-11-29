@@ -2,9 +2,9 @@
 import { useMemo } from 'react';
 import DataTable from '../../../ui/DataTable';
 import Note from '../../../ui/Note';
-import { fmtNum } from '../../../../features/admin/model/metrics';
+import { fmtNum, fmtPct } from '../../../../features/admin/model/metrics';
 import { adminNumber, selectProgressionDashboard, splitDormantGuests } from '../../../../features/admin/model/adminViews';
-import { useAdminAggregateUsers } from '../../../../features/admin/service/useAdminStats';
+import { useAdminAggregateUsers, useAdminSocialAdoption } from '../../../../features/admin/service/useAdminStats';
 import { useAdminAuth } from '../../../../features/admin/service/accessContext';
 import { REGION_NAMES } from '../../../../features/admin/model/regions';
 import { BarsChart } from '../charts';
@@ -17,6 +17,7 @@ export default function ProgressionTab() {
   const { access } = useAdminAuth();
   const granted = access === 'granted';
   const { users: rawUsers, userAggregates, loading, error, refresh } = useAdminAggregateUsers();
+  const social = useAdminSocialAdoption();
   // 분포는 진행이 있는 계정만 센다. 휴면 게스트는 모두 출발 단계라 분포를 한쪽으로 기울인다
   const split = useMemo(() => splitDormantGuests(rawUsers), [rawUsers]);
 
@@ -34,6 +35,11 @@ export default function ProgressionTab() {
       {granted && !loading && !error && (totalCount > 0 || Boolean(userAggregates)) && (
         <Note size="2xs" className="my-0">
           전체 {fmtNum(totalCount)}명 중 휴면 게스트 {fmtNum(dormantCount)}명을 제외한 활성 플레이어 {fmtNum(activeCount)}명 기준이에요.
+        </Note>
+      )}
+      {granted && social.data && social.data.accounts > 0 && (
+        <Note size="2xs" className="my-0">
+          게스트 제외 계정 {fmtNum(social.data.accounts)}명 기준, 길드 가입률 {fmtPct(Math.round(100 * social.data.guildMembers / social.data.accounts))}, 친구 가입률 {fmtPct(Math.round(100 * social.data.friendUsers / social.data.accounts))}
         </Note>
       )}
 

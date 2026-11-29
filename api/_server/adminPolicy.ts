@@ -31,6 +31,7 @@ export const ADMIN_READ_POLICY: Record<string, readonly AdminRole[]> = {
   economy: ALL_STAFF,
   bountyFunnel: ALL_STAFF,
   onboardingFunnel: ALL_STAFF,
+  socialAdoption: ALL_STAFF,
   httpMetrics: ALL_STAFF,
   opsHealth: ALL_STAFF,
   clientMetrics: ALL_STAFF,

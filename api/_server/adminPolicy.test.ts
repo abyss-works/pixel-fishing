@@ -15,7 +15,7 @@ describe('adminPolicy 선언적 RBAC 레지스트리', () => {
       'access', 'overview', 'users', 'userSearch', 'userState', 'userEvents',
       'letters', 'mails', 'notices', 'coupons', 'events', 'eventDraws',
       'integrityStages', 'integrityEvents', 'integrityMetrics',
-      'economy', 'bountyFunnel', 'onboardingFunnel', 'httpMetrics',
+      'economy', 'bountyFunnel', 'onboardingFunnel', 'socialAdoption', 'httpMetrics',
       'opsHealth', 'clientMetrics', 'balanceLive', 'changelog',
       'chatReports', 'spamFlags', 'recentEvents',
     ];

@@ -16,6 +16,7 @@ export const adminKeys = {
   mails: ['admin', 'mails'] as const,
   live: ['admin', 'live'] as const,
   retention: ['admin', 'retention'] as const,
+  socialAdoption: ['admin', 'socialAdoption'] as const,
   dailyStats: (days: number) => ['admin', 'dailyStats', days] as const,
   sessions: (userId: string | null, limit: number) => ['admin', 'sessions', userId, limit] as const,
   economy: (days: number) => ['admin', 'economy', days] as const,

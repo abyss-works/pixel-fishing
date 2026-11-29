@@ -158,7 +158,7 @@ export function selectTodaySessions(sessions: readonly AdminSessionRow[], nowMs:
 export interface RetentionPoint { day: string; size: number; pct: number }
 
 /** d1, d7 값이 정해진(null이 아닌) 가장 최근 가입일 코호트. 그런 코호트가 없으면 null */
-export function latestRetention(rows: readonly AdminRetentionRow[], key: 'd1' | 'd7' | 'd30'): RetentionPoint | null {
+export function latestRetention(rows: readonly AdminRetentionRow[], key: 'd1' | 'd7' | 'd14' | 'd30'): RetentionPoint | null {
   let best: AdminRetentionRow | null = null;
   for (const row of rows) {
     if (row[key] === null || row.size <= 0) continue;
@@ -170,7 +170,7 @@ export function latestRetention(rows: readonly AdminRetentionRow[], key: 'd1' | 
 /** 코호트 표, 최근 가입일부터 limit개, 비율은 정수 백분율(미관측은 null) */
 export function selectRetentionTable(rows: readonly AdminRetentionRow[], limit: number): AdminRetentionRow[] {
   return [...rows].sort((a, b) => b.day.localeCompare(a.day)).slice(0, limit)
-    .map(row => ({ ...row, d1: ratioPct(row.d1), d7: ratioPct(row.d7), d30: ratioPct(row.d30) }));
+    .map(row => ({ ...row, d1: ratioPct(row.d1), d7: ratioPct(row.d7), d14: ratioPct(row.d14), d30: ratioPct(row.d30) }));
 }
 
 // ---------- 실시간 접속 ----------
