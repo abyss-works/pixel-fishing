@@ -32,7 +32,7 @@ describe('visibleOutfits와 outfitCountText, outfitDetail', () => {
   it('시작 의상은 처음부터 보이고, 이벤트 의상은 받은 뒤에 보인다', () => {
     expect(visibleOutfits(seed()).map(o => o.id)).toEqual(['default', 'fisher', 'sunset', 'navy', 'forest', 'nightsea']);
     expect(visibleOutfits(seed({ outfits: ['snowman-body'] })).map(o => o.id)).toContain('snowman-body');
-    expect(outfitCountText(seed())).toBe('6/7');
+    expect(outfitCountText(seed())).toBe('6/6');
     expect(outfitCountText(seed({ outfits: ['snowman-body'] }))).toBe('7/7');
   });
 

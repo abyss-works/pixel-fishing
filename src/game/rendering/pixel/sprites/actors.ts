@@ -334,7 +334,7 @@ function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
       R(ctx, x - 4, y - 17, 8, 1, '#d7e3ec');
       R(ctx, x - 2, y - 19, 1, 1, a);
       R(ctx, x + 1, y - 19, 1, 1, a);
-      R(ctx, x + 4, y - 18, 2, 1, '#e0705a');
+      R(ctx, x + 4, y - 18, 2, 1, '#f28c28');
       return;
     default:
       R(ctx, x - 4, y - 19, 8, 3, c);

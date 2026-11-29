@@ -12,6 +12,16 @@ import Subheading from '../../../../ui/Subheading';
 import TableBox from '../../../../ui/TableBox';
 import { fmtGold } from '../../../../ui/format';
 
+/** 이벤트 모자 획득처 — 한 종씩 실제 받는 자리를 적는다 */
+const EVENT_HAT_ACQUIRED: Readonly<Record<string, string>> = {
+  'event-hat-basin-conical': '대회 전용 도감 완성',
+  'event-hat-abyss-crown': '대회 전용 도감 완성',
+  'santa-hat': '겨울 접속 선물',
+  'snowman-head': '분지 호수 눈사람 선물',
+};
+
+const eventHatAcquired = (id: string): string => EVENT_HAT_ACQUIRED[id] ?? '이벤트 한정 모자';
+
 export default function WardrobeCatalogSection({
   wardrobe, hats,
 }: {
@@ -48,7 +58,7 @@ export default function WardrobeCatalogSection({
                 {selectedHat.source === 'gold'
                   ? `상점 구매 ${fmtGold(selectedHat.price)}`
                   : selectedHat.source === 'event'
-                    ? '이벤트 한정: 겨울 이벤트 접속 선물'
+                    ? `이벤트 획득: ${eventHatAcquired(selectedHat.id)}`
                     : `업적 획득: ${selectedHat.achievementName ?? ''} ${selectedHat.achievementDesc ?? ''}`}
               </span>
             )}
@@ -109,7 +119,7 @@ export default function WardrobeCatalogSection({
                   <PersonSprite look={{ outfit: outfitId, hat: h.id }} scale={3} headOnly />
                   <span className="text-xs text-center leading-tight">{h.name}</span>
                   <span className="text-2xs text-text-dim">
-                    {h.source === 'gold' ? fmtGold(h.price) : h.source === 'event' ? '이벤트 한정' : (h.zoneName ?? '업적')}
+                    {h.source === 'gold' ? fmtGold(h.price) : h.source === 'event' ? eventHatAcquired(h.id) : (h.zoneName ?? '업적')}
                   </span>
                 </SlotCell>
               ))}
@@ -143,11 +153,11 @@ export default function WardrobeCatalogSection({
                         {h.source === 'gold'
                           ? <span className="pf-accent text-gold">{fmtGold(h.price)}</span>
                           : h.source === 'event'
-                            ? '이벤트 한정'
+                            ? eventHatAcquired(h.id)
                             : (h.achievementName ?? '업적')}
                       </td>
                       <td className="text-xs text-text-dim">
-                        {h.source === 'gold' ? '상점 구매' : h.source === 'event' ? '겨울 이벤트 기간 접속 선물' : (h.achievementDesc ?? '--')}
+                        {h.source === 'gold' ? '상점 구매' : h.source === 'event' ? eventHatAcquired(h.id) : (h.achievementDesc ?? '--')}
                       </td>
                     </tr>
                   ))}

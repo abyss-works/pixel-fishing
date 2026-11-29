@@ -47,9 +47,10 @@ export function visibleOutfits(game: Pick<GameState, 'outfits'>): readonly Outfi
   return OUTFITS.filter(o => o.source === 'starter' || game.outfits.includes(o.id));
 }
 
-/** 옷 탭 라벨의 가진 수/전체 — 시작 의상은 처음부터 가진 것으로 센다 */
+/** 옷 탭 라벨의 가진 수/보이는 수 — 격자에 보이는 의상만 센다. 아직 받지 않은 이벤트 의상 수는 드러내지 않는다 */
 export function outfitCountText(game: Pick<GameState, 'outfits'>): string {
-  return `${visibleOutfits(game).length}/${OUTFITS.length}`;
+  const visible = visibleOutfits(game).length;
+  return `${visible}/${visible}`;
 }
 
 export interface OutfitDetail {

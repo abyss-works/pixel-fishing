@@ -131,6 +131,10 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(w.starterOutfitCount).toBe(6);
     expect(w.eventOutfitCount).toBe(1);
     expect(w.defaultLook).toEqual({ outfit: 'default', hat: null });
+    const wardrobeSummary = CONTENT_AXES.find(a => a.id === 'wardrobe')?.summary ?? '';
+    expect(wardrobeSummary).toContain('의상 6종');
+    expect(wardrobeSummary).not.toContain('팔레트');
+    expect(wardrobeSummary).not.toContain('프리셋');
 
     for (const h of w.hats.filter(it => it.source === 'achievement')) {
       expect(h.achievementName).not.toBeNull();

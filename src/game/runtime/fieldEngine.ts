@@ -154,8 +154,8 @@ export class GameFieldEngine {
   private latchedBase: { id: BaseId; anchor: Point } | null = null;
   /** 이벤트 구역 퇴장 트리거가 발동된 뒤 이동 입력을 떼거나 충분히 떨어질 때까지 재발화를 막는 래치 */
   private latchedLeaveEventZone: Point | null = null;
-  /** 눈사람 선물 트리거가 발동된 뒤 이동 입력을 떼거나 충분히 떨어질 때까지 재발화를 막는 래치 */
-  private latchedSnowGift: Point | null = null;
+  /** 눈사람 선물 트리거가 발동된 뒤 그 사각형을 벗어날 때까지 재발화를 막는 래치 */
+  private latchedSnowGift = false;
   private readonly keys = new Set<string>();
   /** 모바일 원 패드의 이동 방향(길이 1). 패드가 없으면 null */
   private padDir: Point | null = null;
@@ -484,7 +484,6 @@ export class GameFieldEngine {
     let triggerBlocked: string | null = null;
     let latchedBaseHit = false;
     let latchedLeaveHit = false;
-    let latchedSnowHit = false;
     for (const trigger of this.def.triggers) {
       if (!inTrigger(this.pos, trigger.rect)) continue;
       if (trigger.action === 'base') {
@@ -528,25 +527,11 @@ export class GameFieldEngine {
         continue;
       }
       if (trigger.action === 'snowGift') {
-        if (this.latchedSnowGift) {
-          if (movedFrom) {
-            this.pos.x = movedFrom.x;
-            this.pos.y = movedFrom.y;
-            setPlayerPos({ x: this.pos.x, y: this.pos.y });
-          }
-          this.latchedSnowGift = { x: this.pos.x, y: this.pos.y };
-          latchedSnowHit = true;
-          continue;
+        // 눈사람은 지나갈 수 있다. 사각형에 들어올 때 한 번만 알리고, 벗어날 때까지 다시 부르지 않는다
+        if (!this.latchedSnowGift) {
+          this.latchedSnowGift = true;
+          this.callbacks.onSnowGift?.();
         }
-        if (movedFrom) {
-          this.pos.x = movedFrom.x;
-          this.pos.y = movedFrom.y;
-          setPlayerPos({ x: this.pos.x, y: this.pos.y });
-        }
-        if (this.keys.size > 0 || this.padDir) {
-          this.latchedSnowGift = movedFrom ? { ...movedFrom } : { x: this.pos.x, y: this.pos.y };
-        }
-        this.callbacks.onSnowGift?.();
         continue;
       }
       if (trigger.action === 'travel') {
@@ -583,11 +568,11 @@ export class GameFieldEngine {
     ) {
       this.latchedLeaveEventZone = null;
     }
-    if (
-      !latchedSnowHit && this.latchedSnowGift
-      && Math.hypot(this.pos.x - this.latchedSnowGift.x, this.pos.y - this.latchedSnowGift.y) >= BLOCK_RENEW_DISTANCE
-    ) {
-      this.latchedSnowGift = null;
+    // 선물 사각형 밖으로 나가면 래치를 풀어 다시 들어올 때 한 번 더 알린다
+    if (this.latchedSnowGift && !this.def.triggers.some(
+      trigger => trigger.action === 'snowGift' && inTrigger(this.pos, trigger.rect),
+    )) {
+      this.latchedSnowGift = false;
     }
     if (this.guestNotice.step(guestBlocked, this.pos)) this.callbacks.onEvent({ type: 'guest-blocked' });
     if (this.triggerNotice.step(triggerBlocked !== null, this.pos) && triggerBlocked !== null) {

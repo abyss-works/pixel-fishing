@@ -63,7 +63,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyHat, onWe
           <div className={`flex flex-col gap-3 flex-1 min-h-0 ${SCROLL_Y}`}>
             <div>
               <Subheading>의상</Subheading>
-              <div className="grid grid-cols-4 gap-2 mobile:grid-cols-3">
+              <div className="grid grid-cols-6 gap-2 mobile:grid-cols-3">
                 {outfits.map(o => {
                   const worn = game.look.outfit === o.id;
                   return (

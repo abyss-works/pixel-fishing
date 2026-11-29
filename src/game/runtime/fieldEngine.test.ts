@@ -287,7 +287,7 @@ describe('GameFieldEngine 위치 재설정', () => {
     engine.dispose();
   });
 
-  it('snowGift 트리거 진입 시 onSnowGift를 1회 호출하고 사각형을 벗어날 때까지 다시 부르지 않는다', () => {
+  it('snowGift 트리거는 되밀지 않고, 들어올 때 1회만 부르며 벗어났다 다시 들어오면 1회 더 부른다', () => {
     const onSnowGift = vi.fn();
     const game = { ...newState() };
     const engine = new GameFieldEngine('championship', game, [], { x: 146, y: 102 });
@@ -300,7 +300,7 @@ describe('GameFieldEngine 위치 재설정', () => {
     const frame = (now: number, last: number) =>
       (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, now, last);
 
-    // 눈사람 발치(y: 88..98)로 위로 이동 진입
+    // (a) 눈사람 발치(y: 88..98)로 위로 이동해 들어서도 위치가 되밀리지 않는다
     engine.handleKeyDown('ArrowUp', noop);
     let t = 1000;
     for (let i = 0; i < 20 && onSnowGift.mock.calls.length === 0; i++) {
@@ -308,30 +308,28 @@ describe('GameFieldEngine 위치 재설정', () => {
       t += 50;
     }
     expect(onSnowGift).toHaveBeenCalledTimes(1);
+    const entered = engine.getPosition();
+    expect(entered.y).toBeLessThan(102);
+    expect(entered.y).toBeGreaterThanOrEqual(88);
 
-    // 키를 유지한 채 이후 프레임에 연속 발화하지 않는다
-    for (let i = 0; i < 10; i++) {
+    // (b) 사각형 안에서 이동 키를 누르고 있어도 다시 부르지 않는다
+    engine.releaseKey('ArrowUp');
+    engine.handleKeyDown('ArrowRight', noop);
+    for (let i = 0; i < 3; i++) {
       frame(t + 50, t);
       t += 50;
     }
     expect(onSnowGift).toHaveBeenCalledTimes(1);
 
-    // 사각형 밖으로 충분히 벗어났다 돌아와 다시 들어서면 다시 발화한다
-    engine.releaseKey('ArrowUp');
-    engine.handleKeyDown('ArrowRight', noop);
+    // (c) 사각형을 벗어났다가 다시 들어오면 1회 더 부른다
     for (let i = 0; i < 8; i++) {
       frame(t + 50, t);
       t += 50;
     }
+    expect(onSnowGift).toHaveBeenCalledTimes(1);
     engine.releaseKey('ArrowRight');
     engine.handleKeyDown('ArrowLeft', noop);
-    for (let i = 0; i < 8; i++) {
-      frame(t + 50, t);
-      t += 50;
-    }
-    engine.releaseKey('ArrowLeft');
-    engine.handleKeyDown('ArrowUp', noop);
-    for (let i = 0; i < 40 && onSnowGift.mock.calls.length < 2; i++) {
+    for (let i = 0; i < 20 && onSnowGift.mock.calls.length < 2; i++) {
       frame(t + 50, t);
       t += 50;
     }
