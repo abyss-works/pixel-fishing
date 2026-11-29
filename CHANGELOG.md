@@ -2,6 +2,14 @@
 
 이 파일은 생성된다. 직접 고치지 않는다. 형식은 Keep a Changelog를 따른다.
 
+## [0.21.5] - 2026-11-29
+
+### 수정
+
+- 배경음이 켜진 상태에서 백그라운드 탭이나 포커스 없는 창으로 처음 열면 SoundEngine이 uninitialized로 남고, 전경 복귀가 bg-muted 상태만 처리해 컨텍스트와 제스처 리스너를 만들지 않던 문제를 고쳤다. 전경 복귀에서 uninitialized이고 배경음이 켜져 있으면 컨텍스트 생성과 BGM 재생을 시작하고, 자동 재생이 막히면 ensureContext가 제스처 리스너를 붙인다. 초기 비포커스와 초기 숨김 탭 회귀 테스트를 추가했다.
+  - 전경 복귀 시 uninitialized 오디오 엔진 처리: 이전 bg-muted가 아니면 아무것도 하지 않아 배경음이 시작되지 않음, 이후 배경음이 켜져 있으면 컨텍스트를 만들고 BGM 재생 또는 제스처 대기를 시작
+  - 커밋: a0ef5712
+
 ## [0.21.4] - 2026-11-29
 
 ### 수정
@@ -2091,6 +2099,7 @@
 - 미확인
   - 커밋: 92257ad
 
+[0.21.5]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.5
 [0.21.4]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.4
 [0.21.3]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.3
 [0.21.2]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.2

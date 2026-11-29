@@ -748,6 +748,13 @@ export class SoundEngine {
   private handleForegroundReturn(): void {
     if (this.disposed || this.isBackgrounded()) return;
 
+    if (this.state === 'uninitialized') {
+      if (this.settings.bgmEnabled) {
+        void this.ensureAndPlayBgm(this.pausedByVisibility);
+      }
+      return;
+    }
+
     if (this.state === 'closed') {
       if (this.settings.bgmEnabled) {
         this.attachGestureListeners();
