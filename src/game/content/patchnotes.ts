@@ -16,6 +16,14 @@ export interface PatchNote {
 // 이 영역은 생성 도구가 쓴다. 직접 고치지 않는다.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: '0.21.5',
+    date: '2026-11-29',
+    summary: '게임으로 돌아와도 배경음이 시작되지 않던 문제를 고쳤어요',
+    notes: [
+      { tag: '수정', text: '게임을 다른 탭이나 창에서 처음 열고 돌아와도 배경음이 나오지 않던 문제를 고쳤어요.', compact: '게임으로 돌아올 때 배경음 복구' },
+    ],
+  },
+  {
     version: '0.21.4',
     date: '2026-11-29',
     summary: '메뉴에 남은 수를 다시 보여 주고, 새 알림은 깜빡이는 테두리로 알려 줘요',
