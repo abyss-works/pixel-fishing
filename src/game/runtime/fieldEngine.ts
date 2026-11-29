@@ -27,6 +27,7 @@ import type { RegionPack } from '../world/types';
 import { FIELD_VIEW } from '../world/fieldView.js';
 import type { ViewSize } from '../world/fieldView.js';
 import { renderRegion } from '../rendering/canvas/scenes/region.js';
+import { fieldBoatHand, fieldBoatLayout } from '../rendering/pixel/sprites/fieldBoat.js';
 import type { OtherShipView, Speech } from '../rendering/pixel/sprites/actors.js';
 import type { JudgmentFx, JumpFx } from '../rendering/pixel/sprites/overlays.js';
 import { DEFAULT_FISH_ART_STYLE } from '../rendering/pixel/fishArt/index.js';
@@ -643,6 +644,12 @@ export class GameFieldEngine {
     });
   }
 
+  /** 튀어오른 물고기가 닿는 자리 — 바다에서는 배 단계별로 사람이 서는 자리의 손, 육지에서는 머리 위 */
+  private catchTarget(): Point {
+    if (this.def.movement !== 'sail') return { x: this.pos.x, y: this.pos.y - 6 };
+    return fieldBoatHand(fieldBoatLayout(this.game.boat, this.pos.x, this.pos.y, 0));
+  }
+
   /** late는 다른 포획이 진행 중일 때 뒤늦게 온 응답이다. 진행 중 홀드를 덮지 않도록 홀드를 잡지 않는다 */
   private emitCatch(judgment: Judgment, result: CatchResult, school: School, late = false): void {
     const fish = findAnyFish(result.fishId);
@@ -654,7 +661,7 @@ export class GameFieldEngine {
       rarity: fish?.rarity,
       variant: result.info.form === 'variant',
       named: Boolean(result.ticket),
-      jump: { from: { x: school.x, y: school.y }, to: { x: this.pos.x, y: this.pos.y - 6 } },
+      jump: { from: { x: school.x, y: school.y }, to: this.catchTarget() },
       holdEndsAt: late ? Date.now() : Date.now() + this.phaseMs('catch', fish?.rarity, school.spot),
     });
   }

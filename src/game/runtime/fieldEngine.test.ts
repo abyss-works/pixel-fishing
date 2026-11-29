@@ -11,6 +11,7 @@ import { compileMap, mapBounds } from '../world/mask';
 import { CLOSED_SEA_MSG } from '../content/zones';
 import { renderRegion } from '../rendering/canvas/scenes/region.js';
 import type { JumpFx } from '../rendering/pixel/sprites/overlays.js';
+import { fieldBoatHand, fieldBoatLayout } from '../rendering/pixel/sprites/fieldBoat.js';
 import { GameFieldEngine } from './fieldEngine';
 import type { FieldEvent } from './fieldEngine';
 
@@ -1257,7 +1258,8 @@ describe('GameFieldEngine 효과 출처 주입', () => {
     engine.action();
     await Promise.resolve();
     expect(events.find(e => e.type === 'catch')).toMatchObject({
-      jump: { from: { x: school.x, y: school.y }, to: { x: WORLD_SPAWN.x, y: WORLD_SPAWN.y - 6 } },
+      // 바다에서는 배 단계별로 사람이 서는 자리의 손이 목표다
+      jump: { from: { x: school.x, y: school.y }, to: fieldBoatHand(fieldBoatLayout(5, WORLD_SPAWN.x, WORLD_SPAWN.y, 0)) },
     });
     engine.dispose();
   });
