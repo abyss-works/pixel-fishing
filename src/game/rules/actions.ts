@@ -1335,7 +1335,11 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       }
       return {
         ok: true,
-        state: { ...state, location: { kind: 'region', id: 'championship' } },
+        state: {
+          ...state,
+          location: { kind: 'region', id: 'championship' },
+          eventReturn: { ...state.location },
+        },
         result: { type: 'none' },
         events: [{ type: 'enterEventZone', payload: { eventId: action.eventId ?? null } }],
       };
@@ -1344,10 +1348,13 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       if (state.location.kind !== 'region' || state.location.id !== 'championship') {
         return { ok: true, state, result: { type: 'none' }, events: [] };
       }
-      const to = { kind: 'base', id: state.boat >= 1 ? 'harbor' : 'home' } as const;
+      const remembered = state.eventReturn;
+      const to = remembered && isKnownLocation(remembered) && canTravel(state, remembered).ok
+        ? remembered
+        : { kind: 'base', id: state.boat >= 1 ? 'harbor' : 'home' } as const;
       return {
         ok: true,
-        state: { ...state, location: to },
+        state: { ...state, location: to, eventReturn: null },
         result: { type: 'none' },
         events: [{ type: 'leaveEventZone', payload: { to: to.id } }],
       };

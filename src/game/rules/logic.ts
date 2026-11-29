@@ -13,7 +13,8 @@ import type { RarityId } from '../content/rarity.js';
 import { spotById } from '../content/spots.js';
 import { rarityWeightOf, stableRarityShare } from '../content/rarityWeights.js';
 import type { SpotId } from '../content/spots.js';
-import type { LocationRef, RegionId } from '../content/places.js';
+import type { BaseId, LocationRef, RegionId } from '../content/places.js';
+import { isKnownLocation } from '../content/places.js';
 import { FISH } from '../content/fish.js';
 import type { Fish, FormId } from '../content/fish.js';
 import { BOATS, MAX_BOAT, WALK_BAG_CAP, boatAt } from '../content/boats.js';
@@ -128,6 +129,8 @@ export interface GameState {
   /** 마지막으로 있던 곳 — 새로고침하면 여기서 재개한다(좌표 없이 지역 spawn에서).
    *  전에는 클라 `useState`였어서 태평양에서 새로고침하면 집으로 돌아갔다. */
   location: LocationRef;
+  /** 이벤트 구역에 들어가기 전 장소 — 퇴장하면 여기로 돌아가고 비운다. 이벤트 구역 밖이면 null */
+  eventReturn: LocationRef | null;
   /** 가 본 지역 — 업적("모든 지역 방문")의 근거. events가 아니라 상태에 두는 이유:
    *  events는 보관주기 정책 대상이라 지워지면 진행도가 증발한다
    *  통계의 수명은 이벤트 스트림의 수명과 분리한다.
@@ -503,6 +506,7 @@ export function newState(): GameState {
     bag: [], exhibit: [], dex: {},
     coupons: [],
     location: { kind: 'region', id: 'village' },
+    eventReturn: null,
     visited: [],
     artifacts: [],
     items: {},
@@ -1125,6 +1129,16 @@ function safeLocation(v: unknown): LocationRef {
   return { kind: 'base', id: 'home' };
 }
 
+// 이벤트 구역 복귀 장소 위생 — 실제 있는 장소 가운데 이벤트 구역이 아닌 곳만 살린다.
+// 없거나 손상된 값은 null로 두어 퇴장 시 배 단계에 따른 기본 복귀를 쓴다.
+function safeEventReturn(v: unknown): LocationRef | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const l = v as Partial<LocationRef>;
+  if (typeof l.id !== 'string' || !isKnownLocation({ kind: l.kind ?? '', id: l.id })) return null;
+  if (l.kind === 'region') return l.id === 'championship' ? null : { kind: 'region', id: l.id as RegionId };
+  return { kind: 'base', id: l.id as BaseId };
+}
+
 // 개체 위생 — uid/fishId/form이 성립하지 않는 항목은 버린다 (손상 세이브·수입 방어)
 function safeInstance(raw: unknown, uid: () => string): FishInstance | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -1218,6 +1232,7 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     dex,
     coupons: safeStrings(s.coupons),
     location: safeLocation(s.location),
+    eventReturn: safeEventReturn(s.eventReturn),
     visited: safeStrings(s.visited) as RegionId[],
     artifacts: safeStrings(s.artifacts),
     ...safeArtifactLevels(s.artifactLevels, safeStrings(s.artifacts)),

@@ -171,9 +171,12 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
     // 구역 입장 → championship 이동
     const enterRes = await callAction(userToken(uid), { type: 'enterEventZone', eventId: 'evt-champ-live' });
     expect(enterRes.status).toBe(200);
-    expect((enterRes.body as { patch: { scalars: { location: unknown } } }).patch.scalars.location).toEqual({
+    const enterPatch = (enterRes.body as { patch: { scalars: { location: unknown; eventReturn: unknown } } }).patch;
+    expect(enterPatch.scalars.location).toEqual({
       kind: 'region', id: 'championship',
     });
+    // 입장 전 장소(신규 세이브 기본값인 마을)를 퇴장 복귀 자리로 남긴다
+    expect(enterPatch.scalars.eventReturn).toEqual({ kind: 'region', id: 'village' });
 
     // championship 첫 어획 (수동 good -> perfect 주장해도 Lv20 스펙이라 red=0이므로 good 강등)
     mockRngSeq([0.01, 0.01, 0.5, 0.5, 0.5]); // common 첫 어종(event-boxfish, 10점), normal form
@@ -276,12 +279,12 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
       },
     });
 
-    // 구역 퇴장 → boat>=1 이므로 harbor 이동
+    // 구역 퇴장 → 입장 전 장소인 마을로 복귀하고 복귀 자리를 비운다
     const leaveRes = await callAction(userToken(uid), { type: 'leaveEventZone' });
     expect(leaveRes.status).toBe(200);
-    expect((leaveRes.body as { patch: { scalars: { location: unknown } } }).patch.scalars.location).toEqual({
-      kind: 'base', id: 'harbor',
-    });
+    const leavePatch = (leaveRes.body as { patch: { scalars: { location: unknown; eventReturn: unknown } } }).patch;
+    expect(leavePatch.scalars.location).toEqual({ kind: 'region', id: 'village' });
+    expect(leavePatch.scalars.eventReturn).toBeNull();
   });
 
   it('eventDex는 종료 7일 경과 과거 회차를 포함해 전 회차 도감을 누적 합산하고 최신순 출현 이력(미래 제외)·게스트 빈 counts를 반환한다', async () => {

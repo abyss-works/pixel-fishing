@@ -1530,6 +1530,17 @@ describe('토글식 자동 잠금 — 스키마·위생·추적·판정', () => 
     expect(valid.autoLockedIds).toEqual({ 'carp|normal': 'u1', 'carp|variant': 'u2' });
   });
 
+  it('migrate — eventReturn은 실제 있는 장소만 보존하고 이벤트 구역·손상 값은 null로 읽는다', () => {
+    expect(migrate({ v: 10, eventReturn: { kind: 'region', id: 'world' } }).eventReturn)
+      .toEqual({ kind: 'region', id: 'world' });
+    expect(migrate({ v: 10, eventReturn: { kind: 'base', id: 'manila' } }).eventReturn)
+      .toEqual({ kind: 'base', id: 'manila' });
+    expect(migrate({ v: 10, eventReturn: { kind: 'region', id: 'championship' } }).eventReturn).toBeNull();
+    expect(migrate({ v: 10, eventReturn: { kind: 'region', id: 'ocean' } }).eventReturn).toBeNull();
+    expect(migrate({ v: 10, eventReturn: 'x' }).eventReturn).toBeNull();
+    expect(migrate({ v: 10 }).eventReturn).toBeNull();
+  });
+
   it('applyAutoLock — 어종×폼별 최대 개체를 autoLockedIds에 기록한다(기존 맵 교체, 멱등)', () => {
     const oldTop = { ...mk('crucian', 'normal', 30), locked: true };
     const newTop = mk('crucian', 'normal', 45);
