@@ -16,8 +16,7 @@ import {
   idleSinceOf, parseClientMessage,
 } from '../../src/game/rules/live.js';
 import type { ChatLine, ChatRoom, NoticeItem, Presence, ServerMessage } from '../../src/game/rules/live.js';
-import { DEFAULT_LOOK, effectiveLookForRegion, forcedHatForRegion } from '../../src/game/content/wardrobe.js';
-import type { Look } from '../../src/game/content/wardrobe.js';
+import { DEFAULT_LOOK } from '../../src/game/content/wardrobe.js';
 import { isKnownLocation } from '../../src/game/content/places.js';
 import type { RegionId } from '../../src/game/content/places.js';
 import { topZoneOf, zoneById } from '../../src/game/content/zones.js';
@@ -172,7 +171,6 @@ interface Conn {
   /** 첫 위치를 받기 전에는 null — 다른 사람에게 알리지 않는다 */
   presence: Presence | null;
   /** 클라이언트가 마지막으로 보낸 실제 외형(강제 모자 구역 덮어쓰기 전 원본) */
-  baseLook?: Look;
   /** 지역 채팅 격리 기준이 되는 정규화 지역 id */
   region: string | null;
   /** 이번 던짐의 첫 결과를 알려 온 서버 시각 기준 시작 시각. 세지 않는 동안은 null이다 */
@@ -644,9 +642,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
               conn.region = normalizeRegion(region, zone);
               conn.idleSince = idleSinceOf(conn.presence && { spot: conn.presence, since: conn.idleSince }, { region, x, y }, line, msg.idleMs, at);
               const idle = idleField(conn.idleSince, at);
-              if (look !== undefined) conn.baseLook = look;
-              const baseLook = conn.baseLook ?? (forcedHatForRegion(region) || conn.presence?.look ? DEFAULT_LOOK : undefined);
-              const nextLook = baseLook ? effectiveLookForRegion(baseLook, region) : undefined;
+              const nextLook = look ?? (conn.presence?.look ? undefined : DEFAULT_LOOK);
               const prevLook = conn.presence?.look;
               const lookChanged = nextLook !== undefined && (
                 prevLook === undefined
@@ -654,6 +650,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
                 || prevLook.pants !== nextLook.pants
                 || prevLook.outfit !== nextLook.outfit
                 || prevLook.hat !== nextLook.hat
+                || prevLook.costume !== nextLook.costume
               );
               const broadcastLook = nextLook && (look !== undefined || lookChanged) ? nextLook : undefined;
               if (!conn.presence) {

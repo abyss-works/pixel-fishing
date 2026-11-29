@@ -15,7 +15,7 @@ import { FISH, fishById } from '../../src/game/content/fish.js';
 import { NAMED } from '../../src/game/content/named.js';
 import { spotById } from '../../src/game/content/spots.js';
 import type { SpotId } from '../../src/game/content/spots.js';
-import { HATS, hatById } from '../../src/game/content/wardrobe.js';
+import { COSTUMES, HATS, costumeById, hatById } from '../../src/game/content/wardrobe.js';
 import { ZONES, zoneById } from '../../src/game/content/zones.js';
 import type { ZoneId } from '../../src/game/content/zones.js';
 import { boatFameGateOf, canEnterZone } from '../../src/game/rules/rules.js';
@@ -384,9 +384,16 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
     const hat = hatById(id);
     return hat ? [{ id: hat.id, name: hat.name, source: hat.source }] : [];
   });
+  const rawCostumes = Array.isArray(data.costumes) ? data.costumes.filter((x): x is string => typeof x === 'string') : [];
+  const ownedCostumeItems = [...new Set(rawCostumes)].flatMap(id => {
+    const costume = costumeById(id);
+    return costume ? [{ id: costume.id, name: costume.name, source: costume.source }] : [];
+  });
   const rawLook = asRecord(data.look);
   const equippedHatDef = typeof rawLook.hat === 'string' ? hatById(rawLook.hat) : undefined;
   const equippedHat = equippedHatDef ? { id: equippedHatDef.id, name: equippedHatDef.name } : null;
+  const equippedCostumeDef = typeof rawLook.costume === 'string' ? costumeById(rawLook.costume) : undefined;
+  const equippedCostume = equippedCostumeDef ? { id: equippedCostumeDef.id, name: equippedCostumeDef.name } : null;
 
   const evaluatedAchievements = deriveAchievements({
     data,
@@ -495,6 +502,12 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
       total: HATS.length,
       items: ownedHatItems,
       equipped: equippedHat,
+    },
+    costumes: {
+      owned: ownedCostumeItems.length,
+      total: COSTUMES.length,
+      items: ownedCostumeItems,
+      equipped: equippedCostume,
     },
     achievements: {
       claimed,
