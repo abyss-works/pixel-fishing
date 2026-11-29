@@ -172,7 +172,7 @@ export function eventSummary(type: string, p: Record<string, unknown> | null | u
     case 'buyBoat': return `T${String(pay.tier ?? '?')} −${fmtNum(Number(pay.cost ?? 0))}G`;
     case 'buyHat': return `${s(pay.hat) || '?'} −${fmtNum(Number(pay.cost ?? 0))}G`;
     case 'wearOutfit': return `${s(pay.outfit) || '?'} 입기`;
-    case 'snowGift': return `모자 ${Array.isArray(pay.hats) ? pay.hats.length : 0} · 의상 ${Array.isArray(pay.outfits) ? pay.outfits.length : 0}`;
+    case 'snowGift': return `모자 ${Array.isArray(pay.hats) ? pay.hats.length : 0}개, 의상 ${Array.isArray(pay.outfits) ? pay.outfits.length : 0}개`;
     case 'visit': return `첫 도달: ${s(pay.region)}`;
     case 'coupon': return `${s(pay.code)} +${fmtNum(Number(pay.gold ?? 0))}G`;
     case 'claimRelief': return `${s(pay.code)} 지급`;
