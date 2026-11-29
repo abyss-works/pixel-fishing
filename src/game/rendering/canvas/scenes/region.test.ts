@@ -5,6 +5,7 @@ import { drawBoat, drawOtherPerson, drawOtherShip, drawPerson } from '../../pixe
 import type { RegionPack } from '../../../world/types';
 import type { RegionId } from '../../../content/places';
 import { JUMP_S } from '../../pixel/sprites/schoolView';
+import { drawFishJump, drawFishingGear } from '../../pixel/sprites/overlays.js';
 
 vi.mock('../../pixel/sprites/actors.js', () => ({
   drawBoat: vi.fn(),
@@ -14,6 +15,12 @@ vi.mock('../../pixel/sprites/actors.js', () => ({
   drawPerson: vi.fn(),
   drawSpeech: vi.fn(),
 }));
+
+// 실제 그리기를 그대로 부르되 호출 순서만 기록한다
+vi.mock('../../pixel/sprites/overlays.js', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../pixel/sprites/overlays.js')>();
+  return { ...actual, drawFishingGear: vi.fn(actual.drawFishingGear), drawFishJump: vi.fn(actual.drawFishJump) };
+});
 
 const stubCtx = () => ({
   createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
@@ -79,6 +86,10 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
     restore: vi.fn(),
     fillRect: vi.fn(),
     fillStyle: '',
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    stroke: vi.fn(),
     createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
   }) as unknown as CanvasRenderingContext2D;
 
@@ -207,6 +218,38 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       t: 0,
     });
     expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, expect.anything(), 6);
+  });
+
+  const sailView = (over: Partial<FieldView> = {}): FieldView => ({
+    boat: 3,
+    schools: [],
+    player: { x: 20, y: 20 },
+    phase: 'wait',
+    school: { id: 's', spot: 'pond', x: 40, y: 30 } as never,
+    biteT: null,
+    zone: 0,
+    red: 0,
+    redCenter: 0.5,
+    t: 0,
+    localJumps: [{ x: 40, y: 30, toX: 20, toY: 10, fishId: 'goldfish', t: JUMP_S / 2, intensity: 'large' }],
+    peerJumps: [],
+    others: [{ x: 60, y: 20, nick: 'a', line: false, stale: false }],
+    ...over,
+  });
+
+  it('바다에서는 배·사람 다음에 낚싯줄, 그 다음에 튀어오르는 물고기 순서로 그린다', () => {
+    renderRegion(renderCtx(), basePack('world', 'sail'), sailView());
+    const at = (f: unknown) => (f as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0];
+    expect(at(drawOtherShip)).toBeLessThan(at(drawBoat));
+    expect(at(drawBoat)).toBeLessThan(at(drawFishingGear));
+    expect(at(drawFishingGear)).toBeLessThan(at(drawFishJump));
+  });
+
+  it('그림 점을 흐리지 않도록 이미지 보정을 끈다', () => {
+    const ctx = renderCtx() as unknown as { imageSmoothingEnabled: boolean };
+    ctx.imageSmoothingEnabled = true;
+    renderRegion(ctx as unknown as CanvasRenderingContext2D, basePack('world', 'sail'), sailView());
+    expect(ctx.imageSmoothingEnabled).toBe(false);
   });
 });
 

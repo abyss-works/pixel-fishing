@@ -7,7 +7,7 @@ import type { Ctx } from '../../pixel/common.js';
 import { BUILDING_SPRITES } from '../../pixel/sprites/buildings.js';
 import { drawBoat, drawIdle, drawOtherPerson, drawOtherShip, drawPerson, drawSpeech } from '../../pixel/sprites/actors.js';
 import type { OtherShipView, Speech } from '../../pixel/sprites/actors.js';
-import { fieldBoatLayout } from '../../pixel/sprites/fieldBoat.js';
+import { fieldBoatHand, fieldBoatLayout } from '../../pixel/sprites/fieldBoat.js';
 import { drawMaskTerrain } from '../../pixel/sprites/mask.js';
 import {
   drawCandyCane, drawDeck, drawGiftBox, drawLabel, drawLand, drawSnowman, drawSnowPine, drawTree, drawWater,
@@ -48,6 +48,8 @@ export interface FieldView extends GearView {
 
 export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  // 2배 확대에서 그림 점이 번지지 않게 한다
+  ctx.imageSmoothingEnabled = false;
   const view = v.view ?? FIELD_VIEW;
   const cam = cameraFor(v.player, pack.bounds, view);
   const b = pack.bounds;
@@ -117,9 +119,24 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
 
   // 동적: 어군/낚싯줄/점프 연출/플레이어/타이밍 바
   drawSchools(ctx, v.schools, v.boat, motionT, true, 1, v);
-  // 배 위에서는 단계별로 사람이 서는 자리에서 줄이 나간다(다른 플레이어와 같은 기준)
+  const look = effectiveLookForRegion(v.look ?? DEFAULT_LOOK, pack.id);
+  if (pack.movement === 'sail' || pack.showOthers) {
+    for (const o of v.others ?? []) {
+      const otherView = { ...o, look: effectiveLookForRegion(o.look ?? DEFAULT_LOOK, pack.id) };
+      if (pack.movement === 'sail') drawOtherShip(ctx, otherView, motionT);
+      else drawOtherPerson(ctx, otherView, motionT);
+    }
+  }
+  // 내 말풍선은 닉네임이 없으므로 다른 플레이어의 이름표 자리에 놓는다
   const stand = pack.movement === 'sail' ? fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT) : null;
-  drawFishingGear(ctx, v, stand ? { x: stand.footX, y: stand.footY - 13 } : undefined);
+  let speechY = v.player.y - 24;
+  if (pack.movement === 'sail') {
+    drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat);
+    speechY = fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT).nameY;
+  } else drawPerson(ctx, v.player.x, v.player.y, look);
+  // 그리는 순서: 다른 플레이어 → 내 배와 사람 → 낚싯줄 → 튀어오르는 물고기. 줄과 물고기는 배 그림에 가려지지 않는다
+  // 배 위에서는 단계별로 사람이 서는 자리에서 줄이 나간다(다른 플레이어와 같은 기준)
+  drawFishingGear(ctx, v, stand ? fieldBoatHand(stand) : undefined);
   const jumpMinX = cam.x - 32;
   const jumpMaxX = cam.x + view.w + 32;
   const jumpMinY = cam.y - 48;
@@ -138,20 +155,6 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
   for (const j of v.peerJumps ?? []) {
     if (inJumpView(j)) drawFishJump(ctx, j, v.fishArt, v.reducedMotion);
   }
-  const look = effectiveLookForRegion(v.look ?? DEFAULT_LOOK, pack.id);
-  if (pack.movement === 'sail' || pack.showOthers) {
-    for (const o of v.others ?? []) {
-      const otherView = { ...o, look: effectiveLookForRegion(o.look ?? DEFAULT_LOOK, pack.id) };
-      if (pack.movement === 'sail') drawOtherShip(ctx, otherView, motionT);
-      else drawOtherPerson(ctx, otherView, motionT);
-    }
-  }
-  // 내 말풍선은 닉네임이 없으므로 다른 플레이어의 이름표 자리에 놓는다
-  let speechY = v.player.y - 24;
-  if (pack.movement === 'sail') {
-    drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat);
-    speechY = fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT).nameY;
-  } else drawPerson(ctx, v.player.x, v.player.y, look);
   drawSpeech(ctx, v.player.x, speechY, v.bubble ?? null);
   drawIdle(ctx, v.player.x, speechY, v.idle ?? null);
   drawTimingBar(ctx, v);

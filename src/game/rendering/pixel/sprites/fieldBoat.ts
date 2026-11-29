@@ -54,6 +54,14 @@ export function fieldBoatLayout(tier: number, x: number, y: number, t: number): 
   };
 }
 
+/** 발에서 낚싯대 끝(손)까지의 높이 */
+const HAND_UP = 13;
+
+/** 사람 손 자리 — 낚싯줄이 나가고 낚은 물고기가 날아와 닿는 점 */
+export function fieldBoatHand(l: Pick<FieldBoatLayout, 'footX' | 'footY'>): { x: number; y: number } {
+  return { x: l.footX, y: l.footY - HAND_UP };
+}
+
 /** 닉네임·길드 줄·말풍선의 글자 기준선. 길드 줄이 있으면 그것이 이름표 자리에 오고 닉네임과 말풍선이 그만큼 올라간다 */
 export function nameplateLayout(nameY: number, hasGuild: boolean): { nickY: number; guildY: number | null; bubbleY: number } {
   if (!hasGuild) return { nickY: nameY, guildY: null, bubbleY: nameY - BUBBLE_GAP };
