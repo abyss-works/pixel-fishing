@@ -30,8 +30,8 @@ const sampleOverview = () => ({
     medianSessionMinutes: 7, catches: 50, goldIn: 2000, goldOut: 500, actions: 120,
   }],
   retention: [
-    { day: '2026-11-04', size: 2, d1: null, d7: null, d30: null },
-    { day: '2026-11-03', size: 4, d1: 0.5, d7: null, d30: null },
+    { day: '2026-11-04', size: 2, d1: null, d7: null, d14: null, d30: null },
+    { day: '2026-11-03', size: 4, d1: 0.5, d7: null, d14: null, d30: null },
   ],
   sessions: [
     { id: 2, userId: 'u1', nick: null, startedAt: '2026-11-05T01:00:00Z', endedAt: '2026-11-05T01:20:00Z', durationSec: 1200 },

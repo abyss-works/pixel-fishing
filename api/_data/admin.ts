@@ -615,7 +615,7 @@ export function dailyStats(db: Executor, from: string, to: string): Promise<unkn
 }
 
 /**
- * 가입일 리텐션. 최근 60일(오늘 포함)의 KST 가입일 코호트별 크기와, 가입 1·7·30일 뒤에 활동일이 있는 비율(0~1, 소수 넷째 자리)이다.
+ * 가입일 리텐션. 최근 60일(오늘 포함)의 KST 가입일 코호트별 크기와, 가입 1·7·14·30일 뒤에 활동일이 있는 비율(0~1, 소수 넷째 자리)이다.
  * 그 날이 아직 오지 않았으면 null이다. 최신 코호트부터 준다.
  */
 export function signupRetention(db: Executor): Promise<unknown[]> {
