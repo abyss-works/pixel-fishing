@@ -139,7 +139,7 @@ export async function refreshDailyStats(db: Executor, nowISO: string): Promise<s
     cross join lateral (
       select count(*) filter (where ${isCatchEventSql(sql`e.type`)})::int as catches,
              coalesce(sum((e.payload->>'gold')::numeric) filter (where e.type in ('sell', 'coupon', 'claimMail')), 0)::bigint as gold_in,
-             coalesce(sum((e.payload->>'cost')::numeric) filter (where e.type in ('upgradeRod', 'buyBoat', 'buyBait', 'buyHat')), 0)::bigint as gold_out,
+             coalesce(sum((e.payload->>'cost')::numeric) filter (where e.type in ('upgradeRod', 'buyBoat', 'buyBait', 'buyHat', 'buyOutfit')), 0)::bigint as gold_out,
              count(*) filter (where e.type not like 'admin%')::int as actions
       from public.events e
       where ${onDay(sql`e.created_at`, sql`p.day`)}

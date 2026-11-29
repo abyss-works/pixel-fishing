@@ -1,19 +1,19 @@
 // 옷장 판정 — 서버 리듀서와 화면이 같은 함수를 부른다
 import { describe, it, expect } from 'vitest';
-import { canBuyHat, canWearHat, canWearOutfit, REJECT_TEXT } from './rules';
+import { canBuyHat, canBuyOutfit, canWearHat, canWearOutfit, REJECT_TEXT } from './rules';
 import { newState } from './logic';
 import type { GameState } from './logic';
 
 const seed = (over: Partial<GameState> = {}): GameState => ({ ...newState(), ...over });
 
 describe('canWearOutfit', () => {
-  it('시작 의상은 보유 목록에 없어도 입을 수 있다', () => {
-    for (const id of ['default', 'fisher', 'sunset', 'navy', 'forest', 'nightsea']) {
-      expect(canWearOutfit(seed(), id), id).toEqual({ ok: true });
-    }
+  it('기본 의상은 보유 목록에 없어도 입을 수 있다', () => {
+    expect(canWearOutfit(seed(), 'base')).toEqual({ ok: true });
   });
 
-  it('이벤트 의상은 보유 목록에 있어야 하고, 없으면 거부한다', () => {
+  it('골드·이벤트 의상은 보유 목록에 있어야 하고, 없으면 거부한다', () => {
+    expect(canWearOutfit(seed({ outfits: ['vest'] }), 'vest')).toEqual({ ok: true });
+    expect(canWearOutfit(seed(), 'vest')).toEqual({ ok: false, reason: 'bad-request' });
     expect(canWearOutfit(seed({ outfits: ['snowman-body'] }), 'snowman-body')).toEqual({ ok: true });
     expect(canWearOutfit(seed(), 'snowman-body')).toEqual({ ok: false, reason: 'bad-request' });
   });
@@ -47,6 +47,20 @@ describe('canBuyHat', () => {
 
   it('이벤트 모자(santa-hat)는 가격이 0이어도 골드로 살 수 없다', () => {
     expect(canBuyHat(seed({ gold: 1e9 }), 'santa-hat')).toEqual({ ok: false, reason: 'achievement-hat-only' });
+  });
+});
+
+describe('canBuyOutfit', () => {
+  it('골드가 가격 이상이고 미보유면 살 수 있다', () => {
+    expect(canBuyOutfit(seed({ gold: 50_000 }), 'raincoat')).toEqual({ ok: true });
+  });
+
+  it('골드 부족·이미 보유·이벤트 의상·기본 의상·없는 id를 구분해 거부한다', () => {
+    expect(canBuyOutfit(seed({ gold: 49_999 }), 'raincoat')).toEqual({ ok: false, reason: 'not-enough-gold' });
+    expect(canBuyOutfit(seed({ gold: 1e9, outfits: ['raincoat'] }), 'raincoat')).toEqual({ ok: false, reason: 'outfit-owned' });
+    expect(canBuyOutfit(seed({ gold: 1e9 }), 'snowman-body')).toEqual({ ok: false, reason: 'outfit-event-only' });
+    expect(canBuyOutfit(seed({ gold: 1e9 }), 'base')).toEqual({ ok: false, reason: 'outfit-event-only' });
+    expect(canBuyOutfit(seed({ gold: 1e9 }), 'nope')).toEqual({ ok: false, reason: 'bad-request' });
   });
 });
 

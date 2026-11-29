@@ -8,12 +8,6 @@ export const CHAMPIONSHIP_CABIN: Rect = { x: 200, y: 24, w: 64, h: 52 };
 export const CHAMPIONSHIP_CABIN_DOOR: Rect = { x: 222, y: 76, w: 20, h: 8 };
 export const CHAMPIONSHIP_SPAWN: Point = { x: 232, y: 94 };
 
-/** 눈사람 두 곳 앞의 선물 트리거 — 장식 좌표 (146, 66)과 (306, 66)의 발치 바로 앞을 덮는다 */
-export const CHAMPIONSHIP_SNOW_GIFT_TRIGGERS: readonly Rect[] = [
-  { x: 140, y: 88, w: 24, h: 10 },
-  { x: 300, y: 88, w: 24, h: 10 },
-];
-
 export const CHAMPIONSHIP_SCHOOLS: School[] = [
   { id: 'ch-1', spot: 'championship', x: 160, y: 126 },
   { id: 'ch-2', spot: 'championship', x: 304, y: 126 },
@@ -312,7 +306,6 @@ export const CHAMPIONSHIP: RegionPack = {
   spawn: CHAMPIONSHIP_SPAWN,
   triggers: [
     { rect: CHAMPIONSHIP_CABIN_DOOR, action: 'leaveEventZone' },
-    ...CHAMPIONSHIP_SNOW_GIFT_TRIGGERS.map(rect => ({ rect, action: 'snowGift' as const })),
   ],
   labels: [
     {

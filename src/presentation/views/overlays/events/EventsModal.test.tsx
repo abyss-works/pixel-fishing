@@ -91,9 +91,9 @@ const SAMPLE_SNAP: EventsSnapshot = {
     pendingFame: 8,
     rank: 4,
     top: [
-      { rank: 1, userId: 'u1', nickname: '금메달', score: 2000, look: { outfit: 'fisher', hat: null }, me: false },
-      { rank: 2, userId: 'u2', nickname: '은메달', score: 1500, look: { outfit: 'sunset', hat: null }, me: false },
-      { rank: 3, userId: 'u3', nickname: '동메달', score: 900, look: { outfit: 'navy', hat: null }, me: false },
+      { rank: 1, userId: 'u1', nickname: '금메달', score: 2000, look: { shirt: 0, pants: 0, outfit: 'fisher', hat: null }, me: false },
+      { rank: 2, userId: 'u2', nickname: '은메달', score: 1500, look: { shirt: 0, pants: 0, outfit: 'sunset', hat: null }, me: false },
+      { rank: 3, userId: 'u3', nickname: '동메달', score: 900, look: { shirt: 0, pants: 0, outfit: 'navy', hat: null }, me: false },
       { rank: 4, userId: 'me', nickname: '내캐릭터', score: 520, look: null, me: true },
     ],
   },

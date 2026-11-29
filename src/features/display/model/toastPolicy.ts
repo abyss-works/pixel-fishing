@@ -41,6 +41,7 @@ export type SystemEventKind =
   | 'facility.energyExtracted'
   | 'kitchen.cookAndBuff'
   | 'wardrobe.hatBought'
+  | 'wardrobe.outfitBought'
   | 'guild.modalAction'
   | 'social.modalAction'
   | 'system.modalRejected'
@@ -156,6 +157,7 @@ export const TOAST_POLICY: Record<SystemEventKind, ToastRule> = {
   },
   'kitchen.cookAndBuff': { tier: 'B', defaultTone: 'accent', priority: 2, ttlMs: TTL_BY_PRIORITY[2] },
   'wardrobe.hatBought': { tier: 'B', defaultTone: 'gold', priority: 2, ttlMs: TTL_BY_PRIORITY[2], requireOpenWindow: true },
+  'wardrobe.outfitBought': { tier: 'B', defaultTone: 'gold', priority: 2, ttlMs: TTL_BY_PRIORITY[2], requireOpenWindow: true },
   'guild.modalAction': { tier: 'B', defaultTone: 'guild', priority: 2, ttlMs: TTL_BY_PRIORITY[2], requireOpenWindow: true },
   'social.modalAction': { tier: 'B', defaultTone: 'accent', priority: 2, ttlMs: TTL_BY_PRIORITY[2], requireOpenWindow: true },
   'system.modalRejected': {

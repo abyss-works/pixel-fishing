@@ -320,7 +320,7 @@ export interface SentPosition extends MyPosition { stopped: boolean }
 /** 내 위치와 외형. idleMs는 이번 던짐의 첫 결과 뒤 지난 시간이고, 결과 전이거나 줄이 없으면 없다. bob은 낚싯줄을 드리운 동안의 찌 위치이고, 드리우지 않았으면 null이다 */
 export interface MyPosition { region: string; zone: string | null; x: number; y: number; line: boolean; bob: Bob | null; look: Look; idleMs?: number }
 
-const sameLook = (a: Look, b: Look) => a.outfit === b.outfit && a.hat === b.hat;
+const sameLook = (a: Look, b: Look) => a.shirt === b.shirt && a.pants === b.pants && a.outfit === b.outfit && a.hat === b.hat;
 
 const dirOf = (dx: number, dy: number): Dir =>
   Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : 3) : (dy >= 0 ? 2 : 0);

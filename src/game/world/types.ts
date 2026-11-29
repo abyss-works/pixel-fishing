@@ -56,8 +56,7 @@ export type TriggerDef =
        *  벗어난 자리 좌표를 보존해 입장한다(edge=top/bottom이면 x, left/right면 y 보존).
        *  미지정이면 목적지 pack.spawn에서 시작(거점 항로 — 포구→항구 앞). */
       entry?: { edge: Edge } }
-  | { rect: Rect; action: 'leaveEventZone' }                        // 이벤트 구역 도보 퇴장
-  | { rect: Rect; action: 'snowGift' };                             // 눈사람 앞 — 선물 받기 (한 번 들어갈 때 한 번)
+  | { rect: Rect; action: 'leaveEventZone' };                       // 이벤트 구역 도보 퇴장
 
 export interface MapLabel {
   text: string; x: number; y: number;

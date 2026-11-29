@@ -91,7 +91,7 @@ import {
 } from './_data/bounty.js';
 import { consumeCoupon, consumeRelief, findCouponForUser, findRelief } from './_data/codes.js';
 import type { DynamicCouponForUser } from './_data/codes.js';
-import { claimMailFragment, claimableMail, sendIdempotentMail } from './_data/mailbox.js';
+import { claimMailFragment, claimableMail, sendIdempotentMail, snowmanGiftMailFragment } from './_data/mailbox.js';
 import { COMMIT_GUARD, commitAction, commitConsumingCode, commitGated, runFollowUps } from './_data/commit.js';
 import {
   counterClearFragment, counterRestoreFragments, counterSetFragment, counterUpsertFragment,
@@ -260,7 +260,7 @@ export function expiredQuests(rows: BountyRows, dayStartISO: string): { id: stri
 }
 
 /** 개체·도감 스킵 — 이 액션들의 리듀서는 스칼라/blob만 건드린다(가방·도감 무접촉 검증됨):
- * sendLetter/setNickname(상태불변) · boot(그날 첫 접속이면 운세 스칼라만 고정) · upgradeRod/buyBoat/travel(스칼라만) · redeemCoupon/seeTutorial/wearOutfit/takeSnowGift/buyHat/wearHat(골드·blob만).
+ * sendLetter/setNickname(상태불변) · boot(그날 첫 접속이면 운세 스칼라만 고정) · upgradeRod/buyBoat/travel(스칼라만) · redeemCoupon/seeTutorial/wearOutfit/buyOutfit/changeClothes/buyHat/wearHat(골드·blob만).
  * debug는 도감 명령(dex.completeZone)이 있어 스킵하지 않는다.
  * deliverBounty·abandonQuest는 서버 주입 완료 여부만 보니 스킵 유지.
  * exchangeArtifact·levelUpArtifact는 재료(items)와 유물·레벨 맵이 모두 blob이라 스킵한다.
@@ -272,7 +272,7 @@ export function expiredQuests(rows: BountyRows, dayStartISO: string): { id: stri
 export const SKIP_DETAIL = new Set([
   'boot', 'sendLetter', 'upgradeRod', 'buyBoat', 'travel', 'redeemCoupon', 'catch',
   'setNickname', 'deliverBounty', 'abandonQuest', 'exchangeArtifact', 'levelUpArtifact', 'claimMail', 'seeTutorial',
-  'wearOutfit', 'takeSnowGift', 'buyHat', 'wearHat',
+  'wearOutfit', 'buyOutfit', 'changeClothes', 'buyHat', 'wearHat',
   'cook', 'cancelCook', 'eat', 'transmuteEnergy', 'usePotion', 'setEnergyTarget', 'resetEnergyTargets', 'dismissBaitRefund', 'setAutoLockOnCatch',
   'enterEventZone', 'leaveEventZone', 'settleEventReward',
   'startIdle',
@@ -744,14 +744,14 @@ async function route(req: Req, res: Res): Promise<void> {
     }
   }
 
-  // 우편 보상 — 본인의 받지 않은 우편이면 골드·첨부 아이템·첨부 모자를 주입한다. 받은 기록은 아래 확정 문장에서 함께 쓰므로
+  // 우편 보상 — 본인의 받지 않은 우편이면 골드·첨부 아이템·첨부 모자·첨부 의상을 주입한다. 받은 기록은 아래 확정 문장에서 함께 쓰므로
   // 낙관 락을 통과한 요청 하나만 받고, 그 뒤의 요청은 여기서 받을 수 있는 보상이 없어 거부된다.
   let mail: ActionDeps['mail'] = null;
   if (action.type === 'claimMail') {
     const mailId = action.id;
     const claimable = await step('db-read', { uid, action: action.type }, () => claimableMail(db, uid, mailId));
     if (claimable !== null) {
-      mail = { id: mailId, gold: claimable.gold, items: claimable.items, hats: claimable.hats };
+      mail = { id: mailId, gold: claimable.gold, items: claimable.items, hats: claimable.hats, outfits: claimable.outfits };
     }
   }
 
@@ -1120,6 +1120,13 @@ async function route(req: Req, res: Res): Promise<void> {
   fragments.push(letterFragment(guard, uid, out.events, eventNow));
   if (pendingNickname !== null) fragments.push(setNicknameFragment(guard, uid, pendingNickname, nowISO));
   if (action.type === 'claimMail' && mail) fragments.push(claimMailFragment(guard, uid, mail.id, nowISO));
+  if (
+    action.type === 'enterEventZone' && out.ok
+    && out.state.location.kind === 'region' && out.state.location.id === 'championship'
+    && user.email !== null
+  ) {
+    fragments.push(snowmanGiftMailFragment(guard, uid, nowISO));
+  }
   if (champCatchCommit) {
     fragments.push(upsertChampionshipCatchFragment(guard, uid, champCatchCommit.eventId, champCatchCommit.catchData, nowISO));
   }

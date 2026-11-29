@@ -38,7 +38,7 @@ import { isTutorialId } from '../content/tutorials.js';
 import type { SpotId } from '../content/spots.js';
 import type { CatchValue } from '../content/catalog.js';
 import type { LocationRef } from '../content/places.js';
-import { canBuyBoat, canBuyHat, canClaimAchievement, canClaimAllAchievements, canFish, canTravel, canUpgradeRod, canUsePotion, canWearHat, canWearOutfit, encounterQuests } from './rules.js';
+import { canBuyBoat, canBuyHat, canBuyOutfit, canChangeClothes, canClaimAchievement, canClaimAllAchievements, canFish, canTravel, canUpgradeRod, canUsePotion, canWearHat, canWearOutfit, encounterQuests } from './rules.js';
 import { hatById, outfitById } from '../content/wardrobe.js';
 import { ACHIEVEMENTS, achievementById } from '../content/achievements.js';
 import { achievementBonusesOf, counterIncrementsForEvents, evaluateAchievements } from './achievements.js';
@@ -95,8 +95,9 @@ export type GameAction =
   | { type: 'boot'; buildId?: unknown }                      // 접속(부팅) 기록 — DAU 정본. 그날 첫 접속이면 운세를 굴려 고정한다
   | { type: 'setNickname'; nickname: unknown }     // 닉네임 변경 — 형태는 리듀서, 중복은 서버(DB)가 본다
   | { type: 'seeTutorial'; id: unknown }           // 튜토리얼 창을 봤다 — 같은 트리거에서 다시 뜨지 않게 남긴다
-  | { type: 'wearOutfit'; outfit: unknown }         // 의상 입기 — 시작 의상 또는 보유 이벤트 의상, 비용 없음
-  | { type: 'takeSnowGift' }                        // 눈사람 선물 — 대회 구역의 눈사람 앞에서 이벤트 의상·모자를 받는다
+  | { type: 'wearOutfit'; outfit: unknown }         // 의상 입기 — 기본 의상 또는 보유 의상, 비용 없음
+  | { type: 'buyOutfit'; outfit: unknown }          // 의상 사기 — 골드 소모, 보유 의상에 더한다
+  | { type: 'changeClothes'; shirt: unknown; pants: unknown } // 옷 색 바꾸기 — 팔레트 번호, 비용 없음
   | { type: 'buyHat'; hat: unknown }               // 모자 사기 — 골드 소모, 가진 모자에 더한다
   | { type: 'wearHat'; hat: unknown }               // 모자 쓰기 — null이면 벗는다
   | { type: 'acceptQuest'; questId: string; port: string } // 의뢰 수주 — 조건은 상태, 하루 한도와 수주 중 여부는 서버 주입 진실로
@@ -125,7 +126,7 @@ const ACTION_TYPE_MAP: Record<GameAction['type'], true> = {
   dismissBaitRefund: true, extractEnergy: true, setEnergyTarget: true, resetEnergyTargets: true, cook: true, cancelCook: true, transmuteEnergy: true, eat: true, usePotion: true,
   boot: true, import: true,
   acceptQuest: true, deliverBounty: true, abandonQuest: true, exchangeArtifact: true, levelUpArtifact: true, exhibit: true, resolveChallenge: true,
-  seeTutorial: true, wearOutfit: true, takeSnowGift: true, buyHat: true, wearHat: true,
+  seeTutorial: true, wearOutfit: true, buyOutfit: true, changeClothes: true, buyHat: true, wearHat: true,
   claimAchievement: true, claimAllAchievements: true,
   enterEventZone: true, leaveEventZone: true, settleEventReward: true,
   startIdle: true, stopIdle: true, settleIdle: true,
@@ -151,7 +152,7 @@ export interface ActionDeps {
    *  로컬 dev(LocalGameGateway)엔 항상 없다 — 오프라인 수주·납품 불가가 의도다. */
   bounty?: BountyCtx | null;
   /** 받을 우편 — 서버가 본인의 받지 않은 우편(골드·아이템·모자 첨부)을 조회해 공급한다. 로컬 dev엔 항상 없다 */
-  mail?: { id: number; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[] } | null;
+  mail?: { id: number; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[]; outfits?: readonly string[] } | null;
   /** 길드 보너스 효과 — 서버가 소속 길드의 보너스 단계로 계산해 공급한다. 로컬 dev엔 길드가 없어 항상 없다 */
   guild?: GuildEffects | null;
   /** 라이브 이벤트 활성·정산 진실 — 서버가 DB에서 조회해 공급한다. 로컬 dev엔 없다 */
@@ -175,7 +176,7 @@ export type ActionResult =
       value?: CatchValue; hatsGranted?: string[]; eventDexCompleted?: ('normal' | 'variant')[]; isPersonalBest?: boolean }
   | { type: 'sell'; gold: number; guildUpdated?: true }
   | { type: 'coupon'; gold: number; items?: readonly CouponItem[]; desc: string }
-  | { type: 'mail'; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[] }
+  | { type: 'mail'; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[]; outfits?: readonly string[] }
   /** energy = 이번 기운 얻기로 얻은 등급별 기운(저장 단위) */
   | { type: 'extract'; energy: Record<RarityId, number> }
   /** 조리 취소 결과 — 취소된 레시피·수량과 등급별 환급 기운(저장 단위) */
@@ -188,8 +189,6 @@ export type ActionResult =
    *  (단건 claimAchievement는 로컬 업적 정의(def.reward)로 만들 수 있어 결과를 싣지 않는다) */
   | { type: 'claimAllAchievements'; gold: number; hats: string[] }
   | { type: 'eventSettle'; eventId: string; gold: number; fame: number }
-  /** 눈사람 선물 — 이번에 새로 받은 이벤트 모자·의상 id. 받을 것이 없었다면 결과가 none이다 */
-  | { type: 'snowGift'; hats: string[]; outfits: string[] }
   | { type: 'idleSettled'; catches: number; settledMs?: number; summary?: unknown; bountyProgressed?: true; guildUpdated?: true }
   | { type: 'debugSnapshot'; bounty: DevBountySnapshot }
   | { type: 'none'; guildUpdated?: true };
@@ -802,17 +801,27 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
         nextHats.push(hat.id);
         claimedHats.push(hat.id);
       }
+      const nextOutfits = [...state.outfits];
+      const claimedOutfits: string[] = [];
+      for (const rawOutfitId of deps.mail.outfits ?? []) {
+        const outfit = outfitById(rawOutfitId);
+        if (!outfit || outfit.source === 'starter' || nextOutfits.includes(outfit.id)) continue;
+        nextOutfits.push(outfit.id);
+        claimedOutfits.push(outfit.id);
+      }
       const itemsField = claimedItems.length > 0 ? { items: claimedItems } : {};
       const hatsField = claimedHats.length > 0 ? { hats: claimedHats } : {};
+      const outfitsField = claimedOutfits.length > 0 ? { outfits: claimedOutfits } : {};
       return {
         ok: true,
         state: {
           ...next,
           gold: next.gold + deps.mail.gold,
           hats: claimedHats.length > 0 ? nextHats : next.hats,
+          outfits: claimedOutfits.length > 0 ? nextOutfits : next.outfits,
         },
-        result: { type: 'mail', gold: deps.mail.gold, ...itemsField, ...hatsField },
-        events: [{ type: 'claimMail', payload: { mailId: deps.mail.id, gold: deps.mail.gold, ...itemsField, ...hatsField } }],
+        result: { type: 'mail', gold: deps.mail.gold, ...itemsField, ...hatsField, ...outfitsField },
+        events: [{ type: 'claimMail', payload: { mailId: deps.mail.id, gold: deps.mail.gold, ...itemsField, ...hatsField, ...outfitsField } }],
       };
     }
     case 'extractEnergy': {
@@ -1050,22 +1059,28 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
         result: { type: 'none' }, events: [],
       };
     }
-    case 'takeSnowGift': {
-      // 눈사람은 대회 구역에만 있다. 게스트는 계정 기능이라 받지 못하고, 이미 다 받았으면 아무것도 바꾸지 않는다
-      if (deps.guest) return { ok: false, error: 'account-only' };
-      if (state.location.kind !== 'region' || state.location.id !== 'championship') {
-        return { ok: false, error: 'bad-request' };
-      }
-      const hats = state.hats.includes('snowman-head') ? [] : ['snowman-head'];
-      const outfits = state.outfits.includes('snowman-body') ? [] : ['snowman-body'];
-      if (hats.length === 0 && outfits.length === 0) {
+    case 'buyOutfit': {
+      const check = canBuyOutfit(state, action.outfit);
+      if (!check.ok) return { ok: false, error: check.reason };
+      const outfit = outfitById(action.outfit)!;
+      return {
+        ok: true,
+        state: { ...state, gold: state.gold - outfit.price, outfits: [...state.outfits, outfit.id] },
+        result: { type: 'none' },
+        events: [{ type: 'buyOutfit', payload: { outfit: outfit.id, cost: outfit.price } }],
+      };
+    }
+    case 'changeClothes': {
+      const check = canChangeClothes(action.shirt, action.pants);
+      if (!check.ok) return { ok: false, error: check.reason };
+      const shirt = action.shirt as number;
+      const pants = action.pants as number;
+      if (state.look.shirt === shirt && state.look.pants === pants) {
         return { ok: true, state, result: { type: 'none' }, events: [] };
       }
       return {
-        ok: true,
-        state: { ...state, hats: [...state.hats, ...hats], outfits: [...state.outfits, ...outfits] },
-        result: { type: 'snowGift', hats, outfits },
-        events: [{ type: 'snowGift', payload: { hats, outfits } }],
+        ok: true, state: { ...state, look: { ...state.look, shirt, pants } },
+        result: { type: 'none' }, events: [],
       };
     }
     case 'buyHat': {

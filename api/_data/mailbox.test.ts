@@ -404,6 +404,25 @@ describe('우편 요청 해석 및 중복/상한 검증', () => {
       hats: ['santa-hat', 'santa-hat'],
     }, NOW)).resolves.toBe(true);
     expect(hatQueries[0]).toContain(JSON.stringify(JSON.stringify(['santa-hat'])));
+
+    // 의상 첨부만 있는 멱등 우편은 중복 의상을 제거하고 골드·이벤트 의상만 받는다
+    const outfitQueries: string[] = [];
+    const outfitDb = {
+      execute: vi.fn(async (query: unknown) => {
+        outfitQueries.push(JSON.stringify(query));
+        return { rows: [{ id: 103 }] };
+      }),
+    } as unknown as Executor;
+    await expect(sendIdempotentMail(outfitDb, {
+      userId: A,
+      idempotencyKey: 'outfit-gift',
+      title: '눈사람 세트 선물',
+      body: '본문',
+      gold: 0,
+      items: [],
+      outfits: ['snowman-body', 'snowman-body'],
+    }, NOW)).resolves.toBe(true);
+    expect(outfitQueries[0]).toContain(JSON.stringify(JSON.stringify(['snowman-body'])));
   });
 
   it('parseMailRequest·draftProblems·deliverMail은 모자 첨부(hats)를 검증하고 중복을 제거한다', async () => {
@@ -437,6 +456,28 @@ describe('우편 요청 해석 및 중복/상한 검증', () => {
       title: '제목', body: '본문',
       recipients: [{ userId: A, gold: 0, hats: ['unknown-hat'] }],
     })).toContain('hats');
+
+    expect(parseMailRequest({
+      title: 't', body: 'b',
+      outfits: ['snowman-body'],
+      target: { kind: 'users', recipients: [{ userId: A }] },
+    })).toEqual({
+      title: 't', body: 'b',
+      outfits: ['snowman-body'],
+      target: { kind: 'users', recipients: [{ userId: A, gold: 0 }] },
+    });
+    expect(draftProblems({
+      title: '제목', body: '본문',
+      recipients: [{ userId: A, gold: 0, outfits: ['snowman-body'] }],
+    })).toEqual([]);
+    expect(draftProblems({
+      title: '제목', body: '본문',
+      recipients: [{ userId: A, gold: 0, outfits: ['base'] }],
+    })).toContain('outfits');
+    expect(draftProblems({
+      title: '제목', body: '본문',
+      recipients: [{ userId: A, gold: 0, outfits: ['unknown-outfit'] }],
+    })).toContain('outfits');
 
     const db = mockExecutor({ foundIds: [A], sentCount: 1 });
     const first = await deliverMail(db, {

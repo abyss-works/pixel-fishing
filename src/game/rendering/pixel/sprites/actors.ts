@@ -6,7 +6,7 @@ import { fieldBoatHand, fieldBoatLayout, nameplateLayout } from './fieldBoat.js'
 import { BOAT_PALETTE } from '../../../content/sprites/boatSprites.generated.js';
 import { OUTLINE_DARK } from '../../../content/sprites/common.js';
 import { FIELD_BOAT_SPRITES } from '../../../content/sprites/fieldBoatSprites.js';
-import { DEFAULT_LOOK, hatById, isAchievementHat, isEventHat, outfitById } from '../../../content/wardrobe.js';
+import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, isAchievementHat, isEventHat, outfitById } from '../../../content/wardrobe.js';
 import type { Hat, Look } from '../../../content/wardrobe.js';
 
 function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
@@ -370,45 +370,57 @@ export function drawHead(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LO
   }
 }
 
-/** 의상 하나의 몸통·다리 — (x, y)는 발 아래 가운데다. 의상마다 다른 실루엣을 그린다 */
+/** 의상 하나의 몸통·다리 — (x, y)는 발 아래 가운데다.
+ *  기본 의상은 고른 팔레트 색 그대로, 골드·이벤트 의상은 몸통·다리에 고른 색을 쓰고 고정 장식만 정해진 색을 쓴다.
+ *  눈사람 몸은 색을 고르지 않고 고정 팔레트를 쓴다. */
 export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
   const outfit = outfitById(look.outfit)?.id ?? DEFAULT_LOOK.outfit;
+  const body = SHIRT_COLORS[look.shirt] ?? SHIRT_COLORS[DEFAULT_LOOK.shirt];
+  const legs = PANTS_COLORS[look.pants] ?? PANTS_COLORS[DEFAULT_LOOK.pants];
   switch (outfit) {
-    case 'fisher':
-      // 노란 우비 — 어깨 덮개와 단추, 검은 바지
-      R(ctx, x - 4, y - 10, 8, 2, '#f9a825');
-      R(ctx, x - 3, y - 8, 6, 5, '#f9a825');
-      R(ctx, x - 3, y - 9, 6, 1, '#c67c00');
-      R(ctx, x - 1, y - 6, 1, 1, '#c67c00');
-      R(ctx, x - 2, y - 3, 4, 3, '#212121');
+    case 'raincoat':
+      // 어깨 덮개와 후드가 있는 긴 우비, 장화 — 몸통·장화는 고른 색, 단추와 어깨선은 고정 색
+      R(ctx, x - 4, y - 10, 8, 2, body);
+      R(ctx, x - 3, y - 8, 6, 6, body);
+      R(ctx, x - 3, y - 9, 6, 1, '#2f3b49');
+      R(ctx, x - 1, y - 7, 1, 1, '#e8c06a');
+      R(ctx, x - 1, y - 5, 1, 1, '#e8c06a');
+      R(ctx, x - 2, y - 2, 4, 2, legs);
+      R(ctx, x - 2, y - 2, 4, 1, '#2f3b49');
       return;
-    case 'sunset':
-      // 주황 웃옷에 분홍 띠, 보랏빛 바지
-      R(ctx, x - 3, y - 10, 6, 7, '#ef6c00');
+    case 'vest':
+      // 소매 없는 조끼와 분홍 띠, 팔레트 셔츠 소매
+      R(ctx, x - 3, y - 10, 6, 7, body);
       R(ctx, x - 3, y - 7, 6, 1, '#f06292');
-      R(ctx, x - 2, y - 3, 4, 3, '#6a1b9a');
+      R(ctx, x - 4, y - 9, 1, 3, body);
+      R(ctx, x + 3, y - 9, 1, 3, body);
+      R(ctx, x - 2, y - 3, 4, 3, legs);
       return;
-    case 'navy':
-      // 남색 제복 — 흰 깃과 단추 두 줄, 검은 바지
-      R(ctx, x - 3, y - 10, 6, 7, '#1565c0');
+    case 'uniform':
+      // 흰 깃과 단추 두 줄, 어깨 장식이 있는 제복
+      R(ctx, x - 3, y - 10, 6, 7, body);
       R(ctx, x - 3, y - 10, 2, 1, '#eceff1');
       R(ctx, x + 1, y - 10, 2, 1, '#eceff1');
       R(ctx, x - 1, y - 8, 1, 1, '#eceff1');
       R(ctx, x - 1, y - 6, 1, 1, '#eceff1');
-      R(ctx, x - 2, y - 3, 4, 3, '#212121');
+      R(ctx, x - 3, y - 9, 1, 1, '#d4af37');
+      R(ctx, x + 2, y - 9, 1, 1, '#d4af37');
+      R(ctx, x - 2, y - 3, 4, 3, legs);
       return;
-    case 'forest':
-      // 초록 웃옷에 갈색 허리띠, 갈색 바지
-      R(ctx, x - 3, y - 10, 6, 7, '#2e7d32');
-      R(ctx, x - 3, y - 5, 6, 1, '#5d4037');
-      R(ctx, x - 2, y - 3, 4, 3, '#5d4037');
+    case 'coat':
+      // 긴 코트와 허리띠, 갈색 장식
+      R(ctx, x - 4, y - 10, 8, 8, body);
+      R(ctx, x - 4, y - 5, 8, 1, '#5d4037');
+      R(ctx, x - 1, y - 9, 1, 3, '#5d4037');
+      R(ctx, x - 2, y - 2, 4, 2, legs);
       return;
-    case 'nightsea':
-      // 짙은 보랏빛 웃옷에 별 두 개, 검푸른 바지
-      R(ctx, x - 3, y - 10, 6, 7, '#4527a0');
+    case 'hood':
+      // 머리를 덮는 두건과 별 장식 — 목 둘레는 고정 색
+      R(ctx, x - 3, y - 10, 6, 7, body);
+      R(ctx, x - 4, y - 11, 8, 2, '#1c2b45');
       R(ctx, x - 2, y - 9, 1, 1, '#ffd54f');
       R(ctx, x + 1, y - 7, 1, 1, '#ffd54f');
-      R(ctx, x - 2, y - 3, 4, 3, '#263238');
+      R(ctx, x - 2, y - 3, 4, 3, legs);
       return;
     case 'snowman-body':
       // 눈덩이 세 단 — 숯 단추, 나뭇가지 팔, 빨간 목도리. 다리 대신 아래 눈덩이가 땅에 닿는다
@@ -426,8 +438,8 @@ export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
       R(ctx, x + 5, y - 8, 1, 1, '#6d4c41');
       return;
     default:
-      R(ctx, x - 3, y - 10, 6, 7, '#3f6d4e');
-      R(ctx, x - 2, y - 3, 4, 3, '#31427a');
+      R(ctx, x - 3, y - 10, 6, 7, body);
+      R(ctx, x - 2, y - 3, 4, 3, legs);
   }
 }
 

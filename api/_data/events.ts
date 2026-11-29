@@ -7,6 +7,7 @@ import type { EventTrioTarget } from '../../src/game/content/eventFish.js';
 import { fishById } from '../../src/game/content/fish.js';
 import { isAttachableItemId, itemStorageAmount } from '../../src/game/content/itemCatalog.js';
 import { hatById, safeLook } from '../../src/game/content/wardrobe.js';
+import type { Look } from '../../src/game/content/wardrobe.js';
 import { fortuneScoreOf } from '../../src/game/rules/fortune.js';
 import type { FortuneKind } from '../../src/game/rules/fortune.js';
 import { ITEM_CAP } from '../../src/game/rules/logic.js';
@@ -52,7 +53,7 @@ export interface EventLeaderboardRow {
   nickname: string | null;
   score: number;
   catches?: number;
-  look?: { outfit: string; hat: string | null } | null;
+  look?: Look | null;
   me: boolean;
 }
 

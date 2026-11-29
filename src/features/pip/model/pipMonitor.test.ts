@@ -265,10 +265,12 @@ describe('pipMonitor 순수 모델', () => {
   });
 
   it('아바타 외형 해석은 일반 해역·거점에서는 원 외형을 유지하고 챔피언십에서는 강제 모자를 적용한다', () => {
-    const customLook = { outfit: 'navy', hat: 'cap-red' };
+    const customLook = { shirt: 10, pants: 5, outfit: 'uniform', hat: 'cap-red' };
     expect(resolvePipAvatarLook(customLook, { kind: 'region', id: 'world' })).toEqual(customLook);
     expect(resolvePipAvatarLook(customLook, { kind: 'region', id: 'championship' })).toEqual({
-      outfit: 'navy',
+      shirt: 10,
+      pants: 5,
+      outfit: 'uniform',
       hat: 'santa-hat',
     });
     expect(resolvePipAvatarLook(customLook, { kind: 'base', id: 'harbor' })).toEqual(customLook);

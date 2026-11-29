@@ -115,7 +115,8 @@ function receive(msg: ServerMessage): void {
   const zoneChanged = msg.t === 'move' && (prev.others[msg.uid]?.presence.zone ?? null) !== (msg.zone ?? null);
   const prevLook = msg.t === 'move' ? prev.others[msg.uid]?.presence.look : undefined;
   const lookChanged = msg.t === 'move' && msg.look !== undefined
-    && (prevLook?.outfit !== msg.look.outfit || prevLook?.hat !== msg.look.hat);
+    && (prevLook?.shirt !== msg.look.shirt || prevLook?.pants !== msg.look.pants
+      || prevLook?.outfit !== msg.look.outfit || prevLook?.hat !== msg.look.hat);
   const nickChanged = msg.t === 'nick' && state !== prev;
   const boatChanged = msg.t === 'boat' && state !== prev;
   if (

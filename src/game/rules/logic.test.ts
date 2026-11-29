@@ -1209,29 +1209,31 @@ describe('아이템 (세이브 v8 접기 — 가산 필드 자가 치유)', () =
 
   it('migrate: look·hats·outfits 부재 → 기본 외형과 빈 목록', () => {
     const st = mig({ v: 8, gold: 5, bag: [], dex: {}, coupons: [] });
-    expect(st.look).toEqual({ outfit: 'default', hat: null });
+    expect(st.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null });
     expect(st.hats).toEqual([]);
     expect(st.outfits).toEqual([]);
   });
 
   it('migrate: look·hats는 읽어 살리고 모르는 모자 id와 중복은 버린다', () => {
-    const st = mig({ v: 8, look: { outfit: 'forest', hat: 'cap-red' }, hats: ['cap-red', 'nope', 3, 'cap-red', 'cap-blue'] } as never);
-    expect(st.look).toEqual({ outfit: 'forest', hat: 'cap-red' });
+    const st = mig({ v: 8, outfits: ['coat'], look: { shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red' }, hats: ['cap-red', 'nope', 3, 'cap-red', 'cap-blue'] } as never);
+    expect(st.look).toEqual({ shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red' });
     expect(st.hats).toEqual(['cap-red', 'cap-blue']);
   });
 
-  it('migrate: 옛 웃옷·바지 조합은 시작 의상으로 옮겨 읽는다', () => {
-    expect(mig({ v: 8, look: { ['sh' + 'irt']: 6, ['pa' + 'nts']: 1, hat: null } } as never).look).toEqual({ outfit: 'fisher', hat: null });
-    expect(mig({ v: 8, look: { ['sh' + 'irt']: 1, ['pa' + 'nts']: 1, hat: null } } as never).look).toEqual({ outfit: 'default', hat: null });
+  it('migrate: 옛 웃옷·바지 번호는 그대로 보존하고 의상은 기본으로 읽는다', () => {
+    expect(mig({ v: 8, look: { ['sh' + 'irt']: 6, ['pa' + 'nts']: 1, hat: null } } as never).look)
+      .toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null });
+    expect(mig({ v: 8, look: { ['sh' + 'irt']: 1, ['pa' + 'nts']: 1, hat: null } } as never).look)
+      .toEqual({ shirt: 1, pants: 1, outfit: 'base', hat: null });
   });
 
   it('migrate: 갖지 않은 모자는 벗기고, 보유하지 않은 이벤트 의상은 기본 의상으로 되돌린다', () => {
     expect(mig({ v: 8, look: { outfit: 'navy', hat: 'cap-red' }, hats: [] } as never).look)
-      .toEqual({ outfit: 'navy', hat: null });
+      .toEqual({ shirt: 10, pants: 5, outfit: 'base', hat: null });
     expect(mig({ v: 8, look: { outfit: 'snowman-body', hat: null } } as never).look)
-      .toEqual({ outfit: 'default', hat: null });
+      .toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null });
     const owned = mig({ v: 8, outfits: ['snowman-body'], look: { outfit: 'snowman-body', hat: null } } as never);
-    expect(owned.look).toEqual({ outfit: 'snowman-body', hat: null });
+    expect(owned.look).toEqual({ shirt: 0, pants: 0, outfit: 'snowman-body', hat: null });
     expect(owned.outfits).toEqual(['snowman-body']);
   });
 

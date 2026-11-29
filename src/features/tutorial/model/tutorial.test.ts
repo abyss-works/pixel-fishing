@@ -20,7 +20,7 @@ describe('pendingTutorial', () => {
 
 describe('튜토리얼 표시 모델', () => {
   it('도해에 쓰는 기본 외형·배 단계 이름·대표 해역 이름을 제공한다', () => {
-    expect(TUTORIAL_PLAYER_LOOK).toEqual({ outfit: 'default', hat: null });
+    expect(TUTORIAL_PLAYER_LOOK).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null });
     expect(TUTORIAL_BOAT_LABELS.tier1).toContain('(1단계)');
     expect(TUTORIAL_BOAT_LABELS.tier2).toContain('(2단계)');
     expect(TUTORIAL_ZONE_NAMES).toHaveLength(3);

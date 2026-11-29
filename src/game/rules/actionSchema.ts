@@ -64,7 +64,8 @@ const schemas = {
   usePotion: z.object({ type: z.literal('usePotion'), id: z.string() }),
   seeTutorial: z.object({ type: z.literal('seeTutorial'), id: z.string() }),
   wearOutfit: z.object({ type: z.literal('wearOutfit'), outfit: z.unknown() }),
-  takeSnowGift: z.object({ type: z.literal('takeSnowGift') }),
+  buyOutfit: z.object({ type: z.literal('buyOutfit'), outfit: z.unknown() }),
+  changeClothes: z.object({ type: z.literal('changeClothes'), shirt: z.unknown(), pants: z.unknown() }),
   buyHat: z.object({ type: z.literal('buyHat'), hat: z.unknown() }),
   wearHat: z.object({ type: z.literal('wearHat'), hat: z.unknown() }),
   boot: z.object({ type: z.literal('boot'), buildId: z.unknown().optional() }),
@@ -103,7 +104,7 @@ const ActionSchema = z.discriminatedUnion('type', [
   schemas.claimAchievement, schemas.claimAllAchievements,
   schemas.enterEventZone, schemas.leaveEventZone, schemas.settleEventReward,
   schemas.startIdle, schemas.stopIdle, schemas.settleIdle,
-  schemas.import, schemas.seeTutorial, schemas.wearOutfit, schemas.takeSnowGift, schemas.buyHat, schemas.wearHat,
+  schemas.import, schemas.seeTutorial, schemas.wearOutfit, schemas.buyOutfit, schemas.changeClothes, schemas.buyHat, schemas.wearHat,
 ]);
 
 /** 미검증 body → GameAction. 실패는 null (호출자가 400 bad-action으로). */

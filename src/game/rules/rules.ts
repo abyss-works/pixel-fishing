@@ -22,7 +22,7 @@ import { potionById } from '../content/potions.js';
 import type { BaseId, LocationRef } from '../content/places.js';
 import { ARTIFACT_MAX_LEVEL, artifactById, artifactHasLevel, artifactLevelCost } from '../content/artifacts.js';
 import { artifactLevelOf, dailyClearCap } from './artifactLevel.js';
-import { hatById, isStarterOutfit, outfitById } from '../content/wardrobe.js';
+import { PANTS_COLORS, SHIRT_COLORS, hatById, inPalette, isStarterOutfit, outfitById } from '../content/wardrobe.js';
 import { ACHIEVEMENTS, achievementById } from '../content/achievements.js';
 import {
   upgradeCost, CHALLENGE_MISS_LIMIT,
@@ -61,6 +61,8 @@ export type RejectReason =
   | 'ticket-expired' // 도전권 기간 만료 — 다시 조우하면 받을 수 있다
   | 'hat-owned' // 이미 가진 모자를 다시 사려 했다
   | 'hat-not-owned' // 갖지 않은 모자를 쓰려 했다
+  | 'outfit-owned' // 이미 가진 의상을 다시 사려 했다
+  | 'outfit-event-only' // 이벤트로 받는 의상은 골드로 살 수 없다
   | 'achievement-hat-only' // 업적 모자는 골드로 살 수 없다
   | 'achievement-already-claimed' // 이미 받은 업적을 다시 받으려 했다
   | 'achievement-not-claimable' // 아직 받을 수 없는 업적을 받으려 했다
@@ -123,6 +125,8 @@ export const REJECT_TEXT: Record<RejectReason, string> = {
   'ticket-expired': '흔적이 사라졌어요. 다시 조우하면 새로 남아요.',
   'hat-owned': '이미 가진 모자예요.',
   'hat-not-owned': '아직 가지지 않은 모자예요.',
+  'outfit-owned': '이미 가진 의상이에요.',
+  'outfit-event-only': '이벤트로 받는 의상이에요. 이벤트맵에 입장하면 우편으로 받을 수 있어요.',
   'achievement-hat-only': '업적 모자는 업적을 달성해야 받을 수 있어요.',
   'achievement-already-claimed': '이미 받은 업적이에요.',
   'achievement-not-claimable': '아직 받을 수 없는 업적이에요.',
@@ -166,6 +170,20 @@ export function canWearOutfit(state: GameState, outfit: unknown): RuleCheck {
   const o = outfitById(outfit);
   if (!o) return no('bad-request');
   return isStarterOutfit(o.id) || state.outfits.includes(o.id) ? OK : no('bad-request');
+}
+
+/** 의상 사기 — 있는 의상, 골드로 사는 의상, 아직 없는 의상, 골드가 가격 이상 */
+export function canBuyOutfit(state: GameState, outfit: unknown): RuleCheck {
+  const o = outfitById(outfit);
+  if (!o) return no('bad-request');
+  if (o.source !== 'gold') return no('outfit-event-only');
+  if (state.outfits.includes(o.id)) return no('outfit-owned');
+  return state.gold >= o.price ? OK : no('not-enough-gold');
+}
+
+/** 옷 색 바꾸기 — 웃옷·바지 번호가 각 팔레트 안 */
+export function canChangeClothes(shirt: unknown, pants: unknown): RuleCheck {
+  return inPalette(shirt, SHIRT_COLORS) && inPalette(pants, PANTS_COLORS) ? OK : no('bad-request');
 }
 
 /** 모자 사기 — 있는 모자, 골드로 사는 모자, 아직 없는 모자, 골드가 가격 이상 */

@@ -1,32 +1,54 @@
-// 옷장 콘텐츠 — 의상 목록과 모자 목록.
-// 외형(Look)은 의상 id와 모자 id로만 표현한다. 의상의 생김새는 그림을 그리는 쪽이 정한다.
+// 옷장 콘텐츠 — 옷 색 팔레트, 조합 프리셋, 의상 목록, 모자 목록.
+// 외형(Look)은 팔레트 번호·의상 id·모자 id로 표현한다. 색 코드와 의상 생김새는 그림을 그리는 쪽이 정한다.
 // 상대 import에는 .js 확장자를 쓴다 — Node 순수 ESM 서버가 직접 불러온다.
 
-/** 캐릭터 외형 — 입은 의상 id와 쓴 모자 id(없으면 null) */
-export interface Look { outfit: string; hat: string | null }
+/** 캐릭터 외형 — 웃옷·바지 팔레트 번호, 입은 의상 id, 쓴 모자 id(없으면 null) */
+export interface Look { shirt: number; pants: number; hat: string | null; outfit: string }
 
-export type OutfitSource = 'starter' | 'event';
+export const SHIRT_COLORS: readonly string[] = [
+  '#3f6d4e', '#c62828', '#ef6c00', '#f9a825', '#2e7d32', '#00838f',
+  '#1565c0', '#4527a0', '#6a1b9a', '#ad1457', '#eceff1', '#37474f',
+];
+
+export const PANTS_COLORS: readonly string[] = [
+  '#31427a', '#212121', '#5d4037', '#455a64', '#1b5e20', '#0d47a1',
+  '#4e342e', '#263238', '#6d4c41', '#3e2723', '#90a4ae', '#283593',
+];
+
+/** 기본 외형 — 기본 의상, 웃옷 0번, 바지 0번, 모자 없음 */
+export const DEFAULT_LOOK: Look = { shirt: 0, pants: 0, hat: null, outfit: 'base' };
+
+/** 웃옷과 바지 조합 프리셋 */
+export const LOOK_PRESETS: readonly { name: string; shirt: number; pants: number }[] = [
+  { name: '기본', shirt: 0, pants: 0 },
+  { name: '어부', shirt: 6, pants: 1 },
+  { name: '노을', shirt: 2, pants: 7 },
+  { name: '해군', shirt: 10, pants: 5 },
+  { name: '숲', shirt: 4, pants: 2 },
+  { name: '밤바다', shirt: 7, pants: 3 },
+];
+
+export type OutfitSource = 'starter' | 'gold' | 'event';
 
 export interface Outfit {
   id: string;
   name: string;
-  /** starter = 처음부터 입을 수 있다. event = 이벤트에서 받아 보유 목록에 들어간다 */
+  /** starter = 처음부터 입을 수 있다. gold = 골드로 산다. event = 이벤트에서 받아 보유 목록에 들어간다 */
   source: OutfitSource;
+  /** 골드로 사는 가격. 골드 의상이 아니면 0 */
+  price: number;
 }
 
-/** 의상 목록 — 시작 의상 6종과 이벤트 의상 1종 */
+/** 의상 목록 — 기본 1종, 골드 5종, 이벤트 1종 */
 export const OUTFITS: readonly Outfit[] = [
-  { id: 'default', name: '기본', source: 'starter' },
-  { id: 'fisher', name: '어부', source: 'starter' },
-  { id: 'sunset', name: '노을', source: 'starter' },
-  { id: 'navy', name: '해군', source: 'starter' },
-  { id: 'forest', name: '숲', source: 'starter' },
-  { id: 'nightsea', name: '밤바다', source: 'starter' },
-  { id: 'snowman-body', name: '눈사람 몸', source: 'event' },
+  { id: 'base', name: '기본', source: 'starter', price: 0 },
+  { id: 'raincoat', name: '우비', source: 'gold', price: 50_000 },
+  { id: 'vest', name: '노을 조끼', source: 'gold', price: 100_000 },
+  { id: 'uniform', name: '해군 제복', source: 'gold', price: 200_000 },
+  { id: 'coat', name: '숲 코트', source: 'gold', price: 300_000 },
+  { id: 'hood', name: '밤바다 두건', source: 'gold', price: 500_000 },
+  { id: 'snowman-body', name: '눈사람 몸', source: 'event', price: 0 },
 ];
-
-/** 기본 외형 — 기본 의상, 모자 없음 */
-export const DEFAULT_LOOK: Look = { outfit: 'default', hat: null };
 
 export function outfitById(id: unknown): Outfit | undefined {
   return typeof id === 'string' ? OUTFITS.find(o => o.id === id) : undefined;
@@ -34,6 +56,11 @@ export function outfitById(id: unknown): Outfit | undefined {
 
 export function isStarterOutfit(id: string): boolean {
   return OUTFITS.some(o => o.id === id && o.source === 'starter');
+}
+
+/** 팔레트 번호가 그 팔레트 안인가 */
+export function inPalette(n: unknown, palette: readonly string[]): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < palette.length;
 }
 
 export type HatSource = 'gold' | 'achievement' | 'event';
@@ -134,42 +161,52 @@ export function hatById(id: unknown): Hat | undefined {
   return typeof id === 'string' ? HATS.find(h => h.id === id) : undefined;
 }
 
-// 옛 세이브의 팔레트 필드 이름 — 신형 외형과 섞이지 않게 문자열을 조립해 읽는다
-const LEGACY_UPPER = 'sh' + 'irt';
-const LEGACY_LOWER = 'pa' + 'nts';
-
-/** 옛 세이브의 팔레트 번호 조합 → 의상 id. 표에 없는 조합은 기본 의상이다 */
-const LEGACY_LOOK: Readonly<Record<string, string>> = {
-  '0:0': 'default',
-  '6:1': 'fisher',
-  '2:7': 'sunset',
-  '10:5': 'navy',
-  '4:2': 'forest',
-  '7:3': 'nightsea',
+/** 지금 배포된 세이브 셰이프의 옛 의상 id → 프리셋 색. 이름과 색 조합은 프리셋으로만 남는다 */
+const LEGACY_OUTFIT_COLORS: Readonly<Record<string, { shirt: number; pants: number }>> = {
+  default: { shirt: 0, pants: 0 },
+  fisher: { shirt: 6, pants: 1 },
+  sunset: { shirt: 2, pants: 7 },
+  navy: { shirt: 10, pants: 5 },
+  forest: { shirt: 4, pants: 2 },
+  nightsea: { shirt: 7, pants: 3 },
+  'snowman-body': { shirt: 0, pants: 0 },
 };
 
-function legacyOutfitOf(upper: unknown, lower: unknown): string {
-  if (typeof upper !== 'number' || typeof lower !== 'number') return DEFAULT_LOOK.outfit;
-  if (!Number.isInteger(upper) || !Number.isInteger(lower)) return DEFAULT_LOOK.outfit;
-  return LEGACY_LOOK[`${upper}:${lower}`] ?? DEFAULT_LOOK.outfit;
-}
+/** 옛 의상 이름 — 색만 남기고 기본 의상으로 읽는다(눈사람 몸은 지금도 쓰는 의상 id다) */
+const LEGACY_OUTFIT_NAMES: Readonly<Record<string, true>> = {
+  default: true, fisher: true, sunset: true, navy: true, forest: true, nightsea: true,
+};
 
-/** 신뢰할 수 없는 값을 외형으로 읽는다. 모르는 의상 id는 옛 웃옷·바지 번호에서 옮겨 읽고, 그 밖에는 기본 의상이다. 모르는 모자 id는 모자 없음이다 */
+/** 신뢰할 수 없는 값을 외형으로 읽는다.
+ *  - 새 셰이프: 팔레트 번호를 그대로 쓰고, 모르는 의상 id는 기본 의상이다.
+ *  - 옛 `{shirt,pants,hat}` 셰이프: 색 번호를 보존하고 의상은 기본이다.
+ *  - 지금 배포된 `{outfit,hat}` 셰이프: 옛 의상 id의 프리셋 색을 채우고 의상은 기본이다(눈사람 몸은 그대로).
+ *  모르는 모자 id는 모자 없음이다 */
 export function safeLook(raw: unknown): Look {
   if (typeof raw !== 'object' || raw === null) return DEFAULT_LOOK;
   const rec = raw as Record<string, unknown>;
-  const outfit = outfitById(rec.outfit)?.id ?? legacyOutfitOf(rec[LEGACY_UPPER], rec[LEGACY_LOWER]);
+  const legacy = typeof rec.outfit === 'string' && Object.hasOwn(LEGACY_OUTFIT_COLORS, rec.outfit)
+    ? LEGACY_OUTFIT_COLORS[rec.outfit]
+    : null;
+  const shirt = inPalette(rec.shirt, SHIRT_COLORS)
+    ? rec.shirt
+    : legacy && rec.shirt === undefined ? legacy.shirt : DEFAULT_LOOK.shirt;
+  const pants = inPalette(rec.pants, PANTS_COLORS)
+    ? rec.pants
+    : legacy && rec.pants === undefined ? legacy.pants : DEFAULT_LOOK.pants;
+  const named = outfitById(rec.outfit);
+  const outfit = named && LEGACY_OUTFIT_NAMES[named.id] !== true ? named.id : DEFAULT_LOOK.outfit;
   const hat = hatById(rec.hat)?.id ?? null;
-  return { outfit, hat };
+  return { shirt, pants, hat, outfit };
 }
 
-/** 받은 이벤트 의상 목록 위생 — 현행 카탈로그의 이벤트 의상만, 중복 없이 남긴다 */
+/** 보유 의상 목록 위생 — 현행 카탈로그의 골드·이벤트 의상만, 중복 없이 남긴다(base는 넣지 않는다) */
 export function safeOutfits(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
   for (const value of raw) {
     const outfit = outfitById(value);
-    if (outfit && outfit.source === 'event' && !out.includes(outfit.id)) out.push(outfit.id);
+    if (outfit && outfit.source !== 'starter' && !out.includes(outfit.id)) out.push(outfit.id);
   }
   return out;
 }
