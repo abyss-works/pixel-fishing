@@ -1,3 +1,4 @@
+import { fieldBoatHand, fieldBoatLayout } from '../../../game/rendering/pixel/sprites/fieldBoat';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerMessage } from '../../../game/rules/live';
@@ -407,6 +408,17 @@ describe('useLive 약관 수락 게이트 및 3방·공지 연동', () => {
     });
     const village = activeFieldDirectives('village', Date.now());
     expect(village.map(d => d.request.subject)).toEqual([{ region: 'village', fishId: 'goldfish', from: { x: 50, y: 60 } }]);
+
+    // 바다 지역은 목표를 보낸 사람의 배 단계별 손 자리로 보정하고, 육지 지역은 그대로 둔다
+    const presence = (uid: string, region: string, boat: number) => ({ uid, nick: uid, boat, fame: 0, region, x: 300, y: 400, dir: 0 as const, line: false });
+    act(() => {
+      liveMock.connections[0].onMessage({ t: 'hello', you: 'u1', others: [presence('u-3', 'world', 5), presence('u-4', 'village', 5)], recentChat: [], recentLocalChat: [], recentGuildChat: [] });
+      liveMock.connections[0].onMessage({ t: 'catchFx', uid: 'u-3', region: 'world', x: 101, y: 201, toX: 300, toY: 400, fishId: 'carp' });
+      liveMock.connections[0].onMessage({ t: 'catchFx', uid: 'u-4', region: 'village', x: 101, y: 201, toX: 300, toY: 400, fishId: 'carp' });
+    });
+    const hand = fieldBoatHand(fieldBoatLayout(5, 300, 400, 0));
+    expect(activeFieldDirectives('world', Date.now()).map(d => 'to' in d.request.subject ? d.request.subject.to : undefined)).toEqual([hand]);
+    expect(activeFieldDirectives('village', Date.now()).map(d => 'to' in d.request.subject ? d.request.subject.to : undefined)).toEqual([{ x: 300, y: 400 }]);
 
     // 재접속 확인(hello)이 오면 대기 중인 피어 요청을 비운다
     act(() => { liveMock.connections[0].onMessage({ t: 'hello', you: 'u1', others: [], recentChat: [], recentLocalChat: [], recentGuildChat: [] }); });
