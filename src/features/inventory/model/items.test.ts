@@ -12,7 +12,7 @@ describe('스택 아이템 표시 및 상세 모델', () => {
         kind: 'material',
         name: artifact.materialName,
         spriteKind: 'material',
-        kindLabel: '재료',
+        kindLabel: '교환 재료',
         description: artifact.materialDescription,
       });
     }

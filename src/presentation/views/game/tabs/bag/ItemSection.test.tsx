@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ARTIFACTS } from '../../../../../game/content/artifacts';
 import { COOKING_UNLOCK_BOAT, ENERGY_DESCRIPTIONS, ENERGY_ITEM_IDS } from '../../../../../game/content/cooking';
+import { zoneById } from '../../../../../game/content/zones';
 import { newState } from '../../../../../game/rules/logic';
 import type { GameState } from '../../../../../game/rules/logic';
 
@@ -252,13 +253,14 @@ describe('묶음 순서 및 기운 격자', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    // 교환 재료 8종은 등급 괄호 없이 이름·연결 유물·수량을 보이고 사용 버튼이 없다
+    // 교환 재료 8종 카드는 등급 괄호 없는 이름과 출처 구역, 수량만 보이고 연결 유물 이름은 상세 창에서만 보인다
     for (const a of ARTIFACTS) {
       const cardBtn = screen.getByRole('button', { name: `${a.materialName} 상세 보기` });
       expect(cardBtn).toBeInTheDocument();
       expect(cardBtn.querySelector('canvas')).toHaveAttribute('width', '32');
       expect(within(cardBtn).getByText(a.materialName)).toBeInTheDocument();
-      expect(within(cardBtn).getByText(a.name)).toBeInTheDocument();
+      expect(within(cardBtn).getByText(zoneById(a.zone)?.shortName ?? a.zone)).toBeInTheDocument();
+      expect(within(cardBtn).queryByText(a.name)).toBeNull();
       expect(screen.queryByRole('button', { name: `${a.materialName} 사용` })).toBeNull();
     }
 
