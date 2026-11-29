@@ -1,4 +1,4 @@
-// 활동 기록(play_sessions·user_active_days·daily_stats·user_catch_daily·user_zone_visits) 쓰기 소유 모듈.
+// 활동 기록(play_sessions·user_active_days·daily_stats) 쓰기 소유 모듈.
 // 접속 세션은 실시간 채널이 연결이 끝날 때, 활동일은 액션 확정의 후속 쓰기가, 일별 집계는 매일 예약 작업이 쓴다.
 // 날짜는 모두 KST 하루 축이다.
 import { sql } from 'drizzle-orm';
@@ -87,27 +87,6 @@ export async function recordSession(db: Executor, uid: string, startedISO: strin
     where not exists (select 1 from extended)`);
 }
 
-/** 사용자별 수집 원장 — 그 KST 날짜의 수동·방치 포획 수를 더한다 */
-export function catchDailyUpsert(uid: string, atISO: string, manual: number, idle: number): SQL | null {
-  if (manual <= 0 && idle <= 0) return null;
-  return sql`insert into public.user_catch_daily (user_id, day, manual, idle)
-    values (${uid}, (${at(atISO)} at time zone 'Asia/Seoul')::date, ${manual}, ${idle})
-    on conflict (user_id, day) do update set
-      manual = public.user_catch_daily.manual + excluded.manual,
-      idle = public.user_catch_daily.idle + excluded.idle`;
-}
-
-/** 사용자별 수집 원장 — 해역 첫 방문과 마지막 방문, 방문 횟수를 남긴다 */
-export async function recordZoneVisit(db: Executor, uid: string, zone: string, atISO: string): Promise<void> {
-  const atSQL = at(atISO);
-  await db.execute(sql`insert into public.user_zone_visits (user_id, zone, first_at, last_at, visits)
-    values (${uid}, ${zone}, ${atSQL}, ${atSQL}, 1)
-    on conflict (user_id, zone) do update set
-      first_at = least(public.user_zone_visits.first_at, excluded.first_at),
-      last_at = greatest(public.user_zone_visits.last_at, excluded.last_at),
-      visits = public.user_zone_visits.visits + 1`);
-}
-
 /** 액션을 처리한 KST 날짜를 그 사용자의 활동일로 남기는 문장. 이미 있으면 아무것도 하지 않는다 */
 export function activeDayUpsert(uid: string, atISO: string): SQL {
   return sql`insert into public.user_active_days (user_id, day)
@@ -180,6 +159,4 @@ export async function refreshDailyStats(db: Executor, nowISO: string): Promise<s
 export async function deleteUserActivity(db: Executor, uid: string): Promise<void> {
   await db.execute(sql`delete from public.play_sessions where user_id = ${uid}`);
   await db.execute(sql`delete from public.user_active_days where user_id = ${uid}`);
-  await db.execute(sql`delete from public.user_catch_daily where user_id = ${uid}`);
-  await db.execute(sql`delete from public.user_zone_visits where user_id = ${uid}`);
 }

@@ -84,8 +84,6 @@ export interface LiveOptions {
   startSession?: (uid: string, startedAt: string, nowAt: string) => Promise<string> | string;
   /** 연결이 살아 있는 동안 세션의 마지막 확인 시각을 남긴다. 기다리지 않는다 */
   touchSession?: (uid: string, startedAt: string, nowAt: string) => void;
-  /** 그 사용자가 그 해역에 들어온 사실을 원장에 남긴다. 기다리지 않는다 */
-  recordZoneVisit?: (uid: string, zone: string, at: string) => void;
   /** 끝난 연결 하나를 접속 세션으로 기록한다. 기다리지 않으므로 오류와 완료 추적은 호출된 쪽이 맡는다 */
   recordSession: (uid: string, startedAt: string, endedAt: string) => void;
   /**
@@ -184,8 +182,6 @@ interface Conn {
   connectedAt: number;
   /** 이 연결이 이어받은 세션의 시작 시각(ISO) */
   sessionStartedAt: string;
-  /** 이 연결에서 이미 방문 원장에 남긴 해역 */
-  visitedZones: Set<string>;
   lastSeen: number;
   /** 마지막 위치를 마지막으로 남긴 시각. 아직 남기지 않았으면 null */
   positionSavedAt: number | null;
@@ -630,7 +626,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
           const now = Date.now();
           const conn: Conn = {
             user, upgradeSeq: seq, presence: null, region: initRegion, idleSince: null, blocked: new Set(blocked), guild,
-            connectedAt: now, sessionStartedAt: resumedFrom, visitedZones: new Set<string>(), lastSeen: now, windowStart: now, windowCount: 0,
+            connectedAt: now, sessionStartedAt: resumedFrom, lastSeen: now, windowStart: now, windowCount: 0,
             positionSavedAt: null, positionDirty: false, pending: Promise.resolve(),
           };
           conns.set(ws, conn);
@@ -644,10 +640,6 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
               const { region, x, y, dir, line, bob, look } = msg;
               const zone = msg.zone ?? null;
               conn.region = normalizeRegion(region, zone);
-              if (zone && zoneById(zone as ZoneId) && !conn.visitedZones.has(zone)) {
-                conn.visitedZones.add(zone);
-                opts.recordZoneVisit?.(user.uid, zone, new Date(at).toISOString());
-              }
               conn.idleSince = idleSinceOf(conn.presence && { spot: conn.presence, since: conn.idleSince }, { region, x, y }, line, msg.idleMs, at);
               const idle = idleField(conn.idleSince, at);
               if (look !== undefined) conn.baseLook = look;

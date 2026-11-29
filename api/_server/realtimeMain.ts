@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS, GLOBAL_CHAT_COOLDOWN_MS } from '../../src/game/rules/live.js';
 import { sessionOf } from '../_auth/session.js';
-import { recordSession, recordZoneVisit, startSession, touchSession } from '../_data/activity.js';
+import { recordSession, startSession, touchSession } from '../_data/activity.js';
 import { blockedIds } from '../_data/blocks.js';
 import { recentChat, recentGuildChat, recentLocalChat, saveChat } from '../_data/chat.js';
 import { guildIdOf } from '../_data/guilds.js';
@@ -108,10 +108,6 @@ const live = attachLive(server, {
   touchSession: (uid, startedAt, nowAt) => {
     afterResponse(touchSession(database().db, uid, startedAt, nowAt).catch(e =>
       reportServerIssue('접속 세션 확인 실패', e, { uid, startedAt })));
-  },
-  recordZoneVisit: (uid, zone, at) => {
-    afterResponse(recordZoneVisit(database().db, uid, zone, at).catch(e =>
-      reportServerIssue('해역 방문 기록 실패', e, { uid, zone })));
   },
   recordSession: (uid, startedAt, endedAt) => {
     afterResponse(recordSession(database().db, uid, startedAt, endedAt).catch(e =>

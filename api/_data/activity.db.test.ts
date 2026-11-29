@@ -6,7 +6,7 @@ import { createDatabase } from '../_db/client.js';
 import type { Database } from '../_db/client.js';
 import { createTestDatabase } from '../_dbTest/testDatabase.js';
 import type { TestDatabase } from '../_dbTest/testDatabase.js';
-import { activeDayUpsert, catchDailyUpsert, deleteUserActivity, recordSession, recordZoneVisit, refreshDailyStats, startSession, touchSession } from './activity.js';
+import { activeDayUpsert, deleteUserActivity, recordSession, refreshDailyStats, startSession, touchSession } from './activity.js';
 
 let testDb: TestDatabase;
 let client: Client;
@@ -105,29 +105,6 @@ describe('진행 중 세션', () => {
   });
 });
 
-describe('사용자 수집 원장', () => {
-  it('수동·방치 포획을 KST 날짜별로 더한다', async () => {
-    const uid = await user();
-    await database.db.execute(catchDailyUpsert(uid, '2030-01-01T00:00:00Z', 2, 1)!);
-    await database.db.execute(catchDailyUpsert(uid, '2030-01-01T01:00:00Z', 1, 0)!);
-    await database.db.execute(catchDailyUpsert(uid, '2030-01-01T15:00:00Z', 0, 3)!);
-    const rows = (await client.query('select day::text as day, manual, idle from public.user_catch_daily where user_id = $1 order by day', [uid])).rows;
-    expect(rows).toEqual([{ day: '2030-01-01', manual: 3, idle: 1 }, { day: '2030-01-02', manual: 0, idle: 3 }]);
-  });
-
-  it('해역 방문의 첫 시각과 마지막 시각, 횟수를 남긴다', async () => {
-    const uid = await user();
-    await recordZoneVisit(database.db, uid, 'pacific', '2030-01-01T00:00:00Z');
-    await recordZoneVisit(database.db, uid, 'pacific', '2030-01-02T00:00:00Z');
-    await recordZoneVisit(database.db, uid, 'deep', '2030-01-03T00:00:00Z');
-    const rows = (await client.query('select zone, first_at::text as first, last_at::text as last, visits from public.user_zone_visits where user_id = $1 order by zone', [uid])).rows;
-    expect(rows).toEqual([
-      { zone: 'deep', first: '2030-01-03 00:00:00+00', last: '2030-01-03 00:00:00+00', visits: 1 },
-      { zone: 'pacific', first: '2030-01-01 00:00:00+00', last: '2030-01-02 00:00:00+00', visits: 2 },
-    ]);
-  });
-});
-
 describe('activeDayUpsert', () => {
   it('처리 시각의 KST 날짜를 한 번만 남긴다', async () => {
     const uid = await user();
@@ -206,12 +183,8 @@ describe('deleteUserActivity', () => {
       await recordSession(database.db, uid, '2030-03-01T00:00:00Z', '2030-03-01T00:01:00Z');
       await database.db.execute(activeDayUpsert(uid, '2030-03-01T00:00:00Z'));
     }
-    await recordZoneVisit(database.db, a, 'pacific', '2030-03-01T00:00:00Z');
-    await database.db.execute(catchDailyUpsert(a, '2030-03-01T00:00:00Z', 1, 0)!);
     await deleteUserActivity(database.db, a);
     expect([await sessionsOf(a), await daysOf(a)]).toEqual([[], []]);
-    expect((await client.query('select 1 from public.user_zone_visits where user_id = $1', [a])).rows).toEqual([]);
-    expect((await client.query('select 1 from public.user_catch_daily where user_id = $1', [a])).rows).toEqual([]);
     expect(await sessionsOf(b)).toHaveLength(1);
     expect(await daysOf(b)).toEqual(['2030-03-01']);
   });
