@@ -69,7 +69,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
         expect(r.x, `${hat.id} x`).toBeGreaterThanOrEqual(px - 6);
         expect(r.x + r.w, `${hat.id} x+w`).toBeLessThanOrEqual(px + 8);
         expect(r.y, `${hat.id} y`).toBeGreaterThanOrEqual(py - 20);
-        expect(r.y + r.h, `${hat.id} y+h`).toBeLessThanOrEqual(py - (hat.id === 'snowman-head' ? 9 : 13));
+        expect(r.y + r.h, `${hat.id} y+h`).toBeLessThanOrEqual(py - (hat.id === 'snowman-head' ? 10 : 13));
       }
 
       if (hat.source === 'achievement') {

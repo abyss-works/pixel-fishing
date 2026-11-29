@@ -335,9 +335,9 @@ function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
       return;
     case 'snowman-head':
       // 이벤트맵 눈사람과 같은 얼굴 — 양철 양동이, 숯눈, 당근 코. 사람 얼굴과 머리카락을 눈머리로 덮는다
-      R(ctx, x - 4, y - 17, 8, 5, '#edf5fc');
-      R(ctx, x - 4, y - 13, 8, 1, '#cfe2f5');
-      R(ctx, x + 3, y - 16, 1, 4, '#cfe2f5');
+      R(ctx, x - 4, y - 17, 8, 7, '#edf5fc');
+      R(ctx, x - 4, y - 12, 8, 1, '#cfe2f5');
+      R(ctx, x + 3, y - 16, 1, 5, '#cfe2f5');
       R(ctx, x - 3, y - 20, 6, 2, '#263238');
       R(ctx, x - 4, y - 18, 8, 1, '#182540');
       R(ctx, x - 2, y - 15, 1, 1, '#182540');
