@@ -97,3 +97,16 @@ describe('위도 기반 눈', () => {
     for (const r of snow) expect(Math.floor(r.x / 8), '눈은 첫 열(L)에만').toBe(0);
   });
 });
+
+describe('빙하(G) 렌더', () => {
+  it('얼음(i)과 다른 흰빛·푸른 팔레트로 찍고, 미니맵 평면 채움에도 구분된다', () => {
+    const map = compileMap(8, 11, {
+      G: { land: true, landStyle: 'glacier' }, i: { land: true, landStyle: 'ice' },
+    }, ['Gi'], undefined, { latTop: 80, latPerRow: 1 });
+    const { ctx, rects } = paintCtx();
+    drawMaskTerrain(ctx, map, false);
+    const fill = (c: number) => rects.find(r => r.x === c * 8 && r.w === 8)?.color;
+    expect(fill(0)).toBe('#eef8fd');
+    expect(fill(1)).toBe('#dfe9ef');
+  });
+});

@@ -54,6 +54,7 @@ export const WORLD_LEGEND: Record<string, MapCellDef> = {
   N: { water: true, style: 'sea', closed: true },  // 향후 해역 확장을 위해 유지하는 미개방 바다 범례(현재 구현 창에는 미배치) — 통행 불가
   L: { land: true },
   i: { land: true, landStyle: 'ice' }, // 그린란드·스발바르 빙하 — 이동 판정은 L과 같다
+  G: { land: true, landStyle: 'glacier' }, // 북극 육지의 작은 빙하 패치 — 이동 판정은 L과 같다
   '.': { water: true, style: 'sea' }, // 구역 밖 잉여 물(내륙해 등) — 통행만, 낚시·구역 아님
 };
 

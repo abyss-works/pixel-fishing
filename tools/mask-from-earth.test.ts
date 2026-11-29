@@ -159,6 +159,28 @@ describe('islands — 작은 섬 한 칸', () => {
   });
 });
 
+describe('glaciers — 작은 빙하 패치', () => {
+  const win = { lonMin: 55, lonMax: 75, latMin: 24, latMax: 44 };
+  const run = (glaciers: object[]) => {
+    const cfg = { id: 'gl', geo: geoPath, cell: { w: 8, h: 11 }, grid: { cols: 80, rows: 58 }, window: win,
+      globalGrid: GLOBAL, islands: [{ name: '섬', lon: 60.1, lat: 40.2 }], glaciers };
+    const out = join(tmp, 'gl.ts');
+    const r = spawnSync(process.execPath, ['tools/mask-from-earth.mjs', JSON.stringify(cfg), '--out', out],
+      { encoding: 'utf8' });
+    const rows = [...readFileSync(out, 'utf8').matchAll(/^ {2}'([^']*)',$/gm)].map(m => m[1]);
+    return { status: r.status, stderr: r.stderr, rows };
+  };
+
+  it('육지 칸을 G로 바꾸고 물은 건드리지 않는다', () => {
+    const r = run([{ lonMin: 60, lonMax: 60.5, latMin: 40, latMax: 40.5 }, { lonMin: 65, lonMax: 66, latMin: 40, latMax: 41 }]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.rows.join('').split('G').length - 1).toBe(1);
+    expect(r.rows.join('')).not.toContain('GL');
+    expect(r.stderr).toMatch(/빙하 1칸/);
+    expect(r.stderr).toMatch(/glacier '65\.\.66/);
+  });
+});
+
 describe('앵커 facing 검증', () => {
   const withFacing = (facing: string) => {
     const cfg = { id: 'facing', geo: geoPath, cell: { w: 8, h: 11 }, grid: { cols: 488, rows: 232 },

@@ -616,12 +616,13 @@ describe('북극해 마스크', () => {
     expect(cellDefAt(WORLD.map!, ...worldAt(130, 60))?.landStyle, '시베리아는 얼음 아님').toBeUndefined();
   });
 
-  it('범례 q/y/f/A/i가 정의되어 있고 항해 창 크기는 그대로다', () => {
+  it('범례 q/y/f/A/i/G가 정의되어 있고 항해 창 크기는 그대로다', () => {
     expect(WORLD_LEGEND.q).toMatchObject({ water: true, zone: 'arctic' });
     expect(WORLD_LEGEND.y).toMatchObject({ water: true, zone: 'svalbard', label: '스발바르 폴리냐' });
     expect(WORLD_LEGEND.f).toMatchObject({ water: true, zone: 'greenlandfjord', label: '그린란드 피오르' });
     expect(WORLD_LEGEND.A).toMatchObject({ water: true, zone: 'arctic', label: '북극해' });
     expect(WORLD_LEGEND.i).toMatchObject({ land: true, landStyle: 'ice' });
+    expect(WORLD_LEGEND.G).toMatchObject({ land: true, landStyle: 'glacier' });
     expect(WORLD_BOUNDS).toEqual({ x: 0, y: 0, w: 11_520, h: 3_861 });
   });
 
@@ -638,6 +639,56 @@ describe('북극해 마스크', () => {
     }
     expect(cellDefAt(map, 1, 6)?.zone, '서단').toBe('arctic');
     expect(cellDefAt(map, WORLD_BOUNDS.w - 1, 6)?.zone, '동단').toBe('arctic');
+  });
+
+  it('빙하(G) 패치는 8개이고 각 1~3칸이며 북극 육지 위에서 통행 불가다', () => {
+    const map = WORLD.map!;
+    const cells = new Set<number>();
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        if (map.palette[map.codes[r * map.cols + c]]?.landStyle === 'glacier') cells.add(r * map.cols + c);
+      }
+    }
+    expect(cells.size).toBeGreaterThan(0);
+    // 4이웃 연결로 패치를 센다
+    const seen = new Set<number>();
+    const patches: number[] = [];
+    for (const start of cells) {
+      if (seen.has(start)) continue;
+      let size = 0;
+      const stack = [start];
+      seen.add(start);
+      while (stack.length) {
+        const i = stack.pop()!;
+        size++;
+        const c = i % map.cols, r = (i - c) / map.cols;
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nc = c + dc, nr = r + dr;
+          const ni = nr * map.cols + nc;
+          if (nc < 0 || nr < 0 || nc >= map.cols || nr >= map.rows || seen.has(ni) || !cells.has(ni)) continue;
+          seen.add(ni); stack.push(ni);
+        }
+      }
+      patches.push(size);
+    }
+    expect(patches.length).toBe(8);
+    for (const n of patches) {
+      expect(n).toBeGreaterThanOrEqual(1);
+      expect(n).toBeLessThanOrEqual(3);
+    }
+    for (const i of cells) {
+      const c = i % map.cols, r = (i - c) / map.cols;
+      const lat = 85.0344827586207 - (r + 0.5) / 2.9;
+      expect(lat).toBeGreaterThanOrEqual(66.5);
+      expect(canMove(WORLD, c * map.cellW + 4, r * map.cellH + 5), `(${c},${r})`).toBe(false);
+    }
+  });
+
+  it('zoneOf가 스발바르 중심·그린란드 중심·북극해 한가운데에서 각각의 존을 돌려준다', () => {
+    expect(zoneOf(WORLD, ...worldAt(0, 78.6))).toBe('svalbard');
+    expect(zoneOf(WORLD, ...worldAt(-16, 72.5))).toBe('greenlandfjord');
+    expect(zoneOf(WORLD, ...worldAt(30, 75))).toBe('arctic');
+    expect(topZoneOf(zoneOf(WORLD, ...worldAt(0, 78.6))!)).toBe('arctic');
   });
 
   it('북극 q는 날짜변경선까지 전 경도를 덮고, 스발바르·그린란드 특수 해역은 데드존 밖이다', () => {
