@@ -46,9 +46,9 @@ describe('해역 파워 게이트 — 미달 ×4부터 두 배씩, 초과 존', 
     expect(zonesFor(50, 40)).toMatchObject({ yellow: 40, red: 0, mult: 1 });
   });
 
-  it('초과 3레벨 이상 — GOOD 40, PERFECT 20, 상한', () => {
-    expect(zonesFor(55, 40)).toMatchObject({ yellow: 40, red: 20, mult: 1 });
-    expect(zonesFor(100, 40)).toMatchObject({ yellow: 40, red: 20, mult: 1 });
+  it('초과 3레벨 이상 — GOOD 바깥 폭 60 안에 PERFECT 20, 상한', () => {
+    expect(zonesFor(55, 40)).toMatchObject({ yellow: 60, red: 20, mult: 1 });
+    expect(zonesFor(100, 40)).toMatchObject({ yellow: 60, red: 20, mult: 1 });
   });
 
   it('미달 — 존 0, 일반 비중 ×4/×8/×16, 입질 추가 없음', () => {
