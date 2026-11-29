@@ -1,5 +1,5 @@
 // 필드용 배 10단계 그림(48×24, 뱃머리 왼쪽) — 조선소 등 소개용 32×16 그림의 1.5배 해상도로 새로 그린 손 관리 데이터다.
-// 팔레트는 소개용 그림과 같은 공용 12색이다. 윤곽은 렌더러가 덧그린다.
+// 팔레트는 소개용 그림과 같은 공용 12색이다. 배에는 외곽선을 덧그리지 않는다.
 import { BOAT_PALETTE } from './boatSprites.generated.js';
 import type { PixelSprite } from './types.js';
 
@@ -9,6 +9,8 @@ export const FIELD_BOAT_H = 24;
 export const FIELD_BOAT_WATERLINE = 20;
 /** 사람 발이 닿는 행 */
 export const FIELD_BOAT_FEET = 18;
+/** 난간 행 — 이 행부터가 선체(하부), 그 위(0..16)가 돛·선실(상부)이다. 사람은 선체와 상부 사이에 그린다 */
+export const FIELD_BOAT_RAIL = 17;
 /** 단계별 사람이 서는 열(사람 가운데). 3단계만 소개용 그림의 서는 열 11에 1.5를 곱해 내림한 값이다 */
 export const FIELD_BOAT_DECK_COL: Readonly<Record<number, number>> = {"1":21,"2":18,"3":16,"4":31,"5":34,"6":14,"7":27,"8":30,"9":34,"10":10};
 
@@ -314,3 +316,19 @@ export const FIELD_BOAT_SPRITES: Readonly<Record<number, PixelSprite>> = {
     ]],
   },
 };
+
+/** 행 구간 [from, to)만 남기고 나머지를 투명으로 바꾼 그림 — 레이어를 따로 그릴 때 쓴다 */
+function rowRangeSprites(from: number, to: number): Readonly<Record<number, PixelSprite>> {
+  return Object.fromEntries(Object.entries(FIELD_BOAT_SPRITES).map(([tier, sprite]) => [
+    tier,
+    {
+      ...sprite,
+      frames: sprite.frames.map(rows => rows.map((row, y) => (y >= from && y < to ? row : '.'.repeat(sprite.w)))),
+    },
+  ]));
+}
+
+/** 선체(하부) 레이어 — 난간 행부터 배 바닥까지. 사람보다 먼저 그린다 */
+export const FIELD_BOAT_LOWER_SPRITES = rowRangeSprites(FIELD_BOAT_RAIL, FIELD_BOAT_H);
+/** 상부(돛·선실) 레이어 — 난간 행 위. 사람 뒤에 그려 사람이 그 사이에 선다 */
+export const FIELD_BOAT_UPPER_SPRITES = rowRangeSprites(0, FIELD_BOAT_RAIL);
