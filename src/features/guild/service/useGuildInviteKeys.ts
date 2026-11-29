@@ -14,7 +14,8 @@ export function useGuildInviteKeys(guildId: string) {
   const q = useQuery({
     queryKey: guildInviteKeysKey(guildId),
     queryFn: () => readGuildInviteKeys(guildId),
-    staleTime: 15_000,
+    // 창을 열 때마다 유효한 목록을 다시 읽는다. 캐시를 신뢰하면 이미 폐기·만료된 링크가 남는다
+    staleTime: 0,
   });
   const refresh = () => client.invalidateQueries({ queryKey: guildInviteKeysKey(guildId) });
 

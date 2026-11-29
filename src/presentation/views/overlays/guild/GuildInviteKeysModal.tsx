@@ -58,7 +58,7 @@ export default function GuildInviteKeysModal({ guild, me, setToast, onClose }: {
     if (!key) return;
     const ok = await copyText(inviteKeyCopyText(guild.pitch, window.location.origin, guild.code, key));
     if (ok) sendNotice(setToast, { kind: 'system.modalConfirmUtility', text: '초대 링크를 복사했어요.' });
-    else sendNotice(setToast, { kind: 'system.modalRejected', text: '복사하지 못했어요. 직접 옮겨 적어 주세요.', toastText: '복사하지 못했어요.' });
+    else sendNotice(setToast, { kind: 'system.modalRejected', text: '복사하지 못했어요. 복사 버튼을 다시 눌러 주세요.', toastText: '복사하지 못했어요.' });
   };
 
   const revoke = async () => {

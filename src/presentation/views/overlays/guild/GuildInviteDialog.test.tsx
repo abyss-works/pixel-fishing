@@ -14,7 +14,7 @@ const state = vi.hoisted(() => ({
   guildLoading: false,
   guildFailed: false,
   guildRefresh: vi.fn(),
-  act: vi.fn(async () => ({ ok: true as const })),
+  act: vi.fn(async (): Promise<{ ok: true } | { ok: false; error: string }> => ({ ok: true })),
 }));
 
 vi.mock('../../../../features/guild/service/useGuildInvite', () => ({
@@ -104,6 +104,22 @@ describe('GuildInviteDialog 비동기 상태 구분', () => {
     fireEvent.click(screen.getByRole('button', { name: '들어가기' }));
     await waitFor(() => expect(state.act).toHaveBeenCalledWith({ op: 'join', code: 'K7QX2MAB', key: 'InviteKey_0123456789ab' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('가입이 초대 만료로 거부되면 가입 버튼을 즉시 숨기고 만료 안내를 보이며 미리보기를 다시 읽는다', async () => {
+    const onClose = vi.fn();
+    state.settled = true;
+    state.preview = { code: 'K7QX2MAB', name: '새벽선단', level: 3, members: 4, cap: 10, joinMode: 'approval', key: 'valid' };
+    state.act.mockResolvedValueOnce({ ok: false, error: 'invite-expired' });
+    render(<GuildInviteDialog code="K7QX2MAB" inviteKey="InviteKey_0123456789ab" account="u@example.com"
+                              onAccount={vi.fn()} onClose={onClose} setToast={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '들어가기' }));
+    await waitFor(() => expect(state.inviteRefresh).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('button', { name: '들어가기' })).toBeNull();
+    expect(screen.getByText('초대 링크가 만료됐어요. 길드원에게 새 링크를 받아 주세요.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('링크 기간이 지났어요.\n길드원에게 새 링크를 받아 주세요.');
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('키가 없거나 만료된 링크는 가입 버튼 없이 만료 안내만 보이고 확인으로 닫는다', () => {

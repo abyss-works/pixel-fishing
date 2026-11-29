@@ -121,14 +121,14 @@ describe('GuildInviteKeysModal', () => {
     expect(toast).toHaveBeenCalledWith('초대 링크를 복사했어요.');
   });
 
-  it('복사가 막히면 직접 옮겨 적으라고 알린다', async () => {
+  it('복사가 막히면 복사 버튼을 다시 누르라고 알린다', async () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
     s.keys = [key('i1', 'me')];
     s.session.set('i1', 'InviteKey_0123456789ab');
     const toast = vi.fn();
     render(<GuildInviteKeysModal guild={GUILD} me="me" setToast={toast} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: '복사' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('복사하지 못했어요. 직접 옮겨 적어 주세요.', 'warn'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('복사하지 못했어요. 복사 버튼을 다시 눌러 주세요.', 'warn'));
   });
 
   it('새 링크를 만들고, 폐기는 확인 창을 거쳐 보낸다', async () => {

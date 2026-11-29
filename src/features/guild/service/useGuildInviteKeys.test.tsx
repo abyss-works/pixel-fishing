@@ -65,6 +65,19 @@ describe('useGuildInviteKeys', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ['guildInviteKeys', 'g1'] });
   });
 
+  it('창을 다시 열면 목록을 다시 읽는다', async () => {
+    api.readGuildInviteKeys.mockResolvedValue([view('i1')]);
+    const { wrapper } = setup();
+    const first = renderHook(() => useGuildInviteKeys('g1'), { wrapper });
+    await waitFor(() => expect(first.result.current.loading).toBe(false));
+    expect(api.readGuildInviteKeys).toHaveBeenCalledTimes(1);
+
+    first.unmount();
+    const second = renderHook(() => useGuildInviteKeys('g1'), { wrapper });
+    await waitFor(() => expect(api.readGuildInviteKeys).toHaveBeenCalledTimes(2));
+    second.unmount();
+  });
+
   it('상한 거부는 오류 코드를 돌려주고 목록을 다시 읽는다', async () => {
     api.readGuildInviteKeys.mockResolvedValue([]);
     api.createGuildInviteKey.mockResolvedValue({ ok: false, error: 'invite-limit' });
