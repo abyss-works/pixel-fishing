@@ -27,9 +27,10 @@ export interface HatDisplayInfo {
 /** 모자 id를 이름과 머리 미리보기용 외형으로 풀어낸다. 미등록 id는 외형이 null이다 */
 export function resolveHatDisplay(id: string): HatDisplayInfo {
   const hat = hatById(id);
+  // 카탈로그에서 은퇴한 눈사람 세트는 과거 우편·기록에서 이름만 유지한다
   return {
     id,
-    name: hat?.name ?? id,
+    name: hat?.name ?? LEGACY_SNOWMAN_ITEMS[id]?.name ?? id,
     look: hat ? { ...DEFAULT_LOOK, hat: hat.id } : null,
   };
 }

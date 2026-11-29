@@ -234,5 +234,10 @@ describe('resolveHatDisplay', () => {
       name: 'unknown-hat',
       look: null,
     });
+    expect(resolveHatDisplay('snowman-head')).toEqual({
+      id: 'snowman-head',
+      name: '눈사람 머리',
+      look: null,
+    });
   });
 });
