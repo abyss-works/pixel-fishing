@@ -4,8 +4,7 @@ import type { Ctx } from '../common.js';
 import { drawSprite } from '../sprite.js';
 import { fieldBoatHand, fieldBoatLayout, nameplateLayout } from './fieldBoat.js';
 import { BOAT_PALETTE } from '../../../content/sprites/boatSprites.generated.js';
-import { OUTLINE_DARK } from '../../../content/sprites/common.js';
-import { FIELD_BOAT_SPRITES } from '../../../content/sprites/fieldBoatSprites.js';
+import { FIELD_BOAT_LOWER_SPRITES, FIELD_BOAT_UPPER_SPRITES } from '../../../content/sprites/fieldBoatSprites.js';
 import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, isAchievementHat, isEventHat, outfitById } from '../../../content/wardrobe.js';
 import { SNOWMAN_PALETTE } from './scenery.js';
 import type { Hat, Look } from '../../../content/wardrobe.js';
@@ -483,11 +482,13 @@ export function drawPerson(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
   drawOutfit(ctx, x, y, look);
 }
 
-/** 필드의 배 — 그 단계의 필드용 배 그림 위에 사람이 선다. (x, y)는 수면 위 배 가운데이고, 흔들림은 배와 사람이 함께 따른다 */
+/** 필드의 배 — 그 단계의 필드용 배 그림 위에 사람이 선다. (x, y)는 수면 위 배 가운데이고, 흔들림은 배와 사람이 함께 따른다.
+ *  선체 → 사람 → 상부(돛·선실) 순서로 그려 사람이 배의 하부와 상부 사이에 들어간다. 배에는 외곽선을 두르지 않는다 */
 export function drawBoat(ctx: Ctx, x: number, y: number, t: number, look: Look = DEFAULT_LOOK, tier: number) {
   const l = fieldBoatLayout(tier, x, y, t);
-  drawSprite(ctx, FIELD_BOAT_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top, { outline: OUTLINE_DARK });
+  drawSprite(ctx, FIELD_BOAT_LOWER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
   drawPerson(ctx, l.footX, l.footY, look);
+  drawSprite(ctx, FIELD_BOAT_UPPER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
 }
 
 /** 머리 위 말풍선 — 최근 채팅 글, 입력 중이면 'typing', 없으면 null */
