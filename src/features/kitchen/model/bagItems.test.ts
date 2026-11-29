@@ -472,13 +472,13 @@ describe('생명의 기운 상세 모델과 묶음 순서', () => {
 describe('교환 재료 묶음과 상세 모델', () => {
   const FORBIDDEN_PUNCT = /[·—–]/;
 
-  it('교환 재료 8종은 등급 괄호 없는 이름, 전용 로어, 연결 유물, 구역+네임드 획득처, 강화 유무 분기 안내를 갖는다', () => {
+  it('교환 재료 10종은 등급 괄호 없는 이름, 전용 로어, 연결 유물, 구역+네임드 획득처, 강화 유무 분기 안내를 갖는다', () => {
     const view = selectItemSection(
       seed({ boat: 0, items: { 'mat-abyss-lantern': 3, 'mat-clouded-mirror': 1 } }),
       T0,
       'guest',
     );
-    expect(view.materials).toHaveLength(8);
+    expect(view.materials).toHaveLength(10);
     expect(view.materials.map(m => m.id)).toEqual(ARTIFACTS.map(a => a.materialId));
 
     const tooth = view.materials.find(m => m.id === 'mat-abyss-lantern')!;

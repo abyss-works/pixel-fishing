@@ -28,14 +28,14 @@ describe('업적 콘텐츠', () => {
     expect(cosmetic).toHaveLength(52);
     expect(ACHIEVEMENTS.filter(a => a.reward.kind === 'hat')).toHaveLength(52);
 
-    expect(CUMULATIVE_BONUS_SERIES).toHaveLength(41);
-    expect(CUMULATIVE_BONUS_COUNT).toBe(41);
-    expect(ACHIEVEMENTS.length + CUMULATIVE_BONUS_COUNT).toBe(127);
-    expect(new Set(CUMULATIVE_BONUS_SERIES.map(s => s.id)).size).toBe(41);
+    expect(CUMULATIVE_BONUS_SERIES).toHaveLength(43);
+    expect(CUMULATIVE_BONUS_COUNT).toBe(43);
+    expect(ACHIEVEMENTS.length + CUMULATIVE_BONUS_COUNT).toBe(129);
+    expect(new Set(CUMULATIVE_BONUS_SERIES.map(s => s.id)).size).toBe(43);
     expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'global')).toHaveLength(11);
     expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'special')).toHaveLength(1);
     expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'zone')).toHaveLength(21);
-    expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'artifact')).toHaveLength(8);
+    expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'artifact')).toHaveLength(10);
   });
 
   it('폐지된 옛 업적 id는 재사용하지 않는다', () => {

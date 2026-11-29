@@ -23,7 +23,7 @@ describe('진행 업적 구역 보상 산식', () => {
     expect(rows.map(r => ({ zone: r.zone, ev: r.ev }))).toEqual(evs);
   });
 
-  it('4시간어치, 기본 분배 0.5일 때 6개 구역 산출값이 현재 방치 EV 기준과 일치한다', () => {
+  it('4시간어치, 기본 분배 0.5일 때 7개 구역 산출값이 현재 방치 EV 기준과 일치한다', () => {
     const rows = rewardRows({ hours: [4], split: 0.5 });
     const table = rows.map(r => {
       const a = r.amounts[0];
@@ -36,15 +36,16 @@ describe('진행 업적 구역 보상 산식', () => {
       { zone: 'madagascar', zoneGold: 2_000_000, basic: 1_000_000, named: 1_000_000 },
       { zone: 'southatlantic', zoneGold: 10_000_000, basic: 5_000_000, named: 5_000_000 },
       { zone: 'northatlantic', zoneGold: 40_000_000, basic: 20_000_000, named: 20_000_000 },
+      { zone: 'arctic', zoneGold: 250_000_000, basic: 100_000_000, named: 150_000_000 },
     ]);
   });
 
-  it('마지막 구역(northatlantic)도 뒷지역에 의존하지 않고 현재 구역 대표 방치 EV 기준으로 산출된다', () => {
+  it('마지막 구역(arctic)도 뒷지역에 의존하지 않고 현재 구역 대표 방치 EV 기준으로 산출된다', () => {
     const last = rewardRows({ hours: [4], split: 0.5 }).at(-1)!;
-    expect(last.zone).toBe('northatlantic');
-    expect(last.amounts[0].gold).toBe(40_000_000);
-    expect(rewardPlan(4, 0.5).reward('northatlantic', 'basic')).toEqual({ gold: 20_000_000 });
-    expect(rewardPlan(4, 0.5).reward('northatlantic', 'named')).toEqual({ gold: 20_000_000 });
+    expect(last.zone).toBe('arctic');
+    expect(last.amounts[0].gold).toBe(250_000_000);
+    expect(rewardPlan(4, 0.5).reward('arctic', 'basic')).toEqual({ gold: 100_000_000 });
+    expect(rewardPlan(4, 0.5).reward('arctic', 'named')).toEqual({ gold: 150_000_000 });
   });
 
   it('시간어치가 커지면 보상도 크거나 같다', () => {

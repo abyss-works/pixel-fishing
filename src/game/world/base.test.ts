@@ -24,12 +24,12 @@ describe('니올레순항 거점', () => {
     expect(pack.furniture.some(f => f.id === 'ferry')).toBe(true);
   });
 
-  it('현상금 행이 없으므로 수배판 가구를 두지 않는다 — 빠른 이동 표에는 남는다', () => {
-    expect(pack.furniture.some(f => f.id === 'bounty')).toBe(false);
+  it('현상금 행이 있으므로 수배판 가구를 둔다 — 빠른 이동 표에도 남는다', () => {
+    expect(pack.furniture.some(f => f.id === 'bounty')).toBe(true);
     expect(isBountyPort('nyalesund')).toBe(true);
     expect(zoneOfPort('nyalesund')).toBe('arctic');
     expect(BOUNTY_PORT_ZONE.nyalesund).toBe('arctic');
-    expect(BOUNTIES.filter(q => q.zone === 'arctic')).toHaveLength(0);
+    expect(BOUNTIES.filter(q => q.zone === 'arctic')).toHaveLength(13);
   });
 
   it('거점 시설은 서로 겹치지 않고 화면(320×180) 안에 있다', () => {

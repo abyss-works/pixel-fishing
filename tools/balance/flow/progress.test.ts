@@ -27,10 +27,10 @@ describe('기본 상수 회귀', () => {
     expect(hours).toBeLessThan(326);
   });
 
-  it('스냅샷: 의뢰와 토벌을 수행하면 마지막 해역에 약 182시간에 닿는다(밸런스가 바뀌면 갱신)', () => {
+  it('스냅샷: 의뢰와 토벌을 수행하면 마지막 해역에 약 170시간에 닿는다(밸런스가 바뀌면 갱신)', () => {
     const hours = last(run({ bounty: true }).arrivals).hours;
-    expect(hours).toBeGreaterThan(176);
-    expect(hours).toBeLessThan(181);
+    expect(hours).toBeGreaterThan(168);
+    expect(hours).toBeLessThan(173);
   });
 });
 

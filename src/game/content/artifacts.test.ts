@@ -15,7 +15,7 @@ describe('artifacts 데이터 계약', () => {
     expect([...named].sort()).toEqual(NAMED.map(n => n.id).sort());
     for (const a of ARTIFACTS) expect(namedById(a.namedId)!.zones, a.id).toContain(a.zone);
     for (const a of ARTIFACTS) {
-      expect(['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic']).toContain(a.zone);
+      expect(['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic', 'arctic']).toContain(a.zone);
     }
   });
 
@@ -28,8 +28,8 @@ describe('artifacts 데이터 계약', () => {
     }
   });
 
-  it('유물은 8개이고 아다마스토르의 유물은 효과가 고정인 전설 유물이다', () => {
-    expect(ARTIFACTS).toHaveLength(8);
+  it('유물은 10개이고 아다마스토르의 유물은 효과가 고정인 전설 유물이다', () => {
+    expect(ARTIFACTS).toHaveLength(10);
     const a = artifactOfNamed('adamastor')!;
     expect(a).toMatchObject({
       name: '마미 와타의 거울', grade: 'legendary', materialName: '흐려진 손거울',
@@ -48,6 +48,19 @@ describe('artifacts 데이터 계약', () => {
       effects: {}, system: { extraBaitSlots: 1, baitDurationCut: 0.5 },
     });
     expect(artifactOfNamed('guabancex')!.lore).not.toMatch(/[·—–\d]/);
+  });
+
+  it('북극해 유물 2종은 희귀(이동 속도)와 영웅(일반 가중치 감소)이다', () => {
+    expect(artifactOfNamed('kalupiruk')).toMatchObject({
+      id: 'floe-anchor', name: '빙연의 닻줄', grade: 'rare', zone: 'arctic',
+      materialId: 'mat-frozen-anchor', materialName: '얼어붙은 닻줄', effects: { sail: 0.1 },
+    });
+    expect(artifactOfNamed('aupallovik')).toMatchObject({
+      id: 'fjord-sinker', name: '협만의 그물추', grade: 'epic', zone: 'arctic',
+      materialId: 'mat-mossy-sinker', materialName: '이끼 낀 그물추', effects: { commonWeightCut: 0.1 },
+    });
+    expect(artifactOfNamed('aupallovik')!.system).toBeUndefined();
+    expect(artifactOfNamed('kalupiruk')!.lore).toBe('얼음 가장자리에서 끌어 올린 닻줄을 풀어 말린 것이다. 매듭 사이마다 소금기가 하얗게 남아 있다. 이 닻줄을 쓴 배는 얼음 사이에서 노를 덜 저었다.');
   });
 
   it('야스코니우스의 유물은 희귀 등급이고 입질 대기 10%를 줄인다', () => {
@@ -78,7 +91,7 @@ describe('artifacts 데이터 계약', () => {
     }
   });
 
-  it('교환 재료 8종은 연결 유물 로어와 구별되는 전용 설명을 가진다', () => {
+  it('교환 재료 10종은 연결 유물 로어와 구별되는 전용 설명을 가진다', () => {
     const expected: Record<string, string> = {
       'mat-abyss-lantern': '어두운 검회색 표면에 굵은 소금기가 하얗게 말라붙어 있다. 가장자리의 잔 톱니가 아직 무뎌지지 않았고, 바싹 굳은 이빨을 쥔 손바닥이 서늘해진다.',
       'mat-wreck-compass': '놋쇠 뚜껑의 경첩이 푸른 녹으로 굳어 열리지 않는다. 유리에 낀 이끼를 손등으로 훔쳐 내자, 고인 물 너머에서 붉은 바늘 끝이 미세하게 떨린다.',
@@ -88,6 +101,8 @@ describe('artifacts 데이터 계약', () => {
       'mat-scorched-sinker': '돌결 깊숙이 배어든 까만 그을음이 바닷물을 털어 낸 뒤에도 그대로 남았다. 손끝에 검은 재가 묻어나며, 낚싯줄을 꿰던 구멍 가장자리만 반들거린다.',
       'mat-salted-vertebra': '두 손으로 감싸 쥘 만큼 굵고 허연 등뼈가 소금에 절어 빳빳하다. 표면을 덮은 소금 막이 손끝에 닿을 때마다 마른 조개껍데기처럼 서걱거린다.',
       'mat-wet-sargasso-rope': '거친 올 사이로 바닷말 줄기가 엉겨 붙어 밧줄 타래가 한층 무겁다. 물을 한껏 머금은 채 갑판에 놓이자마자, 꼬인 틈에서 짠물이 배어 나온다.',
+      'mat-frozen-anchor': '돌돌 말린 닻줄이 얼어붙은 채 놓여 있다. 매듭마다 박힌 얼음이 풀리지 않고 그대로 굳어 있다. 녹기 전에는 묶인 채로 무게만으로 바닥을 누른다.',
+      'mat-mossy-sinker': '건져 올린 그물추가 이끼에 덮인 채 놓여 있다. 겉은 미끄럽고 차갑게 젖어 손에 무겁다. 닦고 매달기 전이라 어디에도 쓰이지 않은 채 놓여 있다.',
     };
     expect(Object.fromEntries(ARTIFACTS.map(a => [a.materialId, a.materialDescription]))).toEqual(expected);
     for (const a of ARTIFACTS) {

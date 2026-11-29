@@ -92,7 +92,7 @@ describe('네임드 토벌 비용', () => {
   const rows = huntCost('idle');
 
   it('보상과 조우 시간, 줄어드는 수입을 구역마다 낸다', () => {
-    expect(rows.map(r => r.zone)).toEqual(['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic']);
+    expect(rows.map(r => r.zone)).toEqual(['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic', 'arctic']);
     const pacific = rows[0];
     expect(pacific.reward).toBe(BOUNTIES.find(q => q.zone === 'pacific' && q.difficulty === 'named')!.reward);
     expect(pacific.hours).toBeGreaterThan(0);
@@ -102,9 +102,15 @@ describe('네임드 토벌 비용', () => {
 
   // 1-6 가격을 목표 EV에 맞춰 낮춘 결과 같은 구역 네임드 토벌의 손실 비중이 55.8%다.
   // 현상금 보상은 유지하므로 손실 비중 상한을 60%로 두고, 그 아래인지만 제품 근거로 확인한다.
-  it('마지막 수배 구역(북대서양)의 줄어드는 수입 비중은 60% 아래다', () => {
+  it('1-6 수배 구역(북대서양)의 줄어드는 수입 비중은 60% 아래다', () => {
     const own = rows.find(r => r.zone === 'northatlantic')!;
     expect(own.lossOverReward).toBeGreaterThan(0.5);
+    expect(own.lossOverReward).toBeLessThan(0.6);
+  });
+
+  it('마지막 수배 구역(북극해)의 줄어드는 수입 비중은 60% 아래다', () => {
+    const own = rows.find(r => r.zone === 'arctic')!;
+    expect(own.lossOverReward).toBeGreaterThan(0);
     expect(own.lossOverReward).toBeLessThan(0.6);
   });
 });

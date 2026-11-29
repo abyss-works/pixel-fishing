@@ -24,7 +24,7 @@ describe('named 데이터 계약', () => {
     for (const n of NAMED) {
       expect(n.zones.length).toBeGreaterThan(0);
       for (const z of n.zones) {
-        expect(['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic']).toContain(z);
+        expect(['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic', 'arctic']).toContain(z);
       }
     }
   });
@@ -33,12 +33,12 @@ describe('named 데이터 계약', () => {
     const hpByZone: Record<string, number[]> = {};
     for (const n of NAMED) (hpByZone[n.zones[0]] ??= []).push(n.hp);
     expect(hpByZone).toEqual({
-      pacific: [5], seasia: [6], indian: [7], madagascar: [8], southatlantic: [9, 9], northatlantic: [10, 10],
+      pacific: [5], seasia: [6], indian: [7], madagascar: [8], southatlantic: [9, 9], northatlantic: [10, 10], arctic: [11, 11],
     });
   });
 
-  it('네임드는 8마리이고 아다마스토르는 용승대에서만 나온다', () => {
-    expect(NAMED).toHaveLength(8);
+  it('네임드는 10마리이고 아다마스토르는 용승대에서만 나온다', () => {
+    expect(NAMED).toHaveLength(10);
     const a = namedById('adamastor')!;
     expect(a.zones).toEqual(['southatlantic']);
     expect(a.spot).toBe('benguela');
@@ -49,6 +49,13 @@ describe('named 데이터 계약', () => {
     expect(g).toMatchObject({ name: '글로스터 바다뱀', zones: ['northatlantic'], spot: 'azores', shape: 'eel', hp: 10 });
     const q = namedById('guabancex')!;
     expect(q).toMatchObject({ name: '구아반세스', zones: ['northatlantic'], spot: 'bermuda', shape: 'flowing', hp: 10 });
+  });
+
+  it('북극해 네임드 2종은 스발바르 폴리냐와 그린란드 피오르에 각 1종이고 결투 체력 11이다', () => {
+    const k = namedById('kalupiruk')!;
+    expect(k).toMatchObject({ name: '칼루피룩', zones: ['arctic'], spot: 'svalbard', shape: 'flowing', hp: 11 });
+    const a = namedById('aupallovik')!;
+    expect(a).toMatchObject({ name: '아우팔로빅', zones: ['arctic'], spot: 'greenlandfjord', shape: 'ancient', hp: 11 });
   });
 
   it('야스코니우스는 세인트헬레나에서만 나오는 둥근형이고 결투 체력과 가속은 아다마스토르와 같다', () => {
