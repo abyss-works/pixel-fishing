@@ -629,12 +629,12 @@ describe('세계지도(earth) — 전지구 마스크와 좌표 변환', () => {
     expect(earthAt2(20, 0)?.land ?? earthAt2(20, 0)?.water, '아프리카 해안은 정의돼 있다').toBeDefined();
   });
 
-  it('구현 영역 rect는 world 마스크 크기와 스케일 일치한다 (16px/° × 239°×80°)', () => {
+  it('구현 영역 rect는 world 마스크 크기와 스케일 일치한다 (16px/° × 360°×121°)', () => {
     const win = implementedRect();
-    expect(win.w).toBeGreaterThanOrEqual(3816);
-    expect(win.w).toBeLessThanOrEqual(3832);
-    expect(win.h).toBeGreaterThanOrEqual(1274);
-    expect(win.h).toBeLessThanOrEqual(1282);
+    expect(win.w).toBeGreaterThanOrEqual(5752);
+    expect(win.w).toBeLessThanOrEqual(5768);
+    expect(win.h).toBeGreaterThanOrEqual(1928);
+    expect(win.h).toBeLessThanOrEqual(1944);
   });
 
   it('worldToEarth — 항구 앵커가 구현 영역 안에 뜬다', () => {
