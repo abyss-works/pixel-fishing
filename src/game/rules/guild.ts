@@ -56,6 +56,34 @@ export function guildLinkPath(code: string): string {
   return `${GUILD_LINK_PREFIX}${code}`;
 }
 
+
+/** 초대 키의 유효 기간과 한 길드원이 동시에 가질 수 있는 유효 키 수 */
+export const GUILD_INVITE_KEY_TTL_MS = 86_400_000;
+export const GUILD_INVITE_ACTIVE_LIMIT = 3;
+const INVITE_KEY_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+
+/** 초대 키 입력을 저장 비교 형식으로. 앞뒤 공백만 다듬고 형식이 틀리면 null이다 */
+export function normalizeGuildInviteKey(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const key = raw.trim();
+  return INVITE_KEY_PATTERN.test(key) ? key : null;
+}
+
+/** 초대 키의 만료 시각 */
+export function guildInviteExpiresAt(createdAtISO: string): string {
+  return new Date(Date.parse(createdAtISO) + GUILD_INVITE_KEY_TTL_MS).toISOString();
+}
+
+/** 초대 키의 남은 유효 시간(ms). 지났으면 0 */
+export function guildInviteRemainingMs(expiresAtISO: string, nowISO: string): number {
+  return Math.max(0, Date.parse(expiresAtISO) - Date.parse(nowISO));
+}
+
+/** 키를 단 초대 링크 경로 */
+export function guildInviteLinkPath(code: string, key: string): string {
+  return `${guildLinkPath(code)}#${key}`;
+}
+
 /** 가입 방식. open은 자유 가입, approval은 길드장 승인, closed는 새 길드원을 받지 않는다 */
 export const GUILD_JOIN_MODES = ['open', 'approval', 'closed'] as const;
 export type GuildJoinMode = typeof GUILD_JOIN_MODES[number];
@@ -85,14 +113,14 @@ export function parseJoinVia(raw: unknown): GuildJoinVia {
 /**
  * 코드나 링크로 들어오려는 사람에게 일어날 일. join은 바로 들어가고, request는 가입 신청이 된다.
  * 닫힌 길드는 인원과 무관하게 닫힘이고, 열린 길드는 인원이 가득 차면 받지 않는다.
- * 승인 가입은 코드로 오면 신청이 되고, 링크로 오면 길드원이 직접 건넨 초대라서 바로 들어간다.
+ * 승인 가입은 코드로 오면 신청이 되고, 유효한 초대 키가 있으면 길드원이 직접 건넨 초대라서 바로 들어간다.
  * @param activeCount 지금 길드원 수
  */
-export function joinOutcome(mode: GuildJoinMode, activeCount: number, via: GuildJoinVia = 'code'):
+export function joinOutcome(mode: GuildJoinMode, activeCount: number, _via: GuildJoinVia = 'code', inviteKeyValid = false):
   'join' | 'request' | 'closed' | 'guild-full' {
   if (mode === 'closed') return 'closed';
   if (guildFull(activeCount)) return 'guild-full';
-  return mode === 'open' || via === 'link' ? 'join' : 'request';
+  return mode === 'open' || inviteKeyValid ? 'join' : 'request';
 }
 
 /** 가입 신청이 남는 기간. 처리하지 않으면 사라진다 */
