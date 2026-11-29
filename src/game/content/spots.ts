@@ -44,19 +44,19 @@ const DATA = [
   { id: 'benguela',    name: '남대서양 용승대', boatTier: 8, region: 'southatlantic',
     powerReq: 235 }, // Lv46 환산
   { id: 'sthelena',    name: '세인트헬레나',     boatTier: 8, region: 'southatlantic',
-    powerReq: 260 }, // Lv51 환산
+    powerReq: 265 }, // Lv52 환산
   // 1-6 북대서양 — 특수 해역 둘(일반 연안 없음). 두 해역 모두 tier9 한 척으로 연다.
   // 등급 가중치 덮어쓰기가 없어 최신 지역 프리셋을 따른다.
   { id: 'azores',      name: '아조레스 해령',   boatTier: 9, region: 'northatlantic',
-    powerReq: 285 }, // Lv56 환산
+    powerReq: 295 }, // Lv58 환산
   { id: 'bermuda',     name: '버뮤다 삼각지대', boatTier: 9, region: 'northatlantic',
-    powerReq: 315 }, // Lv62 환산
+    powerReq: 325 }, // Lv64 환산
   // 1-7 북극해 — 특수 해역 둘(일반 연안 없음). 두 해역 모두 tier10 극지쇄빙선 한 척으로 연다.
   // 최신 지역 프리셋을 따른다(등급 가중치 덮어쓰기 없음).
   { id: 'svalbard',    name: '스발바르 폴리냐', boatTier: 10, region: 'arctic',
-    powerReq: 345 }, // Lv68 환산
+    powerReq: 355 }, // Lv70 환산
   { id: 'greenlandfjord', name: '그린란드 피오르', boatTier: 10, region: 'arctic',
-    powerReq: 370 }, // Lv73 환산
+    powerReq: 390 }, // Lv77 환산
 ] as const;
 
 export const EVENT_SPOTS = [

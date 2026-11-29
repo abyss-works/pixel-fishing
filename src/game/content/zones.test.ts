@@ -59,10 +59,10 @@ describe('zones 데이터 계약', () => {
     expect(spotsOfRegion('world')).toHaveLength(15);
   });
 
-  it('남대서양: 최상위 존에는 스팟이 없고 용승대와 세인트헬레나가 하위 존이다 (배8, 요구 파워 235·260)', () => {
+  it('남대서양: 최상위 존에는 스팟이 없고 용승대와 세인트헬레나가 하위 존이다 (배8, 요구 파워 235·265)', () => {
     expect(zoneById('southatlantic')!.spots).toEqual([]);
     expect(zoneById('southatlantic')!.group).toBe('world');
-    for (const [id, power] of [['benguela', 235], ['sthelena', 260]] as const) {
+    for (const [id, power] of [['benguela', 235], ['sthelena', 265]] as const) {
       const z = zoneById(id)!;
       expect(z.parent, id).toBe('southatlantic');
       expect(z.spots, id).toEqual([id]);
@@ -73,10 +73,10 @@ describe('zones 데이터 계약', () => {
     }
   });
 
-  it('북대서양: 최상위 존에는 스팟이 없고 아조레스 해령과 버뮤다 삼각지대가 하위 존이다 (배9, 요구 파워 285·315)', () => {
+  it('북대서양: 최상위 존에는 스팟이 없고 아조레스 해령과 버뮤다 삼각지대가 하위 존이다 (배9, 요구 파워 295·325)', () => {
     expect(zoneById('northatlantic')!.spots).toEqual([]);
     expect(zoneById('northatlantic')!.group).toBe('world');
-    for (const [id, power] of [['azores', 285], ['bermuda', 315]] as const) {
+    for (const [id, power] of [['azores', 295], ['bermuda', 325]] as const) {
       const z = zoneById(id)!;
       expect(z.parent, id).toBe('northatlantic');
       expect(z.spots, id).toEqual([id]);
@@ -87,13 +87,13 @@ describe('zones 데이터 계약', () => {
     }
   });
 
-  it('북극해: 최상위 존은 스팟이 없고 스발바르 폴리냐·그린란드 피오르가 하위 존이다 (배10, 요구 파워 345·370)', () => {
+  it('북극해: 최상위 존은 스팟이 없고 스발바르 폴리냐·그린란드 피오르가 하위 존이다 (배10, 요구 파워 355·390)', () => {
     expect(zoneById('arctic')!.spots).toEqual([]);
     expect(zoneById('arctic')!.group).toBe('world');
     expect(zoneById('arctic')!.entryBoat).toBe(10);
     expect(zoneById('arctic')!.gateMsg).toContain('극지쇄빙선(10단계)');
     expect(zoneById('arctic')!.gateMsg).toContain('북극해');
-    for (const [id, power] of [['svalbard', 345], ['greenlandfjord', 370]] as const) {
+    for (const [id, power] of [['svalbard', 355], ['greenlandfjord', 390]] as const) {
       const z = zoneById(id)!;
       expect(z.parent, id).toBe('arctic');
       expect(z.spots, id).toEqual([id]);

@@ -107,7 +107,7 @@ describe('배 명성 대기 ÷ 골드 대기 판정', () => {
 
 describe('전환 시간 범위 판정', () => {
   it('지역 진입 전환의 목표는 인도양 3~4, 모잠비크 9~10, 용승대 25~27시간이다', () => {
-    expect(REGION_ENTRY_TARGET).toEqual({ indian: [3, 4], madagascar: [9, 10], southatlantic: [25, 27], arctic: [90, 105] });
+    expect(REGION_ENTRY_TARGET).toEqual({ indian: [3, 4], madagascar: [9, 10], southatlantic: [25, 27], arctic: [140, 145] });
   });
 
   it('범위 안은 통과, 밖은 위반이다(경계 포함)', () => {
@@ -160,9 +160,9 @@ describe('전환 시간 순서 판정', () => {
 });
 
 describe('알려진 예외 목록', () => {
-  it('명성 비율 목록은 비어 있고 순서 예외는 그린란드 피오르 하나이며 목록에 없는 전환은 기준 그대로 판정한다', () => {
+  it('명성 비율 목록과 순서 예외 목록은 비어 있고 목록에 없는 전환은 기준 그대로 판정한다', () => {
     expect(KNOWN_FAME_RATIO).toEqual({});
-    expect(KNOWN_TIME_ORDER).toEqual({ greenlandfjord: 0.76 });
+    expect(KNOWN_TIME_ORDER).toEqual({});
     expect(judgeFameRatio('southindian', 1.33)).toBe('위반');
     expect(judgeTimeOrder('sthelena', 16, 23)).toBe('위반');
   });

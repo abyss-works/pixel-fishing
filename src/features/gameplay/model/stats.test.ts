@@ -38,7 +38,7 @@ describe('플레이 스탯 화면 데이터', () => {
     expect(selectInitialStatsSpotIndex('world', null, 'pacific', 10, 0)).toBe(indexOf('sea'));
 
     expect(selectInitialStatsSpotIndex('world', null, null, 315, 5)).toBe(indexOf('indian'));
-    expect(selectInitialStatsSpotIndex('world', null, null, 315, 9)).toBe(indexOf('bermuda'));
+    expect(selectInitialStatsSpotIndex('world', null, null, 325, 9)).toBe(indexOf('bermuda'));
     expect(selectInitialStatsSpotIndex('world', null, null, 10, 0)).toBe(indexOf('sea'));
     expect(selectInitialStatsSpotIndex('world', null, 'village', 10, 0)).toBe(indexOf('sea'));
   });

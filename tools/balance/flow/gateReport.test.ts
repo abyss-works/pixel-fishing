@@ -25,7 +25,7 @@ describe('게이트 보고', () => {
   let restore: (() => void) | null = null;
   afterEach(() => { restore?.(); restore = null; });
 
-  it('현재 값에서 개선 0건이고 순서 위반 1건이 있으며 네 가지 판정이 모두 나온다', () => {
+  it('현재 값에서 개선과 위반이 0건이며 통과와 예외가 나온다', () => {
     const c = verdictCounts(gatesReport(opts));
     expect(c['개선']).toBe(0);
     expect(c['위반']).toBe(0);
@@ -127,19 +127,19 @@ describe('게이트 보고', () => {
       expect(inner[3].entryPowerGap).toBe(power('azores') - power('sthelena'));
     });
 
-    it('순서 판정은 리프 이후의 두 번째 전환부터 있고 그린란드 피오르만 알려진 예외다', () => {
+    it('순서 판정은 리프 이후의 두 번째 전환부터 있고 현재 값은 모두 통과다', () => {
       const after = rows.slice(reef);
       expect(after[0].orderVerdict).toBeNull();
       expect(after[0].prevHours).toBeNull();
       for (const r of after.slice(1)) expect(r.orderVerdict, r.to).not.toBeNull();
       for (const r of after.slice(1)) {
-        expect(r.orderVerdict, r.to).toBe(r.to === 'greenlandfjord' ? '예외' : '통과');
+        expect(r.orderVerdict, r.to).toBe('통과');
       }
     });
 
-    it('범위 밖 지역 진입 전환 세 개가 알려진 예외이고 순서 예외는 그린란드 피오르 하나다', () => {
+    it('범위 밖 지역 진입 전환 세 개가 알려진 예외이고 순서 예외는 없다', () => {
       expect(rows.filter(r => r.rangeVerdict === '예외').map(r => r.to)).toEqual(['indian', 'mozstrait', 'benguela']);
-      expect(rows.filter(r => r.orderVerdict === '예외').map(r => r.to)).toEqual(['greenlandfjord']);
+      expect(rows.filter(r => r.orderVerdict === '예외').map(r => r.to)).toEqual([]);
     });
 
     it('일수는 전환 시간 ÷ 8이다', () => {
