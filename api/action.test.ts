@@ -249,7 +249,7 @@ describe('fastCatch 지역 누적 보너스 도감 로드', () => {
     const row = makeStateRow(now);
 
     const empty = makeDb([]);
-    mockRolls([0.738, 0.1, 0.5, 0.5]);
+    mockRolls([0.9479, 0.1, 0.5, 0.5]);
     const plain = await fastCatch(empty.db, 'u1', row, 'sea', 'normal', now, NO_GUILD_EFFECTS, false, {}, []);
     expect(plain.ok && plain.result.type === 'catch' && plain.result.fishId).toBe('mackerel');
     expect(empty.execute).toHaveBeenCalledTimes(2);
@@ -257,7 +257,7 @@ describe('fastCatch 지역 누적 보너스 도감 로드', () => {
     const filled = makeDb([
       { fish_id: 'shark', form: 'normal', count: 20, max_size: 200, first_caught: '2026-01-01' },
     ]);
-    mockRolls([0.738, 0.1, 0.5, 0.5]);
+    mockRolls([0.9479, 0.1, 0.5, 0.5]);
     const boosted = await fastCatch(filled.db, 'u1', row, 'sea', 'normal', now, NO_GUILD_EFFECTS, false, {}, []);
     expect(boosted.ok && boosted.result.type === 'catch' && boosted.result.fishId).toBe('seabream');
     expect(filled.execute).toHaveBeenCalledTimes(2);
@@ -268,14 +268,14 @@ describe('fastCatch 지역 누적 보너스 도감 로드', () => {
     const row = makeStateRow(now);
 
     const empty = makeDb([]);
-    mockRolls([0.995, 0.331, 0.5, 0.5]);
+    mockRolls([0.999, 0.331, 0.5, 0.5]);
     const plain = await fastCatch(empty.db, 'u1', row, 'sea', 'normal', now, NO_GUILD_EFFECTS, false, {}, []);
     expect(plain.ok && plain.result.type === 'catch' && plain.result.fishId).toBe('shark');
 
     const filled = makeDb([
       { fish_id: 'moonveil', form: 'normal', count: 10, max_size: 100, first_caught: '2026-01-01' },
     ]);
-    mockRolls([0.995, 0.331, 0.5, 0.5]);
+    mockRolls([0.999, 0.331, 0.5, 0.5]);
     const boosted = await fastCatch(filled.db, 'u1', row, 'sea', 'normal', now, NO_GUILD_EFFECTS, false, {}, []);
     expect(boosted.ok && boosted.result.type === 'catch' && boosted.result.fishId).toBe('moonveil');
     expect(filled.execute).toHaveBeenCalledTimes(2);
