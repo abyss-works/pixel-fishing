@@ -8,6 +8,7 @@ import {
   outfitDetail, outfitName, previewLook, visibleHats,
 } from '../../../../features/wardrobe/model/wardrobe';
 import Button from '../../../ui/Button';
+import Frame from '../../../ui/Frame';
 import ColorSwatch from '../../../ui/ColorSwatch';
 import Inset from '../../../ui/Inset';
 import ModalCard from '../../../ui/ModalCard';
@@ -28,7 +29,7 @@ const CARD = 'relative flex flex-col items-stretch gap-1 min-w-0 min-h-[96px] bo
 const CARD_FORM = {
   raised: 'bg-surface-2 border-line',
   pressed: 'bg-surface-2 border-gold translate-y-px',
-  sunken: 'bg-bg text-text-dim border-line-dim shadow-[inset_1px_1px_0_var(--bevel-hi),inset_-1px_-1px_0_var(--bevel-lo)]',
+  sunken: 'bg-bg text-text-dim border-line-dim',
 } as const;
 
 // 옷장 창 — 680 폭, 높이 고정. 제목 아래 미리보기 줄(확대 그림, 배 위 필드 크기 그림, 이름)은 어느 탭에서나 같은 자리에 두고,
@@ -129,7 +130,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                            costumePick === c.id && 'border-accent')}>
                       {d.worn && <span className="absolute left-1 top-1 z-1 bg-gold px-1 text-[10px] font-bold leading-4 text-bg">입는 중</span>}
                       {locked && <PixelIcon glyph="lock" size={12} className="absolute right-1 top-1 z-1 text-text-dim" />}
-                      <button type="button" disabled={locked}
+                      <Frame as="button" type="button" disabled={locked}
                               aria-label={`${d.name} 코스튬 고르기${locked ? ', 잠김' : d.worn ? ', 입는 중' : ''}`}
                               onClick={() => setCostumePick(c.id)}
                               className="flex flex-col items-center gap-1 min-w-0 disabled:cursor-default">
@@ -140,7 +141,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                         <span className="text-2xs text-text-dim text-center break-keep leading-tight">
                           {d.worn ? '입는 중' : d.owned ? '가지고 있어요' : d.hint}
                         </span>
-                      </button>
+                      </Frame>
                       <Button size="sm" full
                               variant={d.action === 'unwear' ? 'ghost' : 'primary'}
                               aria-label={`${d.name} 코스튬 ${d.action === 'unwear' ? '벗기' : d.action === 'wear' ? '입기' : '잠김'}`}
@@ -168,7 +169,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                            outfitPick === o.id && 'border-accent')}>
                       {d.worn && <span className="absolute left-1 top-1 z-1 bg-gold px-1 text-[10px] font-bold leading-4 text-bg">입는 중</span>}
                       {locked && <PixelIcon glyph="lock" size={12} className="absolute right-1 top-1 z-1 text-text-dim" />}
-                      <button type="button"
+                      <Frame as="button" type="button"
                               aria-label={`${d.name} 의상 고르기${locked ? ', 잠김' : d.worn ? ', 입는 중' : ''}`}
                               onClick={() => setOutfitPick(o.id)}
                               className="flex flex-col items-center gap-1 min-w-0">
@@ -179,7 +180,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                         <span className="text-2xs text-text-dim">
                           {d.source === 'starter' ? '무료' : locked ? fmtGold(d.price) : '보유'}
                         </span>
-                      </button>
+                      </Frame>
                       {d.action === 'buy' ? (
                         d.buyBlock !== null ? (
                           <Tip wraps text={d.buyBlock} className="block w-full">

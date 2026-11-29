@@ -133,7 +133,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(w.costumes.map(c => c.id)).toEqual(['snowman']);
     expect(w.defaultLook).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
     const wardrobeSummary = CONTENT_AXES.find(a => a.id === 'wardrobe')?.summary ?? '';
-    expect(wardrobeSummary).toContain('모자 60종·의상 6종·코스튬 1종');
+    expect(wardrobeSummary).toContain('모자 60종, 의상 6종, 코스튬 1종');
     expect(wardrobeSummary).not.toContain('팔레트');
     expect(wardrobeSummary).not.toContain('프리셋');
 
