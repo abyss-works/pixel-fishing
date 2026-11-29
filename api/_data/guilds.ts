@@ -638,15 +638,13 @@ export async function revokeGuildInviteKey(withTransaction: Tx, uid: string, gui
   });
 }
 
-export type JoinOutcome =
-  | { ok: true; id: string; result: 'joined' }
+type JoinOutcomeFor<E extends 'not-found' | 'bad-code'> =
+  | { ok: true; id: string; result: 'joined'; guild: string }
   | { ok: true; id: string; result: 'requested'; guild: string; leader: string; nick: string | null }
-  | { ok: false; error: 'bad-code' | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' | 'invite-expired' };
+  | { ok: false; error: E | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' | 'invite-expired' };
 
-export type JoinByGuildIdOutcome =
-  | { ok: true; id: string; result: 'joined' }
-  | { ok: true; id: string; result: 'requested'; guild: string; leader: string; nick: string | null }
-  | { ok: false; error: 'not-found' | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' | 'invite-expired' };
+export type JoinOutcome = JoinOutcomeFor<'bad-code'>;
+export type JoinByGuildIdOutcome = JoinOutcomeFor<'not-found'>;
 
 /** 길드 행을 잠근 뒤 가입 방식과 경로(via)에 따라 바로 가입하거나 가입 신청을 넣는다 */
 async function joinGuildTx<E extends 'not-found' | 'bad-code'>(
@@ -657,11 +655,7 @@ async function joinGuildTx<E extends 'not-found' | 'bad-code'>(
   via: GuildJoinVia,
   notFoundError: E,
   inviteKeyHash: string | null = null,
-): Promise<
-  | { ok: true; id: string; result: 'joined' }
-  | { ok: true; id: string; result: 'requested'; guild: string; leader: string; nick: string | null }
-  | { ok: false; error: E | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' | 'invite-expired' }
-> {
+): Promise<JoinOutcomeFor<E>> {
   const members = await lockMembers(tx, g.id);
   if (!members) return { ok: false, error: notFoundError };
   if (await guildIdOf(tx, uid)) return { ok: false, error: 'already-in-guild' };
@@ -683,7 +677,7 @@ async function joinGuildTx<E extends 'not-found' | 'bad-code'>(
     return { ok: true, id: g.id, result: 'requested', guild: g.name, leader: leader?.uid ?? '', nick: p?.nickname ?? null };
   }
   await addMember(tx, g.id, uid, nowISO);
-  return { ok: true, id: g.id, result: 'joined' };
+  return { ok: true, id: g.id, result: 'joined', guild: g.name };
 }
 
 /**
@@ -704,7 +698,7 @@ export async function joinByGuildId(withTransaction: Tx, uid: string, guildId: s
  * 고유 코드로 들어온다. 가입 방식과 경로(코드, 초대 링크)에 따라 바로 들어가거나(전에 떠났던 길드면 같은 행을 되살린다)
  * 가입 신청을 넣는다. 승인 가입 길드는 서버가 검증한 유효 초대 키가 있을 때만 바로 들어간다.
  * 신청은 한 사람에 하나라 다른 길드에 넣어 둔 신청은 이 신청으로 바뀐다. 들어가면 내 신청은 지운다.
- * 신청이면 알림에 쓸 길드장의 uid, 길드 이름, 신청한 사람의 닉네임을 함께 돌려준다.
+ * 가입과 신청은 알림에 쓸 길드 이름을 함께 돌려준다. 신청은 길드장의 uid와 신청자의 닉네임도 포함한다.
  */
 export async function joinByCode(withTransaction: Tx, uid: string, code: string, nowISO: string, via: GuildJoinVia = 'code', inviteKeyHash: string | null = null):
   Promise<JoinOutcome> {

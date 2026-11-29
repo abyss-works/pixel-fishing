@@ -46,16 +46,16 @@ async function user(): Promise<string> {
 const code = () => `C${String(seq++).padStart(7, 'A').replace(/0/g, 'X').replace(/1/g, 'Y')}`;
 const tx = () => database.withTransaction;
 
-/** 길드를 만들고 고유 코드를 돌려준다 */
-async function make(leader: string, name = `g${seq++}`, at = NOW): Promise<{ id: string; code: string }> {
+/** 길드를 만들고 고유 코드와 이름을 함께 돌려준다 */
+async function make(leader: string, name = `g${seq++}`, at = NOW) {
   const c = code();
   const created = await createGuild(tx(), leader, name, c, at);
   if (!created.ok) throw new Error(created.error);
-  return { id: created.id, code: c };
+  return { id: created.id, code: c, name };
 }
 
 /** 길드장 하나와 길드원 n명이 있는 자유 가입 길드 */
-async function guildWith(n: number): Promise<{ id: string; code: string; leader: string; members: string[] }> {
+async function guildWith(n: number) {
   const leader = await user();
   const g = await make(leader);
   await setJoinSettings(database.db, leader, g.id, { joinMode: 'open' });
@@ -88,7 +88,7 @@ describe('guilds', () => {
     const g = await make(leader);
     await setJoinSettings(database.db, leader, g.id, { joinMode: 'open' });
     const c = await user();
-    expect(await joinByCode(tx(), c, g.code, NOW)).toEqual({ ok: true, id: g.id, result: 'joined' });
+    expect(await joinByCode(tx(), c, g.code, NOW)).toEqual({ ok: true, id: g.id, result: 'joined', guild: g.name });
     expect(await guildIdOf(database.db, c)).toBe(g.id);
     await setJoinSettings(database.db, leader, g.id, { joinMode: 'closed' });
     expect(await joinByCode(tx(), await user(), g.code, NOW)).toEqual({ ok: false, error: 'guild-closed' });
@@ -126,7 +126,7 @@ describe('guilds', () => {
     const a = await user();
     const keyHash = 'a'.repeat(64);
     await client.query('insert into public.guild_invite_keys (guild_id, user_id, key_hash) values ($1, $2, $3)', [g.id, leader, keyHash]);
-    expect(await joinByCode(tx(), a, g.code, NOW, 'link', keyHash)).toEqual({ ok: true, id: g.id, result: 'joined' });
+    expect(await joinByCode(tx(), a, g.code, NOW, 'link', keyHash)).toEqual({ ok: true, id: g.id, result: 'joined', guild: g.name });
     expect(await guildIdOf(database.db, a)).toBe(g.id);
     expect(await myJoinRequest(database.db, a, NOW)).toBeNull();
     const pending = await user();
@@ -508,7 +508,7 @@ describe('길드 재가입 대기 (20시간)', () => {
 
     // 정확히 20시간 경과 시 대기 종료 및 가입·생성 허용
     expect(await rejoinCooldownUntil(database.db, leaver, expectedUntil)).toBeNull();
-    expect(await joinByGuildId(tx(), leaver, gOpen.id, expectedUntil)).toEqual({ ok: true, id: gOpen.id, result: 'joined' });
+    expect(await joinByGuildId(tx(), leaver, gOpen.id, expectedUntil)).toEqual({ ok: true, id: gOpen.id, result: 'joined', guild: gOpen.name });
 
     const creator = await user();
     const g2 = await guildWith(0);
@@ -617,7 +617,7 @@ describe('전체 길드 목록과 guildId 가입·신청', () => {
     expect(await joinByGuildId(tx(), applicant, gFull.id, NOW)).toEqual({ ok: false, error: 'guild-full' });
 
     // 자유 가입 길드에 guildId로 가입하면 기존 신청은 사라지고, 이후 다른 길드 가입 시도는 already-in-guild
-    expect(await joinByGuildId(tx(), applicant, gOpen.id, NOW)).toEqual({ ok: true, id: gOpen.id, result: 'joined' });
+    expect(await joinByGuildId(tx(), applicant, gOpen.id, NOW)).toEqual({ ok: true, id: gOpen.id, result: 'joined', guild: gOpen.name });
     expect(await myJoinRequest(database.db, applicant, NOW)).toBeNull();
     expect(await joinByGuildId(tx(), applicant, gApproval.id, NOW)).toEqual({ ok: false, error: 'already-in-guild' });
   });

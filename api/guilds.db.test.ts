@@ -1,11 +1,23 @@
 // 길드 함수 — 실제 Postgres에서 계정 전용, 만들기·이름 바꾸기·가입 방식·코드로 들어오기·가입 신청 처리·떠나기·내보내기·위임·보너스 기부와
 // 응답 형식, 소속 변경 알림과 실시간 알림을 검사한다.
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { seedUser, startActionEnv, testUid, sessionHeaders, userToken } from './_dbTest/actionHarness.js';
 import type { ActionEnv } from './_dbTest/actionHarness.js';
 import { provideNotify, provideNotifyGuild, providePresence } from './_server/livePresence.js';
 import type { ServerMessage } from '../src/game/rules/live.js';
 import { guildRoutes } from './guilds.js';
+
+const nameLookup = vi.hoisted(() => ({ fail: false }));
+vi.mock('./_data/guilds.js', async importOriginal => {
+  const actual = await importOriginal<typeof import('./_data/guilds.js')>();
+  return {
+    ...actual,
+    guildNameOf: (...args: Parameters<typeof actual.guildNameOf>) => {
+      if (nameLookup.fail) throw new Error('name lookup down');
+      return actual.guildNameOf(...args);
+    },
+  };
+});
 
 let env: ActionEnv;
 const A = testUid(971);
@@ -571,5 +583,31 @@ describe('재가입 대기 (409 rejoin-cooldown 및 cooldownUntil)', () => {
       .toMatchObject({ status: 201, body: { result: 'approved' } });
     expect(await call('/api/guilds', 'POST', L1, { body: { name: '해산후복귀' } }))
       .toMatchObject({ status: 201 });
+  });
+});
+
+describe('가입 알림용 이름 재조회 실패', () => {
+  it('별도 이름 조회가 불가능해도 가입하고 저장된 이름으로 실시간 갱신을 보낸다', async () => {
+    const owner = testUid(9971);
+    const joiner = testUid(9972);
+    const name = '이름조회길드';
+    await seedUser(env.client, { uid: owner, email: 'gn1@test.dev', nickname: 'nmown1', state: {} });
+    await seedUser(env.client, { uid: joiner, email: 'gn2@test.dev', nickname: 'nmjoin1', state: {} });
+    const made = await call('/api/guilds', 'POST', owner, { body: { name } });
+    const id = (made.body as { id: string }).id;
+    await call('/api/guilds/:id', 'PATCH', owner, { params: { id }, body: { joinMode: 'open' } });
+    const code = (await mine(owner)).guild!.code;
+    const guildNoteCount = guildNotes.length;
+    nameLookup.fail = true;
+    try {
+      expect(await call('/api/guild-memberships', 'POST', joiner, { body: { code } }))
+        .toEqual({ status: 201, body: { id, result: 'joined' } });
+    } finally {
+      nameLookup.fail = false;
+    }
+    expect(changes.at(-1)).toEqual([joiner, id]);
+    expect(changeNames.at(-1)).toEqual([joiner, name]);
+    expect(guildNotes.slice(guildNoteCount)).toEqual([[id, { t: 'guild', kind: 'updated', guild: '', nick: null }]]);
+    expect((await mine(joiner)).guild?.id).toBe(id);
   });
 });
