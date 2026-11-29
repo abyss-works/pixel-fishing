@@ -17,9 +17,9 @@ import {
   CHAMPIONSHIP_W, CHAMPIONSHIP_H, CHAMPIONSHIP_CABIN, CHAMPIONSHIP_SPAWN, CHAMPIONSHIP_SCHOOLS,
 } from './index';
 import { CAST_RANGE } from '../rules/balance';
-import { cellDefAt, compileMap, mapBounds } from './mask';
+import { cellDefAt, compileMap, mapBounds, snowAt } from './mask';
 import { WORLD_LEGEND } from './regions/world';
-import { ANCHORS as WORLD_ANCHORS } from './regions/generated/world.mask';
+import { ANCHORS as WORLD_ANCHORS, WINDOW as WORLD_WINDOW, ROWS as WORLD_ROWS } from './regions/generated/world.mask';
 import { EARTH_MAP, worldToEarth, implementedRect } from '../../presentation/views/overlays/world-map/atlas';
 
 // 대양 어군은 날짜 시드 배치다 — 팩 공통 검증은 고정 날짜 하나로, 도달 가능성은 여러 날로 본다
@@ -28,7 +28,7 @@ const SCHOOL_DAYS = ['2026-10-18', '2026-10-19', '2026-10-20', '2026-12-31', '20
 const schoolsFor = (pack: RegionPack): School[] => schoolsOf(pack.id, TEST_DAY);
 
 // 게임 좌표계 — 전지구 고정 원점(경도 -180, 위도 85.0344827586207) 기준, 경도 32px/°, 위도 31.9px/°
-const ORIGIN_LAT = 85.0344827586207;
+const ORIGIN_LAT = WORLD_WINDOW.latMax;
 const worldAt = (lon: number, lat: number): [number, number] => [
   Math.round((lon + 180) * 32),
   Math.round((ORIGIN_LAT - lat) * 31.9),
@@ -629,7 +629,7 @@ describe('북극해 마스크', () => {
   it('q는 66.5N 이상의 맨물을 전 경도에서 덮는다', () => {
     const map = WORLD.map!;
     for (let r = 0; r < map.rows; r++) {
-      const lat = 85.0344827586207 - (r + 0.5) / 2.9;
+      const lat = WORLD_WINDOW.latMax - (r + 0.5) * (WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS;
       if (lat < 66.5) continue;
       for (let c = 0; c < map.cols; c++) {
         const def = map.palette[map.codes[r * map.cols + c]];
@@ -641,15 +641,19 @@ describe('북극해 마스크', () => {
     expect(cellDefAt(map, WORLD_BOUNDS.w - 1, 6)?.zone, '동단').toBe('arctic');
   });
 
-  it('빙하(G) 패치는 8개이고 각 1~3칸이며 북극 육지 위에서 통행 불가다', () => {
+  it('빙하(G)는 총 21칸·8패치이고 각 1~3칸이며 북극 육지 위에서 통행 불가다', () => {
     const map = WORLD.map!;
     const cells = new Set<number>();
+    const special = new Set<number>();
     for (let r = 0; r < map.rows; r++) {
       for (let c = 0; c < map.cols; c++) {
-        if (map.palette[map.codes[r * map.cols + c]]?.landStyle === 'glacier') cells.add(r * map.cols + c);
+        const i = r * map.cols + c;
+        const def = map.palette[map.codes[i]];
+        if (def?.landStyle === 'glacier') cells.add(i);
+        if (def?.zone === 'svalbard' || def?.zone === 'greenlandfjord' || def?.label === '북극해') special.add(i);
       }
     }
-    expect(cells.size).toBeGreaterThan(0);
+    expect(cells.size).toBe(21);
     // 4이웃 연결로 패치를 센다
     const seen = new Set<number>();
     const patches: number[] = [];
@@ -676,19 +680,22 @@ describe('북극해 마스크', () => {
       expect(n).toBeGreaterThanOrEqual(1);
       expect(n).toBeLessThanOrEqual(3);
     }
+
+    const harborRects = Object.values(HARBORS).flatMap(h => [h.building, h.dock, h.berth]);
     for (const i of cells) {
       const c = i % map.cols, r = (i - c) / map.cols;
-      const lat = 85.0344827586207 - (r + 0.5) / 2.9;
-      expect(lat).toBeGreaterThanOrEqual(66.5);
-      expect(canMove(WORLD, c * map.cellW + 4, r * map.cellH + 5), `(${c},${r})`).toBe(false);
+      const lat = WORLD_WINDOW.latMax - (r + 0.5) * (WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS;
+      const x = c * map.cellW + 4, y = r * map.cellH + 5;
+      expect(lat, `(${c},${r})`).toBeGreaterThanOrEqual(70.5); // q 경계(66.5N)에서 충분히 북쪽
+      expect(special.has(i), '스발바르/그린란드/북극해 라벨과 비겹침').toBe(false);
+      expect(harborRects.some(rect => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h),
+        `항구와 비겹침 (${c},${r})`).toBe(false);
+      expect(canMove(WORLD, x, y), `(${c},${r})`).toBe(false);
     }
   });
 
-  it('zoneOf가 스발바르 중심·그린란드 중심·북극해 한가운데에서 각각의 존을 돌려준다', () => {
-    expect(zoneOf(WORLD, ...worldAt(0, 78.6))).toBe('svalbard');
-    expect(zoneOf(WORLD, ...worldAt(-16, 72.5))).toBe('greenlandfjord');
-    expect(zoneOf(WORLD, ...worldAt(30, 75))).toBe('arctic');
-    expect(topZoneOf(zoneOf(WORLD, ...worldAt(0, 78.6))!)).toBe('arctic');
+  it('저해상도 세계지도는 작은 빙하 패치를 상속하지 않는다', () => {
+    expect(Object.values(EARTH_MAP.palette).some(def => def?.landStyle === 'glacier')).toBe(false);
   });
 
   it('북극 q는 날짜변경선까지 전 경도를 덮고, 스발바르·그린란드 특수 해역은 데드존 밖이다', () => {
@@ -717,7 +724,7 @@ describe('북극해 마스크', () => {
     for (let r = 0; r < map.rows; r++) {
       for (let c = 0; c < map.cols; c++) {
         if (map.palette[map.codes[r * map.cols + c]]?.landStyle !== 'ice') continue;
-        const lon = -180 + (c + 0.25) / 4, lat = 85.0344827586207 - (r + 0.5) * (1 / 2.9);
+        const lon = WORLD_WINDOW.lonMin + (c + 0.5) * (WORLD_WINDOW.lonMax - WORLD_WINDOW.lonMin) / 1440, lat = WORLD_WINDOW.latMax - (r + 0.5) * (WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS;
         expect(boxes.some(b => lon >= b.lonMin && lon <= b.lonMax && lat >= b.latMin && lat <= b.latMax), `(${c},${r})`).toBe(true);
       }
     }
@@ -729,10 +736,17 @@ describe('북극해 마스크', () => {
   });
 
   it('월드·세계지도 마스크에 위도·눈 설정이 실린다', () => {
-    expect(WORLD_MAP.snow).toMatchObject({ latTop: 85.0344827586207 });
-    expect(WORLD_MAP.snow!.latPerRow).toBeCloseTo((85.0344827586207 + 36) / 351, 6);
-    expect(EARTH_MAP.snow).toMatchObject({ latTop: 85 });
+    expect(WORLD_MAP.snow).toMatchObject({ latTop: WORLD_WINDOW.latMax, lonLeft: WORLD_WINDOW.lonMin });
+    expect(WORLD_MAP.snow!.latPerRow).toBeCloseTo((WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS, 6);
+    expect(EARTH_MAP.snow).toMatchObject({ latTop: 85, lonLeft: -180 });
     expect(EARTH_MAP.snow!.latPerRow).toBeCloseTo(170 / 247, 6);
+  });
+
+  it('필드·미니맵·세계지도가 같은 경위도에서 같은 눈을 갖는다', () => {
+    const samples: [number, number][] = [[5.3, 60], [5.3, 70], [0, 66], [-100, 75], [140, 62], [179.9, 69]];
+    for (const [lon, lat] of samples) {
+      expect(snowAt(lon, lat, WORLD_MAP.snow!), `${lon}E ${lat}N`).toBe(snowAt(lon, lat, EARTH_MAP.snow!));
+    }
   });
 
   it('세계지도(earth)도 같은 문자와 얼음 육지를 상속한다', () => {

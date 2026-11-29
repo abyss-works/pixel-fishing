@@ -7,7 +7,7 @@ import type { CompiledMap, MapCellDef, Point, Rect, SnowField } from './types';
 export interface GridPlacement { colOffset: number; rowOffset: number; globalCols: number }
 
 /** placement를 생략하면 격자의 서북 모서리가 원점이다(전지구 격자를 쓰지 않는 마스크).
- *  snow를 주면 렌더러가 셀 위도에 따라 눈 패치를 찍는다(지구 지형 마스크 전용). */
+ *  snow를 주면 렌더러가 셀의 경위도에 따라 눈 패치를 찍는다(경위도 정보가 있는 지형 마스크용). */
 export function compileMap(
   cellW: number,
   cellH: number,
@@ -92,4 +92,52 @@ export function zoneLabelAnchors(map: CompiledMap): { text: string; x: number; y
     x: map.originX + ((b.x0 + b.x1 + 1) / 2) * map.cellW,
     y: map.originY + b.r0 * map.cellH,
   }));
+}
+
+/** 지리 창과 격자 크기에서 눈 설정을 파생한다 — 월드·지구 마스크가 같은 식을 쓴다 */
+export function snowFieldOf(
+  win: { lonMin: number; lonMax: number; latMin: number; latMax: number },
+  rows: number,
+  cols: number,
+): SnowField {
+  return {
+    latTop: win.latMax,
+    latPerRow: (win.latMax - win.latMin) / rows,
+    lonLeft: win.lonMin,
+    lonPerCol: (win.lonMax - win.lonMin) / cols,
+    snowGrid: { lon: 0.5, lat: 0.5 },
+  };
+}
+
+const SNOW_HASH_A = 374761393, SNOW_HASH_B = 668265263;
+const hashCell = (x: number, y: number): number => {
+  let h = Math.imul(x, SNOW_HASH_A) + Math.imul(y, SNOW_HASH_B);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+/** 눈 확률 — 58N 미만 0, 70N 이상 1로 단조 증가하는 smoothstep */
+export function snowProbability(lat: number, snow: SnowField): number {
+  const from = snow.fromLat ?? 58, to = snow.toLat ?? 70;
+  if (lat <= from) return 0;
+  if (lat >= to) return 1;
+  const t = (lat - from) / Math.max(1e-6, to - from);
+  return t * t * (3 - 2 * t);
+}
+
+/** 공통 경위도 격자의 칸 — 지도 해상도와 무관하게 같은 지점은 같은 칸이다 */
+export function snowGridCell(lon: number, lat: number, snow: SnowField): { x: number; y: number } {
+  const g = snow.snowGrid ?? { lon: 0.5, lat: 0.5 };
+  return { x: Math.round(lon / g.lon), y: Math.round(lat / g.lat) };
+}
+
+/** 한 지점의 눈 해시 — salt는 셀 내부 패치 모양용 */
+export function snowHash(lon: number, lat: number, snow: SnowField, salt = 0): number {
+  const { x, y } = snowGridCell(lon, lat, snow);
+  return hashCell(x + salt * 131, y + salt * 977);
+}
+
+/** 한 지점에 눈이 있는가 — 필드·미니맵·세계지도가 같은 함수를 쓴다 */
+export function snowAt(lon: number, lat: number, snow: SnowField): boolean {
+  return snowHash(lon, lat, snow) < snowProbability(lat, snow);
 }

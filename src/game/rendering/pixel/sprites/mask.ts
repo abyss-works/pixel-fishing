@@ -6,7 +6,7 @@ import { R, label } from '../common.js';
 import type { Ctx } from '../common.js';
 import { WATER_STYLE } from '../styles.js';
 import type { CompiledMap, MapCellDef, Rect } from '../../../world/types';
-import { zoneLabelAnchors } from '../../../world/mask';
+import { snowAt, snowHash, snowProbability, zoneLabelAnchors } from '../../../world/mask';
 
 const LAND = '#74c69d', LAND_HI = '#8fd6b0', SAND = '#e9c46a', SPECK = '#2d6a4f';
 // 빙하·만년설 팔레트 — 육지 landStyle 'ice'. 이동 판정은 육지와 같고 색만 다르다
@@ -28,12 +28,6 @@ const MONO_LAND = '#7e8882', MONO_LAND_HI = '#949e98', MONO_SAND = '#a8b0ac', MO
 const LABEL_CACHE = new WeakMap<CompiledMap, { text: string; x: number; y: number }[]>();
 
 type RGB = readonly [number, number, number];
-/** 격자 전지구 좌표 해시 — 세계지도와 필드가 같은 칸에서 같은 눈 패치를 갖게 한다 */
-const cellHash = (x: number, y: number): number => {
-  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
 const rgbOf = (h: string): RGB => {
   const n = parseInt(h.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -155,30 +149,27 @@ function paintGrid(
   // 1.5패스 — 위도 기반 눈. 물·얼음(i)·빙하(G)는 제외하고 육지 풀에만 찍는다.
   // 확률은 58N→70N으로 부드럽게 올라가고, 셀 해시로 듬성듬성 패치를 만들어 하드 라인이 없다.
   if (map.snow) {
-    const { latTop, latPerRow, fromLat = 58, toLat = 70 } = map.snow;
-    const span = Math.max(1e-6, toLat - fromLat);
+    const { latTop, latPerRow, lonLeft, lonPerCol } = map.snow;
     for (let r = r0; r <= r1; r++) {
       const lat = latTop - (r + 0.5) * latPerRow;
-      if (lat <= fromLat) continue;
-      const t = Math.min(1, (lat - fromLat) / span);
-      const prob = Math.min(0.98, t * t * (3 - 2 * t));
+      if (snowProbability(lat, map.snow) <= 0) continue;
       const rowMono = monoRow(r);
       for (let c = c0; c <= c1; c++) {
         if (rowMono || monoCol(c)) continue;
         const def = at(c, r);
         if (!def?.land || def.landStyle) continue;
-        const gx = c + map.colOffset, gy = r + map.rowOffset;
-        if (cellHash(gx, gy) >= prob) continue;
+        const lon = lonLeft + (c + 0.5) * lonPerCol;
+        if (!snowAt(lon, lat, map.snow)) continue;
         const x = c * sw, y = r * sh;
         if (!detail) {
           // 미니맵·세계지도 — 축소해도 보이게 셀 안쪽을 한 덩이로 밝힌다
           R(ctx, x + 1, y + 2, sw - 2, sh - 4, SNOW);
           continue;
         }
-        const n = 1 + Math.floor(cellHash(gx + 101, gy + 257) * 3);
+        const n = 1 + Math.floor(snowHash(lon, lat, map.snow, 1) * 3);
         for (let i = 0; i < n; i++) {
-          const hx = cellHash(gx + i * 13 + 7, gy + i * 29 + 11);
-          const hy = cellHash(gx + i * 71 + 3, gy + i * 97 + 5);
+          const hx = snowHash(lon, lat, map.snow, 2 + i * 2);
+          const hy = snowHash(lon, lat, map.snow, 3 + i * 2);
           R(ctx, x + 1 + Math.floor(hx * (sw - 4)), y + 1 + Math.floor(hy * (sh - 4)),
             3, 2, i % 2 === 0 ? SNOW : SNOW_SHADE);
         }

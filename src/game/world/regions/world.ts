@@ -14,8 +14,8 @@ import type { BaseId, MapCellDef, Point, RegionPack } from '../types';
 import { placeHarbor } from '../harborPlacement';
 import { isSeaFacing } from '../harborPlacement';
 import type { HarborPlacement } from '../harborPlacement';
-import { compileMap, mapBounds } from '../mask';
-import { CELL_W, CELL_H, MASK_ROWS, ANCHORS, WINDOW, GRID_OFFSET, GLOBAL_COLS, ROWS } from './generated/world.mask';
+import { compileMap, mapBounds, snowFieldOf } from '../mask';
+import { CELL_W, CELL_H, MASK_ROWS, ANCHORS, WINDOW, GRID_OFFSET, GLOBAL_COLS, ROWS, COLS } from './generated/world.mask';
 
 const A = ANCHORS;
 
@@ -58,10 +58,10 @@ export const WORLD_LEGEND: Record<string, MapCellDef> = {
   '.': { water: true, style: 'sea' }, // 구역 밖 잉여 물(내륙해 등) — 통행만, 낚시·구역 아님
 };
 
-// 눈 전이 — 창의 북단에서 행마다 위도를 파생한다(58N부터 70N까지 확률·밀도 상승)
-const SNOW = { latTop: WINDOW.latMax, latPerRow: (WINDOW.latMax - WINDOW.latMin) / ROWS };
+// 눈 전이 — 지리 창과 격자에서 공통 식으로 파생한다(58N부터 70N까지 확률·밀도 상승)
 export const WORLD_MAP = compileMap(CELL_W, CELL_H, WORLD_LEGEND, MASK_ROWS,
-  { colOffset: GRID_OFFSET.col, rowOffset: GRID_OFFSET.row, globalCols: GLOBAL_COLS }, SNOW);
+  { colOffset: GRID_OFFSET.col, rowOffset: GRID_OFFSET.row, globalCols: GLOBAL_COLS },
+  snowFieldOf(WINDOW, ROWS, COLS));
 /** 항해 창이 차지하는 게임 좌표 영역 — 이 밖은 이동할 수 없다 */
 export const WORLD_BOUNDS = mapBounds(WORLD_MAP);
 

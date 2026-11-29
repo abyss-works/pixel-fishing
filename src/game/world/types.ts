@@ -113,10 +113,16 @@ export interface SnowField {
   latTop: number;
   /** 행 하나가 내려가는 위도(양수) */
   latPerRow: number;
+  /** 첫 열 서쪽 가장자리의 경도 */
+  lonLeft: number;
+  /** 열 하나가 동쪽으로 가는 경도(양수) */
+  lonPerCol: number;
   /** 이 위도 아래는 눈 0 */
   fromLat?: number;
   /** 이 위도 이상은 거의 전부 덮는다 */
   toLat?: number;
+  /** 해상도와 무관한 공통 눈 격자(도) — 필드·미니맵·세계지도가 같은 지점에서 같은 눈을 갖는다 */
+  snowGrid?: { lon: number; lat: number };
 }
 
 /** 지역 소개 — 사이드바 지역 탭·도감 서브탭용 로어/팁 (구 게임 데이터 REGION_INFO 흡수) */
