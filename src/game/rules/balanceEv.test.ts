@@ -103,7 +103,7 @@ describe('balanceEv 통합 EV 엔진', () => {
 
     const specAtEntry = rodSpec(spot, entry);
     expect(axisAvailable(specAtEntry, 'normal')).toBe(true);
-    expect(axisAvailable(specAtEntry, 'good')).toBe(true);
+    expect(axisAvailable(specAtEntry, 'good')).toBe(false);
     expect(axisAvailable(specAtEntry, 'perfect')).toBe(false);
     expect(axisOptions(specAtEntry, 'idle')).toEqual({ commonMult: specAtEntry.idleBoost });
 

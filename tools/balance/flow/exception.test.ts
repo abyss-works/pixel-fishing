@@ -40,11 +40,12 @@ describe('진입 레벨 대비 수입', () => {
     for (let o = 0; o < 4; o++) expect(cell('sthelena', o + 1).goldPerHour).toBeGreaterThanOrEqual(cell('sthelena', o).goldPerHour);
   });
 
-  it('수동 축은 미달이면 무판정, 진입 이상이면 GOOD이다', () => {
+  it('수동 축은 미달이면 무판정, 진입은 무판정, +1 이상이면 GOOD이다', () => {
     const manual = incomeByOffset('manual').find(r => r.spot === 'sea')!;
     const at = (o: number) => manual.cells[OFFSETS.indexOf(o as never)]!;
     expect(at(-1).goldPerHour).toBe(rates('sea', entryLevel('sea') - 1, 'normal').goldPerHour);
-    expect(at(0).goldPerHour).toBe(rates('sea', entryLevel('sea'), 'good').goldPerHour);
+    expect(at(0).goldPerHour).toBe(rates('sea', entryLevel('sea'), 'normal').goldPerHour);
+    expect(at(1).goldPerHour).toBe(rates('sea', entryLevel('sea') + 1, 'good').goldPerHour);
   });
 });
 

@@ -23,13 +23,13 @@ describe('밸런스 측정 모델', () => {
     expect(headroom(100, 90)).toBeCloseTo(-0.1);
   });
 
-  it('진입 레벨 스펙은 노란 존만 있고 방치 배수는 1이다', () => {
+  it('진입 레벨 스펙은 존이 없고 방치 배수는 1이다', () => {
     const spot = SPOTS[2].id;
     const spec = rodSpec(spot, entryLevel(spot));
-    expect(spec.yellow).toBe(20);
+    expect(spec.yellow).toBe(0);
     expect(spec.red).toBe(0);
     expect(spec.idleBoost).toBe(1);
-    expect(axisAvailable(spec, 'good')).toBe(true);
+    expect(axisAvailable(spec, 'good')).toBe(false);
     expect(axisAvailable(spec, 'perfect')).toBe(false);
   });
 

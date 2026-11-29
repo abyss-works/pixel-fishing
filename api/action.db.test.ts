@@ -3216,7 +3216,7 @@ describe('게스트 동적 쿠폰 FOR UPDATE 재확인', () => {
 
 describe('수동 캐치 claimCheck 이벤트 기록', () => {
   it('수동 캐치에는 claimCheck(ok/mismatch/missing-pos)가 기록되고 응답 판정은 유지되며 auto에는 미기록된다', async () => {
-    const state = { firstCatch: endedFirstCatch() };
+    const state = { firstCatch: endedFirstCatch(), rod: 2 };
     const sweepMs = rodAxes({ ...newState(), ...state }).sweep.value * 1000;
 
     const okUid = await seed({ state });
