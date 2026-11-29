@@ -21,16 +21,16 @@ describe('8시간 환산', () => {
 });
 
 describe('기본 상수 회귀', () => {
-  it('스냅샷: 마지막 해역(그린란드 피오르)까지 약 323시간 걸린다(밸런스가 바뀌면 갱신)', () => {
+  it('스냅샷: 마지막 해역(그린란드 피오르)까지 약 593.8시간 걸린다(밸런스가 바뀌면 갱신)', () => {
     const hours = last(run().arrivals).hours;
-    expect(hours).toBeGreaterThan(321);
-    expect(hours).toBeLessThan(326);
+    expect(hours).toBeGreaterThan(591);
+    expect(hours).toBeLessThan(596);
   });
 
-  it('스냅샷: 의뢰와 토벌을 수행하면 마지막 해역에 약 170시간에 닿는다(밸런스가 바뀌면 갱신)', () => {
+  it('스냅샷: 의뢰와 토벌을 수행하면 마지막 해역에 약 246.9시간에 닿는다(밸런스가 바뀌면 갱신)', () => {
     const hours = last(run({ bounty: true }).arrivals).hours;
-    expect(hours).toBeGreaterThan(168);
-    expect(hours).toBeLessThan(173);
+    expect(hours).toBeGreaterThan(244);
+    expect(hours).toBeLessThan(249);
   });
 });
 

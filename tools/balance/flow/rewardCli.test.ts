@@ -79,7 +79,7 @@ describe('보상 출력', () => {
     expect(r.achievements!.rows).toHaveLength(7);
     const json = JSON.parse(JSON.stringify(r)).achievements;
     expect(json.rows.map((x: { amounts: { gold: number }[] }) => x.amounts[0].gold)).toEqual([
-      45_000, 200_000, 550_000, 2_000_000, 10_000_000, 40_000_000, 250_000_000,
+      45_000, 200_000, 550_000, 2_000_000, 10_000_000, 45_000_000, 250_000_000,
     ]);
     expect('fame' in json.rows[0].amounts[0]).toBe(false);
   });
