@@ -394,10 +394,10 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
   /** 서버 저장 상태 읽기 — 요청 속도 초과(429)면 기다렸다 다시 시도하고, 끝내 실패하면 network 실패로 던진다 */
   const loadSave = (signal: AbortSignal) => retryOnRateLimit(() => gameGatewayRef.current.load(), signal);
 
-  // 접속 기록 — DAU·리텐션의 정본(events)이고, 서버는 접속한 창을 계정의 활성 창으로 삼는다.
+  // 접속 기록 — DAU·리텐션의 정본(events)이다. 서버는 마지막으로 상태를 저장한 창을 계정의 조작 창으로 삼는다.
   // 세션 시작과 계정 교체마다 보내고, 응답이 올 때까지 플레이를 열지 않는다.
   // 요청 속도 초과(429)는 기다렸다 다시 시도하고, 약관 미동의(consent-required) 외 모든 실패(네트워크·5xx·401·423·426)도
-  // 삼키지 않고 전파해 active_client 갱신 없이 플레이 화면으로 넘어가지 않게 한다.
+  // 삼키지 않고 전파해, 접속을 마친 것으로 처리하지 않고 플레이 화면으로 넘어가지 않게 한다.
   const boot = async (signal: AbortSignal): Promise<void> => {
     try {
       await retryOnRateLimit(async () => { await dispatch({ type: 'boot', buildId: BUILD_ID }); }, signal);

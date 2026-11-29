@@ -28,7 +28,7 @@ import LoadingOverlay from './presentation/views/overlays/update/LoadingOverlay'
 import { DevEnvContext, devEnvOf } from './presentation/views/devtools/devEnv';
 import { BUILD_LABEL, DEPLOY_ENV } from './buildId';
 import { QueryProvider } from './core/QueryProvider';
-import { initClientMetrics } from './platform/api';
+import { initClientMetrics, markWindowClaim } from './platform/api';
 
 // 장소 복원 규칙: 지금 열린 바다 지역이면 그 지역에서, 닫힌·알 수 없는 지역이면 배 1단계 미만은 마을·이상은 고향 항구에서 시작하고,
 // 거점(집·항구)은 그대로 재개한다. 바다 지역 안의 좌표는 마지막 위치(resumePoint)가 정한다.
@@ -204,7 +204,7 @@ function AppContent() {
               onAccept={acceptConsent}
               onRetryLoad={retryLoadConsent}
             />
-          ) : blocker === 'update' ? <UpdateModal /> : blocker === 'replaced' ? <SessionReplacedModal /> : blocker === 'rate-limited' ? <RateLimitModal /> : blocker === 'unsaved' ? <UnsavedModal /> : loading ? <LoadingOverlay /> : null
+          ) : blocker === 'update' ? <UpdateModal /> : blocker === 'replaced' ? <SessionReplacedModal onContinue={() => { markWindowClaim(); window.location.reload(); }} /> : blocker === 'rate-limited' ? <RateLimitModal /> : blocker === 'unsaved' ? <UnsavedModal /> : loading ? <LoadingOverlay /> : null
         }
         badge={DEV_ENV && LazyEnvBadge ? (
           <Suspense fallback={null}>

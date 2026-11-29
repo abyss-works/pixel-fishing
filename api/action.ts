@@ -620,7 +620,7 @@ async function route(req: Req, res: Res): Promise<void> {
 
   // 창 검사 — 다른 창이 최근에 상태를 저장했다면 이 창의 액션은 423이다.
   // 마지막 저장 시각이 인계 기준을 지났으면 이 액션이 저장되며 창을 넘겨받는다.
-  // 접속(boot)은 창을 바꾸지 않고, 창 식별자가 없으면 활성 창 기록이 있는 동안 거부한다.
+  // 인계 요청이 없는 접속(boot)은 창을 바꾸지 않고, 창 식별자가 없으면 활성 창 기록이 있는 동안 거부한다.
   if (action.type !== 'boot') {
     if (clientId === null) {
       if (row.active_client) throw new ApiError(423, 'session-replaced');

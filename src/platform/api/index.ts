@@ -42,6 +42,7 @@ export { readPlayer, searchPlayers } from '../adapters/player';
 export { readAwayReport, watchAway } from '../adapters/away';
 export { readLastPosition } from '../adapters/position';
 export { ConsentRequiredError, isConsentRequiredError, subscribeConsentRequired } from '../adapters/requestFailure';
+export { markWindowClaim } from '../adapters/clientWindow';
 export {
   soundApi, playSfx, ensureSoundEngineSync, getSoundSettings, subscribeSoundSettings,
 } from './sound';

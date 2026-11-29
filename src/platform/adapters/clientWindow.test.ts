@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clientId, markWindowClaim, takeWindowClaim } from './clientWindow';
+import { clearWindowClaim, clientId, markWindowClaim, peekWindowClaim, takeWindowClaim } from './clientWindow';
 
 /** sessionStorage 대역 — 노드 환경에는 저장소가 없다 */
 function fakeStorage(): Storage {
@@ -32,13 +32,25 @@ describe('창 식별자', () => {
     expect(clientId()).toBe('11111111-1111-4111-8111-111111111111');
   });
 
-  it('저장소를 쓸 수 없어도 값을 돌려준다', () => {
+  it('저장소를 쓸 수 없어도 같은 탭에서는 같은 값을 돌려준다', () => {
     vi.stubGlobal('sessionStorage', undefined);
-    expect(clientId()).toEqual(expect.any(String));
+    const first = clientId();
+    expect(first).toEqual(expect.any(String));
+    expect(clientId()).toBe(first);
   });
 });
 
 describe('창 인계 표시', () => {
+  it('인계 표시는 지우기 전까지 남아 있고 지우면 사라진다', () => {
+    const storage = fakeStorage();
+    vi.stubGlobal('sessionStorage', storage);
+    markWindowClaim();
+    expect(peekWindowClaim()).toBe(true);
+    expect(peekWindowClaim()).toBe(true);
+    clearWindowClaim();
+    expect(peekWindowClaim()).toBe(false);
+  });
+
   it('표시를 남긴 뒤 한 번만 인계 요청으로 읽힌다', () => {
     const storage = fakeStorage();
     vi.stubGlobal('sessionStorage', storage);
