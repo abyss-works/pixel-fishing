@@ -137,7 +137,7 @@ describe('요약 줄', () => {
 });
 
 describe('누적 보너스 카드', () => {
-  it('41개(전체 11 + 특수 1 + 구역 21 + 유물 8) 다단계 누적 보너스 카드를 생성한다', () => {
+  it('43개(전체 11 + 특수 1 + 구역 21 + 유물 10) 다단계 누적 보너스 카드를 생성한다', () => {
     const boosted = seed({
       artifacts: ['mami-wata-mirror'],
       achievementCounters: {
@@ -150,11 +150,11 @@ describe('누적 보너스 카드', () => {
       },
     });
     const cards = cumulativeBonusCards(boosted);
-    expect(cards).toHaveLength(41);
+    expect(cards).toHaveLength(43);
     expect(cards.filter(c => c.series.scope === 'global')).toHaveLength(11);
     expect(cards.filter(c => c.series.scope === 'special')).toHaveLength(1);
     expect(cards.filter(c => c.series.scope === 'zone')).toHaveLength(21);
-    expect(cards.filter(c => c.series.scope === 'artifact')).toHaveLength(8);
+    expect(cards.filter(c => c.series.scope === 'artifact')).toHaveLength(10);
 
     const manual = cards.find(c => c.series.id === 'bonus-manual-total')!;
     expect(manual.steps.map(s => s.state)).toEqual(['done', 'done', 'done', 'done', 'now', 'todo']);

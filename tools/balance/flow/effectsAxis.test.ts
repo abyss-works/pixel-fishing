@@ -182,7 +182,7 @@ describe('--artifacts 및 --artifact-boost 유물 보너스 합산(1±합 1회 �
     const summary = artifactSummaryOf(parseArtifacts('all:5'), 0.25);
     expect(summary.bite).toBeCloseTo(0.25, 12);
     expect(summary.variant).toBeCloseTo(0.625, 12);
-    expect(summary.sail).toBeCloseTo(0.25, 12);
+    expect(summary.sail).toBeCloseTo(0.5, 12);
 
     const cli = runCli(['effects', '--zone', 'southatlantic', '--artifacts', 'all:5', '--artifact-boost', '25', '--trials', '1', '--seed', '3']);
     expect(cli.exitCode).toBe(0);

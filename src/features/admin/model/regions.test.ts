@@ -20,7 +20,7 @@ describe('관리자 지역 및 위치 포맷', () => {
       ['madagascar', 7, true],
       ['southatlantic', 8, true],
       ['northatlantic', 9, true],
-      ['arctic', 10, false],
+      ['arctic', 10, true],
     ]);
   });
 

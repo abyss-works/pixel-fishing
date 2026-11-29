@@ -125,7 +125,7 @@ describe('요리·기운 아이템 스프라이트 해석', () => {
     }
   });
 
-  it('유물 8종 스프라이트가 등록돼 있고 격자·연결성·채색 규칙을 통과한다', () => {
+  it('유물 10종 스프라이트가 등록돼 있고 격자·연결성·채색 규칙을 통과한다', () => {
     const { grid, margin } = definedLayout(SPRITE_TARGETS.artifact);
     const expectedIds = ARTIFACTS.map(a => a.id);
     expect(Object.keys(ARTIFACT_SPRITES).sort()).toEqual([...expectedIds].sort());
@@ -152,7 +152,7 @@ describe('요리·기운 아이템 스프라이트 해석', () => {
     }
   });
 
-  it('교환 재료 8종 전용 스프라이트가 등록돼 있고 격자·연결성·채색 규칙과 유물 차별화를 통과한다', () => {
+  it('교환 재료 10종 전용 스프라이트가 등록돼 있고 격자·연결성·채색 규칙과 유물 차별화를 통과한다', () => {
     const { grid, margin } = definedLayout(SPRITE_TARGETS.artifact);
     const expectedIds = ARTIFACTS.map(a => a.materialId);
     expect(Object.keys(MATERIAL_SPRITES).sort()).toEqual([...expectedIds].sort());

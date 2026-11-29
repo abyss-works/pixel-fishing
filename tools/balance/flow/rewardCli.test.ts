@@ -76,10 +76,10 @@ describe('보상 출력', () => {
     const r = runFlow(parseArgs(['achievements', '--reward', '4h', '--reward-split', '0.5']));
     expect(r.achievements!.hours).toEqual([4]);
     expect(r.achievements!.split).toBe(0.5);
-    expect(r.achievements!.rows).toHaveLength(6);
+    expect(r.achievements!.rows).toHaveLength(7);
     const json = JSON.parse(JSON.stringify(r)).achievements;
     expect(json.rows.map((x: { amounts: { gold: number }[] }) => x.amounts[0].gold)).toEqual([
-      45_000, 200_000, 550_000, 2_000_000, 10_000_000, 40_000_000,
+      45_000, 200_000, 550_000, 2_000_000, 10_000_000, 40_000_000, 250_000_000,
     ]);
     expect('fame' in json.rows[0].amounts[0]).toBe(false);
   });
@@ -112,7 +112,7 @@ describe('보상 출력', () => {
 
   it('dist는 달성 시각과 도착 단축 분포를 더한다', () => {
     const r = runFlow(parseArgs(['dist', '--reward', '4h', '--trials', '8', '--seed', '3']));
-    expect(r.dist!.reward!.rows).toHaveLength(12);
+    expect(r.dist!.reward!.rows).toHaveLength(14);
     const text = renderText(r);
     expect(text).toContain('진행 업적 달성 시각');
     expect(text).toContain('단축');

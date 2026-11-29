@@ -62,9 +62,9 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     }
   });
 
-  it('2) 네임드 8종 각각 수배서·흔적·전승 4문단과 연계 보상을 가진다', () => {
+  it('2) 네임드 10종 각각 수배서·흔적·전승 4문단과 연계 보상을 가진다', () => {
     expect(CONTENT_CATALOG.named).toHaveLength(NAMED.length);
-    expect(CONTENT_CATALOG.named).toHaveLength(8);
+    expect(CONTENT_CATALOG.named).toHaveLength(10);
 
     for (const item of CONTENT_CATALOG.named) {
       expect(item.lore.length).toBeGreaterThan(0);
@@ -78,9 +78,9 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     }
   });
 
-  it('3) 유물 8종은 Lv1~5 단계 데이터와 재료·연계 정보를 모두 가진다', () => {
+  it('3) 유물 10종은 Lv1~5 단계 데이터와 재료·연계 정보를 모두 가진다', () => {
     expect(CONTENT_CATALOG.artifacts).toHaveLength(ARTIFACTS.length);
-    expect(CONTENT_CATALOG.artifacts).toHaveLength(8);
+    expect(CONTENT_CATALOG.artifacts).toHaveLength(10);
 
     for (const art of CONTENT_CATALOG.artifacts) {
       expect(art.levels).toHaveLength(5);
@@ -100,7 +100,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     }
   });
 
-  it('4) 업적 86종(진행 34 + 치장 52)과 누적 보너스 41계열(41종)이 정본과 일치한다', () => {
+  it('4) 업적 86종(진행 34 + 치장 52)과 누적 보너스 43계열(43종)이 정본과 일치한다', () => {
     expect(CONTENT_CATALOG.achievements).toHaveLength(ACHIEVEMENTS.length);
     expect(CONTENT_CATALOG.achievements).toHaveLength(86);
     expect(CONTENT_CATALOG.achievements.filter(a => a.tab === 'progress')).toHaveLength(34);
@@ -108,7 +108,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
 
     expect(CONTENT_CATALOG.bonusSeries).toHaveLength(CUMULATIVE_BONUS_SERIES.length);
     expect(CONTENT_CATALOG.cumulativeBonusCount).toBe(CUMULATIVE_BONUS_COUNT);
-    expect(CONTENT_CATALOG.cumulativeBonusCount).toBe(41);
+    expect(CONTENT_CATALOG.cumulativeBonusCount).toBe(43);
 
     const summaryOf = (id: string) => CONTENT_CATALOG.bonusSeries.find(s => s.id === id)?.metricSummary;
     expect(summaryOf('bonus-day-legendary')).toBe('전체 낮 전설 수동 합계');

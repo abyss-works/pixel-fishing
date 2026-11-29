@@ -26,7 +26,7 @@ describe('현재 의뢰 정보', () => {
     expect(data.named).toBeNull();
     expect(data.left).toEqual({ general: BOUNTY_DAILY_CAP, named: BOUNTY_NAMED_DAILY_CAP });
     expect(data.caps).toEqual({ general: BOUNTY_DAILY_CAP, named: BOUNTY_NAMED_DAILY_CAP });
-    expect(data.boardPorts).toEqual(['부산항', '마닐라항', '콜롬보항', '투아마시나항', '월비스베이항', '리스본항']);
+    expect(data.boardPorts).toEqual(['부산항', '마닐라항', '콜롬보항', '투아마시나항', '월비스베이항', '리스본항', '니올레순항']);
   });
 
   it('수주한 일반 의뢰는 이름, 대상 구역, 대상 해역 요약, 목표, 진행도, 완료/포기 여부, 보상, 마치는 곳을 가진다', () => {

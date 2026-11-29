@@ -63,7 +63,7 @@ export interface QuestInfoData {
   boardPorts: string[];
 }
 
-// 수배판 안내는 실제 의뢰 행이 있는 구역의 항구만 보인다 — 행 없는 항구(니올레순항)는 빠른 이동만 남는다
+// 수배판 안내는 실제 의뢰 행이 있는 구역의 항구만 보인다 — 모든 구역에 행이 있다
 const PORTS = (Object.keys(BOUNTY_PORT_ZONE) as BountyPort[]).filter(port => hasBountyBoard(port));
 const portName = (port: BountyPort): string => BASE_PACKS[port].name;
 /** 의뢰 구역의 수배판이 있는 항구 이름. 수배 구역은 모두 창구 항구가 있다 */

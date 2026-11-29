@@ -113,6 +113,16 @@ export const ARTIFACTS: readonly Artifact[] = [
     materialDescription: '거친 올 사이로 바닷말 줄기가 엉겨 붙어 밧줄 타래가 한층 무겁다. 물을 한껏 머금은 채 갑판에 놓이자마자, 꼬인 틈에서 짠물이 배어 나온다.',
     lore: '버뮤다 모자반 숲에서 건져 올린 질긴 밧줄을 엮어 만든 그물망이다. 촘촘히 걸어 둔 그물코 사이로 서로 다른 미끼를 나란히 매달아 함께 내릴 수 있다. 대신 바닷물이 그물 사이로 거세게 스며들어 미끼의 냄새와 기운은 여느 때보다 훨씬 빨리 씻겨 나간다.',
     effects: {}, system: { extraBaitSlots: 1, baitDurationCut: 0.5 } },
+  { id: 'floe-anchor', namedId: 'kalupiruk', name: '빙연의 닻줄', zone: 'arctic', grade: 'rare',
+    materialId: 'mat-frozen-anchor', materialName: '얼어붙은 닻줄',
+    materialDescription: '돌돌 말린 닻줄이 얼어붙은 채 놓여 있다. 매듭마다 박힌 얼음이 풀리지 않고 그대로 굳어 있다. 녹기 전에는 묶인 채로 무게만으로 바닥을 누른다.',
+    lore: '얼음 가장자리에서 끌어 올린 닻줄을 풀어 말린 것이다. 매듭 사이마다 소금기가 하얗게 남아 있다. 이 닻줄을 쓴 배는 얼음 사이에서 노를 덜 저었다.',
+    effects: { sail: 0.1 } }, // shortcut: 임시 효과(이동 속도 +10), 확정 효과로 교체할 때 걷어낸다
+  { id: 'fjord-sinker', namedId: 'aupallovik', name: '협만의 그물추', zone: 'arctic', grade: 'epic',
+    materialId: 'mat-mossy-sinker', materialName: '이끼 낀 그물추',
+    materialDescription: '건져 올린 그물추가 이끼에 덮인 채 놓여 있다. 겉은 미끄럽고 차갑게 젖어 손에 무겁다. 닦고 매달기 전이라 어디에도 쓰이지 않은 채 놓여 있다.',
+    lore: '협만 어귀에서 건져 올린 그물추를 닦아 매단 것이다. 표면에는 작은 불빛 같은 점액 자국이 남아 있다. 이 추를 단 그물은 바람 멎은 밤에도 가라앉는 법이 없었다.',
+    effects: { commonWeightCut: 0.1 } },
 ];
 
 const ARTIFACT_BY_ID = new Map(ARTIFACTS.map(a => [a.id, a]));

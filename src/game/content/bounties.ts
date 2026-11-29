@@ -5,8 +5,8 @@
 import type { RarityId } from './rarity.js';
 
 export type BountyZone = 'pacific' | 'seasia' | 'indian' | 'madagascar' | 'southatlantic' | 'northatlantic' | 'arctic';
-/** 수배 의뢰 행이 있는 구역 — 북극해(arctic)는 수배 의뢰를 두지 않는다 */
-export const BOUNTY_ZONES: readonly BountyZone[] = ['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic'];
+/** 수배 의뢰 행이 있는 구역 */
+export const BOUNTY_ZONES: readonly BountyZone[] = ['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic', 'arctic'];
 export type BountyDifficulty = 'easy' | 'normal' | 'hard' | 'named';
 
 /** 라이선스 2단 — 난이도 3종과 네임드는 별개 축이다 */
@@ -124,6 +124,20 @@ export const BOUNTIES: readonly BountyQuest[] = [
   Q('northatlantic', 'hard', 'legendary', null, 2, 55000000),
   Q('northatlantic', 'named', null, 'gloucester-serpent', 1, 100000000),
   Q('northatlantic', 'named', null, 'guabancex', 1, 100000000),
+  // 1-7 북극해 — 쉬움 65000000 · 보통 135000000 · 어려움 270000000 · 네임드 550000000
+  Q('arctic', 'easy', 'common', null, 250, 65000000),
+  Q('arctic', 'easy', 'rare', null, 10, 65000000),
+  Q('arctic', 'easy', 'epic', null, 2, 65000000),
+  Q('arctic', 'normal', 'common', null, 500, 135000000),
+  Q('arctic', 'normal', 'rare', null, 20, 135000000),
+  Q('arctic', 'normal', 'epic', null, 5, 135000000),
+  Q('arctic', 'normal', 'legendary', null, 1, 135000000),
+  Q('arctic', 'hard', 'common', null, 1000, 270000000),
+  Q('arctic', 'hard', 'rare', null, 40, 270000000),
+  Q('arctic', 'hard', 'epic', null, 10, 270000000),
+  Q('arctic', 'hard', 'legendary', null, 2, 270000000),
+  Q('arctic', 'named', null, 'kalupiruk', 1, 550000000),
+  Q('arctic', 'named', null, 'aupallovik', 1, 550000000),
 ];
 
 /** 의뢰 → 갈래. 네임드만 따로이고 나머지 난이도는 일반 의뢰다 */
@@ -170,7 +184,7 @@ export const BOUNTY_PORT_ZONE = {
   toamasina: 'madagascar',
   walvisbay: 'southatlantic',
   lisbon: 'northatlantic',
-  nyalesund: 'arctic', // 수배판 가구는 두지 않는다(현상금 행 없음). 빠른 이동·항구 진입 게이트가 이 표를 읽는다
+  nyalesund: 'arctic',
 } as const satisfies Record<string, BountyZone>;
 
 export type BountyPort = keyof typeof BOUNTY_PORT_ZONE;
