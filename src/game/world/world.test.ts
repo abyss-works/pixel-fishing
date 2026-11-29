@@ -35,7 +35,19 @@ const worldAt = (lon: number, lat: number): [number, number] => [
 ];
 
 // 시작점에서 BFS — 군집·트리거마다 도달 가능한 칸이 있는지 검증
+interface Reachability {
+  reachableNear: (s: School) => boolean;
+  reachedRect: (r: { x: number; y: number; w: number; h: number }) => boolean;
+  reachedPoint: (p: { x: number; y: number }) => boolean;
+}
+/** 같은 팩·시작점의 360° BFS는 한 번만 돈다 — 테스트마다 반복하면 부하 시 5초를 넘긴다 */
+const reachCache = new Map<string, Reachability>();
+
 function reachabilityCheck(pack: RegionPack, start: { x: number; y: number } = pack.spawn) {
+  const cacheKey = `${pack.id}:${pack.bounds.x},${pack.bounds.y},${pack.bounds.w},${pack.bounds.h}:`
+    + `${Math.round(start.x)},${Math.round(start.y)}`;
+  const cached = reachCache.get(cacheKey);
+  if (cached) return cached;
   const STEP = 4;
   // 탐색 격자는 이동 영역(bounds)의 서북 모서리에서 시작한다
   const b = pack.bounds;
@@ -81,7 +93,9 @@ function reachabilityCheck(pack: RegionPack, start: { x: number; y: number } = p
     const cx = Math.round((p.x - b.x) / STEP), cy = Math.round((p.y - b.y) / STEP);
     return cx >= 0 && cy >= 0 && cx < cols && cy < rows && visited[key(cx, cy)] === 1;
   };
-  return { reachableNear, reachedRect, reachedPoint };
+  const result = { reachableNear, reachedRect, reachedPoint };
+  reachCache.set(cacheKey, result);
+  return result;
 }
 
 // ============ 공통 무결성 — 모든 지역 팩 자동 검증 (R4b) ============
