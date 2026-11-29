@@ -9,6 +9,7 @@ import type { RegionId, School } from '../../../game/world';
 // 새 배열에 없는 어군의 진행 중 낚시는 필드 엔진이 접는다.
 
 let day: string | null = null;
+let serverDay: string | null = null;
 const listeners = new Set<() => void>();
 
 export function getSchoolDay(): string {
@@ -16,8 +17,10 @@ export function getSchoolDay(): string {
   return day;
 }
 
-/** boot 결과가 호출 — 서버가 정한 날짜로 교체한다. 같은 값이면 알리지 않는다 */
+/** 서버가 정한 날짜로 교체한다. 늦게 도착한 boot의 더 이전 날짜는 무시한다 */
 export function setSchoolDay(next: string): void {
+  if (serverDay !== null && next < serverDay) return;
+  serverDay = next;
   if (day === next) return;
   day = next;
   for (const fn of listeners) fn();
@@ -31,6 +34,7 @@ export function subscribeSchoolDay(listener: () => void): () => void {
 /** 테스트 격리용 — 다음 읽기에서 클라이언트 시계로 다시 계산한다 */
 export function resetSchoolDay(): void {
   day = null;
+  serverDay = null;
   for (const fn of listeners) fn();
 }
 
