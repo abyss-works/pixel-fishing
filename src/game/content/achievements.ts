@@ -199,7 +199,7 @@ export function selectorTargetCount(selector: AchievementSelector): number {
   return selectorIds(selector).length;
 }
 
-// ── 1. 진행 업적 30종 (15개 낚시 해역 × 기초/숙련, 총 103,451,480G) ──
+// ── 1. 진행 업적 34종 (17개 낚시 해역 × 기초/숙련, 총 483,451,480G) ──
 
 const SPOT_PROGRESS_REWARDS: Record<Exclude<SpotId, 'championship'>, { basic: number; full: number }> = {
   pond: { basic: 140, full: 140 },
@@ -217,6 +217,10 @@ const SPOT_PROGRESS_REWARDS: Record<Exclude<SpotId, 'championship'>, { basic: nu
   sthelena: { basic: 6_000_000, full: 6_000_000 },
   azores: { basic: 10_000_000, full: 12_000_000 },
   bermuda: { basic: 30_000_000, full: 30_000_000 },
+  // 북극해 두 해역 — 시간당 방치 수입 목표(29,160,134 / 67,416,415)의 4시간 기준액 120,000,000 / 260,000,000을 0.5로 나눈 값
+  // 1-5·1-6 보상은 어종 가격 보정과 무관하게 기존 값을 유지한다(이미 지급한 계정의 형평과 보상 상향 방지).
+  svalbard: { basic: 60_000_000, full: 60_000_000 },
+  greenlandfjord: { basic: 130_000_000, full: 130_000_000 },
 };
 
 const SPOT_PROGRESS_RULES: AchievementRule[] = SPOTS.flatMap(spot => {

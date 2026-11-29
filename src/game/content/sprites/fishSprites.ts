@@ -3,6 +3,7 @@
 // 내보내는 객체를 그대로 붙여 넣는다. 원화 PNG를 고쳐 다시 가져오는 쪽이 정석이고, 여기는
 // 원화 없이 격자만 손본 경우를 위한 자리다.
 import type { PixelSprite } from './types.js';
+import { ARCTIC_FISH_SPRITES } from './fishSpritesArctic.js';
 
 const sprite = (palette: string[], rows: string[]): PixelSprite => ({
   w: 32,
@@ -763,4 +764,5 @@ export const FISH_SPRITES: Readonly<Partial<Record<string, PixelSprite>>> = {
     '................................',
     '................................',
   ]),
+  ...ARCTIC_FISH_SPRITES,
 };

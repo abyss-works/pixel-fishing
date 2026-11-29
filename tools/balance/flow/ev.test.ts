@@ -143,3 +143,13 @@ describe('해역 사이 딱렙 방치 EV 증가율', () => {
     } finally { restore(); }
   });
 });
+
+describe('북극해 방치 EV 목표', () => {
+  it('스발바르·그린란드 방치 EV가 목표의 ±10% 안이다', () => {
+    const target = { svalbard: 29_160_134, greenlandfjord: 67_416_415 } as const;
+    for (const [spot, t] of Object.entries(target)) {
+      const ev = rates(spot as never, entryLevel(spot as never), 'idle').goldPerHour;
+      expect(Math.abs(ev / t - 1), spot).toBeLessThan(0.1);
+    }
+  });
+});

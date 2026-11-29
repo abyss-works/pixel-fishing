@@ -46,14 +46,15 @@ describe('데이터 무결성', () => {
     for (const s of SPOTS) {
       expect(FISH.some(f => f.spot === s.id), s.name).toBe(true);
     }
-    expect(SPOTS.map(s => s.boatTier)).toEqual([0, 0, 1, 2, 3, 3, 3, 5, 6, 7, 7, 8, 8, 9, 9]);
-    expect(BOATS.map(b => b.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(MAX_BOAT).toBe(9);
+    expect(SPOTS.map(s => s.boatTier)).toEqual([0, 0, 1, 2, 3, 3, 3, 5, 6, 7, 7, 8, 8, 9, 9, 10, 10]);
+    expect(BOATS.map(b => b.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(MAX_BOAT).toBe(10);
   });
 
-  it('남대서양·북대서양: 각 13종(7+6), 전체 어종 120종(낮 92·밤 28)', () => {
-    expect(FISH).toHaveLength(120);
-    expect(FISH.filter(f => !f.night)).toHaveLength(92);
+  it('1-5·1-6·1-7 해역 구성: 전체 어종 138종(낮 104·밤 34)', () => {
+    expect(FISH).toHaveLength(138);
+    expect(FISH.filter(f => !f.night)).toHaveLength(104);
+    expect(FISH.filter(f => f.night === true)).toHaveLength(34);
     const dayOf = (spot: string) => FISH.filter(f => f.spot === spot && !f.night).map(f => f.rarity).sort();
     expect(dayOf('benguela')).toEqual(['common', 'common', 'common', 'epic', 'epic', 'legendary', 'rare']);
     expect(dayOf('sthelena')).toEqual(['common', 'common', 'common', 'epic', 'legendary', 'rare']);
@@ -78,9 +79,9 @@ describe('R11: 추첨', () => {
 });
 
 describe('밤 전용 어종 — 시간대 풀 (game/time.ts)', () => {
-  it('밤 어종 28종 (night 플래그)', () => {
+  it('밤 어종 34종 (night 플래그)', () => {
     const nights = FISH.filter(f => f.night);
-    expect(nights.length).toBe(28);
+    expect(nights.length).toBe(34);
     // 구성: 태평양2=전설1 · 동남아3=영웅/희귀+전설 · 인도양2=희귀/영웅/전설 · 마다가스카르2=희귀/영웅/전설 · 남대서양2=용승대 희귀/전설, 세인트헬레나 영웅/전설 · 북대서양2=아조레스 희귀/전설, 버뮤다 영웅/전설
     const bySpot = (spot: string) => nights.filter(f => f.spot === spot).map(f => f.rarity).sort();
     expect(bySpot('azores')).toEqual(['legendary', 'rare']);
@@ -96,6 +97,8 @@ describe('밤 전용 어종 — 시간대 풀 (game/time.ts)', () => {
     expect(bySpot('comorodeep')).toEqual(['epic', 'legendary', 'rare']);
     expect(bySpot('benguela')).toEqual(['legendary', 'rare']);
     expect(bySpot('sthelena')).toEqual(['epic', 'legendary']);
+    expect(bySpot('svalbard')).toEqual(['epic', 'legendary', 'rare']);
+    expect(bySpot('greenlandfjord')).toEqual(['epic', 'legendary', 'rare']);
   });
 
   it('낮 풀 = night 어종 제외 — 밤 추가가 낮 분포를 안 흔든다', () => {
@@ -311,11 +314,11 @@ describe('R15: 강화/구매 비용', () => {
     }
   });
   it('배 가방: 정크선 500, 범선에서 두 배로 늘어난다', () => {
-    expect(BOATS.map(b => b.bagCap)).toEqual([140, 300, 500, 1000, 1500, 2000, 3000, 4000, 5000]);
+    expect(BOATS.map(b => b.bagCap)).toEqual([140, 300, 500, 1000, 1500, 2000, 3000, 4000, 5000, 6000]);
   });
   it('배 가격과 명성 하한은 확정 값이다', () => {
-    expect(BOATS.map(b => b.price)).toEqual([125, 200, 1250, 2600, 12500, 32000, 125000, 1250000, 12500000]);
-    expect(BOATS.map(b => b.fameReq)).toEqual([0, 250, 1500, 1800, 7500, 9000, 25000, 80000, 230000]);
+    expect(BOATS.map(b => b.price)).toEqual([125, 200, 1250, 2600, 12500, 32000, 125000, 1250000, 12500000, 125000000]);
+    expect(BOATS.map(b => b.fameReq)).toEqual([0, 250, 1500, 1800, 7500, 9000, 25000, 80000, 230000, 720000]);
   });
   it('대양 트롤선(8단계): 가격 1,250,000 · 명성 80,000 · 속도 200 · 가방 4,000', () => {
     expect(BOATS[7]).toMatchObject({ tier: 8, name: '대양 트롤선', price: 1250000, fameReq: 80000, speed: 200, bagCap: 4000 });
@@ -325,9 +328,14 @@ describe('R15: 강화/구매 비용', () => {
     expect(SPOTS.filter(s => s.boatTier === 9).map(s => s.id)).toEqual(['azores', 'bermuda']);
     expect(ZONES.filter(z => z.entryBoat === 9).map(z => z.id)).toEqual(['northatlantic']);
   });
-  it('이동 속도(px/s): 배 없음 100, 조각배 110부터 가공 플랜트선 220까지', () => {
+  it('극지쇄빙선(10단계): 가격 125,000,000 · 명성 720,000 · 속도 240 · 가방 6,000이고 북극해 두 해역을 연다', () => {
+    expect(BOATS[9]).toMatchObject({ tier: 10, name: '극지쇄빙선', price: 125000000, fameReq: 720000, speed: 240, bagCap: 6000 });
+    expect(SPOTS.filter(s => s.boatTier === 10).map(s => s.id)).toEqual(['svalbard', 'greenlandfjord']);
+    expect(ZONES.filter(z => z.entryBoat === 10).map(z => z.id)).toEqual(['arctic']);
+  });
+  it('이동 속도(px/s): 배 없음 100, 조각배 110부터 극지쇄빙선 240까지', () => {
     expect(WALK_SPEED).toBe(100);
-    expect(BOATS.map(b => b.speed)).toEqual([110, 120, 130, 140, 150, 165, 180, 200, 220]);
+    expect(BOATS.map(b => b.speed)).toEqual([110, 120, 130, 140, 150, 165, 180, 200, 220, 240]);
   });
   it('배 가격과 명성 하한은 단조 증가, 속도와 가방은 늘어난다', () => {
     for (let i = 1; i < BOATS.length; i++) {
@@ -1401,8 +1409,9 @@ describe('가중치 추첨', () => {
     expect(rarityShareOf('pond', 'legendary')).toBeCloseTo(100 / 50000, 10);
     expect(rarityShareOf('indian', 'legendary')).toBeCloseTo(100 / 50000, 10);
     expect(rarityShareOf('mozstrait', 'legendary')).toBeCloseTo(100 / 50000, 10);
-    expect(rarityShareOf('benguela', 'legendary')).toBeCloseTo(55 / 50000, 10);
-    expect(rarityShareOf('azores', 'legendary')).toBeCloseTo(10 / 50000, 10);
+    expect(rarityShareOf('benguela', 'legendary')).toBeCloseTo(100 / 50000, 10);
+    expect(rarityShareOf('azores', 'legendary')).toBeCloseTo(55 / 50000, 10);
+    expect(rarityShareOf('svalbard', 'legendary')).toBeCloseTo(10 / 50000, 10);
     expect(rarityShareOf('barrierreef', 'rare')).toBeCloseTo(2300 / 50000, 10);
     expect(globalRarityShare('rare')).toBeCloseTo(2000 / 50000, 10);
   });

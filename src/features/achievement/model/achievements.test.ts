@@ -64,9 +64,9 @@ describe('탭 목록 정렬', () => {
   });
   it('같은 상태 안에서는 정의 순서를 지킨다', () => {
     const rows = achievementRows(seed(), 'progress');
-    expect(rows).toHaveLength(30);
+    expect(rows).toHaveLength(34);
     expect(rows[0].def.id).toBe('spot-basic-pond');
-    expect(rows[rows.length - 1].def.id).toBe('spot-full-bermuda');
+    expect(rows[rows.length - 1].def.id).toBe('spot-full-greenlandfjord');
   });
 });
 
@@ -79,7 +79,7 @@ describe('요약 줄', () => {
         'spot-full-sea': 'claimed',
       },
     });
-    expect(achievementSummary(state)).toEqual({ claimed: 1, total: 82, gold: 1_200, hats: 1, canClaimAll: true });
+    expect(achievementSummary(state)).toEqual({ claimed: 1, total: 86, gold: 1_200, hats: 1, canClaimAll: true });
     expect(tabClaimableCount(state, 'progress')).toBe(1);
     expect(tabClaimableCount(state, 'bonus')).toBe(0);
     expect(tabClaimableCount(state, 'cosmetic')).toBe(1);
@@ -137,7 +137,7 @@ describe('요약 줄', () => {
 });
 
 describe('누적 보너스 카드', () => {
-  it('37개(전체 11 + 구역 18 + 유물 8) 다단계 누적 보너스 카드를 생성한다', () => {
+  it('40개(전체 11 + 구역 21 + 유물 8) 다단계 누적 보너스 카드를 생성한다', () => {
     const boosted = seed({
       artifacts: ['mami-wata-mirror'],
       achievementCounters: {
@@ -150,9 +150,9 @@ describe('누적 보너스 카드', () => {
       },
     });
     const cards = cumulativeBonusCards(boosted);
-    expect(cards).toHaveLength(37);
+    expect(cards).toHaveLength(40);
     expect(cards.filter(c => c.series.scope === 'global')).toHaveLength(11);
-    expect(cards.filter(c => c.series.scope === 'zone')).toHaveLength(18);
+    expect(cards.filter(c => c.series.scope === 'zone')).toHaveLength(21);
     expect(cards.filter(c => c.series.scope === 'artifact')).toHaveLength(8);
 
     const manual = cards.find(c => c.series.id === 'bonus-manual-total')!;
@@ -171,7 +171,7 @@ describe('누적 보너스 카드', () => {
     expect(relic.activeText).toBe('유물 증폭 +2.5%');
   });
 
-  it('바다 6구역 지역 누적 18종은 도감 포획 수로 계산하고 손맛·직접 챔질 문구를 쓰지 않으며 전역 수동 3종은 유지한다', () => {
+  it('바다 7구역 지역 누적 21종은 도감 포획 수로 계산하고 손맛·직접 챔질 문구를 쓰지 않으며 전역 수동 3종은 유지한다', () => {
     const pacDayLeg = FISH.find(f => topZoneOfSpot(f.spot) === 'pacific' && f.rarity === 'legendary' && !f.night)!;
     const pacNightLeg = FISH.find(f => topZoneOfSpot(f.spot) === 'pacific' && f.rarity === 'legendary' && f.night === true)!;
     const pacCommon = FISH.find(f => topZoneOfSpot(f.spot) === 'pacific' && f.rarity === 'common')!;
@@ -184,7 +184,7 @@ describe('누적 보너스 카드', () => {
     });
     const cards = cumulativeBonusCards(state);
     const zoneCards = cards.filter(c => c.series.scope === 'zone');
-    expect(zoneCards).toHaveLength(18);
+    expect(zoneCards).toHaveLength(21);
     for (const card of zoneCards) {
       expect(card.series.name).not.toContain('손맛');
       expect(card.series.desc).not.toContain('직접 챔질');

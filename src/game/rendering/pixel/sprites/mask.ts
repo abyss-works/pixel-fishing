@@ -9,6 +9,8 @@ import type { CompiledMap, MapCellDef, Rect } from '../../../world/types';
 import { zoneLabelAnchors } from '../../../world/mask';
 
 const LAND = '#74c69d', LAND_HI = '#8fd6b0', SAND = '#e9c46a', SPECK = '#2d6a4f';
+// 빙하·만년설 팔레트 — 육지 landStyle 'ice'. 이동 판정은 육지와 같고 색만 다르다
+const ICE = '#dfe9ef', ICE_HI = '#f4f9fc', ICE_SAND = '#c7d8e2', ICE_SPECK = '#9fb3c0';
 const FAINT = 'rgba(242,247,251,0.5)';
 
 // 흑백 톤 — toneRect 밖(미개척 세계). 무채색이되 물/육지의 명도 차는 유지해 해안선이 읽히게.
@@ -124,7 +126,7 @@ function paintGrid(
         const m = key % 2 === 1;
         let color: string;
         if (m) color = def?.land ? MONO_LAND : mix(MONO_WATER_TOP, MONO_WATER_BOT, depth);
-        else if (def?.land) color = LAND;
+        else if (def?.land) color = def.landStyle === 'ice' ? ICE : LAND;
         else {
           const st = (def?.style ?? 'sea') as keyof typeof WATER_STYLE;
           const tone2 = seaTones(st);
@@ -145,8 +147,9 @@ function paintGrid(
       const def = at(c, r);
       const x = c * sw, y = r * sh;
       const mono = monoRow(r) || monoCol(c) || (!!tone && !!def?.closed);
-      const landFill = mono ? MONO_LAND_HI : LAND_HI;
-      const sandFill = mono ? MONO_SAND : SAND;
+      const ice = def?.landStyle === 'ice';
+      const landFill = mono ? MONO_LAND_HI : ice ? ICE_HI : LAND_HI;
+      const sandFill = mono ? MONO_SAND : ice ? ICE_SAND : SAND;
 
       if (def?.land) {
         // 육지: 물 접촉변 모래테 + 북변 하이라이트 + 스펙클
@@ -154,7 +157,7 @@ function paintGrid(
         if (!isLand(c, r + 1)) R(ctx, x - 2, y + sh, sw + 4, 3, sandFill);
         if (!isLand(c - 1, r)) R(ctx, x - 2, y, 2, sh, sandFill);
         if (!isLand(c + 1, r)) R(ctx, x + sw, y, 2, sh, sandFill);
-        if (((c * 7 + r * 13) % 11) === 0) R(ctx, x + 2, y + Math.round(sh / 3), 3, 2, mono ? MONO_SPECK : SPECK);
+        if (((c * 7 + r * 13) % 11) === 0) R(ctx, x + 2, y + Math.round(sh / 3), 3, 2, mono ? MONO_SPECK : ice ? ICE_SPECK : SPECK);
         continue;
       }
 

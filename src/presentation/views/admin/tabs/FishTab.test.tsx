@@ -52,7 +52,7 @@ describe('시뮬레이션 수역 칸', () => {
     expect(screen.getAllByText(/밤 전용 \d+\.\d+%$/).length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText('구역 필터'), { target: { value: 'northatlantic' } });
-    expect(screen.getByText('2/15개 해역')).toBeInTheDocument();
+    expect(screen.getByText('2/17개 해역')).toBeInTheDocument();
     expect(screen.getByText('아조레스 해령')).toBeInTheDocument();
     expect(screen.getByText('버뮤다 삼각지대')).toBeInTheDocument();
 
@@ -65,7 +65,7 @@ describe('시뮬레이션 수역 칸', () => {
     fireEvent.change(screen.getByLabelText('등급 필터'), { target: { value: 'all' } });
 
     fireEvent.change(screen.getByLabelText('어종 또는 해역 검색'), { target: { value: '버뮤다' } });
-    expect(screen.getByText('1/15개 해역')).toBeInTheDocument();
+    expect(screen.getByText('1/17개 해역')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '모두 접기' }));
     expect(within(screen.getByRole('region', { name: '버뮤다 삼각지대' })).queryAllByRole('table')).toHaveLength(0);

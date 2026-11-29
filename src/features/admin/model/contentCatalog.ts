@@ -486,6 +486,7 @@ const BASE_NAMES: Record<BaseId, string> = {
   toamasina: '투아마시나항',
   walvisbay: '월비스베이항',
   lisbon: '리스본항',
+  nyalesund: '니올레순항',
 };
 
 const COSMETIC_KIND_LABELS: Record<CosmeticKind, string> = {

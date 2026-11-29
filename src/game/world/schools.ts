@@ -35,6 +35,8 @@ const NEARBY_HARBOR: Partial<Record<SpotId, Point>> = {
   sea: HARBORS.harbor.departure,
   indian: HARBORS.colombo.departure,
   mozstrait: HARBORS.toamasina.departure,
+  // 특수 해역에도 근접 링을 적용한다 — 넓은 폴리냐에서 니올레순항 앞 첫 어군을 찾기 쉽게
+  svalbard: HARBORS.nyalesund.departure,
 };
 
 export function schoolsOf(region: RegionId, day: string): School[] {
@@ -136,6 +138,12 @@ function candidatesByZone(): Map<ZoneId, number[]> {
   return out;
 }
 
+/** 존의 어군 후보 칸(전지구 격자 인덱스) — 후보 수를 직접 확인하는 조회 뷰.
+ *  배치 규칙(그 존 물·스폰에서 닿음·8방향 육지 없음·항구 여유·데스존·통행)을 그대로 쓴 캐시를 읽는다. */
+export function candidateCellsOf(zone: ZoneId): readonly number[] {
+  return candidatesByZone().get(zone) ?? [];
+}
+
 // ---------- 생성 ----------
 
 /** 배치 순서 — 특수 해역(좁은 하위 존, 최소 1개 보장)을 먼저 놓고 일반 해역을 채운다.
@@ -164,7 +172,7 @@ export function generateWorldSchools(day: string): School[] {
       !placed.some(s => Math.hypot(s.x - x, s.y - y) < SCHOOL_MIN_GAP);
     let n = 0;
 
-    // 일반 해역은 대응 항구 출항점 근접 링에서 자기 존 유효 후보 중 첫 어군 1개를 우선 고른다
+    // 대응 항구가 있는 해역은 그 출항점 근접 링에서 자기 존 유효 후보 중 첫 어군 1개를 우선 고른다
     const departure = NEARBY_HARBOR[spot];
     if (departure && count > 0) {
       const nearPool = pool.filter(idx => {

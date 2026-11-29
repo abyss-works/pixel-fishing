@@ -21,7 +21,7 @@ const overlap = (a: Rect, b: Rect) =>
 const gap = (a: Rect, b: Rect) => Math.hypot(
   Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w), 0), Math.max(a.y - (b.y + b.h), b.y - (a.y + a.h), 0));
 const center = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-const EXPECTED_FACING = { harbor: 'south', manila: 'west', colombo: 'west', toamasina: 'east', walvisbay: 'west', lisbon: 'west' };
+const EXPECTED_FACING = { harbor: 'south', manila: 'west', colombo: 'west', toamasina: 'east', walvisbay: 'west', lisbon: 'west', nyalesund: 'west' };
 
 describe.each(Object.entries(HARBORS))('항구 %s 배치', (id, h) => {
   it('건물은 전부 육지이고 기준점에서 바다 반대쪽에 있다', () => {
@@ -81,6 +81,26 @@ describe.each(Object.entries(HARBORS))('항구 %s 배치', (id, h) => {
     expect(WORLD.decks!.some(d => d.rect === h.dock)).toBe(true);
     expect(WORLD.triggers.find(t => t.action === 'base' && t.base === id)?.rect).toEqual(h.berth);
     expect(BASE_PACKS[id as keyof typeof BASE_PACKS].exitAt).toEqual(h.departure);
+  });
+});
+
+describe('니올레순항 좌표 계약', () => {
+  const h = HARBORS.nyalesund;
+
+  it('앵커·건물·부두·접안·출항 자리가 확정 좌표와 같다', () => {
+    expect(h.anchor).toEqual({ x: 6157, y: 195, facing: 'west' });
+    expect(h.building).toEqual({ x: 6157, y: 181, w: 36, h: 28 });
+    expect(h.dock).toEqual({ x: 6141, y: 191, w: 16, h: 8 });
+    expect(h.berth).toEqual({ x: 6125, y: 187, w: 16, h: 16 });
+    expect(h.departure).toEqual({ x: 6109, y: 195 });
+  });
+
+  it('건물 중심은 육지, 접안 칸과 출항점은 물이다', () => {
+    expect(isLand(6175, 195), '건물 중심').toBe(true);
+    for (let x = h.berth.x; x < h.berth.x + h.berth.w; x++) {
+      for (let y = h.berth.y; y < h.berth.y + h.berth.h; y++) expect(isWater(x, y), `접안 (${x},${y})`).toBe(true);
+    }
+    expect(isWater(h.departure.x, h.departure.y), '출항점').toBe(true);
   });
 });
 

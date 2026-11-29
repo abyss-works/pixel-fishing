@@ -51,6 +51,12 @@ const DATA = [
     powerReq: 285 }, // Lv56 환산
   { id: 'bermuda',     name: '버뮤다 삼각지대', boatTier: 9, region: 'northatlantic',
     powerReq: 315 }, // Lv62 환산
+  // 1-7 북극해 — 특수 해역 둘(일반 연안 없음). 두 해역 모두 tier10 극지쇄빙선 한 척으로 연다.
+  // 최신 지역 프리셋을 따른다(등급 가중치 덮어쓰기 없음).
+  { id: 'svalbard',    name: '스발바르 폴리냐', boatTier: 10, region: 'arctic',
+    powerReq: 345 }, // Lv68 환산
+  { id: 'greenlandfjord', name: '그린란드 피오르', boatTier: 10, region: 'arctic',
+    powerReq: 370 }, // Lv73 환산
 ] as const;
 
 export const EVENT_SPOTS = [

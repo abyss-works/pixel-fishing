@@ -9,7 +9,7 @@ import { V_SCHOOLS } from './regions/village';
 import { CAST_RANGE } from '../rules/balance';
 import {
   GENERAL_SCHOOLS, HARBOR_NEARBY_RANGE, SCHOOL_MIN_GAP, SEAM_SCHOOL_DEAD_ZONE, SPECIAL_SCHOOLS,
-  generateWorldSchools, schoolsOf,
+  candidateCellsOf, generateWorldSchools, schoolsOf,
 } from './schools';
 import type { School } from './types';
 
@@ -45,7 +45,7 @@ describe('generateWorldSchools — 결정성', () => {
 describe('generateWorldSchools — 개수', () => {
   it('일반 해역은 7~8개, 특수 해역은 1~2개이고 동남아 열린 바다에는 어군이 없다', () => {
     expect(GENERAL).toEqual(['sea', 'indian', 'mozstrait']);
-    expect(SPECIAL).toEqual(['deep', 'dragonhole', 'coron', 'barrierreef', 'southindian', 'comorodeep', 'benguela', 'sthelena', 'azores', 'bermuda']);
+    expect(SPECIAL).toEqual(['deep', 'dragonhole', 'coron', 'barrierreef', 'southindian', 'comorodeep', 'benguela', 'sthelena', 'azores', 'bermuda', 'svalbard', 'greenlandfjord']);
     for (const day of DAYS) {
       const groups = bySpot(generateWorldSchools(day));
       for (const spot of GENERAL) {
@@ -71,6 +71,25 @@ describe('generateWorldSchools — 개수', () => {
       counts.add(bySpot(generateWorldSchools(day)).get('sea')!.length);
     }
     expect(counts).toEqual(new Set([7, 8]));
+  });
+});
+
+describe('어군 후보 칸', () => {
+  it('북극 두 해역의 후보 칸은 508·389개다 — 항구 120px 여유·육지 이웃·데스존을 뺀 값', () => {
+    expect(candidateCellsOf('svalbard')).toHaveLength(508);
+    expect(candidateCellsOf('greenlandfjord')).toHaveLength(389);
+  });
+
+  it('후보 칸은 그 존의 물 칸이고 통행 가능하다', () => {
+    for (const zone of ['svalbard', 'greenlandfjord'] as const) {
+      for (const idx of candidateCellsOf(zone)) {
+        const col = idx % WORLD_MAP.globalCols, row = (idx - col) / WORLD_MAP.globalCols;
+        const x = col * WORLD_MAP.cellW + Math.floor(WORLD_MAP.cellW / 2);
+        const y = row * WORLD_MAP.cellH + Math.floor(WORLD_MAP.cellH / 2);
+        expect(zoneOf(WORLD, x, y), `${zone} (${col},${row})`).toBe(zone);
+        expect(canMove(WORLD, x, y)).toBe(true);
+      }
+    }
   });
 });
 
@@ -125,11 +144,12 @@ describe('generateWorldSchools — 자리 규칙', () => {
     }
   });
 
-  it('일반 해역은 대응 항구 출항점 기준 근접 반경(어군 최소 간격~220px) 안에 자기 존 첫 어군을 최소 1개 배치한다', () => {
+  it('대응 항구가 있는 해역은 출항점 기준 근접 반경(어군 최소 간격~220px) 안에 자기 존 첫 어군을 최소 1개 배치한다', () => {
     const pairs = [
       { spot: 'sea', harbor: 'harbor', departure: HARBORS.harbor.departure },
       { spot: 'indian', harbor: 'colombo', departure: HARBORS.colombo.departure },
       { spot: 'mozstrait', harbor: 'toamasina', departure: HARBORS.toamasina.departure },
+      { spot: 'svalbard', harbor: 'nyalesund', departure: HARBORS.nyalesund.departure },
     ] as const;
     const testDays = [...DAYS, '2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'];
 

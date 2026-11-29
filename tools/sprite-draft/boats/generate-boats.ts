@@ -1,7 +1,7 @@
-// 배 스프라이트 생성 CLI — 9단계 배를 대상 정의의 격자로 칠해 생성 파일을 쓴다.
+// 배 스프라이트 생성 CLI — 10단계 배를 대상 정의의 격자로 칠해 생성 파일을 쓴다.
 // 사용: pnpm exec tsx tools/sprite-draft/boats/generate-boats.ts [sheet.png]
 // 뱃머리는 왼쪽(어종과 같은 방향). 흘수선은 13행, 그 아래 2행은 물에 잠긴 선체.
-// 팔레트는 9척이 공유하는 고정 hex — 색 규칙: 나무 선체 3톤 · 돛 2톤 · 돛대 · 붉은 포인트 ·
+// 팔레트는 10척이 공유하는 고정 hex — 색 규칙: 나무 선체 3톤 · 돛 2톤 · 돛대 · 붉은 포인트 ·
 // 금속 2톤 · 연기 · 창 불빛. 윤곽은 렌더러가 덧그린다.
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -197,6 +197,31 @@ function processor(g: Grid) {
   g.vline(30, 6, WL - 3, C.metal);                       // 선미 트롤 도어 기둥
 }
 
+function icebreaker(g: Grid) {
+  // 극지쇄빙선 — 두꺼운 강화 금속 선체와 흰 얼음 띠, 높이 든 뱃머리, 이층 선교와 두 연돌, 선미 갠트리와 크레인
+  g.hline(1, 30, WL - 1, C.metal);
+  g.hline(0, 30, WL, C.metal);
+  g.hline(1, 29, WL + 1, C.metalD);
+  g.hline(2, 28, WL + 2, C.metalD);
+  g.put(0, WL - 2, C.metal); g.put(1, WL - 2, C.metal); g.put(0, WL - 3, C.sail); g.put(1, WL - 3, C.sail); g.put(1, WL - 4, C.metal);
+  g.hline(3, 29, WL - 2, C.deck);
+  g.hline(1, 8, WL - 3, C.sail);                          // 뱃머리 얼음 띠
+  g.put(2, WL - 4, C.sail); g.put(2, WL - 5, C.sail);
+  g.rect(5, 5, 9, 6, C.deck);                             // 이층 선교
+  g.rect(6, 2, 7, 3, C.deck);
+  g.hline(5, 13, 4, C.metal);                             // 층 사이 차양
+  for (const x of [6, 8, 10, 12]) g.put(x, 8, C.win);
+  for (const x of [7, 9, 11]) g.put(x, 3, C.win);
+  g.vline(10, 0, 1, C.mast); g.put(9, 0, C.red); g.put(11, 0, C.red); // 레이더 마스트와 붉은 표식
+  g.rect(15, 4, 3, 6, C.metalD); g.hline(15, 17, 4, C.red);            // 앞 연돌
+  g.vline(19, 5, WL - 3, C.metal); g.hline(19, 22, 5, C.mast);          // 갑판 크레인
+  g.rect(22, 6, 3, 4, C.metalD); g.hline(22, 24, 6, C.red);             // 뒤 연돌
+  g.vline(26, 4, WL - 3, C.metalD); g.vline(30, 4, WL - 3, C.metalD);   // 선미 갠트리
+  g.hline(26, 30, 4, C.metalD); g.hline(26, 30, 7, C.metal);
+  g.rect(27, 8, 3, 3, C.mast);                             // 그물 드럼
+  g.hline(20, 23, 10, C.metal);                            // 갑판 윈치 레일
+}
+
 const BOATS: { tier: number; name: string; paint: (g: Grid) => void }[] = [
   { tier: 1, name: '조각배', paint: rowboat },
   { tier: 2, name: '돛단배', paint: sailboat },
@@ -207,6 +232,7 @@ const BOATS: { tier: number; name: string; paint: (g: Grid) => void }[] = [
   { tier: 7, name: '원양어선', paint: trawler },
   { tier: 8, name: '대양 트롤선', paint: oceanTrawler },
   { tier: 9, name: '가공 플랜트선', paint: processor },
+  { tier: 10, name: '극지쇄빙선', paint: icebreaker },
 ];
 
 const grids = BOATS.map(b => { const g = new Grid(W, H); b.paint(g); return { ...b, rows: g.rows() }; });
@@ -220,7 +246,7 @@ ${b.rows.map(r => `      '${r}',`).join('\n')}
   },`);
 
 const src = `// 생성 파일 — 손으로 고치지 않는다. 다시 만들려면: pnpm exec tsx tools/sprite-draft/boats/generate-boats.ts
-// 배 9단계 스프라이트(${W}×${H}, 뱃머리 왼쪽). 흘수선은 13행 — 필드에서는 그 행을 수면에 맞춘다.
+// 배 10단계 스프라이트(${W}×${H}, 뱃머리 왼쪽). 흘수선은 13행 — 필드에서는 그 행을 수면에 맞춘다.
 import type { PixelSprite } from './types.js';
 
 export const BOAT_PALETTE: readonly string[] = ${JSON.stringify(PALETTE)};
