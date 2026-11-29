@@ -29,7 +29,6 @@ export type LiveBusEvent =
   | { t: 'setBlocked'; uid: string; ids: string[]; sourcePodId?: string }
   | { t: 'setGuild'; uid: string; guild: string | null; name: string | null; sourcePodId?: string }
   | { t: 'broadcastCatchFx'; uid: string; payload: CatchFxPayload; sourcePodId?: string }
-  | { t: 'kickUser'; uid: string; reason?: string; sourcePodId?: string }
   | { t: 'disconnectWidget'; uid: string; sourcePodId?: string }
   | ({ t: 'relayBroadcast' } & RelayBroadcastPayload);
 
@@ -53,7 +52,6 @@ export interface LiveBus {
   setBlocked(uid: string, ids: readonly string[]): Promise<void>;
   setGuild(uid: string, guild: string | null, name: string | null): Promise<void>;
   broadcastCatchFx(uid: string, payload: CatchFxPayload): Promise<void>;
-  kickUser(uid: string, reason?: string, sourcePodId?: string): Promise<void>;
   disconnectWidget(uid: string): Promise<void>;
   relayBroadcast(payload: RelayBroadcastPayload): Promise<void>;
   publishPresence(presence: Presence, podId?: string): Promise<void>;
@@ -120,15 +118,6 @@ export class InProcessLiveBus implements LiveBus {
 
   async broadcastCatchFx(uid: string, payload: CatchFxPayload): Promise<void> {
     this.emit({ t: 'broadcastCatchFx', uid, payload });
-  }
-
-  async kickUser(uid: string, reason?: string, sourcePodId?: string): Promise<void> {
-    this.emit({
-      t: 'kickUser',
-      uid,
-      ...(reason !== undefined ? { reason } : {}),
-      ...(sourcePodId !== undefined ? { sourcePodId } : {}),
-    });
   }
 
   async disconnectWidget(uid: string): Promise<void> {

@@ -1,9 +1,9 @@
 // 실시간 채널 — 게임 서버의 HTTP 업그레이드를 받아 WebSocket 연결을 관리한다.
-// 채널은 전체 하나이고 상태는 이 프로세스 메모리에만 있다. 서버 파드가 하나라는 전제다.
+// 채널은 전체 하나이고, 이 프로세스가 가진 연결 상태만 다룬다.
 // 게스트(계정을 연결하지 않은 익명 계정)는 다른 접속자와 격리한다. 게스트의 위치와 닉네임은 어떤 연결에도 보내지 않고, 접속 상태 조회에도 내놓지 않는다.
 // 표시용 채널이라 게임 상태를 바꾸지 않는다. 채팅은 저장한 뒤 보내고, 수신자가 차단한 사람의 채팅은 그 수신자에게 보내지 않는다.
 // 채팅 방은 전체(global)·지역(local)·길드(guild) 세 가지다. 전체 방은 10초 쿨다운(운영진 면제), 모든 방은 10초 25건 합산 창을 강제한다.
-// 연결이 끝나면(정상 종료, 무응답 정리, 같은 계정의 새 연결로 교체, 서버 종료) 그 연결을 접속 세션으로 기록한다.
+// 연결이 끝나면(정상 종료, 무응답 정리, 연결 수 상한 초과, 서버 종료) 그 연결을 접속 세션으로 기록한다.
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -11,7 +11,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import {
   CHAT_RATE_WINDOW_MS, CHAT_RECENT, GLOBAL_CHAT_COOLDOWN_MS,
   chatRate, chatText, globalChatCooldown,
-  LIVE_CLOSE_OUTDATED, LIVE_CLOSE_REPLACED, LIVE_CLOSE_RESTART, LIVE_IDLE_MS, LIVE_MAX_PER_SEC, LIVE_PATH, LIVE_PING_MS,
+  LIVE_CLOSE_OUTDATED, LIVE_CLOSE_REPLACED, LIVE_CLOSE_RESTART, LIVE_IDLE_MS, LIVE_MAX_CONNECTIONS_PER_ACCOUNT,
+  LIVE_MAX_PER_SEC, LIVE_PATH, LIVE_PING_MS,
   idleSinceOf, parseClientMessage,
 } from '../../src/game/rules/live.js';
 import type { ChatLine, ChatRoom, NoticeItem, Presence, ServerMessage } from '../../src/game/rules/live.js';
@@ -92,7 +93,7 @@ export interface LiveOptions {
    * 마지막으로 남긴 뒤 움직였으면 한 번 부른다. 기다리지 않으므로 오류와 완료 추적은 호출된 쪽이 맡는다
    */
   savePosition: (uid: string, pos: { region: string; x: number; y: number }) => void;
-  /** 사용자의 마지막 실시간 연결이 끊겨 오프라인이 됐을 때 호출된다(교체 연결·서버 종료 제외) */
+  /** 그 계정의 실시간 연결이 모두 끊겨 오프라인이 됐을 때 호출된다(다른 파드가 온라인으로 들고 있을 때와 서버 종료 제외) */
   onUserDisconnect?: (uid: string) => void;
   /** 움직이는 동안 마지막 위치를 남기는 최소 간격. 기본값은 1분이다 */
   positionSaveMs?: number;
@@ -129,8 +130,10 @@ export interface LiveServer {
   presenceOf(uid: string): Presence | null;
   /** 그 사용자가 현재 실시간 WebSocket 연결을 가지고 있는지 */
   isOnline(uid: string): boolean;
-  /** 지금 연결된 사용자 전부(연결한 순서) */
+  /** 지금 연결된 사용자 전부(계정 하나에 한 번, 연결한 순서) */
   online(): LiveOnline[];
+  /** 지금 열린 실시간 연결 수 — 여러 연결을 가진 계정은 연결마다 센다 */
+  connections(): number;
   /** 그 사용자의 차단 목록이 바뀌었다. 이후 채팅부터 바뀐 목록으로 거른다 */
   setBlocked(uid: string, ids: readonly string[]): void;
   /** 그 사용자의 소속 길드(id)와 길드 이름이 바뀌었다(null은 길드 없음). 이후 길드 채팅부터 바뀐 길드로 주고받고, 프레즌스의 길드 이름을 갱신해 접속자에게 알린다 */
@@ -166,8 +169,6 @@ function normalizeRegion(region: string | null | undefined, zone?: string | null
 
 interface Conn {
   user: LiveUser;
-  /** 업그레이드 세대 번호 — 구 업그레이드가 뒤늦게 끝나 신 연결을 교체하지 못하게 막는다 */
-  upgradeSeq: number;
   /** 첫 위치를 받기 전에는 null — 다른 사람에게 알리지 않는다 */
   presence: Presence | null;
   /** 클라이언트가 마지막으로 보낸 실제 외형(강제 모자 구역 덮어쓰기 전 원본) */
@@ -214,8 +215,6 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
   const positionSaveMs = opts.positionSaveMs ?? POSITION_SAVE_MS;
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   const conns = new Map<WebSocket, Conn>();
-  let nextUpgradeSeq = 0;
-  const latestUpgradeSeqByUid = new Map<string, number>();
   const idleTimedOut = new WeakSet<WebSocket>();
   const closeReported = new WeakSet<WebSocket>();
   const rejectUpgrade = (socket: Duplex, status: 401 | 403 | 500) => {
@@ -338,9 +337,11 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     let sender: Conn | null = null;
     for (const [ws, c] of conns) {
       if (c.user.uid !== uid) continue;
-      senderWs = ws;
-      sender = c;
-      break;
+      // 여러 연결 가운데 위치를 아는 연결을 쓴다. 아직 없으면 마지막으로 본 연결을 둔다
+      if (sender === null || (sender.presence === null && c.presence !== null)) {
+        senderWs = ws;
+        sender = c;
+      }
     }
     if (!sender || !senderWs || sender.user.guest || !sender.presence) return;
     const { region } = sender.presence;
@@ -475,22 +476,34 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     if (conn.positionDirty) savePosition(conn, Date.now());
     opts.recordSession(conn.user.uid, conn.sessionStartedAt, new Date().toISOString());
   };
-  // 연결을 목록에서 빼 세션으로 기록하고, 이미 알린 사람이면 떠났다고 알린다
-  const drop = (ws: WebSocket, conn: Conn, notifyOffline = true, clearBus = notifyOffline) => {
-    if (conns.get(ws) !== conn) return;
-    conns.delete(ws);
-    if (latestUpgradeSeqByUid.get(conn.user.uid) === conn.upgradeSeq) {
-      latestUpgradeSeqByUid.delete(conn.user.uid);
-    }
-    recordEnd(conn);
-    if (conn.presence) broadcast(ws, conn.user, { t: 'leave', uid: conn.user.uid });
-    if ((notifyOffline || clearBus) && ![...conns.values()].some(c => c.user.uid === conn.user.uid)) {
+  // 그 계정의 연결이 남았는지 확인하고, 마지막이면 떠남을 알리고 명부를 지운다.
+  // 다른 파드가 같은 계정을 온라인으로 들고 있으면 이 파드에서는 지우지 않는다
+  const releaseIfLast = (ws: WebSocket, conn: Conn, notifyOffline: boolean, clearBus: boolean) => {
+    const finish = (onlineOnOtherPod: boolean) => {
+      if (onlineOnOtherPod) return;
+      if (conn.presence) broadcast(ws, conn.user, { t: 'leave', uid: conn.user.uid });
       if (notifyOffline) opts.onUserDisconnect?.(conn.user.uid);
       if (clearBus && bus) {
         void bus.removePresence(conn.user.uid, podId);
         void bus.removeOnline(conn.user.uid, podId);
       }
-    }
+    };
+    if (!bus) { finish(false); return; }
+    bus.listOnline()
+      .then(entries => finish(entries.some(e => e.uid === conn.user.uid && e.podId !== podId)))
+      .catch((err: unknown) => {
+        console.error('[live] online list failed', err);
+        opts.onError?.('live:online-list', err);
+        finish(false);
+      });
+  };
+  // 연결을 목록에서 빼 세션으로 기록한다. 그 계정의 마지막 연결이면 떠남을 알리고 명부를 지운다
+  const drop = (ws: WebSocket, conn: Conn, notifyOffline = true, clearBus = notifyOffline) => {
+    if (conns.get(ws) !== conn) return;
+    conns.delete(ws);
+    recordEnd(conn);
+    if ([...conns.values()].some(c => c.user.uid === conn.user.uid)) return;
+    releaseIfLast(ws, conn, notifyOffline, clearBus);
   };
 
   const handleRelayBroadcast = (event: Extract<LiveBusEvent, { t: 'relayBroadcast' }>) => {
@@ -531,13 +544,6 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       case 'relayBroadcast':
         handleRelayBroadcast(event);
         break;
-      case 'kickUser':
-        for (const [ws, c] of conns) {
-          if (c.user.uid !== event.uid) continue;
-          drop(ws, c, event.reason !== 'replaced', true);
-          ws.close(LIVE_CLOSE_REPLACED);
-        }
-        break;
       case 'notifyUser':
         applyLocalSendTo(event.uid, event.msg);
         break;
@@ -572,7 +578,6 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     if (new URL(req.url ?? '/', 'http://x').pathname !== LIVE_PATH) { socket.destroy(); return; }
     if (isPrerenderRequest(req.headers)) { rejectUpgrade(socket, 403); return; }
     if (req.headers.origin !== opts.origin) { rejectUpgrade(socket, 403); return; }
-    const seq = ++nextUpgradeSeq;
     const proceed = () => {
       // 낡은 빌드는 연결을 받지 않는다. 브라우저는 업그레이드 응답의 상태 코드를 읽을 수 없어 연결을 연 뒤 종료 코드로 알린다.
       // 이 연결은 접속 목록, 위치, 세션 기록 어디에도 들어가지 않는다
@@ -583,18 +588,10 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       }
       const rawRegion = query.get('region');
       const initRegion = rawRegion && /^[a-z0-9-]{1,32}$/.test(rawRegion) ? normalizeRegion(rawRegion) : null;
-      let authedUid: string | null = null;
       opts.authenticate(req).then(async (user) => {
         if (!user) { rejectUpgrade(socket, 401); return; }
         if (socket.destroyed || !socket.writable) return;
-        if ((latestUpgradeSeqByUid.get(user.uid) ?? 0) > seq) {
-          if (!socket.destroyed) socket.destroy();
-          return;
-        }
-        authedUid = user.uid;
-        latestUpgradeSeqByUid.set(user.uid, seq);
         if (opts.admit && !await opts.admit(user)) {
-          if (latestUpgradeSeqByUid.get(user.uid) === seq) latestUpgradeSeqByUid.delete(user.uid);
           rejectUpgrade(socket, 403);
           return;
         }
@@ -609,11 +606,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
           bus ? bus.listPresence() : Promise.resolve([] as Presence[]),
         ]);
         const recentGuildChat = guild === null ? null : await opts.chat.recent(user.uid, CHAT_RECENT, guild);
-        if (latestUpgradeSeqByUid.get(user.uid) !== seq || socket.destroyed || !socket.writable) {
-          if (latestUpgradeSeqByUid.get(user.uid) === seq) latestUpgradeSeqByUid.delete(user.uid);
-          if (!socket.destroyed) socket.destroy();
-          return;
-        }
+        if (socket.destroyed || !socket.writable) return;
         const sessionStartedAt = new Date();
         const sessionStartISO = sessionStartedAt.toISOString();
         const resumedFrom = opts.startSession
@@ -622,32 +615,26 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
             return sessionStartISO;
           })
           : sessionStartISO;
-        if (latestUpgradeSeqByUid.get(user.uid) !== seq || socket.destroyed || !socket.writable) {
-          if (latestUpgradeSeqByUid.get(user.uid) === seq) latestUpgradeSeqByUid.delete(user.uid);
-          if (!socket.destroyed) socket.destroy();
-          return;
-        }
+        if (socket.destroyed || !socket.writable) return;
         accept(req, socket, head, (ws) => {
-          if (latestUpgradeSeqByUid.get(user.uid) !== seq) {
-            ws.close(LIVE_CLOSE_REPLACED);
-            return;
-          }
-          // 계정 하나에 연결 하나다. 새 연결이 오면 같은 계정의 이전 연결을 닫는다.
-          for (const [other, c] of conns) {
-            if (c.user.uid !== user.uid) continue;
-            drop(other, c, false);
-            other.close(LIVE_CLOSE_REPLACED);
+          // 이 파드의 계정 연결 수 상한 — 넘으면 가장 오래된 연결을 닫고 새 연결을 받는다
+          const sameUid = [...conns].filter(([, c]) => c.user.uid === user.uid);
+          if (sameUid.length >= LIVE_MAX_CONNECTIONS_PER_ACCOUNT) {
+            sameUid.sort((a, b) => a[1].connectedAt - b[1].connectedAt);
+            for (const [oldWs, oldConn] of sameUid.slice(0, sameUid.length - LIVE_MAX_CONNECTIONS_PER_ACCOUNT + 1)) {
+              drop(oldWs, oldConn, false);
+              oldWs.close(LIVE_CLOSE_REPLACED);
+            }
           }
           const now = Date.now();
           const conn: Conn = {
-            user, upgradeSeq: seq, presence: null, region: initRegion, idleSince: null, blocked: new Set(blocked), guild,
+            user, presence: null, region: initRegion, idleSince: null, blocked: new Set(blocked), guild,
             connectedAt: now, sessionStartedAt: resumedFrom, lastSeen: now, windowStart: now, windowCount: 0,
             positionSavedAt: null, positionDirty: false, pending: Promise.resolve(),
           };
           conns.set(ws, conn);
           opts.metrics?.onUpgradeOk();
           if (bus) {
-            void bus.kickUser(user.uid, 'replaced', podId);
             void bus.publishOnline({ uid: user.uid, guest: user.guest, podId, updatedAtMs: now });
           }
           const handle = (msg: NonNullable<ReturnType<typeof parseClientMessage>>, at: number): void => {
@@ -735,7 +722,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
             if (p.uid !== user.uid) otherMap.set(p.uid, p);
           }
           for (const c of conns.values()) {
-            if (c !== conn && c.presence && !c.user.guest) {
+            if (c !== conn && c.user.uid !== user.uid && c.presence && !c.user.guest) {
               otherMap.set(c.user.uid, { ...c.presence, ...idleField(c.idleSince, sentAt) });
             }
           }
@@ -753,9 +740,6 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
           });
         });
       }).catch((err: unknown) => {
-        if (authedUid !== null && latestUpgradeSeqByUid.get(authedUid) === seq) {
-          latestUpgradeSeqByUid.delete(authedUid);
-        }
         console.error('[live] upgrade authentication or chat load failed', err);
         opts.onError?.('live:upgrade-auth', err);
         rejectUpgrade(socket, 500);
@@ -810,7 +794,12 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
 
   return {
     presenceOf(uid) {
-      for (const c of conns.values()) if (c.user.uid === uid) return c.user.guest ? null : c.presence;
+      // 연결이 여럿이면 위치를 보낸 연결의 프레즌스를 돌려준다
+      for (const c of conns.values()) {
+        if (c.user.uid !== uid) continue;
+        if (c.user.guest) return null;
+        if (c.presence) return c.presence;
+      }
       return null;
     },
     isOnline(uid) {
@@ -818,10 +807,21 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       return false;
     },
     online() {
-      return [...conns.values()].map(c => ({
+      // 계정 하나에 한 번 — 위치를 보낸 연결을 우선하고, 없으면 가장 최근 연결을 쓴다
+      const byUid = new Map<string, Conn>();
+      for (const c of conns.values()) {
+        const kept = byUid.get(c.user.uid);
+        if (!kept) { byUid.set(c.user.uid, c); continue; }
+        if (kept.presence === null && c.presence !== null) { byUid.set(c.user.uid, c); continue; }
+        if ((kept.presence === null) === (c.presence === null) && c.connectedAt > kept.connectedAt) byUid.set(c.user.uid, c);
+      }
+      return [...byUid.values()].map(c => ({
         uid: c.user.uid, nick: c.user.nick, region: c.presence?.region ?? null, zone: c.presence?.zone ?? null,
         connectedAt: new Date(c.connectedAt).toISOString(), guest: c.user.guest,
       }));
+    },
+    connections() {
+      return conns.size;
     },
     setBlocked(uid, ids) {
       applyLocalBlocked(uid, ids);
@@ -855,7 +855,6 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       clearInterval(timer);
       clearInterval(sessionTimer);
       if (schoolDayTimer) clearTimeout(schoolDayTimer);
-      latestUpgradeSeqByUid.clear();
       // 닫기 응답을 기다리지 않고 지금 기록한다. 모두 함께 닫히므로 떠남은 알리지 않는다
       for (const [ws, c] of conns) {
         conns.delete(ws);

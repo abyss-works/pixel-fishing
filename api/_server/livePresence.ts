@@ -48,7 +48,7 @@ export function provideNotify(fn: (uid: string, msg: ServerMessage) => void): vo
   notify = fn;
 }
 
-/** 그 사용자의 연결(창 하나)에 메시지를 보낸다. 연결돼 있지 않으면 버린다 */
+/** 그 사용자의 모든 실시간 연결에 메시지를 보낸다. 연결돼 있지 않으면 버린다 */
 export function notifyUser(uid: string, msg: ServerMessage): void {
   notify(uid, msg);
 }

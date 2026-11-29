@@ -18,7 +18,7 @@ export function useAccount({ game, setToast, adoptAccount }: {
   game: GameState;
   /** 메시지 창에 남긴다 — 거부·실패는 tone 'warn'을 넘긴다 */
   setToast: NoticeSink;
-  /** useGame의 계정 교체 — 그 계정의 서버 상태를 채택하고 이 창을 그 계정의 활성 창으로 접속시킨다 */
+  /** useGame의 계정 교체 — 그 계정의 서버 상태를 채택하고 이 창의 접속을 보낸다 */
   adoptAccount: () => Promise<boolean | void>;
 }) {
   // 로컬 개발(클라우드 미설정)은 UI 확인 용도로 가짜 계정으로 시작한다
@@ -59,7 +59,7 @@ export function useAccount({ game, setToast, adoptAccount }: {
   }, [session.ready, session.uid]);
 
   // 세션 확인 결과를 다시 반영하고 (다른 계정이면) 그 계정의 서버 상태 채택과 접속 기록.
-  // 서버는 접속(boot)한 창을 계정의 활성 창으로 삼으므로, 교체한 계정에도 접속을 보내야 이 창의 액션이 거부되지 않는다.
+  // 서버는 마지막으로 상태를 저장한 창을 조작 창으로 삼으므로, 교체한 계정에도 접속을 보내야 이 창의 액션이 거부되지 않는다.
   // uid가 그대로면(같은 계정의 표시 갱신) 서버 상태를 다시 읽지 않는다. 구글 연결과 구글 로그인은 인증 화면을 다녀오는 전체 페이지 이동이라
   // 돌아온 부팅이 새 세션으로 계정과 진행을 읽고, 이 함수는 계정 관리 창의 다시 확인 경로가 주로 쓴다.
   const onAuthChanged = async () => {
