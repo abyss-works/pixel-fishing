@@ -20,7 +20,7 @@ import { when } from '../../shared/lib/when';
 import { setCurrentSpot, setPlayerPos, setZone } from '../world/currentSpot.js';
 import {
   REGION_PACKS, ZoneTracker, entryPoint, inTrigger, movePlayer,
-  nearestSchoolInRange, zoneOf, closedSeaBlock,
+  nearestSchoolInRange, zoneOf, closedSeaBlock, wrapX, wrappedDx,
 } from '../world';
 import type { BaseId, Point, RegionId, SceneRef, School } from '../world';
 import type { RegionPack } from '../world/types';
@@ -201,7 +201,10 @@ export class GameFieldEngine {
     this.def = REGION_PACKS[region];
     this.game = game;
     this.schools = schools;
-    this.pos = { ...(initialPos ?? this.def.spawn) };
+    // world 팩은 최초 마운트부터 정본 x를 유지한다 — 비정본 x가 들어오면 낚싯줄이
+    // 경계 반대편까지 이어져 화면을 가로지른다.
+    const start = initialPos ?? this.def.spawn;
+    this.pos = { x: this.def.wrapX ? wrapX(start.x, this.def.bounds) : start.x, y: start.y };
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -305,7 +308,8 @@ export class GameFieldEngine {
    */
   placePlayer(pos: Point): void {
     if (this.snapshot.phase !== 'idle') this.cancelFishing();
-    this.pos.x = pos.x;
+    // world 팩은 동서 원통 — 저장·복원 좌표의 x를 정본 범위로 접는다
+    this.pos.x = this.def.wrapX ? wrapX(pos.x, this.def.bounds) : pos.x;
     this.pos.y = pos.y;
     this.initializePositionState();
   }
@@ -419,7 +423,8 @@ export class GameFieldEngine {
 
   /** 현재 자리에서 사거리 내 어군을 다시 구해 스토어에 반영한다 (스토어가 같은 값은 거른다) */
   private refreshNearby(): void {
-    const nearby = nearestSchoolInRange(this.schools, this.pos.x, this.pos.y, CAST_RANGE);
+    const nearby = nearestSchoolInRange(
+      this.schools, this.pos.x, this.pos.y, CAST_RANGE, this.def.wrapX ? this.def.bounds.w : undefined);
     this.lastSpot = nearby?.spot ?? null;
     setCurrentSpot(this.lastSpot);
   }
@@ -475,7 +480,7 @@ export class GameFieldEngine {
     // 입력이 끊겼다 다시 시작되거나 막힌 자리에서 충분히 떨어졌다 다시 닿을 때 다시 알린다.
     if (!dx && !dy && !pad) this.releaseNotices();
     const blockedMessage = closedMessage ?? (step.revert ? step.blocked : null);
-    if (this.zoneNotice.step(blockedMessage !== null, this.pos) && blockedMessage) {
+    if (this.zoneNotice.step(blockedMessage !== null, this.pos, this.def.wrapX ? this.def.bounds.w : undefined) && blockedMessage) {
       this.callbacks.onEvent({ type: 'zone-blocked', message: blockedMessage });
     }
 
@@ -487,7 +492,7 @@ export class GameFieldEngine {
     let latchedBaseHit = false;
     let latchedLeaveHit = false;
     for (const trigger of this.def.triggers) {
-      if (!inTrigger(this.pos, trigger.rect)) continue;
+      if (!inTrigger(this.pos, trigger.rect, this.def.wrapX ? this.def.bounds : undefined)) continue;
       if (trigger.action === 'base') {
         const baseId = trigger.base ?? this.def.base;
         if (this.latchedBase?.id === baseId) {
@@ -560,24 +565,31 @@ export class GameFieldEngine {
     }
     if (
       !latchedBaseHit && this.latchedBase
-      && Math.hypot(this.pos.x - this.latchedBase.anchor.x, this.pos.y - this.latchedBase.anchor.y) >= BLOCK_RENEW_DISTANCE
+      && Math.hypot(
+        this.def.wrapX ? wrappedDx(this.pos.x, this.latchedBase.anchor.x, this.def.bounds.w) : this.pos.x - this.latchedBase.anchor.x,
+        this.pos.y - this.latchedBase.anchor.y,
+      ) >= BLOCK_RENEW_DISTANCE
     ) {
       this.latchedBase = null;
     }
     if (
       !latchedLeaveHit && this.latchedLeaveEventZone
-      && Math.hypot(this.pos.x - this.latchedLeaveEventZone.x, this.pos.y - this.latchedLeaveEventZone.y) >= BLOCK_RENEW_DISTANCE
+      && Math.hypot(
+        this.def.wrapX ? wrappedDx(this.pos.x, this.latchedLeaveEventZone.x, this.def.bounds.w) : this.pos.x - this.latchedLeaveEventZone.x,
+        this.pos.y - this.latchedLeaveEventZone.y,
+      ) >= BLOCK_RENEW_DISTANCE
     ) {
       this.latchedLeaveEventZone = null;
     }
     // 선물 사각형 밖으로 나가면 래치를 풀어 다시 들어올 때 한 번 더 알린다
     if (this.latchedSnowGift && !this.def.triggers.some(
-      trigger => trigger.action === 'snowGift' && inTrigger(this.pos, trigger.rect),
+      trigger => trigger.action === 'snowGift'
+        && inTrigger(this.pos, trigger.rect, this.def.wrapX ? this.def.bounds : undefined),
     )) {
       this.latchedSnowGift = false;
     }
-    if (this.guestNotice.step(guestBlocked, this.pos)) this.callbacks.onEvent({ type: 'guest-blocked' });
-    if (this.triggerNotice.step(triggerBlocked !== null, this.pos) && triggerBlocked !== null) {
+    if (this.guestNotice.step(guestBlocked, this.pos, this.def.wrapX ? this.def.bounds.w : undefined)) this.callbacks.onEvent({ type: 'guest-blocked' });
+    if (this.triggerNotice.step(triggerBlocked !== null, this.pos, this.def.wrapX ? this.def.bounds.w : undefined) && triggerBlocked !== null) {
       this.callbacks.onEvent({ type: 'trigger-blocked', message: triggerBlocked });
     }
 
@@ -615,7 +627,8 @@ export class GameFieldEngine {
   }
 
   private tryCast(silent: boolean): void {
-    const nearby = nearestSchoolInRange(this.schools, this.pos.x, this.pos.y, CAST_RANGE);
+    const nearby = nearestSchoolInRange(
+      this.schools, this.pos.x, this.pos.y, CAST_RANGE, this.def.wrapX ? this.def.bounds.w : undefined);
     if (!nearby) {
       if (!silent) this.callbacks.onEvent({ type: 'cast-denied', reason: 'range' });
       return;

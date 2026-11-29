@@ -124,6 +124,9 @@ export interface RegionPack {
    *  이 값으로 px↔m 스케일을 파생한다(1° 위도 ≈ 111,320m). walk 지역(마을)은 없음. */
   geoWindow?: { lonMin: number; lonMax: number; latMin: number; latMax: number };
   movement: 'walk' | 'sail';
+  /** 동서 원통 — true면 x를 [bounds.x, bounds.x + bounds.w) 주기로 잇는다. y는 유한하다.
+   *  world(대양)만 켠다. 마을·챔피언십은 지금처럼 사각 경계다. */
+  wrapX?: boolean;
   /** 구역 id 단일 지정 — walk 지역이 기본 'village' 대신 다른 구역(championship 등)일 때 쓴다 */
   zone?: ZoneId;
   /** 다른 플레이어(실시간 접속자)를 이 지역에서도 그릴지 여부 — sail이 아닌 이벤트 도보 구역용 */
