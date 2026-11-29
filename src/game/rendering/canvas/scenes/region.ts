@@ -60,9 +60,9 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
   const motionT = v.reducedMotion ? 0 : v.t;
   const look = effectiveLookForRegion(v.look ?? DEFAULT_LOOK, pack.id);
 
-  // 전 사본 정적 패스 → 전 사본 동적 패스. 사본별로 정적→동적을 완결하면
-  // 동쪽 경계에서 다음 사본의 지형이 앞 사본의 배·말풍선 오른쪽을 덮는다.
-  const drawStatic = (camCopyX: number) => {
+  // 전 사본 지형 패스 → 전 사본 정적 오버레이 패스 → 전 사본 동적 패스.
+  // 사본별로 완결하면 동쪽 경계에서 다음 사본의 지형이 앞 사본의 물결·라벨·배를 덮는다.
+  const drawTerrain = (camCopyX: number) => {
     if (pack.map) {
       // 마스크 지형 — 육지·특화 수역이 격자에 들어 있다 (t = 구름 그림자·글린트 연출)
       // 뷰포트 컬링 — 사본 카메라에 보이는 칸만 찍는다(경계 건너편의 열이 빠지지 않게).
@@ -76,7 +76,10 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
       pack.groundDetail?.(ctx, v.t);
       for (const t of pack.terrain!) if (t.kind === 'water') drawWater(ctx, t);
     }
+  };
 
+  // 물결·통행판·건물·장식·라벨·연출 = 정적 오버레이. 모든 사본의 지형 뒤에 그린다.
+  const drawStaticOverlay = () => {
     // 물결 — 열린 바다는 지도 전체, 내륙 수역은 조각 위를 순환
     if (openSea) {
       for (let i = 0; i < pack.waveCount; i++) {
@@ -175,7 +178,14 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     const camCopyX = camX - k * b.w;
     ctx.save();
     ctx.translate(-camCopyX, -camY);
-    drawStatic(camCopyX);
+    drawTerrain(camCopyX);
+    ctx.restore();
+  }
+  for (const k of copies) {
+    const camCopyX = camX - k * b.w;
+    ctx.save();
+    ctx.translate(-camCopyX, -camY);
+    drawStaticOverlay();
     ctx.restore();
   }
   for (const k of copies) {

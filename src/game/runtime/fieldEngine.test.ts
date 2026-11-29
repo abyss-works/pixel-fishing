@@ -1425,3 +1425,46 @@ describe('GameFieldEngine 생성자 정규화', () => {
     expect(new GameFieldEngine('world', newState(), [], { x: -5, y: WORLD_SPAWN.y }).getPosition().x).toBe(W - 5);
   });
 });
+
+describe('GameFieldEngine 경계 래치 거리', () => {
+  it('경계 부근 거점 래치는 24px 안의 wrap 이탈을 해제로 보지 않는다', () => {
+    const W = WORLD.bounds.w;
+    const key = '__cylinder_latch__' as unknown as keyof typeof REGION_PACKS;
+    const pack: RegionPack = {
+      ...WORLD,
+      id: key,
+      // 경계 바로 서쪽의 좁은 거점 트리거 — 래치 기준점과 경계 반대편(5)이 wrap 16px다
+      triggers: [{ rect: { x: W - 10, y: 90, w: 5, h: 20 }, action: 'base', base: 'harbor', msg: 't' }],
+    };
+    REGION_PACKS[key] = pack;
+    try {
+      const game = newState();
+      const onScene = vi.fn();
+      const engine = new GameFieldEngine(key, game, [], { x: W - 11, y: 100 });
+      engine.updateContext(game, false, {
+        dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+        onEvent: noop,
+        onScene,
+      });
+      const frame = (now: number, last: number) =>
+        (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, now, last);
+
+      engine.handleKeyDown('ArrowRight', noop);
+      let t = 1000;
+      for (let i = 0; i < 10 && onScene.mock.calls.length === 0; i++) { frame(t + 50, t); t += 50; }
+      expect(onScene).toHaveBeenCalledTimes(1);
+
+      engine.releaseKey('ArrowRight');
+      // 래치 기준점(W-11)에서 wrap 16px 떨어진 5 — 원통에서는 24px 안이라 래치가 유지된다
+      engine.placePlayer({ x: 5, y: 100 });
+      frame(t + 50, t); t += 50;
+      // 다시 트리거 안으로 — 래치가 살아 있으면 재발화하지 않는다
+      engine.placePlayer({ x: W - 8, y: 100 });
+      frame(t + 50, t); t += 50;
+      expect(onScene).toHaveBeenCalledTimes(1);
+      engine.dispose();
+    } finally {
+      delete (REGION_PACKS as Record<string, RegionPack>)[key];
+    }
+  });
+});

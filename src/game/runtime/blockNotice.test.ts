@@ -34,7 +34,6 @@ describe('BlockNotice', () => {
     notice.release();
     expect(notice.step(true, { x: 0, y: 0 })).toBe(true);
   });
-});
 
   it('동서 원통에서는 경계를 넘은 x 차이를 최단 거리로 재 막힘 안내를 다시 내지 않는다', () => {
     const W = 11520;
@@ -44,3 +43,4 @@ describe('BlockNotice', () => {
     expect(notice.step(false, { x: 5, y: 0 }, W)).toBe(false);
     expect(notice.step(true, { x: 5, y: 0 }, W)).toBe(false);
   });
+});

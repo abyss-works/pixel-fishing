@@ -7,6 +7,10 @@ import type { RegionId } from '../../../content/places';
 import { JUMP_S } from '../../pixel/sprites/schoolView';
 import { drawFishJump, drawFishingGear } from '../../pixel/sprites/overlays.js';
 import { CAST_RANGE } from '../../../rules/balance';
+import { drawMaskTerrain } from '../../pixel/sprites/mask.js';
+import { compileMap } from '../../../world/mask';
+
+vi.mock('../../pixel/sprites/mask.js', () => ({ drawMaskTerrain: vi.fn() }));
 
 vi.mock('../../pixel/sprites/actors.js', () => ({
   drawBoat: vi.fn(),
@@ -453,7 +457,7 @@ describe('renderRegion 동서 원통 사본', () => {
     const { ctx, translate, createRadialGradient } = ctxOf();
     renderRegion(ctx, pack, viewOf({ x: 5, y: 200 }));
     // 정적 패스 → 동적 패스 순서로 같은 두 사본을 옮긴다
-    expect(translate.mock.calls.map(([x]) => x)).toEqual([-781, 219, -781, 219]);
+    expect(translate.mock.calls.map(([x]) => x)).toEqual([-781, 219, -781, 219, -781, 219]);
     expect(createRadialGradient).toHaveBeenCalledTimes(1);
   });
 
@@ -470,24 +474,40 @@ describe('renderRegion 동서 원통 사본', () => {
     }
   });
 
-  it('동쪽 경계(x=W-5)에서도 모든 지형이 모든 동적 그리기보다 먼저다 — 배 오른쪽이 지워지지 않는다', () => {
+  it('동쪽 경계(x=W-5)에서도 물결·라벨이 모든 지형 뒤, 동적 그리기 앞이다', () => {
     const seq: string[] = [];
+    const push = (tag: string) => { seq.push(tag); };
     let style: unknown = '';
     const ctx = {
       setTransform: () => {}, save: () => {}, restore: () => {}, translate: () => {},
       get fillStyle() { return style; },
       set fillStyle(v: unknown) { style = v; },
-      fillRect: () => { seq.push(`fill:${String(style)}`); },
+      fillRect: () => { push(`fill:${String(style)}`); },
       beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, stroke: () => {},
-      fillText: () => {}, measureText: () => ({ width: 20 }),
+      fillText: () => { push('label'); }, measureText: () => ({ width: 20 }),
       createRadialGradient: () => ({ addColorStop: () => {} }),
     } as unknown as CanvasRenderingContext2D;
-    vi.mocked(drawBoat).mockImplementation(() => { seq.push('boat'); });
+    vi.mocked(drawMaskTerrain).mockImplementation(() => { push('terrain'); });
+    // 배는 두 사본에서 한 번씩 — mockImplementationOnce로 테스트 뒤 기본 동작으로 돌아간다
+    const boat = () => { push('boat'); };
+    vi.mocked(drawBoat).mockImplementationOnce(boat).mockImplementationOnce(boat);
+    const pack: RegionPack = {
+      ...wrapPack(1000),
+      map: compileMap(8, 11, { '.': { water: true } }, ['..', '..']),
+      waveCount: 3,
+      labels: [{ text: '테스트', x: 500, y: 100 }],
+    };
     // camX=771, 사본 0이 화면 0..229, 사본 +1이 229..448. 플레이어 x=995는 화면 224, 배 오른쪽은 248.
-    renderRegion(ctx, wrapPack(1000), viewOf({ x: 995, y: 200 }));
+    renderRegion(ctx, pack, viewOf({ x: 995, y: 200 }));
+    const lastTerrain = seq.lastIndexOf('terrain');
+    const firstWave = seq.findIndex(tag => tag.startsWith('fill:rgba(255,255,255'));
+    const firstLabel = seq.indexOf('label');
     const firstBoat = seq.indexOf('boat');
-    expect(firstBoat).toBeGreaterThan(-1);
-    expect(seq.lastIndexOf('fill:#000')).toBeLessThan(firstBoat);
-    expect(seq.slice(firstBoat).includes('fill:#000')).toBe(false);
+    expect(lastTerrain).toBeGreaterThan(-1);
+    expect(firstWave).toBeGreaterThan(lastTerrain);
+    expect(firstLabel).toBeGreaterThan(lastTerrain);
+    expect(firstBoat).toBeGreaterThan(firstLabel);
+    expect(seq.slice(firstWave).includes('terrain')).toBe(false);
+    vi.mocked(drawMaskTerrain).mockReset();
   });
 });

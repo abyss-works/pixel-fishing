@@ -20,7 +20,7 @@ import { when } from '../../shared/lib/when';
 import { setCurrentSpot, setPlayerPos, setZone } from '../world/currentSpot.js';
 import {
   REGION_PACKS, ZoneTracker, entryPoint, inTrigger, movePlayer,
-  nearestSchoolInRange, zoneOf, closedSeaBlock, wrapX,
+  nearestSchoolInRange, zoneOf, closedSeaBlock, wrapX, wrappedDx,
 } from '../world';
 import type { BaseId, Point, RegionId, SceneRef, School } from '../world';
 import type { RegionPack } from '../world/types';
@@ -565,13 +565,19 @@ export class GameFieldEngine {
     }
     if (
       !latchedBaseHit && this.latchedBase
-      && Math.hypot(this.pos.x - this.latchedBase.anchor.x, this.pos.y - this.latchedBase.anchor.y) >= BLOCK_RENEW_DISTANCE
+      && Math.hypot(
+        this.def.wrapX ? wrappedDx(this.pos.x, this.latchedBase.anchor.x, this.def.bounds.w) : this.pos.x - this.latchedBase.anchor.x,
+        this.pos.y - this.latchedBase.anchor.y,
+      ) >= BLOCK_RENEW_DISTANCE
     ) {
       this.latchedBase = null;
     }
     if (
       !latchedLeaveHit && this.latchedLeaveEventZone
-      && Math.hypot(this.pos.x - this.latchedLeaveEventZone.x, this.pos.y - this.latchedLeaveEventZone.y) >= BLOCK_RENEW_DISTANCE
+      && Math.hypot(
+        this.def.wrapX ? wrappedDx(this.pos.x, this.latchedLeaveEventZone.x, this.def.bounds.w) : this.pos.x - this.latchedLeaveEventZone.x,
+        this.pos.y - this.latchedLeaveEventZone.y,
+      ) >= BLOCK_RENEW_DISTANCE
     ) {
       this.latchedLeaveEventZone = null;
     }
