@@ -32,7 +32,6 @@ import type { OtherShipView, Speech } from '../rendering/pixel/sprites/actors.js
 import type { JudgmentFx, JumpFx } from '../rendering/pixel/sprites/overlays.js';
 import { DEFAULT_FISH_ART_STYLE } from '../rendering/pixel/fishArt/index.js';
 import type { FishArtStyle } from '../rendering/pixel/fishArt/index.js';
-import { effectiveLookForRegion } from '../content/wardrobe.js';
 import type { MaybePromise } from '../../shared/lib/when';
 
 type CatchAction = Extract<GameAction, { type: 'catch' }>;
@@ -589,7 +588,7 @@ export class GameFieldEngine {
       phase: this.snapshot.phase,
       school: this.school,
       boat: this.game.boat,
-      look: effectiveLookForRegion(this.game.look, this.def.id),
+      look: this.game.look,
       biteT: this.snapshot.phase === 'bite'
         ? (wallNow - this.biteStart) / 1000 / axes.sweep.value : null,
       zone: zones ? zones.yellow / 100 : 0,

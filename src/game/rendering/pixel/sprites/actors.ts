@@ -7,6 +7,7 @@ import { BOAT_PALETTE } from '../../../content/sprites/boatSprites.generated.js'
 import { OUTLINE_DARK } from '../../../content/sprites/common.js';
 import { FIELD_BOAT_SPRITES } from '../../../content/sprites/fieldBoatSprites.js';
 import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, isAchievementHat, isEventHat, outfitById } from '../../../content/wardrobe.js';
+import { SNOWMAN_PALETTE } from './scenery.js';
 import type { Hat, Look } from '../../../content/wardrobe.js';
 
 function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
@@ -333,17 +334,6 @@ function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
       R(ctx, x - 4, y - 17, 8, 1, c);
       R(ctx, x - 4, y - 16, 8, 2, a);
       return;
-    case 'snowman-head':
-      // 이벤트맵 눈사람과 같은 얼굴 — 양철 양동이, 숯눈, 당근 코. 사람 얼굴과 머리카락을 눈머리로 덮는다
-      R(ctx, x - 4, y - 17, 8, 7, '#edf5fc');
-      R(ctx, x - 4, y - 12, 8, 1, '#cfe2f5');
-      R(ctx, x + 3, y - 16, 1, 5, '#cfe2f5');
-      R(ctx, x - 3, y - 20, 6, 2, '#263238');
-      R(ctx, x - 4, y - 18, 8, 1, '#182540');
-      R(ctx, x - 2, y - 15, 1, 1, '#182540');
-      R(ctx, x + 1, y - 15, 1, 1, '#182540');
-      R(ctx, x + 2, y - 14, 2, 1, '#ff7043');
-      return;
     default:
       R(ctx, x - 4, y - 19, 8, 3, c);
       R(ctx, x + 3, y - 16, 3, 1, c);
@@ -363,6 +353,10 @@ export function drawHat(ctx: Ctx, x: number, y: number, hat: Hat) {
 
 /** 머리 — (x, y)는 머리 아래 가운데다. 모자를 함께 그리고, 모자가 없으면 머리카락을 그린다 */
 export function drawHead(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
+  if (look.costume !== null) {
+    drawCostume(ctx, x, y, look.costume, 'head');
+    return;
+  }
   R(ctx, x - 3, y - 6, 6, 6, '#ffcc99');
   const hat = hatById(look.hat);
   if (hat) {
@@ -425,30 +419,66 @@ export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
       R(ctx, x + 1, y - 7, 1, 1, '#ffd54f');
       R(ctx, x - 2, y - 3, 4, 3, legs);
       return;
-    case 'snowman-body':
-      // 이벤트맵 눈사람과 같은 눈덩이 — 목까지 이어 붙이고 빨간 목도리로 경계를 덮는다
-      R(ctx, x - 3, y - 12, 6, 2, '#edf5fc');
-      R(ctx, x - 3, y - 11, 6, 1, '#e53935');
-      R(ctx, x + 2, y - 10, 1, 3, '#e53935');
-      R(ctx, x - 4, y - 10, 8, 4, '#edf5fc');
-      R(ctx, x - 4, y - 7, 8, 1, '#cfe2f5');
-      R(ctx, x - 5, y - 6, 10, 6, '#edf5fc');
-      R(ctx, x - 5, y - 1, 10, 1, '#cfe2f5');
-      R(ctx, x - 1, y - 8, 1, 1, '#182540');
-      R(ctx, x - 1, y - 3, 1, 1, '#182540');
-      R(ctx, x - 6, y - 7, 3, 1, '#6d4c41');
-      R(ctx, x - 6, y - 8, 1, 1, '#6d4c41');
-      R(ctx, x + 3, y - 7, 3, 1, '#6d4c41');
-      R(ctx, x + 5, y - 8, 1, 1, '#6d4c41');
-      return;
     default:
       R(ctx, x - 3, y - 10, 6, 7, body);
       R(ctx, x - 2, y - 3, 4, 3, legs);
   }
 }
 
-/** 사람 — (x, y)는 발 아래 가운데다. 의상이 몸통·다리를, 모자가 없으면 머리카락을 그린다 */
+/** 전신 코스튬 — (x, y)는 사람의 발 아래 가운데다. `full`은 머리·몸·팔을 한 번에,
+ *  `head`는 `drawHead`와 같은 머리 아래 가운데 좌표에 머리만 그린다. 사람 16×22 캔버스 안에 들어간다 */
+export function drawCostume(ctx: Ctx, x: number, y: number, id: string, part: 'full' | 'head') {
+  if (id !== 'snowman') return;
+  const p = SNOWMAN_PALETTE;
+  if (part === 'head') {
+    // 머리만 — 양동이, 숯눈 둘, 옆으로 뻗은 당근 코
+    R(ctx, x - 4, y - 7, 8, 7, p.snow);
+    R(ctx, x - 4, y - 2, 8, 1, p.shade);
+    R(ctx, x + 3, y - 6, 1, 4, p.shade);
+    R(ctx, x - 3, y - 10, 6, 2, p.bucket);
+    R(ctx, x - 4, y - 8, 8, 1, p.bucket);
+    R(ctx, x - 2, y - 5, 1, 1, p.coal);
+    R(ctx, x + 1, y - 5, 1, 1, p.coal);
+    R(ctx, x + 2, y - 4, 2, 1, p.carrot);
+    return;
+  }
+  // 두 덩이 — 아래 뚱뚱한 12×8 몸, 위 8×6 머리. 세 덩이로 만들지 않는다
+  R(ctx, x - 6, y - 8, 12, 8, p.snow);
+  R(ctx, x - 5, y - 2, 10, 1, p.shade);
+  R(ctx, x - 6, y - 1, 12, 1, p.shade);
+  // 나뭇가지 팔과 세 갈래 손
+  R(ctx, x - 7, y - 7, 2, 1, p.branch);
+  R(ctx, x - 7, y - 8, 1, 1, p.branch);
+  R(ctx, x - 7, y - 6, 1, 1, p.branch);
+  R(ctx, x + 5, y - 7, 2, 1, p.branch);
+  R(ctx, x + 6, y - 8, 1, 1, p.branch);
+  R(ctx, x + 6, y - 6, 1, 1, p.branch);
+  // 빨간 목도리와 자락
+  R(ctx, x - 5, y - 10, 10, 2, p.scarf);
+  R(ctx, x + 3, y - 8, 2, 2, p.scarf);
+  // 숯 단추 둘
+  R(ctx, x, y - 6, 1, 1, p.coal);
+  R(ctx, x, y - 3, 1, 1, p.coal);
+  // 머리 — 8×6
+  R(ctx, x - 4, y - 16, 8, 6, p.snow);
+  R(ctx, x - 4, y - 11, 8, 1, p.shade);
+  R(ctx, x + 3, y - 15, 1, 4, p.shade);
+  // 양동이 — 깃 10×1, 몸 6×3
+  R(ctx, x - 3, y - 20, 6, 3, p.bucket);
+  R(ctx, x - 5, y - 17, 10, 1, p.bucket);
+  // 숯눈 둘과 당근 코
+  R(ctx, x - 2, y - 14, 1, 1, p.coal);
+  R(ctx, x + 1, y - 14, 1, 1, p.coal);
+  R(ctx, x + 2, y - 13, 3, 1, p.carrot);
+}
+
+/** 사람 — (x, y)는 발 아래 가운데다. 코스튬을 입었으면 코스튬만 그리고, 아니면 의상이 몸통·다리를,
+ *  모자가 없으면 머리카락을 그린다 */
 export function drawPerson(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
+  if (look.costume !== null) {
+    drawCostume(ctx, x, y, look.costume, 'full');
+    return;
+  }
   drawHead(ctx, x, y - 10, look);
   drawOutfit(ctx, x, y, look);
 }
