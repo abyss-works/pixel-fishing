@@ -225,14 +225,15 @@ export function drawFishJump(ctx: Ctx, jump: JumpFx, style: FishArtStyle = DEFAU
   });
 }
 
-export function drawFishingGear(ctx: Ctx, v: GearView) {
+/** from = 낚싯줄 시작점. 없으면 플레이어 머리 높이 가운데다 */
+export function drawFishingGear(ctx: Ctx, v: GearView, from: { x: number; y: number } = { x: v.player.x, y: v.player.y - 14 }) {
   if (v.phase === 'idle' || !v.school) return;
   const bob = v.reducedMotion ? 0 : v.phase === 'bite' ? Math.sin(v.t * 30) * 2 : Math.sin(v.t * 2);
   const bx = v.school.x, by = v.school.y + bob;
   ctx.strokeStyle = 'rgba(255,255,255,0.5)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(v.player.x, v.player.y - 14);
+  ctx.moveTo(from.x, from.y);
   ctx.lineTo(bx, by - 2);
   ctx.stroke();
   R(ctx, bx - 2, by - 2, 4, 4, '#e53935');

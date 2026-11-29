@@ -235,7 +235,33 @@ describe('실시간 채널 서버', () => {
   it('연결하면 hello에 자기 id를 받는다', async () => {
     const { url } = await start();
     const a = connect(url, 'u1');
-    expect(await a.next()).toEqual({ t: 'hello', you: 'u1', others: [], recentChat: [], globalCooldownExempt: false });
+    expect(await a.next()).toEqual({ t: 'hello', you: 'u1', others: [], recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false });
+  });
+
+  it('hello에 현재 어군 날짜를 싣고, KST 06:00 경계마다 전체 연결에 새 날짜를 보낸다', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2030-03-04T20:59:30.000Z')); // KST 2030-03-05 05:59:30 — 게임 날짜 2030-03-04
+      const { url } = await start({ sweepMs: 2 * 86_400_000, idleMs: 2 * 86_400_000 });
+      const a = connect(url, 'u1');
+      const g = connect(url, 'guest:g1');
+      expect(await a.next()).toMatchObject({ t: 'hello', schoolDay: '2030-03-04' });
+      expect(await g.next()).toMatchObject({ t: 'hello', schoolDay: '2030-03-04' });
+
+      vi.advanceTimersByTime(30_000);
+      expect(await a.next()).toEqual({ t: 'schoolDay', day: '2030-03-05' });
+      expect(await g.next()).toEqual({ t: 'schoolDay', day: '2030-03-05' });
+
+      // 다음 경계 타이머를 다시 걸어 하루 뒤에도 보낸다
+      vi.advanceTimersByTime(86_400_000);
+      expect(await a.next()).toEqual({ t: 'schoolDay', day: '2030-03-06' });
+
+      // 경계 뒤 새 연결은 hello에 새 날짜를 싣는다
+      const b = connect(url, 'u2');
+      expect(await b.next()).toMatchObject({ t: 'hello', schoolDay: '2030-03-06' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('첫 위치는 join, 이후 위치는 move로 보낸 사람을 뺀 연결에 전달하고, 형식이 틀린 메시지는 무시한다', async () => {
@@ -245,7 +271,7 @@ describe('실시간 채널 서버', () => {
     await a.next(); await b.next();
     a.ws.send('{"t":"move","x":"bad"}');
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 3, y: 4, dir: 1, line: false }));
-    expect(await b.next()).toEqual({ t: 'join', presence: { uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'sea', zone: null, x: 3, y: 4, dir: 1, line: false } });
+    expect(await b.next()).toEqual({ t: 'join', presence: { uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'sea', zone: null, x: 3, y: 4, dir: 1, line: false, guild: null } });
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 5, y: 4, dir: 1, line: true }));
     expect(await b.next()).toEqual({ t: 'move', uid: 'u1', region: 'sea', zone: null, x: 5, y: 4, dir: 1, line: true });
     a.ws.send('{"t":"stop"}');
@@ -312,8 +338,8 @@ describe('실시간 채널 서버', () => {
     expect(live.presenceOf('u1')).toMatchObject({ region: 'deep', x: 1, y: 2 });
     expect(live.presenceOf('u3')).toBeNull();
     const b = connect(url, 'u2');
-    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', recentChat: [], globalCooldownExempt: false,
-      others: [{ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'deep', zone: null, x: 1, y: 2, dir: 0, line: false }] });
+    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false,
+      others: [{ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'deep', zone: null, x: 1, y: 2, dir: 0, line: false, guild: null }] });
     a.ws.close();
     expect(await b.next()).toEqual({ t: 'leave', uid: 'u1' });
   });
@@ -599,7 +625,7 @@ describe('실시간 채널 채팅', () => {
     );
     store.blocks.set('u2', ['u3']);
     const b = connect(url, 'u2');
-    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', others: [], recentChat: [store.lines[0]], globalCooldownExempt: false });
+    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', others: [], recentChat: [store.lines[0]], schoolDay: expect.any(String), globalCooldownExempt: false });
   });
 });
 
@@ -635,12 +661,12 @@ describe('실시간 채널 길드 채팅', () => {
     guildChat(a, '혼자');
     expect(await a.next()).toEqual({ t: 'error', code: 'chat-no-guild' });
     store.guilds.set('u1', 'g1').set('u2', 'g1');
-    live.setGuild('u1', 'g1');
-    live.setGuild('u2', 'g1');
+    live.setGuild('u1', 'g1', null);
+    live.setGuild('u2', 'g1', null);
     guildChat(a, '이제');
     expect(await b.next()).toEqual(guildLine(1, 'u1', '이제'));
     store.guilds.delete('u2');
-    live.setGuild('u2', null);
+    live.setGuild('u2', null, null);
     guildChat(a, '떠남');
     expect(await a.next()).toEqual(guildLine(1, 'u1', '이제'));
     expect(await a.next()).toEqual(guildLine(2, 'u1', '떠남'));
@@ -671,9 +697,9 @@ describe('실시간 채널 길드 채팅', () => {
     store.guilds.set('u2', 'g1');
     store.blocks.set('u2', ['u3']);
     const b = connect(url, 'u2');
-    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', others: [], recentChat: [], recentGuildChat: [line(1, 'u1')], globalCooldownExempt: false });
+    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', others: [], recentChat: [], recentGuildChat: [line(1, 'u1')], schoolDay: expect.any(String), globalCooldownExempt: false });
     const c = connect(url, 'u4');
-    expect(await c.next()).toEqual({ t: 'hello', you: 'u4', others: [], recentChat: [], globalCooldownExempt: false });
+    expect(await c.next()).toEqual({ t: 'hello', you: 'u4', others: [], recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false });
   });
 
   it('게스트의 위치와 닉네임은 다른 연결에 보내지 않는다 — join, move, stop, leave 모두 없다', async () => {
@@ -809,6 +835,42 @@ describe('실시간 닉네임 즉시 동기화', () => {
 
     live.setBoat('not-online', 9);
     expect(b.messages).toEqual([]);
+  });
+
+  it('연결할 때 읽은 길드 이름을 프레즌스에 싣고, 길드가 없으면 null이다', async () => {
+    const { url } = await start({
+      authenticate: async (req) => {
+        const uid = req.headers.cookie;
+        return uid ? { uid, nick: `n-${uid}`, boat: 2, fame: 100, guest: false, guild: uid === 'u1' ? '바다' : null } : null;
+      },
+    });
+    const a = connect(url, 'u1');
+    const b = connect(url, 'u2');
+    await a.next(); await b.next();
+    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 2, dir: 0, line: false }));
+    expect(await b.next()).toMatchObject({ t: 'join', presence: { uid: 'u1', guild: '바다' } });
+    b.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 2, dir: 0, line: false }));
+    expect(await a.next()).toMatchObject({ t: 'join', presence: { uid: 'u2', guild: null } });
+  });
+
+  it('setGuild에 이름을 주면 프레즌스 캐시를 갱신하고 연결된 클라이언트에 guildName을 알린다', async () => {
+    const { url, live } = await start();
+    const a = connect(url, 'u1');
+    const b = connect(url, 'u2');
+    await a.next(); await b.next();
+    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 2, dir: 0, line: false }));
+    await b.next();
+
+    live.setGuild('u1', 'g1', '바다');
+    expect(live.presenceOf('u1')?.guild).toBe('바다');
+    expect(await b.next()).toEqual({ t: 'guildName', uid: 'u1', guild: '바다' });
+
+    const c = connect(url, 'u3');
+    expect(await c.next()).toMatchObject({ t: 'hello', others: [expect.objectContaining({ uid: 'u1', guild: '바다' })] });
+
+    live.setGuild('u1', null, null);
+    expect(live.presenceOf('u1')?.guild).toBeNull();
+    expect(await b.next()).toEqual({ t: 'guildName', uid: 'u1', guild: null });
   });
 
   it('setFame은 활성 연결의 user.fame과 presence.fame을 갱신해 이후 join과 hello.others에 반영한다', async () => {
@@ -1412,7 +1474,7 @@ describe('프리렌더 차단 및 업그레이드 세대 경합 방지', () => {
     await firstRecentStarted;
 
     const second = connect(url, 'u1');
-    expect(await second.next()).toEqual({ t: 'hello', you: 'u1', others: [], recentChat: [], globalCooldownExempt: false });
+    expect(await second.next()).toEqual({ t: 'hello', you: 'u1', others: [], recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false });
     expect(live.isOnline('u1')).toBe(true);
 
     // 지연되던 첫 번째 업그레이드를 뒤늦게 완료시킨다

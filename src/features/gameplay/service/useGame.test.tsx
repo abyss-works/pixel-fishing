@@ -113,6 +113,7 @@ import { clearFailureNotice, currentFailureNotice } from './failureNotice';
 import { readFortuneModal, resetFortuneModalSession } from '../../fortune/service/fortuneModal';
 import { registerNoticeSink } from '../../display/model/toastPolicy';
 import type { NoticeSink, SystemNoticeInput } from '../../display/model/toastPolicy';
+import { getSchoolDay, resetSchoolDay, setSchoolDay } from './schoolDay';
 import * as liveService from '../../live/service/useLive';
 import * as soundEvents from '../../sound/service/soundEvents';
 import { eventsKey } from '../../events/service/useEvents';
@@ -137,7 +138,7 @@ function setPrerendering(value: boolean | undefined) {
 }
 
 afterEach(() => {
-  cleanup(); clearFailureNotice(); resetFortuneModalSession(); resetConsentGate();
+  cleanup(); clearFailureNotice(); resetFortuneModalSession(); resetConsentGate(); resetSchoolDay();
   setPrerendering(undefined);
   gw.bootResolve = null; gw.sessionReply = 'uid-1'; gw.sessionError = null; gw.sessionCalls = 0; gw.actions = []; gw.loads = 0; gw.loadGold = 0;
   gw.legacy = false; gw.legacyFame = 0; gw.cloudEmpty = false; gw.importError = null; gw.loadError = null; gw.loadErrors = []; gw.bootErrors = []; gw.loadDex = {}; gw.dispatchDex = {}; gw.devTools = false;
@@ -1225,6 +1226,24 @@ describe('게스트 부트스트랩 429 한도 초과 구분', () => {
     expect(hook.result.current.blocker).toBe('unsaved');
     expect(gw.loads).toBe(0);
     expect(gw.actions).toEqual([]);
+  });
+});
+
+describe('어군 날짜 변경 안내', () => {
+  it('세션 중 어군 날짜가 바뀌면 새 자리 안내를 남기고, 접속 boot의 초기 설정은 알리지 않는다', async () => {
+    const events: SystemNoticeInput[] = [];
+    const sink: NoticeSink = registerNoticeSink(vi.fn(), e => events.push(e));
+    setup(sink);
+
+    await waitFor(() => expect(gw.bootResolve).not.toBeNull());
+    await act(async () => { gw.bootResolve!(); });
+    expect(getSchoolDay()).toBe('2026-11-05');
+    expect(events.some(e => e.kind === 'school.dayChanged')).toBe(false);
+
+    act(() => { setSchoolDay('2026-11-06'); });
+    const notices = events.filter(e => e.kind === 'school.dayChanged');
+    expect(notices).toHaveLength(1);
+    expect(notices[0].text).toBe('날이 밝아 어군이 새 자리로 옮겼어요. 하던 낚시는 멈췄으니 새 자리에서 찌를 다시 던져 주세요.');
   });
 });
 

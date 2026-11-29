@@ -425,7 +425,7 @@ describe('길드 이름 바꾸기', () => {
 
   it('바꾸면 골드 10만을 빼고 저장 버전을 올리며, 이름과 마지막 변경 시각을 바꾸고 항해일지에 새 이름을 남긴다', async () => {
     const g = await rich();
-    expect(await renameGuild(tx(), g.leader, g.id, '새바다', NOW)).toEqual({ ok: true, name: '새바다', gold: 200_000 });
+    expect(await renameGuild(tx(), g.leader, g.id, '새바다', NOW)).toMatchObject({ ok: true, name: '새바다', gold: 200_000 });
     expect(await saveOf(g.leader)).toEqual({ gold: 200_000, version: 3 });
     expect(await nameOf(g.id)).toBe('새바다');
     expect(await renameLogs(g.id)).toEqual([[g.leader, '새바다']]);
@@ -457,20 +457,20 @@ describe('길드 이름 바꾸기', () => {
     expect(await renameGuild(tx(), g.leader, g.id, 'mysea', NOW)).toMatchObject({ ok: true, name: 'mysea' });
   });
 
-  it('같은 게임 날짜(한국 시간 새벽 4시 경계)에는 한 번만 바꾸고, 다음 게임 날짜에는 다시 바꾼다', async () => {
+  it('같은 게임 날짜(한국 시간 새벽 6시 경계)에는 한 번만 바꾸고, 다음 게임 날짜에는 다시 바꾼다', async () => {
     const g = await rich();
-    // 2026-11-05T03:00Z = 11월 5일 12:00 KST. 다음 게임 날짜는 11월 6일 04:00 KST = 11월 5일 19:00Z
+    // 2026-11-05T03:00Z = 11월 5일 12:00 KST. 다음 게임 날짜는 11월 6일 06:00 KST = 11월 5일 21:00Z
     expect(await renameGuild(tx(), g.leader, g.id, '일번', NOW)).toMatchObject({ ok: true });
-    expect(await renameGuild(tx(), g.leader, g.id, '이번', '2026-11-05T18:59:00.000Z')).toEqual({ ok: false, error: 'renamed-today' });
+    expect(await renameGuild(tx(), g.leader, g.id, '이번', '2026-11-05T20:59:00.000Z')).toEqual({ ok: false, error: 'renamed-today' });
     expect(await nameOf(g.id)).toBe('일번');
     expect(await saveOf(g.leader)).toEqual({ gold: 200_000, version: 3 });
-    expect(await renameGuild(tx(), g.leader, g.id, '이번', '2026-11-05T19:00:00.000Z')).toEqual({ ok: true, name: '이번', gold: 100_000 });
+    expect(await renameGuild(tx(), g.leader, g.id, '이번', '2026-11-05T21:00:00.000Z')).toMatchObject({ ok: true, name: '이번', gold: 100_000 });
     expect(await renameLogs(g.id)).toEqual([[g.leader, '일번'], [g.leader, '이번']]);
   });
 
   it('골드가 정확히 10만이면 바꾸고 0이 되며, 모자라거나 저장이 없거나 제재 계정이면 거부한다', async () => {
     const exact = await rich(100_000);
-    expect(await renameGuild(tx(), exact.leader, exact.id, '딱맞게', NOW)).toEqual({ ok: true, name: '딱맞게', gold: 0 });
+    expect(await renameGuild(tx(), exact.leader, exact.id, '딱맞게', NOW)).toMatchObject({ ok: true, name: '딱맞게', gold: 0 });
     const poor = await rich(99_999);
     expect(await renameGuild(tx(), poor.leader, poor.id, '가난', NOW)).toEqual({ ok: false, error: 'not-enough-gold' });
     expect(await saveOf(poor.leader)).toEqual({ gold: 99_999, version: 2 });

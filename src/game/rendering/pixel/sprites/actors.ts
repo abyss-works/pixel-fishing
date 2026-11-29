@@ -1,6 +1,11 @@
 // 배우 스프라이트 — 플레이어(도보)/배(항해). 자기 좌표계만 알고 상태를 모른다 (계층: 단위 스프라이트)
 import { label, R, UI } from '../common.js';
 import type { Ctx } from '../common.js';
+import { drawSprite } from '../sprite.js';
+import { fieldBoatLayout, nameplateLayout } from './fieldBoat.js';
+import { BOAT_PALETTE } from '../../../content/sprites/boatSprites.generated.js';
+import { OUTLINE_DARK } from '../../../content/sprites/common.js';
+import { FIELD_BOAT_SPRITES } from '../../../content/sprites/fieldBoatSprites.js';
 import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, isAchievementHat, isEventHat } from '../../../content/wardrobe.js';
 import type { Hat, Look } from '../../../content/wardrobe.js';
 
@@ -364,13 +369,11 @@ export function drawPerson(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
   R(ctx, x - 2, y - 3, 4, 3, PANTS_COLORS[look.pants]);
 }
 
-// 필드의 배는 단계와 무관한 작은 쪽배다 — 단계별 배 스프라이트는 조선소 화면에서만 쓴다.
-export function drawBoat(ctx: Ctx, x: number, y: number, t: number, look: Look = DEFAULT_LOOK) {
-  const rock = Math.sin(t * 2.2) * 1;
-  R(ctx, x - 9, y - 2 + rock, 18, 5, '#8d6e63');
-  R(ctx, x - 7, y + 3 + rock, 14, 2, '#6d4c41');
-  R(ctx, x - 9, y - 3 + rock, 18, 1, '#a1887f');
-  drawPerson(ctx, x, y - 1 + rock, look);
+/** 필드의 배 — 그 단계의 필드용 배 그림 위에 사람이 선다. (x, y)는 수면 위 배 가운데이고, 흔들림은 배와 사람이 함께 따른다 */
+export function drawBoat(ctx: Ctx, x: number, y: number, t: number, look: Look = DEFAULT_LOOK, tier: number) {
+  const l = fieldBoatLayout(tier, x, y, t);
+  drawSprite(ctx, FIELD_BOAT_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top, { outline: OUTLINE_DARK });
+  drawPerson(ctx, l.footX, l.footY, look);
 }
 
 /** 머리 위 말풍선 — 최근 채팅 글, 입력 중이면 'typing', 없으면 null */
@@ -379,6 +382,10 @@ export type Speech = string | 'typing' | null;
 /** 다른 플레이어의 배 — 내 배와 구분되게 반투명으로 그리고, 이름과 드리운 낚싯줄을 함께 그린다 */
 export interface OtherShipView {
   x: number; y: number; nick: string; line: boolean; stale: boolean;
+  /** 배 단계 — 없으면 1단계 */
+  boat?: number;
+  /** 길드 이름 — 없거나 비어 있으면 길드 줄을 그리지 않는다 */
+  guild?: string | null;
   /** 찌가 떠 있는 자리 — 보낸 사람의 실제 어군 위치. 없으면(이전 클라이언트) 배 옆에 그린다 */
   bob?: { x: number; y: number } | null;
   bubble?: Speech;
@@ -405,24 +412,28 @@ function drawBubble(ctx: Ctx, x: number, y: number, text: string) {
 export function drawOtherShip(ctx: Ctx, o: OtherShipView, t: number) {
   ctx.save();
   ctx.globalAlpha = o.stale ? 0.25 : 0.6;
-  drawBoat(ctx, o.x, o.y, t, o.look);
+  const tier = o.boat ?? 1;
+  drawBoat(ctx, o.x, o.y, t, o.look, tier);
   if (o.line) {
     // 내 찌(drawFishingGear)와 같은 모양 — 낚싯대 끝에서 어군 위의 찌까지 줄을 긋는다
     const wave = Math.sin(t * 2);
+    const l = fieldBoatLayout(tier, o.x, o.y, t);
     const bx = o.bob ? o.bob.x : o.x + 16, by = (o.bob ? o.bob.y : o.y + 4) + wave;
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(o.x, o.y - 14);
+    ctx.moveTo(l.footX, l.footY - 13);
     ctx.lineTo(bx, by - 2);
     ctx.stroke();
     R(ctx, bx - 2, by - 2, 4, 4, '#e53935');
     R(ctx, bx - 2, by - 4, 4, 2, '#fff');
   }
   ctx.restore();
-  label(ctx, o.nick, o.x, o.y - 24, 'rgba(255,255,255,0.75)', 8);
-  drawSpeech(ctx, o.x, o.y - 34, o.bubble ?? null);
-  drawIdle(ctx, o.x, o.y - 34, o.idle ?? null);
+  const plate = nameplateLayout(fieldBoatLayout(tier, o.x, o.y, t).nameY, !!o.guild);
+  label(ctx, o.nick, o.x, plate.nickY, 'rgba(255,255,255,0.75)', 8);
+  if (o.guild && plate.guildY !== null) label(ctx, o.guild, o.x, plate.guildY, UI.guild, 7);
+  drawSpeech(ctx, o.x, plate.bubbleY, o.bubble ?? null);
+  drawIdle(ctx, o.x, plate.bubbleY, o.idle ?? null);
 }
 
 /** 도보 구역 다른 플레이어 — 설원 위 가독성을 위해 발 그림자와 어두운 이름표 알약 배경을 함께 그린다 */

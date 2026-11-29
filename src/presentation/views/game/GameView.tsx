@@ -705,7 +705,7 @@ export default function GameView(props: GameViewProps) {
         {friendsOpen && <FriendsModal setToast={props.setToast} onClose={() => setFriendsOpen(false)} />}
         {guildOpen && <GuildModal gold={game.gold} artifacts={game} setToast={props.setToast} onGoldChanged={props.onResync} onClose={() => setGuildOpen(false)} />}
         {inviteReady && invite.code && (
-          <GuildInviteDialog code={invite.code} account={props.account} setToast={props.setToast}
+          <GuildInviteDialog code={invite.code} inviteKey={invite.key} account={props.account} setToast={props.setToast}
                              onAccount={() => openAccount(false)} onClose={invite.clear} />
         )}
         <GoogleReturn setToast={props.setToast} progress={progress}

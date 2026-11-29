@@ -6,8 +6,8 @@ import type { ServerMessage } from '../../../game/rules/live';
 import {
   DEFAULT_GUILD_PITCH, GUILD_BONUS_IDS, GUILD_BONUS_MAX_RANK, GUILD_ENHANCE_MAX_RANK, GUILD_ENHANCE_MIN_LEVEL,
   GUILD_ENHANCE_RESET_COSTS, GUILD_JOIN_REQUEST_TTL_MS, GUILD_MAX_MEMBERS, GUILD_PITCH_MAX, GUILD_RENAME_COST,
-  bonusEffect, formatGuildCooldownRemaining, guildDailyContributionCaps, guildEnhanceResetCost, guildLinkPath,
-  guildRejoinRemainingMs, handoverOutcome, joinOutcome, joinRequestDaysLeft, maxEnhancePoints, normalizeGuildCode,
+  bonusEffect, formatGuildCooldownRemaining, guildDailyContributionCaps, guildEnhanceResetCost, guildInviteLinkPath,
+  guildLinkPath, guildRejoinRemainingMs, handoverOutcome, joinOutcome, joinRequestDaysLeft, maxEnhancePoints, normalizeGuildCode,
   removalOutcome, renameBlock,
 } from '../../../game/rules/guild';
 import type { GuildBonusId, GuildJoinMode, GuildJoinVia, PublicGuildSort } from '../../../game/rules/guild';
@@ -100,8 +100,9 @@ export const GUILD_JOIN_MODE_TEXT: Record<GuildJoinMode, { name: string; desc: s
   closed: { name: '닫힘', desc: '새 길드원을 받지 않아요.' },
 };
 
-/** 초대 링크 — 서비스 주소에 길드 코드 경로를 붙인다 */
-export const guildLinkUrl = (origin: string, code: string): string => `${origin}${guildLinkPath(code)}`;
+/** 초대 링크 — 서비스 주소에 길드 코드 경로를 붙이고, 초대 키가 있으면 조각으로 덧붙인다 */
+export const guildLinkUrl = (origin: string, code: string, key?: string): string =>
+  `${origin}${key ? guildInviteLinkPath(code, key) : guildLinkPath(code)}`;
 
 /** 링크 복사로 넣는 글: 권유 문구(비었으면 기본 문구) 다음 줄에 링크 */
 export const inviteShareText = (pitch: string | null, url: string): string => `${pitch ?? DEFAULT_GUILD_PITCH}\n${url}`;
@@ -124,7 +125,7 @@ export const GUILD_REQUEST_RULE = `신청은 ${GUILD_JOIN_REQUEST_TTL_MS / 86_40
 
 /** 초대 확인 창의 상태, 안내 문장, 확정 버튼(없으면 확정할 수 없다) */
 export interface InviteDialogView {
-  state: 'bad' | 'guest' | 'member' | 'closed' | 'full' | 'cooldown' | 'open' | 'approval';
+  state: 'bad' | 'guest' | 'member' | 'closed' | 'full' | 'cooldown' | 'expired' | 'open' | 'approval';
   text: string;
   action: { label: string } | null;
 }
@@ -132,7 +133,7 @@ export interface InviteDialogView {
 /**
  * 초대 확인 창이 보일 것. preview가 null이면 없는 코드다.
  * @param viewer account는 계정 유저인지, guild는 지금 속한 길드 이름(없으면 null), cooldownRemaining은 재가입 대기 남은 시간 문구
- * @param via 초대 링크로 열었는가(link), 코드를 직접 넣어 찾았는가(code). 바로 가입 여부는 서버가 검증한 초대 키가 정한다
+ * @param via 초대 링크로 열었는가(link), 코드를 직접 넣어 찾았는가(code). 링크는 미리보기가 실은 키가 유효할 때만 가입 버튼을 보인다
  */
 export function inviteDialogView(
   preview: GuildInvitePreview | null,
@@ -148,14 +149,24 @@ export function inviteDialogView(
       ? `이미 ${preview.name} 길드에 있어요.`
       : `이미 다른 길드(${viewer.guild})에 있어요.\n지금 길드를 떠난 뒤에 들어갈 수 있어요.` };
   }
-  const outcome = joinOutcome(preview.joinMode, preview.members, via);
+  const keyValid = via === 'link' && preview.key === 'valid';
+  const outcome = joinOutcome(preview.joinMode, preview.members, via, keyValid);
   if (outcome === 'closed') return { state: 'closed', text: '이 길드는 지금 새 길드원을 받지 않아요.', action: null };
   if (outcome === 'guild-full') return { state: 'full', text: '길드 인원이 가득 찼어요.', action: null };
+  if (via === 'link' && !keyValid) {
+    return { state: 'expired', text: '링크 기간이 지났어요.\n길드원에게 새 링크를 받아 주세요.', action: null };
+  }
   if (viewer.cooldownRemaining) {
     return { state: 'cooldown', text: `재가입 대기 중이라 ${viewer.cooldownRemaining} 뒤에 가입할 수 있어요.`, action: null };
   }
   return outcome === 'join'
-    ? { state: 'open', text: '들어가면 길드 채팅과 길드 스킬을 바로 함께 써요.', action: { label: '들어가기' } }
+    ? {
+        state: 'open',
+        text: preview.joinMode === 'approval'
+          ? '초대 링크로 들어오면 승인 없이 바로 길드에 들어가요.'
+          : '들어가면 길드 채팅과 길드 스킬을 바로 함께 써요.',
+        action: { label: '들어가기' },
+      }
     : { state: 'approval', text: `길드장이 승인하면 들어가요.\n신청은 ${GUILD_JOIN_REQUEST_TTL_MS / 86_400_000}일 동안 남아요.`, action: { label: '가입 신청' } };
 }
 
@@ -197,6 +208,10 @@ export const GUILD_ERROR_TEXT: Record<string, string> = {
   'bad-guild': '길드 정보가 올바르지 않아요.',
   'bad-sort': '목록 정렬 기준이 올바르지 않아요.',
   'rejoin-cooldown': '재가입 대기 중이라 지금은 가입하거나 새 길드를 만들 수 없어요.',
+  'invite-limit': '링크가 가득 차서 더 만들 수 없어요. 하나가 만료되거나 폐기되면 새 링크를 만들 수 있어요.',
+  'invite-expired': '초대 링크가 만료됐어요. 길드원에게 새 링크를 받아 주세요.',
+  'no-invite': '이미 없어진 링크예요. 목록을 다시 확인해 주세요.',
+  'bad-invite': '폐기할 링크를 찾지 못했어요. 목록을 다시 확인해 주세요.',
 };
 
 export interface GuildCooldownInfo {

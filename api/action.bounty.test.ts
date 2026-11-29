@@ -5,14 +5,14 @@ import { describe, it, expect } from 'vitest';
 import { catchProgressQuests, clearQuestForAction, expiredQuests, toBountyCtx } from './action.js';
 import { gameDayStartISO } from '../src/game/rules/time.js';
 
-// 2026-08-22 15:00 KST의 게임 날짜는 그날 04:00 KST에 시작했다 = 2026-08-21T19:00:00Z
+// 2026-08-22 15:00 KST의 게임 날짜는 그날 06:00 KST에 시작했다 = 2026-08-21T21:00:00Z
 const dayStart = gameDayStartISO('2026-08-22T06:00:00.000Z');
-const BEFORE = '2026-08-21T18:59:59.999Z'; // 03:59:59.999 KST — 전날
+const BEFORE = '2026-08-21T20:59:59.999Z'; // 05:59:59.999 KST — 전날
 
 describe('toBountyCtx', () => {
   const rows = {
     clears: [
-      { kind: 'general', cleared_at: '2026-08-22T01:00:00.000Z' }, // 22일 04:00 KST 이후 — 집계
+      { kind: 'general', cleared_at: '2026-08-22T01:00:00.000Z' }, // 22일 06:00 KST 이후 — 집계
       { kind: 'general', cleared_at: BEFORE },                      // 전날 — 제외
       { kind: 'named', cleared_at: '2026-08-22T02:00:00+00:00' },   // Postgres 표기 — 집계
     ],
@@ -42,7 +42,7 @@ describe('toBountyCtx', () => {
     expect(ctx.active).toEqual(['pacific-easy-common', 'pacific-easy-rare']);
   });
 
-  it('경계 이전에 수주하고 마치지 못한 의뢰는 진행 중에서 빠진다 — 03:59:59.999와 04:00 정각이 갈린다', () => {
+  it('경계 이전에 수주하고 마치지 못한 의뢰는 진행 중에서 빠진다 — 05:59:59.999와 06:00 정각이 갈린다', () => {
     const ctx = toBountyCtx({
       ...rows,
       progress: [

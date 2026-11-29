@@ -299,9 +299,9 @@ describe('길드 성장 — 기여', () => {
     expect(contributionFor(5_000, named)).toEqual({ fame: 2_500, clears: 1_000 });
   });
 
-  it('기여의 하루는 게임 날짜다(한국 시간 새벽 4시 경계)', () => {
-    expect(contributionDayOf('2026-11-05T18:59:59Z')).toBe('2026-11-05'); // KST 03:59
-    expect(contributionDayOf('2026-11-05T19:00:00Z')).toBe('2026-11-06'); // KST 04:00
+  it('기여의 하루는 게임 날짜다(한국 시간 새벽 6시 경계)', () => {
+    expect(contributionDayOf('2026-11-05T20:59:59Z')).toBe('2026-11-05'); // KST 05:59
+    expect(contributionDayOf('2026-11-05T21:00:00Z')).toBe('2026-11-06'); // KST 06:00
   });
 });
 
@@ -388,12 +388,12 @@ describe('길드 이름 바꾸기', () => {
     expect(renameOutcome(leader, { ...base, taken: true })).toEqual({ ok: false, error: 'name-taken' });
   });
 
-  it('같은 게임 날짜(한국 시간 새벽 4시 경계)에 이미 바꿨으면 거절한다', () => {
-    // 11월 6일 04:00 KST = 11월 5일 19:00Z
-    const nowISO = '2026-11-06T18:59:00.000Z';
-    expect(renameOutcome(leader, { ...base, nowISO, lastRenamedAt: '2026-11-05T19:00:00.000Z' }))
+  it('같은 게임 날짜(한국 시간 새벽 6시 경계)에 이미 바꿨으면 거절한다', () => {
+    // 11월 6일 06:00 KST = 11월 5일 21:00Z
+    const nowISO = '2026-11-06T20:59:00.000Z';
+    expect(renameOutcome(leader, { ...base, nowISO, lastRenamedAt: '2026-11-05T21:00:00.000Z' }))
       .toEqual({ ok: false, error: 'renamed-today' });
-    expect(renameOutcome(leader, { ...base, nowISO: '2026-11-06T19:00:00.000Z', lastRenamedAt: '2026-11-06T18:59:00.000Z' }))
+    expect(renameOutcome(leader, { ...base, nowISO: '2026-11-06T21:00:00.000Z', lastRenamedAt: '2026-11-06T20:59:00.000Z' }))
       .toEqual({ ok: true });
   });
 
