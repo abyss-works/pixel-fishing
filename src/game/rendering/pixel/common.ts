@@ -18,6 +18,8 @@ export const UI = {
   gold: '#ffd54f',
   danger: '#ff8a80',
   shadow: 'rgba(6,12,24,0.65)',
+  /** 길드 채팅 본문색(--c-guild)과 같은 값 — 캔버스는 CSS 변수를 못 읽는다 */
+  guild: '#d9b3ff',
 };
 
 export function R(ctx: Ctx, x: number, y: number, w: number, h: number, c: string) {

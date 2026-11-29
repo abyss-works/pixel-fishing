@@ -7,6 +7,7 @@ import type { Ctx } from '../../pixel/common.js';
 import { BUILDING_SPRITES } from '../../pixel/sprites/buildings.js';
 import { drawBoat, drawIdle, drawOtherPerson, drawOtherShip, drawPerson, drawSpeech } from '../../pixel/sprites/actors.js';
 import type { OtherShipView, Speech } from '../../pixel/sprites/actors.js';
+import { fieldBoatLayout } from '../../pixel/sprites/fieldBoat.js';
 import { drawMaskTerrain } from '../../pixel/sprites/mask.js';
 import {
   drawCandyCane, drawDeck, drawGiftBox, drawLabel, drawLand, drawSnowman, drawSnowPine, drawTree, drawWater,
@@ -116,7 +117,9 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
 
   // 동적: 어군/낚싯줄/점프 연출/플레이어/타이밍 바
   drawSchools(ctx, v.schools, v.boat, motionT, true, 1, v);
-  drawFishingGear(ctx, v);
+  // 배 위에서는 단계별로 사람이 서는 자리에서 줄이 나간다(다른 플레이어와 같은 기준)
+  const stand = pack.movement === 'sail' ? fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT) : null;
+  drawFishingGear(ctx, v, stand ? { x: stand.footX, y: stand.footY - 13 } : undefined);
   const jumpMinX = cam.x - 32;
   const jumpMaxX = cam.x + view.w + 32;
   const jumpMinY = cam.y - 48;
@@ -143,10 +146,14 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
       else drawOtherPerson(ctx, otherView, motionT);
     }
   }
-  if (pack.movement === 'sail') drawBoat(ctx, v.player.x, v.player.y, motionT, look);
-  else drawPerson(ctx, v.player.x, v.player.y, look);
-  drawSpeech(ctx, v.player.x, v.player.y - 24, v.bubble ?? null);
-  drawIdle(ctx, v.player.x, v.player.y - 24, v.idle ?? null);
+  // 내 말풍선은 닉네임이 없으므로 다른 플레이어의 이름표 자리에 놓는다
+  let speechY = v.player.y - 24;
+  if (pack.movement === 'sail') {
+    drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat);
+    speechY = fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT).nameY;
+  } else drawPerson(ctx, v.player.x, v.player.y, look);
+  drawSpeech(ctx, v.player.x, speechY, v.bubble ?? null);
+  drawIdle(ctx, v.player.x, speechY, v.idle ?? null);
   drawTimingBar(ctx, v);
   if (v.judgment) drawJudgmentFx(ctx, v, v.judgment);
 

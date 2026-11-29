@@ -271,7 +271,7 @@ describe('실시간 채널 서버', () => {
     await a.next(); await b.next();
     a.ws.send('{"t":"move","x":"bad"}');
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 3, y: 4, dir: 1, line: false }));
-    expect(await b.next()).toEqual({ t: 'join', presence: { uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'sea', zone: null, x: 3, y: 4, dir: 1, line: false } });
+    expect(await b.next()).toEqual({ t: 'join', presence: { uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'sea', zone: null, x: 3, y: 4, dir: 1, line: false, guild: null } });
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 5, y: 4, dir: 1, line: true }));
     expect(await b.next()).toEqual({ t: 'move', uid: 'u1', region: 'sea', zone: null, x: 5, y: 4, dir: 1, line: true });
     a.ws.send('{"t":"stop"}');
@@ -339,7 +339,7 @@ describe('실시간 채널 서버', () => {
     expect(live.presenceOf('u3')).toBeNull();
     const b = connect(url, 'u2');
     expect(await b.next()).toEqual({ t: 'hello', you: 'u2', recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false,
-      others: [{ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'deep', zone: null, x: 1, y: 2, dir: 0, line: false }] });
+      others: [{ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'deep', zone: null, x: 1, y: 2, dir: 0, line: false, guild: null }] });
     a.ws.close();
     expect(await b.next()).toEqual({ t: 'leave', uid: 'u1' });
   });
@@ -661,12 +661,12 @@ describe('실시간 채널 길드 채팅', () => {
     guildChat(a, '혼자');
     expect(await a.next()).toEqual({ t: 'error', code: 'chat-no-guild' });
     store.guilds.set('u1', 'g1').set('u2', 'g1');
-    live.setGuild('u1', 'g1');
-    live.setGuild('u2', 'g1');
+    live.setGuild('u1', 'g1', null);
+    live.setGuild('u2', 'g1', null);
     guildChat(a, '이제');
     expect(await b.next()).toEqual(guildLine(1, 'u1', '이제'));
     store.guilds.delete('u2');
-    live.setGuild('u2', null);
+    live.setGuild('u2', null, null);
     guildChat(a, '떠남');
     expect(await a.next()).toEqual(guildLine(1, 'u1', '이제'));
     expect(await a.next()).toEqual(guildLine(2, 'u1', '떠남'));
@@ -835,6 +835,42 @@ describe('실시간 닉네임 즉시 동기화', () => {
 
     live.setBoat('not-online', 9);
     expect(b.messages).toEqual([]);
+  });
+
+  it('연결할 때 읽은 길드 이름을 프레즌스에 싣고, 길드가 없으면 null이다', async () => {
+    const { url } = await start({
+      authenticate: async (req) => {
+        const uid = req.headers.cookie;
+        return uid ? { uid, nick: `n-${uid}`, boat: 2, fame: 100, guest: false, guild: uid === 'u1' ? '바다' : null } : null;
+      },
+    });
+    const a = connect(url, 'u1');
+    const b = connect(url, 'u2');
+    await a.next(); await b.next();
+    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 2, dir: 0, line: false }));
+    expect(await b.next()).toMatchObject({ t: 'join', presence: { uid: 'u1', guild: '바다' } });
+    b.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 2, dir: 0, line: false }));
+    expect(await a.next()).toMatchObject({ t: 'join', presence: { uid: 'u2', guild: null } });
+  });
+
+  it('setGuild에 이름을 주면 프레즌스 캐시를 갱신하고 연결된 클라이언트에 guildName을 알린다', async () => {
+    const { url, live } = await start();
+    const a = connect(url, 'u1');
+    const b = connect(url, 'u2');
+    await a.next(); await b.next();
+    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 2, dir: 0, line: false }));
+    await b.next();
+
+    live.setGuild('u1', 'g1', '바다');
+    expect(live.presenceOf('u1')?.guild).toBe('바다');
+    expect(await b.next()).toEqual({ t: 'guildName', uid: 'u1', guild: '바다' });
+
+    const c = connect(url, 'u3');
+    expect(await c.next()).toMatchObject({ t: 'hello', others: [expect.objectContaining({ uid: 'u1', guild: '바다' })] });
+
+    live.setGuild('u1', null, null);
+    expect(live.presenceOf('u1')?.guild).toBeNull();
+    expect(await b.next()).toEqual({ t: 'guildName', uid: 'u1', guild: null });
   });
 
   it('setFame은 활성 연결의 user.fame과 presence.fame을 갱신해 이후 join과 hello.others에 반영한다', async () => {
