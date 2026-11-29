@@ -1417,8 +1417,7 @@ async function route(req: Req, res: Res): Promise<void> {
         return;
       }
 
-      if ((action.type === 'travel' && action.to.kind === 'base')
-          || (action.type === 'leaveEventZone' && out.state.location.kind === 'base')) {
+      if ((action.type === 'travel' && action.to.kind === 'base') || action.type === 'leaveEventZone') {
         hub.publishStatusChanged(uid, 'idle', serverTimeMs);
         return;
       }
