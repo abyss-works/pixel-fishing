@@ -166,7 +166,7 @@ describe('길드 함수', () => {
     await call('/api/guilds/:id/members/:uid', 'DELETE', A, { params: { id, uid: A } });
   });
 
-  it('초대 링크로 오면 승인 가입 길드에도 바로 들어오고, 닫힘은 링크로도 받지 않는다. 경로 표시가 없거나 다르면 코드 경로다', async () => {
+  it('유효한 초대 키로 오면 승인 가입 길드에도 바로 들어오고, via 표시만으로는 바로 들어가지 않는다. 닫힘은 키보다 먼저다', async () => {
     await env.client.query('delete from public.guild_rejoin_cooldowns where user_id = any($1)', [[A, B, C]]);
     const id = ((await call('/api/guilds', 'POST', A, { body: { name: '링크선단' } })).body as { id: string }).id;
     const code = (await mine(A)).guild!.code;
@@ -175,6 +175,9 @@ describe('길드 함수', () => {
     expect(await call('/api/guild-memberships', 'POST', B, { body: { code, via: 'x' } })).toMatchObject({ status: 202, body: { result: 'requested' } });
     expect(notes).toHaveLength(2);
     expect(await call('/api/guild-memberships', 'POST', B, { body: { code, via: 'link' } }))
+      .toMatchObject({ status: 202, body: { result: 'requested' } });
+    const invite = await call('/api/guilds/:id/invites', 'POST', A, { params: { id } });
+    expect(await call('/api/guild-memberships', 'POST', B, { body: { code, key: (invite.body as { key: string }).key } }))
       .toMatchObject({ status: 201, body: { id, result: 'joined' } });
     expect(changes.at(-1)).toEqual([B, id]);
     expect(await mine(B)).toMatchObject({ guild: { id, role: 'member' }, request: null });

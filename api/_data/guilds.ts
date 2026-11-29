@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { Database, Executor } from '../_db/client.js';
 import {
-  DEFAULT_GUILD_PITCH, GUILD_BONUS_MAX_RANK, GUILD_DAILY_FAME_CAP, GUILD_ENHANCE_MAX_RANK, GUILD_LEVEL_FLOORS, GUILD_RENAME_COST,
+  DEFAULT_GUILD_PITCH, GUILD_BONUS_MAX_RANK, GUILD_DAILY_FAME_CAP, GUILD_ENHANCE_MAX_RANK, GUILD_INVITE_ACTIVE_LIMIT, GUILD_INVITE_KEY_TTL_MS, GUILD_LEVEL_FLOORS, GUILD_RENAME_COST,
   bonusEffect, bonusRank, bonusRankCost, contributionDayOf, donationOutcome, enhanceOutcome, enhanceResetOutcome,
   guildBonusLevels, GUILD_JOIN_REQUEST_TTL_MS, GUILD_MAX_MEMBERS, guildEffectsOf, guildLevelOf, guildProgress,
   guildRejoinCooldownUntil, guildRejoinRemainingMs, handoverOutcome, joinOutcome, remainingEnhancePoints, removalOutcome, renameOutcome,
@@ -534,15 +534,112 @@ export async function guildPreview(db: Executor, code: string): Promise<GuildPre
     joinMode: g.join_mode };
 }
 
+
+export interface GuildInviteKeyView {
+  id: string;
+  uid: string;
+  nick: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
+const inviteCutoff = (nowISO: string) => new Date(Date.parse(nowISO) - GUILD_INVITE_KEY_TTL_MS).toISOString();
+const inviteExpiry = (createdAtISO: string) => new Date(Date.parse(createdAtISO) + GUILD_INVITE_KEY_TTL_MS).toISOString();
+
+/** 만료한 초대 키 행을 정리한다 */
+async function cleanExpiredInvites(tx: Executor, guildId: string, nowISO: string): Promise<void> {
+  await tx.execute(sql`delete from public.guild_invite_keys where guild_id = ${guildId} and created_at <= ${at(inviteCutoff(nowISO))}`);
+}
+
+/** 그 길드에서 이 해시의 초대 키가 지금 유효한가 — 만료·폐기·만든 사람의 탈퇴는 행이 없어진 것과 같다 */
+async function guildInviteKeyValid(tx: Executor, guildId: string, keyHash: string, nowISO: string): Promise<boolean> {
+  const { rows: [row] } = await tx.execute<{ ok: boolean }>(sql`
+    select (m.user_id is not null and m.left_at is null) as ok
+    from public.guild_invite_keys i
+    left join public.guild_members m on m.guild_id = i.guild_id and m.user_id = i.user_id
+    where i.guild_id = ${guildId} and i.key_hash = ${keyHash} and i.created_at > ${at(inviteCutoff(nowISO))}`);
+  return row?.ok === true;
+}
+
+/** 로그인 없는 초대 미리보기가 쓰는 키 상태. 없거나 만료·폐기·만든 사람의 탈퇴는 모두 expired다 */
+export async function guildInviteKeyState(db: Executor, code: string, keyHash: string, nowISO: string): Promise<'valid' | 'expired'> {
+  const { rows: [row] } = await db.execute<{ ok: boolean }>(sql`
+    select (m.user_id is not null and m.left_at is null) as ok
+    from public.guild_invite_keys i
+    join public.guilds g on g.id = i.guild_id
+    left join public.guild_members m on m.guild_id = i.guild_id and m.user_id = i.user_id
+    where g.code = ${code} and i.key_hash = ${keyHash} and i.created_at > ${at(inviteCutoff(nowISO))}`);
+  return row?.ok === true ? 'valid' : 'expired';
+}
+
+export type InviteCreateOutcome =
+  | { ok: true; id: string; createdAt: string; expiresAt: string }
+  | { ok: false; error: 'not-member' | 'invite-limit' };
+
+/** 활성 길드원의 초대 키를 발급한다. 키 평문은 받지 않고 해시만 저장한다 */
+export async function createGuildInviteKey(withTransaction: Tx, uid: string, guildId: string, keyHash: string, nowISO: string): Promise<InviteCreateOutcome> {
+  return withTransaction(async tx => {
+    const members = await lockMembers(tx, guildId);
+    if (!members?.some(m => m.uid === uid)) return { ok: false, error: 'not-member' };
+    await cleanExpiredInvites(tx, guildId, nowISO);
+    const { rows: [count] } = await tx.execute<{ count: number | string }>(sql`
+      select count(*)::int as count from public.guild_invite_keys
+      where guild_id = ${guildId} and user_id = ${uid} and created_at > ${at(inviteCutoff(nowISO))}`);
+    if (Number(count.count) >= GUILD_INVITE_ACTIVE_LIMIT) return { ok: false, error: 'invite-limit' };
+    const { rows: [row] } = await tx.execute<{ id: string; created_at: string | Date }>(sql`
+      insert into public.guild_invite_keys (guild_id, user_id, key_hash, created_at)
+      values (${guildId}, ${uid}, ${keyHash}, ${at(nowISO)})
+      returning id::text as id, created_at`);
+    const createdAt = iso(row.created_at);
+    return { ok: true, id: row.id, createdAt, expiresAt: inviteExpiry(createdAt) };
+  });
+}
+
+/** 내 길드의 유효 초대 키 목록. 길드장은 모두, 길드원은 자기 키만 본다. 키 해시와 평문은 응답에 싣지 않는다 */
+export async function listGuildInviteKeys(db: Executor, uid: string, guildId: string, nowISO: string): Promise<GuildInviteKeyView[] | null> {
+  const { rows: [me] } = await db.execute<{ role: GuildRole }>(sql`select role from public.guild_members
+    where guild_id = ${guildId} and user_id = ${uid} and left_at is null`);
+  if (!me) return null;
+  const mineOnly = me.role === 'leader' ? sql`` : sql`and i.user_id = ${uid}`;
+  const { rows } = await db.execute<{ id: string; uid: string; nick: string | null; created_at: string | Date }>(sql`
+    select i.id::text as id, i.user_id::text as uid, p.nickname as nick, i.created_at
+    from public.guild_invite_keys i
+    join public.guild_members m on m.guild_id = i.guild_id and m.user_id = i.user_id and m.left_at is null
+    left join public.profiles p on p.user_id = i.user_id
+    where i.guild_id = ${guildId} and i.created_at > ${at(inviteCutoff(nowISO))} ${mineOnly}
+    order by i.created_at desc, i.id`);
+  return rows.map(r => {
+    const createdAt = iso(r.created_at);
+    return { id: r.id, uid: r.uid, nick: r.nick, createdAt, expiresAt: inviteExpiry(createdAt) };
+  });
+}
+
+export type InviteRevokeOutcome = { ok: true } | { ok: false; error: 'not-member' | 'not-leader' | 'no-invite' };
+
+/** 초대 키를 폐기한다. 만든 사람은 자기 키를, 길드장은 길드의 모든 키를 폐기할 수 있다 */
+export async function revokeGuildInviteKey(withTransaction: Tx, uid: string, guildId: string, inviteId: string, _nowISO: string): Promise<InviteRevokeOutcome> {
+  return withTransaction(async tx => {
+    const members = await lockMembers(tx, guildId);
+    const me = members?.find(m => m.uid === uid);
+    if (!members || !me) return { ok: false, error: 'not-member' };
+    const { rows: [invite] } = await tx.execute<{ user_id: string }>(sql`
+      select user_id::text as user_id from public.guild_invite_keys where id = ${inviteId} and guild_id = ${guildId} for update`);
+    if (!invite) return { ok: false, error: 'no-invite' };
+    if (invite.user_id !== uid && me.role !== 'leader') return { ok: false, error: 'not-leader' };
+    await tx.execute(sql`delete from public.guild_invite_keys where id = ${inviteId}`);
+    return { ok: true };
+  });
+}
+
 export type JoinOutcome =
   | { ok: true; id: string; result: 'joined' }
   | { ok: true; id: string; result: 'requested'; guild: string; leader: string; nick: string | null }
-  | { ok: false; error: 'bad-code' | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' };
+  | { ok: false; error: 'bad-code' | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' | 'invite-expired' };
 
 export type JoinByGuildIdOutcome =
   | { ok: true; id: string; result: 'joined' }
   | { ok: true; id: string; result: 'requested'; guild: string; leader: string; nick: string | null }
-  | { ok: false; error: 'not-found' | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' };
+  | { ok: false; error: 'not-found' | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' | 'invite-expired' };
 
 /** 길드 행을 잠근 뒤 가입 방식과 경로(via)에 따라 바로 가입하거나 가입 신청을 넣는다 */
 async function joinGuildTx<E extends 'not-found' | 'bad-code'>(
@@ -552,18 +649,25 @@ async function joinGuildTx<E extends 'not-found' | 'bad-code'>(
   nowISO: string,
   via: GuildJoinVia,
   notFoundError: E,
+  inviteKeyHash: string | null = null,
 ): Promise<
   | { ok: true; id: string; result: 'joined' }
   | { ok: true; id: string; result: 'requested'; guild: string; leader: string; nick: string | null }
-  | { ok: false; error: E | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' }
+  | { ok: false; error: E | 'already-in-guild' | 'rejoin-cooldown' | 'guild-full' | 'guild-closed' | 'invite-expired' }
 > {
   const members = await lockMembers(tx, g.id);
   if (!members) return { ok: false, error: notFoundError };
   if (await guildIdOf(tx, uid)) return { ok: false, error: 'already-in-guild' };
   if (await hasActiveRejoinCooldown(tx, uid, nowISO)) return { ok: false, error: 'rejoin-cooldown' };
-  const outcome = joinOutcome(g.join_mode, members.length, via);
-  if (outcome === 'closed') return { ok: false, error: 'guild-closed' };
-  if (outcome === 'guild-full') return { ok: false, error: 'guild-full' };
+  const base = joinOutcome(g.join_mode, members.length, via, false);
+  if (base === 'closed') return { ok: false, error: 'guild-closed' };
+  if (base === 'guild-full') return { ok: false, error: 'guild-full' };
+  let inviteKeyValid = false;
+  if (inviteKeyHash !== null) {
+    inviteKeyValid = await guildInviteKeyValid(tx, g.id, inviteKeyHash, nowISO);
+    if (!inviteKeyValid) return { ok: false, error: 'invite-expired' };
+  }
+  const outcome = joinOutcome(g.join_mode, members.length, via, inviteKeyValid);
   if (outcome === 'request') {
     await tx.execute(sql`insert into public.guild_join_requests (user_id, guild_id, created_at) values (${uid}, ${g.id}, ${at(nowISO)})
       on conflict (user_id) do update set guild_id = excluded.guild_id, created_at = excluded.created_at`);
@@ -595,13 +699,13 @@ export async function joinByGuildId(withTransaction: Tx, uid: string, guildId: s
  * 신청은 한 사람에 하나라 다른 길드에 넣어 둔 신청은 이 신청으로 바뀐다. 들어가면 내 신청은 지운다.
  * 신청이면 알림에 쓸 길드장의 uid, 길드 이름, 신청한 사람의 닉네임을 함께 돌려준다.
  */
-export async function joinByCode(withTransaction: Tx, uid: string, code: string, nowISO: string, via: GuildJoinVia = 'code'):
+export async function joinByCode(withTransaction: Tx, uid: string, code: string, nowISO: string, via: GuildJoinVia = 'code', inviteKeyHash: string | null = null):
   Promise<JoinOutcome> {
   return withTransaction(async tx => {
     const { rows: [g] } = await tx.execute<{ id: string; name: string; join_mode: GuildJoinMode }>(sql`
       select id::text as id, name, join_mode from public.guilds where code = ${code} for update`);
     if (!g) return { ok: false, error: 'bad-code' };
-    return joinGuildTx(tx, uid, g, nowISO, via, 'bad-code');
+    return joinGuildTx(tx, uid, g, nowISO, via, 'bad-code', inviteKeyHash);
   });
 }
 
@@ -737,6 +841,7 @@ export async function removeMember(withTransaction: Tx, uid: string, guildId: st
     await tx.execute(sql`update public.guild_members set left_at = ${at(nowISO)}
       where guild_id = ${guildId} and user_id = ${target}`);
     await tx.execute(sql`delete from public.guild_member_enhancements where guild_id = ${guildId} and user_id = ${target}`);
+    await tx.execute(sql`delete from public.guild_invite_keys where guild_id = ${guildId} and user_id = ${target}`);
     await tx.execute(logInsert(guildId, target, outcome === 'leave' ? 'leave' : 'kick', nowISO));
     return { ok: true, result: outcome === 'leave' ? 'left' : 'kicked' };
   });
@@ -769,6 +874,7 @@ export async function deleteUserGuild(db: Executor, uid: string): Promise<void> 
   await db.execute(sql`delete from public.guild_rejoin_cooldowns where user_id = ${uid}`);
   await db.execute(sql`delete from public.guild_join_requests where user_id = ${uid}`);
   await db.execute(sql`delete from public.guild_member_enhancements where user_id = ${uid}`);
+  await db.execute(sql`delete from public.guild_invite_keys where user_id = ${uid}`);
   await db.execute(sql`delete from public.guild_logs where user_id = ${uid}`);
   await db.execute(sql`update public.guild_contributions set user_id = null where user_id = ${uid}`);
   await db.execute(sql`update public.guild_bonus_donations set user_id = null where user_id = ${uid}`);
