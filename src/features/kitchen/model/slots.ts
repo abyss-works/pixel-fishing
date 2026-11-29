@@ -273,12 +273,17 @@ export function selectEffectCardDetail(game: GameState, now: string, account: Ac
     kind, seatName: SEAT_NAME[kind], entries: entries[kind],
     offText: entries[kind].length > 0 ? null : kitchenUnverified && (kind === 'lunch' || kind === 'bait') ? UNVERIFIED_LOCK_TEXT : OFF_HINT[kind],
   }));
-  const text = seats.map(s => s.entries.length === 0
-    ? `${s.seatName} 없음.`
-    : `${s.seatName} ${s.entries.map(e => `${e.label} ${e.durationText}`).join(', ')}.`);
+  const sentence = (t: string): string => (t.endsWith('.') ? t : `${t}.`);
+  const text = seats.flatMap(s => s.entries.length === 0
+    ? [`${s.seatName} 없음.`, ...(s.offText ? [s.offText] : [])]
+    : [
+      `${s.seatName} ${s.entries.map(e => `${e.label} ${e.durationText}`).join(', ')}.`,
+      ...s.entries.flatMap(e => e.stats.length === 0 ? [] : [sentence(e.stats.map(st => ('text' in st ? st.text : `${st.label} ${st.value}`)).join(', '))]),
+    ]);
+  const cookingNote = cookingUnlocked(game.boat) ? null : progressNote(COOKING_UNLOCK_BOAT, '부엌에서 도시락과 미끼를 만들 수 있어요.')[0];
   return {
     seats,
-    cookingNote: cookingUnlocked(game.boat) ? null : progressNote(COOKING_UNLOCK_BOAT, '부엌에서 도시락과 미끼를 만들 수 있어요.')[0],
-    ariaLabel: `적용 중인 효과. ${text.join(' ')}`,
+    cookingNote,
+    ariaLabel: ['적용 중인 효과.', ...text, ...(cookingNote ? [cookingNote] : [])].join(' '),
   };
 }

@@ -28,7 +28,7 @@ describe('EffectCard (적용 중인 효과 카드)', () => {
   it('요리가 열린 뒤 적용 중인 효과가 없으면 네 자리가 모두 꺼진 누를 수 있는 카드이고 카드 전체 호버 툴팁 하나가 네 자리의 켜는 방법을 묶는다', () => {
     const onOpenEffects = vi.fn();
     render(<EffectCard game={{ ...newState(), boat: COOKING_UNLOCK_BOAT }} accountState="account" onOpenEffects={onOpenEffects} />);
-    const btn = screen.getByRole('button', { name: /^적용 중인 효과\. 도시락 없음\. 미끼 없음\. 비약 없음\. 운세 없음\.$/ });
+    const btn = screen.getByRole('button', { name: /^적용 중인 효과\. 도시락 없음\. .+ 미끼 없음\. .+ 비약 없음\. .+ 운세 없음\. .+$/ });
     expect([...btn.children].map(el => el.getAttribute('data-on'))).toEqual(['false', 'false', 'false', 'false']);
     expect(btn.querySelector('[data-glyph="lock"]')).toBeNull();
     fireEvent.mouseEnter(btn.parentElement!);
@@ -49,7 +49,7 @@ describe('EffectCard (적용 중인 효과 카드)', () => {
       potions: { 'luck-small': day }, fortune: { day, kind: 'fish', index: 5 },
     };
     render(<EffectCard game={game} accountState="account" onOpenEffects={onOpenEffects} />);
-    const card = screen.getByRole('button', { name: /^적용 중인 효과\. 도시락 .+ 남음\. 미끼 .+ 남음\. 비약 .+ 하루 동안\. 운세 .+ 하루 동안\.$/ });
+    const card = screen.getByRole('button', { name: /^적용 중인 효과\. 도시락 .+ 남음\. .+ 미끼 .+ 남음\. .+ 비약 .+ 하루 동안\. .+ 운세 .+ 하루 동안\. .+$/ });
     expect([...card.children].map(el => el.getAttribute('data-effect-kind'))).toEqual(['lunch', 'bait', 'potion', 'fortune']);
     const meters = screen.getAllByRole('meter');
     expect(meters).toHaveLength(4);
