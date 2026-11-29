@@ -9,7 +9,7 @@ import { activePotionsOf, fortuneOf } from '../../../game/rules/fortune';
 import type { FortuneTarget } from '../../../game/rules/fortune';
 import type { GameState } from '../../../game/rules/logic';
 import { fmtEffectDuration } from '../../../shared/lib/effectDuration';
-import { facilityGuestAllowed, facilityProgress, menuLock, progressNote } from '../../display/model/menuLock';
+import { UNVERIFIED_LOCK_TEXT, facilityGuestAllowed, facilityProgress, menuLock, progressNote } from '../../display/model/menuLock';
 import type { AccountLockState } from '../../display/model/menuLock';
 import {
   FORTUNE_TARGET_BONUS_LABEL,
@@ -17,7 +17,7 @@ import {
   fortuneEffectRows,
   fortuneName,
 } from '../../fortune/model/fortune';
-import { SLOT_SCOPE, recipeEffectLines, recipeEffectNote, recipeLabel, recipeTitle } from './recipes';
+import { SLOT_SCOPE, recipeEffectLines, recipeEffectNote, recipeLabel, recipeTitle, titleLabel } from './recipes';
 import type { RecipeEffectLine, RecipeTitle } from './recipes';
 
 const MIN_MS = 60_000;
@@ -226,5 +226,59 @@ export function selectActiveEffectsView(game: GameState, now: string): ActiveEff
     bait: { slots: baitSlots, maxSlots: maxBaitSlots(game) },
     potions,
     fortune,
+  };
+}
+
+const OFF_HINT: Record<EffectCardKind, string> = {
+  lunch: '부엌에서 만든 도시락을 가방에서 사용하면 켜져요.',
+  bait: '부엌에서 만든 미끼를 가방에서 사용하면 켜져요.',
+  potion: '가방에서 비약을 사용하면 하루 동안 켜져요.',
+  fortune: '물고기를 낚으면 오늘의 운세가 정해져요.',
+};
+
+/** 카드 툴팁의 켜진 항목 - 효과 창의 한 칸과 같은 값에 접근성 이름용 이름 글자를 더한다 */
+export interface EffectCardDetailEntry extends ActiveEffectEntry {
+  label: string;
+}
+
+/** 카드 툴팁의 한 자리. 항목이 없으면 꺼진 자리이고 offText가 켜는 방법이다(켜는 방법을 알릴 수 없으면 null) */
+export interface EffectCardDetailSeat {
+  kind: EffectCardKind;
+  seatName: string;
+  entries: EffectCardDetailEntry[];
+  offText: string | null;
+}
+
+export interface EffectCardDetail {
+  seats: EffectCardDetailSeat[];
+  /** 요리 해금 전 한 번만 보이는 안내 */
+  cookingNote: string | null;
+  ariaLabel: string;
+}
+
+/** 적용 중인 효과 카드의 툴팁 묶음과 접근성 이름. 켜진 자리의 내용은 효과 창 모델(selectActiveEffectsView)을 그대로 쓴다 */
+export function selectEffectCardDetail(game: GameState, now: string, account: AccountLockState): EffectCardDetail {
+  const view = selectActiveEffectsView(game, now);
+  const withLabel = (list: readonly ActiveEffectEntry[]): EffectCardDetailEntry[] =>
+    list.map(e => ({ ...e, label: titleLabel(e.title) }));
+  const entries: Record<EffectCardKind, EffectCardDetailEntry[]> = {
+    lunch: withLabel(view.lunch),
+    bait: withLabel(view.bait.slots),
+    potion: withLabel(view.potions),
+    fortune: withLabel(view.fortune ? [view.fortune] : []),
+  };
+  const kitchenUnverified = menuLock({ account, guestAllowed: facilityGuestAllowed('kitchen'), feature: '적용 중인 효과' }).kind === 'unverified';
+  const kinds: EffectCardKind[] = ['lunch', 'bait', 'potion', 'fortune'];
+  const seats = kinds.map((kind): EffectCardDetailSeat => ({
+    kind, seatName: SEAT_NAME[kind], entries: entries[kind],
+    offText: entries[kind].length > 0 ? null : kitchenUnverified && (kind === 'lunch' || kind === 'bait') ? UNVERIFIED_LOCK_TEXT : OFF_HINT[kind],
+  }));
+  const text = seats.map(s => s.entries.length === 0
+    ? `${s.seatName} 없음.`
+    : `${s.seatName} ${s.entries.map(e => `${e.label} ${e.durationText}`).join(', ')}.`);
+  return {
+    seats,
+    cookingNote: cookingUnlocked(game.boat) ? null : progressNote(COOKING_UNLOCK_BOAT, '부엌에서 도시락과 미끼를 만들 수 있어요.')[0],
+    ariaLabel: `적용 중인 효과. ${text.join(' ')}`,
   };
 }

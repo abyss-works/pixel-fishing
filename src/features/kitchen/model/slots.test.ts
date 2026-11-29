@@ -7,7 +7,7 @@ import type { GameState } from '../../../game/rules/logic';
 import { gameDayOf } from '../../../game/rules/time';
 import { GUEST_LOCK_DEFAULT_LINES, UNVERIFIED_LOCK_TEXT } from '../../display/model/menuLock';
 import {
-  activeSlot, DEFAULT_POLL_MS, fmtSlotTimeLeft, selectActiveEffectsView, selectEffectCard, slotPollIntervalMs, SUB_MINUTE_POLL_MS,
+  activeSlot, DEFAULT_POLL_MS, fmtSlotTimeLeft, selectActiveEffectsView, selectEffectCard, selectEffectCardDetail, slotPollIntervalMs, SUB_MINUTE_POLL_MS,
 } from './slots';
 
 const T0 = '2026-11-12T00:00:00.000Z';
@@ -237,5 +237,61 @@ describe('조건부 슬롯 갱신 주기(slotPollIntervalMs)', () => {
     expect(slotPollIntervalMs(seed({ slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(59_000) }, bait: null } }), T0)).toBe(SUB_MINUTE_POLL_MS);
     expect(slotPollIntervalMs(seed({ slots: { lunch: null, bait: { id: 'cook-bait-rare', endsAt: at(-1) }, bait2: { id: 'cook-bait-epic', endsAt: at(30_000) } } }), T0)).toBe(SUB_MINUTE_POLL_MS);
     expect(slotPollIntervalMs(seed({ slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(-1_000) }, bait: null } }), T0)).toBe(DEFAULT_POLL_MS);
+  });
+});
+
+describe('효과 카드 툴팁 묶음과 접근성 이름', () => {
+  const day = gameDayOf(T0);
+
+  it('모두 꺼져 있으면 네 자리가 자리 순서대로 켜는 방법 한 줄을 갖고 접근성 이름은 자리마다 없음이다', () => {
+    const d = selectEffectCardDetail(seed(), T0, 'account');
+    expect(d.seats.map(s => [s.kind, s.entries.length, s.offText])).toEqual([
+      ['lunch', 0, '부엌에서 만든 도시락을 가방에서 사용하면 켜져요.'],
+      ['bait', 0, '부엌에서 만든 미끼를 가방에서 사용하면 켜져요.'],
+      ['potion', 0, '가방에서 비약을 사용하면 하루 동안 켜져요.'],
+      ['fortune', 0, '물고기를 낚으면 오늘의 운세가 정해져요.'],
+    ]);
+    expect(d.cookingNote).toBeNull();
+    expect(d.ariaLabel).toBe('적용 중인 효과. 도시락 없음. 미끼 없음. 비약 없음. 운세 없음.');
+  });
+
+  it('켜진 자리는 효과 창과 같은 이름, 남은 시간, 효과 줄을 갖는다', () => {
+    const game = seed({
+      slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(8 * HOUR + 12 * MIN) }, bait: null },
+      potions: { 'luck-small': day }, fortune: { day, kind: 'fish', index: 5 },
+    });
+    const view = selectActiveEffectsView(game, T0);
+    const d = selectEffectCardDetail(game, T0, 'account');
+    expect(d.seats[0].entries).toEqual(view.lunch.map(e => expect.objectContaining({ title: e.title, durationText: e.durationText, stats: e.stats })));
+    expect(d.seats[1].offText).not.toBeNull();
+    expect(d.seats[2].entries[0]).toMatchObject({ durationText: '하루 동안' });
+    expect(d.seats[3].entries[0]).toMatchObject({ durationText: '하루 동안' });
+    const lunchLabel = activeSlot(game, 'lunch', T0)!.label;
+    expect(d.ariaLabel).toBe(`적용 중인 효과. 도시락 ${lunchLabel} 8시간 12분 남음. 미끼 없음. 비약 작은 바다 영약(특수) 하루 동안. 운세 만선 풍어운 하루 동안.`);
+  });
+
+  it('미끼가 둘이면 접근성 이름에 쉼표로 이어 두 항목을 적는다', () => {
+    const game = seed({
+      artifacts: ['sargasso-net'],
+      slots: { lunch: null, bait: { id: 'cook-bait-rare', endsAt: at(5 * MIN) }, bait2: { id: 'cook-bait-epic', endsAt: at(2 * MIN) } },
+    });
+    const a = activeSlot(game, 'bait', T0)!.label;
+    const b = activeSlot(game, 'bait2', T0)!.label;
+    const d = selectEffectCardDetail(game, T0, 'account');
+    expect(d.seats[1].entries).toHaveLength(2);
+    expect(d.ariaLabel).toContain(`미끼 ${a} 5분 남음, ${b} 2분 남음.`);
+  });
+
+  it('요리 해금 전이면 요리 안내 한 줄을 한 번만 낸다', () => {
+    const game = seed({ boat: COOKING_UNLOCK_BOAT - 1, potions: { 'luck-small': day } });
+    expect(selectEffectCardDetail(game, T0, 'account').cookingNote).toBe('인도양 항로가 열리면 부엌에서 도시락과 미끼를 만들 수 있어요.');
+  });
+
+  it('확인 실패 상태에서는 부엌 자리의 켜는 방법을 확인 문구로 바꾼다', () => {
+    const game = seed({ potions: { 'luck-small': day } });
+    const d = selectEffectCardDetail(game, T0, 'unverified');
+    expect(d.seats[0].offText).toBe(UNVERIFIED_LOCK_TEXT);
+    expect(d.seats[1].offText).toBe(UNVERIFIED_LOCK_TEXT);
+    expect(d.seats[2].offText).toBeNull();
   });
 });
