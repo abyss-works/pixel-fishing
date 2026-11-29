@@ -229,8 +229,8 @@ describe('오늘의 운세 화면 모델 (21종 확장)', () => {
 });
 
 describe('운세 월간 달력 파생 로직', () => {
-  it('게임 날짜 경계(새벽 4시)를 반영해 현재 월과 오늘 운세를 계산한다', () => {
-    const beforeBoundary = '2026-11-30T18:30:00.000Z';
+  it('게임 날짜 경계(새벽 6시)를 반영해 현재 월과 오늘 운세를 계산한다', () => {
+    const beforeBoundary = '2026-11-30T20:30:00.000Z';
     expect(currentGameMonth(beforeBoundary)).toBe('2026-11');
     const nov30 = f('fish', 5, '2026-11-30');
     expect(selectTodayFortune(nov30, beforeBoundary)).toEqual(nov30);
