@@ -50,17 +50,17 @@ describe('debugTriggerAllowed', () => {
 describe('debugTablePlan', () => {
   const now = Date.parse('2026-10-16T05:00:00.000Z'); // KST 14:00
 
-  it('흔적 만료 — 발급 시각을 전날 게임 날짜(KST 04:00 1분 전)로 옮긴다', () => {
+  it('흔적 만료 — 발급 시각을 전날 게임 날짜(KST 06:00 1분 전)로 옮긴다', () => {
     expect(debugTablePlan('bounty.expireTickets', now)).toEqual({
-      table: 'bounty_tickets', op: 'update', values: { issued_at: '2026-10-15T18:59:00.000Z' },
+      table: 'bounty_tickets', op: 'update', values: { issued_at: '2026-10-15T20:59:00.000Z' },
     });
   });
 
-  it('오늘 클리어 기록 초기화는 게임 날짜 시작(KST 04:00) 이후 행만 지운다', () => {
+  it('오늘 클리어 기록 초기화는 게임 날짜 시작(KST 06:00) 이후 행만 지운다', () => {
     expect(debugTablePlan('bounty.resetToday', now)).toEqual({
-      table: 'bounty_clears', op: 'delete', since: { column: 'cleared_at', iso: '2026-10-15T19:00:00.000Z' },
+      table: 'bounty_clears', op: 'delete', since: { column: 'cleared_at', iso: '2026-10-15T21:00:00.000Z' },
     });
-    expect(gameDayStartISO(new Date(now).toISOString())).toBe('2026-10-15T19:00:00.000Z');
+    expect(gameDayStartISO(new Date(now).toISOString())).toBe('2026-10-15T21:00:00.000Z');
   });
 
   it('도전권·진행 정리는 본인 행 전체를 지운다', () => {

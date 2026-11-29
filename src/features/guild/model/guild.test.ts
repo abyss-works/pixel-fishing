@@ -238,7 +238,7 @@ describe('길드 이름 바꾸기 화면 모델', () => {
   it('오늘 이미 바꿨으면 막고 다시 바꿀 수 있는 시각을 알린다', () => {
     const s = renameButtonState(now, now, 5_000_000);
     expect(s.disabled).toBe(true);
-    expect(s.reason).toBe('오늘은 이미 이름을 바꿨어요.\n새벽 4시 이후에 다시 바꿀 수 있어요.');
+    expect(s.reason).toBe('오늘은 이미 이름을 바꿨어요.\n새벽 6시 이후에 다시 바꿀 수 있어요.');
   });
 
   it('골드가 모자라면 막고 필요한 골드를 알린다', () => {

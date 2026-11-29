@@ -3,7 +3,7 @@ kind: CronJob
 metadata:
   name: archive
 spec:
-  schedule: "0 18 * * *"
+  schedule: "0 20 * * *"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
   jobTemplate:

@@ -191,7 +191,7 @@ export function trioTargetsOf(config: Record<string, unknown> | null | undefined
   return parsed;
 }
 
-/** 이벤트 기간([startsAt, endsAt))에 해당하는 KST 04:00 경계 게임 날짜 목록을 오름차순으로 계산한다 */
+/** 이벤트 기간([startsAt, endsAt))에 해당하는 KST 06:00 경계 게임 날짜 목록을 오름차순으로 계산한다 */
 export function eventDaysInRange(
   startsAt: string,
   endsAt: string,

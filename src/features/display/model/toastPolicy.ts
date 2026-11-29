@@ -25,6 +25,7 @@ export type SystemEventKind =
   | 'mail.unreadOnLogin'
   | 'system.criticalError'
   | 'account.authMilestone'
+  | 'school.dayChanged'
   // Tier B (조건부·묶음 노출)
   | 'catch.epicOrRecord'
   | 'catch.lineCut'
@@ -120,6 +121,7 @@ export const TOAST_POLICY: Record<SystemEventKind, ToastRule> = {
   'mail.unreadOnLogin': { tier: 'A', defaultTone: 'gold', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
   'system.criticalError': { tier: 'A', defaultTone: 'danger', priority: 0, ttlMs: TTL_BY_PRIORITY[0] },
   'account.authMilestone': { tier: 'A', defaultTone: 'accent', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
+  'school.dayChanged': { tier: 'A', defaultTone: 'accent', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
 
   // Tier B
   'catch.epicOrRecord': {
