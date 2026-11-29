@@ -29,7 +29,7 @@ function tipRows(detail: EffectCardDetail): TipRow[] {
     ? [{ text: seat.seatName }, ...(seat.offText ? [{ text: seat.offText }] : [])]
     : seat.entries.flatMap((entry): TipRow[] => [
       { label: entry.label, value: entry.durationText },
-      ...entry.stats.map((stat): TipRow => ('text' in stat ? { text: stat.text } : { label: stat.label, value: stat.value })),
+      ...entry.lines.map((line): TipRow => ('text' in line ? { text: line.text } : { label: line.label, value: line.value })),
     ]));
 }
 

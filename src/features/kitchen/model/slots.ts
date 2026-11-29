@@ -17,7 +17,7 @@ import {
   fortuneEffectRows,
   fortuneName,
 } from '../../fortune/model/fortune';
-import { SLOT_SCOPE, recipeEffectLines, recipeEffectNote, recipeLabel, recipeTitle, titleLabel } from './recipes';
+import { SLOT_SCOPE, recipeEffectLines, recipeEffectNote, recipeEffectText, recipeLabel, recipeTitle, titleLabel } from './recipes';
 import type { RecipeEffectLine, RecipeTitle } from './recipes';
 
 const MIN_MS = 60_000;
@@ -236,9 +236,10 @@ const OFF_HINT: Record<EffectCardKind, string> = {
   fortune: '물고기를 낚으면 오늘의 운세가 정해져요.',
 };
 
-/** 카드 툴팁의 켜진 항목 - 효과 창의 한 칸과 같은 값에 접근성 이름용 이름 글자를 더한다 */
+/** 카드 툴팁의 켜진 항목 - 효과 창의 한 칸과 같은 값에 접근성 이름용 이름 글자와 툴팁에 그릴 줄 목록(효과 줄 뒤에 설명 줄)을 더한다 */
 export interface EffectCardDetailEntry extends ActiveEffectEntry {
   label: string;
+  lines: RecipeEffectLine[];
 }
 
 /** 카드 툴팁의 한 자리. 항목이 없으면 꺼진 자리이고 offText가 켜는 방법이다(켜는 방법을 알릴 수 없으면 null) */
@@ -260,7 +261,7 @@ export interface EffectCardDetail {
 export function selectEffectCardDetail(game: GameState, now: string, account: AccountLockState): EffectCardDetail {
   const view = selectActiveEffectsView(game, now);
   const withLabel = (list: readonly ActiveEffectEntry[]): EffectCardDetailEntry[] =>
-    list.map(e => ({ ...e, label: titleLabel(e.title) }));
+    list.map(e => ({ ...e, label: titleLabel(e.title), lines: [...e.stats, ...(e.description ? [{ text: e.description }] : [])] }));
   const entries: Record<EffectCardKind, EffectCardDetailEntry[]> = {
     lunch: withLabel(view.lunch),
     bait: withLabel(view.bait.slots),
@@ -278,7 +279,7 @@ export function selectEffectCardDetail(game: GameState, now: string, account: Ac
     ? [`${s.seatName} 없음.`, ...(s.offText ? [s.offText] : [])]
     : [
       `${s.seatName} ${s.entries.map(e => `${e.label} ${e.durationText}`).join(', ')}.`,
-      ...s.entries.flatMap(e => e.stats.length === 0 ? [] : [sentence(e.stats.map(st => ('text' in st ? st.text : `${st.label} ${st.value}`)).join(', '))]),
+      ...s.entries.flatMap(e => [...(e.stats.length === 0 ? [] : [sentence(e.stats.map(recipeEffectText).join(', '))]), ...(e.description ? [e.description] : [])]),
     ]);
   const cookingNote = cookingUnlocked(game.boat) ? null : progressNote(COOKING_UNLOCK_BOAT, '부엌에서 도시락과 미끼를 만들 수 있어요.')[0];
   return {

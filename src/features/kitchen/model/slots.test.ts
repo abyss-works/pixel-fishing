@@ -273,13 +273,31 @@ describe('효과 카드 툴팁 묶음과 접근성 이름', () => {
     const lunchLabel = activeSlot(game, 'lunch', T0)!.label;
     const stats = (kind: 'lunch' | 'potion' | 'fortune') => d.seats.find(x => x.kind === kind)!.entries.flatMap(e => e.stats)
       .map(st => ('text' in st ? st.text : `${st.label} ${st.value}`)).join(', ');
+    const lunchNote = view.lunch[0].description;
     expect(d.ariaLabel).toBe([
       '적용 중인 효과.',
-      `도시락 ${lunchLabel} 8시간 12분 남음. ${stats('lunch')}.`,
+      `도시락 ${lunchLabel} 8시간 12분 남음. ${stats('lunch')}. ${lunchNote}`,
       '미끼 없음. 부엌에서 만든 미끼를 가방에서 사용하면 켜져요.',
       `비약 작은 바다 영약(특수) 하루 동안. ${stats('potion')}.`,
       `운세 만선 풍어운 하루 동안. ${stats('fortune')}.`,
     ].join(' '));
+  });
+
+  it('카드 툴팁 묶음의 줄 목록은 같은 입력의 효과 창 칸과 같고 설명 줄도 담고 접근성 이름에도 들어간다', () => {
+    const game = seed({
+      artifacts: ['sargasso-net'],
+      slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(HOUR) }, bait: { id: 'cook-bait-rare', endsAt: at(5 * MIN) }, bait2: { id: 'cook-bait-epic', endsAt: at(2 * MIN) } },
+      potions: { 'luck-small': day }, fortune: { day, kind: 'fish', index: 5 },
+    });
+    const view = selectActiveEffectsView(game, T0);
+    const d = selectEffectCardDetail(game, T0, 'account');
+    const modalEntries = [view.lunch, view.bait.slots, view.potions, view.fortune ? [view.fortune] : []];
+    d.seats.forEach((seat, i) => {
+      expect(seat.entries.map(e => e.lines)).toEqual(modalEntries[i].map(e => [...e.stats, ...(e.description ? [{ text: e.description }] : [])]));
+    });
+    const description = view.lunch[0].description!;
+    expect(d.seats[0].entries[0].lines.at(-1)).toEqual({ text: description });
+    expect(d.ariaLabel).toContain(description);
   });
 
   it('미끼가 둘이면 접근성 이름에 쉼표로 이어 두 항목을 적는다', () => {
