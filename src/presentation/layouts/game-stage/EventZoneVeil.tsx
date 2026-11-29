@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EVENT_ZONE_MOVE_AT_MS, eventZoneVeilFrame } from '../../../game/runtime/eventZoneTransition';
-import { getReducedMotion } from '../../../features/display/service/reducedMotion';
 import { HOTKEY_TIER, useKeyScope } from '../../ui/hotkeys';
 import { useWindowHost } from '../../ui/windowLayer';
 
@@ -29,7 +28,6 @@ export default function EventZoneVeil(props: EventZoneVeilProps) {
     return true;
   }, { tier: HOTKEY_TIER.BLOCKER });
 
-  const [reduced] = useState(getReducedMotion);
   const [frameState, setFrameState] = useState({ veil: 0, elapsed: 0 });
   const windowHost = useWindowHost();
   const latest = useRef(props);
@@ -50,29 +48,21 @@ export default function EventZoneVeil(props: EventZoneVeilProps) {
     if (!t.started) {
       t.started = true;
       t.start = performance.now();
-      if (reduced) {
+    }
+    const tick = () => {
+      const elapsed = performance.now() - t.start;
+      if (!t.moving && elapsed >= EVENT_ZONE_MOVE_AT_MS) {
         t.moving = true;
-        void latest.current.onMove().then(finish);
+        void latest.current.onMove().then(() => { t.settledAt = performance.now() - t.start; });
       }
-    }
-    if (!reduced) {
-      const tick = () => {
-        const elapsed = performance.now() - t.start;
-        if (!t.moving && elapsed >= EVENT_ZONE_MOVE_AT_MS) {
-          t.moving = true;
-          void latest.current.onMove().then(() => { t.settledAt = performance.now() - t.start; });
-        }
-        const f = eventZoneVeilFrame(elapsed, t.settledAt);
-        if (f.phase === 'done') { finish(); return; }
-        setFrameState({ veil: f.veil, elapsed });
-        frame = requestAnimationFrame(tick);
-      };
+      const f = eventZoneVeilFrame(elapsed, t.settledAt);
+      if (f.phase === 'done') { finish(); return; }
+      setFrameState({ veil: f.veil, elapsed });
       frame = requestAnimationFrame(tick);
-    }
+    };
+    frame = requestAnimationFrame(tick);
     return () => { mounted.current = false; cancelAnimationFrame(frame); };
-  }, [reduced]);
-
-  if (reduced) return null;
+  }, []);
 
   const caption = props.mode === 'enter'
     ? '강태공 분지 호수로 이동하고 있어요.'
