@@ -432,14 +432,14 @@ export function drawCostume(ctx: Ctx, x: number, y: number, id: string, part: 'f
   const p = SNOWMAN_PALETTE;
   if (part === 'head') {
     // 머리만 — 양동이, 숯눈 둘, 옆으로 뻗은 당근 코
-    R(ctx, x - 4, y - 7, 8, 7, p.snow);
-    R(ctx, x - 4, y - 2, 8, 1, p.shade);
-    R(ctx, x + 3, y - 6, 1, 4, p.shade);
-    R(ctx, x - 3, y - 10, 6, 2, p.bucket);
-    R(ctx, x - 4, y - 8, 8, 1, p.bucket);
-    R(ctx, x - 2, y - 5, 1, 1, p.coal);
-    R(ctx, x + 1, y - 5, 1, 1, p.coal);
-    R(ctx, x + 2, y - 4, 2, 1, p.carrot);
+    R(ctx, x - 4, y - 6, 8, 6, p.snow);
+    R(ctx, x - 4, y - 1, 8, 1, p.shade);
+    R(ctx, x + 3, y - 5, 1, 4, p.shade);
+    R(ctx, x - 3, y - 10, 6, 3, p.bucket);
+    R(ctx, x - 5, y - 7, 10, 1, p.bucket);
+    R(ctx, x - 2, y - 4, 1, 1, p.coal);
+    R(ctx, x + 1, y - 4, 1, 1, p.coal);
+    R(ctx, x + 2, y - 3, 2, 1, p.carrot);
     return;
   }
   // 두 덩이 — 아래 뚱뚱한 12×8 몸, 위 8×6 머리. 세 덩이로 만들지 않는다
