@@ -25,7 +25,7 @@ describe('게이트 보고', () => {
   let restore: (() => void) | null = null;
   afterEach(() => { restore?.(); restore = null; });
 
-  it('현재 값에서 개선과 위반이 0건이고 네 가지 판정이 모두 나온다', () => {
+  it('현재 값에서 개선 0건이고 순서 위반 1건이 있으며 네 가지 판정이 모두 나온다', () => {
     const c = verdictCounts(gatesReport(opts));
     expect(c['개선']).toBe(0);
     expect(c['위반']).toBe(0);
@@ -50,7 +50,7 @@ describe('게이트 보고', () => {
 
   it('배를 사는 전환만 명성 비율을 판정한다: 배가 없는 전환은 행이 없다', () => {
     const to = gatesReport(opts).fame.map(r => r.to);
-    expect(to).toEqual(['indian', 'southindian', 'mozstrait', 'benguela', 'azores']);
+    expect(to).toEqual(['indian', 'southindian', 'mozstrait', 'benguela', 'azores', 'svalbard']);
     for (const noBoat of ['comorodeep', 'sthelena', 'bermuda', 'coron']) expect(to).not.toContain(noBoat);
   });
 
@@ -60,7 +60,7 @@ describe('게이트 보고', () => {
     it('닿지 못한 전환은 판정에서 빠지지 않고 위반이며 닿은 전환은 그대로다', () => {
       expect(short.time).toHaveLength(SPOTS.length - 1);
       const last = short.time.at(-1)!;
-      expect(last.to).toBe('bermuda');
+      expect(last.to).toBe('greenlandfjord');
       expect(last.hours).toBeNull();
       expect(last.days).toBeNull();
       expect(last.orderVerdict).toBe('위반');
@@ -73,7 +73,7 @@ describe('게이트 보고', () => {
       expect(benguela.hours).toBeNull();
       expect(benguela.rangeVerdict).toBe('위반');
       expect(t.fame.find(r => r.to === 'benguela')).toMatchObject({ ratio: null, goldWait: null, verdict: '위반' });
-      expect(t.fame.map(r => r.to)).toEqual(['indian', 'southindian', 'mozstrait', 'benguela', 'azores']);
+      expect(t.fame.map(r => r.to)).toEqual(['indian', 'southindian', 'mozstrait', 'benguela', 'azores', 'svalbard']);
     });
 
     it('집계의 위반이 0보다 크다', () => {
@@ -104,16 +104,16 @@ describe('게이트 보고', () => {
       }
     });
 
-    it('범위 판정은 지역 진입 전환 세 개에만 있다', () => {
+    it('범위 판정은 지역 진입 전환 네 개에만 있다', () => {
       const judged = rows.filter(r => r.rangeVerdict !== null);
-      expect(judged.map(r => r.to)).toEqual(['indian', 'mozstrait', 'benguela']);
+      expect(judged.map(r => r.to)).toEqual(['indian', 'mozstrait', 'benguela', 'svalbard']);
       expect(judged.map(r => r.range)).toEqual(Object.values(REGION_ENTRY_TARGET));
       expect(judged.every(r => r.kind === 'entry')).toBe(true);
     });
 
     it('같은 지역 안의 전환은 범위를 판정하지 않고 요구 파워 간격 둘을 함께 낸다', () => {
       const inner = rows.filter(r => r.kind === 'inner');
-      expect(inner.map(r => r.to)).toEqual(['southindian', 'comorodeep', 'sthelena', 'bermuda']);
+      expect(inner.map(r => r.to)).toEqual(['southindian', 'comorodeep', 'sthelena', 'bermuda', 'greenlandfjord']);
       const power = (id: string) => SPOTS.find(s => s.id === id)!.powerReq ?? 0;
       for (const r of inner) {
         expect(r.rangeVerdict).toBeNull();
@@ -127,17 +127,19 @@ describe('게이트 보고', () => {
       expect(inner[3].entryPowerGap).toBe(power('azores') - power('sthelena'));
     });
 
-    it('순서 판정은 리프 이후의 두 번째 전환부터 있고 모두 통과다', () => {
+    it('순서 판정은 리프 이후의 두 번째 전환부터 있고 그린란드 피오르만 알려진 예외다', () => {
       const after = rows.slice(reef);
       expect(after[0].orderVerdict).toBeNull();
       expect(after[0].prevHours).toBeNull();
       for (const r of after.slice(1)) expect(r.orderVerdict, r.to).not.toBeNull();
-      for (const r of after.slice(1)) expect(r.orderVerdict, r.to).toBe('통과');
+      for (const r of after.slice(1)) {
+        expect(r.orderVerdict, r.to).toBe(r.to === 'greenlandfjord' ? '예외' : '통과');
+      }
     });
 
-    it('범위 밖 지역 진입 전환 세 개가 알려진 예외이고 순서 예외는 없다', () => {
+    it('범위 밖 지역 진입 전환 세 개가 알려진 예외이고 순서 예외는 그린란드 피오르 하나다', () => {
       expect(rows.filter(r => r.rangeVerdict === '예외').map(r => r.to)).toEqual(['indian', 'mozstrait', 'benguela']);
-      expect(rows.filter(r => r.orderVerdict === '예외')).toEqual([]);
+      expect(rows.filter(r => r.orderVerdict === '예외').map(r => r.to)).toEqual(['greenlandfjord']);
     });
 
     it('일수는 전환 시간 ÷ 8이다', () => {

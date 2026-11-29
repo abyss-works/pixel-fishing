@@ -11,7 +11,7 @@ describe('fieldBoatLayout 필드 배 배치', () => {
 
   it('사람은 단계별 서는 열과 모든 단계에서 같은 서는 높이에 선다', () => {
     const feetY = new Set<number>();
-    for (let tier = 1; tier <= 9; tier++) {
+    for (let tier = 1; tier <= 10; tier++) {
       const l = fieldBoatLayout(tier, 100, 80, 0);
       expect(l.footX).toBe(l.left + FIELD_BOAT_DECK_COL[tier]);
       expect(l.footY).toBe(l.top + FIELD_BOAT_FEET);
@@ -20,9 +20,10 @@ describe('fieldBoatLayout 필드 배 배치', () => {
     expect(feetY.size).toBe(1);
   });
 
-  it('3단계는 갑판 열 16에 선다', () => {
-    const l = fieldBoatLayout(3, 100, 80, 0);
-    expect(l.footX - l.left).toBe(16);
+  it('3단계는 갑판 열 16, 10단계는 갑판 열 10에 선다', () => {
+    expect(fieldBoatLayout(3, 100, 80, 0).footX - fieldBoatLayout(3, 100, 80, 0).left).toBe(16);
+    expect(FIELD_BOAT_DECK_COL[10]).toBe(10);
+    expect(fieldBoatLayout(10, 100, 80, 0).footX - fieldBoatLayout(10, 100, 80, 0).left).toBe(10);
   });
 
   it('흔들림은 배 그림과 사람이 같은 양으로 따른다', () => {
@@ -35,7 +36,7 @@ describe('fieldBoatLayout 필드 배 배치', () => {
   });
 
   it('손 자리는 사람 발 자리 위 같은 높이이고 단계별 서는 열을 따른다', () => {
-    for (const tier of [1, 3, 9]) {
+    for (const tier of [1, 3, 9, 10]) {
       const l = fieldBoatLayout(tier, 100, 80, 0);
       expect(fieldBoatHand(l)).toEqual({ x: l.footX, y: l.footY - 13 });
     }
@@ -47,7 +48,7 @@ describe('fieldBoatLayout 필드 배 배치', () => {
   });
 
   it('이름표는 사람 머리 끝과 배 그림 맨 위 중 높은 쪽 위에 놓인다', () => {
-    for (let tier = 1; tier <= 9; tier++) {
+    for (let tier = 1; tier <= 10; tier++) {
       const l = fieldBoatLayout(tier, 100, 80, 0);
       expect(l.nameY).toBeLessThan(Math.min(l.footY - PERSON_TOP, l.top + (l.boatTopRow)));
       expect(l.nameY).toBe(Math.min(l.footY - PERSON_TOP, l.top + l.boatTopRow) - 3);
@@ -62,7 +63,7 @@ describe('fieldBoatLayout 필드 배 배치', () => {
 
   it('범위 밖 단계는 가장 가까운 단계 그림을 쓴다', () => {
     expect(fieldBoatLayout(0, 100, 80, 0)).toEqual(fieldBoatLayout(1, 100, 80, 0));
-    expect(fieldBoatLayout(12, 100, 80, 0)).toEqual(fieldBoatLayout(9, 100, 80, 0));
+    expect(fieldBoatLayout(12, 100, 80, 0)).toEqual(fieldBoatLayout(10, 100, 80, 0));
     expect(FIELD_BOAT_H).toBe(24);
   });
 });

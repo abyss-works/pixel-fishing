@@ -39,14 +39,14 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     ]);
   });
 
-  it('1) 어종 120종과 밤 전용·크기 범위·돌연변이·그림체 지원 데이터를 포함한다', () => {
+  it('1) 어종 138종과 밤 전용·크기 범위·돌연변이·그림체 지원 데이터를 포함한다', () => {
     expect(CONTENT_CATALOG.fish).toHaveLength(FISH.length);
-    expect(CONTENT_CATALOG.fish).toHaveLength(120);
+    expect(CONTENT_CATALOG.fish).toHaveLength(138);
 
     const expectedNightCount = FISH.filter(f => f.night === true).length;
     const nightFish = CONTENT_CATALOG.fish.filter(f => f.night);
     expect(nightFish).toHaveLength(expectedNightCount);
-    expect(nightFish.length).toBe(28);
+    expect(nightFish.length).toBe(34);
 
     for (const item of CONTENT_CATALOG.fish) {
       expect(item.lore.length).toBeGreaterThan(0);
@@ -100,15 +100,15 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     }
   });
 
-  it('4) 업적 82종(진행 30 + 치장 52)과 누적 보너스 37계열(37종)이 정본과 일치한다', () => {
+  it('4) 업적 86종(진행 34 + 치장 52)과 누적 보너스 40계열(40종)이 정본과 일치한다', () => {
     expect(CONTENT_CATALOG.achievements).toHaveLength(ACHIEVEMENTS.length);
-    expect(CONTENT_CATALOG.achievements).toHaveLength(82);
-    expect(CONTENT_CATALOG.achievements.filter(a => a.tab === 'progress')).toHaveLength(30);
+    expect(CONTENT_CATALOG.achievements).toHaveLength(86);
+    expect(CONTENT_CATALOG.achievements.filter(a => a.tab === 'progress')).toHaveLength(34);
     expect(CONTENT_CATALOG.achievements.filter(a => a.tab === 'cosmetic')).toHaveLength(52);
 
     expect(CONTENT_CATALOG.bonusSeries).toHaveLength(CUMULATIVE_BONUS_SERIES.length);
     expect(CONTENT_CATALOG.cumulativeBonusCount).toBe(CUMULATIVE_BONUS_COUNT);
-    expect(CONTENT_CATALOG.cumulativeBonusCount).toBe(37);
+    expect(CONTENT_CATALOG.cumulativeBonusCount).toBe(40);
 
     const summaryOf = (id: string) => CONTENT_CATALOG.bonusSeries.find(s => s.id === id)?.metricSummary;
     expect(summaryOf('bonus-day-legendary')).toBe('전체 낮 전설 수동 합계');
@@ -167,21 +167,21 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(nightBait.effectLines).toEqual([{ text: '낮에도 밤 어종이 함께 낚여요.' }]);
   });
 
-  it('7) 배 9척과 도보 가방 상한이 정본과 일치한다', () => {
+  it('7) 배 10척과 도보 가방 상한이 정본과 일치한다', () => {
     expect(CONTENT_CATALOG.boats).toHaveLength(BOATS.length);
-    expect(CONTENT_CATALOG.boats).toHaveLength(9);
+    expect(CONTENT_CATALOG.boats).toHaveLength(10);
     expect(CONTENT_CATALOG.walkBagCap).toBe(WALK_BAG_CAP);
-    expect(CONTENT_CATALOG.boats.filter(b => b.autoEnergy).map(b => b.tier)).toEqual([9]);
+    expect(CONTENT_CATALOG.boats.filter(b => b.autoEnergy).map(b => b.tier)).toEqual([9, 10]);
   });
 
-  it('8) 구역 17개 계층(최상위 7·하위 10), 해역 15개, 거점 7곳이 정합하다', () => {
+  it('8) 구역 20개 계층(최상위 8·하위 12), 해역 17개, 거점 8곳이 정합하다', () => {
     const z = CONTENT_CATALOG.zones;
     expect(z.zones).toHaveLength(ZONES.length);
-    expect(z.zones).toHaveLength(17);
+    expect(z.zones).toHaveLength(20);
     expect(z.zones.filter(it => it.isTopLevel)).toHaveLength(ZONE_IDS.length);
     expect(z.spots).toHaveLength(SPOTS.length);
-    expect(z.spots).toHaveLength(15);
-    expect(z.bases).toHaveLength(7);
+    expect(z.spots).toHaveLength(17);
+    expect(z.bases).toHaveLength(8);
 
     const spotFishTotal = z.spots.reduce((sum, s) => sum + s.fishCount, 0);
     expect(spotFishTotal).toBe(FISH.length);
@@ -229,7 +229,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(nightBait.map(r => r.id)).toEqual(['cook-bait-night']);
 
     const plantBoat = filterBoatCatalog(CONTENT_CATALOG.boats, { query: '자동 기운' });
-    expect(plantBoat.map(b => b.tier)).toEqual([9]);
+    expect(plantBoat.map(b => b.tier)).toEqual([9, 10]);
 
     const southZones = filterZoneCatalog(CONTENT_CATALOG.zones.zones, { zone: 'southatlantic' });
     expect(southZones.map(z => z.id)).toEqual(['southatlantic', 'benguela', 'sthelena']);

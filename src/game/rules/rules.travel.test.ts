@@ -19,6 +19,8 @@ describe('항구 게이트 (canEnterBase·canTravel)', () => {
     expect(canEnterBase(at(8), 'walvisbay')).toEqual({ ok: true });
     expect(canEnterBase(at(8), 'lisbon')).toEqual({ ok: false, reason: 'zone-locked' });
     expect(canEnterBase(at(9), 'lisbon')).toEqual({ ok: true });
+    expect(canEnterBase(at(9), 'nyalesund')).toEqual({ ok: false, reason: 'zone-locked' });
+    expect(canEnterBase(at(10), 'nyalesund')).toEqual({ ok: true });
   });
 
   it('canTravel — 마을·집은 배 없이 가능하고, 바다(world)와 항구는 배 1단계 이상이 필요하다', () => {
@@ -36,7 +38,7 @@ describe('항구 게이트 (canEnterBase·canTravel)', () => {
 });
 
 describe('빠른 이동 목적지 (fastTravelTargets)', () => {
-  it('집에서 출발하면 6개 항구를 모두 돌려준다', () => {
+  it('집에서 출발하면 7개 항구를 모두 돌려준다', () => {
     expect(fastTravelTargets(at(0), 'home').map(t => [t.port, t.zone, t.locked]))
       .toEqual([
         ['harbor', 'pacific', '조각배(1단계) 필요'],
@@ -45,6 +47,7 @@ describe('빠른 이동 목적지 (fastTravelTargets)', () => {
         ['toamasina', 'madagascar', expect.stringMatching(/\(7단계\) 필요$/)],
         ['walvisbay', 'southatlantic', expect.stringMatching(/\(8단계\) 필요$/)],
         ['lisbon', 'northatlantic', expect.stringMatching(/\(9단계\) 필요$/)],
+        ['nyalesund', 'arctic', expect.stringMatching(/\(10단계\) 필요$/)],
       ]);
     expect(fastTravelTargets(at(1), 'home').map(t => [t.port, t.locked]))
       .toEqual([
@@ -54,18 +57,19 @@ describe('빠른 이동 목적지 (fastTravelTargets)', () => {
         ['toamasina', expect.stringMatching(/\(7단계\) 필요$/)],
         ['walvisbay', expect.stringMatching(/\(8단계\) 필요$/)],
         ['lisbon', expect.stringMatching(/\(9단계\) 필요$/)],
+        ['nyalesund', expect.stringMatching(/\(10단계\) 필요$/)],
       ]);
-    expect(fastTravelTargets(at(9), 'home').map(t => [t.port, t.locked]))
+    expect(fastTravelTargets(at(10), 'home').map(t => [t.port, t.locked]))
       .toEqual([
         ['harbor', null], ['manila', null], ['colombo', null],
-        ['toamasina', null], ['walvisbay', null], ['lisbon', null],
+        ['toamasina', null], ['walvisbay', null], ['lisbon', null], ['nyalesund', null],
       ]);
   });
 
   it('지금 있는 항구를 뺀 나머지 항구를 바다와 함께 돌려준다', () => {
-    expect(fastTravelTargets(at(9), 'manila').map(t => [t.port, t.zone, t.locked]))
+    expect(fastTravelTargets(at(10), 'manila').map(t => [t.port, t.zone, t.locked]))
       .toEqual([['harbor', 'pacific', null], ['colombo', 'indian', null], ['toamasina', 'madagascar', null],
-        ['walvisbay', 'southatlantic', null], ['lisbon', 'northatlantic', null]]);
+        ['walvisbay', 'southatlantic', null], ['lisbon', 'northatlantic', null], ['nyalesund', 'arctic', null]]);
   });
 
   it('배가 모자란 항구는 필요한 배를 사유로 잠근다', () => {
@@ -76,11 +80,12 @@ describe('빠른 이동 목적지 (fastTravelTargets)', () => {
       ['toamasina', expect.stringMatching(/\(7단계\) 필요$/)],
       ['walvisbay', expect.stringMatching(/\(8단계\) 필요$/)],
       ['lisbon', expect.stringMatching(/\(9단계\) 필요$/)],
+      ['nyalesund', expect.stringMatching(/\(10단계\) 필요$/)],
     ]);
   });
 
   it('잠긴 목적지는 리듀서 게이트와 같은 판정이다', () => {
-    for (let boat = 0; boat <= 9; boat++) {
+    for (let boat = 0; boat <= 10; boat++) {
       for (const t of fastTravelTargets(at(boat), 'home')) {
         expect(t.locked === null, `${boat} ${t.port}`).toBe(canEnterBase(at(boat), t.port).ok);
       }

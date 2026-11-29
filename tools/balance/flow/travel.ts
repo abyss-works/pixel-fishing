@@ -7,7 +7,7 @@
 import { SPOTS } from '../../../src/game/content/spots';
 import type { SpotId } from '../../../src/game/content/spots';
 import { BOATS } from '../../../src/game/content/boats';
-import { BOUNTY_ZONES, portOfZone } from '../../../src/game/content/bounties';
+import { portOfZone } from '../../../src/game/content/bounties';
 import type { BountyZone } from '../../../src/game/content/bounties';
 import { topZoneOfSpot } from '../../../src/game/content/zones';
 import { WALK_SPEED } from '../../../src/game/rules/balance';
@@ -51,7 +51,7 @@ export function travelRows(days: number = TRAVEL_SAMPLE_DAYS): TravelRow[] {
   return SPOTS.map(spot => {
     const sea = spot.boatTier > 0;
     const zone = topZoneOfSpot(spot.id);
-    const port = sea ? (zone && (BOUNTY_ZONES as readonly string[]).includes(zone) ? portOfZone(zone as BountyZone) : undefined) : null;
+    const port = sea ? (zone ? portOfZone(zone as BountyZone) : undefined) : null;
     if (port === undefined || (port !== null && !(port in HARBORS))) throw new Error(`해역 ${spot.id}의 판매 항구를 찾을 수 없습니다`);
     const origin = port ? HARBORS[port as keyof typeof HARBORS].departure : center(V_DOOR);
     const base = BASE_PACKS[port ?? 'home'].name;

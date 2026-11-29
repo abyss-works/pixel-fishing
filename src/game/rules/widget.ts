@@ -33,7 +33,7 @@ export const DEFAULT_WIDGET_SEA_THEME: WidgetSeaTheme = 'deep';
 
 type RegularSpotId = Exclude<SpotId, (typeof EVENT_SPOTS)[number]['id']>;
 
-/** 전체 15개 정규 해역(이벤트 수역 제외)과 위젯 바다 테마 1:1 매핑 */
+/** 전체 17개 정규 해역(이벤트 수역 제외)과 위젯 바다 테마 1:1 매핑 */
 export const SPOT_SEA_THEME: Record<RegularSpotId, WidgetSeaTheme> = {
   pond: 'deep',
   river: 'deep',
@@ -50,6 +50,8 @@ export const SPOT_SEA_THEME: Record<RegularSpotId, WidgetSeaTheme> = {
   sthelena: 'deep',
   azores: 'deep',
   bermuda: 'deep',
+  svalbard: 'deep',
+  greenlandfjord: 'deep',
 };
 
 /** 해역 id로 위젯 바다 테마를 고른다. 모르거나 비어 있으면 'deep'으로 폴백한다 */

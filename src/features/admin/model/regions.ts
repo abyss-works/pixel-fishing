@@ -44,11 +44,13 @@ export const BASE_NAMES: Record<BaseId, string> = {
   toamasina: '투아마시나항',
   walvisbay: '월비스베이항',
   lisbon: '리스본항',
+  nyalesund: '니올레순항',
 };
 
 /** 거점 → 소속 지역(state.location.kind==='base'일 때의 표기용) */
 export const BASE_TO_REGION: Record<string, string> = {
   home: 'village', harbor: 'world', manila: 'world', colombo: 'world', toamasina: 'world', walvisbay: 'world', lisbon: 'world',
+  nyalesund: 'world',
 };
 
 /** LocationRef(kind:id) → 지역 id. 미지 값은 undefined, 호출부에서 '--' 처리 */

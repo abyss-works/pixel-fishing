@@ -43,8 +43,8 @@ describe('widget shared contract — 헤더·상수', () => {
 });
 
 describe('widget shared contract — 해역 테마 매핑', () => {
-  it('전체 15개 해역(SpotId)이 모두 매핑되고 미지 값은 deep으로 폴백한다', () => {
-    expect(SPOTS).toHaveLength(15);
+  it('전체 17개 해역(SpotId)이 모두 매핑되고 미지 값은 deep으로 폴백한다', () => {
+    expect(SPOTS).toHaveLength(17);
     expect(Object.keys(SPOT_SEA_THEME).sort()).toEqual(SPOTS.map(s => s.id).sort());
     for (const spot of SPOTS) {
       expect(SPOT_SEA_THEME[spot.id as keyof typeof SPOT_SEA_THEME]).toBe('deep');

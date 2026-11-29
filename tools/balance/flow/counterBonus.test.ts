@@ -64,9 +64,9 @@ describe('카운터 보너스 JSON 스키마 검증', () => {
     expect(cfg.artifacts).toEqual({ 'outer-isle-sinker': 5, 'elder-scale': 5 });
   });
 
-  it('바다 6구역 누적 보너스 18종(낮 전설·밤 전설·돌연변이)의 도감 카운터 키를 허용하고 village 및 미등록 구역을 거부한다', () => {
+  it('바다 7구역 누적 보너스 21종(낮 전설·밤 전설·돌연변이)의 도감 카운터 키를 허용하고 village 및 미등록 구역을 거부한다', () => {
     const seaZoneSeries = CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'zone');
-    expect(seaZoneSeries).toHaveLength(18);
+    expect(seaZoneSeries).toHaveLength(21);
     const rules = seaZoneSeries.map(s => {
       const m = s.metric;
       const counter = m.kind === 'dexZoneLegendarySum'
@@ -82,7 +82,7 @@ describe('카운터 보너스 JSON 스키마 검증', () => {
       };
     });
     const cfg = parseCounterBonus({ rules });
-    expect(cfg.rules).toHaveLength(18);
+    expect(cfg.rules).toHaveLength(21);
 
     for (const zone of ZONE_IDS.filter(z => z !== 'village')) {
       expect(isValidCounterKey(`dex.legendary.day.${zone}`)).toBe(true);
