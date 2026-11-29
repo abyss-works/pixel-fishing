@@ -9,6 +9,7 @@
 // App.sceneOf가 고향 항구로 접는다.
 import type { BaseId, BasePack, Furniture, Point, RegionId, RegionPack } from './types';
 import { canMove, inRect } from './engine';
+import { inRectWrapped, wrapX } from './wrap';
 import { VILLAGE } from './regions/village';
 import { WORLD } from './regions/world';
 import { CHAMPIONSHIP } from './regions/championship';
@@ -87,7 +88,12 @@ export function resumePoint(region: RegionId, saved: { region: string; x: number
   const { x, y } = saved;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   const pack = REGION_PACKS[region];
-  if (!canMove(pack, x, y)) return null;
-  if (pack.triggers.some(t => inRect(x, y, t.rect))) return null;
-  return { x, y };
+  // world 팩은 동서 원통 — 복원 좌표도 정본 x로 접고, 경계를 걸친 트리거도 wrap으로 판정한다.
+  const cx = pack.wrapX ? wrapX(x, pack.bounds) : x;
+  if (!canMove(pack, cx, y)) return null;
+  const onTrigger = pack.wrapX
+    ? pack.triggers.some(t => inRectWrapped(cx, y, t.rect, pack.bounds))
+    : pack.triggers.some(t => inRect(cx, y, t.rect));
+  if (onTrigger) return null;
+  return { x: cx, y };
 }

@@ -36,12 +36,12 @@ describe('재접속 시작점', () => {
     expect(resumePoint('world', { region: 'world', x: x + w / 2, y: y + h + 50 })).toBeNull();
   });
 
-  it('동서로 범위를 넘는 기록은 같은 자리로 이어져 재개한다 (동서 원통)', () => {
-    // 예전 창 기준의 좌표지만 지금은 x가 주기다 — 반대편 끝으로 접힌 갈 수 있는 바다면 재개한다.
-    // (placePlayer가 착지할 때 x를 정본 범위로 접는다)
-    const { x, y, w, h } = world.bounds;
-    const saved = { x: x + w + 50, y: y + h / 2 };
-    expect(resumePoint('world', { region: 'world', ...saved })).toEqual(saved);
+  it('동서로 범위를 넘는 기록은 정본 x로 접혀 재개한다 (동서 원통)', () => {
+    const { y, w, h } = world.bounds;
+    const midY = y + h / 2;
+    expect(resumePoint('world', { region: 'world', x: w + 5, y: midY })).toEqual({ x: 5, y: midY });
+    expect(resumePoint('world', { region: 'world', x: w + 50, y: midY })).toEqual({ x: 50, y: midY });
+    expect(resumePoint('world', { region: 'world', x: -5, y: midY })).toEqual({ x: w - 5, y: midY });
   });
 
   it('출발점(부산항 앞바다)은 갈 수 있는 자리이고 그 좌표에서 재개한다', () => {
