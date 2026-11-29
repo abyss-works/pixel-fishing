@@ -55,11 +55,13 @@ export const LIVE_PING_MS = 30_000;
 export const LIVE_IDLE_MS = 90_000;
 /** 연결 하나가 1초에 보낼 수 있는 메시지 수. 넘으면 서버가 연결을 끊는다 */
 export const LIVE_MAX_PER_SEC = 15;
+/** 이 파드에서 계정 하나가 동시에 가질 수 있는 실시간 연결 수. 넘으면 이 파드가 가장 오래된 연결을 닫는다 */
+export const LIVE_MAX_CONNECTIONS_PER_ACCOUNT = 4;
 /** 메시지 원문 하나의 최대 길이(문자 수). 채팅 100자를 담고도 남는다 */
 export const LIVE_MAX_LENGTH = 1024;
 /** 서버 재시작으로 닫는 연결의 종료 코드(RFC 6455 1012). 클라이언트는 다시 연결한다 */
 export const LIVE_CLOSE_RESTART = 1012;
-/** 같은 계정의 새 연결이 들어와 이전 연결을 닫는 종료 코드. 닫힌 쪽은 다시 연결하지 않는다 */
+/** 이 파드가 연결 수 상한을 넘겨 가장 오래된 연결을 닫을 때 쓰는 종료 코드. 닫힌 쪽은 다시 연결하지 않는다 */
 export const LIVE_CLOSE_REPLACED = 4000;
 /** 클라이언트 빌드가 서버와 달라 연결을 받지 않고 닫는 종료 코드. 닫힌 쪽은 다시 연결하지 않고 새로고침을 안내한다 */
 export const LIVE_CLOSE_OUTDATED = 4001;

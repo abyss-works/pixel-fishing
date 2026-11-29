@@ -17,6 +17,7 @@ export const savesCurrent = pgTable('saves_current', {
   restricted: boolean('restricted').notNull().default(false),
   lastCatchAt: at('last_catch_at'),
   activeClient: text('active_client'),
+  activeClientAt: at('active_client_at'),
   lastSpot: text('last_spot'),
   guildEnhanceResetCount: integer('guild_enhance_reset_count').notNull().default(0),
 });

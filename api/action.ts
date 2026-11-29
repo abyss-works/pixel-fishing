@@ -135,6 +135,9 @@ export function isSantaHatGiftActive(nowIso: string): boolean {
 
 // 창 식별자 형식 — 클라이언트는 crypto.randomUUID()를 쓴다
 const CLIENT_ID_PATTERN = /^[0-9a-f-]{36}$/;
+/** 창 인계 기준(ms) — 마지막으로 상태를 저장한 창이 이 시간 안에 조작했으면 다른 창의 액션은 423이고,
+ *  지나면 이 액션이 창을 넘겨받는다 */
+export const ACTIVE_CLIENT_HOLD_MS = 2 * 60_000;
 
 /** 저장 행의 스칼라와 blob만으로 조립한 상태 — 개체·도감은 비어 있다. 낚싯대·유물 판정에만 쓴다 */
 function scalarState(row: StateRow, counters: Record<string, number> = {}, clearedNamed: string[] = []): GameState {
@@ -472,8 +475,10 @@ async function route(req: Req, res: Res): Promise<void> {
   if (!user) throw new ApiError(401, 'unauthorized');
   const uid = user.id;
   // 창 식별자 — 클라이언트가 창(탭)마다 만들어 보낸다. 형식이 맞지 않으면 없는 것으로 본다.
+  // 인계 요청은 423 안내의 새로고침 뒤 접속(boot)에 한 번 실린다. 창 식별자가 없으면 인계로 치지 않는다.
   const rawClient = req.headers['x-client-id'];
   const clientId = typeof rawClient === 'string' && CLIENT_ID_PATTERN.test(rawClient) ? rawClient : null;
+  const claimWindow = req.headers['x-claim-window'] === '1';
 
   // 프로필 보장 — 행이 없으면 게스트명을 지어 넣는다 (첫 액션 1회).
   // 표시용 읽기는 클라이언트가 /api/me로 가져간다.
@@ -613,10 +618,17 @@ async function route(req: Req, res: Res): Promise<void> {
   // 시딩 직후의 새 행은 default false라 여기서 걸리는 건 운영자가 명시적으로 표시한 계정뿐.
   if (row.restricted) throw new ApiError(403, 'restricted');
 
-  // 활성 창 검사 — 계정당 게임 창은 하나다. 접속(boot)한 창이 활성 창이 되고, 다른 창의 액션은 423으로 거부한다.
-  // 창을 여러 개 띄워 낚시를 겹치는 것을 막는다. 활성 창 기록이 없으면(이 검사 도입 전 상태) 검사하지 않는다.
-  if (action.type !== 'boot' && row.active_client && clientId !== row.active_client) {
-    throw new ApiError(423, 'session-replaced');
+  // 창 검사 — 다른 창이 최근에 상태를 저장했다면 이 창의 액션은 423이다.
+  // 마지막 저장 시각이 인계 기준을 지났으면 이 액션이 저장되며 창을 넘겨받는다.
+  // 인계 요청이 없는 접속(boot)은 창을 바꾸지 않고, 창 식별자가 없으면 활성 창 기록이 있는 동안 거부한다.
+  if (action.type !== 'boot') {
+    if (clientId === null) {
+      if (row.active_client) throw new ApiError(423, 'session-replaced');
+    } else if (row.active_client && row.active_client !== clientId) {
+      const heldSinceMs = row.active_client_at ? Date.parse(row.active_client_at) : Number.NaN;
+      const stillHeld = Number.isFinite(heldSinceMs) && Date.now() - heldSinceMs < ACTIVE_CLIENT_HOLD_MS;
+      if (stillHeld) throw new ApiError(423, 'session-replaced');
+    }
   }
 
   // 액션별 독립 페이싱 검사 — sendLetter는 최근 편지 발송 시각만 보고, catch는 last_catch_at 기반 낚시 한 사이클만 본다.
@@ -1166,6 +1178,10 @@ async function route(req: Req, res: Res): Promise<void> {
     : championshipSettleTarget
       ? { gate: championshipSettleTarget.gate, unavailable: 'event-nothing-to-settle' as const }
       : null;
+  // 이 저장이 어떤 창의 것이 되는지 — 게임 액션은 자기 창을, 인계 요청을 실은 접속만 요청한 창을 남긴다
+  const windowMark = clientId !== null && (action.type !== 'boot' || claimWindow)
+    ? { activeClient: clientId, activeClientAt: nowISO }
+    : null;
   // 유저 입장에서는 "행동이 저장되지 않음" — 가장 아픈 실패. 500이라 자동 보고된다
   const versionWrite = versionUpdate(uid, out.state, readVersion, nowISO, {
     ...(action.type === 'catch'
@@ -1174,7 +1190,7 @@ async function route(req: Req, res: Res): Promise<void> {
     ...(idleSettled
       ? { lastCatchAt: new Date(idleSettled.result.settledAtMs).toISOString(), lastSpot: idleSettled.spotId }
       : {}),
-    ...(action.type === 'boot' ? { activeClient: clientId } : {}),
+    ...(windowMark ?? {}),
   }, gated?.gate ?? abandonRow?.gate ?? null);
   if (consumeCode) {
     const consuming = consumeCode;

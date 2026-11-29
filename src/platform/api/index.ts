@@ -37,11 +37,15 @@ export { readMails, markMailRead } from '../adapters/mailbox';
 export { readBlocks, changeBlock, reportChat } from '../adapters/chat';
 export type { BlockedUser, ChatActionError } from '../adapters/chat';
 export { readFriends, friendAction } from '../adapters/friends';
-export { readGuild, readGuildInvite, readPublicGuilds, guildAction, takeGuildInviteLanding } from '../adapters/guild';
+export {
+  readGuild, readGuildInvite, readGuildInviteKeys, createGuildInviteKey, revokeGuildInviteKey,
+  readPublicGuilds, guildAction, takeGuildInviteLanding,
+} from '../adapters/guild';
 export { readPlayer, searchPlayers } from '../adapters/player';
 export { readAwayReport, watchAway } from '../adapters/away';
 export { readLastPosition } from '../adapters/position';
 export { ConsentRequiredError, isConsentRequiredError, subscribeConsentRequired } from '../adapters/requestFailure';
+export { markWindowClaim } from '../adapters/clientWindow';
 export {
   soundApi, playSfx, ensureSoundEngineSync, getSoundSettings, subscribeSoundSettings,
 } from './sound';
@@ -54,7 +58,8 @@ export type {
   AccountLookup, AuthResult, ConfirmGoogleSwitchResult, ConsentStatus, AcceptConsentError, AcceptConsentResult, GameGateway, GameProfile, MaybePromise, DispatchResult,
   BountySnapshot, BountyProgressRow, BountyTicketRow, FortuneDiscoveredEntry, FortuneHistory,
   RankingBoardId, RankingWindow, RankingRow, RankingBoard, MailItem, MailItemAttachment, FriendItem, FriendOp, FriendOpResult,
-  GuildBonusItem, GuildDonorItem, GuildInfo, GuildInvitePreview, GuildJoinRequestItem, GuildLogItem, GuildMemberItem, GuildMyRequest, GuildOp,
+  GuildBonusItem, GuildDonorItem, GuildInfo, GuildInvitePreview, GuildInviteKeyView, GuildInviteKeyCreated,
+  GuildInviteKeyIssueResult, GuildInviteKeyRevokeResult, GuildJoinRequestItem, GuildLogItem, GuildMemberItem, GuildMyRequest, GuildOp,
   GuildOpResult, GuildState, PublicGuildItem,
   AdminUserRow, AdminUserState, AdminUserAggregates, AdminOverview, AdminRetentionRow, AdminSocialAdoption, AdminEconomyRow, AdminBountyFunnelRow,
   AdminHttpMetricRouteGroup, AdminHttpLatencySummary, AdminHttpLatencyBuckets, AdminHttpRateLimitReasons,

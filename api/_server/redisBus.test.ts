@@ -94,11 +94,10 @@ describe('RedisLiveBus', () => {
     await bus.setBlocked('u1', ['u2']);
     await bus.setGuild('u1', 'g1', '바다');
     await bus.broadcastCatchFx('u1', { fishId: 'carp', form: 'normal' });
-    await bus.kickUser('u1', 'replaced');
     await bus.disconnectWidget('u1');
 
     expect(subscriber.subscribe).toHaveBeenCalledWith('pf:preview:bus:events');
-    expect(client.publish).toHaveBeenCalledTimes(11);
+    expect(client.publish).toHaveBeenCalledTimes(10);
     expect(client.publish).toHaveBeenCalledWith('pf:preview:bus:events', expect.any(String));
     expect(received.map(e => e.t)).toEqual([
       'notifyUser',
@@ -110,13 +109,12 @@ describe('RedisLiveBus', () => {
       'setBlocked',
       'setGuild',
       'broadcastCatchFx',
-      'kickUser',
       'disconnectWidget',
     ]);
 
     unsub();
     await bus.notifyUser('u1', { t: 'mail' });
-    expect(received).toHaveLength(11);
+    expect(received).toHaveLength(10);
     await bus.close();
   });
 
@@ -244,7 +242,6 @@ describe('RedisLiveBus', () => {
       fromUid: 'u1',
       msg: { t: 'typing', uid: 'u1', on: true },
     });
-    await bus.kickUser('u1', 'replaced', 'pod-b');
 
     expect(received).toEqual([
       {
@@ -252,12 +249,6 @@ describe('RedisLiveBus', () => {
         sourcePodId: 'pod-a',
         fromUid: 'u1',
         msg: { t: 'typing', uid: 'u1', on: true },
-      },
-      {
-        t: 'kickUser',
-        uid: 'u1',
-        reason: 'replaced',
-        sourcePodId: 'pod-b',
       },
     ]);
     await bus.close();

@@ -75,10 +75,11 @@ function upsertRecords(guard: SQL, uid: string, records: StateWrites['records'],
       first_caught = excluded.first_caught, updated_at = excluded.updated_at`;
 }
 
-/** 확정과 함께 남기는 접속 표시 — catch는 캐치 시각과 해역을, boot는 활성 창을 바꾼다. 없으면 그대로 둔다 */
+/** 확정과 함께 남기는 접속 표시 — catch는 캐치 시각과 해역을, 게임 액션은 마지막 조작 창과 시각을 바꾼다. 없으면 그대로 둔다 */
 export interface CommitMarks {
   lastCatchAt?: string;
   activeClient?: string | null;
+  activeClientAt?: string;
   lastSpot?: string | null;
 }
 
@@ -105,10 +106,11 @@ export function versionUpdate(uid: string, state: GameState, readVersion: number
   const r = stateRow(state);
   const lastCatch = marks.lastCatchAt === undefined ? sql`` : sql`, last_catch_at = ${at(marks.lastCatchAt)}`;
   const client = marks.activeClient === undefined ? sql`` : sql`, active_client = ${marks.activeClient}`;
+  const clientAt = marks.activeClientAt === undefined ? sql`` : sql`, active_client_at = ${at(marks.activeClientAt)}`;
   const lastSpot = marks.lastSpot === undefined ? sql`` : sql`, last_spot = ${marks.lastSpot}`;
   const required = gate ? sql` and exists (${gate})` : sql``;
   return sql`update public.saves_current set gold = ${r.gold}, fame = ${r.fame}, boat = ${r.boat}, rod = ${r.rod},
-    data = ${JSON.stringify(r.data)}::jsonb, version = ${readVersion + 1}, updated_at = ${at(nowISO)}${lastCatch}${client}${lastSpot}
+    data = ${JSON.stringify(r.data)}::jsonb, version = ${readVersion + 1}, updated_at = ${at(nowISO)}${lastCatch}${client}${clientAt}${lastSpot}
     where user_id = ${uid} and version = ${readVersion}${required} returning user_id`;
 }
 
@@ -212,8 +214,8 @@ export function resetAccountSaveFragments(uid: string, initial: GameState, nowIS
 } {
   const r = stateRow(initial);
   return {
-    upsertSave: sql`insert into public.saves_current (user_id, version, gold, fame, boat, rod, data, updated_at, last_catch_at, active_client, last_spot)
-      values (${uid}, 1, ${r.gold}, ${r.fame}, ${r.boat}, ${r.rod}, ${JSON.stringify(r.data)}::jsonb, ${at(nowISO)}, null, null, null)
+    upsertSave: sql`insert into public.saves_current (user_id, version, gold, fame, boat, rod, data, updated_at, last_catch_at, active_client, active_client_at, last_spot)
+      values (${uid}, 1, ${r.gold}, ${r.fame}, ${r.boat}, ${r.rod}, ${JSON.stringify(r.data)}::jsonb, ${at(nowISO)}, null, null, null, null)
       on conflict (user_id) do update set
         gold = excluded.gold,
         fame = excluded.fame,
@@ -224,6 +226,7 @@ export function resetAccountSaveFragments(uid: string, initial: GameState, nowIS
         updated_at = excluded.updated_at,
         last_catch_at = null,
         active_client = null,
+        active_client_at = null,
         last_spot = null
       returning version`,
     clears: [

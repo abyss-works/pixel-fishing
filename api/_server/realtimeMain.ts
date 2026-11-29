@@ -130,7 +130,7 @@ const podMetricsTimer = setInterval(() => {
   void bus.publishPodMetrics(podId, {
     podId,
     updatedAt: new Date().toISOString(),
-    connections: onlineList.length,
+    connections: live.connections(),
     onlineUsers: onlineList.filter(entry => !entry.guest).length,
     ws: snapshot,
   });

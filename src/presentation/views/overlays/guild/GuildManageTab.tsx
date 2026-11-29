@@ -5,12 +5,13 @@ import { GUILD_JOIN_MODES, checkGuildName } from '../../../../game/rules/guild';
 import type { GuildJoinMode } from '../../../../game/rules/guild';
 import {
   GUILD_ERROR_TEXT, GUILD_JOIN_MODE_TEXT, GUILD_PITCH_LIMIT, GUILD_PITCH_PLACEHOLDER, GUILD_RENAME_COST_TEXT, GUILD_REQUEST_RULE,
-  guildLinkUrl, inviteShareText, renameButtonState, requestRows,
+  renameButtonState, requestRows,
 } from '../../../../features/guild/model/guild';
 import { josa } from '../../../../shared/lib/josa';
 import { useNow } from '../../../../features/gameplay/service/useGameTime';
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import Button from '../../../ui/Button';
+import { copyText } from '../../../ui/copyText';
 import { cx } from '../../../ui/cx';
 import { HOTKEY_TIER, useKeyScope } from '../../../ui/hotkeys';
 import Inset from '../../../ui/Inset';
@@ -27,7 +28,8 @@ import { SCROLL_Y } from '../../../ui/scrollArea';
 import type { GuildPartProps, GuildRun } from './guildProps';
 
 // 관리 탭(길드장만): 위에서부터 길드 이름(이름 바꾸기 버튼이 작은 창을 연다), 가입 방식(세 칸 중 하나, 고른 칸은 눌린 모양), 권유 문구(1줄 인라인 편집),
-// 고유 코드와 초대 링크(코드 복사, 링크 복사), 가입 신청 표(행 끝에 거절과 승인)다. 탭 본문이 세로 스크롤을 맡고 좁은 폭에서는 표가 가로로만 스크롤한다.
+// 고유 코드(코드 복사), 가입 신청 표(행 끝에 거절과 승인)다. 초대 링크는 길드원 탭에서 만든다.
+// 탭 본문이 세로 스크롤을 맡고 좁은 폭에서는 표가 가로로만 스크롤한다.
 // 거절은 되돌릴 일이 적어 확인 창 없이 행 버튼으로 바로 보낸다.
 export default function GuildManageTab({ guild, busy, run, dialogHost, setToast, gold, onGoldChanged }: Omit<GuildPartProps, 'me'> & {
   /** 내 골드 */
@@ -38,7 +40,6 @@ export default function GuildManageTab({ guild, busy, run, dialogHost, setToast,
   const nowISO = useNow();
   const [renaming, setRenaming] = useState(false);
   const rename = renameButtonState(guild.renamedAt, nowISO, gold);
-  const url = guildLinkUrl(window.location.origin, guild.code);
   const [editingPitch, setEditingPitch] = useState(false);
   const [pitchDraft, setPitchDraft] = useState(guild.pitch ?? '');
   const [pitchBusy, setPitchBusy] = useState(false);
@@ -49,12 +50,8 @@ export default function GuildManageTab({ guild, busy, run, dialogHost, setToast,
     else sendNotice(setToast, { kind: 'guild.modalAction', text: done });
   };
   const copy = async (text: string, what: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      sendNotice(setToast, { kind: 'system.modalConfirmUtility', text: `${what}${josa(what, '을/를')} 복사했어요.` });
-    } catch {
-      sendNotice(setToast, { kind: 'system.modalRejected', text: '복사하지 못했어요. 직접 옮겨 적어 주세요.', toastText: '복사하지 못했어요.' });
-    }
+    if (await copyText(text)) sendNotice(setToast, { kind: 'system.modalConfirmUtility', text: `${what}${josa(what, '을/를')} 복사했어요.` });
+    else sendNotice(setToast, { kind: 'system.modalRejected', text: '복사하지 못했어요. 직접 옮겨 적어 주세요.', toastText: '복사하지 못했어요.' });
   };
   const startPitchEdit = () => {
     setPitchDraft(guild.pitch ?? '');
@@ -166,16 +163,13 @@ export default function GuildManageTab({ guild, busy, run, dialogHost, setToast,
         </Inset>
       </section>
 
-      <section aria-label="고유 코드와 링크" className="flex flex-col gap-1.5 shrink-0">
-        <Subheading className="mb-0 text-xs">고유 코드와 링크</Subheading>
+      <section aria-label="고유 코드" className="flex flex-col gap-1.5 shrink-0">
+        <Subheading className="mb-0 text-xs">고유 코드</Subheading>
         <Inset className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-h-10 px-3 py-1">
           <span className="pf-accent tracking-widest text-gold shrink-0">{guild.code}</span>
-          <span className="truncate text-xs text-text-dim flex-1 min-w-0">{url.replace(/^https?:\/\//, '')}</span>
+          <span className="text-xs text-text-dim flex-1 min-w-0">길드에 들어올 때 코드를 직접 넣을 수 있어요. 초대 링크는 길드원 탭에서 만들어요.</span>
           <div className="flex items-center gap-2 shrink-0 ml-auto">
             <Button size="sm" onClick={() => { void copy(guild.code, '길드 코드'); }}>코드 복사</Button>
-            <Tip wraps text={<TipBullets items={['권유 문구와 링크를 함께 복사해요.', '메신저에 붙이면 길드 미리보기가 떠요.']} />}>
-              <Button size="sm" onClick={() => { void copy(inviteShareText(guild.pitch, url), '초대 링크'); }}>링크 복사</Button>
-            </Tip>
           </div>
         </Inset>
       </section>
