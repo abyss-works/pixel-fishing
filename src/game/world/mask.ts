@@ -74,8 +74,13 @@ export function indexCenter(map: CompiledMap, idx: number): Point {
 }
 
 /** 수역 라벨 앵커 파생 — 같은 label을 가진 셀 군집의 bbox 상단 중앙.
- *  마스크 재생성/수역 이동 시 라벨이 자동 추적한다 (하드코딩 금지 규칙). */
+ *  마스크 재생성/수역 이동 시 라벨이 자동 추적한다 (하드코딩 금지 규칙).
+ *  지도 전체(세계지도 50만 셀)를 훑으므로 지도 객체별로 한 번만 계산해 WeakMap에 둔다 —
+ *  프레임마다 부르는 동적 오버레이도 같은 배열을 받는다(지도 교체 시 자동 폐기). */
+const LABEL_ANCHOR_CACHE = new WeakMap<CompiledMap, { text: string; x: number; y: number }[]>();
 export function zoneLabelAnchors(map: CompiledMap): { text: string; x: number; y: number }[] {
+  const cached = LABEL_ANCHOR_CACHE.get(map);
+  if (cached) return cached;
   const boxes = new Map<number, { x0: number; x1: number; r0: number }>();
   for (let r = 0; r < map.rows; r++) {
     for (let c = 0; c < map.cols; c++) {
@@ -87,11 +92,13 @@ export function zoneLabelAnchors(map: CompiledMap): { text: string; x: number; y
       else boxes.set(code, { x0: c, x1: c, r0: r });
     }
   }
-  return [...boxes.entries()].map(([code, b]) => ({
+  const anchors = [...boxes.entries()].map(([code, b]) => ({
     text: map.palette[code]?.label ?? '',
     x: map.originX + ((b.x0 + b.x1 + 1) / 2) * map.cellW,
     y: map.originY + b.r0 * map.cellH,
   }));
+  LABEL_ANCHOR_CACHE.set(map, anchors);
+  return anchors;
 }
 
 /** 지리 창과 격자 크기에서 눈 설정을 파생한다 — 월드·지구 마스크가 같은 식을 쓴다.
