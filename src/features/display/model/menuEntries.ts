@@ -1,7 +1,7 @@
 // 메뉴 줄 - 항목 순서와 줄·버튼 표식의 단일 출처. 줄의 모양과 열 창은 표현 계층이 정한다.
 import { enhancePoolSummary } from '../../guild/model/guild';
 import type { GuildInfo } from '../../guild/model/guild';
-import { guestLock } from './menuLock';
+import { isMarkable } from './menuLock';
 import type { AccountLockState } from './menuLock';
 import type { RewardLine } from './rewardsDue';
 
@@ -144,9 +144,9 @@ export function menuMarks({ lines, friendRequests, guild, accountState }: {
   if (lines.some(l => l.window === 'quests')) items.quests = 'reward';
   if (lines.some(l => l.window === 'achievements')) items.achievements = 'reward';
   if (lines.some(l => l.window === 'mailbox')) items.mailbox = 'mail';
-  if (friendRequests > 0 && !guestLock('friends', accountState)) items.friends = 'accent';
+  if (friendRequests > 0 && isMarkable('friends', accountState)) items.friends = 'accent';
   const guildRequests = guild?.role === 'leader' ? guild.requests.length : 0;
-  const guildOpen = !guestLock('guild', accountState);
+  const guildOpen = isMarkable('guild', accountState);
   if (guild && guildOpen && (guildRequests > 0 || enhancePoolSummary(guild).remaining > 0)) items.guild = 'accent';
   const reward = items.quests || items.achievements;
   const accent = items.friends || (guildOpen && guildRequests > 0);
