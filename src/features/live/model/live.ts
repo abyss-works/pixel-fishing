@@ -84,6 +84,10 @@ export function resolveLiveRegion(
   return defaultZoneOfRegion('world');
 }
 
+/** 접속자 사전 조회 — uid는 임의 문자열이라 프로토타입 키(constructor 등)를 접속자로 오인하지 않는다 */
+const peerOf = (state: LiveState, uid: string): OtherPlayer | undefined =>
+  Object.hasOwn(state.others, uid) ? state.others[uid] : undefined;
+
 const roomStateKey = (room: ChatRoom | undefined): 'globalChat' | 'localChat' | 'guildChat' => {
   const resolved = room ?? 'local';
   if (resolved === 'global') return 'globalChat';
@@ -153,35 +157,35 @@ export function applyLiveMessage(state: LiveState, msg: ServerMessage, now: numb
       if (msg.presence.uid === state.you) return state;
       return { ...state, others: { ...state.others, [msg.presence.uid]: { presence: msg.presence, moving: false, lastAt: now, idleSince: idleSinceFrom(msg.presence.idleMs, now) } } };
     case 'move': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       if (!prev) return state;
       const { region, zone, x, y, dir, line, bob, look } = msg;
       return { ...state, others: { ...state.others,
         [msg.uid]: { presence: { ...prev.presence, region, zone: zone ?? null, x, y, dir, line, bob, ...(look ? { look } : {}) }, moving: true, lastAt: now, idleSince: idleSinceFrom(msg.idleMs, now) } } };
     }
     case 'stop': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       if (!prev) return state;
       return { ...state, others: { ...state.others, [msg.uid]: { ...prev, moving: false, lastAt: now } } };
     }
     case 'leave': {
-      if (!state.others[msg.uid]) return state;
+      if (!peerOf(state, msg.uid)) return state;
       const others = { ...state.others };
       delete others[msg.uid];
       return { ...state, others };
     }
     case 'boat': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       if (!prev || prev.presence.boat === msg.boat) return state;
       return { ...state, others: { ...state.others, [msg.uid]: { ...prev, presence: { ...prev.presence, boat: msg.boat } } } };
     }
     case 'guildName': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       if (!prev || (prev.presence.guild ?? null) === msg.guild) return state;
       return { ...state, others: { ...state.others, [msg.uid]: { ...prev, presence: { ...prev.presence, guild: msg.guild } } } };
     }
     case 'nick': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       const nextOther = prev && prev.presence.nick !== msg.nick
         ? { ...prev, presence: { ...prev.presence, nick: msg.nick } }
         : null;

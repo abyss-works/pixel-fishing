@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatLine, Presence } from '../../../game/rules/live';
+import type { ChatLine, Presence, ServerMessage } from '../../../game/rules/live';
 import { LIVE_STALE_MS } from '../../../game/rules/live';
 import { DEFAULT_LOOK } from '../../../game/content/wardrobe';
 import { applyLiveMessage, boatTierLabel, BUBBLE_MS, bubbleOf, CHAT_KEEP, EMPTY_LIVE, filterPlayers, GLOBAL_CHAT_COOLDOWN_MS, idleLabel, isStale, matesInRegion, nextPositionMessage, othersInRegion, PLAYER_LIST_SORT_OPTIONS, playerZoneLabel, resolveLiveRegion, selectPlayerList, selectPlayersInRegion, sortPlayers, TYPING_MS, withoutAuthor } from './live';
@@ -491,5 +491,39 @@ describe('nextPositionMessage의 첫 결과 경과', () => {
   it('줄을 거두어 경과가 사라지면 move를 보낸다', () => {
     const counting = nextPositionMessage(null, { ...cast, idleMs: 5 }).sent;
     expect(nextPositionMessage(counting, { ...cast, line: false, bob: null }).msg).not.toHaveProperty('idleMs');
+  });
+});
+
+describe('프로토타입 키 접속자', () => {
+  const HELLO: ServerMessage = {
+    t: 'hello', you: 'me', recentChat: [],
+    others: [{ uid: 'peer', nick: 'peer', boat: 1, fame: 0, region: 'world', x: 0, y: 0, dir: 1, line: false }],
+  };
+
+  it('move·stop·leave·boat·guildName·nick이 유령 접속자를 만들거나 throw하지 않는다', () => {
+    const base = applyLiveMessage(EMPTY_LIVE, HELLO, 0);
+    const messages: ServerMessage[] = [
+      { t: 'move', uid: 'constructor', region: 'world', x: 10, y: 20, dir: 1, line: false },
+      { t: 'stop', uid: 'constructor' },
+      { t: 'boat', uid: 'constructor', boat: 3 },
+      { t: 'guildName', uid: 'constructor', guild: '길드' },
+      { t: 'nick', uid: 'constructor', nick: '유령' },
+      { t: 'leave', uid: 'constructor' },
+    ];
+    for (const msg of messages) {
+      // Object.prototype을 접속자로 읽으면 move는 유령 peer를, nick·boat는 throw를 만든다
+      const next = applyLiveMessage(base, msg, 1);
+      expect(next).toBe(base);
+      expect(Object.hasOwn(next.others, 'constructor')).toBe(false);
+    }
+    expect(Object.keys(base.others)).toEqual(['peer']);
+  });
+
+  it('toString·__proto__ 키도 상태를 바꾸지 않는다', () => {
+    const base = applyLiveMessage(EMPTY_LIVE, HELLO, 0);
+    for (const uid of ['toString', '__proto__']) {
+      expect(applyLiveMessage(base, { t: 'move', uid, region: 'world', x: 1, y: 1, dir: 1, line: false }, 1)).toBe(base);
+      expect(applyLiveMessage(base, { t: 'nick', uid, nick: 'x' }, 1)).toBe(base);
+    }
   });
 });

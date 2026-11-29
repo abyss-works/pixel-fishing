@@ -487,16 +487,27 @@ describe('경계를 넘는 peer의 화면 위치', () => {
       liveMock.connections[0].onMessage(worldMove(100, 90));
       liveMock.connections[0].onMessage({ ...worldMove(104, 94), region: 'village', y: 100 });
     });
-    // 이전 코드는 거리 4px라 100→104를 100ms 동안 미끄러뜨렸다 — 지역 변경은 즉시 반영이다
+    // 거리가 4px뿐이어도 지역이 바뀌면 좌표계가 다르다 — 보간하지 않고 그 자리로 옮긴다
     expect(liveFrame('village', performance.now()).others[0].x).toBe(104);
   });
 
-  it('접속자 키가 프로토타입 이름이어도 "이미 아는 peer"로 오인하지 않는다', () => {
+  it('프로토타입 키 move는 유령 peer와 보간 항목을 남기지 않는다', () => {
     openWorldPeer(100);
-    expect(() => {
-      act(() => {
-        liveMock.connections[0].onMessage({ ...worldMove(200, 190), uid: 'constructor' });
+    act(() => {
+      liveMock.connections[0].onMessage({ ...worldMove(200, 190), uid: 'constructor' });
+    });
+    // 유령 접속자가 화면에 늘지 않는다
+    const frame = liveFrame('world', performance.now());
+    expect(frame.others.map(o => o.nick)).toEqual(['peer']);
+
+    // 모르는 uid의 move가 보간 항목을 남기면 새로 join한 배가 옛 좌표(200)에서 미끄러진다
+    act(() => {
+      liveMock.connections[0].onMessage({
+        t: 'join',
+        presence: { uid: 'u3', nick: 'joined', boat: 1, fame: 0, region: 'world', x: 500, y: 1000, dir: 1, line: false },
       });
-    }).not.toThrow();
+    });
+    const joined = liveFrame('world', performance.now()).others.find(o => o.nick === 'joined');
+    expect(joined?.x).toBe(500);
   });
 });

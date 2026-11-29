@@ -98,7 +98,7 @@ function receive(msg: ServerMessage): void {
         fishId: msg.fishId,
         ...(msg.form !== undefined ? { form: msg.form } : {}),
         from: { x: msg.x, y: msg.y },
-        ...(msg.toX != null && msg.toY != null ? { to: catchTarget(msg.toX, msg.toY, msg.region, state.others[msg.uid]?.presence) } : {}),
+        ...(msg.toX != null && msg.toY != null ? { to: catchTarget(msg.toX, msg.toY, msg.region, Object.hasOwn(state.others, msg.uid) ? state.others[msg.uid].presence : undefined) } : {}),
       },
     });
   }
@@ -115,12 +115,17 @@ function receive(msg: ServerMessage): void {
   // 접속자 id는 임의 문자열이라 프로토타입 키(constructor 등)를 아는 접속자로 오인하지 않게 직접 확인한다
   const prevPeer = 'uid' in msg && Object.hasOwn(prev.others, msg.uid) ? prev.others[msg.uid] : undefined;
   if (msg.t === 'move') {
-    const samePeerRegion = prevPeer?.presence.region === msg.region;
-    const at = performance.now();
-    // 지역이 바뀌면 좌표계가 달라진다 — 거리와 무관하게 그 자리로 바로 옮긴다
-    glides.set(msg.uid, prevPeer && !samePeerRegion
-      ? { from: { x: msg.x, y: msg.y }, to: { x: msg.x, y: msg.y }, at }
-      : nextGlide(glides.get(msg.uid) ?? null, msg, at, wrapPeriodOf(msg.region)));
+    // 모르는 접속자의 move는 상태에 반영되지 않는다 — 보간 항목도 남기지 않는다
+    if (!Object.hasOwn(state.others, msg.uid)) {
+      glides.delete(msg.uid);
+    } else {
+      const samePeerRegion = prevPeer?.presence.region === msg.region;
+      const at = performance.now();
+      // 지역이 바뀌면 좌표계가 달라진다 — 거리와 무관하게 그 자리로 바로 옮긴다
+      glides.set(msg.uid, prevPeer && !samePeerRegion
+        ? { from: { x: msg.x, y: msg.y }, to: { x: msg.x, y: msg.y }, at }
+        : nextGlide(glides.get(msg.uid) ?? null, msg, at, wrapPeriodOf(msg.region)));
+    }
   }
   const regionChanged = msg.t === 'move' && prevPeer?.presence.region !== msg.region;
   const zoneChanged = msg.t === 'move' && (prevPeer?.presence.zone ?? null) !== (msg.zone ?? null);
@@ -238,7 +243,7 @@ export function applyLocalNick(uid: string | null, nick: string): void {
 /** 그 플레이어가 지금 실시간 채널에 접속해 있는가 — 위치를 한 번이라도 보낸 연결만 접속으로 본다 */
 export function useOnline(uid: string): boolean {
   const s = useSyncExternalStore(subscribe, getState, getState);
-  return uid in s.others;
+  return Object.hasOwn(s.others, uid);
 }
 
 type Speech = string | 'typing' | null;
