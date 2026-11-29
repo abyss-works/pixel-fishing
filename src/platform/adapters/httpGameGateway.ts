@@ -16,11 +16,10 @@ import type { RejectReason } from '../../game/rules/rules';
 import { getPhaseOverride } from './timeOverride';
 import { CONSENT_REQUIRED_CODE, throwConsentRequired } from './requestFailure';
 import { recordClientApiRtt } from '../clientMetrics';
+import { clearWindowClaim, clientId, peekWindowClaim } from './clientWindow';
 
 type Row = Record<string, never> | Record<string, unknown>;
 
-// 창 식별자 — 창(탭)마다 새로 만든다. 서버는 마지막으로 접속(boot)한 창의 액션만 받는다
-const CLIENT_ID = crypto.randomUUID();
 
 /** 세 소스 + 런타임 업적 근거에서 GameState를 조립한다. 서버 조립과 같은 규칙을 적용한다. */
 function assemble(cur: Row, instances: Row[], records: Row[],
@@ -121,6 +120,9 @@ export class HttpGameGateway implements GameGateway {
     const body = await res.json().catch(() => null) as
       { state?: unknown; patch?: StatePatch; result?: unknown; error?: string; version?: unknown } | null;
 
+    // 인계는 접속이 성공한 뒤에 지운다 — 경합·속도 제한 재시도에서도 같은 인계가 다시 실린다
+    if (res.ok && action.type === 'boot') clearWindowClaim();
+
     // 델타 경로 (기본) — baseVersion이 캐시와 정확히 이어질 때만 적용한다.
     // 어긋나면(역순 도착·계정 교체·낡은 캐시) 버리고 풀재동기 — 골드·가방이 과거값에
     // 고착되는 일을 원천 차단. 공개 계약(DispatchResult)은 불변이라 호출자는 풀을 받는다.
@@ -206,7 +208,9 @@ export class HttpGameGateway implements GameGateway {
           // 버전은 릴리즈 때만 올라가서 dev 배포 사이를 못 가르므로 둘 다 보낸다
           'x-build-id': BUILD_ID,
           'x-client-version': APP_VERSION,
-          'x-client-id': CLIENT_ID,
+          'x-client-id': clientId(),
+          // 423 안내의 계속하기 경로가 남긴 인계 표시 — 접속이 성공할 때까지 실어 보낸다
+          ...(action.type === 'boot' && peekWindowClaim() ? { 'x-claim-window': '1' } : {}),
         },
         body: JSON.stringify(payload),
         // 무한 대기 방지 — catch 페이즈가 결과 도착까지 홀드되므로(Field), 상한 없으면 영구 정지

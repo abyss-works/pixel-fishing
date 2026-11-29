@@ -194,15 +194,6 @@ export class RedisLiveBus implements LiveBus {
     await this.publishEvent({ t: 'broadcastCatchFx', uid, payload });
   }
 
-  async kickUser(uid: string, reason?: string, sourcePodId?: string): Promise<void> {
-    await this.publishEvent({
-      t: 'kickUser',
-      uid,
-      ...(reason !== undefined ? { reason } : {}),
-      ...(sourcePodId !== undefined ? { sourcePodId } : {}),
-    });
-  }
-
   async disconnectWidget(uid: string): Promise<void> {
     await this.publishEvent({ t: 'disconnectWidget', uid });
   }

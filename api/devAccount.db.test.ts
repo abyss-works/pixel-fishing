@@ -240,11 +240,13 @@ describe('POST /api/dev/reset-account', () => {
     expect(targetState.counters).toEqual({});
     expect(targetState.clearedNamed).toEqual([]);
 
-    const saveMeta = (await env.client.query<{ last_catch_at: unknown; active_client: unknown }>(
-      `select last_catch_at, active_client from public.saves_current where user_id = $1`,
+    const saveMeta = (await env.client.query<{
+      last_catch_at: unknown; active_client: unknown; active_client_at: unknown;
+    }>(
+      `select last_catch_at, active_client, active_client_at from public.saves_current where user_id = $1`,
       [target],
     )).rows[0];
-    expect(saveMeta).toEqual({ last_catch_at: null, active_client: null });
+    expect(saveMeta).toEqual({ last_catch_at: null, active_client: null, active_client_at: null });
 
     for (const table of [
       'fish_instances', 'records', 'bounty_clears', 'bounty_progress',
