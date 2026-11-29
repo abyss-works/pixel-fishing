@@ -8,7 +8,8 @@ import { HARBORS, WORLD, WORLD_MAP } from './regions/world';
 import { V_SCHOOLS } from './regions/village';
 import { CAST_RANGE } from '../rules/balance';
 import {
-  GENERAL_SCHOOLS, HARBOR_NEARBY_RANGE, SCHOOL_MIN_GAP, SPECIAL_SCHOOLS, generateWorldSchools, schoolsOf,
+  GENERAL_SCHOOLS, HARBOR_NEARBY_RANGE, SCHOOL_MIN_GAP, SEAM_SCHOOL_DEAD_ZONE, SPECIAL_SCHOOLS,
+  generateWorldSchools, schoolsOf,
 } from './schools';
 import type { School } from './types';
 
@@ -159,5 +160,23 @@ describe('schoolsOf — 지역별 현재 어군', () => {
 
   it('같은 날짜의 대양 어군은 같은 배열을 돌려준다 (프레임마다 재생성하지 않는다)', () => {
     expect(schoolsOf('world', '2026-10-18')).toBe(schoolsOf('world', '2026-10-18'));
+  });
+});
+
+
+describe('날짜변경선 어군 데드존', () => {
+  it('데드존은 낚시 사거리보다 넓고, 어군 최소 간격과 같다', () => {
+    expect(SEAM_SCHOOL_DEAD_ZONE).toBeGreaterThan(CAST_RANGE);
+    expect(SEAM_SCHOOL_DEAD_ZONE).toBe(SCHOOL_MIN_GAP);
+  });
+
+  it('생성된 어군은 경계 양쪽 데드존 안에 없다', () => {
+    const W = WORLD.bounds.w;
+    for (const day of DAYS) {
+      for (const s of generateWorldSchools(day)) {
+        expect(s.x, `${day} ${s.id}`).toBeGreaterThanOrEqual(SEAM_SCHOOL_DEAD_ZONE);
+        expect(s.x, `${day} ${s.id}`).toBeLessThan(W - SEAM_SCHOOL_DEAD_ZONE);
+      }
+    }
   });
 });

@@ -166,6 +166,12 @@ export function eventFishById(id: unknown): EventFish | undefined {
   return typeof id === 'string' ? EVENT_FISH_BY_ID.get(id) : undefined;
 }
 
+/** 이벤트 2 표준 스펙의 판정 배수 — 일반 낚시의 판정 재설계와 분리한다. */
+export const EVENT2_JUDGMENT_MULT = { perfect: 2, good: 1.6, normal: 1 } as const;
+
+/** 이벤트 2 표준 스펙의 존 — 기준 파워와 요구 파워가 같아 GOOD 10, PERFECT 0이다. */
+export const EVENT2_ZONE = { yellow: 10, red: 0, mult: 1, biteExtra: 0 } as const;
+
 /** 이벤트 2 표준 스펙 (Lv20 기준) */
 export const EVENT2_STANDARD_SPEC = {
   rodLevel: 20,

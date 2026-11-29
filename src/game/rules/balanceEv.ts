@@ -13,7 +13,7 @@ import type { Fish } from '../content/fish.js';
 import { RARITY } from '../content/rarity.js';
 import type { RarityId } from '../content/rarity.js';
 import { minLevelOfPower, powerOfLevel, zonesFor } from './stats.js';
-import { IDLE_BOOST_STEPS, idleDialsOf, relativeIdleBoost } from './power.js';
+import { relativeIdleBoost } from './power.js';
 import { drawRows, rodStats, variantShare } from './logic.js';
 import type { DrawOptions } from './logic.js';
 import { CATCH_MS, JUDGMENT_MULT, VARIANT_PRICE_MULT } from './balance.js';
@@ -33,8 +33,8 @@ export const NIGHT_DEPTH_WEIGHTS: readonly [number, number][] = (() => {
 
 export const VARIANT_EV = 1 + variantShare() * (VARIANT_PRICE_MULT - 1);
 
-/** 여유 스펙 — 진입 레벨에서 몇 레벨 위를 함께 재는가. 태평양 이후 해역에서 방치 배수가 하한에 닿는 레벨 차다 */
-export const SPEC_MARGIN = IDLE_BOOST_STEPS.length - 1;
+/** 여유 스펙 — 진입 레벨에서 3레벨 위. PERFECT 존이 최대가 되는 레벨이다. */
+export const SPEC_MARGIN = 3;
 
 export type Axis = 'normal' | 'good' | 'perfect' | 'idle';
 /** 방치가 기준 축이므로 먼저 둔다 */
@@ -147,21 +147,13 @@ export function createBalanceEvEngine(rules: Partial<RodRuleEvalFns> = {}) {
 
   const entryLevel = (spot: SpotId): number => evalFns.minLevelOfPower(spotOf(spot).powerReq ?? 0);
 
-  /** 방치 배수가 해역 플래토(하한)에 도달하는 최초 레벨 */
+  /** 여유 스펙 — 진입 레벨 +3. 방치에는 초과 이득이 없으므로 방치 축은 진입과 같은 값이다. */
   function plateauLevel(spot: SpotId): number {
-    const entry = entryLevel(spot);
-    const target = idleDialsOf(spot).plateau;
-    const maxLevel = entry + 200;
-    for (let lv = entry; lv <= maxLevel; lv++) {
-      if (evalFns.relativeIdleBoost(evalFns.powerOfLevel(lv), spot) <= target) {
-        return lv;
-      }
-    }
-    return maxLevel;
+    return entryLevel(spot) + SPEC_MARGIN;
   }
 
   /** 해역에서 이 레벨 낚싯대의 스펙 — 입질 대기는 낚싯대 레벨 곡선 그대로다(파워 초과로 줄지 않는다).
-   *  파워가 해역 요구에 못 미치면 일반 가중치 배수와 입질 대기 추가 초가 붙는다 */
+   *  파워가 해역 요구에 못 미치면 일반 가중치 벌점이 붙는다 */
   function rodSpec(spot: SpotId, level: number): RodSpec {
     const st = rodStats(level);
     const power = evalFns.powerOfLevel(level);
@@ -185,7 +177,7 @@ export function createBalanceEvEngine(rules: Partial<RodRuleEvalFns> = {}) {
   const axisAvailable = (spec: RodSpec, axis: Axis): boolean =>
     axis === 'perfect' ? spec.red > 0 : axis === 'good' ? spec.yellow > 0 : true;
 
-  /** 축의 추첨 다이얼 — 리듀서와 같은 계산(수동 = 판정 배수, 방치 = 해역 요구 파워 대비 방치 배수).
+  /** 축의 추첨 다이얼 — 리듀서와 같은 계산(수동 = 판정 배수, 방치 = 기준 배수).
    *  파워 미달 배수는 일반 가중치에 곱해진다. 미달이 아니면 수동 축은 판정 배수만 담는다 */
   function axisOptions(spec: RodSpec, axis: Axis): DrawOptions {
     if (axis === 'idle') return { commonMult: spec.idleBoost * spec.gateMult };

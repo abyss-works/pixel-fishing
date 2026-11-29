@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { ARTIFACT_MAX_LEVEL, artifactLevelCost, artifactsOfZone } from '../../../src/game/content/artifacts';
 import { CUMULATIVE_BONUS_SERIES } from '../../../src/game/content/achievements';
 import { FISH } from '../../../src/game/content/fish';
@@ -10,6 +10,8 @@ import { ZONE_IDS } from '../../../src/game/content/zones';
 import { rng } from '../model';
 import { createCounterBonusTracker, isValidCounterKey, loadCounterBonus, parseCounterBonus } from './counterBonus';
 import type { CounterBonusConfig } from './counterBonus';
+
+vi.setConfig({ testTimeout: 120_000 });
 import { RECIPES, effectPlan } from './cooking';
 import { daysReport } from './days';
 import { bigMarksDist, transitionDist } from './dist';

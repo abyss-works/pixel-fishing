@@ -25,19 +25,14 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
-// 동작 축소 판정은 한 번 읽어 두고 설정이 바뀔 때만 갱신한다. 프레임마다 질의 객체를 만들지 않는다
-let reducedMotionCache: boolean | null = null;
+// 연출은 브라우저·OS 설정과 무관하게 항상 재생하므로 중재 판정은 늘 꺼짐이다
 function currentReducedMotion(): boolean {
-  if (reducedMotionCache === null) {
-    reducedMotionCache = getReducedMotion();
-    subscribeReducedMotion(() => { reducedMotionCache = getReducedMotion(); });
-  }
-  return reducedMotionCache;
+  return getReducedMotion();
 }
 
-/** 효과 중재자가 쓰는 동작 축소 판정. 렌더러는 OS 설정을 따로 읽지 않고 이 값을 따른다 */
+/** 효과 중재자가 쓰는 연출 재생 판정. 렌더러는 설정을 따로 읽지 않고 이 값을 따른다 */
 export function useFxReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeReducedMotion, currentReducedMotion, currentReducedMotion);
+  return useSyncExternalStore(subscribeReducedMotion, getReducedMotion, getReducedMotion);
 }
 
 const isPeer = (d: FxDirective): boolean => d.request.kind === 'live.peerCatch';

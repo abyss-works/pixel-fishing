@@ -4,8 +4,8 @@
 // powerReq = 낚싯대 파워 요구량(stats.rodPower). 진입 레벨을 파워 리터럴로 적고 주석에 레벨을 둔다
 // (환산식 10+(Lv-1)*5 — stats.powerOfLevel과 같은 식).
 // data가 game을 import하면 game→data 순환이 생겨 층서(game > data)가 깨진다.
-// 미달이면 그 수역에서 존이 사라지고 일반 가중치·입질 시간 페널티를 받는다(stats.powerZones 참조).
-// rarityWeight = 등급 가중치 수역 오버라이드(만분율) — 희귀·영웅·전설을 모두 명시하고 일반은 나머지다.
+// 미달이면 그 수역에서 존이 사라지고 일반 가중치 벌점을 받는다(stats.powerZones 참조).
+// rarityWeight = 등급 가중치 수역 오버라이드(합 50000 기준) — 희귀·영웅·전설을 모두 명시하고 일반은 나머지다.
 // 없는 수역은 지역 단계 프리셋을 쓴다(등급 가중치 규칙 모듈 참조).
 import type { RarityPermyriad } from './rarityWeights.js';
 import type { FormId } from './fish.js';
@@ -72,9 +72,9 @@ export interface Spot {
   name: string;
   boatTier: number;
   region: SpotRegionId;
-  /** 낚싯대 파워 요구량 — 생략 시 제한 없음. 미달 페널티는 stats.powerGate 참조 */
+  /** 낚싯대 파워 요구량 — 생략 시 제한 없음. 미달 벌점은 stats.powerZones 참조 */
   powerReq?: number;
-  /** 등급 가중치 수역 오버라이드(만분율) — 없으면 지역 단계 프리셋 */
+  /** 등급 가중치 수역 오버라이드(합 50000 기준) — 없으면 지역 단계 프리셋 */
   rarityWeight?: RarityPermyriad;
   /** 폼(일반·돌연변이) 가중치 수역 오버라이드 — 생략한 폼은 전역 기본 가중치를 따른다 */
   mutationWeight?: Partial<Record<FormId, number>>;

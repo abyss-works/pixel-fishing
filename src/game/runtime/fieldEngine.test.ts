@@ -1355,3 +1355,85 @@ describe('GameFieldEngine 프레임 경과 콜백(onFrame)', () => {
     expect(raf).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('GameFieldEngine 동서 원통 위치 정규화', () => {
+  it('world 팩에서 범위를 넘는 x를 정본 범위 [0, W)로 접는다', () => {
+    const { engine } = setup();
+    const W = WORLD.bounds.w;
+    engine.placePlayer({ x: W + 5, y: WORLD_SPAWN.y });
+    expect(engine.getPosition().x).toBe(5);
+    engine.placePlayer({ x: -5, y: WORLD_SPAWN.y });
+    expect(engine.getPosition().x).toBe(W - 5);
+    engine.dispose();
+  });
+});
+
+describe('GameFieldEngine 생성자 정규화', () => {
+  it('world 팩은 initialPos의 x를 처음부터 정본 범위 [0, W)로 접는다', () => {
+    const W = WORLD.bounds.w;
+    expect(new GameFieldEngine('world', newState(), [], { x: W + 50, y: WORLD_SPAWN.y }).getPosition().x).toBe(50);
+    expect(new GameFieldEngine('world', newState(), [], { x: -5, y: WORLD_SPAWN.y }).getPosition().x).toBe(W - 5);
+  });
+});
+
+describe('GameFieldEngine 경계 래치 거리', () => {
+  const W = WORLD.bounds.w;
+
+  const withPack = (key: string, trigger: RegionPack['triggers'][number], run: (id: keyof typeof REGION_PACKS) => void) => {
+    const id = key as unknown as keyof typeof REGION_PACKS;
+    REGION_PACKS[id] = { ...WORLD, id, triggers: [trigger] };
+    try { run(id); } finally { delete (REGION_PACKS as Record<string, RegionPack>)[id]; }
+  };
+
+  const engineAt = (id: keyof typeof REGION_PACKS, x: number, callbacks: { onScene: () => void; onLeaveEventZone: () => void }) => {
+    const game = newState();
+    const engine = new GameFieldEngine(id, game, [], { x, y: 100 });
+    engine.updateContext(game, false, {
+      dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+      onEvent: noop,
+      onScene: callbacks.onScene,
+      onLeaveEventZone: callbacks.onLeaveEventZone,
+    });
+    const frame = (now: number, last: number) =>
+      (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, now, last);
+    return { engine, frame };
+  };
+
+  it('거점 래치는 경계를 넘은 24px 안 이탈을 해제로 보지 않는다', () => {
+    withPack('__cyl_latch_base__', { rect: { x: W - 10, y: 90, w: 5, h: 20 }, action: 'base', base: 'harbor', msg: 't' }, id => {
+      const onScene = vi.fn();
+      const { engine, frame } = engineAt(id, W - 11, { onScene, onLeaveEventZone: noop });
+      engine.handleKeyDown('ArrowRight', noop);
+      let t = 1000;
+      for (let i = 0; i < 10 && onScene.mock.calls.length === 0; i++) { frame(t + 50, t); t += 50; }
+      expect(onScene).toHaveBeenCalledTimes(1);
+
+      // 입력을 유지한 채 래치 기준점(W-11)에서 wrap 16px 떨어진 5로 — 원통에서는 24px 안
+      engine.placePlayer({ x: 5, y: 100 });
+      frame(t + 50, t); t += 50;
+      // 트리거 안(W-8)에서 이동 없이(dt=0) 판정 — 래치가 살아 있으면 재발화하지 않는다
+      engine.placePlayer({ x: W - 8, y: 100 });
+      frame(t, t);
+      expect(onScene).toHaveBeenCalledTimes(1);
+      engine.dispose();
+    });
+  });
+
+  it('이벤트 구역 퇴장 래치도 경계를 넘은 24px 안 이탈을 해제로 보지 않는다', () => {
+    withPack('__cyl_latch_leave__', { rect: { x: W - 10, y: 90, w: 5, h: 20 }, action: 'leaveEventZone' }, id => {
+      const onLeaveEventZone = vi.fn();
+      const { engine, frame } = engineAt(id, W - 11, { onScene: noop, onLeaveEventZone });
+      engine.handleKeyDown('ArrowRight', noop);
+      let t = 1000;
+      for (let i = 0; i < 10 && onLeaveEventZone.mock.calls.length === 0; i++) { frame(t + 50, t); t += 50; }
+      expect(onLeaveEventZone).toHaveBeenCalledTimes(1);
+
+      engine.placePlayer({ x: 5, y: 100 });
+      frame(t + 50, t); t += 50;
+      engine.placePlayer({ x: W - 8, y: 100 });
+      frame(t, t);
+      expect(onLeaveEventZone).toHaveBeenCalledTimes(1);
+      engine.dispose();
+    });
+  });
+});

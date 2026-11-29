@@ -22,6 +22,12 @@ export const SPECIAL_SCHOOLS = { min: 1, max: 2 } as const;
  *  항구 앞(스폰·접안 트리거) 여유로도 같은 값을 쓴다 — 접안 직후 바로 캐스팅되지 않게. */
 export const SCHOOL_MIN_GAP = 120;
 
+/** 날짜변경선(동서 원통의 이음새) 양쪽 각 120px — 경도 3.75°.
+ *  낚시 사거리(CAST_RANGE 48px)의 2.5배라, 경계에 플레이어가 있어도 반대편 어군과의 최단
+ *  거리가 120px 이상이다. 즉 경계를 걸친 낚싯줄·점프 쌍이 아예 생기지 않는다.
+ *  SCHOOL_MIN_GAP과 같은 값이라 경계 밖 첫 어군의 간격 규칙과도 일관된다. */
+export const SEAM_SCHOOL_DEAD_ZONE = 120;
+
 /** 일반 해역 첫 어군의 대응 항구 출항점 기준 근접 반경(px) */
 export const HARBOR_NEARBY_RANGE = { min: SCHOOL_MIN_GAP, max: 220 } as const;
 
@@ -117,7 +123,10 @@ function candidatesByZone(): Map<ZoneId, number[]> {
       if (!def?.water || !def.zone || !reachable[local] || nearLand(c, r)) continue;
       const idx = cellIndex(map, c, r);
       const { x, y } = indexCenter(map, idx);
-      if (nearHarbor(x, y) || !canMove(WORLD, x, y)) continue; // 창 가장자리 여유(동단 열)는 통행 불가
+      // 날짜변경선 양쪽 데드존 — 경계를 걸친 낚시 쌍을 없애려 여기서 후보를 빼 두면
+      // 날짜 시드 배치·항구 앞 우선 배치·미니맵 점이 모두 자동으로 이 규칙을 따른다.
+      if (x < SEAM_SCHOOL_DEAD_ZONE || x >= WORLD.bounds.w - SEAM_SCHOOL_DEAD_ZONE) continue;
+      if (nearHarbor(x, y) || !canMove(WORLD, x, y)) continue; // 항구 앞·건물·통행 불가 칸 제외
       let list = out.get(def.zone);
       if (!list) out.set(def.zone, list = []);
       list.push(idx);

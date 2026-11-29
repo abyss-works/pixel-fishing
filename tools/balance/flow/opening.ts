@@ -55,7 +55,8 @@ export function simulateOpening(o: OpeningOptions): OpeningResult {
   const targetLevel = entryLevel(target.id);
   const boatToBuy = BOATS.find(b => b.tier === target.boatTier)!;
   const sampler = o.sampler;
-  const noRng = () => 0;
+  // 기대값 경로는 보장 어종의 중간값을 써서 표본 평균과 맞춘다.
+  const noRng = () => 0.5;
   let fc: FirstCatch = guaranteeOn ? newFirstCatch() : endedFirstCatch();
   const ownedNormal = new Set<string>();
   const ownsNormal = (id: string) => ownedNormal.has(id);

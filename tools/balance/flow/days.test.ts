@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SPOTS } from '../../../src/game/content/spots';
 import { upgradeCost } from '../../../src/game/rules/balance';
-import { entryLevel, rates } from '../model';
+import { entryLevel, plateauLevel, rates } from '../model';
 import { daysReport, steadyDaily } from './days';
 import { DAY_HOURS } from './progress';
 
@@ -44,9 +44,9 @@ describe('해역별 누적 도달', () => {
 describe('마지막 해역 레벨업 시간', () => {
   const rows = daysReport(o).levelUp;
   const pick = (bounty: boolean, level: number) => rows.find(r => r.bounty === bounty && r.level === level)!;
-  const l0 = entryLevel(last), l4 = l0 + 4;
+  const l0 = entryLevel(last), l4 = plateauLevel(last);
 
-  it('마지막 해역 진입 레벨과 +4를 수행 여부마다 낸다', () => {
+  it('마지막 해역 진입 레벨과 여유 스펙을 수행 여부마다 낸다', () => {
     expect(rows).toHaveLength(4);
     expect(new Set(rows.map(r => r.level))).toEqual(new Set([l0, l4]));
   });
@@ -81,7 +81,7 @@ describe('마지막 해역 레벨업 시간', () => {
     expect(real.days!).toBeGreaterThan(real.upgradeGold / all.dailyGold);
   });
 
-  it('+4 레벨이 더 오래 걸린다', () => {
+  it('여유 스펙 레벨이 더 오래 걸린다', () => {
     expect(pick(false, l4).hours!).toBeGreaterThan(pick(false, l0).hours!);
   });
 });

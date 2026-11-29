@@ -2,11 +2,11 @@
 // DOM 의존 0이라 테스트가 닫힌형 기대값과 직접 대조한다(EV 산식은 goldEV와 동치).
 //
 // **보상 통계 축 5종**, 판정 다이얼은 전부 common 축(rareMult=일반 예산 ÷ / commonMult=일반 예산 ×):
-//   노 어드밴티지(스페이스 1회, 존 밖), GOOD(÷1.6), PERFECT(÷2), 수동 3축
-//   방치 플래토(방치 배수가 하한에 닿은 레벨), 방치 진입(요구 파워를 처음 채운 레벨), 자동 2축
-//   배수는 모든 해역이 같다(하한 3, 진입 5, power.idleDialsOf)
+//   노 어드밴티지(스페이스 1회, 존 밖), GOOD(÷1.1), PERFECT(÷1.4), 수동 3축
+//   방치 기준(모든 레벨 ×1), 자동 축
+//   배수는 모든 해역이 같다(power.idleDialsOf)
 // 축이 아니라 **조건 계층**인 것(여기에 나오지 않는다): (수동 파워 초과 보정은 없다),
-// 미달 수역 페널티(×16 캡+입질 가산), 미끼(특정 등급 예산 ×2), 밤/아티팩트(미구현).
+// 미달 수역 벌점(부족 레벨마다 두 배, 상한 없음), 미끼(특정 등급 예산 ×2), 밤/아티팩트(미구현).
 // 이들은 파워 레벨, 보유 아이템에 따라 달라져서 축으로 두면 표가 상태 의존이 된다.
 import { SPOTS, drawRows } from '../../../game/rules/logic';
 import type { DrawOptions, RarityId } from '../../../game/rules/logic';
@@ -28,13 +28,13 @@ export interface EvAxisDef {
 export const EV_AXES: readonly EvAxisDef[] = [
   { key: 'normal', label: '노 어드밴티지', short: '무판정', hint: '수동 낚시에서 타이밍 바를 존 밖에서 끊어요(스페이스꾹). 다이얼 없음.',
     options: () => ({}) },
-  { key: 'good', label: 'GOOD', short: 'GOOD', hint: '노란 존에서 일반 예산 ÷1.6.',
+  { key: 'good', label: 'GOOD', short: 'GOOD', hint: '노란 존에서 일반 예산 ÷1.1.',
     options: () => ({ rareMult: JUDGMENT_MULT.good }) },
-  { key: 'perfect', label: 'PERFECT', short: 'PERFECT', hint: '빨간 존에서 일반 예산 ÷2.0.',
+  { key: 'perfect', label: 'PERFECT', short: 'PERFECT', hint: '빨간 존에서 일반 예산 ÷1.4.',
     options: () => ({ rareMult: JUDGMENT_MULT.perfect }) },
-  { key: 'idleBest', label: '방치 플래토', short: '방치↓', hint: '방치 판정에서 방치 배수가 하한에 닿은 레벨의 일반 예산 × 하한 배수.',
+  { key: 'idleBest', label: '방치 플래토', short: '방치↓', hint: '방치 기준 일반 예산 ×1. 여유 레벨에서도 같다.',
     options: spot => ({ commonMult: idleDialsOf(spot).plateau }) },
-  { key: 'idleWorst', label: '방치 진입', short: '방치↑', hint: '방치 판정에서 요구 파워를 처음 채운 레벨의 일반 예산 × 진입 배수.',
+  { key: 'idleWorst', label: '방치 진입', short: '방치↑', hint: '방치 기준 일반 예산 ×1.',
     options: spot => ({ commonMult: idleDialsOf(spot).entry }) },
 ];
 

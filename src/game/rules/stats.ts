@@ -71,33 +71,30 @@ export function rodPower(state: GameState): number {
 }
 
 // ---------- 해역 파워 게이트 (파워 기반 존, 낚싯대 zone 스탯 없음) ----------
-// 초과(파워 ≥ 요구량): 총 보너스 폭 = min(100, 초과+10)% — 기본 10%에 초과분을 더한다.
-//   빨간 존이 최대 20%p를 먼저 차지하고 나머지가 노란 존이다. 예: 초과 0 → 노란 10 /
-//   초과 50 → 빨간 20 + 노란 40 / 초과 100 → 20 + 80. 빨간 존은 초과 30%p부터 개방 —
-//   PERFECT 판정(일반 가중치 ÷2).
-// 미달(파워 < 요구량): 존 자체가 없고, 투트랙 페널티 —
-//   ① 확률: 일반 가중치 ×min(16, 2^k), k = ⌈부족/5⌉ — 부족 낚싯대 레벨 1단계마다 2배, 4레벨 이상은 ×16
-//   ② 시간: 입질 대기 +부족/4초 — 상한 없음
+// 초과(파워 ≥ 요구량): GOOD 총 폭은 20, 40, 60, 80%로 넓어진다.
+//   PERFECT는 +3레벨 이상에서만 20% 열리고 GOOD 80% 중 20%를 덮는다.
+// 미달(파워 < 요구량): 존이 없고 일반 가중치만 ×4, ×8, ×16, ×32처럼 부족 1레벨마다 두 배로 커진다.
+//   상한은 두지 않고, 입질 시간도 바꾸지 않는다.
 export interface PowerZone {
   power: number;      // 내 파워
   req: number;        // 수역 요구량 (0 = 제한 없음)
-  yellow: number;     // 노란(PERFECT) 존 폭 % — 미달이면 0
-  red: number;        // 빨간(PERFECT) 존 폭 % — 상한 20, 기본 0
-  mult: number;       // 일반 가중치 배수 — 초과 시 1, 미달 시 부족 레벨 수의 지수 페널티(상한 있음)
-  biteExtra: number;  // 입질 대기 추가 초 — 미달 시 부족/4, 초과 시 0
+  yellow: number;     // 노란(GOOD) 존 폭 % — 미달이면 0
+  red: number;        // 빨간(PERFECT) 존 폭 % — +3레벨 이상 20, 미달이면 0
+  mult: number;       // 일반 가중치 배수 — 초과 시 1, 미달 시 부족 1레벨마다 두 배
+  biteExtra: number;  // 호환용. 파워 미달은 입질 대기를 바꾸지 않으므로 항상 0
 }
 
-const RED_MIN_EXCESS = 30; // 빨간 존이 열리는 최소 초과(%p)
-const RED_CAP = 20;        // 빨간 존 폭 상한(%p)
+const ZONE_STEP = 20; // 초과 1레벨마다 GOOD 총 폭이 넓어지는 양(%p)
+const BASE_ZONE = 20; // 기준 파워에서 GOOD 총 폭(%)
+const PERFECT_FROM_LEVEL = 3; // PERFECT가 열리는 초과 레벨
+const PERFECT_WIDTH = 20; // PERFECT 폭(%)
+const ZONE_CAP = 80; // GOOD 총 폭 상한(%)
 
 /** 파워 게이트 규칙 상수 — AdminPanel 개발자 화면이 같은 값을 보여준다(단일 출처).
  *  값 변경은 서버 리듀서와 함께 배포돼야 한다 — 클라만 바꾸면 판정이 갈라진다. */
 export const POWER_RULES = {
-  redMinExcess: RED_MIN_EXCESS,
-  redCap: RED_CAP,
-  shortStep: 5,  // 미달 페널티 구간 — 낚싯대 1레벨(파워 5)당 배수 2배, 부족은 올림으로 센다
-  shortCap: 16,  // 미달 확률 페널티 상한(4레벨 이상 부족)
-  biteDiv: 4,    // 입질 추가 초 = 부족 파워 / 이 값
+  perfectFromLevel: PERFECT_FROM_LEVEL,
+  shortStep: 5,  // 미달 페널티 구간 — 낚싯대 1레벨(파워 5)당 한 단계
   lineCutMs: 2000, // 미달 수역 — 던진 뒤 이 시간이 지나면 물고기가 바늘을 끊어먹는다
 } as const;
 
@@ -114,17 +111,14 @@ export function minLevelOfPower(power: number): number {
 export function zonesFor(power: number, req: number): Omit<PowerZone, 'power' | 'req'> {
   const d = power - req;
   if (d >= 0) {
-    // 빨간 존이 총 보너스 폭에서 **먼저** 20%p를 차지하고 나머지가 노란 초다(위 주석 예시).
-    // 초과 30~50 구간에선 노란이 늘지 않고 빨간이 채운다 — 미차감 시 이중 계산(v0.6.4 수정).
-    const red = d > POWER_RULES.redMinExcess ? Math.min(POWER_RULES.redCap, d - POWER_RULES.redMinExcess) : 0;
-    return { yellow: Math.min(100, d + 10) - red, red, mult: 1, biteExtra: 0 };
+    const level = Math.min(3, Math.ceil(d / POWER_RULES.shortStep));
+    const total = Math.min(ZONE_CAP, BASE_ZONE + level * ZONE_STEP);
+    const red = level >= PERFECT_FROM_LEVEL ? PERFECT_WIDTH : 0;
+    return { yellow: total - red, red, mult: 1, biteExtra: 0 };
   }
   const short = req - power;
-  return {
-    yellow: 0, red: 0,
-    mult: Math.min(POWER_RULES.shortCap, 2 ** Math.ceil(short / POWER_RULES.shortStep)),
-    biteExtra: short / POWER_RULES.biteDiv,
-  };
+  const level = Math.ceil(short / POWER_RULES.shortStep);
+  return { yellow: 0, red: 0, mult: 2 ** (level + 1), biteExtra: 0 };
 }
 
 /** 해역 파워 게이트의 존 */
@@ -145,7 +139,7 @@ export function powerHelpText(): string {
 }
 
 export function autoPenaltyHelpText(): string {
-  return '방치로 낚을 때는 희귀한 어종이 잘 걸리지 않아요.\n'
-    + '낚싯대 파워가 이 해역 기준 파워를 넘을수록 그 차이가 줄어들어요.\n'
-    + '기준 파워에 못 미치면 그 차이가 더 커져요.';
+  return '방치는 기준 상태예요.\n'
+    + '파워가 기준에 못 미치면 희귀한 어종이 잘 걸리지 않아요.\n'
+    + '파워를 넘으면 수동 GOOD과 PERFECT 영역이 넓어져요.';
 }

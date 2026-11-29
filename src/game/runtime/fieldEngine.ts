@@ -1,6 +1,6 @@
 import { FISH, canFishSpot, judgeTiming, redZoneCenter } from '../rules/logic';
 import type { CatchInfo, GameState, Judgment, RarityId } from '../rules/logic';
-import { EVENT2_STANDARD_SPEC, eventFishById } from '../content/eventFish';
+import { EVENT2_STANDARD_SPEC, EVENT2_ZONE, eventFishById } from '../content/eventFish';
 import type { SpotId } from '../content/spots';
 import { zoneOfSpot, topZoneOf } from '../content/zones';
 import type { ZoneId } from '../content/zones';
@@ -8,7 +8,7 @@ import type { ActionResult, GameAction } from '../rules/actions';
 import type { RejectReason } from '../rules/rules';
 import { nextPhase, phaseDurationMs, resultAtOf } from '../rules/fishing';
 import type { FishingPhase } from '../rules/fishing';
-import { rodAxes, powerZones, zonesFor, POWER_RULES } from '../rules/stats';
+import { rodAxes, powerZones, POWER_RULES } from '../rules/stats';
 import { achievementBonusesOf } from '../rules/achievements';
 import { biteWaitOf, createPlayerContext, moveSpeedOf } from '../rules/effects';
 import { NO_GUILD_EFFECTS } from '../rules/guild';
@@ -20,7 +20,7 @@ import { when } from '../../shared/lib/when';
 import { setCurrentSpot, setPlayerPos, setZone } from '../world/currentSpot.js';
 import {
   REGION_PACKS, ZoneTracker, entryPoint, inTrigger, movePlayer,
-  nearestSchoolInRange, zoneOf, closedSeaBlock,
+  nearestSchoolInRange, zoneOf, closedSeaBlock, wrapX, wrappedDx,
 } from '../world';
 import type { BaseId, Point, RegionId, SceneRef, School } from '../world';
 import type { RegionPack } from '../world/types';
@@ -198,7 +198,10 @@ export class GameFieldEngine {
     this.def = REGION_PACKS[region];
     this.game = game;
     this.schools = schools;
-    this.pos = { ...(initialPos ?? this.def.spawn) };
+    // world 팩은 최초 마운트부터 정본 x를 유지한다 — 비정본 x가 들어오면 낚싯줄이
+    // 경계 반대편까지 이어져 화면을 가로지른다.
+    const start = initialPos ?? this.def.spawn;
+    this.pos = { x: this.def.wrapX ? wrapX(start.x, this.def.bounds) : start.x, y: start.y };
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -302,7 +305,8 @@ export class GameFieldEngine {
    */
   placePlayer(pos: Point): void {
     if (this.snapshot.phase !== 'idle') this.cancelFishing();
-    this.pos.x = pos.x;
+    // world 팩은 동서 원통 — 저장·복원 좌표의 x를 정본 범위로 접는다
+    this.pos.x = this.def.wrapX ? wrapX(pos.x, this.def.bounds) : pos.x;
     this.pos.y = pos.y;
     this.initializePositionState();
   }
@@ -380,9 +384,7 @@ export class GameFieldEngine {
       const biteElapsed = Date.now() - this.biteStart;
       const sweep = rodAxes(isEvent2 ? { ...this.game, rod: EVENT2_STANDARD_SPEC.rodLevel } : this.game).sweep.value;
       const elapsed = biteElapsed / 1000 / sweep;
-      const zones = isEvent2
-        ? zonesFor(EVENT2_STANDARD_SPEC.power, EVENT2_STANDARD_SPEC.powerReq)
-        : powerZones(this.game, school.spot);
+      const zones = isEvent2 ? EVENT2_ZONE : powerZones(this.game, school.spot);
       if (zones.yellow === 0) this.callbacks.onEvent({ type: 'line-cut' });
       this.hookFish(judgeTiming(elapsed, zones.yellow / 100, zones.red / 100, this.redCenter), biteElapsed);
       return;
@@ -416,7 +418,8 @@ export class GameFieldEngine {
 
   /** 현재 자리에서 사거리 내 어군을 다시 구해 스토어에 반영한다 (스토어가 같은 값은 거른다) */
   private refreshNearby(): void {
-    const nearby = nearestSchoolInRange(this.schools, this.pos.x, this.pos.y, CAST_RANGE);
+    const nearby = nearestSchoolInRange(
+      this.schools, this.pos.x, this.pos.y, CAST_RANGE, this.def.wrapX ? this.def.bounds.w : undefined);
     this.lastSpot = nearby?.spot ?? null;
     setCurrentSpot(this.lastSpot);
   }
@@ -472,7 +475,7 @@ export class GameFieldEngine {
     // 입력이 끊겼다 다시 시작되거나 막힌 자리에서 충분히 떨어졌다 다시 닿을 때 다시 알린다.
     if (!dx && !dy && !pad) this.releaseNotices();
     const blockedMessage = closedMessage ?? (step.revert ? step.blocked : null);
-    if (this.zoneNotice.step(blockedMessage !== null, this.pos) && blockedMessage) {
+    if (this.zoneNotice.step(blockedMessage !== null, this.pos, this.def.wrapX ? this.def.bounds.w : undefined) && blockedMessage) {
       this.callbacks.onEvent({ type: 'zone-blocked', message: blockedMessage });
     }
 
@@ -484,7 +487,7 @@ export class GameFieldEngine {
     let latchedBaseHit = false;
     let latchedLeaveHit = false;
     for (const trigger of this.def.triggers) {
-      if (!inTrigger(this.pos, trigger.rect)) continue;
+      if (!inTrigger(this.pos, trigger.rect, this.def.wrapX ? this.def.bounds : undefined)) continue;
       if (trigger.action === 'base') {
         const baseId = trigger.base ?? this.def.base;
         if (this.latchedBase?.id === baseId) {
@@ -549,18 +552,24 @@ export class GameFieldEngine {
     }
     if (
       !latchedBaseHit && this.latchedBase
-      && Math.hypot(this.pos.x - this.latchedBase.anchor.x, this.pos.y - this.latchedBase.anchor.y) >= BLOCK_RENEW_DISTANCE
+      && Math.hypot(
+        this.def.wrapX ? wrappedDx(this.pos.x, this.latchedBase.anchor.x, this.def.bounds.w) : this.pos.x - this.latchedBase.anchor.x,
+        this.pos.y - this.latchedBase.anchor.y,
+      ) >= BLOCK_RENEW_DISTANCE
     ) {
       this.latchedBase = null;
     }
     if (
       !latchedLeaveHit && this.latchedLeaveEventZone
-      && Math.hypot(this.pos.x - this.latchedLeaveEventZone.x, this.pos.y - this.latchedLeaveEventZone.y) >= BLOCK_RENEW_DISTANCE
+      && Math.hypot(
+        this.def.wrapX ? wrappedDx(this.pos.x, this.latchedLeaveEventZone.x, this.def.bounds.w) : this.pos.x - this.latchedLeaveEventZone.x,
+        this.pos.y - this.latchedLeaveEventZone.y,
+      ) >= BLOCK_RENEW_DISTANCE
     ) {
       this.latchedLeaveEventZone = null;
     }
-    if (this.guestNotice.step(guestBlocked, this.pos)) this.callbacks.onEvent({ type: 'guest-blocked' });
-    if (this.triggerNotice.step(triggerBlocked !== null, this.pos) && triggerBlocked !== null) {
+    if (this.guestNotice.step(guestBlocked, this.pos, this.def.wrapX ? this.def.bounds.w : undefined)) this.callbacks.onEvent({ type: 'guest-blocked' });
+    if (this.triggerNotice.step(triggerBlocked !== null, this.pos, this.def.wrapX ? this.def.bounds.w : undefined) && triggerBlocked !== null) {
       this.callbacks.onEvent({ type: 'trigger-blocked', message: triggerBlocked });
     }
 
@@ -572,9 +581,7 @@ export class GameFieldEngine {
     const isEvent2 = this.isEvent2();
     const axes = rodAxes(isEvent2 ? { ...this.game, rod: EVENT2_STANDARD_SPEC.rodLevel } : this.game);
     const zones = this.school
-      ? (isEvent2
-        ? zonesFor(EVENT2_STANDARD_SPEC.power, EVENT2_STANDARD_SPEC.powerReq)
-        : powerZones(this.game, this.school.spot))
+      ? (isEvent2 ? EVENT2_ZONE : powerZones(this.game, this.school.spot))
       : null;
     renderRegion(ctx, this.def, {
       player: this.pos,
@@ -598,7 +605,8 @@ export class GameFieldEngine {
   }
 
   private tryCast(silent: boolean): void {
-    const nearby = nearestSchoolInRange(this.schools, this.pos.x, this.pos.y, CAST_RANGE);
+    const nearby = nearestSchoolInRange(
+      this.schools, this.pos.x, this.pos.y, CAST_RANGE, this.def.wrapX ? this.def.bounds.w : undefined);
     if (!nearby) {
       if (!silent) this.callbacks.onEvent({ type: 'cast-denied', reason: 'range' });
       return;

@@ -35,8 +35,8 @@ function catchWith(values: readonly number[], integrityModifier: number) {
 
 describe('catch 서버 추첨 가중치 조정 배수', () => {
   it('희귀 이상 등급 가중치에 곱해져 줄어든 몫은 일반으로 이동한다', () => {
-    const neutral = catchWith([0.8, 0, 0.5, 0.5, 0.9], 1);
-    const modified = catchWith([0.8, 0, 0.5, 0.5, 0.9], 0.4);
+    const neutral = catchWith([0.96, 0, 0.5, 0.5, 0.9], 1);
+    const modified = catchWith([0.96, 0, 0.5, 0.5, 0.9], 0.4);
     expect(neutral.state.bag[0].fishId).not.toBe(modified.state.bag[0].fishId);
     expect(neutral.result.type).toBe('catch');
     expect(modified.result.type).toBe('catch');
@@ -47,8 +47,8 @@ describe('catch 서버 추첨 가중치 조정 배수', () => {
   });
 
   it('전설 추가 배수에도 곱해진다', () => {
-    const neutral = catchWith([0.995, 0, 0.5, 0.5, 0.9], 1);
-    const modified = catchWith([0.995, 0, 0.5, 0.5, 0.9], 0.4);
+    const neutral = catchWith([0.999, 0, 0.5, 0.5, 0.9], 1);
+    const modified = catchWith([0.999, 0, 0.5, 0.5, 0.9], 0.4);
     expect(neutral.state.bag[0].fishId).toBe('goldcarp');
     expect(modified.state.bag[0].fishId).not.toBe('goldcarp');
   });

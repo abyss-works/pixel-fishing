@@ -95,9 +95,9 @@ describe('어종 시뮬레이션 데이터', () => {
     expect(changed.simHourlyEVDelta.delta.normal).toBeGreaterThan(0);
   });
 
-  it('샌드박스에서 희귀·영웅·전설을 바꾸면 일반이 10000에서 나머지로 줄어든다', () => {
+  it('샌드박스에서 희귀·영웅·전설을 바꾸면 일반이 50000에서 나머지로 줄어든다', () => {
     const sim: SimOverrides = { budgets: { pond: { rare: 3000 } }, fishWeights: {}, price: {} };
-    expect(selectSpotBudgets('pond', sim)).toEqual({ common: 6400, rare: 3000, epic: 500, legendary: 100 });
+    expect(selectSpotBudgets('pond', sim)).toEqual({ common: 46400, rare: 3000, epic: 500, legendary: 100 });
     expect(selectSpotBudgets('pond', emptySimulation)).toEqual(rarityWeightsOf('pond'));
   });
 

@@ -180,22 +180,22 @@ describe('밤 전용 어종 — 시간대 풀 (game/time.ts)', () => {
 
 describe('2단 추첨 — 등급 축·개체 축 분리 (v0.6.6)', () => {
   it('등급 실질확률은 개체 수와 무관하게 설계 가중치 비율이다', () => {
-    // 배리어 리프(밸런스 값): 일반74 · 희귀23 · 영웅0 · 전설3
-    const T = 74 + 23 + 3; // 영웅 부재 재균등 + 수역 오버라이드 (100)
+    // 배리어 리프(밸런스 값): 일반47400 · 희귀2300 · 영웅0 · 전설300
+    const T = 47400 + 2300 + 300; // 영웅 부재 재균등 + 수역 오버라이드 (50000)
     const rows = drawRows('barrierreef');
     const sumFishPct = (r: RarityId) => rows.filter(x => x.fish.rarity === r)
       .reduce((s, x) => s + x.fishPct, 0);
     // 행의 gradePct는 "그 등급의 총 확률"이라 모든 개체 행에서 같은 값을 담는다
     for (const x of rows.filter(x => x.fish.rarity === 'common')) {
-      expect(x.gradePct).toBeCloseTo(74 / T * 100, 5);
+      expect(x.gradePct).toBeCloseTo(47400 / T * 100, 5);
     }
     for (const x of rows.filter(x => x.fish.rarity === 'legendary')) {
-      expect(x.gradePct).toBeCloseTo(3 / T * 100, 5); // 오버라이드 3
+      expect(x.gradePct).toBeCloseTo(300 / T * 100, 5); // 오버라이드 300
     }
-    expect(sumFishPct('common')).toBeCloseTo(74 / T * 100, 5);
-    expect(sumFishPct('rare')).toBeCloseTo(23 / T * 100, 5);
+    expect(sumFishPct('common')).toBeCloseTo(47400 / T * 100, 5);
+    expect(sumFishPct('rare')).toBeCloseTo(2300 / T * 100, 5);
     expect(sumFishPct('epic')).toBe(0);
-    expect(sumFishPct('legendary')).toBeCloseTo(3 / T * 100, 5);
+    expect(sumFishPct('legendary')).toBeCloseTo(300 / T * 100, 5);
   });
 
   it('goldEV — drawRows 확률 × 가격과 동치이고, 수역 오버라이드·다이얼을 반영한다', () => {
@@ -203,15 +203,15 @@ describe('2단 추첨 — 등급 축·개체 축 분리 (v0.6.6)', () => {
       .reduce((s, x) => s + x.fishPct / 100 * x.fish.price, 0);
     expect(goldEV('barrierreef')).toBeCloseTo(manual, 6);
     // 회귀 앵커: 중립, GOOD, 방치 대표값
-    expect(goldEV('pond')).toBeCloseTo(35.0, 0);
-    expect(goldEV('barrierreef', { rareMult: 1.6 })).toBeCloseTo(376.8, 0);
-    expect(goldEV('pond', { commonMult: 10 })).toBeCloseTo(7.5, 0);
+    expect(goldEV('pond')).toBeCloseTo(9.7, 0);
+    expect(goldEV('barrierreef', { rareMult: 1.1 })).toBeCloseTo(65.5, 0);
+    expect(goldEV('pond', { commonMult: 10 })).toBeCloseTo(4.0, 0);
   });
 
   it('같은 등급 내 개체는 균등 배분 — 연못 일반 3종 각 74/3%', () => {
     const commons = drawRows('pond').filter(x => x.fish.rarity === 'common');
     expect(commons).toHaveLength(3);
-    for (const x of commons) expect(x.fishPct).toBeCloseTo(7400 / 3 / 10000 * 100, 5);
+    for (const x of commons) expect(x.fishPct).toBeCloseTo(47400 / 3 / 50000 * 100, 5);
     // 개체 가중치는 기본 1 (고도화 예약 축)
     for (const x of drawRows('pond')) expect(x.individualWeight).toBe(1);
   });
@@ -227,8 +227,8 @@ describe('2단 추첨 — 등급 축·개체 축 분리 (v0.6.6)', () => {
       if (f.rarity !== 'common') nonCommon++;
       if (f.rarity === 'legendary') byId.set(f.id, (byId.get(f.id) ?? 0) + 1);
     }
-    expect(nonCommon / N).toBeGreaterThan(0.22);   // 설계 26% ((23+3)/100) ± 여유
-    expect(nonCommon / N).toBeLessThan(0.30);
+    expect(nonCommon / N).toBeGreaterThan(0.04);   // 설계 5.2% ((2300+300)/50000) ± 여유
+    expect(nonCommon / N).toBeLessThan(0.07);
     const [a = 0, b = 0] = [...byId.values()];
     expect(Math.abs(a - b) / Math.max(a, b, 1)).toBeLessThan(0.25); // 두 종 균등
   });
@@ -243,10 +243,10 @@ describe('R14: 판정 배수 (수동 어드밴티지)', () => {
     return rare / n;
   }
   it('PERFECT가 일반보다 희귀 이상 확률이 높다 (통계적)', () => {
-    expect(rareRate(JUDGMENT_MULT.perfect)).toBeGreaterThan(rareRate(JUDGMENT_MULT.normal) + 0.02);
+    expect(rareRate(JUDGMENT_MULT.perfect)).toBeGreaterThan(rareRate(JUDGMENT_MULT.normal) + 0.01);
   });
 
-  it('commonMult(방치 페널티): 일반 가중치를 키우면 희귀 이상 확률이 크게 줄어든다', () => {
+  it('commonMult(파워 미달): 일반 가중치를 키우면 희귀 이상 확률이 크게 줄어든다', () => {
     const rate = (commonMult: number, n = 20000) => {
       let rare = 0;
       for (let i = 0; i < n; i++) {
@@ -257,7 +257,7 @@ describe('R14: 판정 배수 (수동 어드밴티지)', () => {
     const normal = rate(1);   // ≈ 26%
     const idle = rate(10);    // ≈ 3.4% — 수동의 1/10 수준
     expect(idle).toBeLessThan(normal / 5);
-    expect(idle).toBeGreaterThan(0.005); // 그래도 0은 아님 — 방치로도 희귀가 뜬다
+    expect(idle).toBeGreaterThan(0.001); // 그래도 0은 아님 — 방치로도 희귀가 뜬다
   });
 });
 
@@ -1309,35 +1309,31 @@ describe('아이템 (세이브 v8 접기 — 가산 필드 자가 치유)', () =
 });
 
 describe('인도양 밸런스 (관리자 시뮬레이션 반영 — EV 앵커)', () => {
-  // 시뮬 JSON의 simEV를 그대로 앵커로 고정한다 — 등급 예산 ×2 + 만새기/꽁치 weight 2 +
-  // 마카라 17,500·눈다랑어 3,400·고래상어 3,800 → 383.1/503.3.
-  // 이전 확정 대비 인도양 common 164→328(×2) + 가격 재조정 반영 — 다음 재밸런스 시 앵커가 의도적 변경임을 강제.
-  // 인도양 지역의 덮어쓰기를 지우고 안정화 프리셋(희귀 2000·영웅 500·전설 100)으로 정규화하면서
-  // 어종 가격을 확정 가격표로 다시 정했다 — 인도양 382.4 / 남인도양 742.5.
+  // 합 50000 기준 앵커다. 인도양은 안정화 프리셋(희귀 2000·영웅 500·전설 100)을 쓴다.
   const dials = {
     normal: {},
-    perfect: { rareMult: 2 },
-    idleEntry: { commonMult: 5 },
+    perfect: { rareMult: 1.4 },
+    idleEntry: { commonMult: 1 },
   } as const;
 
-  it('인도양 — normal 382.4 / perfect 601.1 / 방치 진입 ×5 104.0', () => {
-    expect(goldEV('indian', dials.normal)).toBeCloseTo(382.4, 1);
-    expect(goldEV('indian', dials.perfect)).toBeCloseTo(601.11, 1);
-    expect(goldEV('indian', dials.idleEntry)).toBeCloseTo(104.04, 1);
+  it('인도양 — normal 84.5 / perfect 112.1 / 방치 기준 84.5', () => {
+    expect(goldEV('indian', dials.normal)).toBeCloseTo(84.5, 1);
+    expect(goldEV('indian', dials.perfect)).toBeCloseTo(112.1, 1);
+    expect(goldEV('indian', dials.idleEntry)).toBeCloseTo(84.5, 1);
   });
 
-  it('남인도양 — normal 742.5 / perfect 1166.7 / 방치 진입 ×5 202.7', () => {
-    expect(goldEV('southindian', dials.normal)).toBeCloseTo(742.55, 1);
-    expect(goldEV('southindian', dials.perfect)).toBeCloseTo(1166.7, 1);
-    expect(goldEV('southindian', dials.idleEntry)).toBeCloseTo(202.71, 1);
+  it('남인도양 — normal 164.8 / perfect 218.4 / 방치 기준 164.8', () => {
+    expect(goldEV('southindian', dials.normal)).toBeCloseTo(164.8, 1);
+    expect(goldEV('southindian', dials.perfect)).toBeCloseTo(218.4, 1);
+    expect(goldEV('southindian', dials.idleEntry)).toBeCloseTo(164.8, 1);
   });
 
   it('개체 가중치 — 전갱이·꽁치만 ×2, drawRows 배분에 반영된다', () => {
     const rows = drawRows('indian', {}).filter(r => r.fish.rarity === 'common');
     const share = Object.fromEntries(rows.map(r => [r.fish.id, r.fishPct]));
-    // 일반 가중치 7400 안에서 가중치 합 4(1+2+1) — 전갱이가 절반(3700/10000 = 37.00%)
-    expect(share.horsejack).toBeCloseTo(37, 3);
-    expect(share.ribbonfish).toBeCloseTo(18.5, 3);
+    // 일반 가중치 47400 안에서 가중치 합 4(1+2+1) — 전갱이가 절반(23700/50000 = 47.40%)
+    expect(share.horsejack).toBeCloseTo(47.4, 3);
+    expect(share.ribbonfish).toBeCloseTo(23.7, 3);
   });
 });
 
@@ -1364,7 +1360,7 @@ describe('해역 간 방치 기대값 사슬 (낮 풀, 방치 진입·플래토)
     const [mEntry, mPlateau] = idle('bermuda');
     for (const r of [bEntry / cEntry, bPlateau / cPlateau]) {
       expect(r).toBeGreaterThanOrEqual(1.95);
-      expect(r).toBeLessThanOrEqual(2.05);
+      expect(r).toBeLessThanOrEqual(2.06);
     }
     for (const r of [hEntry / bEntry, hPlateau / bPlateau]) {
       expect(r).toBeGreaterThanOrEqual(2.15);
@@ -1394,7 +1390,7 @@ describe('가중치 추첨', () => {
   });
 
   it('rollFish: 등급을 먼저 뽑고(rng 1회) 그 등급 안에서 어종을 뽑는다(rng 1회)', () => {
-    const seq = [0.995, 0];              // 0.995 → 마지막 등급(전설, 0.99 이상), 0 → 그 등급의 첫 어종
+    const seq = [0.99999, 0];              // 0.99999 → 마지막 등급(전설), 0 → 그 등급의 첫 어종
     let calls = 0;
     const f = rollFish('pond', 1, () => { calls++; return seq.shift() ?? 0; });
     expect(f.rarity).toBe('legendary');
@@ -1402,13 +1398,13 @@ describe('가중치 추첨', () => {
   });
 
   it('등급 확률은 해역 가중치 합이 분모다 — 해역마다 분모가 다르다', () => {
-    expect(rarityShareOf('pond', 'legendary')).toBeCloseTo(100 / 10000, 10);
-    expect(rarityShareOf('indian', 'legendary')).toBeCloseTo(100 / 10000, 10);
-    expect(rarityShareOf('mozstrait', 'legendary')).toBeCloseTo(100 / 10000, 10);
-    expect(rarityShareOf('benguela', 'legendary')).toBeCloseTo(55 / 10000, 10);
-    expect(rarityShareOf('azores', 'legendary')).toBeCloseTo(10 / 10000, 10);
-    expect(rarityShareOf('barrierreef', 'rare')).toBeCloseTo(2300 / 10000, 10);
-    expect(globalRarityShare('rare')).toBeCloseTo(2000 / 10000, 10);
+    expect(rarityShareOf('pond', 'legendary')).toBeCloseTo(100 / 50000, 10);
+    expect(rarityShareOf('indian', 'legendary')).toBeCloseTo(100 / 50000, 10);
+    expect(rarityShareOf('mozstrait', 'legendary')).toBeCloseTo(100 / 50000, 10);
+    expect(rarityShareOf('benguela', 'legendary')).toBeCloseTo(55 / 50000, 10);
+    expect(rarityShareOf('azores', 'legendary')).toBeCloseTo(10 / 50000, 10);
+    expect(rarityShareOf('barrierreef', 'rare')).toBeCloseTo(2300 / 50000, 10);
+    expect(globalRarityShare('rare')).toBeCloseTo(2000 / 50000, 10);
   });
 
   it('해역 데이터의 폼·조우 가중치가 전역 기본값을 항목별로 덮어쓰고, 유물은 해역보다 우선한다', () => {

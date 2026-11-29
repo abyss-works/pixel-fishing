@@ -162,16 +162,6 @@ describe('fieldFxFrame', () => {
     }
   });
 
-  it('동작 축소 판정은 설정이 바뀔 때만 다시 읽는다', () => {
-    fieldFxFrame('world', Date.now());
-    const reads = motion.reads;
-    for (let i = 0; i < 5; i++) fieldFxFrame('world', Date.now());
-    expect(motion.reads).toBe(reads);
-    setReducedMotion(true);
-    expect(fieldFxFrame('world', Date.now()).reducedMotion).toBe(true);
-    setReducedMotion(false);
-  });
-
   it('챔질 판정은 점프가 아니라 판정 글자로 프레임에 실린다', () => {
     requestFx({ kind: 'catch.judgment', direct: true, at: Date.now(), subject: { region: 'world', judgment: 'good' } });
     const frame = fieldFxFrame('world', Date.now() + 200);

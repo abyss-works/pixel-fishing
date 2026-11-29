@@ -325,13 +325,13 @@ describe('바깥섬의 봉돌, 입질 대기', () => {
     expect(plain.min.mods.some(m => m.id.startsWith('relic-'))).toBe(false);
   });
 
-  it('파워 미달의 추가 대기에도 감소율이 걸린다', () => {
+  it('파워 미달 추가 대기는 없고, 유물 감소율은 기본 대기에 걸린다', () => {
     const ctxOf = (state: GameState) => createPlayerContext({
       state, guild: NO_GUILD_EFFECTS, now: '2026-08-22T03:00:00.000Z', achievements: NO_ACHIEVEMENT_BONUSES,
     });
     const plain = biteWaitOf(ctxOf(seed({ rod: 1 })), 'sthelena', 'manual');
     const withRelic = biteWaitOf(ctxOf(seed({ rod: 1, artifacts: ['outer-isle-sinker'] })), 'sthelena', 'manual');
-    expect(plain.min.mods.some(m => m.id === 'power')).toBe(true);
+    expect(plain.min.mods.some(m => m.id === 'power')).toBe(false);
     expect(withRelic.min.value).toBeCloseTo(plain.min.value * 0.9, 10);
   });
 });

@@ -3,6 +3,7 @@
 // 지도 셀 판정은 각 영역의 설정값을 따른다.
 import type { Point, Rect, RegionPack, School, TriggerDef } from './types';
 import { cellDefAt } from './mask';
+import { inRectWrapped, wrapX, wrappedDx } from './wrap';
 import { zoneById, topZoneOf, CLOSED_SEA_MSG } from '../content/zones';
 import type { ZoneId } from '../content/zones';
 import { nextBoatText } from '../content/boats';
@@ -15,32 +16,38 @@ export const inRect = (x: number, y: number, r: Rect): boolean =>
 const MARGIN = 4; // 지도 경계 여유
 
 export function canMove(pack: RegionPack, x: number, y: number): boolean {
-  // 창 밖 좌표는 이동할 수 없는 칸이다
+  // 세로는 유한 경계다 — 창 밖 y는 이동할 수 없는 칸이다
   const b = pack.bounds;
-  if (x < b.x + MARGIN || y < b.y + MARGIN || x >= b.x + b.w - MARGIN || y >= b.y + b.h - MARGIN) return false;
-  for (const b of pack.buildings) if (inRect(x, y, b.rect)) return false;
+  if (y < b.y + MARGIN || y >= b.y + b.h - MARGIN) return false;
+  // 가로는 wrap 팩이면 여유 없이 접어서 판정한다. 사각 팩(마을·챔피언십)은 지금처럼 여유를 둔다.
+  const wrap = pack.wrapX === true;
+  const cx = wrap ? wrapX(x, b) : x;
+  if (!wrap && (cx < b.x + MARGIN || cx >= b.x + b.w - MARGIN)) return false;
+  const hits = (r: Rect) => (wrap ? inRectWrapped(x, y, r, b) : inRect(cx, y, r));
+  for (const bd of pack.buildings) if (hits(bd.rect)) return false;
   if (pack.map) {
     if (pack.movement === 'walk') {
-      for (const d of pack.decks ?? []) if (inRect(x, y, d.rect)) return true;
-      const def = cellDefAt(pack.map, x, y);
+      for (const d of pack.decks ?? []) if (hits(d.rect)) return true;
+      const def = cellDefAt(pack.map, cx, y);
       return !def?.water && !def?.closed;
     }
-    const def = cellDefAt(pack.map, x, y);
+    const def = cellDefAt(pack.map, cx, y);
     return !def?.land && !def?.closed;
   }
   if (pack.movement === 'walk') {
-    for (const t of pack.terrain!) if (t.kind === 'deck' && inRect(x, y, t.rect)) return true;
-    for (const t of pack.terrain!) if (t.kind === 'water' && inRect(x, y, t.rect)) return false;
+    for (const t of pack.terrain!) if (t.kind === 'deck' && hits(t.rect)) return true;
+    for (const t of pack.terrain!) if (t.kind === 'water' && hits(t.rect)) return false;
     return true; // 지반
   }
   // sail rect 지형(레거시): 대륙만 장애물
-  for (const t of pack.terrain!) if (t.kind === 'land' && inRect(x, y, t.rect)) return false;
+  for (const t of pack.terrain!) if (t.kind === 'land' && hits(t.rect)) return false;
   return true;
 }
 
 /** 아직 열지 않은 바다 위인가 — 창 밖과 달리 실제 바다라 안내가 필요하다 */
 export function inClosedSea(pack: RegionPack, x: number, y: number): boolean {
-  return !!pack.map && !!cellDefAt(pack.map, x, y)?.closed;
+  if (!pack.map) return false;
+  return !!cellDefAt(pack.map, pack.wrapX ? wrapX(x, pack.bounds) : x, y)?.closed;
 }
 
 /** 이번 이동이 아직 열지 않은 바다로 들어서려는가 — 맞으면 안내문, 아니면 null.
@@ -59,7 +66,7 @@ export function closedSeaBlock(
 // 판정도 학교(가까운 어군) 기준이다. 하위 존(해구 등) 위에 서면 하위 존이 반환된다 —
 // 로어 표시 규칙("가장 구체적인 존 우선")의 근원.
 export function zoneOf(pack: RegionPack, x: number, y: number): ZoneId | undefined {
-  if (pack.map) return cellDefAt(pack.map, x, y)?.zone;
+  if (pack.map) return cellDefAt(pack.map, pack.wrapX ? wrapX(x, pack.bounds) : x, y)?.zone;
   if (pack.zone) return pack.zone;
   return pack.movement === 'walk' ? 'village' : undefined;
 }
@@ -125,20 +132,22 @@ export class ZoneTracker {
   }
 }
 
-// 축별로 나눠 이동 → 벽/해안선을 따라 미끄러짐 (R4)
+// 축별로 나눠 이동 → 벽/해안선을 따라 미끄러짐 (R4). wrap 팩은 새 x를 정규화해
+// 좌표가 [bounds.x, bounds.x + bounds.w) 밖으로 누적되지 않게 한다(정본 x 하나 유지).
 export function movePlayer(
   pack: RegionPack, pos: Point, dirX: number, dirY: number, dt: number, speed: number,
 ): Point {
   const nx = pos.x + dirX * speed * dt;
   const ny = pos.y + dirY * speed * dt;
   const out = { ...pos };
-  if (canMove(pack, nx, out.y)) out.x = nx;
+  if (canMove(pack, nx, out.y)) out.x = pack.wrapX ? wrapX(nx, pack.bounds) : nx;
   if (canMove(pack, out.x, ny)) out.y = ny;
   return out;
 }
 
-export function inTrigger(pos: Point, r: Rect | undefined): boolean {
-  return !!r && inRect(pos.x, pos.y, r);
+export function inTrigger(pos: Point, r: Rect | undefined, wrapBounds?: Rect): boolean {
+  if (!r) return false;
+  return wrapBounds ? inRectWrapped(pos.x, pos.y, r, wrapBounds) : inRect(pos.x, pos.y, r);
 }
 
 // 경계 봉합 입장점 (R5c — 오픈월드 봉합): travel 트리거가 entry를 가지면, 목적지의 마주 보는
@@ -178,11 +187,12 @@ export function entryPoint(pack: RegionPack, trig: TriggerDef, from: Point): Poi
 }
 
 export function nearestSchoolInRange(
-  schools: School[], x: number, y: number, range: number,
+  schools: School[], x: number, y: number, range: number, wrapPeriod?: number,
 ): School | null {
   let best: School | null = null, bestD = range;
   for (const s of schools) {
-    const d = Math.hypot(s.x - x, s.y - y);
+    const dx = wrapPeriod ? wrappedDx(s.x, x, wrapPeriod) : s.x - x;
+    const d = Math.hypot(dx, s.y - y);
     if (d <= bestD) { bestD = d; best = s; }
   }
   return best;

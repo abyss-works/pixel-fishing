@@ -208,15 +208,15 @@ export function rodStats(level: number): RodStats {
 
 // 추첨 — 모든 판정이 가중치 추첨(pickWeighted)이다. 캐치 한 번의 순서:
 //   ① 네임드 조우(namedWeightsOf) → ② 등급(rarityDrawWeights) → ③ 어종(fishDrawWeight) → 크기 → ④ 폼(mutationWeightsOf)
-//   등급 가중치는 해역의 **절대치**다(수역 덮어쓰기, 없으면 지역 단계 프리셋 — 만분율, 일반은 나머지). 분모는 그 해역에
-//   있는 등급 가중치의 합이라 해역마다 다르다. 일반 다이얼(commonMult ÷ rareMult — 판정 배수·방치 부스트·
+//   등급 가중치는 해역의 **절대치**다(수역 덮어쓰기, 없으면 지역 단계 프리셋 — 합 50000, 일반은 나머지). 분모는 그 해역에
+//   있는 등급 가중치의 합이라 해역마다 다르다. 일반 다이얼(commonMult ÷ rareMult — 판정 배수·방치 기준·
 //   해역 게이트)는 일반 등급 가중치에만 곱한다. 어종 가중치는 같은 등급 안의 배분이다(기본 1).
 //   열람용으로 등급×어종을 한 줄로 펼친 값은 drawRows·goldEV가 쓴다.
 
 /** 추첨 시뮬레이션 옵션 — 미지정 필드는 현행 규칙값. 관리자 샌드박스 전용 오버라이드 포함. */
 export interface DrawOptions {
   rareMult?: number;                     // 일반 가중치 ÷rareMult (판정 배수)
-  commonMult?: number;                   // 일반 가중치 ×commonMult (방치 부스트·게이트 페널티)
+  commonMult?: number;                   // 일반 가중치 ×commonMult (파워 게이트·방치 기준)
   /** 등급 예산 오버라이드 — 샌드박스용(저장 안 됨). 미지 등급은 수역 값 */
   budgets?: Partial<Record<RarityId, number>>;
   /** 개체 가중치 오버라이드 — fishId → 가중치(기본 1). 등급 내 배분 비율을 바꾼다 */
@@ -227,7 +227,7 @@ export interface DrawOptions {
   /** 밤 깊이(0~1) — 낮 0, 밤 시작(22:00) 0 → 정점(02:00) 1 → 06:00 0. 미지정 시 1 */
   nightDepth?: number;
   /** 등급 가중치에 걸리는 보너스 효과의 합(미끼 +, 길드 희귀 어종 보너스 −). 등급마다 (1 + 합)을 한 번 곱한다.
-   *  효과는 addGradeEffect로 더하고, 다이얼(판정·방치·페널티)과는 곱한다 */
+   *  효과는 addGradeEffect로 더하고, 다이얼(판정·방치 기준·파워 미달)과는 곱한다 */
   weightEffects?: Partial<Record<RarityId, number>>;
   /** 행운 배수 — 희귀 이상 등급 가중치에 곱하는 최종 배수(풍어운·만선 대길·비약). 다른 보너스를 다 적용한 마지막 곱이다 */
   rarityLuck?: number;

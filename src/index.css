@@ -249,26 +249,6 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
   .pf-modal-worldmap { width: calc(100% - 48px); }
 }
 
-/* 모션 민감군 — 연출 애니메이션 전면 축소. 게임 상태와 무관한 장식이라 정지해도
-   정보 손실이 없다(catch-pop 카드 등은 즉시 최종 프레임으로 표시된다). */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-  .animate-glow-legend {
-    animation: none !important;
-    filter: drop-shadow(0 0 8px rgba(255, 213, 79, 0.55));
-  }
-  .catch-card-sweep,
-  .catch-card-sweep::after {
-    animation: none !important;
-    display: none;
-  }
-}
-
 /* ============================================================
    픽셀 베벨 코어 (다크 판타지 RPG 톤 — 디자인 언어의 본체)
    clip-path 노치 + 눌림에 반전되는 inset 베벨은 유틸 조합으로 표현할 수 없어 여기 남는다.
@@ -562,9 +542,6 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
   @keyframes lore-scroll-unroll {
     from { opacity: 0; transform: scaleY(0.92); }
     to   { opacity: 1; transform: none; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pf-lore-scroll { animation: none; }
   }
   .pf-lore-scroll-roller {
     position: relative;

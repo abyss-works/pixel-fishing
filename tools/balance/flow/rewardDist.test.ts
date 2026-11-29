@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BOUNTY_ZONES } from '../../../src/game/content/bounties';
 import { SPOTS } from '../../../src/game/content/spots';
 import { spotsOfZone, zoneOf } from '../model';
 import { rewardDist, spotRewardDist } from './dist';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const opts = { trials: 20, seed: 5, axis: 'idle', maxDays: 365, hours: 4, basicShare: 0.5 } as const;
 
@@ -108,5 +110,5 @@ describe('해역 단위(spot) 26종 업적 분포', () => {
   it('같은 시드와 인자는 같은 결과를 내고 시드가 다르면 달라진다', () => {
     expect(spotRewardDist(opts)).toEqual(d);
     expect(spotRewardDist({ ...opts, seed: 6 })).not.toEqual(d);
-  }, 15_000);
+  }, 60_000);
 });

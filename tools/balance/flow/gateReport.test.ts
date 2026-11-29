@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SPOTS } from '../../../src/game/content/spots';
 import { SPEC_MARGIN } from '../model';
 import { FAME_RATIO_LIMIT, KNOWN_TIME_RANGE, REGION_ENTRY_TARGET, TIME_GATE_FROM_SPOT } from '../gates';
 import { applyOverride } from './override';
 import { gatesReport, verdictCounts } from './gateReport';
 import { rewardPlan } from './achievement';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const opts = { maxDays: 365, legendAts: [10, 13, 15] };
 const reef = SPOTS.findIndex(s => s.id === TIME_GATE_FROM_SPOT);

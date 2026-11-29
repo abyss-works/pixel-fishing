@@ -67,21 +67,22 @@ function expectPityShares(pity: Record<string, number>, caught: string, o: DrawO
 describe('등급 가중치 — 효과를 등급별로 모아 (1 + 합)을 한 번 적용한다', () => {
   const GUILD = 0.08;
   const manualDial = 1 / JUDGMENT_MULT.perfect;
+  const manualMult = JUDGMENT_MULT.perfect;
   it('(a) 효과가 없으면 다이얼만 적용된다', () => {
-    close(gradeShare({ rareMult: 2 }), expected(manualDial, {}));
+    close(gradeShare({ rareMult: manualMult }), expected(manualDial, {}));
     close(gradeShare({}), expected(1, {}));
   });
   it('(b) 다른 보너스만 — 대상 등급 가중치 +100%', () => {
     for (const r of RARITY_ORDER) {
-      close(gradeShare({ rareMult: 2, weightEffects: { [r]: 1 } }), expected(manualDial, { [r]: 1 }));
+      close(gradeShare({ rareMult: manualMult, weightEffects: { [r]: 1 } }), expected(manualDial, { [r]: 1 }));
     }
   });
   it('(b) 효과가 없는 캐치 경로는 추첨 옵션에 등급 효과를 걸지 않는다', () => {
     expect(catchPath('perfect', {}, 0).prep.phaseOpts.weightEffects).toBeUndefined();
     expect(catchPath('auto', {}, 0).prep.phaseOpts.weightEffects).toBeUndefined();
   });
-  it('(c) 길드만 — 수동 PERFECT와 최대 방치 배수에서 일반 가중치에 (1 − 합)', () => {
-    close(gradeShare({ rareMult: 2, weightEffects: { common: -GUILD } }), expected(manualDial, { common: -GUILD }));
+  it('(c) 길드만 — 수동 PERFECT와 방치 기준에서 일반 가중치에 (1 − 합)', () => {
+    close(gradeShare({ rareMult: manualMult, weightEffects: { common: -GUILD } }), expected(manualDial, { common: -GUILD }));
     const idle = relativeIdleBoost(10_000, SPOT);
     close(gradeShare({ commonMult: idle, weightEffects: { common: -GUILD } }), expected(idle, { common: -GUILD }));
     const { pity, caught } = catchPath('perfect', {}, GUILD);
@@ -89,7 +90,7 @@ describe('등급 가중치 — 효과를 등급별로 모아 (1 + 합)을 한 �
   });
   it('(d) 희귀 등급 보너스 + 길드 — 대상이 달라 각자 적용한다', () => {
     close(
-      gradeShare({ rareMult: 2, weightEffects: { rare: 1, common: -GUILD } }),
+      gradeShare({ rareMult: manualMult, weightEffects: { rare: 1, common: -GUILD } }),
       expected(manualDial, { rare: 1, common: -GUILD }),
     );
     const { pity, caught } = catchPath('perfect', { rare: 1 }, GUILD);
@@ -98,7 +99,7 @@ describe('등급 가중치 — 효과를 등급별로 모아 (1 + 합)을 한 �
     });
   });
   it('(e) 일반 등급 보너스 + 길드 — 같은 대상이라 (1 + 1.00 − 합)이다', () => {
-    close(gradeShare({ rareMult: 2, weightEffects: { common: 1 - GUILD } }), expected(manualDial, { common: 1 - GUILD }));
+    close(gradeShare({ rareMult: manualMult, weightEffects: { common: 1 - GUILD } }), expected(manualDial, { common: 1 - GUILD }));
     const { pity, caught } = catchPath('perfect', { common: 1 }, GUILD);
     expectPityShares(pity, caught, {
       ...catchDrawOptions('perfect', 100, SPOT, 1, { phase: 'day' }), weightEffects: { common: 1 - GUILD },
@@ -118,15 +119,15 @@ describe('등급 가중치 — 효과를 등급별로 모아 (1 + 합)을 한 �
   });
 });
 
-describe('기본 규칙 배수 — 방치 배수와 파워 미달 페널티를 나눠 돌려준다', () => {
-  it('방치는 방치 배수 × 페널티, 판정 배수는 1', () => {
+describe('기본 규칙 배수 — 방치 기준과 파워 미달 벌점을 나눠 돌려준다', () => {
+  it('방치는 방치 기준 × 파워 벌점, 판정 배수는 1', () => {
     const m = commonWeightMultiplier('auto', 10_000, SPOT, 4);
     expect(m.idle).toBe(relativeIdleBoost(10_000, SPOT));
     expect(m).toMatchObject({ judgment: 1, penalty: 4 });
     expect(m.total).toBe(m.idle * 4);
     expect(m.total).toBe(catchDrawOptions('auto', 10_000, SPOT, 4, { phase: 'day' }).commonMult);
   });
-  it('수동은 방치 배수 1, 일반 가중치는 페널티 ÷ 판정 배수', () => {
+  it('수동은 방치 기준 1, 일반 가중치는 벌점 ÷ 판정 배수', () => {
     const m = commonWeightMultiplier('perfect', 10_000, SPOT, 2);
     expect(m).toEqual({ judgment: JUDGMENT_MULT.perfect, idle: 1, penalty: 2, total: 2 / JUDGMENT_MULT.perfect });
     const o = catchDrawOptions('perfect', 10_000, SPOT, 2, { phase: 'day' });
