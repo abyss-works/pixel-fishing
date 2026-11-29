@@ -10,12 +10,12 @@ describe('수역 데이터', () => {
     expect(EVENT_SPOTS).toHaveLength(1);
   });
 
-  it('북극해 두 해역은 배 10단계·요구 파워 345·370·지역 열 arctic이다', () => {
+  it('북극해 두 해역은 배 10단계·요구 파워 355·390·지역 열 arctic이다', () => {
     expect(spotById('svalbard')).toMatchObject({
-      name: '스발바르 폴리냐', boatTier: 10, region: 'arctic', powerReq: 345,
+      name: '스발바르 폴리냐', boatTier: 10, region: 'arctic', powerReq: 355,
     });
     expect(spotById('greenlandfjord')).toMatchObject({
-      name: '그린란드 피오르', boatTier: 10, region: 'arctic', powerReq: 370,
+      name: '그린란드 피오르', boatTier: 10, region: 'arctic', powerReq: 390,
     });
   });
 
