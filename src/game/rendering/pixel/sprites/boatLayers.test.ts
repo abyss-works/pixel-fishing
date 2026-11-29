@@ -37,23 +37,22 @@ function makeCtx(): Ctx {
 }
 
 describe('필드 배 레이어 그리기', () => {
-  it('선체 → 사람 → 상부 순서로 그리고 배에는 외곽선을 넘기지 않는다', () => {
+  it('상부 → 사람 → 하부 순서로 그리고 배에는 외곽선을 넘기지 않는다', () => {
     log.length = 0;
     drawBoat(makeCtx(), 100, 120, 0, undefined, 4);
     const l = fieldBoatLayout(4, 100, 120, 0);
+    const sprites = log.filter(o => o.kind === 'sprite');
+    // 상부가 먼저, 사람이 가운데, 하부가 마지막이다
+    expect(sprites).toHaveLength(2);
+    expect(sprites[0].sprite).toBe(FIELD_BOAT_UPPER_SPRITES[4]);
+    expect(sprites[1].sprite).toBe(FIELD_BOAT_LOWER_SPRITES[4]);
+    const shirt = log.findIndex(o => o.kind === 'rect' && (o as Op & { w: number }).w === 6
+      && (o as Op & { h: number }).h === 7 && o.x === l.footX - 3 && o.y === l.footY - 10);
     const firstSprite = log.findIndex(o => o.kind === 'sprite');
     let lastSprite = -1;
     log.forEach((o, i) => { if (o.kind === 'sprite') lastSprite = i; });
-    const shirt = log.findIndex(o => o.kind === 'rect' && (o as Op & { w: number }).w === 6
-      && (o as Op & { h: number }).h === 7 && o.x === l.footX - 3 && o.y === l.footY - 10);
-
-    expect(firstSprite).toBeGreaterThanOrEqual(0);
     expect(firstSprite).toBeLessThan(shirt);
     expect(shirt).toBeLessThan(lastSprite);
-    const sprites = log.filter(o => o.kind === 'sprite');
-    expect(sprites).toHaveLength(2);
-    expect(sprites[0].sprite).toBe(FIELD_BOAT_LOWER_SPRITES[4]);
-    expect(sprites[1].sprite).toBe(FIELD_BOAT_UPPER_SPRITES[4]);
     for (const s of sprites) {
       expect(s.x).toBe(l.left);
       expect(s.y).toBe(l.top);
@@ -67,8 +66,8 @@ describe('필드 배 레이어 그리기', () => {
     const l = fieldBoatLayout(10, 100, 120, 0);
     const sprites = log.filter(o => o.kind === 'sprite');
     expect(sprites).toHaveLength(2);
-    expect(sprites[0].sprite).toBe(FIELD_BOAT_LOWER_SPRITES[10]);
-    expect(sprites[1].sprite).toBe(FIELD_BOAT_UPPER_SPRITES[10]);
+    expect(sprites[0].sprite).toBe(FIELD_BOAT_UPPER_SPRITES[10]);
+    expect(sprites[1].sprite).toBe(FIELD_BOAT_LOWER_SPRITES[10]);
     for (const s of sprites) {
       expect(s.x).toBe(l.left);
       expect(s.y).toBe(l.top);
