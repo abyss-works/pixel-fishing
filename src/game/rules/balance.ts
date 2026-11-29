@@ -13,8 +13,8 @@ export const CATCH_MS_BY_RARITY: Partial<Record<RarityId, number>> = {
   legendary: CATCH_MS_LEGENDARY,
 };
 
-// 어군 캐스팅 판정 반경(px) — "어군 위/옆"의 정의 (28 → 40 완화: 던지기가 덜 빡빡하게)
-export const CAST_RANGE = 40;
+// 어군 캐스팅 판정 반경(px) — "어군 위/옆"의 정의 (40 → 48 완화: 던지기가 덜 빡빡하게)
+export const CAST_RANGE = 48;
 
 // 이동 속도(px/s)
 export const WALK_SPEED = 100; // 마을 도보 (배는 data의 배별 speed). 유물 보정은 항해에만 붙는다
