@@ -1,13 +1,14 @@
 // 세계지도 마커 복제 — 평면 아틀라스에서 날짜변경선에 붙은 플레이어를 반대편 끝에도 보여 준다.
 import { describe, expect, it } from 'vitest';
 import {
-  ATLAS_SEAM_MARKER_BAND, EARTH_MAP, EARTH_SNOW_OPACITY, renderAtlasBase, renderAtlasOverlay,
-  seamMarkerCopies, worldToEarth,
+  ATLAS_H, ATLAS_SEAM_MARKER_BAND, EARTH_SNOW_OPACITY, earthMap, renderAtlasBase,
+  renderAtlasOverlay, seamMarkerCopies, worldToEarth,
 } from './atlas';
 import { FULL_VIEW } from './mapView';
-import { compileMap, zoneLabelAnchors } from '../../../../game/world/mask';
+import { compileMap, snowProbability, zoneLabelAnchors } from '../../../../game/world/mask';
 import { WORLD_BOUNDS, WORLD_MAP } from '../../../../game/world/regions/world';
 
+const EARTH_MAP = earthMap();
 const W = WORLD_BOUNDS.w;
 
 describe('seamMarkerCopies', () => {
@@ -66,6 +67,39 @@ describe('renderAtlasOverlay 마커 복제', () => {
     const { ctx, fills } = record();
     renderAtlasOverlay(ctx, tinyMap, { x: WORLD_BOUNDS.w / 2, y: 1000 }, 0, FULL_VIEW);
     expect(fills.filter(f => f.style === '#ffffff')).toHaveLength(1);
+  });
+});
+
+describe('아틀라스 화면 y와 눈 전이 위도 대응', () => {
+  const snow = EARTH_MAP.snow!;
+  // 아틀라스는 전지구(-85..85N)를 ATLAS_H 픽셀에 담는다 — 같은 선형 변환으로 위도를 화면 y로 옮긴다
+  const atlasY = (lat: number) => Math.round((snow.latTop - lat) / (snow.latPerRow * EARTH_MAP.rows) * ATLAS_H);
+
+  it('아틀라스 높이는 604px이고 전지구 세로를 덮는다', () => {
+    expect(ATLAS_H).toBe(604);
+    expect(snow.latTop).toBe(85);
+    expect(snow.latTop - snow.latPerRow * EARTH_MAP.rows).toBeCloseTo(-85, 6);
+  });
+
+  it('58~63N 전이 폭은 화면에서 짧고, 그 위는 눈이 이어진다', () => {
+    const y63 = atlasY(63), y58 = atlasY(58);
+    expect(y63).toBeLessThan(y58);
+    // 5° 전이가 화면에서 약 18px의 짧은 경계다
+    expect(y58 - y63).toBeGreaterThanOrEqual(10);
+    expect(y58 - y63).toBeLessThanOrEqual(25);
+    // 그 위(66.5N·85N)는 전이 폭 위쪽에서 0.98로 포화돼 눈이 끊기지 않는다
+    expect(atlasY(66.5)).toBeLessThan(y63);
+    expect(snowProbability(63, snow)).toBe(0.98);
+    expect(snowProbability(66.5, snow)).toBe(0.98);
+    expect(snowProbability(85, snow)).toBe(0.98);
+  });
+
+  it('화면 y 전이 구간의 확률이 0에서 0.98로 올라간다', () => {
+    expect(snowProbability(57.9, snow)).toBe(0);
+    expect(snowProbability(58, snow)).toBe(0);
+    expect(snowProbability(60, snow)).toBeGreaterThan(0);
+    expect(snowProbability(60, snow)).toBeLessThan(0.98);
+    expect(snowProbability(63, snow)).toBe(0.98);
   });
 });
 

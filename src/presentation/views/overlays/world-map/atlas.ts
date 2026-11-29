@@ -2,8 +2,8 @@
 // 비춘다. 지구는 아직 만들지 않은 바다가 대부분이라는 걸 보여주는 화면이다:
 // 흑백 = 미개척, 컬러 = 지금 항해할 수 있는 세계.
 //
-// ⚠️ 이 모듈은 **동적 import 전용**이다 — earth 마스크(~178KB)가 들어있어 진입점 배럴에
-// 재수출하면 초기 번들에 녹아든다. WorldMapModal이 첫 오픈 시 import()한다.
+// 장면 합성(세계지도)은 화면 계층이 소유하므로 픽셀 프리미티브 배럴에는 두지 않는다 —
+// WorldMapModal이 이 모듈을 정적 import한다.
 //
 // 구현 영역 판정은 월드 설정의 window와 **같은 래스터라이즈 계약**(지구 설정이 월드 설정을
 // extends — 구역 문자가 earth 마스크에도 찍힌다)이라, 여기서 하는 일은 좌표 변환과 톤 분기뿐이다.
@@ -26,11 +26,18 @@ const EARTH_W = E_COLS * E_CW, EARTH_H = E_ROWS * E_CH;
 /** 지구 마스크의 눈 불투명도 배율 — 지도 위 육지가 눈에 잠기지 않을 만큼만 남긴다 */
 export const EARTH_SNOW_OPACITY = 0.3;
 
+let cachedEarthMap: CompiledMap | null = null;
+
 /** 전지구 컴파일 마스크 — world와 같은 legend(문자 체계를 extends로 상속받았다).
  *  눈은 옅게 찍는다(지구 마스크는 축소 지도라 흰 눈이 해안선·구역을 덮으면 읽기 어렵다).
- *  필드·미니맵의 눈 밀도는 그대로다. */
-export const EARTH_MAP: CompiledMap = compileMap(E_CW, E_CH, WORLD_LEGEND, EARTH_MASK_ROWS, undefined,
-  snowFieldOf(EARTH_WINDOW, E_ROWS, E_COLS, EARTH_SNOW_OPACITY));
+ *  필드·미니맵의 눈 밀도는 그대로다.
+ *  정적 import 시점이 아니라 첫 사용 시점에 컴파일해, 무거운 지형 생성 실패가 앱 초기화를
+ *  막지 않고 모달 렌더 루프의 try/catch에서 안내·재시도로 처리되게 한다. */
+export function earthMap(): CompiledMap {
+  cachedEarthMap ??= compileMap(E_CW, E_CH, WORLD_LEGEND, EARTH_MASK_ROWS, undefined,
+    snowFieldOf(EARTH_WINDOW, E_ROWS, E_COLS, EARTH_SNOW_OPACITY));
+  return cachedEarthMap;
+}
 
 // 화면 크기 — 지구(5760×2717)를 폭 1280에 맞춘다(세계지도 2배 확대).
 // 배면만 커지고 모달 표시 폭은 .pf-modal-worldmap(전역 스타일, 레이어 밖)이 min(1280px, 96vw)로
