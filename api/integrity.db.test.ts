@@ -1,11 +1,16 @@
 // 계정별 추첨 가중치 조정의 서버 저장·관리자 조회/초기화를 실제 Postgres에서 검사한다.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
+import { GenericContainer, Wait } from 'testcontainers';
+import type { StartedTestContainer } from 'testcontainers';
+import { Redis } from 'ioredis';
 import { adminSessionHeaders, callAction, seedUser, startActionEnv, testUid, userToken } from './_dbTest/actionHarness.js';
 import type { ActionEnv } from './_dbTest/actionHarness.js';
 import { createDatabase } from './_db/client.js';
 import { claimConsistencyByUser, integrityEventFragment, integrityStateFragment, resetIntegrityState } from './_data/integrity.js';
 import { parseIntegrityConfig, processIntegrityInput } from '../src/game/rules/integrity.js';
+import { closeRedisClient } from './_server/redisClient.js';
+import { idleQueueKey } from './_server/idleQueue.js';
 
 const CONFIG = JSON.stringify({
   spanMax: 0.013,
@@ -21,12 +26,27 @@ const CONFIG = JSON.stringify({
 
 let env: ActionEnv;
 let seq = 40_000;
+let valkey: StartedTestContainer | null = null;
+let valkeyClient: Redis | null = null;
 
 beforeAll(async () => {
   env = await startActionEnv();
+  valkey = await new GenericContainer('valkey/valkey:8-alpine')
+    .withExposedPorts(6379)
+    .withWaitStrategy(Wait.forListeningPorts())
+    .withStartupTimeout(60_000)
+    .start();
+  const url = `redis://${valkey.getHost()}:${valkey.getMappedPort(6379)}`;
+  process.env.REDIS_URL = url;
+  valkeyClient = new Redis(url);
+  await valkeyClient.ping();
 });
 afterAll(async () => {
   delete process.env.DRAW_WEIGHTING_CONFIG;
+  delete process.env.REDIS_URL;
+  await closeRedisClient();
+  valkeyClient?.disconnect();
+  await valkey?.stop();
   await env?.stop();
 });
 
@@ -90,13 +110,13 @@ describe('추첨 가중치 서버 저장', () => {
     expect(catchRows.rows.map(r => Number(r.weighting))).toEqual([1, 1, 0.7]);
   });
 
-  it('점진 감소로 단계가 내려가면 그 이력을 남긴다', async () => {
+  it('자동 캐치의 점진 감소로 단계가 내려가면 그 이력을 남긴다', async () => {
     process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
     const uid = await seedPlayer();
     for (const biteElapsed of [700, 701, 700]) {
       expect((await manualCatch(uid, biteElapsed)).status).toBe(200);
     }
-    expect((await callAction(userToken(uid), { type: 'setAutoLockOnCatch', on: true })).status).toBe(200);
+    expect((await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'auto' })).status).toBe(200);
 
     expect(await integrityRow(uid)).toMatchObject({ pressure: 1, stage: 0, samples: [] });
     const { rows } = await env.client.query<{
@@ -108,6 +128,71 @@ describe('추첨 가중치 서버 저장', () => {
     });
   });
 
+  it('캐치가 아닌 조작은 연속만 끊고 압력을 줄이지 않는다', async () => {
+    process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
+    const uid = await seedPlayer();
+    for (const biteElapsed of [700, 701, 700]) {
+      expect((await manualCatch(uid, biteElapsed)).status).toBe(200);
+    }
+    expect((await callAction(userToken(uid), { type: 'setAutoLockOnCatch', on: true })).status).toBe(200);
+
+    expect(await integrityRow(uid)).toMatchObject({ pressure: 1.7, stage: 1, samples: [] });
+    const { rows } = await env.client.query('select id from public.integrity_events where user_id = $1', [uid]);
+    expect(rows).toHaveLength(1);
+  });
+
+
+
+
+  it('boot은 연속 창과 압력을 바꾸지 않는다', async () => {
+    process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
+    const uid = await seedPlayer();
+    for (const biteElapsed of [700, 701, 700]) {
+      expect((await manualCatch(uid, biteElapsed)).status).toBe(200);
+    }
+    const before = await integrityRow(uid);
+    expect(before).toMatchObject({ pressure: 1.7, stage: 1 });
+    expect((before?.samples as unknown[]).length).toBe(3);
+
+    expect((await callAction(userToken(uid), { type: 'boot' })).status).toBe(200);
+    expect(await integrityRow(uid)).toMatchObject({ pressure: 1.7, stage: 1, samples: before?.samples });
+  });
+
+  it('방치 정산의 각 자동 캐치를 캐치 입력으로 반영해 압력을 줄인다', async () => {
+    process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
+    const uid = await seedPlayer();
+    for (const biteElapsed of [700, 701, 700]) {
+      expect((await manualCatch(uid, biteElapsed)).status).toBe(200);
+    }
+    expect(await integrityRow(uid)).toMatchObject({ pressure: 1.7, stage: 1 });
+
+    expect((await callAction(userToken(uid), { type: 'startIdle', spot: 'pond' })).status).toBe(200);
+    if (!valkeyClient) throw new Error('valkey client expected');
+    const key = idleQueueKey(uid);
+    const raw = await valkeyClient.get(key);
+    if (!raw) throw new Error('idle queue row expected');
+    const idle = JSON.parse(raw) as { startedAtMs: number; lastProcessedAtMs: number; updatedAtMs: number };
+    const startedAtMs = Date.now() - 45_000;
+    idle.startedAtMs = startedAtMs;
+    idle.lastProcessedAtMs = startedAtMs;
+    idle.updatedAtMs = startedAtMs;
+    await valkeyClient.set(key, JSON.stringify(idle), 'EX', 3_600);
+
+    const settled = await callAction(userToken(uid), { type: 'settleIdle' });
+    expect(settled.status).toBe(200);
+    const result = (settled.body as { result?: { catches?: number } }).result;
+    const catches = result?.catches ?? 0;
+    expect(catches).toBeGreaterThan(0);
+
+    const row = await integrityRow(uid);
+    expect(row?.samples).toEqual([]);
+    expect(Number(row?.pressure)).toBeCloseTo(Math.max(0, 1.7 - (0.7 * catches)), 10);
+    expect(Number(row?.stage)).toBe(0);
+    const { rows } = await env.client.query<{ detector: string; signal: { kind?: string } }>(
+      'select detector, signal from public.integrity_events where user_id = $1 order by id', [uid]);
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(rows.at(-1)).toMatchObject({ detector: 'decay', signal: { kind: 'leak' } });
+  });
 
   it('평가 뒤 관리자 초기화가 끼어들면 늦게 확정되는 쓰기가 초기화 상태를 덮지 않는다', async () => {
     process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
@@ -140,7 +225,7 @@ describe('추첨 가중치 서버 저장', () => {
     expect(rows).toHaveLength(0);
   });
 
-  it('break 입력은 연속 창을 끊고 판정을 막는다', async () => {
+  it('catch-break 입력은 연속 창을 끊고 판정을 막는다', async () => {
     process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
     const uid = await seedPlayer();
     expect((await manualCatch(uid, 700)).status).toBe(200);

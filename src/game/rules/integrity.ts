@@ -35,7 +35,8 @@ export interface IntegrityState {
 
 export type IntegrityInput =
   | { kind: 'sample'; pos: number; at: number }
-  | { kind: 'break'; at: number };
+  | { kind: 'catch-break'; at: number }
+  | { kind: 'action-break'; at: number };
 
 export interface IntegritySignal {
   detector: 'window-a';
@@ -57,6 +58,7 @@ export interface IntegrityEvaluation {
   stageBefore: number;
   stageAfter: number;
   modifier: number;
+  inputAt: number;
 }
 
 export const emptyIntegrityState = (): IntegrityState => ({ pressure: 0, samples: [] });
@@ -127,13 +129,34 @@ export function calculateIntegrityModifier(pressure: number, config: IntegrityCo
   return integrityModifierOfStage(integrityStageOf(pressure, config), config);
 }
 
+
+/** 같은 확정 단위에서 연속 평가된 입력들을 상태 저장용 하나의 평가로 묶는다. 이력은 묶지 않고 개별 평가로 남긴다 */
+export function aggregateIntegrityEvaluations(evaluations: readonly IntegrityEvaluation[]): IntegrityEvaluation | null {
+  const first = evaluations[0];
+  const last = evaluations.at(-1);
+  if (!first || !last) return null;
+  return {
+    stateBefore: first.stateBefore,
+    state: last.state,
+    stateChanged: evaluations.some(e => e.stateChanged),
+    triggered: evaluations.some(e => e.triggered),
+    signal: evaluations.find(e => e.signal)?.signal ?? null,
+    pressureBefore: first.pressureBefore,
+    pressureAfter: last.pressureAfter,
+    stageBefore: first.stageBefore,
+    stageAfter: last.stageAfter,
+    modifier: last.modifier,
+    inputAt: last.inputAt,
+  };
+}
+
 const sameSamples = (a: readonly IntegritySample[], b: readonly IntegritySample[]): boolean =>
   a.length === b.length && a.every((s, i) => s.pos === b[i].pos && s.at === b[i].at);
 
 /**
  * 입력 하나를 압력 버킷에 반영한다.
- * sample은 위치를 가진 유효 수동 입력, break는 auto 캐치·위치 없는 캐치·다른 조작이다.
- * 발동하지 않은 sample만 누수로 본다 — break는 연속을 끊기만 하고 해소량을 주지 않는다.
+ * sample은 위치를 가진 유효 수동 입력이다. catch-break는 auto 캐치·위치 없는 캐치,
+ * action-break는 캐치가 아닌 조작이다. 둘 다 연속을 끊지만 누수는 catch-break만 준다.
  */
 export function processIntegrityInput(
   current: IntegrityState,
@@ -144,8 +167,10 @@ export function processIntegrityInput(
   const pressureBefore = before.pressure;
   const stageBefore = integrityStageOf(pressureBefore, config);
 
-  if (input.kind === 'break') {
-    const pressureAfter = Math.max(0, pressureBefore - config.pressureLeak);
+  if (input.kind !== 'sample') {
+    const pressureAfter = input.kind === 'catch-break'
+      ? Math.max(0, pressureBefore - config.pressureLeak)
+      : pressureBefore;
     const stageAfter = integrityStageOf(pressureAfter, config);
     const state: IntegrityState = { pressure: pressureAfter, samples: [] };
     return {
@@ -159,6 +184,7 @@ export function processIntegrityInput(
       stageBefore,
       stageAfter,
       modifier: calculateIntegrityModifier(pressureAfter, config),
+      inputAt: input.at,
     };
   }
 
@@ -203,5 +229,6 @@ export function processIntegrityInput(
     stageBefore,
     stageAfter,
     modifier: calculateIntegrityModifier(pressureAfter, config),
+    inputAt: input.at,
   };
 }

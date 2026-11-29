@@ -36,7 +36,13 @@ export function integrityStateFragment(guard: SQL, uid: string, evaluation: Inte
 }
 
 /** 창 판정 또는 단계 변경의 이력을 확정 가드와 함께 남긴다. 둘 다 없으면 null이다 */
-export function integrityEventFragment(guard: SQL, uid: string, evaluation: IntegrityEvaluation, nowISO: string): SQL | null {
+export function integrityEventFragment(
+  guard: SQL,
+  uid: string,
+  evaluation: IntegrityEvaluation,
+  nowISO: string,
+  guardState: IntegrityState = evaluation.stateBefore,
+): SQL | null {
   const stageChanged = evaluation.stageBefore !== evaluation.stageAfter;
   if ((!evaluation.triggered || !evaluation.signal) && !stageChanged) return null;
   const detector = evaluation.signal?.detector ?? 'decay';
@@ -50,8 +56,8 @@ export function integrityEventFragment(guard: SQL, uid: string, evaluation: Inte
         not exists (select 1 from public.integrity_states s where s.user_id = ${uid})
         or exists (select 1 from public.integrity_states s
           where s.user_id = ${uid}
-            and s.pressure = ${evaluation.stateBefore.pressure}
-            and s.samples = ${JSON.stringify(evaluation.stateBefore.samples)}::jsonb)
+            and s.pressure = ${guardState.pressure}
+            and s.samples = ${JSON.stringify(guardState.samples)}::jsonb)
       )`;
 }
 
