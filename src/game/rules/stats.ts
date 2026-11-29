@@ -73,13 +73,13 @@ export interface FameRodBonus {
   fame: number;
   /** 레벨 기본 파워(powerOfLevel) */
   base: number;
-  /** 명성 가산(+1/+1/+1/+4, 합계 +7) */
+  /** 명성 가산(40만·100만·200만·400만 각 +1, 합계 +4) */
   bonus: number;
   /** 합산 파워(기본 + 가산) — rodPower와 powerZones가 쓰는 값 */
   value: number;
   /** 달성 단계 수(0~4) */
   completedSteps: number;
-  /** 다음 단계 문턱(없으면 null — 500만 잠금) */
+  /** 다음 단계 문턱(없으면 null — 400만 잠금) */
   nextThreshold: number | null;
 }
 
@@ -88,10 +88,10 @@ export function famePowerBonusOf(fame: number): number {
   if (typeof fame !== 'number' || !Number.isFinite(fame) || fame <= 0) return 0;
   const current = Math.floor(fame);
   let bonus = 0;
-  if (current >= 500_000) bonus += 1;
+  if (current >= 400_000) bonus += 1;
   if (current >= 1_000_000) bonus += 1;
   if (current >= 2_000_000) bonus += 1;
-  if (current >= 5_000_000) bonus += 4;
+  if (current >= 4_000_000) bonus += 1;
   return bonus;
 }
 
@@ -102,15 +102,15 @@ export function fameRodBonusOf(state: GameState): FameRodBonus {
   const base = powerOfLevel(state.rod);
   const bonus = famePowerBonusOf(fame);
   let completedSteps = 0;
-  if (fame >= 500_000) completedSteps += 1;
+  if (fame >= 400_000) completedSteps += 1;
   if (fame >= 1_000_000) completedSteps += 1;
   if (fame >= 2_000_000) completedSteps += 1;
-  if (fame >= 5_000_000) completedSteps += 1;
+  if (fame >= 4_000_000) completedSteps += 1;
   const nextThreshold =
-    fame < 500_000 ? 500_000
+    fame < 400_000 ? 400_000
     : fame < 1_000_000 ? 1_000_000
     : fame < 2_000_000 ? 2_000_000
-    : fame < 5_000_000 ? 5_000_000
+    : fame < 4_000_000 ? 4_000_000
     : null;
   return { fame, base, bonus, value: base + bonus, completedSteps, nextThreshold };
 }

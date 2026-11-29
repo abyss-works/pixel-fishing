@@ -244,7 +244,7 @@ export interface BonusSeriesCatalogItem {
   id: string;
   name: string;
   desc: string;
-  scope: 'global' | 'zone' | 'artifact';
+  scope: 'global' | 'zone' | 'artifact' | 'special';
   zoneId: ZoneId | null;
   zoneName: string | null;
   bonusKind: CumulativeBonusKind;

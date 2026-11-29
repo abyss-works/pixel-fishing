@@ -107,7 +107,7 @@ export default function AchievementsModal({ game, guest = false, dispatch, setTo
   };
 
   const progressGroups = tab === 'progress' ? progressZoneGroups(game, incompleteOnly) : [];
-  const isBonusTab = tab === 'global' || tab === 'zoneArtifact';
+  const isBonusTab = tab === 'global' || tab === 'zoneArtifact' || tab === 'special';
   const bonusCards = isBonusTab ? cumulativeBonusCards(game) : [];
   const bonusGroups = tab === 'global'
     ? [{ key: 'global', title: '전체 누적 보너스', items: sortBonusDoneLast(bonusCards.filter(c => c.series.scope === 'global')) }]
@@ -116,7 +116,9 @@ export default function AchievementsModal({ game, guest = false, dispatch, setTo
         { key: 'zone', title: '구역별 누적 보너스', items: sortBonusDoneLast(bonusCards.filter(c => c.series.scope === 'zone')) },
         { key: 'artifact', title: '유물 누적 보너스', items: sortBonusDoneLast(bonusCards.filter(c => c.series.scope === 'artifact')) },
       ]
-      : [];
+      : tab === 'special'
+        ? [{ key: 'special', title: '특수 누적 보너스', items: sortBonusDoneLast(bonusCards.filter(c => c.series.scope === 'special')) }]
+        : [];
   const cosmeticItems = tab === 'cosmetic' ? cosmeticCards(game, cosmeticFilter) : [];
   const filterStats = tab === 'cosmetic' ? cosmeticFilterStats(game) : null;
   const btn = (

@@ -155,7 +155,7 @@ export interface CumulativeBonusSeries {
   id: string;
   name: string;
   desc: string;
-  scope: 'global' | 'zone' | 'artifact';
+  scope: 'global' | 'zone' | 'artifact' | 'special';
   zone?: ZoneId;
   metric: CumulativeBonusMetric;
   bonusKind: CumulativeBonusKind;
@@ -636,12 +636,12 @@ export function namedSpoilerPlace(namedId: string): string {
   return zoneById(named.zones[0])?.shortName ?? named.zones[0];
 }
 
-// ── 3. 누적 보너스 업적 41종 (전역 12계열 + 지역 7×3=21계열 + 유물 8계열) ──
+// ── 3. 누적 보너스 업적 41종 (전역 11계열 + 특수 1계열 + 지역 7×3=21계열 + 유물 8계열) ──
 
 /** 명성 낚싯대 파워 단계 — stats.fameRodBonusOf와 같은 값을 본다(단일 정본은 단계 표) */
-export const FAME_ROD_THRESHOLDS = [500_000, 1_000_000, 2_000_000, 5_000_000] as const;
-/** 단계별 파워 증가분 — 앞 3단계 각 +1, 500만 +4 (합계 +7) */
-export const FAME_ROD_DELTAS = [1, 1, 1, 4] as const;
+export const FAME_ROD_THRESHOLDS = [400_000, 1_000_000, 2_000_000, 4_000_000] as const;
+/** 단계별 파워 증가분 — 4단계 각 +1 (합계 +4) */
+export const FAME_ROD_DELTAS = [1, 1, 1, 1] as const;
 
 const GLOBAL_BONUS_SERIES: readonly CumulativeBonusSeries[] = [
   {
@@ -835,7 +835,7 @@ const GLOBAL_BONUS_SERIES: readonly CumulativeBonusSeries[] = [
     id: 'bonus-fame-rod',
     name: '명성 낚싯대',
     desc: '명성을 쌓으면 낚싯대 파워가 올라가요.',
-    scope: 'global',
+    scope: 'special',
     metric: { kind: 'fame' },
     bonusKind: 'rodPower',
     unit: '명성',
@@ -927,7 +927,7 @@ const ARTIFACT_BONUS_SERIES: readonly CumulativeBonusSeries[] = ARTIFACTS.map(a 
   })),
 }));
 
-/** 누적 보너스 업적 계열 41개(전역 12 + 지역 21 + 유물 8 = 41종) */
+/** 누적 보너스 업적 계열 41개(전역 11 + 특수 1 + 지역 21 + 유물 8 = 41종) */
 export const CUMULATIVE_BONUS_SERIES: readonly CumulativeBonusSeries[] = [
   ...GLOBAL_BONUS_SERIES,
   ...ZONE_BONUS_SERIES,

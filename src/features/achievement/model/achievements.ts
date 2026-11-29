@@ -32,12 +32,13 @@ export const ACHIEVEMENT_TABS: { key: AchievementTab; label: string }[] = [
 ];
 
 /** 업적 창 4탭 — 진행, 전체 누적, 구역과 유물, 치장 */
-export type AchievementModalTab = 'progress' | 'global' | 'zoneArtifact' | 'cosmetic';
+export type AchievementModalTab = 'progress' | 'global' | 'zoneArtifact' | 'special' | 'cosmetic';
 
 export const ACHIEVEMENT_MODAL_TABS: readonly { key: AchievementModalTab; label: string }[] = [
   { key: 'progress', label: '진행' },
   { key: 'global', label: '전체 누적' },
   { key: 'zoneArtifact', label: '구역과 유물' },
+  { key: 'special', label: '특수' },
   { key: 'cosmetic', label: '치장' },
 ];
 
@@ -269,7 +270,9 @@ export function cumulativeBonusCards(game: GameState): CumulativeBonusCardModel[
       ? '전체'
       : series.scope === 'artifact'
         ? '유물'
-        : (zoneById(series.zone!)?.shortName ?? series.zone!);
+        : series.scope === 'special'
+          ? '특수'
+          : (zoneById(series.zone!)?.shortName ?? series.zone!);
     const fmtDelta = series.bonusKind === 'rodPower'
       ? (v: number) => `+${v}`
       : (v: number) => fmtPct(v, sign);

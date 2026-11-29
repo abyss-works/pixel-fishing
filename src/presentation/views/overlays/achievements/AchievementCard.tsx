@@ -139,6 +139,7 @@ export function CumulativeBonusCard({ card }: { card: CumulativeBonusCardModel }
               {card.series.name}
             </b>
             {card.series.scope === 'zone' && <Badge>{card.scopeLabel}</Badge>}
+            {card.series.scope === 'special' && <Badge>{card.scopeLabel}</Badge>}
           </div>
           <Badge tone={card.allDone ? 'gold-plain' : 'dim-plain'} size="xs" pixel>
             {card.allDone ? '최대 단계' : `${doneCount} / ${card.steps.length}단계`}
