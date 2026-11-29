@@ -181,7 +181,7 @@ export type ActionResult =
   | { type: 'cancelCook'; recipe: string; count: number; refund: Record<RarityId, number> }
   /** 기운 변환 결과 — 소모·획득 기운(저장 단위) */
   | { type: 'transmuteEnergy'; from: RarityId; to: RarityId; count: number; spent: number; gained: number }
-  /** schoolDay = 이 세션의 대양 어군 배치 날짜(게임 날짜, KST 04:00 경계) — 시계의 정본은 서버다 */
+  /** schoolDay = 현재 대양 어군 배치 날짜(게임 날짜, KST 06:00 경계) — 시계의 정본은 서버다 */
   | { type: 'boot'; schoolDay: string }
   /** claimAllAchievements 확정 — 받은 골드 합계와 모자 id 목록. 클라가 이 값으로 수령 문구를 만든다
    *  (단건 claimAchievement는 로컬 업적 정의(def.reward)로 만들 수 있어 결과를 싣지 않는다) */
@@ -1072,8 +1072,9 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       // '행동한 유저'가 아니라 '들어온 유저'의 정본이 된다(새로고침 = 1부팅).
       // buildId를 함께 남겨 어느 배포 시점의 접속인지도 쪼갤 수 있다. 식별자 상한 64자 —
       // 깨진 클라이언트가 이벤트 payload를 무한히 부리지 않게 (LETTER_MAX와 같은 판단).
-      // 결과에는 어군 배치 날짜를 싣는다 — deps.now가 서버 시계라 모든 클라이언트가 같은
-      // 배치를 계산하고, 클라이언트는 이 값을 세션 동안 유지한다(04:00이 지나도 재배치 없음).
+      // 결과에는 현재 어군 배치 날짜를 싣는다 — deps.now가 서버 시계라 모든 클라이언트가
+      // 같은 배치를 계산한다. 세션 중 06:00 경계가 지나면 서버가 실시간 채널로 새 날짜를
+      // 보내고, 클라이언트는 그 날짜로 세션 중에도 배치를 바꾼다.
       // 상태 유일 변경은 운세 — 그 게임 날짜의 첫 접속에서 굴려 고정해, 접속 모달과
       // 판매 미리보기가 첫 판정 전에도 그날의 운세를 안다.
       const buildId = typeof action.buildId === 'string'
