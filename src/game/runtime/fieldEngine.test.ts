@@ -1181,8 +1181,9 @@ describe('GameFieldEngine 빨간 존 위치와 챔질 경과', () => {
     engine.dispose();
   });
 
-  it('renderFrame은 현재 구역에 맞는 effectiveLookForRegion 결과를 renderRegion에 넘긴다', () => {
-    const game = { ...newState(), look: { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red' } };
+  it('renderFrame은 분지 호수에서도 저장 외형을 그대로 renderRegion에 넘기고 모자를 바꾸지 않는다', () => {
+    const look = { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null };
+    const game = { ...newState(), look };
     const engine = new GameFieldEngine('world', game, [], WORLD_SPAWN);
     (engine as unknown as { def: RegionPack }).def = { ...WORLD, id: 'championship' as never };
     (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, 1000, 950);
@@ -1190,9 +1191,10 @@ describe('GameFieldEngine 빨간 존 위치와 챔질 경과', () => {
     expect(renderRegion).toHaveBeenCalledWith(
       ctx,
       expect.objectContaining({ id: 'championship' }),
-      expect.objectContaining({ look: { shirt: 0, pants: 0, outfit: 'sunset', hat: 'santa-hat' } }),
+      expect.objectContaining({ look }),
     );
-    expect(game.look.hat).toBe('cap-red');
+    // 입장·퇴장 어느 쪽도 세이브 외형을 바꾸지 않는다
+    expect(game.look).toEqual(look);
     engine.dispose();
   });
 });

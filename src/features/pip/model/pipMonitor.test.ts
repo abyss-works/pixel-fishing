@@ -264,16 +264,13 @@ describe('pipMonitor 순수 모델', () => {
     expect(tip).not.toMatch(/[·—–]/);
   });
 
-  it('아바타 외형 해석은 일반 해역·거점에서는 원 외형을 유지하고 챔피언십에서는 강제 모자를 적용한다', () => {
-    const customLook = { shirt: 10, pants: 5, outfit: 'uniform', hat: 'cap-red' };
+  it('아바타 외형 해석은 해역·거점과 관계없이 저장 외형을 그대로 쓴다', () => {
+    const customLook = { shirt: 10, pants: 5, outfit: 'uniform', hat: 'cap-red', costume: null };
+    const costumed = { ...customLook, costume: 'snowman' };
     expect(resolvePipAvatarLook(customLook, { kind: 'region', id: 'world' })).toEqual(customLook);
-    expect(resolvePipAvatarLook(customLook, { kind: 'region', id: 'championship' })).toEqual({
-      shirt: 10,
-      pants: 5,
-      outfit: 'uniform',
-      hat: 'santa-hat',
-    });
+    expect(resolvePipAvatarLook(customLook, { kind: 'region', id: 'championship' })).toEqual(customLook);
     expect(resolvePipAvatarLook(customLook, { kind: 'base', id: 'harbor' })).toEqual(customLook);
+    expect(resolvePipAvatarLook(costumed, { kind: 'region', id: 'championship' })).toEqual(costumed);
   });
 
   it('해역 정보 해석이 이벤트 구역, 일반 어군, 구역, 거점 폴백을 구분한다', () => {

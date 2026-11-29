@@ -1215,34 +1215,69 @@ describe('아이템 (세이브 v8 접기 — 가산 필드 자가 치유)', () =
     expect(dexSpeciesCount(st)).toBe(0);
   });
 
-  it('migrate: look·hats·outfits 부재 → 기본 외형과 빈 목록', () => {
+  it('migrate: look·hats·outfits·costumes 부재 → 기본 외형과 빈 목록', () => {
     const st = mig({ v: 8, gold: 5, bag: [], dex: {}, coupons: [] });
-    expect(st.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null });
+    expect(st.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
     expect(st.hats).toEqual([]);
     expect(st.outfits).toEqual([]);
+    expect(st.costumes).toEqual([]);
+    expect(st.v).toBe(10);
   });
 
   it('migrate: look·hats는 읽어 살리고 모르는 모자 id와 중복은 버린다', () => {
     const st = mig({ v: 8, outfits: ['coat'], look: { shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red' }, hats: ['cap-red', 'nope', 3, 'cap-red', 'cap-blue'] } as never);
-    expect(st.look).toEqual({ shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red' });
+    expect(st.look).toEqual({ shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red', costume: null });
     expect(st.hats).toEqual(['cap-red', 'cap-blue']);
   });
 
   it('migrate: 옛 웃옷·바지 번호는 그대로 보존하고 의상은 기본으로 읽는다', () => {
     expect(mig({ v: 8, look: { ['sh' + 'irt']: 6, ['pa' + 'nts']: 1, hat: null } } as never).look)
-      .toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null });
+      .toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null });
     expect(mig({ v: 8, look: { ['sh' + 'irt']: 1, ['pa' + 'nts']: 1, hat: null } } as never).look)
-      .toEqual({ shirt: 1, pants: 1, outfit: 'base', hat: null });
+      .toEqual({ shirt: 1, pants: 1, outfit: 'base', hat: null, costume: null });
   });
 
-  it('migrate: 갖지 않은 모자는 벗기고, 보유하지 않은 이벤트 의상은 기본 의상으로 되돌린다', () => {
+  it('migrate: 갖지 않은 모자는 벗기고, 보유하지 않은 코스튬은 없음으로 되돌린다', () => {
     expect(mig({ v: 8, look: { outfit: 'navy', hat: 'cap-red' }, hats: [] } as never).look)
-      .toEqual({ shirt: 10, pants: 5, outfit: 'base', hat: null });
-    expect(mig({ v: 8, look: { outfit: 'snowman-body', hat: null } } as never).look)
-      .toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null });
-    const owned = mig({ v: 8, outfits: ['snowman-body'], look: { outfit: 'snowman-body', hat: null } } as never);
-    expect(owned.look).toEqual({ shirt: 0, pants: 0, outfit: 'snowman-body', hat: null });
-    expect(owned.outfits).toEqual(['snowman-body']);
+      .toEqual({ shirt: 10, pants: 5, outfit: 'base', hat: null, costume: null });
+    expect(mig({ v: 8, look: { outfit: 'hood', hat: null, costume: 'snowman' }, costumes: [], outfits: ['hood'] } as never).look)
+      .toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: null });
+    const owned = mig({ v: 8, look: { outfit: 'hood', hat: null, costume: 'snowman' }, costumes: ['snowman'], outfits: ['hood'] } as never);
+    expect(owned.look).toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: 'snowman' });
+    expect(owned.costumes).toEqual(['snowman']);
+  });
+
+  it('migrate: 은퇴한 눈사람 세트 6조합을 코스튬으로 옮기고 legacy를 지운다', () => {
+    const base = { v: 10 };
+    // 1) hats만 legacy
+    expect(mig({ ...base, hats: ['snowman-head', 'cap-red'], look: { hat: null, outfit: 'base' } } as never))
+      .toMatchObject({ hats: ['cap-red'], costumes: ['snowman'], look: { costume: null } });
+    // 2) outfits만 legacy
+    expect(mig({ ...base, outfits: ['snowman-body'], look: { hat: null, outfit: 'base' } } as never))
+      .toMatchObject({ outfits: [], costumes: ['snowman'], look: { costume: null } });
+    // 3) 둘 다 보유
+    expect(mig({ ...base, hats: ['snowman-head'], outfits: ['snowman-body'], look: { hat: null, outfit: 'base' } } as never))
+      .toMatchObject({ hats: [], outfits: [], costumes: ['snowman'] });
+    // 4) look.hat이 legacy — 자동 착용
+    expect(mig({ ...base, hats: ['snowman-head'], look: { hat: 'snowman-head', outfit: 'base' } } as never))
+      .toMatchObject({ hats: [], costumes: ['snowman'], look: { hat: null, costume: 'snowman' } });
+    // 5) look.outfit이 legacy — 자동 착용
+    expect(mig({ ...base, outfits: ['snowman-body'], look: { hat: null, outfit: 'snowman-body' } } as never))
+      .toMatchObject({ outfits: [], costumes: ['snowman'], look: { outfit: 'base', costume: 'snowman' } });
+    // 6) legacy 없음 — 무변경
+    expect(mig({ ...base, hats: ['cap-red'], outfits: ['coat'], look: { hat: 'cap-red', outfit: 'coat' } } as never))
+      .toMatchObject({ hats: ['cap-red'], outfits: ['coat'], costumes: [], look: { hat: 'cap-red', outfit: 'coat', costume: null } });
+  });
+
+  it('migrate: 눈사람 세트 이관은 멱등이고 이미 있는 코스튬을 덮지 않는다', () => {
+    const once = mig({ v: 10, hats: ['snowman-head'], outfits: ['snowman-body'], look: { hat: 'snowman-head', outfit: 'snowman-body' } } as never);
+    expect(once.costumes).toEqual(['snowman']);
+    const twice = mig(once as never);
+    expect(twice.costumes).toEqual(['snowman']);
+    expect(twice.hats).toEqual([]);
+    expect(twice.outfits).toEqual([]);
+    const kept = mig({ v: 10, costumes: ['snowman'], hats: ['snowman-head'], look: { hat: null, outfit: 'base', costume: 'snowman' } } as never);
+    expect(kept.costumes).toEqual(['snowman']);
   });
 
   it('migrate: items 부재 → 빈 맵으로 채워진다', () => {

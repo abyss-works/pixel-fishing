@@ -814,6 +814,37 @@ describe('claimMail — 우편 골드 받기', () => {
     expect(again.result).toEqual({ type: 'mail', gold: 0 });
     expect(again.events).toEqual([{ type: 'claimMail', payload: { mailId: 12, gold: 0 } }]);
   });
+
+  it('코스튬 첨부 우편은 보유 목록에 한 번 더하고 결과·사건에 싣는다', () => {
+    const out = applyAction(
+      seed(),
+      { type: 'claimMail', id: 13 },
+      deps({ mail: { id: 13, gold: 0, costumes: ['snowman', 'snowman', 'nope'] } }),
+    );
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.costumes).toEqual(['snowman']);
+    expect(out.state.look.costume).toBeNull();
+    expect(out.result).toEqual({ type: 'mail', gold: 0, costumes: ['snowman'] });
+    expect(out.events).toEqual([{ type: 'claimMail', payload: { mailId: 13, gold: 0, costumes: ['snowman'] } }]);
+
+    const again = applyAction(out.state, { type: 'claimMail', id: 14 }, deps({ mail: { id: 14, gold: 0, costumes: ['snowman'] } }));
+    if (!again.ok) throw new Error(again.error);
+    expect(again.state.costumes).toEqual(['snowman']);
+    expect(again.result).toEqual({ type: 'mail', gold: 0 });
+  });
+
+  it('은퇴한 눈사람 머리·몸 첨부는 snowman 코스튬으로 매핑해 받는다', () => {
+    const out = applyAction(
+      seed(),
+      { type: 'claimMail', id: 15 },
+      deps({ mail: { id: 15, gold: 0, hats: ['snowman-head'], outfits: ['snowman-body'] } }),
+    );
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.hats).toEqual([]);
+    expect(out.state.outfits).toEqual([]);
+    expect(out.state.costumes).toEqual(['snowman']);
+    expect(out.result).toEqual({ type: 'mail', gold: 0, costumes: ['snowman'] });
+  });
 });
 
 describe('usePotion — 비약 사용', () => {
@@ -1009,11 +1040,11 @@ describe('seeTutorial', () => {
 });
 
 describe('옷장 액션', () => {
-  it('wearOutfit: 의상만 바꾸고 색·모자는 유지한다', () => {
-    const before = seed({ hats: ['cap-red'], outfits: ['vest'], look: { shirt: 2, pants: 7, outfit: 'base', hat: 'cap-red' } });
+  it('wearOutfit: 의상만 바꾸고 색·모자·코스튬은 유지한다', () => {
+    const before = seed({ hats: ['cap-red'], outfits: ['vest'], look: { shirt: 2, pants: 7, outfit: 'base', hat: 'cap-red', costume: null } });
     const out = applyAction(before, { type: 'wearOutfit', outfit: 'vest' }, deps());
     if (!out.ok) throw new Error(out.error);
-    expect(out.state.look).toEqual({ shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red' });
+    expect(out.state.look).toEqual({ shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null });
     expect(out.state.gold).toBe(before.gold);
   });
 
@@ -1023,9 +1054,59 @@ describe('옷장 액션', () => {
     expect(applyAction(seed(), { type: 'wearOutfit', outfit: 3 }, deps())).toEqual({ ok: false, error: 'bad-request' });
     expect(applyAction(seed(), { type: 'wearOutfit', outfit: 'snowman-body' }, deps())).toEqual({ ok: false, error: 'bad-request' });
     expect(applyAction(seed({ gold: 500_000 }), { type: 'wearOutfit', outfit: 'raincoat' }, deps())).toEqual({ ok: false, error: 'bad-request' });
-    const owned = applyAction(seed({ outfits: ['snowman-body'] }), { type: 'wearOutfit', outfit: 'snowman-body' }, deps());
+    const owned = applyAction(seed({ outfits: ['raincoat'] }), { type: 'wearOutfit', outfit: 'raincoat' }, deps());
     if (!owned.ok) throw new Error(owned.error);
-    expect(owned.state.look.outfit).toBe('snowman-body');
+    expect(owned.state.look.outfit).toBe('raincoat');
+  });
+
+  it('wearCostume: 코스튬만 바꾸고 색·모자·의상은 유지한다', () => {
+    const before = seed({
+      costumes: ['snowman'],
+      hats: ['cap-red'], outfits: ['coat'],
+      look: { shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: null },
+    });
+    const out = applyAction(before, { type: 'wearCostume', costume: 'snowman' }, deps());
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.look).toEqual({ shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: 'snowman' });
+    expect(out.events).toEqual([{ type: 'wearCostume', payload: { costume: 'snowman' } }]);
+  });
+
+  it('wearCostume: null로 벗으면 저장해 둔 밑모습이 그대로 돌아온다', () => {
+    const before = seed({
+      costumes: ['snowman'],
+      look: { shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: 'snowman' },
+    });
+    const out = applyAction(before, { type: 'wearCostume', costume: null }, deps());
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: null });
+    expect(out.events).toEqual([{ type: 'wearCostume', payload: { costume: null } }]);
+  });
+
+  it('wearCostume: 같은 코스튬 재착용은 상태 변경과 사건이 없다', () => {
+    const before = seed({ costumes: ['snowman'], look: { ...newState().look, costume: 'snowman' } });
+    const out = applyAction(before, { type: 'wearCostume', costume: 'snowman' }, deps());
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state).toBe(before);
+    expect(out.events).toEqual([]);
+  });
+
+  it('wearCostume: 모르는 id는 bad-request, 미보유 코스튬은 costume-not-owned다', () => {
+    expect(applyAction(seed(), { type: 'wearCostume', costume: 'nope' }, deps())).toEqual({ ok: false, error: 'bad-request' });
+    expect(applyAction(seed(), { type: 'wearCostume', costume: 3 }, deps())).toEqual({ ok: false, error: 'bad-request' });
+    expect(applyAction(seed(), { type: 'wearCostume', costume: 'snowman' }, deps())).toEqual({ ok: false, error: 'costume-not-owned' });
+    expect(applyAction(seed({ costumes: ['snowman'] }), { type: 'wearCostume', costume: 'snowman' }, deps()).ok).toBe(true);
+  });
+
+  it('코스튬을 입은 동안 옷·색·모자 변경은 밑값만 바꾼다', () => {
+    const before = seed({ costumes: ['snowman'], hats: ['cap-red'], outfits: ['vest'], look: { ...newState().look, costume: 'snowman' } });
+    const changed = applyAction(before, { type: 'changeClothes', shirt: 6, pants: 1 }, deps());
+    if (!changed.ok) throw new Error(changed.error);
+    expect(changed.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: 'snowman' });
+    const outfitted = applyAction(changed.state, { type: 'wearOutfit', outfit: 'vest' }, deps());
+    if (!outfitted.ok) throw new Error(outfitted.error);
+    const hatted = applyAction(outfitted.state, { type: 'wearHat', hat: 'cap-red' }, deps());
+    if (!hatted.ok) throw new Error(hatted.error);
+    expect(hatted.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'vest', hat: 'cap-red', costume: 'snowman' });
   });
 
   it('buyOutfit: 골드를 가격만큼 빼고 보유 의상에 더한다 (입지는 않는다)', () => {
@@ -1042,8 +1123,8 @@ describe('옷장 액션', () => {
       .toEqual({ ok: false, error: 'not-enough-gold' });
     expect(applyAction(seed({ gold: 1e9, outfits: ['raincoat'] }), { type: 'buyOutfit', outfit: 'raincoat' }, deps()))
       .toEqual({ ok: false, error: 'outfit-owned' });
-    expect(applyAction(seed({ gold: 1e9 }), { type: 'buyOutfit', outfit: 'snowman-body' }, deps()))
-      .toEqual({ ok: false, error: 'outfit-event-only' });
+    expect(applyAction(seed({ gold: 1e9 }), { type: 'buyOutfit', outfit: 'snowman' }, deps()))
+      .toEqual({ ok: false, error: 'bad-request' });
     expect(applyAction(seed({ gold: 1e9 }), { type: 'buyOutfit', outfit: 'base' }, deps()))
       .toEqual({ ok: false, error: 'outfit-event-only' });
     expect(applyAction(seed({ gold: 1e9 }), { type: 'buyOutfit', outfit: 'x' }, deps()))
@@ -1051,10 +1132,10 @@ describe('옷장 액션', () => {
   });
 
   it('changeClothes: 팔레트 번호를 바꾸고 의상·모자는 유지한다', () => {
-    const before = seed({ hats: ['cap-red'], outfits: ['coat'], look: { shirt: 0, pants: 0, outfit: 'coat', hat: 'cap-red' } });
+    const before = seed({ hats: ['cap-red'], outfits: ['coat'], look: { shirt: 0, pants: 0, outfit: 'coat', hat: 'cap-red', costume: null } });
     const out = applyAction(before, { type: 'changeClothes', shirt: 6, pants: 1 }, deps());
     if (!out.ok) throw new Error(out.error);
-    expect(out.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red' });
+    expect(out.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: null });
     expect(out.events).toEqual([]);
   });
 

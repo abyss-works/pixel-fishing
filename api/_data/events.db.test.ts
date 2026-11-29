@@ -46,7 +46,7 @@ beforeEach(() => {
   };
 });
 
-const seedMember = (nickname: string, look = { shirt: 0, pants: 0, outfit: 'base', hat: null as string | null }) =>
+const seedMember = (nickname: string, look = { shirt: 0, pants: 0, outfit: 'base', hat: null as string | null, costume: null as string | null }) =>
   seedUser(env.client, {
     uid: testUid(nextUid++),
     email: `events-data-${nextUid}@example.test`,
@@ -159,8 +159,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
   });
 
   it('챔피언십 순위(동점 선도달 우선)·look·정산 불변성과 행운왕 동점(총점→출석일→도달시각)을 검증한다', async () => {
-    const lookA = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red' };
-    const lookB = { shirt: 4, pants: 2, outfit: 'coat', hat: null };
+    const lookA = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null };
+    const lookB = { shirt: 4, pants: 2, outfit: 'coat', hat: null, costume: null };
     const a = await seedMember('선수A', lookA);
     const b = await seedMember('선수B', lookB);
 

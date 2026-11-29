@@ -1033,6 +1033,96 @@ describe('테스트 데이터베이스', () => {
     });
   });
 
+  describe('mails.costumes (0070)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+    const user = async (): Promise<string> => {
+      const uid = randomUUID();
+      await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, true)`, [uid, `${uid}@anonymous.invalid`]);
+      return uid;
+    };
+
+    it('기본값은 빈 배열이고, 미수령 legacy 눈사람 첨부만 코스튬으로 옮기며 수령 완료 행은 건드리지 않는다', async () => {
+      const uid = await user();
+      const { rows: [defRow] } = await client.query<{ costumes: unknown }>(
+        `insert into public.mails (user_id, title, body) values ($1, '기본', '본문') returning costumes`,
+        [uid],
+      );
+      expect(defRow.costumes).toEqual([]);
+
+      const { rows: [unclaimed] } = await client.query<{ id: string }>(
+        `insert into public.mails (user_id, idempotency_key, title, body, hats, outfits)
+         values ($1, 'admin-legacy', '관리자 지급', '본문', '["snowman-head","cap-red"]'::jsonb, '["snowman-body","coat"]'::jsonb)
+         returning id`,
+        [uid],
+      );
+      const { rows: [claimed] } = await client.query<{ id: string }>(
+        `insert into public.mails (user_id, title, body, hats, outfits, claimed_at)
+         values ($1, '이미 받음', '본문', '["snowman-head"]'::jsonb, '["snowman-body"]'::jsonb, now())
+         returning id`,
+        [uid],
+      );
+      const { rows: [gift] } = await client.query<{ id: string }>(
+        `insert into public.mails (user_id, idempotency_key, title, body, hats, outfits)
+         values ($1, 'snowman-gift-first-visit', '눈사람 세트 선물', '예전 본문',
+                 '["snowman-head"]'::jsonb, '["snowman-body"]'::jsonb)
+         returning id`,
+        [uid],
+      );
+
+      await client.query(migration('0070_mail_costumes.sql'));
+
+      const { rows } = await client.query<{ id: string; title: string; hats: unknown; outfits: unknown; costumes: unknown }>(
+        'select id, title, hats, outfits, costumes from public.mails where user_id = $1 order by id',
+        [uid],
+      );
+      const byId = new Map(rows.map(r => [String(r.id), r]));
+      expect(byId.get(String(unclaimed.id))).toMatchObject({
+        hats: ['cap-red'], outfits: ['coat'], costumes: ['snowman'],
+      });
+      expect(byId.get(String(claimed.id))).toMatchObject({
+        hats: ['snowman-head'], outfits: ['snowman-body'], costumes: [],
+      });
+      expect(byId.get(String(gift.id))).toMatchObject({
+        title: '눈사람 코스튬 선물', costumes: ['snowman'], hats: [], outfits: [],
+      });
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        // 복제본은 템플릿에서 시작하므로 down 검증용 눈사람 선물 행을 따로 넣는다
+        await other.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, true)`, [uid, `${uid}@anonymous.invalid`]);
+        await other.query(
+          `insert into public.mails (user_id, idempotency_key, title, body, costumes)
+           values ($1, 'snowman-gift-first-visit', '눈사람 코스튬 선물', '본문', '["snowman"]'::jsonb)`,
+          [uid],
+        );
+        await other.query(migration('0070_mail_costumes.down.sql'));
+        const { rows: afterDownCol } = await other.query(
+          `select 1 from information_schema.columns where table_schema = 'public' and table_name = 'mails' and column_name = 'costumes'`,
+        );
+        expect(afterDownCol).toHaveLength(0);
+        // down은 눈사람 선물 미수령 행만 모자·의상 첨부로 되돌린다
+        const { rows: giftRows } = await other.query<{ hats: unknown; outfits: unknown }>(
+          `select hats, outfits from public.mails where user_id = $1 and idempotency_key = 'snowman-gift-first-visit'`,
+          [uid],
+        );
+        expect(giftRows[0]).toMatchObject({ hats: ['snowman-head'], outfits: ['snowman-body'] });
+
+        await other.query(migration('0070_mail_costumes.sql'));
+        const { rows: afterUpCol } = await other.query<{ is_nullable: string; column_default: string }>(
+          `select is_nullable, column_default from information_schema.columns where table_schema = 'public' and table_name = 'mails' and column_name = 'costumes'`,
+        );
+        expect(afterUpCol).toHaveLength(1);
+        expect(afterUpCol[0].is_nullable).toBe('NO');
+        expect(afterUpCol[0].column_default).toContain('[]');
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
   describe('widget_auth_codes · widget_tokens · saves_current.last_spot (0052)', () => {
     const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
 

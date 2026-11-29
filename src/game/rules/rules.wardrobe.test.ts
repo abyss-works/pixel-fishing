@@ -14,8 +14,8 @@ describe('canWearOutfit', () => {
   it('골드·이벤트 의상은 보유 목록에 있어야 하고, 없으면 거부한다', () => {
     expect(canWearOutfit(seed({ outfits: ['vest'] }), 'vest')).toEqual({ ok: true });
     expect(canWearOutfit(seed(), 'vest')).toEqual({ ok: false, reason: 'bad-request' });
-    expect(canWearOutfit(seed({ outfits: ['snowman-body'] }), 'snowman-body')).toEqual({ ok: true });
-    expect(canWearOutfit(seed(), 'snowman-body')).toEqual({ ok: false, reason: 'bad-request' });
+    expect(canWearOutfit(seed({ outfits: ['raincoat'] }), 'raincoat')).toEqual({ ok: true });
+    expect(canWearOutfit(seed(), 'raincoat')).toEqual({ ok: false, reason: 'bad-request' });
   });
 
   it('없는 의상 id나 의상이 아닌 값은 bad-request다', () => {
@@ -58,7 +58,7 @@ describe('canBuyOutfit', () => {
   it('골드 부족·이미 보유·이벤트 의상·기본 의상·없는 id를 구분해 거부한다', () => {
     expect(canBuyOutfit(seed({ gold: 49_999 }), 'raincoat')).toEqual({ ok: false, reason: 'not-enough-gold' });
     expect(canBuyOutfit(seed({ gold: 1e9, outfits: ['raincoat'] }), 'raincoat')).toEqual({ ok: false, reason: 'outfit-owned' });
-    expect(canBuyOutfit(seed({ gold: 1e9 }), 'snowman-body')).toEqual({ ok: false, reason: 'outfit-event-only' });
+    expect(canBuyOutfit(seed({ gold: 1e9 }), 'snowman')).toEqual({ ok: false, reason: 'bad-request' });
     expect(canBuyOutfit(seed({ gold: 1e9 }), 'base')).toEqual({ ok: false, reason: 'outfit-event-only' });
     expect(canBuyOutfit(seed({ gold: 1e9 }), 'nope')).toEqual({ ok: false, reason: 'bad-request' });
   });

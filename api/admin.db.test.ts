@@ -7,7 +7,7 @@ import { ACHIEVEMENTS } from '../src/game/content/achievements.js';
 import { ENERGY_ITEM_IDS, RECIPES } from '../src/game/content/cooking.js';
 import { FISH } from '../src/game/content/fish.js';
 import { NAMED } from '../src/game/content/named.js';
-import { HATS } from '../src/game/content/wardrobe.js';
+import { COSTUMES, HATS } from '../src/game/content/wardrobe.js';
 import { newState, zoneDexMissing } from '../src/game/rules/logic.js';
 import { adminSessionHeaders, seedUser, startActionEnv, testUid, sessionHeaders, userToken } from './_dbTest/actionHarness.js';
 import type { ActionEnv } from './_dbTest/actionHarness.js';
@@ -417,6 +417,12 @@ describe('조회 결과', () => {
         owned: 1,
         total: HATS.length,
         items: [{ id: hat.id, name: hat.name, source: hat.source }],
+        equipped: null,
+      },
+      costumes: {
+        owned: 0,
+        total: COSTUMES.length,
+        items: [],
         equipped: null,
       },
       achievements: {

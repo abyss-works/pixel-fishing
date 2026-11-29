@@ -416,13 +416,41 @@ describe('우편 요청 해석 및 중복/상한 검증', () => {
     await expect(sendIdempotentMail(outfitDb, {
       userId: A,
       idempotencyKey: 'outfit-gift',
-      title: '눈사람 세트 선물',
+      title: '숲 코트 선물',
       body: '본문',
       gold: 0,
       items: [],
-      outfits: ['snowman-body', 'snowman-body'],
+      outfits: ['coat', 'coat'],
     }, NOW)).resolves.toBe(true);
-    expect(outfitQueries[0]).toContain(JSON.stringify(JSON.stringify(['snowman-body'])));
+    expect(outfitQueries[0]).toContain(JSON.stringify(JSON.stringify(['coat'])));
+
+    // 코스튬 첨부만 있는 멱등 우편은 중복을 제거하고, 모르는·은퇴 id는 거절한다
+    const costumeQueries: string[] = [];
+    const costumeDb = {
+      execute: vi.fn(async (query: unknown) => {
+        costumeQueries.push(JSON.stringify(query));
+        return { rows: [{ id: 104 }] };
+      }),
+    } as unknown as Executor;
+    await expect(sendIdempotentMail(costumeDb, {
+      userId: A,
+      idempotencyKey: 'costume-gift',
+      title: '눈사람 코스튬 선물',
+      body: '본문',
+      gold: 0,
+      items: [],
+      costumes: ['snowman', 'snowman'],
+    }, NOW)).resolves.toBe(true);
+    expect(costumeQueries[0]).toContain(JSON.stringify(JSON.stringify(['snowman'])));
+    await expect(sendIdempotentMail(costumeDb, {
+      userId: A,
+      idempotencyKey: 'costume-bad',
+      title: '잘못된 코스튬',
+      body: '본문',
+      gold: 0,
+      items: [],
+      costumes: ['snowman-head'],
+    }, NOW)).rejects.toThrow('invalid idempotent mail: costumes');
   });
 
   it('parseMailRequest·draftProblems·deliverMail은 모자 첨부(hats)를 검증하고 중복을 제거한다', async () => {
@@ -459,16 +487,16 @@ describe('우편 요청 해석 및 중복/상한 검증', () => {
 
     expect(parseMailRequest({
       title: 't', body: 'b',
-      outfits: ['snowman-body'],
+      outfits: ['coat'],
       target: { kind: 'users', recipients: [{ userId: A }] },
     })).toEqual({
       title: 't', body: 'b',
-      outfits: ['snowman-body'],
+      outfits: ['coat'],
       target: { kind: 'users', recipients: [{ userId: A, gold: 0 }] },
     });
     expect(draftProblems({
       title: '제목', body: '본문',
-      recipients: [{ userId: A, gold: 0, outfits: ['snowman-body'] }],
+      recipients: [{ userId: A, gold: 0, outfits: ['coat'] }],
     })).toEqual([]);
     expect(draftProblems({
       title: '제목', body: '본문',
@@ -478,6 +506,29 @@ describe('우편 요청 해석 및 중복/상한 검증', () => {
       title: '제목', body: '본문',
       recipients: [{ userId: A, gold: 0, outfits: ['unknown-outfit'] }],
     })).toContain('outfits');
+
+    // 코스튬 첨부도 카탈로그 id로 검증하고 모르는 id·은퇴 id는 거절한다
+    expect(parseMailRequest({
+      title: 't', body: 'b',
+      costumes: ['snowman'],
+      target: { kind: 'users', recipients: [{ userId: A }] },
+    })).toEqual({
+      title: 't', body: 'b',
+      costumes: ['snowman'],
+      target: { kind: 'users', recipients: [{ userId: A, gold: 0 }] },
+    });
+    expect(draftProblems({
+      title: '제목', body: '본문',
+      recipients: [{ userId: A, gold: 0, costumes: ['snowman'] }],
+    })).toEqual([]);
+    expect(draftProblems({
+      title: '제목', body: '본문',
+      recipients: [{ userId: A, gold: 0, costumes: ['snowman-head'] }],
+    })).toContain('costumes');
+    expect(draftProblems({
+      title: '제목', body: '본문',
+      recipients: [{ userId: A, gold: 0, costumes: ['unknown-costume'] }],
+    })).toContain('costumes');
 
     const db = mockExecutor({ foundIds: [A], sentCount: 1 });
     const first = await deliverMail(db, {
