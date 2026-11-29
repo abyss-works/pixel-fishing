@@ -65,9 +65,58 @@ export function rodAxes(state: GameState): RodAxes {
 }
 
 // 파워 수치화 — 해역 게이트가 레벨 단위 하드코딩이 아니라 이 숫자 하나를 보게 한다
-// (roadmap 2.1 "데이터 테이블 하나" 원칙). 레벨당 5씩 단조 증가(단순 선형).
+// (roadmap 2.1 "데이터 테이블 하나" 원칙). 레벨당 5씩 단조 증가(단순 선형)에 명성 가산을 더한다.
+// 합산 입구는 rodPower 한 곳이다 — powerZones와 화면·서버는 같은 값을 본다.
+// 설계 반환 FameRodBonus가 정본이다 — 기본·가산 분리 표시도 이 결과를 쓴다.
+export interface FameRodBonus {
+  /** 현재 명성(state.fame 현재값, 소급 즉시 판정) */
+  fame: number;
+  /** 레벨 기본 파워(powerOfLevel) */
+  base: number;
+  /** 명성 가산(+1/+1/+1/+4, 합계 +7) */
+  bonus: number;
+  /** 합산 파워(기본 + 가산) — rodPower와 powerZones가 쓰는 값 */
+  value: number;
+  /** 달성 단계 수(0~4) */
+  completedSteps: number;
+  /** 다음 단계 문턱(없으면 null — 500만 잠금) */
+  nextThreshold: number | null;
+}
+
+/** 명성 파워 가산 — state.fame 현재값 즉시 판정, 새 저장 필드 없음 */
+export function famePowerBonusOf(fame: number): number {
+  if (typeof fame !== 'number' || !Number.isFinite(fame) || fame <= 0) return 0;
+  const current = Math.floor(fame);
+  let bonus = 0;
+  if (current >= 500_000) bonus += 1;
+  if (current >= 1_000_000) bonus += 1;
+  if (current >= 2_000_000) bonus += 1;
+  if (current >= 5_000_000) bonus += 4;
+  return bonus;
+}
+
+/** 설계 반환 FameRodBonus — 기본·가산 분리 표시와 합산의 정본 */
+export function fameRodBonusOf(state: GameState): FameRodBonus {
+  const raw = state.fame;
+  const fame = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+  const base = powerOfLevel(state.rod);
+  const bonus = famePowerBonusOf(fame);
+  let completedSteps = 0;
+  if (fame >= 500_000) completedSteps += 1;
+  if (fame >= 1_000_000) completedSteps += 1;
+  if (fame >= 2_000_000) completedSteps += 1;
+  if (fame >= 5_000_000) completedSteps += 1;
+  const nextThreshold =
+    fame < 500_000 ? 500_000
+    : fame < 1_000_000 ? 1_000_000
+    : fame < 2_000_000 ? 2_000_000
+    : fame < 5_000_000 ? 5_000_000
+    : null;
+  return { fame, base, bonus, value: base + bonus, completedSteps, nextThreshold };
+}
+
 export function rodPower(state: GameState): number {
-  return powerOfLevel(state.rod);
+  return fameRodBonusOf(state).value;
 }
 
 // ---------- 해역 파워 게이트 (파워 기반 존, 낚싯대 zone 스탯 없음) ----------

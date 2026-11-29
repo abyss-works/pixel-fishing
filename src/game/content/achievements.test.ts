@@ -18,7 +18,7 @@ describe('업적 콘텐츠', () => {
     ]);
   });
 
-  it('수령형 업적 86종(진행 34 + 치장 52)과 누적 보너스 40종(전역 11 + 지역 21 + 유물 8)으로 총 126종이 중복 없는 id로 정의되어 있다', () => {
+  it('수령형 업적 86종(진행 34 + 치장 52)과 누적 보너스 41종(전역 12 + 지역 21 + 유물 8)으로 총 127종이 중복 없는 id로 정의되어 있다', () => {
     expect(ACHIEVEMENTS).toHaveLength(86);
     expect(new Set(ACHIEVEMENTS.map(a => a.id)).size).toBe(86);
 
@@ -28,11 +28,11 @@ describe('업적 콘텐츠', () => {
     expect(cosmetic).toHaveLength(52);
     expect(ACHIEVEMENTS.filter(a => a.reward.kind === 'hat')).toHaveLength(52);
 
-    expect(CUMULATIVE_BONUS_SERIES).toHaveLength(40);
-    expect(CUMULATIVE_BONUS_COUNT).toBe(40);
-    expect(ACHIEVEMENTS.length + CUMULATIVE_BONUS_COUNT).toBe(126);
-    expect(new Set(CUMULATIVE_BONUS_SERIES.map(s => s.id)).size).toBe(40);
-    expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'global')).toHaveLength(11);
+    expect(CUMULATIVE_BONUS_SERIES).toHaveLength(41);
+    expect(CUMULATIVE_BONUS_COUNT).toBe(41);
+    expect(ACHIEVEMENTS.length + CUMULATIVE_BONUS_COUNT).toBe(127);
+    expect(new Set(CUMULATIVE_BONUS_SERIES.map(s => s.id)).size).toBe(41);
+    expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'global')).toHaveLength(12);
     expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'zone')).toHaveLength(21);
     expect(CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'artifact')).toHaveLength(8);
   });

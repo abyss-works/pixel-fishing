@@ -137,7 +137,7 @@ describe('요약 줄', () => {
 });
 
 describe('누적 보너스 카드', () => {
-  it('40개(전체 11 + 구역 21 + 유물 8) 다단계 누적 보너스 카드를 생성한다', () => {
+  it('41개(전체 12 + 구역 21 + 유물 8) 다단계 누적 보너스 카드를 생성한다', () => {
     const boosted = seed({
       artifacts: ['mami-wata-mirror'],
       achievementCounters: {
@@ -150,8 +150,8 @@ describe('누적 보너스 카드', () => {
       },
     });
     const cards = cumulativeBonusCards(boosted);
-    expect(cards).toHaveLength(40);
-    expect(cards.filter(c => c.series.scope === 'global')).toHaveLength(11);
+    expect(cards).toHaveLength(41);
+    expect(cards.filter(c => c.series.scope === 'global')).toHaveLength(12);
     expect(cards.filter(c => c.series.scope === 'zone')).toHaveLength(21);
     expect(cards.filter(c => c.series.scope === 'artifact')).toHaveLength(8);
 
@@ -169,6 +169,12 @@ describe('누적 보너스 카드', () => {
     expect(relic.scopeLabel).toBe('유물');
     expect(relic.allDone).toBe(true);
     expect(relic.activeText).toBe('유물 증폭 +2.5%');
+
+    const fameEmpty = cards.find(c => c.series.id === 'bonus-fame-rod')!;
+    expect(fameEmpty.activeText).toBe('낚싯대 파워 아직 없음');
+    expect(fameEmpty.steps.map(s => s.deltaText)).toEqual(['+1', '+1', '+1', '+4']);
+    const fameCards = cumulativeBonusCards(seed({ fame: 1_220_000 }));
+    expect(fameCards.find(c => c.series.id === 'bonus-fame-rod')?.activeText).toBe('낚싯대 파워 +2');
   });
 
   it('바다 7구역 지역 누적 21종은 도감 포획 수로 계산하고 손맛·직접 챔질 문구를 쓰지 않으며 전역 수동 3종은 유지한다', () => {

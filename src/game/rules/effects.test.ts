@@ -69,6 +69,7 @@ describe('NO_ACHIEVEMENT_BONUSES 및 createPlayerContext', () => {
       namedWeight: 0,
       moveSpeed: 0,
       artifactBoost: 0,
+      rodPower: 0,
     });
   });
 

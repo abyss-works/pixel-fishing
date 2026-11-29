@@ -519,6 +519,7 @@ const BONUS_KIND_LABELS: Record<CumulativeBonusKind, string> = {
   namedWeight: '네임드 조우 확률',
   moveSpeed: '항해 속도',
   artifactBoost: '유물 증폭',
+  rodPower: '낚싯대 파워',
 };
 
 const DIFFICULTY_LABELS: Record<BountyDifficulty, string> = {
@@ -613,6 +614,7 @@ function buildRecipeEffectItems(recipe: Recipe): RecipeEffectItem[] {
 }
 
 function formatBonusDelta(kind: CumulativeBonusKind, value: number): string {
+  if (kind === 'rodPower') return `+${value}`;
   const pct = fmtDecimal(value * 100);
   if (kind === 'biteWaitCut') return `−${pct}%`;
   return `+${pct}%`;
@@ -632,6 +634,8 @@ function formatMetricSummary(metric: CumulativeBonusMetric, zoneName: string | n
       return `${zoneName ?? metric.zone} 도감 돌연변이 포획 수`;
     case 'artifactLevel':
       return `유물 레벨 (${metric.artifactId})`;
+    case 'fame':
+      return '명성 현재값';
   }
 }
 
