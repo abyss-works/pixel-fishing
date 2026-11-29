@@ -405,11 +405,16 @@ describe('renderRegion groundDetail 호출 순서', () => {
 describe('renderRegion 동서 원통 사본', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
-  const renderCtx = () => ({
-    setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), restore: vi.fn(),
-    fillRect: vi.fn(), fillStyle: '', beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
-    stroke: vi.fn(), createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
-  }) as unknown as CanvasRenderingContext2D;
+  const ctxOf = () => {
+    const translate = vi.fn();
+    const createRadialGradient = vi.fn(() => ({ addColorStop: vi.fn() }));
+    const ctx = {
+      setTransform: vi.fn(), save: vi.fn(), translate, restore: vi.fn(),
+      fillRect: vi.fn(), fillStyle: '', beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      stroke: vi.fn(), createRadialGradient,
+    } as unknown as CanvasRenderingContext2D;
+    return { ctx, translate, createRadialGradient };
+  };
 
   const wrapPack = (w: number): RegionPack => ({
     id: 'world' as RegionId,
@@ -436,17 +441,26 @@ describe('renderRegion 동서 원통 사본', () => {
 
   it('경계 카메라에서는 지도 사본 2개를, 경계 밖에서는 1개를 그린다', () => {
     const pack = wrapPack(1000);
-    renderRegion(renderCtx(), pack, viewOf({ x: 5, y: 200 }));
+    renderRegion(ctxOf().ctx, pack, viewOf({ x: 5, y: 200 }));
     expect(drawBoat).toHaveBeenCalledTimes(2);
     vi.clearAllMocks();
-    renderRegion(renderCtx(), pack, viewOf({ x: 500, y: 200 }));
+    renderRegion(ctxOf().ctx, pack, viewOf({ x: 500, y: 200 }));
     expect(drawBoat).toHaveBeenCalledTimes(1);
+  });
+
+  it('경계 사본 translate는 1px 틈 없이 맞닿고, 비네트는 1회만 만든다', () => {
+    const pack = wrapPack(1000); // camX=781 → 사본 0은 -781, 사본 +1은 +219
+    const { ctx, translate, createRadialGradient } = ctxOf();
+    renderRegion(ctx, pack, viewOf({ x: 5, y: 200 }));
+    // 정적 패스 → 동적 패스 순서로 같은 두 사본을 옮긴다
+    expect(translate.mock.calls.map(([x]) => x)).toEqual([-781, 219, -781, 219]);
+    expect(createRadialGradient).toHaveBeenCalledTimes(1);
   });
 
   it('경계에서는 데드존 밖 같은 편의 어군과 사거리 안에서 줄을 그린다', () => {
     const pack = wrapPack(1000);
     const school = { id: 's', spot: 'sea' as const, x: 145, y: 200 };
-    renderRegion(renderCtx(), pack, viewOf({ x: 105, y: 200 }, { schools: [school], school, phase: 'wait' }));
+    renderRegion(ctxOf().ctx, pack, viewOf({ x: 105, y: 200 }, { schools: [school], school, phase: 'wait' }));
     const calls = vi.mocked(drawFishingGear).mock.calls;
     expect(calls.length).toBe(2); // 두 사본에서 그리지만 화면에는 한 사본만 보인다
     for (const [, view] of calls) {
@@ -454,5 +468,26 @@ describe('renderRegion 동서 원통 사본', () => {
       // 같은 사본 안에서 두 점은 사거리 안 — 세계 폭을 가로지르는 줄이 없다
       expect(Math.abs(gear.school.x - gear.player.x)).toBeLessThanOrEqual(CAST_RANGE);
     }
+  });
+
+  it('동쪽 경계(x=W-5)에서도 모든 지형이 모든 동적 그리기보다 먼저다 — 배 오른쪽이 지워지지 않는다', () => {
+    const seq: string[] = [];
+    let style: unknown = '';
+    const ctx = {
+      setTransform: () => {}, save: () => {}, restore: () => {}, translate: () => {},
+      get fillStyle() { return style; },
+      set fillStyle(v: unknown) { style = v; },
+      fillRect: () => { seq.push(`fill:${String(style)}`); },
+      beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, stroke: () => {},
+      fillText: () => {}, measureText: () => ({ width: 20 }),
+      createRadialGradient: () => ({ addColorStop: () => {} }),
+    } as unknown as CanvasRenderingContext2D;
+    vi.mocked(drawBoat).mockImplementation(() => { seq.push('boat'); });
+    // camX=771, 사본 0이 화면 0..229, 사본 +1이 229..448. 플레이어 x=995는 화면 224, 배 오른쪽은 248.
+    renderRegion(ctx, wrapPack(1000), viewOf({ x: 995, y: 200 }));
+    const firstBoat = seq.indexOf('boat');
+    expect(firstBoat).toBeGreaterThan(-1);
+    expect(seq.lastIndexOf('fill:#000')).toBeLessThan(firstBoat);
+    expect(seq.slice(firstBoat).includes('fill:#000')).toBe(false);
   });
 });

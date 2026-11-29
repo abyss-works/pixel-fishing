@@ -60,9 +60,9 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
   const motionT = v.reducedMotion ? 0 : v.t;
   const look = effectiveLookForRegion(v.look ?? DEFAULT_LOOK, pack.id);
 
-  // 지도 한 사본을 그린다. 경계를 걸치면 카메라를 한 주기 옮긴 사본이 하나 더 그려지고,
-  // 정적·동적 레이어를 같은 사본에서 그려야 경계 반대편의 배·어군·연출이 사라지지 않는다.
-  const drawWorld = (camCopyX: number) => {
+  // 전 사본 정적 패스 → 전 사본 동적 패스. 사본별로 정적→동적을 완결하면
+  // 동쪽 경계에서 다음 사본의 지형이 앞 사본의 배·말풍선 오른쪽을 덮는다.
+  const drawStatic = (camCopyX: number) => {
     if (pack.map) {
       // 마스크 지형 — 육지·특화 수역이 격자에 들어 있다 (t = 구름 그림자·글린트 연출)
       // 뷰포트 컬링 — 사본 카메라에 보이는 칸만 찍는다(경계 건너편의 열이 빠지지 않게).
@@ -119,7 +119,9 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     }
     for (const l of pack.labels) drawLabel(ctx, l);
     pack.flavor?.(ctx, motionT);
+  };
 
+  const drawDynamic = (camCopyX: number) => {
     // 동적: 어군/낚싯줄/점프 연출/플레이어/타이밍 바
     drawSchools(ctx, v.schools, v.boat, motionT, true, 1, v);
     if (pack.movement === 'sail' || pack.showOthers) {
@@ -173,7 +175,14 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     const camCopyX = camX - k * b.w;
     ctx.save();
     ctx.translate(-camCopyX, -camY);
-    drawWorld(camCopyX);
+    drawStatic(camCopyX);
+    ctx.restore();
+  }
+  for (const k of copies) {
+    const camCopyX = camX - k * b.w;
+    ctx.save();
+    ctx.translate(-camCopyX, -camY);
+    drawDynamic(camCopyX);
     ctx.restore();
   }
 
