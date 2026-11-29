@@ -1,6 +1,7 @@
 // 효과 길이 가드 - 효과 길이는 전역 스타일 테마의 기준값 토큰(--duration-*)만 쓴다. 토큰 정의 밖의 스타일시트와 표현 코드에
 // 길이 리터럴(ms, s)이 새로 생기지 않게 막는다. 무한 반복 주기도 같다. 연출과 홀드가 정하는 길이는 예외다. 예외 목록은 줄이기만 한다(새 예외를 더하지 않는다).
-// 키프레임 가드 - 키프레임은 불투명도와 크기만 움직이고 위치는 건드리지 않는다. 등장 이동은 시작 스타일의 translate 전환이 맡는다.
+// 자리 가드 - 한 요소의 자리는 한 곳에서만 정한다. 위치를 움직이는 애니메이션(키프레임의 이동, translate 전환)을 쓰는 요소에는 배치 이동 유틸과 정렬용 transform을 함께 두지 않는다.
+// 정적 검사의 한계: 클래스 이름을 변수나 조건식으로 조립해 한 곳에 모이지 않는 경우, 서로 다른 규칙이 같은 요소에 겹치는 경우, 인라인 style 속성의 이동은 판정하지 못한다.
 /// <reference types="node" />
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -64,13 +65,6 @@ const EXCEPTIONS = new Map<string, string>([
   ['presentation/ui/pip/pipMonitor.css|animation: pf-pip-cover-dot 1.2s ease-in-out infinite', LOOP],
   ]);
 
-/** 키프레임 가드 예외 - 키프레임 이름. 무한 반복 이동이라 한 번 재생하는 전환으로 낼 수 없다 */
-const KEYFRAME_EXCEPTIONS = new Map<string, string>([
-  ['fx-wisp-shift', '무한 반복 상승 - 전환으로 낼 수 없다'],
-  ['catch-card-sweep-shift', '무한 반복 빛줄기 이동 - 전환으로 낼 수 없다'],
-  ['pf-pip-mutant-wisp', '무한 반복 상승 - 전환으로 낼 수 없다'],
-]);
-
 const norm = (v: string) => v.replace(/\s+/g, ' ').trim();
 
 /** 소스 한 파일의 위반 목록. 키는 `경로|선언`이다 */
@@ -92,16 +86,79 @@ export function durationOffenders(path: string, raw: string): string[] {
   return [...new Set(found)];
 }
 
-/** 키프레임 본문의 위치 이동 위반. translate 속성과 transform 이동 함수는 예외 이름 밖의 키프레임에서 쓰지 못한다 */
-export function keyframeOffenders(path: string, raw: string): string[] {
+/** 스타일시트의 규칙 하나. 감싼 at-규칙 머리글을 함께 가진다 */
+interface CssRule { selector: string; body: string; at: string[] }
+
+function cssRules(raw: string): CssRule[] {
+  const src = stripComments(raw);
+  const rules: CssRule[] = [];
+  const stack: { head: string; bodyStart: number }[] = [];
+  let headStart = 0;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === '{') { stack.push({ head: src.slice(headStart, i).trim(), bodyStart: i + 1 }); headStart = i + 1; }
+    else if (ch === '}') {
+      const { head, bodyStart } = stack.pop()!;
+      const at = stack.map(e => e.head).filter(h => h.startsWith('@'));
+      if ((!head.startsWith('@') || head.startsWith('@theme')) && !at.some(h => h.startsWith('@keyframes'))) rules.push({ selector: head, body: src.slice(bodyStart, i), at });
+      headStart = i + 1;
+    } else if (ch === ';') headStart = i + 1;
+  }
+  return rules;
+}
+
+const MOVE_IN_KEYFRAME = /(?<![\w-])translate\s*:|(?<![\w-])transform\s*:[^;}]*\b(?:translate\w*|rotate\w*|matrix\w*|perspective)\(/;
+/** 제자리 값은 배치 이동이 아니다(전환의 도착 값) */
+const REST = /^(?:none|0|0px|0 0|0px 0px)$/;
+const classesOf = (selector: string) => [...selector.matchAll(/\.([\w-]+)/g)].map(m => m[1]);
+const inStartingStyle = (r: CssRule) => r.at.some(h => h.startsWith('@starting-style'));
+
+/** 위치를 움직이는 애니메이션을 쓰는 클래스 이름. 키프레임의 이동, translate 전환, 그 키프레임을 쓰는 --animate-* 유틸이 대상이다 */
+export function movingClasses(cssSources: string[]): Set<string> {
+  const moving = new Set<string>();
+  const keyframes = new Set<string>();
+  for (const css of cssSources) {
+    for (const m of stripComments(css).matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/g)) {
+      if (MOVE_IN_KEYFRAME.test(m[2].replace(/\s+/g, ' '))) keyframes.add(m[1]);
+    }
+  }
+  const usesMoving = (value: string) => [...keyframes].some(k => new RegExp(`(?<![\\w-])${k}(?![\\w-])`).test(value));
+  for (const r of cssSources.flatMap(cssRules)) {
+    if (inStartingStyle(r)) continue;
+    for (const [, name, value] of r.body.matchAll(CSS_DECL)) {
+      if (name.startsWith('--animate-') && usesMoving(value)) moving.add(`animate-${name.slice('--animate-'.length)}`);
+      else if (name === 'animation' && usesMoving(value)) classesOf(r.selector).forEach(c => moving.add(c));
+      else if (name === 'transition' && /(?<![\w-])translate(?![\w-])/.test(value)) classesOf(r.selector).forEach(c => moving.add(c));
+    }
+  }
+  return moving;
+}
+
+/** 이동하는 클래스를 고르는 CSS 규칙 안에 배치 이동(제자리가 아닌 translate, transform)이 함께 있는 곳 */
+export function cssPlacementOffenders(path: string, raw: string, moving: Set<string>): string[] {
+  const found: string[] = [];
+  for (const r of cssRules(raw)) {
+    if (inStartingStyle(r) || !classesOf(r.selector).some(c => moving.has(c))) continue;
+    for (const [, name, value] of r.body.matchAll(CSS_DECL)) {
+      const v = norm(value);
+      if ((name === 'translate' && !REST.test(v)) || (name === 'transform' && v !== 'none')) found.push(`${path}|${norm(r.selector)}: ${name}: ${v}`);
+    }
+  }
+  return found;
+}
+
+/** 배치 이동 유틸과 정렬용 transform. 수식어(md:, hover:)와 음수를 포함한다 */
+const PLACEMENT_UTIL = /(?<![\w-])(?:[\w-]+:)*-?(?:translate-(?:x|y|z)?-?[\w[(./%-]+|\[(?:translate|transform):[^\]]*\])/;
+
+/** 이동하는 클래스가 붙은 className 식 안에 배치 이동 유틸이 함께 있는 곳 */
+export function tsPlacementOffenders(path: string, raw: string, moving: Set<string>): string[] {
   const found: string[] = [];
   const src = stripComments(raw);
-  for (const m of src.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/g)) {
-    const [, name, bodyText] = m;
-    if (KEYFRAME_EXCEPTIONS.has(name)) continue;
-    const body = bodyText.replace(/\s+/g, ' ');
-    if (/(?<![\w-])translate\s*:/.test(body)) found.push(`${path}|${name}: translate 속성`);
-    if (/(?<![\w-])transform\s*:[^;}]*\b(?:translate\w*|rotate\w*|matrix\w*|perspective)\(/.test(body)) found.push(`${path}|${name}: transform에 이동 함수`);
+  for (const m of src.matchAll(/className=(?:"[^"]*"|\{(?:[^{}]|\{[^{}]*\})*\})/g)) {
+    const expr = m[0];
+    const names: string[] = expr.match(/[\w:[\]()./%-]+/g) ?? [];
+    const hit = [...moving].find(c => names.includes(c));
+    if (hit && PLACEMENT_UTIL.test(expr.replace(/\bany\b/g, ''))) found.push(`${path}|${hit}: ${norm(expr).slice(0, 80)}`);
   }
   return found;
 }
@@ -139,21 +196,39 @@ describe('효과 길이 가드', () => {
   });
 });
 
-describe('키프레임 가드', () => {
-  it('키프레임은 위치를 움직이지 않는다(예외는 이름 단위)', () => {
-    expect(files.filter(f => f.path.endsWith('.css')).flatMap(f => keyframeOffenders(f.path, f.src))).toEqual([]);
+describe('자리 가드', () => {
+  const cssSources = files.filter(f => f.path.endsWith('.css')).map(f => f.src);
+  const moving = movingClasses(cssSources);
+
+  it('이동하는 애니메이션을 쓰는 요소에는 배치 이동이 없다(자리는 한 곳에서만 정한다)', () => {
+    const css = files.filter(f => f.path.endsWith('.css')).flatMap(f => cssPlacementOffenders(f.path, f.src, moving));
+    const ts = files.filter(f => f.path.endsWith('.tsx')).flatMap(f => tsPlacementOffenders(f.path, f.src, moving));
+    expect([...css, ...ts]).toEqual([]);
   });
 
-  it('예외 목록에 더는 해당하는 키프레임이 없는 이름이 남지 않는다', () => {
-    const names = new Set(files.filter(f => f.path.endsWith('.css')).flatMap(f => [...stripComments(f.src).matchAll(/@keyframes\s+([\w-]+)/g)].map(m => m[1])));
-    expect([...KEYFRAME_EXCEPTIONS.keys()].filter(k => !names.has(k))).toEqual([]);
+  it('스스로 이동하는 장식과 등장 이동 요소를 이동하는 클래스로 찾는다', () => {
+    for (const c of ['animate-fx-wisp', 'animate-fade-in', 'animate-catch-pop', 'pf-pip-wisp', 'catch-card-sweep', 'pf-lore-scroll']) expect(moving.has(c), c).toBe(true);
   });
 
-  it('transform 이동과 translate 속성을 잡는다', () => {
-    expect(keyframeOffenders('a.css', '@keyframes a { from { transform: translateY(3px); } to { transform: none; } }')).toHaveLength(1);
-    expect(keyframeOffenders('a.css', '@keyframes a { from { translate: 0 3px; opacity: 0; } }')).toHaveLength(1);
-    expect(keyframeOffenders('a.css', '@keyframes a-shift { from { translate: 0 3px; } }')).toHaveLength(1);
-    expect(keyframeOffenders('a.css', '@keyframes a { from { opacity: 0; transform: scale(0.8); } }')).toEqual([]);
-    expect(keyframeOffenders('a.css', '@keyframes fx-wisp-shift { from { translate: 0 3px; } }')).toEqual([]);
+  it('이동 키프레임, translate 전환, 시작 스타일을 구분한다', () => {
+    const css = '@keyframes up { from { translate: 0 9px; } } .a { animation: up 1s; } .b { transition: translate 1s; } .c { animation: fade 1s; }'
+      + ' @starting-style { .b { translate: 0 3px; } } @keyframes fade { from { opacity: 0; } }';
+    expect([...movingClasses([css])].sort()).toEqual(['a', 'b']);
+  });
+
+  it('이동하는 규칙의 제자리 아닌 translate와 transform을 잡는다', () => {
+    const mv = new Set(['a', 'b']);
+    expect(cssPlacementOffenders('x.css', '.a { translate: -80% 0; }', mv)).toHaveLength(1);
+    expect(cssPlacementOffenders('x.css', '.a::after { transform: translateX(3px); }', mv)).toHaveLength(1);
+    expect(cssPlacementOffenders('x.css', '.b { translate: 0 0; } @starting-style { .b { translate: 0 3px; } } .z { translate: 5px 0; }', mv)).toEqual([]);
+  });
+
+  it('이동하는 클래스가 붙은 요소의 translate 유틸과 정렬용 transform을 잡는다', () => {
+    const mv = new Set(['animate-x']);
+    expect(tsPlacementOffenders('a.tsx', '<i className="animate-x -translate-y-1/2" />', mv)).toHaveLength(1);
+    expect(tsPlacementOffenders('a.tsx', "<i className={cx('animate-x', '[transform:translateX(3px)]')} />", mv)).toHaveLength(1);
+    expect(tsPlacementOffenders('a.tsx', '<i className="animate-x md:translate-x-2" />', mv)).toHaveLength(1);
+    expect(tsPlacementOffenders('a.tsx', '<i className="animate-x left-1/2 top-0" />', mv)).toEqual([]);
+    expect(tsPlacementOffenders('a.tsx', '<i className="-translate-y-1/2" />', mv)).toEqual([]);
   });
 });
