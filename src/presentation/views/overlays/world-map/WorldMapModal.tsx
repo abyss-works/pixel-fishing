@@ -10,27 +10,19 @@ import {
 } from './mapView';
 import type { MapView } from './mapView';
 import { WORLD_MAP } from '../../../../game/world';
-import type { CompiledMap, Point } from '../../../../game/world/types';
+import type { Point } from '../../../../game/world/types';
 import { useSpotState } from '../../../../features/travel/service/useSpotState';
+import {
+  ATLAS_H, ATLAS_W, earthMap, renderAtlasBase, renderAtlasOverlay,
+} from './atlas';
 
 // 세계지도 모달 — 미니맵 클릭으로 열린다(이전의 "지역 탭"을 대체한다).
 // 지구 전체를 그리되 지금 항해할 수 있는 세계(구현 영역)만 컬러, 나머지는 흑백 —
 // "세계는 이만큼 남았다"는 다음 콘텐츠 예고를 색으로만 한다(라벨 없음).
-// earth 마스크(~178KB)는 이 화면에서만 쓰므로 아틀라스 모듈째 **동적 import**한다 —
-// 첫 오픈 전까지 초기 번들에 녹지 않는다. 로딩 순간엔 캔버스 자리만 유지된다.
+// earth 마스크(~178KB)를 담은 아틀라스 모듈은 **정적 import**한다 — 정적 import로 로딩 대기 없이
+// 열 때 마운트되고 청크 로드 실패가 없다. 지형은 첫 프레임에 오프스크린에 1회 캐시한다.
 // 확대·축소(휠·버튼)와 끌어서 이동을 지원한다. 지형은 배율대로 키워 그리고, 라벨·점은
 // 위치만 옮겨 크기를 유지한다. 보던 배율과 위치는 기기에 남겨 창을 닫았다 열어도 이어서 보여 준다.
-
-interface AtlasModule {
-  ATLAS_W: number;
-  ATLAS_H: number;
-  EARTH_MAP: CompiledMap;
-  renderAtlasBase: (ctx: CanvasRenderingContext2D, earth: CompiledMap) => void;
-  renderAtlasOverlay: (ctx: CanvasRenderingContext2D, worldMap: CompiledMap,
-                       player: Point | null, t: number, view: MapView) => void;
-}
-
-const DEFAULT_W = 1280, DEFAULT_H = 604;
 
 export default function WorldMapModal({ world, onClose }: {
   /** 병합 바다 씬에서 열렸는가 — 마을 씬이면 위치가 아니라 항구 점을 보여준다 */
@@ -42,18 +34,15 @@ export default function WorldMapModal({ world, onClose }: {
   const player = world ? pos : null;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const playerRef = useRef<Point | null>(player);
-  const [atlas, setAtlas] = useState<AtlasModule | null>(null);
-  // 아틀라스 로드·렌더 실패는 모달을 닫지 않고 캔버스 자리에 안내와 재시도를 남긴다
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // 아틀라스 렌더 실패는 모달을 닫지 않고 캔버스 자리에 안내와 재시도를 남긴다
   const [renderError, setRenderError] = useState<string | null>(null);
-  const [loadAttempt, setLoadAttempt] = useState(0);
   const [renderAttempt, setRenderAttempt] = useState(0);
-  const [view, setView] = useState<MapView>(() => clampView(loadMapView() ?? FULL_VIEW, DEFAULT_W, DEFAULT_H));
+  const [view, setView] = useState<MapView>(() => clampView(loadMapView() ?? FULL_VIEW, ATLAS_W, ATLAS_H));
   const viewRef = useRef(view);
   const dragRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
-  const w = atlas?.ATLAS_W ?? DEFAULT_W;
-  const h = atlas?.ATLAS_H ?? DEFAULT_H;
+  const w = ATLAS_W;
+  const h = ATLAS_H;
 
   useEffect(() => { playerRef.current = player; }, [player]);
   useEffect(() => { viewRef.current = view; saveMapView(view); }, [view]);
@@ -99,32 +88,7 @@ export default function WorldMapModal({ world, onClose }: {
     setView(v => panBy(v, p.x - d.x, p.y - d.y, w, h));
   };
   const endDrag = () => { dragRef.current = null; setDragging(false); };
-
-  // 아틀라스 모듈 로드 — 첫 오픈 때 1회 (lazy 청크: earth.mask + 렌더러).
-  // 청크 로드가 실패하면(오프라인·배포 교체) 빈 화면 대신 안내와 재시도를 보여 준다.
-  useEffect(() => {
-    let alive = true;
-    import('./atlas').then(m => {
-      if (!alive) return;
-      setAtlas({
-        ATLAS_W: m.ATLAS_W, ATLAS_H: m.ATLAS_H, EARTH_MAP: m.EARTH_MAP,
-        renderAtlasBase: m.renderAtlasBase, renderAtlasOverlay: m.renderAtlasOverlay,
-      });
-    }).catch(() => {
-      if (!alive) return;
-      setAtlas(null);
-      setLoadError('세계지도를 불러오지 못했습니다. 다시 시도해 주세요.');
-    });
-    return () => { alive = false; };
-  }, [loadAttempt]);
-
   const retry = () => {
-    if (loadError) {
-      setLoadError(null);
-      setAtlas(null);
-      setLoadAttempt(n => n + 1);
-      return;
-    }
     setRenderError(null);
     setRenderAttempt(n => n + 1);
   };
@@ -132,12 +96,11 @@ export default function WorldMapModal({ world, onClose }: {
   // 렌더 루프 — 지형은 base 오프스크린에 1회 캐시, 프레임마다 drawImage + 점멸 레이어만.
   // 렌더 예외는 모달을 죽이지 않는다 — 캔버스 자리에 안내와 재시도만 남기고 루프를 멈춘다.
   useEffect(() => {
-    if (!atlas) return;
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx || typeof requestAnimationFrame === 'undefined') return;
     const base = document.createElement('canvas');
-    base.width = atlas.ATLAS_W;
-    base.height = atlas.ATLAS_H;
+    base.width = ATLAS_W;
+    base.height = ATLAS_H;
     const bctx = base.getContext('2d');
     if (!bctx) return;
     let raf = 0;
@@ -147,7 +110,7 @@ export default function WorldMapModal({ world, onClose }: {
       try {
         // 지형은 첫 프레임에 한 번만 그려 오프스크린에 캐시한다
         if (!baseReady) {
-          atlas.renderAtlasBase(bctx, atlas.EARTH_MAP);
+          renderAtlasBase(bctx, earthMap());
           baseReady = true;
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -155,7 +118,7 @@ export default function WorldMapModal({ world, onClose }: {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(base, v.x, v.y, base.width / v.scale, base.height / v.scale,
                       0, 0, ctx.canvas.width, ctx.canvas.height);
-        atlas.renderAtlasOverlay(ctx, WORLD_MAP, playerRef.current, now / 1000, v);
+        renderAtlasOverlay(ctx, WORLD_MAP, playerRef.current, now / 1000, v);
       } catch {
         setRenderError('세계지도를 그리지 못했습니다. 다시 시도해 주세요.');
         return;
@@ -164,7 +127,7 @@ export default function WorldMapModal({ world, onClose }: {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [atlas, renderAttempt]);
+  }, [renderAttempt]);
 
   return (
     <Modal layer="stage" worldmap onClose={onClose}>
@@ -177,15 +140,10 @@ export default function WorldMapModal({ world, onClose }: {
                   aria-label="세계지도"
                   onPointerDown={onPointerDown} onPointerMove={onPointerMove}
                   onPointerUp={endDrag} onPointerCancel={endDrag} />
-          {!atlas && !loadError && (
-            <div className="absolute inset-0 flex items-center justify-center text-sm text-text-dim">
-              세계지도를 불러오는 중입니다.
-            </div>
-          )}
-          {(loadError || renderError) && (
+          {renderError && (
             <div role="alert"
                  className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bg/80 text-center px-4">
-              <p className="text-sm text-text-dim">{loadError ?? renderError}</p>
+              <p className="text-sm text-text-dim">{renderError}</p>
               <Button size="sm" onClick={retry}>다시 시도</Button>
               <p className="text-xs text-text-dim">계속 실패하면 새로고침해 주세요.</p>
             </div>

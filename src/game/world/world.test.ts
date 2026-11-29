@@ -20,7 +20,9 @@ import { CAST_RANGE } from '../rules/balance';
 import { cellDefAt, compileMap, mapBounds } from './mask';
 import { WORLD_LEGEND } from './regions/world';
 import { ANCHORS as WORLD_ANCHORS, WINDOW as WORLD_WINDOW, ROWS as WORLD_ROWS, COLS as WORLD_COLS } from './regions/generated/world.mask';
-import { EARTH_MAP, worldToEarth, implementedRect } from '../../presentation/views/overlays/world-map/atlas';
+import { earthMap, worldToEarth, implementedRect } from '../../presentation/views/overlays/world-map/atlas';
+
+const EARTH_MAP = earthMap();
 
 // 대양 어군은 날짜 시드 배치다 — 팩 공통 검증은 고정 날짜 하나로, 도달 가능성은 여러 날로 본다
 const TEST_DAY = '2026-10-18';
