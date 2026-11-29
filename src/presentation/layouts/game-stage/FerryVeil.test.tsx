@@ -27,21 +27,22 @@ function mount() {
 
 describe('FerryVeil 이동 1회 보장', () => {
   for (const reduce of [true, false]) {
-    it(`효과가 다시 실행돼도 이동과 종료가 한 번씩이다 (동작 줄이기 ${reduce ? '켜짐' : '꺼짐'})`, async () => {
+    it(`효과가 다시 실행돼도 이동과 종료가 한 번씩이다 (OS 설정과 무관하게, 동작 줄이기를 ${reduce ? '켠다' : '끈다'}고 보고할 때)`, async () => {
       stubMotion(reduce);
       const { onSurface, onMove, onDone } = mount();
       await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
       expect(onMove).toHaveBeenCalledTimes(1);
       expect(onDone).toHaveBeenCalledTimes(1);
-      expect(onSurface).toHaveBeenCalledTimes(reduce ? 0 : 1);
+      expect(onSurface).toHaveBeenCalledTimes(1);
     });
   }
 
   it('이동 응답 전에 사라지면 종료를 부르지 않는다', async () => {
-    stubMotion(true);
+    stubMotion(false);
     const onMove = vi.fn(() => new Promise<void>(res => setTimeout(res, 500)));
     const onDone = vi.fn();
     const { unmount } = render(<FerryVeil onSurface={vi.fn()} onMove={onMove} onDone={onDone} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(950); });
     unmount();
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(onMove).toHaveBeenCalledTimes(1);

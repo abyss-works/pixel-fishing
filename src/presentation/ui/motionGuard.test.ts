@@ -47,8 +47,6 @@ const TS_PATTERNS: RegExp[] = [
 /** 허용 예외 - 경로|선언. 이유를 같이 적는다 */
 const LOOP = '무한 반복 주기 - 한 번 재생하는 길이가 아니라 연출 주기라 기준값 단계가 없다';
 const EXCEPTIONS = new Map<string, string>([
-  ['index.css|animation-duration: 0.01ms', '동작 축소 시 애니메이션을 즉시 끝내는 값 - 효과 길이가 아니라 끔 처리'],
-  ['index.css|transition-duration: 0.01ms', '동작 축소 시 전환을 즉시 끝내는 값 - 효과 길이가 아니라 끔 처리'],
   ['presentation/ui/pip/pipMonitor.css|animation-duration: 0.01ms', '동작 축소 시 애니메이션을 즉시 끝내는 값 - 효과 길이가 아니라 끔 처리'],
   ['presentation/ui/pip/pipMonitor.css|transition-duration: 0.01ms', '동작 축소 시 전환을 즉시 끝내는 값 - 효과 길이가 아니라 끔 처리'],
   ['index.css|--animate-mutated-shimmer: mutated-shimmer 2.4s ease-in-out infinite', LOOP],

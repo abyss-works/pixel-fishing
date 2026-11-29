@@ -50,10 +50,11 @@ describe('EventZoneVeil 이동 1회 보장', () => {
   }
 
   it('이동 응답 전에 사라지면 종료를 부르지 않는다', async () => {
-    stubMotion(true);
+    stubMotion(false);
     const onMove = vi.fn(() => new Promise<void>(res => setTimeout(res, 500)));
     const onDone = vi.fn();
     const { unmount } = render(<EventZoneVeil mode="enter" onMove={onMove} onDone={onDone} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     unmount();
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(onMove).toHaveBeenCalledTimes(1);
@@ -86,21 +87,20 @@ describe('EventZoneVeil 겨울 덮개와 자막·키 차단', () => {
     host.remove();
   });
 
-  it('퇴장 모드에서는 돌아가기 자막을 표시하고, 동작 줄이기 설정 시 덮개 없이 즉시 전환한다', async () => {
-    stubMotion(false);
-    render(<EventZoneVeil mode="leave" onMove={() => Promise.resolve()} onDone={vi.fn()} />);
-    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
-    expect(screen.getByText('원래 있던 곳으로 돌아가고 있어요.')).toBeInTheDocument();
-
-    cleanup();
-    stubMotion(true);
-    const onMove = vi.fn(() => Promise.resolve());
-    const onDone = vi.fn();
-    render(<EventZoneVeil mode="leave" onMove={onMove} onDone={onDone} />);
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(onMove).toHaveBeenCalledTimes(1);
-    expect(onDone).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[data-event-zone-veil]')).toBeNull();
+  it('퇴장 모드에서는 OS 설정과 무관하게 돌아가기 자막과 덮개를 표시하고 한 번에 전환한다', async () => {
+    for (const reduce of [true, false]) {
+      stubMotion(reduce);
+      const onMove = vi.fn(() => Promise.resolve());
+      const onDone = vi.fn();
+      render(<EventZoneVeil mode="leave" onMove={onMove} onDone={onDone} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(280); });
+      expect(screen.getByText('원래 있던 곳으로 돌아가고 있어요.')).toBeInTheDocument();
+      expect(document.querySelector('[data-event-zone-veil]')).not.toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+      expect(onMove).toHaveBeenCalledTimes(1);
+      expect(onDone).toHaveBeenCalledTimes(1);
+      cleanup();
+    }
   });
 
   it('전환 중 Esc 키만 차단하고 다른 키 입력은 통과시킨다', async () => {

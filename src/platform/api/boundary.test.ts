@@ -416,12 +416,10 @@ describe('src 구조 경계', () => {
       expect(offenders).toEqual([]);
     });
 
-    it('동작 축소 판정 문자열은 플랫폼 어댑터와 스타일시트 둘에만 둔다', () => {
-      const cssAllowed = new Set(['index.css', 'presentation/ui/pip/pipMonitor.css']);
+    it('동작 줄이기 미디어 질의 문자열을 비테스트 소스에 두지 않는다', () => {
       const offenders = Object.entries(sources)
         .map(([key, src]) => ({ path: sourcePath(key), src }))
         .filter(({ path, src }) => !isTestFile(path) && src.includes('prefers-reduced-motion'))
-        .filter(({ path }) => (path.endsWith('.css') ? !cssAllowed.has(path) : path !== 'platform/adapters/reducedMotion.ts'))
         .map(({ path }) => path);
       expect(offenders).toEqual([]);
     });

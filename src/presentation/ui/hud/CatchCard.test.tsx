@@ -194,6 +194,5 @@ describe('획득 카드', () => {
     expect(css).toMatch(/@starting-style[\s\S]*?\.animate-catch-pop\s*\{\s*translate:\s*-24px 0;/);
     expect(css).toContain('--animate-glow-legend:');
     expect(css).toContain('.catch-card-sweep');
-    expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   });
 });
