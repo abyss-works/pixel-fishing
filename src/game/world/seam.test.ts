@@ -1,7 +1,7 @@
 // 동서 원통 경계 콘텐츠 감사 — 날짜변경선(x=0 = x=W)에서 지형·구역·라벨·시설·어군이
 // 끊기거나 겹치지 않는지 마스크와 팩 데이터를 직접 훑어 검증한다.
 import { describe, expect, it } from 'vitest';
-import { CELL_W, COLS, MASK_ROWS } from './regions/generated/world.mask';
+import { CELL_H, CELL_W, COLS, MASK_ROWS } from './regions/generated/world.mask';
 import { WORLD, WORLD_LEGEND } from './regions/world';
 import { zoneLabelAnchors } from './mask';
 import { generateWorldSchools, SEAM_SCHOOL_DEAD_ZONE } from './schools';
@@ -53,7 +53,7 @@ describe('경계 시설 — 트리거·건물·부두·라벨', () => {
   // 시설은 경계에서 한 칸(CELL_W) 이상 떨어져야 한다 — x=0..5처럼 경계에 밀착한 rect도 잡는다
   const clearOfBoundary = (r: Rect): boolean =>
     r.x >= B.x + CELL_W && r.x + r.w <= B.x + B.w - CELL_W
-    && r.y >= B.y + CELL_W && r.y + r.h <= B.y + B.h - CELL_W;
+    && r.y >= B.y + CELL_H && r.y + r.h <= B.y + B.h - CELL_H;
 
   it('건물·부두·접안 트리거는 경계에서 한 칸 이상 떨어져 있다', () => {
     const rects: [string, Rect][] = [

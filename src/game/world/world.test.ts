@@ -402,6 +402,7 @@ describe('남대서양 지도', () => {
     expect(canMove(WORLD, dock.rect.x + dock.rect.w / 2, dock.rect.y + dock.rect.h / 2)).toBe(true);
   });
 
+  // 첫 월비스베이 BFS는 360° 전역 탐색이라 부하 시 5초를 넘는다 — 단언은 그대로 두고 시간만 준다
   it('월비스베이항 출항 지점에서 모든 구역의 어군·접안 트리거에 닿는다 (희망봉 통과 포함)', () => {
     const { reachableNear, reachedRect, reachedPoint } = reachabilityCheck(WORLD, walvis);
     expect(reachedPoint(WORLD_SPAWN), '고향 항구 앞바다(희망봉을 돌아 인도양, 태평양)').toBe(true);
@@ -413,7 +414,7 @@ describe('남대서양 지도', () => {
         expect(reachableNear(s), `${day} ${s.id}에 닿을 자리가 없음`).toBe(true);
       }
     }
-  });
+  }, 30_000);
 
   it('희망봉 남쪽 바다를 지나 마다가스카르 구역과 남대서양 구역이 이어진다', () => {
     const { reachedPoint } = reachabilityCheck(WORLD, walvis);
