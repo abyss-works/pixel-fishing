@@ -1454,7 +1454,7 @@ describe('GameFieldEngine 경계 래치 거리', () => {
       for (let i = 0; i < 10 && onScene.mock.calls.length === 0; i++) { frame(t + 50, t); t += 50; }
       expect(onScene).toHaveBeenCalledTimes(1);
 
-      engine.releaseKey('ArrowRight');
+      // 키를 떼면 releaseNotices가 래치를 비우므로 누른 채로 경계를 넘는다
       // 래치 기준점(W-11)에서 wrap 16px 떨어진 5 — 원통에서는 24px 안이라 래치가 유지된다
       engine.placePlayer({ x: 5, y: 100 });
       frame(t + 50, t); t += 50;
