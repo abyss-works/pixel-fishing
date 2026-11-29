@@ -1,7 +1,7 @@
 // 브라우저 Document PiP 미니 모니터 순수 모델 (React 비의존).
 import { eventFishById } from '../../../game/content/eventFish';
 import { fishById, type FormId } from '../../../game/content/fish';
-import { RARITY } from '../../../game/content/rarity';
+import { RARITY, type RarityId } from '../../../game/content/rarity';
 import { spotById } from '../../../game/content/spots';
 import { zoneById } from '../../../game/content/zones';
 import { effectiveLookForRegion, type Look } from '../../../game/content/wardrobe';
@@ -51,6 +51,20 @@ export interface PipLeapTrigger {
   item: PipCatchItem;
   /** 효과 중재자가 정한 강도 */
   intensity: FxPlayIntensity;
+  /** 효과 지시에 실린 동작 축소 값. 켜지면 도약 물고기와 스파크를 그리지 않는다 */
+  reducedMotion: boolean;
+}
+
+/** 도약 스파크에 넘기는 등급. 등급이 후보를 정하고 중재자 강도가 상한이 된다 */
+export function pipSparkRarity(rarity: RarityId, intensity: FxPlayIntensity): RarityId {
+  if (intensity === 'small') return 'common';
+  if (intensity === 'large' && rarity === 'legendary') return 'epic';
+  return rarity;
+}
+
+/** 슬라이드 팝은 중재자 지시가 붙은 포획에서만 낸다 */
+export function pipCatchFlashes(intensity: FxPlayIntensity | null): boolean {
+  return intensity !== null;
 }
 
 export interface PipLeapFrame {
@@ -73,7 +87,7 @@ export type PipMonitorAction =
   /** 포획 버퍼와 일지 반영. 효과는 없다 */
   | { type: 'append'; item: PipCatchItem }
   /** 도약과 광채 재생 */
-  | { type: 'play'; item: PipCatchItem; intensity: FxPlayIntensity }
+  | { type: 'play'; item: PipCatchItem; intensity: FxPlayIntensity; reducedMotion: boolean }
   | { type: 'clear_exiting_log' }
   | { type: 'reset_fx' };
 
@@ -315,7 +329,7 @@ export function pipMonitorReducer(
       const nextSeq = state.nextLeapSeq + 1;
       return {
         ...state,
-        leapTrigger: { seq: nextSeq, item: action.item, intensity: action.intensity },
+        leapTrigger: { seq: nextSeq, item: action.item, intensity: action.intensity, reducedMotion: action.reducedMotion },
         nextLeapSeq: nextSeq,
       };
     }

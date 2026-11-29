@@ -1282,6 +1282,29 @@ describe('UI 시스템 가드', () => {
   });
 });
 
+describe('메뉴 줄 표식은 줄 크기를 바꾸지 않는다', () => {
+  const read = (path: string) => stripComments(Object.entries(sources).find(([key]) => rel(key) === path)![1], true);
+
+  it('표식 요소(점, 테두리)는 흐름 밖(absolute)이고 포인터를 받지 않는다', () => {
+    const src = read('ui/AttentionMark.tsx');
+    const classNames = [...src.matchAll(/className=\{cx\('([^']*)'/g)].map(m => m[1]);
+    expect(classNames).toHaveLength(2);
+    for (const names of classNames) {
+      expect(names).toMatch(/\babsolute\b/);
+      expect(names).toContain('pointer-events-none');
+    }
+  });
+
+  it('메뉴 줄은 높이와 열 폭이 고정이고 표식 유무로 달라지는 칸은 최소 폭 안에서 정렬한다', () => {
+    const src = read('views/overlays/menu/GameMenu.tsx');
+    const row = src.match(/className="relative grid [^"]*"/)?.[0] ?? '';
+    expect(row).toContain('grid-cols-[1fr_auto_20px]');
+    expect(row).toMatch(/\bh-9\b/);
+    expect(src).toMatch(/className="flex min-w-\[54px\] [^"]*"/);
+    expect(src).toMatch(/<MarkBorder\b/);
+  });
+});
+
 describe('주석 제거(stripComments)', () => {
   it('문자열과 템플릿 안의 //는 주석으로 자르지 않는다', () => {
     expect(stripComments("const u = 'https://a.b/c';", true)).toBe("const u = 'https://a.b/c';");

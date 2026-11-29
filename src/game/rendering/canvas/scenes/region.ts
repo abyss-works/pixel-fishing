@@ -110,10 +110,12 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     }
   }
   for (const l of pack.labels) drawLabel(ctx, l);
-  pack.flavor?.(ctx, v.reducedMotion ? 0 : v.t);
+  // 동작 축소에서는 모든 흔들림과 도는 움직임의 시간을 멈춘다
+  const motionT = v.reducedMotion ? 0 : v.t;
+  pack.flavor?.(ctx, motionT);
 
   // 동적: 어군/낚싯줄/점프 연출/플레이어/타이밍 바
-  drawSchools(ctx, v.schools, v.boat, v.t, true, 1, v);
+  drawSchools(ctx, v.schools, v.boat, motionT, true, 1, v);
   drawFishingGear(ctx, v);
   const jumpMinX = cam.x - 32;
   const jumpMaxX = cam.x + view.w + 32;
@@ -128,20 +130,20 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     return inBox(pt.x, pt.y);
   };
   for (const j of v.localJumps ?? []) {
-    if (inJumpView(j)) drawFishJump(ctx, j, v.fishArt);
+    if (inJumpView(j)) drawFishJump(ctx, j, v.fishArt, v.reducedMotion);
   }
   for (const j of v.peerJumps ?? []) {
-    if (inJumpView(j)) drawFishJump(ctx, j, v.fishArt);
+    if (inJumpView(j)) drawFishJump(ctx, j, v.fishArt, v.reducedMotion);
   }
   const look = effectiveLookForRegion(v.look ?? DEFAULT_LOOK, pack.id);
   if (pack.movement === 'sail' || pack.showOthers) {
     for (const o of v.others ?? []) {
       const otherView = { ...o, look: effectiveLookForRegion(o.look ?? DEFAULT_LOOK, pack.id) };
-      if (pack.movement === 'sail') drawOtherShip(ctx, otherView, v.t);
-      else drawOtherPerson(ctx, otherView, v.t);
+      if (pack.movement === 'sail') drawOtherShip(ctx, otherView, motionT);
+      else drawOtherPerson(ctx, otherView, motionT);
     }
   }
-  if (pack.movement === 'sail') drawBoat(ctx, v.player.x, v.player.y, v.t, look);
+  if (pack.movement === 'sail') drawBoat(ctx, v.player.x, v.player.y, motionT, look);
   else drawPerson(ctx, v.player.x, v.player.y, look);
   drawSpeech(ctx, v.player.x, v.player.y - 24, v.bubble ?? null);
   drawIdle(ctx, v.player.x, v.player.y - 24, v.idle ?? null);

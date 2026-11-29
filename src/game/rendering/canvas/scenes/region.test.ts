@@ -150,6 +150,31 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
     );
   });
 
+  it('동작 축소에서는 내 배와 다른 배를 시간 0으로 그린다', () => {
+    const peer = { x: 30, y: 30, nick: 'p', line: false, stale: false };
+    const view = (reducedMotion: boolean) => ({
+      boat: 1, schools: [], player: { x: 20, y: 20 }, phase: 'idle', school: null, biteT: null,
+      zone: 0, red: 0, redCenter: 0.5, t: 3.7, reducedMotion, others: [peer],
+    });
+    renderRegion(renderCtx(), basePack('world', 'sail'), view(true));
+    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 0, expect.anything());
+    expect(drawOtherShip).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 0);
+    renderRegion(renderCtx(), basePack('world', 'sail'), view(false));
+    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 3.7, expect.anything());
+  });
+
+  it('동작 축소에서는 어군이 도는 움직임이 시간에 따라 변하지 않는다', () => {
+    const draw = (t: number) => {
+      const { ctx, calls } = makeRecordingCtx();
+      renderRegion(ctx, basePack('world', 'sail'), {
+        boat: 5, schools: [{ id: 's', spot: 'pond', x: 50, y: 50 }], player: { x: 20, y: 20 }, phase: 'idle',
+        school: null, biteT: null, zone: 0, t, reducedMotion: true,
+      });
+      return calls;
+    };
+    expect(draw(0.4)).toEqual(draw(2.9));
+  });
+
   it('일반 구역에서는 look의 모자를 유지한다', () => {
     const myLook = { shirt: 1, pants: 1, hat: 'cap-blue' };
     renderRegion(renderCtx(), basePack('world', 'sail'), {

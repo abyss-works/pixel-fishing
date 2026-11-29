@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   computePipLeapFrame,
+  pipSparkRarity,
   PIP_BASE_WIDTH,
   PIP_DIORAMA_HEIGHT,
   PIP_JUMP_DURATION_S,
@@ -74,7 +75,7 @@ export default function PipDioramaStage({
     displayGameHourRef.current = displayGameHour;
   }, [getLiveGameHour, displayGameHour]);
 
-  const leapStateRef = useRef<{ item: PipCatchItem; elapsedS: number; seq: number } | null>(null);
+  const leapStateRef = useRef<{ item: PipCatchItem; elapsedS: number; seq: number; intensity: PipLeapTrigger['intensity'] } | null>(null);
   const lastAppliedLeapSeqRef = useRef(0);
 
   useEffect(() => {
@@ -92,9 +93,12 @@ export default function PipDioramaStage({
     }
     if (leapTrigger.seq <= lastAppliedLeapSeqRef.current) return;
     lastAppliedLeapSeqRef.current = leapTrigger.seq;
+    // 동작 축소 지시는 도약을 그리지 않는다
+    if (leapTrigger.reducedMotion) return;
     leapStateRef.current = {
       seq: leapTrigger.seq,
       item: leapTrigger.item,
+      intensity: leapTrigger.intensity,
       elapsedS: 0,
     };
   }, [leapTrigger, fishingActive, paused]);
@@ -104,7 +108,6 @@ export default function PipDioramaStage({
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const activeItem = leapStateRef.current?.item ?? null;
     renderPipDiorama(ctx, canvas.width, canvas.height, {
       timeMs: 0,
       gameHour: getLiveGameHourRef.current() ?? displayGameHourRef.current,
@@ -114,17 +117,9 @@ export default function PipDioramaStage({
       look,
       fishArtStyle,
       reducedMotion: true,
-      leap: fishingActive && activeItem
-        ? {
-            elapsedS: PIP_JUMP_DURATION_S / 2,
-            flipped: false,
-            rarity: activeItem.rarity,
-            form: activeItem.form,
-            fishSubject: activeItem.fishSubject,
-          }
-        : null,
+      leap: null,
     });
-  }, [spotInfo.spotName, spotInfo.seaTheme, look, fishingActive, reducedMotion, displayGameHour, leapTrigger, fishArtStyle]);
+  }, [spotInfo.spotName, spotInfo.seaTheme, look, fishingActive, reducedMotion, displayGameHour, fishArtStyle]);
 
   // 애니메이션 루프와 visibilitychange 리스너를 오프너가 아닌 PiP 창 컨텍스트에 직접 바인딩한다
   useEffect(() => {
@@ -169,7 +164,7 @@ export default function PipDioramaStage({
             ? {
                 elapsedS: activeLeap.elapsedS,
                 flipped: frame.flipped,
-                rarity: activeLeap.item.rarity,
+                rarity: pipSparkRarity(activeLeap.item.rarity, activeLeap.intensity),
                 form: activeLeap.item.form,
                 fishSubject: activeLeap.item.fishSubject,
               }

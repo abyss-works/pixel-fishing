@@ -65,6 +65,11 @@ export function guestLock(feature: GuestFeature, account: AccountLockState): rea
   return GUEST_LOCK_LINES[feature] ?? GUEST_LOCK_DEFAULT_LINES;
 }
 
+/** 줄이 열려 있어 표식(배지, 알림, 점)을 켤 수 있는지. 잠긴 줄은 알릴 것이 없다 - 표식 판정의 단일 출처 */
+export function isMarkable(feature: GuestFeature, account: AccountLockState): boolean {
+  return guestLock(feature, account) === null;
+}
+
 /** 진행 조건 문안 - 줄마다 따로 보인다. 구역에 들어서는 배 단계면 그 구역의 항로를 먼저 쓰고,
  *  구역 진입 단계가 아니면 배 단계로만 쓴다. 기능 이름이 문장의 목적어(기본, 잠금 툴팁)인지
  *  주제(topic, 기능을 먼저 소개하는 안내)인지에 따라 첫 줄의 어순만 다르다 */

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// 헤더와 칩 줄의 구성을 소스로 고정한다. 같은 구조가 다시 어긋나지 않게 하는 가드다.
+// 헤더와 HUD 칩의 구성을 소스로 고정한다. 같은 구조가 다시 어긋나지 않게 하는 가드다.
 const root = 'src/presentation';
 const read = (rel: string) => readFileSync(join(root, rel), 'utf-8');
 const code = (src: string) => src.split('\n').filter(line => !line.trim().startsWith('//')).join('\n');

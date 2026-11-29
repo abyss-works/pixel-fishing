@@ -59,7 +59,7 @@ export type SystemEventKind =
   // 비정형 호출 하위 호환
   | 'legacy.untyped';
 
-/** 효과 크기. none은 효과 없음, small은 짧고 작은 반응(장식 없음), large는 한 번 눈에 띄게 꾸밈, largest는 드문 순간의 가장 큰 효과 */
+/** 효과 강도. none은 효과 없음, small은 짧고 작은 반응(장식 없음), large는 한 번 눈에 띄게 꾸밈, largest는 드문 순간의 가장 큰 효과 */
 export type FxIntensity = 'none' | 'small' | 'large' | 'largest';
 
 /** 사건별 효과 강도. 규칙이 없는 사건은 효과 없음이다 */

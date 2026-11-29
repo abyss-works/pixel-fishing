@@ -34,6 +34,7 @@ import {
   emitRewardClaimSound,
   emitShopSellSound,
 } from '../../sound/service/soundEvents';
+import { resetFxPlayback } from '../../display/service/fxPlayback';
 import { recordPipCatch, resetPipLiveState } from '../../pip/service/pipLiveStore';
 
 // 게임 상태 소유와 액션 흐름 조율 (계층: 서비스 — 서버 권위 v0.5.0)
@@ -537,6 +538,7 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
       guestRef.current = lookup.status !== 'account';
       resetFortuneModalSession();
       resetPipLiveState();
+      resetFxPlayback();
       setGame(cloud ?? newState());
       await boot(signal);
       if (signal.aborted) return false;
@@ -636,6 +638,7 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
     applyDevReset: async (state: GameState): Promise<void> => {
       resetFortuneModalSession();
       resetPipLiveState();
+      resetFxPlayback();
       setGame(state);
       if (api.auth.isConfigured) {
         await readSave().catch(() => {});
