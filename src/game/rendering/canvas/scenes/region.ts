@@ -15,6 +15,7 @@ import {
 } from '../../pixel/sprites/scenery.js';
 import { drawFishJump, drawFishingGear, drawJudgmentFx, drawSchools, drawTimingBar, jumpPoint } from '../../pixel/sprites/overlays.js';
 import { cameraFor } from './camera.js';
+import { visibleWorldCopies } from '../../../world/wrap.js';
 import type { RegionPack, School } from '../../../world/types';
 import { FIELD_VIEW } from '../../../world/fieldView.js';
 import type { ViewSize } from '../../../world/fieldView.js';
@@ -51,116 +52,132 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
   // 2배 확대에서 그림 점이 번지지 않게 한다
   ctx.imageSmoothingEnabled = false;
   const view = v.view ?? FIELD_VIEW;
-  const cam = cameraFor(v.player, pack.bounds, view);
+  const cam = cameraFor(v.player, pack.bounds, view, !!pack.wrapX);
+  const camX = cam.x | 0, camY = cam.y | 0;
   const b = pack.bounds;
-  ctx.save();
-  ctx.translate(-(cam.x | 0), -(cam.y | 0));
-
   const openSea = !!pack.map; // mask 지역 = 전역이 바다 / village = 초지 내륙 수역
-
-  if (pack.map) {
-    // 마스크 지형 — 육지·특화 수역이 격자에 들어 있다 (t = 구름 그림자·글린트 연출)
-    // 뷰포트 컬링 — 카메라에 보이는 칸만 찍는다(병합 바다 105k셀 대응, 오픈월드 Phase 3)
-    drawMaskTerrain(ctx, pack.map, true, v.t,
-      { x: cam.x, y: cam.y, w: view.w, h: view.h });
-  } else {
-    // rect 지형 (village) — 초지 바탕 + 물 조각
-    const g = pack.ground!;
-    R(ctx, b.x, b.y, b.w, b.h, g.color);
-    for (let i = 0; i < 80; i++) R(ctx, b.x + (i * 97) % b.w, b.y + (i * 61) % b.h, 2, 2, g.dot);
-    pack.groundDetail?.(ctx, v.t);
-    for (const t of pack.terrain!) if (t.kind === 'water') drawWater(ctx, t);
-  }
-
-  // 물결 — 열린 바다는 지도 전체, 내륙 수역은 조각 위를 순환
-  if (openSea) {
-    for (let i = 0; i < pack.waveCount; i++) {
-      const wx = b.x + (i * 89 + Math.sin(v.t * 0.8 + i) * 8 + b.w) % b.w;
-      const wy = b.y + (i * 53) % b.h;
-      R(ctx, wx, wy, 7, 1, 'rgba(255,255,255,0.16)');
-    }
-  } else {
-    const waters = pack.terrain!.filter(t => t.kind === 'water');
-    for (let i = 0; i < pack.waveCount && waters.length; i++) {
-      const wx = b.x + (i * 83 + Math.sin(v.t + i) * 6 + b.w) % b.w;
-      const body = waters[i % waters.length].rect;
-      R(ctx, Math.max(body.x, Math.min(wx, body.x + body.w - 8)),
-        body.y + 6 + (i * 7) % Math.max(body.h - 10, 1), 8, 1, 'rgba(255,255,255,0.25)');
-    }
-  }
-
-  // 육지/통행판 (rect 지형) 또는 통행판만 (마스크 지형)
-  if (pack.map) {
-    for (const d of pack.decks ?? []) drawDeck(ctx, { kind: 'deck', rect: d.rect, style: d.style });
-  } else {
-    for (const t of pack.terrain!) {
-      if (t.kind === 'land') drawLand(ctx, t.rect);
-      else if (t.kind === 'deck') drawDeck(ctx, t);
-    }
-  }
-
-  // 건물 → 장식 → 라벨 → 지역 연출
-  for (const b of pack.buildings) BUILDING_SPRITES[b.sprite].draw(ctx, b.rect, b.flip);
-  for (const d of pack.decorations) {
-    switch (d.kind) {
-      case 'tree': drawTree(ctx, d.x, d.y); break;
-      case 'xmasTree': drawXmasTree(ctx, d.x, d.y); break;
-      case 'snowPine': drawSnowPine(ctx, d.x, d.y); break;
-      case 'snowman': drawSnowman(ctx, d.x, d.y); break;
-      case 'giftBox': drawGiftBox(ctx, d.x, d.y); break;
-      case 'candyCane': drawCandyCane(ctx, d.x, d.y); break;
-      case 'lantern': drawWinterLantern(ctx, d.x, d.y); break;
-    }
-  }
-  for (const l of pack.labels) drawLabel(ctx, l);
   // 동작 축소에서는 모든 흔들림과 도는 움직임의 시간을 멈춘다
   const motionT = v.reducedMotion ? 0 : v.t;
-  pack.flavor?.(ctx, motionT);
-
-  // 동적: 어군/낚싯줄/점프 연출/플레이어/타이밍 바
-  drawSchools(ctx, v.schools, v.boat, motionT, true, 1, v);
   const look = effectiveLookForRegion(v.look ?? DEFAULT_LOOK, pack.id);
-  if (pack.movement === 'sail' || pack.showOthers) {
-    for (const o of v.others ?? []) {
-      const otherView = { ...o, look: effectiveLookForRegion(o.look ?? DEFAULT_LOOK, pack.id) };
-      if (pack.movement === 'sail') drawOtherShip(ctx, otherView, motionT);
-      else drawOtherPerson(ctx, otherView, motionT);
-    }
-  }
-  // 내 말풍선은 닉네임이 없으므로 다른 플레이어의 이름표 자리에 놓는다
-  const stand = pack.movement === 'sail' ? fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT) : null;
-  let speechY = v.player.y - 24;
-  if (pack.movement === 'sail') {
-    drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat);
-    speechY = fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT).nameY;
-  } else drawPerson(ctx, v.player.x, v.player.y, look);
-  // 그리는 순서: 다른 플레이어 → 내 배와 사람 → 낚싯줄 → 튀어오르는 물고기. 줄과 물고기는 배 그림에 가려지지 않는다
-  // 배 위에서는 단계별로 사람이 서는 자리에서 줄이 나간다(다른 플레이어와 같은 기준)
-  drawFishingGear(ctx, v, stand ? fieldBoatHand(stand) : undefined);
-  const jumpMinX = cam.x - 32;
-  const jumpMaxX = cam.x + view.w + 32;
-  const jumpMinY = cam.y - 48;
-  const jumpMaxY = cam.y + view.h + 48;
-  const inBox = (px: number, py: number) =>
-    px >= jumpMinX && px <= jumpMaxX && py >= jumpMinY && py <= jumpMaxY;
-  const inJumpView = (j: JumpFx) => {
-    if (inBox(j.x, j.y)) return true;
-    if (j.toX != null && j.toY != null && inBox(j.toX, j.toY)) return true;
-    const pt = jumpPoint(j, j.t);
-    return inBox(pt.x, pt.y);
-  };
-  for (const j of v.localJumps ?? []) {
-    if (inJumpView(j)) drawFishJump(ctx, j, v.fishArt, v.reducedMotion);
-  }
-  for (const j of v.peerJumps ?? []) {
-    if (inJumpView(j)) drawFishJump(ctx, j, v.fishArt, v.reducedMotion);
-  }
-  drawSpeech(ctx, v.player.x, speechY, v.bubble ?? null);
-  drawIdle(ctx, v.player.x, speechY, v.idle ?? null);
-  drawTimingBar(ctx, v);
-  if (v.judgment) drawJudgmentFx(ctx, v, v.judgment);
 
-  // 비네팅 — 화장 가장자리를 어둡게 덮어 수중 압박감 (스크린 공간 후처리)
+  // 지도 한 사본을 그린다. 경계를 걸치면 카메라를 한 주기 옮긴 사본이 하나 더 그려지고,
+  // 정적·동적 레이어를 같은 사본에서 그려야 경계 반대편의 배·어군·연출이 사라지지 않는다.
+  const drawWorld = (camCopyX: number) => {
+    if (pack.map) {
+      // 마스크 지형 — 육지·특화 수역이 격자에 들어 있다 (t = 구름 그림자·글린트 연출)
+      // 뷰포트 컬링 — 사본 카메라에 보이는 칸만 찍는다(경계 건너편의 열이 빠지지 않게).
+      drawMaskTerrain(ctx, pack.map, true, v.t,
+        { x: camCopyX, y: camY, w: view.w, h: view.h });
+    } else {
+      // rect 지형 (village) — 초지 바탕 + 물 조각
+      const g = pack.ground!;
+      R(ctx, b.x, b.y, b.w, b.h, g.color);
+      for (let i = 0; i < 80; i++) R(ctx, b.x + (i * 97) % b.w, b.y + (i * 61) % b.h, 2, 2, g.dot);
+      pack.groundDetail?.(ctx, v.t);
+      for (const t of pack.terrain!) if (t.kind === 'water') drawWater(ctx, t);
+    }
+
+    // 물결 — 열린 바다는 지도 전체, 내륙 수역은 조각 위를 순환
+    if (openSea) {
+      for (let i = 0; i < pack.waveCount; i++) {
+        const wx = b.x + (i * 89 + Math.sin(v.t * 0.8 + i) * 8 + b.w) % b.w;
+        const wy = b.y + (i * 53) % b.h;
+        R(ctx, wx, wy, 7, 1, 'rgba(255,255,255,0.16)');
+      }
+    } else {
+      const waters = pack.terrain!.filter(t => t.kind === 'water');
+      for (let i = 0; i < pack.waveCount && waters.length; i++) {
+        const wx = b.x + (i * 83 + Math.sin(v.t + i) * 6 + b.w) % b.w;
+        const body = waters[i % waters.length].rect;
+        R(ctx, Math.max(body.x, Math.min(wx, body.x + body.w - 8)),
+          body.y + 6 + (i * 7) % Math.max(body.h - 10, 1), 8, 1, 'rgba(255,255,255,0.25)');
+      }
+    }
+
+    // 육지/통행판 (rect 지형) 또는 통행판만 (마스크 지형)
+    if (pack.map) {
+      for (const d of pack.decks ?? []) drawDeck(ctx, { kind: 'deck', rect: d.rect, style: d.style });
+    } else {
+      for (const t of pack.terrain!) {
+        if (t.kind === 'land') drawLand(ctx, t.rect);
+        else if (t.kind === 'deck') drawDeck(ctx, t);
+      }
+    }
+
+    // 건물 → 장식 → 라벨 → 지역 연출
+    for (const b of pack.buildings) BUILDING_SPRITES[b.sprite].draw(ctx, b.rect, b.flip);
+    for (const d of pack.decorations) {
+      switch (d.kind) {
+        case 'tree': drawTree(ctx, d.x, d.y); break;
+        case 'xmasTree': drawXmasTree(ctx, d.x, d.y); break;
+        case 'snowPine': drawSnowPine(ctx, d.x, d.y); break;
+        case 'snowman': drawSnowman(ctx, d.x, d.y); break;
+        case 'giftBox': drawGiftBox(ctx, d.x, d.y); break;
+        case 'candyCane': drawCandyCane(ctx, d.x, d.y); break;
+        case 'lantern': drawWinterLantern(ctx, d.x, d.y); break;
+      }
+    }
+    for (const l of pack.labels) drawLabel(ctx, l);
+    pack.flavor?.(ctx, motionT);
+
+    // 동적: 어군/낚싯줄/점프 연출/플레이어/타이밍 바
+    drawSchools(ctx, v.schools, v.boat, motionT, true, 1, v);
+    if (pack.movement === 'sail' || pack.showOthers) {
+      for (const o of v.others ?? []) {
+        const otherView = { ...o, look: effectiveLookForRegion(o.look ?? DEFAULT_LOOK, pack.id) };
+        if (pack.movement === 'sail') drawOtherShip(ctx, otherView, motionT);
+        else drawOtherPerson(ctx, otherView, motionT);
+      }
+    }
+    // 내 말풍선은 닉네임이 없으므로 다른 플레이어의 이름표 자리에 놓는다
+    const stand = pack.movement === 'sail' ? fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT) : null;
+    let speechY = v.player.y - 24;
+    if (pack.movement === 'sail') {
+      drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat);
+      speechY = fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT).nameY;
+    } else drawPerson(ctx, v.player.x, v.player.y, look);
+    // 그리는 순서: 다른 플레이어 → 내 배와 사람 → 낚싯줄 → 튀어오르는 물고기. 줄과 물고기는 배 그림에 가려지지 않는다
+    // 배 위에서는 단계별로 사람이 서는 자리에서 줄이 나간다(다른 플레이어와 같은 기준)
+    drawFishingGear(ctx, v, stand ? fieldBoatHand(stand) : undefined);
+    // 점프 연출 컬링도 사본 카메라 기준 — 경계 건너편 사본의 점프를 빠뜨리지 않는다
+    const jumpMinX = camCopyX - 32;
+    const jumpMaxX = camCopyX + view.w + 32;
+    const jumpMinY = camY - 48;
+    const jumpMaxY = camY + view.h + 48;
+    const inBox = (px: number, py: number) =>
+      px >= jumpMinX && px <= jumpMaxX && py >= jumpMinY && py <= jumpMaxY;
+    const inJumpView = (j: JumpFx) => {
+      if (inBox(j.x, j.y)) return true;
+      if (j.toX != null && j.toY != null && inBox(j.toX, j.toY)) return true;
+      const pt = jumpPoint(j, j.t);
+      return inBox(pt.x, pt.y);
+    };
+    for (const j of v.localJumps ?? []) {
+      if (inJumpView(j)) drawFishJump(ctx, j, v.fishArt, v.reducedMotion);
+    }
+    for (const j of v.peerJumps ?? []) {
+      if (inJumpView(j)) drawFishJump(ctx, j, v.fishArt, v.reducedMotion);
+    }
+    drawSpeech(ctx, v.player.x, speechY, v.bubble ?? null);
+    drawIdle(ctx, v.player.x, speechY, v.idle ?? null);
+    drawTimingBar(ctx, v);
+    if (v.judgment) drawJudgmentFx(ctx, v, v.judgment);
+  };
+
+  ctx.save();
+  // wrap 팩은 카메라가 걸치는 사본을 1~2개 고른다(경계를 걸치지 않으면 1개). 사각 팩은 사본 하나.
+  const copies = pack.wrapX
+    ? visibleWorldCopies({ x: camX, y: camY, w: view.w, h: view.h }, b)
+    : [0];
+  for (const k of copies) {
+    const camCopyX = camX - k * b.w;
+    ctx.save();
+    ctx.translate(-camCopyX, -camY);
+    drawWorld(camCopyX);
+    ctx.restore();
+  }
+
+  // 비네팅 — 화면 공간 후처리는 사본마다가 아니라 한 번만 (두 번 그리면 두 배로 어두워진다)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = vignette(ctx, view.w * SCALE, view.h * SCALE);
   ctx.fillRect(0, 0, view.w * SCALE, view.h * SCALE);

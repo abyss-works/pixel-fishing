@@ -6,6 +6,7 @@ import type { RegionPack } from '../../../world/types';
 import type { RegionId } from '../../../content/places';
 import { JUMP_S } from '../../pixel/sprites/schoolView';
 import { drawFishJump, drawFishingGear } from '../../pixel/sprites/overlays.js';
+import { CAST_RANGE } from '../../../rules/balance';
 
 vi.mock('../../pixel/sprites/actors.js', () => ({
   drawBoat: vi.fn(),
@@ -398,5 +399,60 @@ describe('renderRegion groundDetail 호출 순서', () => {
     expect(gdIdx).toBeLessThan(order.indexOf('decoration'));
     expect(gdIdx).toBeLessThan(order.indexOf('label'));
     expect(gdIdx).toBeLessThan(order.indexOf('flavor'));
+  });
+});
+
+describe('renderRegion 동서 원통 사본', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  const renderCtx = () => ({
+    setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), restore: vi.fn(),
+    fillRect: vi.fn(), fillStyle: '', beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+    stroke: vi.fn(), createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+  }) as unknown as CanvasRenderingContext2D;
+
+  const wrapPack = (w: number): RegionPack => ({
+    id: 'world' as RegionId,
+    name: '원통',
+    base: 'home',
+    info: { shortName: '원통', tagline: '', lore: '', tips: [], controls: [] },
+    bounds: { x: 0, y: 0, w, h: 400 },
+    movement: 'sail',
+    wrapX: true,
+    ground: { kind: 'grass', color: '#000', dot: '#000', mapColor: '#000' },
+    waveCount: 0,
+    terrain: [],
+    buildings: [],
+    decorations: [],
+    spawn: { x: 0, y: 0 },
+    triggers: [],
+    labels: [],
+  });
+
+  const viewOf = (player: { x: number; y: number }, extra: Partial<FieldView> = {}): FieldView => ({
+    boat: 1, schools: [], player, phase: 'idle', school: null, biteT: null,
+    zone: 0, red: 0, redCenter: 0.5, t: 0, view: { w: 448, h: 200 }, ...extra,
+  });
+
+  it('경계 카메라에서는 지도 사본 2개를, 경계 밖에서는 1개를 그린다', () => {
+    const pack = wrapPack(1000);
+    renderRegion(renderCtx(), pack, viewOf({ x: 5, y: 200 }));
+    expect(drawBoat).toHaveBeenCalledTimes(2);
+    vi.clearAllMocks();
+    renderRegion(renderCtx(), pack, viewOf({ x: 500, y: 200 }));
+    expect(drawBoat).toHaveBeenCalledTimes(1);
+  });
+
+  it('경계에서는 데드존 밖 같은 편의 어군과 사거리 안에서 줄을 그린다', () => {
+    const pack = wrapPack(1000);
+    const school = { id: 's', spot: 'sea' as const, x: 145, y: 200 };
+    renderRegion(renderCtx(), pack, viewOf({ x: 105, y: 200 }, { schools: [school], school, phase: 'wait' }));
+    const calls = vi.mocked(drawFishingGear).mock.calls;
+    expect(calls.length).toBe(2); // 두 사본에서 그리지만 화면에는 한 사본만 보인다
+    for (const [, view] of calls) {
+      const gear = view as { player: { x: number }; school: { x: number } };
+      // 같은 사본 안에서 두 점은 사거리 안 — 세계 폭을 가로지르는 줄이 없다
+      expect(Math.abs(gear.school.x - gear.player.x)).toBeLessThanOrEqual(CAST_RANGE);
+    }
   });
 });
