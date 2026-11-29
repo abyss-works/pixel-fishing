@@ -6,10 +6,12 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useAdminSubnavHost } from './viewMode';
 import { cx } from '../../ui/cx';
+import EmptyState from '../../ui/EmptyState';
 import Inset from '../../ui/Inset';
 import Note from '../../ui/Note';
 import PillButton from '../../ui/PillButton';
 import SectionTitle from '../../ui/SectionTitle';
+import Skeleton from '../../ui/Skeleton';
 import TableBox from '../../ui/TableBox';
 import TitledCell from '../../ui/TitledCell';
 
@@ -51,7 +53,15 @@ export function TabState({ loading, error, empty, emptyText, onRetry }: {
   loading?: boolean; error?: string | null; empty?: boolean; emptyText?: string;
   onRetry?: () => void;
 }) {
-  if (loading) return <Note size="xs" className="my-0">불러오는 중</Note>;
+  if (loading) {
+    return (
+      <div role="status" aria-label="불러오는 중" className="flex flex-col gap-2">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-2/3" />
+      </div>
+    );
+  }
   if (error) {
     return (
       <Inset tone="deep" className="flex flex-col items-start gap-2 p-3">
@@ -60,7 +70,7 @@ export function TabState({ loading, error, empty, emptyText, onRetry }: {
       </Inset>
     );
   }
-  if (empty) return <Note size="xs" className="my-0">{emptyText ?? '데이터가 아직 없어요.'}</Note>;
+  if (empty) return <EmptyState framed={false} message={emptyText ?? '데이터가 아직 없어요.'} />;
   return null;
 }
 
