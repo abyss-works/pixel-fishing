@@ -423,7 +423,7 @@ describe('생명의 기운 상세 모델과 묶음 순서', () => {
         description: ENERGY_DESCRIPTIONS.common,
         source: '일반 등급 물고기 기운 얻기',
         transmuteText: '희귀 기운으로 변환 (10:1)',
-        note: '부엌에서 요리하거나 희귀 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.',
+        note: '부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 희귀 기운으로 바꿀 수 있어요.',
       },
       {
         id: ENERGY_ITEM_IDS.rare,
@@ -435,7 +435,7 @@ describe('생명의 기운 상세 모델과 묶음 순서', () => {
         description: ENERGY_DESCRIPTIONS.rare,
         source: '희귀 등급 물고기 기운 얻기',
         transmuteText: '영웅 기운으로 변환 (10:1)',
-        note: '부엌에서 요리하거나 위 등급 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.',
+        note: '부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.',
       },
       {
         id: ENERGY_ITEM_IDS.epic,
@@ -447,7 +447,7 @@ describe('생명의 기운 상세 모델과 묶음 순서', () => {
         description: ENERGY_DESCRIPTIONS.epic,
         source: '영웅 등급 물고기 기운 얻기',
         transmuteText: '전설 기운으로 변환 (10:1)',
-        note: '부엌에서 요리하거나 위 등급 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.',
+        note: '부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.',
       },
       {
         id: ENERGY_ITEM_IDS.legendary,
@@ -459,13 +459,13 @@ describe('생명의 기운 상세 모델과 묶음 순서', () => {
         description: ENERGY_DESCRIPTIONS.legendary,
         source: '전설 등급 물고기 기운 얻기',
         transmuteText: null,
-        note: '부엌에서 도시락과 미끼를 요리할 때 쓰며, 물고기에서 기운 얻기로 모아요.',
+        note: '부엌에서 도시락과 미끼를 만들 때 써요.',
       },
     ]);
-    expect(energyDetailNote('common')).toBe('부엌에서 요리하거나 희귀 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.');
-    expect(energyDetailNote('rare')).toBe('부엌에서 요리하거나 위 등급 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.');
-    expect(energyDetailNote('epic')).toBe('부엌에서 요리하거나 위 등급 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.');
-    expect(energyDetailNote('legendary')).toBe('부엌에서 도시락과 미끼를 요리할 때 쓰며, 물고기에서 기운 얻기로 모아요.');
+    expect(energyDetailNote('common')).toBe('부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 희귀 기운으로 바꿀 수 있어요.');
+    expect(energyDetailNote('rare')).toBe('부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.');
+    expect(energyDetailNote('epic')).toBe('부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.');
+    expect(energyDetailNote('legendary')).toBe('부엌에서 도시락과 미끼를 만들 때 써요.');
   });
 });
 
@@ -491,7 +491,7 @@ describe('교환 재료 묶음과 상세 모델', () => {
       zoneName: '태평양',
       namedName: '메갈로돈',
       source: '태평양 메갈로돈 토벌',
-      note: '수배판에서 유물을 교환하거나 강화할 때 쓰며, 네임드 토벌 보상으로 얻어요.',
+      note: '수배판 유물 탭에서 유물과 교환하거나 그 유물을 강화할 때 써요.',
     });
 
     const mirrorMat = view.materials.find(m => m.id === 'mat-clouded-mirror')!;
@@ -503,7 +503,7 @@ describe('교환 재료 묶음과 상세 모델', () => {
       zoneName: '남대서양',
       namedName: '아다마스토르',
       source: '남대서양 아다마스토르 토벌',
-      note: '수배판에서 유물을 교환할 때 쓰며, 네임드 토벌 보상으로 얻어요.',
+      note: '수배판 유물 탭에서 유물과 교환할 때 써요.',
     });
 
     const ropeMat = view.materials.find(m => m.id === 'mat-wet-sargasso-rope')!;
@@ -515,7 +515,7 @@ describe('교환 재료 묶음과 상세 모델', () => {
       zoneName: '북대서양',
       namedName: '구아반세스',
       source: '북대서양 구아반세스 토벌',
-      note: '수배판에서 유물을 교환할 때 쓰며, 네임드 토벌 보상으로 얻어요.',
+      note: '수배판 유물 탭에서 유물과 교환할 때 써요.',
     });
 
     for (const m of view.materials) {
@@ -527,9 +527,9 @@ describe('교환 재료 묶음과 상세 모델', () => {
       expect(FORBIDDEN_PUNCT.test(m.note)).toBe(false);
     }
     expect(FORBIDDEN_PUNCT.test(ITEM_GROUP_HINT.material)).toBe(false);
-    expect(materialDetailNote({ grade: 'rare' })).toBe('수배판에서 유물을 교환하거나 강화할 때 쓰며, 네임드 토벌 보상으로 얻어요.');
-    expect(materialDetailNote({ grade: 'epic' })).toBe('수배판에서 유물을 교환하거나 강화할 때 쓰며, 네임드 토벌 보상으로 얻어요.');
-    expect(materialDetailNote({ grade: 'legendary' })).toBe('수배판에서 유물을 교환할 때 쓰며, 네임드 토벌 보상으로 얻어요.');
+    expect(materialDetailNote({ grade: 'rare' })).toBe('수배판 유물 탭에서 유물과 교환하거나 그 유물을 강화할 때 써요.');
+    expect(materialDetailNote({ grade: 'epic' })).toBe('수배판 유물 탭에서 유물과 교환하거나 그 유물을 강화할 때 써요.');
+    expect(materialDetailNote({ grade: 'legendary' })).toBe('수배판 유물 탭에서 유물과 교환할 때 써요.');
   });
 
   it('보유 중만 보기 필터는 교환 재료 수량 1개 이상만 남기고 재료만 보유해도 빈 상태가 아니다', () => {

@@ -200,14 +200,14 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('12.5개')).toBeInTheDocument();
     expect(within(dialog).getByText('변환 단계')).toBeInTheDocument();
     expect(within(dialog).getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '희귀 기운으로 변환 (10:1)')).toBeInTheDocument();
-    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '부엌에서 요리하거나 희귀 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.')).toBeInTheDocument();
+    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '-부엌에서 도시락과 미끼를 만들 때 써요.-부엌의 기운 변환 탭에서 희귀 기운으로 바꿀 수 있어요.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
     expect(within(dialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
 
     // 본문 순서: 로어 → 정보(보유 수량) → 안내 문구
     const descEl = within(dialog).getByText(ENERGY_DESCRIPTIONS.common);
     const qtyEl = within(dialog).getByText('보유 수량');
-    const noteEl = within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '부엌에서 요리하거나 희귀 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.');
+    const noteEl = within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '-부엌에서 도시락과 미끼를 만들 때 써요.-부엌의 기운 변환 탭에서 희귀 기운으로 바꿀 수 있어요.');
     expect(descEl.compareDocumentPosition(qtyEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(qtyEl.compareDocumentPosition(noteEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
@@ -217,7 +217,7 @@ describe('ItemDetail', () => {
     dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('(희귀)')).toHaveAttribute('data-rarity', 'rare');
     expect(within(dialog).getByText('3개')).toBeInTheDocument();
-    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '부엌에서 요리하거나 위 등급 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.')).toBeInTheDocument();
+    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '-부엌에서 도시락과 미끼를 만들 때 써요.-부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.')).toBeInTheDocument();
 
     cleanup();
     const legendary = view.energy.find(e => e.grade === 'legendary')!;
@@ -226,7 +226,7 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('(전설)')).toHaveAttribute('data-rarity', 'legendary');
     expect(within(dialog).getByText(ENERGY_DESCRIPTIONS.legendary)).toBeInTheDocument();
     expect(within(dialog).queryByText('변환 단계')).toBeNull();
-    expect(within(dialog).getByText('부엌에서 도시락과 미끼를 요리할 때 쓰며, 물고기에서 기운 얻기로 모아요.')).toBeInTheDocument();
+    expect(within(dialog).getByText('부엌에서 도시락과 미끼를 만들 때 써요.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
   });
 
@@ -252,7 +252,7 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('획득처')).toBeInTheDocument();
     expect(within(dialog).getByText('메갈로돈')).toBeInTheDocument();
     expect(within(dialog).getByText('4개')).toBeInTheDocument();
-    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '수배판에서 유물을 교환하거나 강화할 때 쓰며, 네임드 토벌 보상으로 얻어요.')).toBeInTheDocument();
+    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '수배판 유물 탭에서 유물과 교환하거나 그 유물을 강화할 때 써요.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
     expect(within(dialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
 
@@ -268,7 +268,7 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('(전설)')).toHaveAttribute('data-rarity', 'legendary');
     expect(within(dialog).getByText('아다마스토르')).toBeInTheDocument();
     expect(within(dialog).getByText('1개')).toBeInTheDocument();
-    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '수배판에서 유물을 교환할 때 쓰며, 네임드 토벌 보상으로 얻어요.')).toBeInTheDocument();
+    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '수배판 유물 탭에서 유물과 교환할 때 써요.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
   });
 });

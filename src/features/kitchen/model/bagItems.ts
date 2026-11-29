@@ -45,22 +45,22 @@ export const ITEM_GROUP_HINT = {
   lunch: recipeEffectNote('lunch'),
   bait: recipeEffectNote('bait'),
   potion: '사용하면 하루 동안 모든 행운 효과가 올라요.',
-  material: '네임드를 토벌하면 보상으로 얻어요.\n수배판 유물 탭에서 유물과 바꾸거나 유물을 강화할 때 써요.',
+  material: '네임드 토벌 보상으로 수배판에서 받아요.\n수배판 유물 탭에서 유물과 교환하거나, 희귀와 영웅 유물을 강화할 때 써요.',
 } as const;
 const POTION_DETAIL_NOTE = `하루 동안 이어져요. 하루는 ${GAME_DAY_RESET_TEXT}에 새로 시작해요.`;
 
 /** 생명의 기운 등급별 상세 안내 문구 — 일반·희귀/영웅·전설 3분기 */
 export function energyDetailNote(grade: RarityId): string {
-  if (grade === 'common') return '부엌에서 요리하거나 희귀 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.';
-  if (grade === 'legendary') return '부엌에서 도시락과 미끼를 요리할 때 쓰며, 물고기에서 기운 얻기로 모아요.';
-  return '부엌에서 요리하거나 위 등급 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.';
+  if (grade === 'common') return '부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 희귀 기운으로 바꿀 수 있어요.';
+  if (grade === 'legendary') return '부엌에서 도시락과 미끼를 만들 때 써요.';
+  return '부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.';
 }
 
 /** 교환 재료 상세 안내 문구 — 연결 유물의 강화 가능 여부로 분기한다 */
 export function materialDetailNote(artifact: Pick<Artifact, 'grade'>): string {
   return artifactHasLevel(artifact)
-    ? '수배판에서 유물을 교환하거나 강화할 때 쓰며, 네임드 토벌 보상으로 얻어요.'
-    : '수배판에서 유물을 교환할 때 쓰며, 네임드 토벌 보상으로 얻어요.';
+    ? '수배판 유물 탭에서 유물과 교환하거나 그 유물을 강화할 때 써요.'
+    : '수배판 유물 탭에서 유물과 교환할 때 써요.';
 }
 const LUCK_TARGETS = ['rarity', 'named', 'sell'] as const;
 const luckMultText = (x: number): string => `×${(1 + x).toFixed(2)}`;

@@ -102,7 +102,7 @@ export function resolveItemDetail(id: string): ItemDetailInfo | null {
       effects: [],
       durationMinutes: null,
       durationLabel: null,
-      note: item.rarity ? energyDetailNote(item.rarity) : '부엌에서 도시락과 미끼를 요리할 때 쓰며, 물고기에서 기운 얻기로 모아요.',
+      note: item.rarity ? energyDetailNote(item.rarity) : '부엌에서 도시락과 미끼를 만들 때 써요.',
     };
   }
   const artifact = ARTIFACTS.find(a => a.materialId === id);
@@ -112,7 +112,7 @@ export function resolveItemDetail(id: string): ItemDetailInfo | null {
     effects: [],
     durationMinutes: null,
     durationLabel: null,
-    note: artifact ? materialDetailNote(artifact) : '수배판에서 유물을 교환하거나 강화할 때 쓰며, 네임드 토벌 보상으로 얻어요.',
+    note: artifact ? materialDetailNote(artifact) : '수배판 유물 탭에서 유물과 교환할 때 써요.',
   };
 }
 
