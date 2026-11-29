@@ -174,9 +174,9 @@ describe('누적 보너스 카드', () => {
     const fameEmpty = cards.find(c => c.series.id === 'bonus-fame-rod')!;
     expect(fameEmpty.scopeLabel).toBe('특수');
     expect(fameEmpty.activeText).toBe('낚싯대 파워 아직 없음');
-    expect(fameEmpty.steps.map(s => s.deltaText)).toEqual(['+1', '+1', '+1', '+1']);
+    expect(fameEmpty.steps.map(s => s.deltaText)).toEqual(['+5', '+5', '+5', '+5']);
     const fameCards = cumulativeBonusCards(seed({ fame: 1_220_000 }));
-    expect(fameCards.find(c => c.series.id === 'bonus-fame-rod')?.activeText).toBe('낚싯대 파워 +2');
+    expect(fameCards.find(c => c.series.id === 'bonus-fame-rod')?.activeText).toBe('낚싯대 파워 +10');
   });
 
   it('바다 7구역 지역 누적 21종은 도감 포획 수로 계산하고 손맛·직접 챔질 문구를 쓰지 않으며 전역 수동 3종은 유지한다', () => {
