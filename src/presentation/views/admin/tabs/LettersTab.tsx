@@ -6,6 +6,7 @@ import DataTable from '../../../ui/DataTable';
 import Modal from '../../../ui/Modal';
 import Note from '../../../ui/Note';
 import { cx } from '../../../ui/cx';
+import { useDialogs } from '../../../ui/useDialogs';
 import { fmtDT } from '../../../../features/admin/model/metrics';
 import { adminIdentityLookup, adminUserLabel } from '../../../../features/admin/model/adminViews';
 import { repliesForUser } from '../../../../features/admin/model/sentMailView';
@@ -33,6 +34,7 @@ export default function LettersTab({ onCompose }: {
   const usersQuery = useAdminQuery(adminKeys.users, readAdminUsers, granted);
   const mailsQuery = useAdminQuery(adminKeys.mails, readAdminMails, granted);
   const markHandled = useAdminLetterHandled();
+  const { confirm, dialogs } = useDialogs();
   const [busy, setBusy] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [viewingUserId, setViewingUserId] = useState<string | null>(null);
@@ -61,6 +63,15 @@ export default function LettersTab({ onCompose }: {
   }, [letters, mails]);
 
   const toggle = async (id: number, handled: boolean) => {
+    const ok = await confirm({
+      layer: 'app',
+      title: handled ? '편지 처리 완료' : '편지 처리 취소',
+      confirmLabel: handled ? '처리 완료' : '처리 취소',
+      body: handled
+        ? '이 편지를 처리 완료로 표시할까요?'
+        : '이 편지의 처리 완료 표시를 되돌릴까요?',
+    });
+    if (!ok) return;
     setBusy(id);
     setFailure(null);
     try {
@@ -167,6 +178,7 @@ export default function LettersTab({ onCompose }: {
           </div>
         </Modal>
       )}
+      {dialogs}
     </>
   );
 }

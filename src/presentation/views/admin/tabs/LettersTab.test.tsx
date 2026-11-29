@@ -81,9 +81,14 @@ describe('LettersTab', () => {
     fireEvent.click(within(row).getByRole('button', { name: '우편으로 답장' }));
     expect(mocks.compose).toHaveBeenCalledWith(UID);
     fireEvent.click(within(row).getByRole('button', { name: '처리 완료' }));
+    const doneDialog = await screen.findByRole('dialog', { name: '편지 처리 완료' });
+    expect(mocks.letterHandled).not.toHaveBeenCalled();
+    fireEvent.click(within(doneDialog).getByRole('button', { name: '처리 완료' }));
     await waitFor(() => expect(mocks.letterHandled).toHaveBeenCalledWith(1, true));
     const done = screen.getByText('고마워요').closest('tr')!;
     fireEvent.click(within(done).getByRole('button', { name: '처리 취소' }));
+    const cancelDialog = await screen.findByRole('dialog', { name: '편지 처리 취소' });
+    fireEvent.click(within(cancelDialog).getByRole('button', { name: '처리 취소' }));
     await waitFor(() => expect(mocks.letterHandled).toHaveBeenLastCalledWith(2, false));
   });
 

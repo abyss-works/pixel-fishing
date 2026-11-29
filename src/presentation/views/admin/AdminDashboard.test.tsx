@@ -166,6 +166,8 @@ describe('운영자(maintainer) 공통 대시보드 통합', () => {
 
     const badgeBtn = screen.getByRole('button', { name: '채팅 운영진 별 표기' });
     fireEvent.click(badgeBtn);
+    const badgeDialog = await screen.findByRole('dialog', { name: '채팅 별 표기 켜기' });
+    fireEvent.click(within(badgeDialog).getByRole('button', { name: '켜기' }));
     await waitFor(() => expect(setStaffBadge).toHaveBeenCalledWith(true));
   });
 });

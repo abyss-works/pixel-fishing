@@ -46,6 +46,12 @@ describe('NoticesTab', () => {
     expect(await screen.findByText('등록된 공지가 없어요.')).toBeInTheDocument();
   });
 
+  it('공지 목록을 불러오는 동안 스켈레톤을 보인다', async () => {
+    mockApi.readNotices.mockImplementation(() => new Promise(() => {}));
+    renderTab();
+    expect(screen.getByRole('status', { name: '공지 목록을 불러오는 중' })).toBeInTheDocument();
+  });
+
   it('공지 목록에서 활성·예약·마감 상태 배지와 본문 펼치기·즉시 마감·삭제 확인을 처리한다', async () => {
     mockApi.notices = [
       {
@@ -109,12 +115,14 @@ describe('NoticesTab', () => {
     await waitFor(() => expect(mockApi.writeNotice).toHaveBeenCalledWith({ op: 'delete', id: 3 }));
   });
 
-  it('새 공지 등록 버튼을 눌러야 작성 폼이 열리고, 입력값을 검증하고 등록 요청을 보낸다', async () => {
+  it('새 공지 등록 버튼을 눌러야 작성 창이 열리고, 입력값을 검증하고 확인 뒤 등록 요청을 보낸다', async () => {
     renderTab();
     await screen.findByText('등록된 공지가 없어요.');
     expect(screen.queryByLabelText(/^제목/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '닫기' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '새 공지 등록' }));
+    expect(screen.getByRole('dialog', { name: '새 공지' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '공지 등록' }));
     expect(screen.getByText(/제목은 1자 이상/)).toBeInTheDocument();
     expect(mockApi.writeNotice).not.toHaveBeenCalled();
@@ -125,6 +133,9 @@ describe('NoticesTab', () => {
     fireEvent.change(screen.getByLabelText(/^마감 시각/), { target: { value: '2026-11-26T22:00' } });
 
     fireEvent.click(screen.getByRole('button', { name: '공지 등록' }));
+    expect(mockApi.writeNotice).not.toHaveBeenCalled();
+    const confirmDialog = await screen.findByRole('dialog', { name: '공지 등록' });
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: '등록' }));
     await waitFor(() => expect(mockApi.writeNotice).toHaveBeenCalledWith({
       op: 'create',
       title: '서버 점검',
@@ -133,6 +144,42 @@ describe('NoticesTab', () => {
       endsAt: new Date('2026-11-26T22:00').toISOString(),
     }));
     expect(await screen.findByText('새 공지를 등록했어요.')).toBeInTheDocument();
+  });
+
+  it('공지 수정 저장도 확인 창을 거치고 취소하면 요청하지 않는다', async () => {
+    mockApi.notices = [
+      {
+        id: 7,
+        title: '수정할 공지',
+        body: '원래 본문',
+        startsAt: '2026-11-26T11:00:00.000Z',
+        endsAt: '2026-11-26T14:00:00.000Z',
+        createdAt: '2026-11-26T10:00:00.000Z',
+        createdBy: 'admin-1',
+        updatedAt: '2026-11-26T10:00:00.000Z',
+      },
+    ];
+
+    renderTab();
+    const row = (await screen.findByText('수정할 공지')).closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: '수정' }));
+    expect(screen.getByRole('dialog', { name: '공지 수정' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^본문/), { target: { value: '고친 본문' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
+    const confirmDialog = await screen.findByRole('dialog', { name: '공지 수정 저장' });
+    fireEvent.click(within(confirmDialog).getAllByRole('button', { name: '닫기' })[0]);
+    expect(mockApi.writeNotice).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: '공지 수정' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
+    const againDialog = await screen.findByRole('dialog', { name: '공지 수정 저장' });
+    fireEvent.click(within(againDialog).getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mockApi.writeNotice).toHaveBeenCalledWith(expect.objectContaining({
+      op: 'update',
+      id: 7,
+      body: '고친 본문',
+    })));
   });
 
   it('즉시 마감과 삭제가 끝난 뒤 해당 행의 조치 버튼이 다시 활성화된다', async () => {

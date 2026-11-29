@@ -2,13 +2,18 @@
 import { useEffect, useRef, useState } from 'react';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
+import ButtonRow from '../../../ui/ButtonRow';
 import CheckToggle from '../../../ui/CheckToggle';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Field from '../../../ui/Field';
 import { fmtGold } from '../../../ui/format';
 import ItemBadge from '../../../ui/ItemBadge';
+import Modal from '../../../ui/Modal';
+import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
 import SelectList from '../../../ui/SelectList';
+import Skeleton from '../../../ui/Skeleton';
 import TextInput from '../../../ui/TextInput';
 import { useDialogs } from '../../../ui/useDialogs';
 import {
@@ -192,6 +197,17 @@ export default function CouponsTab() {
       return;
     }
 
+    const editing = editingCode !== null;
+    const ok = await confirm({
+      layer: 'app',
+      title: editing ? '쿠폰 수정 저장' : '쿠폰 발행',
+      confirmLabel: editing ? '저장' : '발행',
+      body: editing
+        ? `'${built.request.code}' 쿠폰 수정을 저장할까요? 저장한 내용은 쿠폰 목록에 바로 반영돼요.`
+        : `'${built.request.code}' 쿠폰을 발행할까요? 발행한 쿠폰은 쿠폰 목록에 바로 반영돼요.`,
+    });
+    if (!ok || savingForm || (editing && busyCodes.has(built.request.code))) return;
+
     setSavingForm(true);
     try {
       await writeCoupon(built.request);
@@ -208,9 +224,18 @@ export default function CouponsTab() {
 
   const handleToggleActive = async (c: AdminCouponRow) => {
     if (busyCodes.has(c.code) || (savingForm && editingCodeRef.current === c.code)) return;
+    const nextActive = !c.active;
+    const ok = await confirm({
+      layer: 'app',
+      title: nextActive ? '쿠폰 활성화' : '쿠폰 비활성화',
+      confirmLabel: nextActive ? '활성화' : '비활성화',
+      body: nextActive
+        ? `'${c.code}' 쿠폰을 활성화할까요? 활성화하면 플레이어가 사용할 수 있어요.`
+        : `'${c.code}' 쿠폰을 비활성화할까요? 비활성화하면 플레이어가 새로 사용할 수 없어요.`,
+    });
+    if (!ok || busyCodes.has(c.code) || (savingForm && editingCodeRef.current === c.code)) return;
     markCodeBusy(c.code, true);
     clearNotice();
-    const nextActive = !c.active;
     try {
       await writeCoupon({
         op: 'update',
@@ -265,16 +290,40 @@ export default function CouponsTab() {
 
   return (
     <>
-      <TabState loading={couponsQuery.loading && granted} error={couponsQuery.error} onRetry={couponsQuery.refresh} />
+      <TabState error={couponsQuery.error} onRetry={couponsQuery.refresh} />
       {!granted && <Note className="my-0">운영 DB에 연결하거나 admins에 등록하면 채워져요.</Note>}
       {!formOpen && failure && <Note tone="warn" className="my-0">{failure}</Note>}
       {done && <Note className="my-0">{done}</Note>}
 
       {formOpen && (
-        <AdminCard
-          title={editingCode !== null ? '쿠폰 수정' : '새 쿠폰 발행'}
-          actions={<Button size="xs" variant="ghost" disabled={savingForm} onClick={closeForm}>닫기</Button>}
-        >
+        <Modal layer="app" xl bare frameless onClose={closeForm}>
+          <ModalCard
+            title={editingCode !== null ? '쿠폰 수정' : '새 쿠폰 발행'}
+            onClose={savingForm ? undefined : closeForm}
+            confirm={(
+              <ButtonRow>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={savingForm || editingRowBusy}
+                  onClick={() => {
+                    if (editingCode !== null) closeForm();
+                    else { resetForm(); clearNotice(); }
+                  }}
+                >
+                  {editingCode !== null ? '취소' : '초기화'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={!granted || savingForm || editingRowBusy}
+                  onClick={() => void submit()}
+                >
+                  {editingCode !== null ? '수정 저장' : '쿠폰 발행'}
+                </Button>
+              </ButtonRow>
+            )}
+          >
           <div className="flex flex-col gap-3">
             <AdminSplit variant="3">
               <Field
@@ -402,30 +451,9 @@ export default function CouponsTab() {
             />
 
             {failure && <Note tone="warn" className="my-0">{failure}</Note>}
-
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={savingForm || editingRowBusy}
-                onClick={() => {
-                  if (editingCode !== null) closeForm();
-                  else { resetForm(); clearNotice(); }
-                }}
-              >
-                {editingCode !== null ? '취소' : '초기화'}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={!granted || savingForm || editingRowBusy}
-                onClick={() => void submit()}
-              >
-                {editingCode !== null ? '수정 저장' : '쿠폰 발행'}
-              </Button>
-            </div>
           </div>
-        </AdminCard>
+          </ModalCard>
+        </Modal>
       )}
 
       <AdminCard
@@ -436,6 +464,15 @@ export default function CouponsTab() {
           </Button>
         )}
       >
+        {granted && couponsQuery.loading ? (
+          <div role="status" aria-label="쿠폰 목록을 불러오는 중" className="flex flex-col gap-2 p-3">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+          </div>
+        ) : coupons.length === 0 ? (
+          <EmptyState message="등록된 쿠폰이 없어요." />
+        ) : (
         <AdminTableWrap scroll>
           <DataTable>
             <thead>
@@ -524,16 +561,10 @@ export default function CouponsTab() {
                   </tr>
                 );
               })}
-              {coupons.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-3 text-center text-text-dim">
-                    등록된 쿠폰이 없어요.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </DataTable>
         </AdminTableWrap>
+        )}
       </AdminCard>
       {dialogs}
     </>
