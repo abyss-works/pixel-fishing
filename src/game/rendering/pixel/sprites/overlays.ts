@@ -33,8 +33,6 @@ export interface JumpFx {
   t: number;
   /** 효과 강도. 작게는 꼬리 스파크 없이 물고기만 그린다 */
   intensity: 'small' | 'large' | 'largest';
-  /** @deprecated 렌더러는 읽지 않는다. 동작 축소는 뷰의 reducedMotion 한 곳에서 받는다 */
-  reducedMotion?: boolean;
 }
 
 /** 챔질 판정 글자. t는 판정 뒤 경과 초 */
