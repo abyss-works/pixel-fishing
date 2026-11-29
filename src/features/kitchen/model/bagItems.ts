@@ -1,12 +1,24 @@
-// 가방 아이템 섹션 모델 — 생명의 기운 격자, 도시락과 미끼 행, 해금 전 잠금과 빈 상태, 먹기 계획과 교체 확인.
+// 가방 아이템 섹션 모델 — 생명의 기운 격자, 도시락과 미끼 행, 비약, 교환 재료, 해금 전 잠금과 빈 상태, 먹기 계획과 교체 확인.
 // 먹을 수 있는지는 게임 규칙(canEat)이, 해금은 게임 규칙(cookingUnlocked)이, 게스트 잠금은 메뉴 잠금 모델이 정한다.
 // 보관함에 든 완성분은 조리가 끝난 분까지 센다(settleCooking). 이 모듈은 그 판정을 화면용 행으로 옮긴다.
-import { COOKING_UNLOCK_BOAT, ENERGY_ITEM_IDS, recipeById } from '../../../game/content/cooking';
+import { ARTIFACTS, artifactHasLevel } from '../../../game/content/artifacts';
+import type { Artifact } from '../../../game/content/artifacts';
+import {
+  COOKING_UNLOCK_BOAT,
+  ENERGY_DESCRIPTIONS,
+  ENERGY_ITEM_IDS,
+  ENERGY_TRANSMUTE_RATIO,
+  formatEnergy,
+  recipeById,
+  transmuteTargetOf,
+} from '../../../game/content/cooking';
 import type { Recipe } from '../../../game/content/cooking';
+import { namedById } from '../../../game/content/named';
 import { POTIONS } from '../../../game/content/potions';
 import type { Potion } from '../../../game/content/potions';
-import { RARITY_ORDER } from '../../../game/content/rarity';
+import { RARITY, RARITY_ORDER } from '../../../game/content/rarity';
 import type { RarityId } from '../../../game/content/rarity';
+import { zoneById } from '../../../game/content/zones';
 import { canEat, maxBaitSlots, settleCooking, slotDurationMs } from '../../../game/rules/cooking';
 import { activePotionsOf } from '../../../game/rules/fortune';
 import type { GameState } from '../../../game/rules/logic';
@@ -17,7 +29,7 @@ import { josa } from '../../../shared/lib/josa';
 import { facilityGuestAllowed, facilityProgress, menuLock, progressNote } from '../../display/model/menuLock';
 import type { AccountLockState } from '../../display/model/menuLock';
 import { FORTUNE_TARGET_BONUS_LABEL } from '../../fortune/model/fortune';
-import { energyLabel } from './energy';
+import { ENERGY_NAME, energyLabel } from './energy';
 import { recipeEffectLines, recipeEffectNote, recipeLabel, recipesOfKind, recipeTitle } from './recipes';
 import type { RecipeTitle } from './recipes';
 import type { RecipeEffectLine } from './recipes';
@@ -33,8 +45,23 @@ export const ITEM_GROUP_HINT = {
   lunch: recipeEffectNote('lunch'),
   bait: recipeEffectNote('bait'),
   potion: '사용하면 하루 동안 모든 행운 효과가 올라요.',
+  material: '네임드를 토벌하면 보상으로 얻어요.\n수배판 유물 탭에서 유물과 바꾸거나 유물을 강화할 때 써요.',
 } as const;
 const POTION_DETAIL_NOTE = `하루 동안 이어져요. 하루는 ${GAME_DAY_RESET_TEXT}에 새로 시작해요.`;
+
+/** 생명의 기운 등급별 상세 안내 문구 — 일반·희귀/영웅·전설 3분기 */
+export function energyDetailNote(grade: RarityId): string {
+  if (grade === 'common') return '부엌에서 요리하거나 희귀 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.';
+  if (grade === 'legendary') return '부엌에서 도시락과 미끼를 요리할 때 쓰며, 물고기에서 기운 얻기로 모아요.';
+  return '부엌에서 요리하거나 위 등급 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.';
+}
+
+/** 교환 재료 상세 안내 문구 — 연결 유물의 강화 가능 여부로 분기한다 */
+export function materialDetailNote(artifact: Pick<Artifact, 'grade'>): string {
+  return artifactHasLevel(artifact)
+    ? '수배판에서 유물을 교환하거나 강화할 때 쓰며, 네임드 토벌 보상으로 얻어요.'
+    : '수배판에서 유물을 교환할 때 쓰며, 네임드 토벌 보상으로 얻어요.';
+}
 const LUCK_TARGETS = ['rarity', 'named', 'sell'] as const;
 const luckMultText = (x: number): string => `×${(1 + x).toFixed(2)}`;
 
@@ -58,6 +85,8 @@ export const ITEM_GROUPS = [
   { key: 'energy', title: '생명의 기운' },
   { key: 'lunch', title: '도시락' },
   { key: 'bait', title: '미끼' },
+  { key: 'potion', title: '비약' },
+  { key: 'material', title: '교환 재료' },
 ] as const;
 const SWAP_WARNING = '지금 효과의 남은 시간은 사라져요.';
 
@@ -68,7 +97,43 @@ const SLOT_TEXT: Readonly<Record<SlotKey, { verb: '사용'; swapTitle: string }>
 };
 
 /** stored는 저장 단위 수량이다(화면 단위의 10배). 아이템 행의 count와 단위가 다르다 */
-export interface EnergyCell { id: string; grade: RarityId; label: string; stored: number }
+export interface EnergyCell {
+  id: string;
+  grade: RarityId;
+  /** 이름과 표시 등급 — 괄호만 등급색으로 칠하는 화면용 */
+  title: RecipeTitle;
+  label: string;
+  stored: number;
+  /** 화면 표시용 보유 수량 문자열 */
+  storedText: string;
+  /** 등급별 로어 원문 */
+  description: string;
+  /** 획득처 안내 */
+  source: string;
+  /** 상위 기운 변환 단계 안내 — 전설은 변환 대상이 없어 null */
+  transmuteText: string | null;
+  /** 등급 분기 짧은 안내 문구 */
+  note: string;
+}
+
+export interface MaterialRow {
+  id: string;
+  /** 등급 괄호가 없는 교환 재료 고유 이름 */
+  name: string;
+  /** 교환 재료 전용 로어 */
+  description: string;
+  count: number;
+  /** 연결 유물 정보 */
+  artifact: { id: string; name: string; grade: RarityId; hasLevel: boolean };
+  /** 출처 구역 짧은 이름 */
+  zoneName: string;
+  /** 토벌 대상 네임드 이름 */
+  namedName: string;
+  /** 획득처 문자열 */
+  source: string;
+  /** 용도 안내 문구 */
+  note: string;
+}
 
 export interface ItemRow {
   recipe: Recipe;
@@ -112,6 +177,7 @@ export type ItemSectionView =
     lunch: ItemRow[];
     bait: ItemRow[];
     potions: PotionRow[];
+    materials: MaterialRow[];
   }
   | {
     state: 'open';
@@ -119,6 +185,7 @@ export type ItemSectionView =
     lunch: ItemRow[];
     bait: ItemRow[];
     potions: PotionRow[];
+    materials: MaterialRow[];
     empty: boolean;
   };
 
@@ -165,21 +232,56 @@ export function selectItemSection(game: GameState, now: string, account: Account
         lockLines: rowLock,
       };
     });
-  const energy = RARITY_ORDER.map((grade): EnergyCell => (
-    { id: ENERGY_ITEM_IDS[grade], grade, label: energyLabel(grade), stored: items[ENERGY_ITEM_IDS[grade]] ?? 0 }));
+  const energy = RARITY_ORDER.map((grade): EnergyCell => {
+    const stored = items[ENERGY_ITEM_IDS[grade]] ?? 0;
+    const nextGrade = transmuteTargetOf(grade);
+    return {
+      id: ENERGY_ITEM_IDS[grade],
+      grade,
+      title: { name: ENERGY_NAME, grade },
+      label: energyLabel(grade),
+      stored,
+      storedText: `${formatEnergy(stored)}개`,
+      description: ENERGY_DESCRIPTIONS[grade],
+      source: `${RARITY[grade].name} 등급 물고기 기운 얻기`,
+      transmuteText: nextGrade ? `${RARITY[nextGrade].name} 기운으로 변환 (${ENERGY_TRANSMUTE_RATIO}:1)` : null,
+      note: energyDetailNote(grade),
+    };
+  });
   const lunch = rows('lunch');
   const bait = rows('bait');
+  const materials: MaterialRow[] = ARTIFACTS.map(artifact => {
+    const zoneName = zoneById(artifact.zone)?.shortName ?? artifact.zone;
+    const namedName = namedById(artifact.namedId)?.name ?? artifact.namedId;
+    return {
+      id: artifact.materialId,
+      name: artifact.materialName,
+      description: artifact.materialDescription,
+      count: items[artifact.materialId] ?? 0,
+      artifact: {
+        id: artifact.id,
+        name: artifact.name,
+        grade: artifact.grade,
+        hasLevel: artifactHasLevel(artifact),
+      },
+      zoneName,
+      namedName,
+      source: `${zoneName} ${namedName} 토벌`,
+      note: materialDetailNote(artifact),
+    };
+  });
 
   if (lock.kind !== 'none') {
     const unlockNotice = lock.kind === 'progress' ? lock.lines[0] ?? null : null;
     const empty = [NO_ITEMS_TEXT];
-    return { state: 'locked', unlockNotice, empty, lines: lock.lines, energy, lunch, bait, potions };
+    return { state: 'locked', unlockNotice, empty, lines: lock.lines, energy, lunch, bait, potions, materials };
   }
   const empty = lunch.every(r => !isOwnedOrActiveItem(r))
     && bait.every(r => !isOwnedOrActiveItem(r))
     && energy.every(e => e.stored === 0)
-    && potions.every(p => !isOwnedOrActivePotion(p));
-  return { state: 'open', energy, lunch, bait, potions, empty };
+    && potions.every(p => !isOwnedOrActivePotion(p))
+    && materials.every(m => !isOwnedMaterial(m));
+  return { state: 'open', energy, lunch, bait, potions, materials, empty };
 }
 
 /** 보유 중만 보기 필터 기준 — 수량이 1개 이상이거나 현재 슬롯에서 효과가 적용 중인 아이템 */
@@ -190,11 +292,15 @@ export const isOwnedOrActiveItem = (row: Pick<ItemRow, 'count' | 'active'>): boo
 export const isOwnedOrActivePotion = (row: Pick<PotionRow, 'count' | 'active'>): boolean =>
   row.count > 0 || row.active;
 
+/** 보유 중만 보기 필터 기준 — 수량이 1개 이상인 교환 재료 */
+export const isOwnedMaterial = (row: Pick<MaterialRow, 'count'>): boolean => row.count > 0;
+
 export interface OpenItemLists {
   lunch: ItemRow[];
   bait: ItemRow[];
   energy: EnergyCell[];
   potions: PotionRow[];
+  materials: MaterialRow[];
   empty: boolean;
 }
 
@@ -204,18 +310,27 @@ export function filterItemSection(
   ownedOnly: boolean,
 ): OpenItemLists {
   if (!ownedOnly) {
-    return { lunch: view.lunch, bait: view.bait, energy: view.energy, potions: view.potions, empty: false };
+    return {
+      lunch: view.lunch,
+      bait: view.bait,
+      energy: view.energy,
+      potions: view.potions,
+      materials: view.materials,
+      empty: false,
+    };
   }
   const lunch = view.lunch.filter(isOwnedOrActiveItem);
   const bait = view.bait.filter(isOwnedOrActiveItem);
   const energy = view.energy.filter(e => e.stored > 0);
   const potions = view.potions.filter(isOwnedOrActivePotion);
+  const materials = view.materials.filter(isOwnedMaterial);
   return {
     lunch,
     bait,
     energy,
     potions,
-    empty: lunch.length === 0 && bait.length === 0 && energy.length === 0 && potions.length === 0,
+    materials,
+    empty: lunch.length === 0 && bait.length === 0 && energy.length === 0 && potions.length === 0 && materials.length === 0,
   };
 }
 
