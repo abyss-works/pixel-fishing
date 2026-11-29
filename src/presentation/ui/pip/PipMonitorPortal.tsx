@@ -7,7 +7,7 @@ import type {
   PipScalePreset,
   PipSpotInfo,
 } from '../../../features/pip/model/pipMonitor';
-import { useReducedMotion } from '../../../features/display/service/reducedMotion';
+import { useFxReducedMotion } from '../../../features/display/service/fxPlayback';
 import type { Look } from '../../../game/content/wardrobe';
 import type { FishArtStyle } from '../../../game/rendering/pixel/fishArt';
 import PixelIcon from '../PixelIcon';
@@ -111,7 +111,7 @@ export default function PipMonitorPortal({
       ? tipEntry.tip
       : null;
 
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useFxReducedMotion();
 
   const showTip = useCallback((text: string, element: HTMLElement) => {
     setTipEntry({

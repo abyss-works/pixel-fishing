@@ -51,6 +51,8 @@ export interface PipLeapTrigger {
   item: PipCatchItem;
   /** 효과 중재자가 정한 강도 */
   intensity: FxPlayIntensity;
+  /** 효과 지시에 실린 동작 축소 값. 켜지면 도약 물고기와 스파크를 그리지 않는다 */
+  reducedMotion: boolean;
 }
 
 /** 도약 스파크에 넘기는 등급. 등급이 후보를 정하고 중재자 강도가 상한이 된다 */
@@ -85,7 +87,7 @@ export type PipMonitorAction =
   /** 포획 버퍼와 일지 반영. 효과는 없다 */
   | { type: 'append'; item: PipCatchItem }
   /** 도약과 광채 재생 */
-  | { type: 'play'; item: PipCatchItem; intensity: FxPlayIntensity }
+  | { type: 'play'; item: PipCatchItem; intensity: FxPlayIntensity; reducedMotion: boolean }
   | { type: 'clear_exiting_log' }
   | { type: 'reset_fx' };
 
@@ -327,7 +329,7 @@ export function pipMonitorReducer(
       const nextSeq = state.nextLeapSeq + 1;
       return {
         ...state,
-        leapTrigger: { seq: nextSeq, item: action.item, intensity: action.intensity },
+        leapTrigger: { seq: nextSeq, item: action.item, intensity: action.intensity, reducedMotion: action.reducedMotion },
         nextLeapSeq: nextSeq,
       };
     }

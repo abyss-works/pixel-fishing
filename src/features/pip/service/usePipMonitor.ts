@@ -162,7 +162,7 @@ export function usePipMonitor({
     const { request } = fxDirective;
     if (request.kind === 'live.peerCatch' || request.kind === 'catch.judgment' || !latestCatch || request.subject.eventId !== latestCatch.eventId) return;
     lastPlayedFxSeqRef.current = fxDirective.seq;
-    if (isOpen) dispatchMonitor({ type: 'play', item: latestCatch, intensity: fxDirective.intensity });
+    if (isOpen) dispatchMonitor({ type: 'play', item: latestCatch, intensity: fxDirective.intensity, reducedMotion: fxDirective.reducedMotion });
   }, [fxDirective, latestCatch, isOpen]);
 
   // 퇴장 중인 4번째 일지 행은 240ms 전환 뒤 DOM에서 비운다

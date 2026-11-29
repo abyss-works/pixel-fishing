@@ -763,32 +763,31 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pf-pip-root *,
-  .pf-pip-root *::before,
-  .pf-pip-root *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+/* 동작 축소는 효과 지시를 따르는 루트의 속성으로 켜며, 미디어 질의를 따로 판정하지 않는다 */
+.pf-pip-root[data-reduced-motion] *,
+.pf-pip-root[data-reduced-motion] *::before,
+.pf-pip-root[data-reduced-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
 
-  .pf-pip-sweep,
-  .pf-pip-wisps {
-    display: none !important;
-  }
+.pf-pip-root[data-reduced-motion] .pf-pip-sweep,
+.pf-pip-root[data-reduced-motion] .pf-pip-wisps {
+  display: none !important;
+}
 
-  .pf-pip-latest-wrap.is-legendary {
-    animation: none !important;
-    filter: drop-shadow(0 0 6px rgba(255, 213, 79, 0.65));
-  }
+.pf-pip-root[data-reduced-motion] .pf-pip-latest-wrap.is-legendary {
+  animation: none !important;
+  filter: drop-shadow(0 0 6px rgba(255, 213, 79, 0.65));
+}
 
-  .pf-pip-fish-name.is-mutant {
-    animation: none !important;
-    filter: drop-shadow(0 0 5px rgba(244, 114, 182, 0.78));
-  }
+.pf-pip-root[data-reduced-motion] .pf-pip-fish-name.is-mutant {
+  animation: none !important;
+  filter: drop-shadow(0 0 5px rgba(244, 114, 182, 0.78));
+}
 
-  .pf-pip-browser-cover-dots > span {
-    animation: none !important;
-    opacity: 1;
-  }
+.pf-pip-root[data-reduced-motion] .pf-pip-browser-cover-dots > span {
+  animation: none !important;
+  opacity: 1;
 }

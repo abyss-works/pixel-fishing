@@ -93,6 +93,8 @@ export default function PipDioramaStage({
     }
     if (leapTrigger.seq <= lastAppliedLeapSeqRef.current) return;
     lastAppliedLeapSeqRef.current = leapTrigger.seq;
+    // 동작 축소 지시는 도약을 그리지 않는다
+    if (leapTrigger.reducedMotion) return;
     leapStateRef.current = {
       seq: leapTrigger.seq,
       item: leapTrigger.item,
@@ -106,7 +108,6 @@ export default function PipDioramaStage({
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const staticLeap = leapStateRef.current;
     renderPipDiorama(ctx, canvas.width, canvas.height, {
       timeMs: 0,
       gameHour: getLiveGameHourRef.current() ?? displayGameHourRef.current,
@@ -116,17 +117,9 @@ export default function PipDioramaStage({
       look,
       fishArtStyle,
       reducedMotion: true,
-      leap: fishingActive && staticLeap
-        ? {
-            elapsedS: PIP_JUMP_DURATION_S / 2,
-            flipped: false,
-            rarity: pipSparkRarity(staticLeap.item.rarity, staticLeap.intensity),
-            form: staticLeap.item.form,
-            fishSubject: staticLeap.item.fishSubject,
-          }
-        : null,
+      leap: null,
     });
-  }, [spotInfo.spotName, spotInfo.seaTheme, look, fishingActive, reducedMotion, displayGameHour, leapTrigger, fishArtStyle]);
+  }, [spotInfo.spotName, spotInfo.seaTheme, look, fishingActive, reducedMotion, displayGameHour, fishArtStyle]);
 
   // 애니메이션 루프와 visibilitychange 리스너를 오프너가 아닌 PiP 창 컨텍스트에 직접 바인딩한다
   useEffect(() => {
