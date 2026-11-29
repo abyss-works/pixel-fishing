@@ -235,7 +235,33 @@ describe('실시간 채널 서버', () => {
   it('연결하면 hello에 자기 id를 받는다', async () => {
     const { url } = await start();
     const a = connect(url, 'u1');
-    expect(await a.next()).toEqual({ t: 'hello', you: 'u1', others: [], recentChat: [], globalCooldownExempt: false });
+    expect(await a.next()).toEqual({ t: 'hello', you: 'u1', others: [], recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false });
+  });
+
+  it('hello에 현재 어군 날짜를 싣고, KST 06:00 경계마다 전체 연결에 새 날짜를 보낸다', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2030-03-04T20:59:30.000Z')); // KST 2030-03-05 05:59:30 — 게임 날짜 2030-03-04
+      const { url } = await start({ sweepMs: 2 * 86_400_000, idleMs: 2 * 86_400_000 });
+      const a = connect(url, 'u1');
+      const g = connect(url, 'guest:g1');
+      expect(await a.next()).toMatchObject({ t: 'hello', schoolDay: '2030-03-04' });
+      expect(await g.next()).toMatchObject({ t: 'hello', schoolDay: '2030-03-04' });
+
+      vi.advanceTimersByTime(30_000);
+      expect(await a.next()).toEqual({ t: 'schoolDay', day: '2030-03-05' });
+      expect(await g.next()).toEqual({ t: 'schoolDay', day: '2030-03-05' });
+
+      // 다음 경계 타이머를 다시 걸어 하루 뒤에도 보낸다
+      vi.advanceTimersByTime(86_400_000);
+      expect(await a.next()).toEqual({ t: 'schoolDay', day: '2030-03-06' });
+
+      // 경계 뒤 새 연결은 hello에 새 날짜를 싣는다
+      const b = connect(url, 'u2');
+      expect(await b.next()).toMatchObject({ t: 'hello', schoolDay: '2030-03-06' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('첫 위치는 join, 이후 위치는 move로 보낸 사람을 뺀 연결에 전달하고, 형식이 틀린 메시지는 무시한다', async () => {
@@ -312,7 +338,7 @@ describe('실시간 채널 서버', () => {
     expect(live.presenceOf('u1')).toMatchObject({ region: 'deep', x: 1, y: 2 });
     expect(live.presenceOf('u3')).toBeNull();
     const b = connect(url, 'u2');
-    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', recentChat: [], globalCooldownExempt: false,
+    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false,
       others: [{ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'deep', zone: null, x: 1, y: 2, dir: 0, line: false }] });
     a.ws.close();
     expect(await b.next()).toEqual({ t: 'leave', uid: 'u1' });
@@ -599,7 +625,7 @@ describe('실시간 채널 채팅', () => {
     );
     store.blocks.set('u2', ['u3']);
     const b = connect(url, 'u2');
-    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', others: [], recentChat: [store.lines[0]], globalCooldownExempt: false });
+    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', others: [], recentChat: [store.lines[0]], schoolDay: expect.any(String), globalCooldownExempt: false });
   });
 });
 
@@ -671,9 +697,9 @@ describe('실시간 채널 길드 채팅', () => {
     store.guilds.set('u2', 'g1');
     store.blocks.set('u2', ['u3']);
     const b = connect(url, 'u2');
-    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', others: [], recentChat: [], recentGuildChat: [line(1, 'u1')], globalCooldownExempt: false });
+    expect(await b.next()).toEqual({ t: 'hello', you: 'u2', others: [], recentChat: [], recentGuildChat: [line(1, 'u1')], schoolDay: expect.any(String), globalCooldownExempt: false });
     const c = connect(url, 'u4');
-    expect(await c.next()).toEqual({ t: 'hello', you: 'u4', others: [], recentChat: [], globalCooldownExempt: false });
+    expect(await c.next()).toEqual({ t: 'hello', you: 'u4', others: [], recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false });
   });
 
   it('게스트의 위치와 닉네임은 다른 연결에 보내지 않는다 — join, move, stop, leave 모두 없다', async () => {
@@ -1412,7 +1438,7 @@ describe('프리렌더 차단 및 업그레이드 세대 경합 방지', () => {
     await firstRecentStarted;
 
     const second = connect(url, 'u1');
-    expect(await second.next()).toEqual({ t: 'hello', you: 'u1', others: [], recentChat: [], globalCooldownExempt: false });
+    expect(await second.next()).toEqual({ t: 'hello', you: 'u1', others: [], recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false });
     expect(live.isOnline('u1')).toBe(true);
 
     // 지연되던 첫 번째 업그레이드를 뒤늦게 완료시킨다

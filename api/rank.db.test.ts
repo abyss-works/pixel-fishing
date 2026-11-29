@@ -310,13 +310,13 @@ describe('확장 순위 표 (일반·돌연변이·네임드 도감·네임드 �
 });
 
 describe('주간 랭킹과 기간 분기 (fame·namedClears)', () => {
-  // 2030-03-11(월) KST 04:00 = 2030-03-10T19:00:00.000Z (이번 주 시작)
-  // 다음 주 리셋 = 2030-03-17T19:00:00.000Z
+  // 2030-03-11(월) KST 06:00 = 2030-03-10T21:00:00.000Z (이번 주 시작)
+  // 다음 주 리셋 = 2030-03-17T21:00:00.000Z
   const WEEK_NOW = '2030-03-13T05:00:00.000Z';
   const WEEK_START_DAY = gameWeekStartDay(WEEK_NOW); // 2030-03-11
-  const WEEK_START_ISO = gameWeekStartISO(WEEK_NOW); // 2030-03-10T19:00:00.000Z
+  const WEEK_START_ISO = gameWeekStartISO(WEEK_NOW); // 2030-03-10T21:00:00.000Z
   const PREV_WEEK_DAY = '2030-03-04';
-  const NEXT_RESET = nextGameWeekResetISO(WEEK_NOW); // 2030-03-17T19:00:00.000Z
+  const NEXT_RESET = nextGameWeekResetISO(WEEK_NOW); // 2030-03-17T21:00:00.000Z
 
   let w1: string, w2: string, w3: string, wZero: string, wGuest: string, wRestricted: string;
   const extraUids: string[] = [];
@@ -425,7 +425,7 @@ describe('주간 랭킹과 기간 분기 (fame·namedClears)', () => {
     }
   });
 
-  it('네임드 토벌 기본 조회는 주간(weekly)이며 월요일 KST 04:00 경계 전을 제외하고 정각 이후만 집계한다', async () => {
+  it('네임드 토벌 기본 조회는 주간(weekly)이며 월요일 KST 06:00 경계 전을 제외하고 정각 이후만 집계한다', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(WEEK_NOW) });
     try {
       const weekly = await callRank({ board: 'namedClears' }, userToken(w3));
