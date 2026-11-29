@@ -40,9 +40,10 @@ describe('길드 화면 모델', () => {
     expect(GUILD_JOIN_MODE_TEXT.closed).toEqual({ name: '닫힘', desc: '새 길드원을 받지 않아요.' });
   });
 
-  it('초대 링크는 서비스 주소에 /g/코드를 붙이고, 복사 문구는 권유 문구(비었으면 기본 문구) 다음 줄에 링크를 둔다', () => {
+  it('초대 링크는 서비스 주소에 /g/코드를 붙이고, 키를 넣으면 조각으로 덧붙인다. 복사 문구는 권유 문구(비었으면 기본 문구) 다음 줄에 링크를 둔다', () => {
     const url = guildLinkUrl('https://pf.dev', 'K7QX2MAB');
     expect(url).toBe('https://pf.dev/g/K7QX2MAB');
+    expect(guildLinkUrl('https://pf.dev', 'K7QX2MAB', 'InviteKey_0123456789ab')).toBe('https://pf.dev/g/K7QX2MAB#InviteKey_0123456789ab');
     expect(inviteShareText(null, url)).toBe('나랑 같이 낚시하자!\nhttps://pf.dev/g/K7QX2MAB');
     expect(inviteShareText('같이 가요', url)).toBe('같이 가요\nhttps://pf.dev/g/K7QX2MAB');
   });
@@ -408,25 +409,27 @@ describe('길드 보너스 화면 모델', () => {
 describe('초대 확인 창', () => {
   const preview = (over: Partial<GuildInvitePreview> = {}): GuildInvitePreview =>
     ({ code: 'K7QX2MAB', name: '새벽선단', level: 3, members: 6, cap: 10, joinMode: 'open', ...over });
+  const invited = (over: Partial<GuildInvitePreview> = {}): GuildInvitePreview => preview({ key: 'valid', ...over });
   const viewer = { account: true, guild: null as string | null };
+  const EXPIRED = { state: 'expired', action: null, text: '링크 기간이 지났어요.\n길드원에게 새 링크를 받아 주세요.' };
 
   it('없는 코드는 찾지 못했다고 알리고 확인만 둔다', () => {
     expect(inviteDialogView(null, viewer, 'link')).toEqual({ state: 'bad', text: '초대 코드를 찾지 못했어요.\n링크가 맞는지 확인해 주세요.', action: null });
   });
 
   it('게스트는 태평양 항로가 열려야 들어갈 수 있다고 알린다', () => {
-    expect(inviteDialogView(preview(), { account: false, guild: null }, 'link')).toMatchObject({ state: 'guest', action: null,
+    expect(inviteDialogView(invited(), { account: false, guild: null }, 'link')).toMatchObject({ state: 'guest', action: null,
       text: '길드는 태평양 항로가 열리면 들어갈 수 있어요.\n계정을 연결하거나 로그인해 항로를 열면 이 창이 다시 떠요.' });
   });
 
   it('다른 길드에 있으면 떠난 뒤에 들어갈 수 있다고 알리고, 같은 길드면 이미 있다고 알린다', () => {
-    expect(inviteDialogView(preview(), { account: true, guild: '심해조합' }, 'link')).toMatchObject({ state: 'member', action: null,
+    expect(inviteDialogView(invited(), { account: true, guild: '심해조합' }, 'link')).toMatchObject({ state: 'member', action: null,
       text: '이미 다른 길드(심해조합)에 있어요.\n지금 길드를 떠난 뒤에 들어갈 수 있어요.' });
-    expect(inviteDialogView(preview(), { account: true, guild: '새벽선단' }, 'link')).toMatchObject({ state: 'member', action: null,
+    expect(inviteDialogView(invited(), { account: true, guild: '새벽선단' }, 'link')).toMatchObject({ state: 'member', action: null,
       text: '이미 새벽선단 길드에 있어요.' });
   });
 
-  it('가입 방식과 인원에 따라 들어가기, 가입 신청, 받지 않음이다', () => {
+  it('코드로 오면 가입 방식과 인원에 따라 들어가기, 가입 신청, 받지 않음이다', () => {
     expect(inviteDialogView(preview(), viewer, 'code')).toEqual({ state: 'open', action: { label: '들어가기' },
       text: '들어가면 길드 채팅과 길드 스킬을 바로 함께 써요.' });
     expect(inviteDialogView(preview({ joinMode: 'approval' }), viewer, 'code')).toEqual({ state: 'approval', action: { label: '가입 신청' },
@@ -436,21 +439,31 @@ describe('초대 확인 창', () => {
     expect(inviteDialogView(preview({ members: 10 }), viewer, 'code')).toEqual({ state: 'full', action: null, text: '길드 인원이 가득 찼어요.' });
   });
 
-  it('초대 링크로 오면 승인 가입 길드도 들어가기이고, 닫힘과 인원 가득은 그대로 받지 않는다', () => {
-    expect(inviteDialogView(preview({ joinMode: 'approval' }), viewer, 'link')).toEqual({ state: 'open', action: { label: '들어가기' },
+  it('유효한 초대 링크로 오면 승인 가입 길드도 승인 없이 들어가기이고, 닫힘과 인원 가득은 그대로 받지 않는다', () => {
+    expect(inviteDialogView(invited({ joinMode: 'approval' }), viewer, 'link')).toEqual({ state: 'open', action: { label: '들어가기' },
+      text: '초대 링크로 들어오면 승인 없이 바로 길드에 들어가요.' });
+    expect(inviteDialogView(invited(), viewer, 'link')).toEqual({ state: 'open', action: { label: '들어가기' },
       text: '들어가면 길드 채팅과 길드 스킬을 바로 함께 써요.' });
-    expect(inviteDialogView(preview({ joinMode: 'closed' }), viewer, 'link')).toMatchObject({ state: 'closed', action: null });
-    expect(inviteDialogView(preview({ joinMode: 'approval', members: 10 }), viewer, 'link')).toMatchObject({ state: 'full', action: null });
+    expect(inviteDialogView(invited({ joinMode: 'closed' }), viewer, 'link')).toMatchObject({ state: 'closed', action: null });
+    expect(inviteDialogView(invited({ joinMode: 'approval', members: 10 }), viewer, 'link')).toMatchObject({ state: 'full', action: null });
   });
 
-  it('재가입 대기 중이면 초대 창은 가입 버튼을 비활성화하고 남은 시간 안내를 보인다', () => {
-    expect(inviteDialogView(preview(), { account: true, guild: null, cooldownRemaining: '19시간 42분' }, 'link')).toEqual({
+  it('링크에 키가 없거나 만료됐으면 가입 버튼 없이 만료 안내만 보이고, 닫힘과 만석이 키 판정보다 먼저다', () => {
+    expect(inviteDialogView(preview({ joinMode: 'approval' }), viewer, 'link')).toEqual(EXPIRED);
+    expect(inviteDialogView(preview({ joinMode: 'approval', key: 'expired' }), viewer, 'link')).toEqual(EXPIRED);
+    expect(inviteDialogView(preview({ joinMode: 'closed', key: 'expired' }), viewer, 'link')).toMatchObject({ state: 'closed', action: null });
+    expect(inviteDialogView(preview({ members: 10, key: 'expired' }), viewer, 'link')).toMatchObject({ state: 'full', action: null });
+  });
+
+  it('재가입 대기 중이면 유효한 키의 가입 버튼만 비활성화하고 남은 시간 안내를 보인다', () => {
+    expect(inviteDialogView(invited(), { account: true, guild: null, cooldownRemaining: '19시간 42분' }, 'link')).toEqual({
       state: 'cooldown',
       action: null,
       text: '재가입 대기 중이라 19시간 42분 뒤에 가입할 수 있어요.',
     });
-    expect(inviteDialogView(preview({ joinMode: 'closed' }), { account: true, guild: null, cooldownRemaining: '19시간 42분' }, 'link'))
+    expect(inviteDialogView(invited({ joinMode: 'closed' }), { account: true, guild: null, cooldownRemaining: '19시간 42분' }, 'link'))
       .toMatchObject({ state: 'closed', action: null });
+    expect(inviteDialogView(preview({ key: 'expired' }), { account: true, guild: null, cooldownRemaining: '19시간 42분' }, 'link')).toEqual(EXPIRED);
   });
 });
 

@@ -11,11 +11,14 @@ import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
 import GuildInviteSummary, { GuildInviteAction } from './GuildInviteSummary';
 
-// 초대 링크 확인 창 — 초대 링크(/g/코드)로 열린 게임이 상태를 불러온 뒤 띄운다. 400 폭.
-// 위는 길드 요약, 아래는 상태마다 다른 안내 한 줄과 버튼이다. 링크를 연 것만으로는 가입하지 않고, 버튼을 눌러야 들어가거나 신청한다.
+// 초대 링크 확인 창 — 초대 링크(/g/코드#키)로 열린 게임이 상태를 불러온 뒤 띄운다. 400 폭.
+// 위는 길드 요약, 아래는 상태마다 다른 안내 한 줄과 버튼이다. 링크를 연 것만으로는 가입하지 않고, 버튼을 눌러야 들어간다.
+// 키가 없거나 만료된 링크는 가입 버튼 없이 안내만 보인다. 링크를 받은 사람이라 유효한 키의 승인 가입 길드는 승인 없이 들어간다.
 // 게스트에게는 계정을 연결하거나 로그인하라고 알리고 계정 관리 창을 열 수 있게 한다. 초대는 계정이 연결될 때까지 남아 이 창이 다시 뜬다.
-export default function GuildInviteDialog({ code, account, onAccount, onClose, setToast }: {
+export default function GuildInviteDialog({ code, inviteKey, account, onAccount, onClose, setToast }: {
   code: string;
+  /** 주소 조각에서 꺼낸 초대 키. 옛 링크면 null */
+  inviteKey: string | null;
   /** 계정 유저의 이메일. 게스트면 null */
   account: string | null;
   /** 게스트가 계정 창을 연다(초대는 그대로 남는다) */
@@ -24,7 +27,7 @@ export default function GuildInviteDialog({ code, account, onAccount, onClose, s
   onClose: () => void;
   setToast: Notify;
 }) {
-  const invite = useGuildInvite(code);
+  const invite = useGuildInvite(code, inviteKey);
   const { guild, cooldownUntil, loading: guildLoading, failed: guildFailed, act, refresh: refreshGuild } = useGuild(account !== null);
   const cooldown = useGuildCooldown(cooldownUntil ?? null);
   const [busy, setBusy] = useState(false);
@@ -44,7 +47,7 @@ export default function GuildInviteDialog({ code, account, onAccount, onClose, s
   const confirm = async () => {
     setBusy(true);
     try {
-      const r = await act({ op: 'join', code, via: 'link' });
+      const r = await act(inviteKey ? { op: 'join', code, key: inviteKey } : { op: 'join', code });
       if (!r.ok) { setError(guildErrorText(r.error, 'join', cooldown.remainingText)); return; }
       sendNotice(setToast, {
         kind: 'guild.modalAction',
@@ -61,7 +64,7 @@ export default function GuildInviteDialog({ code, account, onAccount, onClose, s
 
   // 주 버튼은 카드의 확정 자리(하단 고정)에 둔다
   const action = asyncFailed || asyncLoading || !view ? undefined
-    : view.state === 'bad' ? <Button full onClick={onClose}>확인</Button>
+    : view.state === 'bad' || view.state === 'expired' ? <Button full onClick={onClose}>확인</Button>
     : view.state === 'guest' ? <Button full variant="primary" onClick={onAccount}>계정 관리</Button>
     : invite.preview ? <GuildInviteAction view={view} busy={busy} onConfirm={() => { void confirm(); }} /> : undefined;
 
