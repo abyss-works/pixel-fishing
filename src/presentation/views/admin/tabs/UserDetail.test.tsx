@@ -18,6 +18,7 @@ vi.mock('../../../../platform/api', () => ({
         bounty: { namedClears: 0, namedDistinctClears: 0, namedTotal: 8 },
         artifacts: { owned: [], total: 8 },
         hats: { owned: 0, total: 55, items: [], equipped: null },
+        costumes: { owned: 0, total: 1, items: [], equipped: null },
         achievements: { claimed: 0, claimable: 0, total: 80, counters: {} },
         cooking: {
           energy: { common: 0, rare: 0, epic: 0, legendary: 0 },
@@ -71,5 +72,6 @@ describe('UserDetail 조리 상태 표시', () => {
     expect(await screen.findByText(/조리 중: 민 몰리 ×2 \(cook-1\)/)).toBeInTheDocument();
     expect(screen.getByText('조리 대기열 (1)')).toBeInTheDocument();
     expect(screen.getByText('생선 비리야니 ×3 (cook-2)')).toBeInTheDocument();
+    expect(screen.getByText('보유 코스튬 (0/1)')).toBeInTheDocument();
   });
 });

@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminUserRow } from './types';
 import {
+  COSTUME_SOURCE_LABEL,
   MAIL_PROBLEM_TEXT,
+  addMailCostume,
   addMailHat,
   addRecipient,
+  costumeDisplayName,
+  formatMailCostumesSummary,
   formatMailHatsSummary,
   parseRecipients,
   removeMailAttachment,
+  removeMailCostume,
   removeMailHat,
+  searchAttachableCostumes,
   searchAttachableHats,
   searchAttachableItems,
   searchRecipients,
@@ -127,5 +133,36 @@ describe('첨부 모자 검색과 편집', () => {
 
     expect(formatMailHatsSummary(['santa-hat'])).toBe('산타모자');
     expect(removeMailHat(['santa-hat', 'cap-red'], 'santa-hat')).toEqual(['cap-red']);
+  });
+});
+
+
+describe('첨부 코스튬 검색과 편집', () => {
+  it('빈 검색어는 아무것도 찾지 않고, 이름·출처·id로 찾는다', () => {
+    expect(searchAttachableCostumes('   ')).toEqual([]);
+    expect(searchAttachableCostumes('눈사람').map(c => c.id)).toEqual(['snowman']);
+    expect(searchAttachableCostumes('이벤트').map(c => c.id)).toEqual(['snowman']);
+    expect(COSTUME_SOURCE_LABEL.event).toBe('이벤트');
+  });
+
+  it('유효한 코스튬만 중복 없이 첨부 목록에 넣고 뺀다', () => {
+    const first = addMailCostume([], 'snowman');
+    expect(first).toEqual({ costumes: ['snowman'], error: null });
+
+    const duplicate = addMailCostume(first.costumes, 'snowman');
+    expect(duplicate.costumes).toEqual(['snowman']);
+    expect(duplicate.error).toBeTruthy();
+
+    const invalid = addMailCostume(first.costumes, 'no-such-costume');
+    expect(invalid.costumes).toEqual(['snowman']);
+    expect(invalid.error).toBeTruthy();
+
+    expect(formatMailCostumesSummary(['snowman'])).toBe('눈사람');
+    expect(costumeDisplayName('snowman-head')).toBe('눈사람 머리');
+    expect(removeMailCostume(['snowman'], 'snowman')).toEqual([]);
+  });
+
+  it('costumes 문제 문구를 제공한다', () => {
+    expect(MAIL_PROBLEM_TEXT.costumes).toBeTruthy();
   });
 });

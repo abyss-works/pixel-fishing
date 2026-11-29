@@ -4,6 +4,7 @@
 import { formatEnergy } from '../../../game/content/cooking';
 import { RARITY } from '../../../game/content/rarity';
 import type { RarityId } from '../../../game/content/rarity';
+import { costumeName } from '../../wardrobe/model/wardrobe';
 
 /** 오늘(KST) YYYY-MM-DD, 서버의 todayKST와 같은 공식 */
 export const todayKST = (): string =>
@@ -120,6 +121,7 @@ export const EVENT_LABELS: Record<string, string> = {
   wearOutfit: '의상 입기',
   buyOutfit: '의상 구매',
   changeClothes: '옷 색 변경',
+  wearCostume: '코스튬 입기',
   visit: '지역 첫 도달',
   coupon: '쿠폰',
   claimRelief: '지원 코드',
@@ -175,10 +177,18 @@ export function eventSummary(type: string, p: Record<string, unknown> | null | u
     case 'wearOutfit': return `${s(pay.outfit) || '?'} 입기`;
     case 'buyOutfit': return `${s(pay.outfit) || '?'} −${fmtNum(Number(pay.cost ?? 0))}G`;
     case 'changeClothes': return `웃옷 ${String(pay.shirt ?? '?')}번, 바지 ${String(pay.pants ?? '?')}번`;
+    case 'wearCostume': {
+      const costume = s(pay.costume);
+      return costume ? `${costumeName(costume)} 입기` : '코스튬 벗기';
+    }
     case 'visit': return `첫 도달: ${s(pay.region)}`;
     case 'coupon': return `${s(pay.code)} +${fmtNum(Number(pay.gold ?? 0))}G`;
     case 'claimRelief': return `${s(pay.code)} 지급`;
-    case 'claimMail': return `우편 ${String(pay.mailId ?? '?')} +${fmtNum(Number(pay.gold ?? 0))}G`;
+    case 'claimMail': {
+      const costumes = Array.isArray(pay.costumes) ? pay.costumes.filter((id): id is string => typeof id === 'string') : [];
+      const suffix = costumes.length > 0 ? ` 코스튬 ${costumes.map(costumeName).join(' 및 ')}` : '';
+      return `우편 ${String(pay.mailId ?? '?')} +${fmtNum(Number(pay.gold ?? 0))}G${suffix}`;
+    }
     case 'letter': return `"${s(pay.text).slice(0, 60)}"`;
     case 'buyBait': return `${s(pay.bait)} ×${String(pay.count ?? '?')} −${fmtNum(Number(pay.cost ?? 0))}G`;
     case 'exchangeArtifact': return `${s(pay.artifact)} 교환`;

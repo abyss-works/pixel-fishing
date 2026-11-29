@@ -1,6 +1,7 @@
 // 보낸 우편 상세 카드 — 우편 탭 상세 보기와 편지 탭 답장 우편 미리보기가 공용으로 사용한다.
 import Badge from '../../ui/Badge';
 import HatBadge from '../../ui/HatBadge';
+import CostumeBadge from '../../ui/CostumeBadge';
 import Inset from '../../ui/Inset';
 import ItemBadge from '../../ui/ItemBadge';
 import OutfitBadge from '../../ui/OutfitBadge';
@@ -25,6 +26,7 @@ export default function SentMailCard({ mail, recipient }: {
   const items = mail.items ?? [];
   const hats = mail.hats ?? [];
   const outfits = mail.outfits ?? [];
+  const costumes = mail.costumes ?? [];
   const status = sentMailStatus(mail);
 
   return (
@@ -50,11 +52,12 @@ export default function SentMailCard({ mail, recipient }: {
         <KeyValueRow compact label="수령 시각" value={mail.claimedAt ? fmtDT(mail.claimedAt) : '미수령'} />
       </Inset>
 
-      {(items.length > 0 || hats.length > 0 || outfits.length > 0) && (
+      {(items.length > 0 || hats.length > 0 || outfits.length > 0 || costumes.length > 0) && (
         <div className="flex flex-wrap gap-1">
           {items.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
           {hats.map(hatId => <HatBadge key={hatId} id={hatId} />)}
           {outfits.map(outfitId => <OutfitBadge key={outfitId} id={outfitId} />)}
+          {costumes.map(costumeId => <CostumeBadge key={costumeId} id={costumeId} />)}
         </div>
       )}
     </Inset>

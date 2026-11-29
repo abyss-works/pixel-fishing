@@ -169,6 +169,8 @@ function UserStateCell({ state, loading, error, onRetry }: {
   const counterEntries = state ? Object.entries(state.achievements.counters) : [];
   const hatItems = state?.hats.items ?? [];
   const equippedHatId = state?.hats.equipped?.id ?? null;
+  const costumeItems = state?.costumes.items ?? [];
+  const equippedCostumeId = state?.costumes.equipped?.id ?? null;
   const recentBag = state?.instances.recentBag ?? [];
   const progression = state?.progression;
 
@@ -215,6 +217,22 @@ function UserStateCell({ state, loading, error, onRetry }: {
                     {h.name}
                     <span className="text-text-dim ml-1">
                       ({h.source === 'gold' ? '골드' : h.source === 'event' ? '이벤트' : '업적'}{equippedHatId === h.id ? ' 및 착용 중' : ''})
+                    </span>
+                  </span>
+                ))}
+              </span>
+            )}
+          />
+          <KeyValueRow
+            label={`보유 코스튬 (${state.costumes.owned}/${state.costumes.total})`}
+            value={costumeItems.length === 0 ? '없음' : (
+              <span className="flex flex-wrap justify-end gap-1">
+                {costumeItems.map(c => (
+                  <span key={c.id} className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
+                    equippedCostumeId === c.id ? 'border-gold text-gold' : 'border-line')}>
+                    {c.name}
+                    <span className="text-text-dim ml-1">
+                      ({c.source === 'event' ? '이벤트' : '골드'}{equippedCostumeId === c.id ? ' 및 착용 중' : ''})
                     </span>
                   </span>
                 ))}
