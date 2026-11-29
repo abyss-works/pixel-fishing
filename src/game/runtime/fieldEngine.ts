@@ -20,7 +20,7 @@ import { when } from '../../shared/lib/when';
 import { setCurrentSpot, setPlayerPos, setZone } from '../world/currentSpot.js';
 import {
   REGION_PACKS, ZoneTracker, entryPoint, inTrigger, movePlayer,
-  nearestSchoolInRange, zoneOf, closedSeaBlock,
+  nearestSchoolInRange, zoneOf, closedSeaBlock, wrapX,
 } from '../world';
 import type { BaseId, Point, RegionId, SceneRef, School } from '../world';
 import type { RegionPack } from '../world/types';
@@ -305,7 +305,8 @@ export class GameFieldEngine {
    */
   placePlayer(pos: Point): void {
     if (this.snapshot.phase !== 'idle') this.cancelFishing();
-    this.pos.x = pos.x;
+    // world 팩은 동서 원통 — 저장·복원 좌표의 x를 정본 범위로 접는다
+    this.pos.x = this.def.wrapX ? wrapX(pos.x, this.def.bounds) : pos.x;
     this.pos.y = pos.y;
     this.initializePositionState();
   }
@@ -419,7 +420,8 @@ export class GameFieldEngine {
 
   /** 현재 자리에서 사거리 내 어군을 다시 구해 스토어에 반영한다 (스토어가 같은 값은 거른다) */
   private refreshNearby(): void {
-    const nearby = nearestSchoolInRange(this.schools, this.pos.x, this.pos.y, CAST_RANGE);
+    const nearby = nearestSchoolInRange(
+      this.schools, this.pos.x, this.pos.y, CAST_RANGE, this.def.wrapX ? this.def.bounds.w : undefined);
     this.lastSpot = nearby?.spot ?? null;
     setCurrentSpot(this.lastSpot);
   }
@@ -487,7 +489,7 @@ export class GameFieldEngine {
     let latchedBaseHit = false;
     let latchedLeaveHit = false;
     for (const trigger of this.def.triggers) {
-      if (!inTrigger(this.pos, trigger.rect)) continue;
+      if (!inTrigger(this.pos, trigger.rect, this.def.wrapX ? this.def.bounds : undefined)) continue;
       if (trigger.action === 'base') {
         const baseId = trigger.base ?? this.def.base;
         if (this.latchedBase?.id === baseId) {
@@ -572,7 +574,8 @@ export class GameFieldEngine {
     }
     // 선물 사각형 밖으로 나가면 래치를 풀어 다시 들어올 때 한 번 더 알린다
     if (this.latchedSnowGift && !this.def.triggers.some(
-      trigger => trigger.action === 'snowGift' && inTrigger(this.pos, trigger.rect),
+      trigger => trigger.action === 'snowGift'
+        && inTrigger(this.pos, trigger.rect, this.def.wrapX ? this.def.bounds : undefined),
     )) {
       this.latchedSnowGift = false;
     }
@@ -615,7 +618,8 @@ export class GameFieldEngine {
   }
 
   private tryCast(silent: boolean): void {
-    const nearby = nearestSchoolInRange(this.schools, this.pos.x, this.pos.y, CAST_RANGE);
+    const nearby = nearestSchoolInRange(
+      this.schools, this.pos.x, this.pos.y, CAST_RANGE, this.def.wrapX ? this.def.bounds.w : undefined);
     if (!nearby) {
       if (!silent) this.callbacks.onEvent({ type: 'cast-denied', reason: 'range' });
       return;

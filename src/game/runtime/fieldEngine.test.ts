@@ -1405,3 +1405,15 @@ describe('GameFieldEngine 프레임 경과 콜백(onFrame)', () => {
     expect(raf).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('GameFieldEngine 동서 원통 위치 정규화', () => {
+  it('world 팩에서 범위를 넘는 x를 정본 범위 [0, W)로 접는다', () => {
+    const { engine } = setup();
+    const W = WORLD.bounds.w;
+    engine.placePlayer({ x: W + 5, y: WORLD_SPAWN.y });
+    expect(engine.getPosition().x).toBe(5);
+    engine.placePlayer({ x: -5, y: WORLD_SPAWN.y });
+    expect(engine.getPosition().x).toBe(W - 5);
+    engine.dispose();
+  });
+});

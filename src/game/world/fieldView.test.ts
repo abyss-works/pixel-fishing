@@ -57,4 +57,26 @@ describe('cameraFor', () => {
   it('PC 시야로는 기존 448x252 기준과 같다', () => {
     expect(cameraFor({ x: 500, y: 400 }, world, FIELD_VIEW)).toEqual({ x: 276, y: 274 });
   });
+
+  describe('동서 원통(wrapX)', () => {
+    const cylinder = { x: 0, y: 0, w: 11520, h: 3861 };
+    const view = { w: 448, h: 252 };
+
+    it('경계에서 x를 주기로 접는다 (x=5 → 11301)', () => {
+      expect(cameraFor({ x: 5, y: 1000 }, cylinder, view, true).x).toBe(11301);
+    });
+
+    it('동쪽 끝(x=W-5)은 11291이다', () => {
+      expect(cameraFor({ x: 11515, y: 1000 }, cylinder, view, true).x).toBe(11291);
+    });
+
+    it('세로는 wrap하지 않고 기존처럼 clamp한다', () => {
+      expect(cameraFor({ x: 5000, y: 0 }, cylinder, view, true).y).toBe(0);
+      expect(cameraFor({ x: 5000, y: 5000 }, cylinder, view, true).y).toBe(3861 - 252);
+    });
+
+    it('시야가 세계보다 넓으면 x는 세계 왼쪽 끝에 둔다', () => {
+      expect(cameraFor({ x: 5000, y: 1000 }, { x: 0, y: 0, w: 200, h: 100 }, view, true).x).toBe(0);
+    });
+  });
 });

@@ -238,7 +238,8 @@ describe('대양(병합) R4: 충돌 (항해)', () => {
     expect(canMove(WORLD, ...worldAt(127.5, 37)), '한반도').toBe(false);
     expect(canMove(WORLD, ...worldAt(134, -25)), '호주').toBe(false);
     expect(canMove(WORLD, ...worldAt(77.5, 8.5)), '인도 남단').toBe(false);
-    expect(canMove(WORLD, -5, 100)).toBe(false);
+    // 동서는 원통 — 서쪽 끝 밖(-5)은 동쪽 끝(11515)으로 이어진다. 남북은 유한 경계다.
+    expect(canMove(WORLD, -5, 100), '서쪽 끝 밖').toBe(true);
     expect(canMove(WORLD, WORLD.bounds.x + 100, WORLD.bounds.y + WORLD.bounds.h - 3)).toBe(false);
   });
 
@@ -249,6 +250,28 @@ describe('대양(병합) R4: 충돌 (항해)', () => {
         expect(zoneOf(WORLD, s.x, s.y), `${day} ${s.id}(${s.spot}) 존`).toBe(zoneOfSpot(s.spot));
       }
     }
+  });
+});
+
+describe('대양(병합) 동서 원통 경계', () => {
+  it('경계 물은 그대로 건너고, 경계 육지는 막힌다 (좌우 판정이 같다)', () => {
+    const W = WORLD.bounds.w;
+    // y=100(9행)은 좌우 끝이 모두 물 — 건넌다
+    expect(canMove(WORLD, 4, 100)).toBe(true);
+    expect(canMove(WORLD, W - 1, 100)).toBe(true);
+    // y=434(39행)는 좌우 끝이 모두 육지 — 막힌다
+    expect(canMove(WORLD, 4, 434)).toBe(false);
+    expect(canMove(WORLD, W - 1, 434)).toBe(false);
+    // 범위 밖 x는 반대편 끝으로 접힌다 — 판정·구역이 같다
+    expect(canMove(WORLD, -4, 100)).toBe(canMove(WORLD, W - 4, 100));
+    expect(zoneOf(WORLD, -4, 100)).toBe(zoneOf(WORLD, W - 4, 100));
+  });
+
+  it('경계를 넘는 이동은 x를 정본 범위 [0, W)로 접는다', () => {
+    let p = { x: WORLD.bounds.w - 2, y: 100 };
+    for (let i = 0; i < 5; i++) p = movePlayer(WORLD, p, 1, 0, 0.05, 80);
+    expect(p.x).toBeGreaterThanOrEqual(0);
+    expect(p.x).toBeLessThan(WORLD.bounds.w);
   });
 });
 

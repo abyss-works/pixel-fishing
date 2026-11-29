@@ -93,6 +93,8 @@ export const WORLD: RegionPack = {
   bounds: WORLD_BOUNDS,
   geoWindow: WINDOW,
   movement: 'sail',
+  // 동서 원통 — 날짜변경선(x=0과 x=W)을 잇는다. 남북은 유한 극경계다.
+  wrapX: true,
   map: WORLD_MAP,
   // 접안 부두 — 시각용 통행판(sail이라 충돌엔 무영향)
   decks: Object.values(HARBORS).map(h => ({ rect: h.dock, style: 'pier' as const })),
