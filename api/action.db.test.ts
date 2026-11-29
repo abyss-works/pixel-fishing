@@ -1206,7 +1206,7 @@ describe('옷장', () => {
     expect(clothes.status).toBe(200);
     expect(await saved(uid)).toEqual({
       gold: 20_000,
-      look: { shirt: 0, pants: 0, hat: 'cap-red', outfit: 'raincoat' },
+      look: { shirt: 0, pants: 0, hat: 'cap-red', outfit: 'raincoat', costume: null },
       hats: ['cap-red'],
       outfits: ['raincoat'],
     });
