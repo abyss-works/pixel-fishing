@@ -3,7 +3,7 @@ import type { GameAction, ActionResult } from '../../game/rules/actions';
 import type { RejectReason } from '../../game/rules/rules';
 import type { GameState, RarityId } from '../../game/rules/logic';
 import type { DailyFortune, FortuneKind } from '../../game/rules/fortune';
-import type { HatSource } from '../../game/content/wardrobe';
+import type { CostumeSource, HatSource } from '../../game/content/wardrobe';
 import type { ChatLine, NoticeItem } from '../../game/rules/live';
 import type { GuildBonusId, GuildEffects, GuildJoinMode, GuildLogKind, GuildRole } from '../../game/rules/guild';
 import type { BountyKind } from '../../game/content/bounties';
@@ -102,6 +102,7 @@ export interface MailItem {
   items: MailItemAttachment[];
   hats?: string[];
   outfits?: string[];
+  costumes?: string[];
   createdAt: string; readAt: string | null; claimedAt: string | null;
 }
 
@@ -426,16 +427,17 @@ export interface AdminSentMailRow extends MailItem { userId: string }
 export interface AdminMailRequest {
   title: string; body: string;
   target:
-    | { kind: 'users'; recipients: { userId: string; gold?: number; items?: MailItemAttachment[]; hats?: string[]; outfits?: string[] }[] }
-    | { kind: 'all'; gold?: number; items?: MailItemAttachment[]; hats?: string[]; outfits?: string[] };
+    | { kind: 'users'; recipients: { userId: string; gold?: number; items?: MailItemAttachment[]; hats?: string[]; outfits?: string[]; costumes?: string[] }[] }
+    | { kind: 'all'; gold?: number; items?: MailItemAttachment[]; hats?: string[]; outfits?: string[]; costumes?: string[] };
   items?: MailItemAttachment[];
   hats?: string[];
   outfits?: string[];
+  costumes?: string[];
   idempotencyKey?: string;
 }
 /** 관리자 — 우편 미리보기·보내기 결과. problems가 있으면 미리보기가 없고 보내지 않는다 */
 export interface AdminMailPlan {
-  problems: ('title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'empty' | 'recipients' | 'duplicate' | 'totalGold')[];
+  problems: ('title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'empty' | 'recipients' | 'duplicate' | 'totalGold')[];
   duplicates?: string[];
   preview: {
     count: number;
@@ -471,6 +473,12 @@ export interface AdminUserState {
     owned: number;
     total: number;
     items: { id: string; name: string; source: HatSource }[];
+    equipped: { id: string; name: string } | null;
+  };
+  costumes: {
+    owned: number;
+    total: number;
+    items: { id: string; name: string; source: CostumeSource }[];
     equipped: { id: string; name: string } | null;
   };
   achievements: {
@@ -1007,7 +1015,7 @@ export interface EventLeaderboardRow {
   nickname: string | null;
   score: number;
   catches?: number;
-  look?: { shirt: number; pants: number; hat: string | null; outfit: string } | null;
+  look?: { shirt: number; pants: number; hat: string | null; outfit: string; costume?: string | null } | null;
   me: boolean;
 }
 

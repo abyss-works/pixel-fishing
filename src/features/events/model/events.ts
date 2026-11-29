@@ -500,7 +500,15 @@ function buildLeaderboardSections(
             place,
             nickname: row.nickname ?? '이름 없음',
             score: row.score,
-            look: row.look ?? DEFAULT_LOOK,
+            look: row.look
+              ? {
+                  shirt: row.look.shirt,
+                  pants: row.look.pants,
+                  hat: row.look.hat,
+                  outfit: row.look.outfit,
+                  costume: row.look.costume ?? null,
+                }
+              : DEFAULT_LOOK,
             me: row.me,
           }
         : null,

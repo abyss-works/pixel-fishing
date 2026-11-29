@@ -135,6 +135,14 @@ describe('플레이어 정보 화면 데이터', () => {
     expect(firstItem.rewardText.length).toBeGreaterThan(0);
   });
 
+  it('모자 카드 미리보기는 코스튬을 벗긴 외형이고 프로필 외형은 저장값 그대로다', () => {
+    const look = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: 'snowman' };
+    const view = selectProfileView(profile({ look, hats: ['cap-red'] }));
+    expect(view.look).toEqual(look);
+    expect(view.collectibles.hats.slots.every(h => h.look.costume === null)).toBe(true);
+    expect(view.collectibles.hats.slots.find(h => h.id === 'cap-red')?.look.hat).toBe('cap-red');
+  });
+
   it('수집품은 모자(골드·업적·이벤트 분류, 카드 목록)와 유물(희귀·영웅 Lv1~5, 전설 레벨 없음)을 집계한다', () => {
     const goldHat = HATS.find(h => h.source === 'gold')!;
     const achHat = HATS.find(h => h.source === 'achievement')!;

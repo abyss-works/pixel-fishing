@@ -77,7 +77,8 @@ const INITIAL_PRESENTATION_GAME_VALUE_IMPORTS: Record<string, readonly string[]>
   'presentation/layouts/game-stage/Field.tsx': ['FISH', 'SPOTS', 'boatGateText', 'nextBoatText', 'zoneById'],
   'presentation/ui/SizeBar.tsx': ['BIG_CATCH_PERCENTILE'],
   'presentation/ui/artifactEffects.ts': ['MUTATION_WEIGHTS', 'artifactEffectsAt', 'artifactExtraCookChanceAt'],
-  'presentation/ui/OutfitBadge.tsx': ['DEFAULT_LOOK', 'outfitById'],
+  'presentation/ui/CostumeBadge.tsx': ['DEFAULT_LOOK'],
+  'presentation/ui/OutfitBadge.tsx': ['DEFAULT_LOOK', 'LEGACY_SNOWMAN_ITEMS', 'outfitById'],
   'presentation/ui/fish/InstanceLine.tsx': ['sizePercentile'],
   'presentation/ui/fish/RarityTag.tsx': ['DISPLAY_GRADE', 'RARITY'],
   'presentation/ui/hud/CatchCard.tsx': ['formName'],
@@ -110,7 +111,7 @@ const INITIAL_PRESENTATION_GAME_VALUE_IMPORTS: Record<string, readonly string[]>
   'presentation/views/overlays/bounty/boardParts.tsx': ['GAME_DAY_RESET_TEXT'],
   'presentation/views/overlays/facility/BoatPanel.tsx': ['AUTO_ENERGY_BOAT'],
   'presentation/views/overlays/facility/EnergyTab.tsx': ['formatEnergy'],
-  'presentation/views/overlays/facility/FacilityModal.tsx': ['hatById', 'isBountyPort', 'outfitById'],
+  'presentation/views/overlays/facility/FacilityModal.tsx': ['costumeById', 'hatById', 'isBountyPort', 'outfitById'],
   'presentation/views/overlays/facility/RecipeTab.tsx': ['formatEnergy'],
   'presentation/views/overlays/ferry/FerryModal.tsx': ['fastTravelTargets', 'zoneById'],
   'presentation/views/overlays/guild/GuildManageTab.tsx': ['GUILD_JOIN_MODES', 'checkGuildName'],
@@ -125,7 +126,7 @@ const INITIAL_PRESENTATION_GAME_VALUE_IMPORTS: Record<string, readonly string[]>
   'presentation/views/overlays/stats/RodTab.tsx': ['boatNameOf'],
   'presentation/views/overlays/stats/StatsModal.tsx': ['powerHelpText'],
   'presentation/views/overlays/tutorial/TutorialModal.tsx': ['BOUNTY_DAILY_CAP', 'CHALLENGE_MISS_LIMIT', 'GAME_DAY_RESET_TEXT', 'TICKET_EXPIRY_TEXT'],
-  'presentation/views/overlays/wardrobe/WardrobePanel.tsx': ['HATS', 'LOOK_PRESETS', 'PANTS_COLORS', 'SHIRT_COLORS', 'hatById'],
+  'presentation/views/overlays/wardrobe/WardrobePanel.tsx': ['DEFAULT_LOOK', 'HATS', 'LOOK_PRESETS', 'PANTS_COLORS', 'SHIRT_COLORS', 'hatById'],
   'presentation/views/overlays/whats-new/FishArtPreview.tsx': ['FISH'],
 };
 

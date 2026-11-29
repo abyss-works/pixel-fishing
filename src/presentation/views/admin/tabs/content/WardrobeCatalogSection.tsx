@@ -17,7 +17,6 @@ const EVENT_HAT_ACQUIRED: Readonly<Record<string, string>> = {
   'event-hat-basin-conical': '대회 전용 도감 완성',
   'event-hat-abyss-crown': '대회 전용 도감 완성',
   'santa-hat': '겨울 접속 선물',
-  'snowman-head': '분지 호수 눈사람 선물',
 };
 
 const eventHatAcquired = (id: string): string => EVENT_HAT_ACQUIRED[id] ?? '이벤트 한정 모자';
@@ -71,7 +70,7 @@ export default function WardrobeCatalogSection({
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <Subheading>의상 ({wardrobe.outfits.length}종, 시작 {wardrobe.starterOutfitCount} / 골드 {wardrobe.goldOutfitCount} / 이벤트 {wardrobe.eventOutfitCount})</Subheading>
+          <Subheading>의상 ({wardrobe.outfits.length}종, 시작 {wardrobe.starterOutfitCount} / 골드 {wardrobe.goldOutfitCount})</Subheading>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {wardrobe.outfits.map(o => (
               <SlotCell key={o.id} ariaLabel={`${o.name} 의상 미리보기`}
@@ -81,6 +80,22 @@ export default function WardrobeCatalogSection({
                 <PersonSprite look={{ ...wardrobe.defaultLook, outfit: o.id, hat: selectedHatId }} scale={3} />
                 <span className="text-xs">{o.name}</span>
                 <span className="text-2xs text-text-dim">{o.source === 'gold' ? `${o.sourceLabel} ${fmtGold(o.price)}` : o.sourceLabel}</span>
+              </SlotCell>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <Subheading>코스튬 ({wardrobe.costumes.length}종)</Subheading>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {wardrobe.costumes.map(c => (
+              <SlotCell key={c.id} ariaLabel={`${c.name} 코스튬 미리보기`}
+                        picked={false}
+                        onSelect={() => undefined}
+                        className="flex flex-col items-center gap-1 py-2">
+                <PersonSprite look={{ ...wardrobe.defaultLook, costume: c.id }} scale={3} />
+                <span className="text-xs">{c.name}</span>
+                <span className="text-2xs text-text-dim">{c.sourceLabel}</span>
               </SlotCell>
             ))}
           </div>

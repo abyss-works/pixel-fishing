@@ -205,19 +205,20 @@ describe('플레이어 쪽', () => {
     const gold = list.find(m => m.title === '골드')!;
     const itemOnly = list.find(m => m.title === '아이템만')!;
     const text = list.find(m => m.title === '글')!;
-    expect(await claimableMail(database.db, me, gold.id)).toEqual({ gold: 300, items: [], hats: [], outfits: [] });
+    expect(await claimableMail(database.db, me, gold.id)).toEqual({ gold: 300, items: [], hats: [], outfits: [], costumes: [] });
     expect(await claimableMail(database.db, me, itemOnly.id)).toEqual({
       gold: 0,
       items: [{ id: 'energy-common', qty: 3 }, { id: 'luck-small', qty: 2 }],
       hats: [],
       outfits: [],
+      costumes: [],
     });
     expect(await claimableMail(database.db, me, text.id)).toBeNull();
     expect(await claimableMail(database.db, other, gold.id)).toBeNull();
 
     // 확정 조건이 거짓이면 쓰지 않는다
     await database.db.execute(claimMailFragment(sql`false`, me, gold.id, NOW));
-    expect(await claimableMail(database.db, me, gold.id)).toEqual({ gold: 300, items: [], hats: [], outfits: [] });
+    expect(await claimableMail(database.db, me, gold.id)).toEqual({ gold: 300, items: [], hats: [], outfits: [], costumes: [] });
 
     await database.db.execute(claimMailFragment(sql`true`, me, gold.id, NOW));
     await database.db.execute(claimMailFragment(sql`true`, me, gold.id, LATER));
@@ -335,6 +336,7 @@ describe('플레이어 쪽', () => {
       items: [],
       hats: ['cap-red', 'santa-hat'],
       outfits: [],
+      costumes: [],
     });
 
     const recent = await recentSentMails(database.db);

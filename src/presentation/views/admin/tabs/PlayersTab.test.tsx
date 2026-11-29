@@ -45,6 +45,7 @@ vi.mock('../../../../platform/api', () => ({
           items: [{ id: 'cap-red', name: '빨간 모자', source: 'gold' as const }],
           equipped: { id: 'cap-red', name: '빨간 모자' },
         },
+        costumes: { owned: 0, total: 1, items: [], equipped: null },
         achievements: { claimed: 5, claimable: 1, total: 71, counters: { 'sell.gold': 1200 } },
         cooking: {
           energy: { common: 25, rare: 10, epic: 0, legendary: 0 },

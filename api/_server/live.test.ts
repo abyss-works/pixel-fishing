@@ -271,7 +271,7 @@ describe('실시간 채널 서버', () => {
     await a.next(); await b.next();
     a.ws.send('{"t":"move","x":"bad"}');
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 3, y: 4, dir: 1, line: false }));
-    expect(await b.next()).toEqual({ t: 'join', presence: { uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'sea', zone: null, x: 3, y: 4, dir: 1, line: false, guild: null } });
+    expect(await b.next()).toEqual({ t: 'join', presence: { uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'sea', zone: null, x: 3, y: 4, dir: 1, line: false, look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null }, guild: null } });
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 5, y: 4, dir: 1, line: true }));
     expect(await b.next()).toEqual({ t: 'move', uid: 'u1', region: 'sea', zone: null, x: 5, y: 4, dir: 1, line: true });
     a.ws.send('{"t":"stop"}');
@@ -317,15 +317,15 @@ describe('실시간 채널 서버', () => {
     const a = connect(url, 'u1');
     const b = connect(url, 'u2');
     await a.next(); await b.next();
-    const look = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red' };
+    const look = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null };
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 1, dir: 1, line: false, look }));
     expect(await b.next()).toMatchObject({ t: 'join', presence: { uid: 'u1', look } });
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 2, y: 1, dir: 1, line: false }));
     expect(await b.next()).toEqual({ t: 'move', uid: 'u1', region: 'sea', zone: null, x: 2, y: 1, dir: 1, line: false });
     expect(live.presenceOf('u1')?.look).toEqual(look);
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 2, y: 1, dir: 1, line: false, look: { shirt: 99, pants: 99, outfit: 'nope', hat: 'nope' } }));
-    expect(await b.next()).toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, outfit: 'base', hat: null } });
-    expect(live.presenceOf('u1')?.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null });
+    expect(await b.next()).toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null } });
+    expect(live.presenceOf('u1')?.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
   });
 
   it('나중에 연결한 사람은 hello로 위치를 보낸 사람만 받고, 끊기면 leave가 간다', async () => {
@@ -339,7 +339,7 @@ describe('실시간 채널 서버', () => {
     expect(live.presenceOf('u3')).toBeNull();
     const b = connect(url, 'u2');
     expect(await b.next()).toEqual({ t: 'hello', you: 'u2', recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false,
-      others: [{ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'deep', zone: null, x: 1, y: 2, dir: 0, line: false, guild: null }] });
+      others: [{ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'deep', zone: null, x: 1, y: 2, dir: 0, line: false, look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null }, guild: null }] });
     a.ws.close();
     expect(await b.next()).toEqual({ t: 'leave', uid: 'u1' });
   });
@@ -1157,50 +1157,26 @@ describe('실시간 채팅 3방·지역 격리·쿨다운·중복 차단·공지
     expect(await g.next()).toEqual({ t: 'notices', notices: reversed });
   });
 
-  it('강제 모자 구역(championship)에서는 산타모자를 강제 브로드캐스트하고, 구역을 벗어나면 실제 모자를 복원한다', async () => {
+  it('분지 호수 입·퇴장은 외형을 바꾸지 않고 저장 외형을 그대로 전한다', async () => {
     const { url, live } = await start();
     const a = connect(url, 'u1');
     const b = connect(url, 'u2');
     await a.next();
     await b.next();
 
-    const actualLook = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red' };
+    const actualLook = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null };
     a.ws.send(JSON.stringify({ t: 'move', region: 'championship', x: 1, y: 2, dir: 1, line: false, look: actualLook }));
-    expect(await b.next()).toMatchObject({
-      t: 'join',
-      presence: { uid: 'u1', region: 'championship', look: { shirt: 2, pants: 7, outfit: 'vest', hat: 'santa-hat' } },
-    });
-    expect(live.presenceOf('u1')?.look).toEqual({ shirt: 2, pants: 7, outfit: 'vest', hat: 'santa-hat' });
+    expect(await b.next()).toMatchObject({ t: 'join', presence: { uid: 'u1', region: 'championship', look: actualLook } });
+    expect(live.presenceOf('u1')?.look).toEqual(actualLook);
 
-    // 구역 안에서 외형을 바꿔 보내도 모자는 산타모자로 고정되고, 벗어날 때 실제 외형이 복원된다
-    const updatedLook = { shirt: 4, pants: 2, outfit: 'coat', hat: null };
-    a.ws.send(JSON.stringify({ t: 'move', region: 'championship', x: 2, y: 2, dir: 1, line: false, look: updatedLook }));
-    expect(await b.next()).toMatchObject({
-      t: 'move',
-      uid: 'u1',
-      region: 'championship',
-      look: { shirt: 4, pants: 2, outfit: 'coat', hat: 'santa-hat' },
-    });
+    const costumed = { shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red', costume: 'snowman' };
+    a.ws.send(JSON.stringify({ t: 'move', region: 'world', x: 2, y: 2, dir: 1, line: false, look: costumed }));
+    expect(await b.next()).toMatchObject({ t: 'move', uid: 'u1', region: 'world', look: costumed });
 
-    // look 없이 일반 구역으로 나가도 직전에 기록한 실제 외형으로 복원된다
-    a.ws.send(JSON.stringify({ t: 'move', region: 'world', x: 3, y: 2, dir: 2, line: false }));
-    expect(await b.next()).toMatchObject({
-      t: 'move',
-      uid: 'u1',
-      region: 'world',
-      look: updatedLook,
-    });
-    expect(live.presenceOf('u1')?.look).toEqual(updatedLook);
-
-    // 일반 구역에서 look 없이 강제 모자 구역으로 다시 들어가면 산타모자가 적용된다
-    a.ws.send(JSON.stringify({ t: 'move', region: 'championship', x: 4, y: 2, dir: 0, line: false }));
-    expect(await b.next()).toMatchObject({
-      t: 'move',
-      uid: 'u1',
-      region: 'championship',
-      look: { shirt: 4, pants: 2, outfit: 'coat', hat: 'santa-hat' },
-    });
-    expect(live.presenceOf('u1')?.look).toEqual({ shirt: 4, pants: 2, outfit: 'coat', hat: 'santa-hat' });
+    // look 없이 분지 호수로 다시 들어가도 직전 외형을 유지한다
+    a.ws.send(JSON.stringify({ t: 'move', region: 'championship', x: 3, y: 2, dir: 2, line: false }));
+    expect(await b.next()).toMatchObject({ t: 'move', uid: 'u1', region: 'championship' });
+    expect(live.presenceOf('u1')?.look).toEqual(costumed);
   });
 });
 

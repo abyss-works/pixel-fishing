@@ -206,7 +206,7 @@ describe('MailTab', () => {
     })));
   });
 
-  it('골드·아이템·모자가 모두 없는 우편은 empty 안내를 보이고 보내기를 막는다', async () => {
+  it('골드·아이템·모자·코스튬이 모두 없는 우편은 empty 안내를 보이고 보내기를 막는다', async () => {
     mocks.mail.mockResolvedValueOnce({
       problems: ['empty'],
       preview: { count: 1, recipientCount: 1, totalGold: 0, capExceeded: false, maxTotalGold: 500_000_000, missing: [] },
@@ -215,7 +215,7 @@ describe('MailTab', () => {
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '빈 보상' } });
     fireEvent.change(screen.getByLabelText('본문'), { target: { value: '본문' } });
     fireEvent.click(screen.getByRole('button', { name: '미리보기' }));
-    expect(await screen.findByText('골드와 아이템과 모자와 의상 중 하나 이상을 보내야 해요.')).toBeTruthy();
+    expect(await screen.findByText('골드와 아이템과 모자와 의상과 코스튬 중 하나 이상을 보내야 해요.')).toBeTruthy();
     expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled();
   });
 
@@ -247,6 +247,35 @@ describe('MailTab', () => {
     await waitFor(() => expect(mocks.mail).toHaveBeenLastCalledWith('send', expect.objectContaining({
       hats: ['santa-hat'],
     })));
+  });
+
+  it('코스튬을 찾아 첨부하고 빼며, costumes 포함 요청으로 미리보기를 실행한다', async () => {
+    mocks.mail.mockResolvedValueOnce({
+      problems: [],
+      preview: { count: 1, recipientCount: 1, totalGold: 0, capExceeded: false, maxTotalGold: 500_000_000, missing: [] },
+    });
+    show('summary', USER);
+    fireEvent.change(screen.getByLabelText('제목'), { target: { value: '눈사람 선물' } });
+    fireEvent.change(screen.getByLabelText('본문'), { target: { value: '눈사람 코스튬을 드려요.' } });
+
+    fireEvent.change(screen.getByLabelText(/코스튬 찾기/), { target: { value: '눈사람' } });
+    fireEvent.click(screen.getByRole('option', { name: /눈사람/ }));
+    expect(screen.getByLabelText('첨부된 코스튬')).toHaveTextContent('눈사람');
+
+    fireEvent.click(screen.getByRole('button', { name: /눈사람 첨부 빼기/ }));
+    expect(screen.queryByLabelText('첨부된 코스튬')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/코스튬 찾기/), { target: { value: '눈사람' } });
+    fireEvent.click(screen.getByRole('option', { name: /눈사람/ }));
+    fireEvent.click(screen.getByRole('button', { name: '미리보기' }));
+    expect(await screen.findByText(/1인당 첨부 코스튬 눈사람/)).toBeTruthy();
+    expect(mocks.mail).toHaveBeenLastCalledWith('preview', {
+      title: '눈사람 선물',
+      body: '눈사람 코스튬을 드려요.',
+      target: { kind: 'users', recipients: [{ userId: USER, gold: 0 }] },
+      costumes: ['snowman'],
+      idempotencyKey: expect.any(String),
+    });
   });
 
   it('상세 보기에서 보낸 우편을 제목·본문·받는 사람으로 검색하고 걸러진 건수를 표시한다', async () => {

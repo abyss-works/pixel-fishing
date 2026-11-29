@@ -58,6 +58,7 @@ const userStatePayload = () => ({
   bounty: { namedClears: 0, namedDistinctClears: 0, namedTotal: 8 },
   artifacts: { owned: [], total: 8 },
   hats: { owned: 0, total: 46, items: [], equipped: null },
+  costumes: { owned: 0, total: 1, items: [], equipped: null },
   achievements: { claimed: 0, claimable: 0, total: 71, counters: {} },
   cooking: { energy: { common: 0, rare: 0, epic: 0, legendary: 0 }, cooked: [], inProgress: null, slots: { lunch: null, bait: null } },
   instances: { bag: 1, exhibit: 0, recentBag: [] },

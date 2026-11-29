@@ -94,6 +94,14 @@ describe('eventSummary — 리듀서 payload를 사람 문장으로', () => {
       .toBe('골드 23.4억\n명성 1억');
   });
 
+  it('코스튬 입기·벗기와 우편 코스튬 첨부를 이름으로 읽는다', () => {
+    expect(EVENT_LABELS.wearCostume).toBe('코스튬 입기');
+    expect(eventSummary('wearCostume', { costume: 'snowman' })).toBe('눈사람 입기');
+    expect(eventSummary('wearCostume', { costume: null })).toBe('코스튬 벗기');
+    expect(eventSummary('claimMail', { mailId: 3, gold: 0, costumes: ['snowman'] }))
+      .toBe('우편 3 +0G 코스튬 눈사람');
+  });
+
   it('catch — 걸린 도시락 슬롯은 미끼 슬롯 앞에 보인다', () => {
     expect(eventSummary('catch', { fishId: 'carp', judgment: 'auto', spot: 'pond', lunch: 'cook-lunch-bite' }))
       .toBe('carp\nAUTO\n@pond\n도시락:cook-lunch-bite');

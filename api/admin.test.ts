@@ -295,7 +295,7 @@ describe('api/admin 핸들러 단위 테스트', () => {
       body: '본문',
       target: {
         kind: 'users',
-        recipients: [{ userId: TARGET_UID, gold: 100, items: [], hats: [], outfits: [] }],
+        recipients: [{ userId: TARGET_UID, gold: 100, items: [], hats: [], outfits: [], costumes: [] }],
       },
     });
     mocks.db.execute

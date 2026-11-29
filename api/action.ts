@@ -745,14 +745,14 @@ async function route(req: Req, res: Res): Promise<void> {
     }
   }
 
-  // 우편 보상 — 본인의 받지 않은 우편이면 골드·첨부 아이템·첨부 모자·첨부 의상을 주입한다. 받은 기록은 아래 확정 문장에서 함께 쓰므로
+  // 우편 보상 — 본인의 받지 않은 우편이면 골드·첨부 아이템·첨부 모자·첨부 의상·첨부 코스튬을 주입한다. 받은 기록은 아래 확정 문장에서 함께 쓰므로
   // 낙관 락을 통과한 요청 하나만 받고, 그 뒤의 요청은 여기서 받을 수 있는 보상이 없어 거부된다.
   let mail: ActionDeps['mail'] = null;
   if (action.type === 'claimMail') {
     const mailId = action.id;
     const claimable = await step('db-read', { uid, action: action.type }, () => claimableMail(db, uid, mailId));
     if (claimable !== null) {
-      mail = { id: mailId, gold: claimable.gold, items: claimable.items, hats: claimable.hats, outfits: claimable.outfits };
+      mail = { id: mailId, gold: claimable.gold, items: claimable.items, hats: claimable.hats, outfits: claimable.outfits, costumes: claimable.costumes };
     }
   }
 

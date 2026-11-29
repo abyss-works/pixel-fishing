@@ -4,7 +4,7 @@ import { fishById, type FormId } from '../../../game/content/fish';
 import { RARITY } from '../../../game/content/rarity';
 import { spotById } from '../../../game/content/spots';
 import { zoneById } from '../../../game/content/zones';
-import { effectiveLookForRegion, type Look } from '../../../game/content/wardrobe';
+import type { Look } from '../../../game/content/wardrobe';
 import type { FishArtSubject } from '../../../game/rendering/pixel/fishArt';
 import { MOTION_MS } from '../../../game/rendering/motion';
 import type { ActionResult } from '../../../game/rules/actions';
@@ -289,9 +289,9 @@ export function resolvePipSpotInfo(input: {
   };
 }
 
-/** 현재 씬에서 아바타가 착용하는 실효 외형(지역 강제 모자 포함)을 반환한다 */
-export function resolvePipAvatarLook(look: Look, scene: SceneRef): Look {
-  return scene.kind === 'region' ? effectiveLookForRegion(look, scene.id) : look;
+/** 현재 씬에서 아바타가 착용하는 외형을 반환한다 — 저장 외형 그대로다 */
+export function resolvePipAvatarLook(look: Look, _scene: SceneRef): Look {
+  return look;
 }
 
 /** PiP 최근 포획 목록과 도약·슬라이드 연출 상태를 원자적으로 전이한다 */

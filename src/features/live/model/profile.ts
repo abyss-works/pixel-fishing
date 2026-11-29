@@ -186,7 +186,7 @@ export function selectProfileView(profile: PublicProfile): ProfileView {
   const goldOwned = goldHats.filter(h => ownedHats.has(h.id)).length;
   const achievementOwned = achievementHats.filter(h => ownedHats.has(h.id)).length;
   const eventOwned = eventOwnedHats.length;
-  const hatLookBase = profile.look ?? DEFAULT_LOOK;
+  const hatLookBase: Look = { ...(profile.look ?? DEFAULT_LOOK), costume: null };
   const hatSlots: ProfileHatSlot[] = visibleHats.map(h => ({
     id: h.id,
     name: h.name,

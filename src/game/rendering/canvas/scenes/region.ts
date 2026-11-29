@@ -20,7 +20,7 @@ import type { RegionPack, School } from '../../../world/types';
 import { FIELD_VIEW } from '../../../world/fieldView.js';
 import type { ViewSize } from '../../../world/fieldView.js';
 import type { GearView, JudgmentFx, JumpFx } from '../../pixel/sprites/overlays.js';
-import { DEFAULT_LOOK, effectiveLookForRegion } from '../../../content/wardrobe.js';
+import { DEFAULT_LOOK } from '../../../content/wardrobe.js';
 import type { Look } from '../../../content/wardrobe.js';
 
 /** React 상태 → 캔버스 경계 뷰모델 — 게임 필드가 프레임마다 채워 보낸다.
@@ -58,7 +58,7 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
   const openSea = !!pack.map; // mask 지역 = 전역이 바다 / village = 초지 내륙 수역
   // 동작 축소에서는 모든 흔들림과 도는 움직임의 시간을 멈춘다
   const motionT = v.reducedMotion ? 0 : v.t;
-  const look = effectiveLookForRegion(v.look ?? DEFAULT_LOOK, pack.id);
+  const look = v.look ?? DEFAULT_LOOK;
 
   // 전 사본 지형 패스 → 전 사본 정적 오버레이 패스 → 전 사본 동적 패스.
   // 사본별로 완결하면 동쪽 경계에서 다음 사본의 지형이 앞 사본의 물결·라벨·배를 덮는다.
@@ -132,7 +132,7 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     drawSchools(ctx, v.schools, v.boat, motionT, true, 1, v);
     if (pack.movement === 'sail' || pack.showOthers) {
       for (const o of v.others ?? []) {
-        const otherView = { ...o, look: effectiveLookForRegion(o.look ?? DEFAULT_LOOK, pack.id) };
+        const otherView = { ...o, look: o.look ?? DEFAULT_LOOK };
         if (pack.movement === 'sail') drawOtherShip(ctx, otherView, motionT);
         else drawOtherPerson(ctx, otherView, motionT);
       }

@@ -9,7 +9,7 @@ import { when } from '../../../../shared/lib/when';
 import type { DispatchResult, MaybePromise } from '../../../../features/gameplay/service/types';
 import type { BaseId } from '../../../../game/content/places';
 import { isBountyPort } from '../../../../game/content/bounties';
-import { hatById, outfitById } from '../../../../game/content/wardrobe';
+import { costumeById, hatById, outfitById } from '../../../../game/content/wardrobe';
 import type { ConfirmDialogFn } from '../bounty/abandonQuest';
 import BountyPanel from '../bounty/BountyPanel';
 import Modal from '../../../ui/Modal';
@@ -132,6 +132,13 @@ export default function FacilityModal({ panel, game, dispatch, setToast, confirm
             sendNotice(setToast, {
               kind: 'wardrobe.lookChanged',
               text: hatId === null ? '모자를 벗었어요.' : `${josa(hatById(hatId)?.name ?? '', '을/를')} 썼어요.`,
+            });
+          })}
+          onWearCostume={costumeId => run({ type: 'wearCostume', costume: costumeId }, () => {
+            const costumeName = costumeId === null ? null : (costumeById(costumeId)?.name ?? '코스튬');
+            sendNotice(setToast, {
+              kind: 'wardrobe.lookChanged',
+              text: costumeName === null ? '코스튬을 벗었어요.' : `${costumeName} 코스튬을 입었어요.`,
             });
           })} />
       )}

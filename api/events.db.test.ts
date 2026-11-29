@@ -377,19 +377,20 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
     ]);
   });
 
-  it('분지 호수 첫 입장은 눈사람 세트 우편을 같은 트랜잭션에서 계정당 한 번만 보내고, 수령하면 모자와 의상이 보유 목록에 더해진다', async () => {
+  it('분지 호수 첫 입장은 눈사람 코스튬 우편을 같은 트랜잭션에서 계정당 한 번만 보내고, 수령하면 코스튬이 보유 목록에 더해진다', async () => {
     const uid = await seedMember({ state: { boat: 1 } });
 
     expect((await callAction(userToken(uid), { type: 'enterEventZone', eventId: 'evt-champ-live' })).status).toBe(200);
-    const firstMails = await env.client.query<{ id: string; idempotency_key: string; hats: unknown; outfits: unknown }>(
-      `select id, idempotency_key, hats, outfits from public.mails where user_id = $1`,
+    const firstMails = await env.client.query<{ id: string; idempotency_key: string; hats: unknown; outfits: unknown; costumes: unknown }>(
+      `select id, idempotency_key, hats, outfits, costumes from public.mails where user_id = $1`,
       [uid],
     );
     expect(firstMails.rows).toHaveLength(1);
     expect(firstMails.rows[0]).toMatchObject({
       idempotency_key: 'snowman-gift-first-visit',
-      hats: ['snowman-head'],
-      outfits: ['snowman-body'],
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
     });
 
     // 나갔다 다시 들어와도 같은 계정에는 우편을 더 보내지 않는다
@@ -401,18 +402,19 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
     );
     expect(againMails.rows[0].n).toBe(1);
 
-    // 우편 수령 — 모자와 의상이 보유 목록에 더해진다
+    // 우편 수령 — 코스튬이 보유 목록에 더해진다
     const mailId = Number(firstMails.rows[0].id);
     const claim = await callAction(userToken(uid), { type: 'claimMail', id: mailId });
     expect(claim.status).toBe(200);
     expect((claim.body as { result: unknown }).result).toEqual({
-      type: 'mail', gold: 0, hats: ['snowman-head'], outfits: ['snowman-body'],
+      type: 'mail', gold: 0, costumes: ['snowman'],
     });
     const saveRow = await env.client.query<{ data: GameState }>(
       'select data from public.saves_current where user_id = $1',
       [uid],
     );
-    expect(saveRow.rows[0].data.hats).toEqual(['snowman-head']);
-    expect(saveRow.rows[0].data.outfits).toEqual(['snowman-body']);
+    expect(saveRow.rows[0].data.costumes).toEqual(['snowman']);
+    expect(saveRow.rows[0].data.hats).toEqual([]);
+    expect(saveRow.rows[0].data.outfits).toEqual([]);
   });
 });

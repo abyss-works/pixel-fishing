@@ -2,7 +2,7 @@
 // 한 줄에 한 사람이고 "계정 id 골드"(공백 또는 쉼표 구분)다. 골드를 생략하면 0이다. 빈 줄은 건너뛴다.
 // 검색으로 고른 계정도 같은 입력에 한 줄로 더해진다.
 import type { MailItemAttachment } from '../../../platform/api';
-import { HATS, hatById, type Hat, type HatSource } from '../../../game/content/wardrobe';
+import { COSTUMES, costumeById, hatById, HATS, type Costume, type CostumeSource, type Hat, type HatSource } from '../../../game/content/wardrobe';
 import {
   STACKABLE_ITEMS,
   STACKABLE_ITEM_KIND_LABEL,
@@ -11,16 +11,20 @@ import {
   maxAttachableQty,
   type StackableItem,
 } from '../../inventory/model/items';
-import { resolveHatDisplay } from '../../wardrobe/model/wardrobe';
+import { costumeName, resolveHatDisplay } from '../../wardrobe/model/wardrobe';
 import { filterAdminUsers } from './adminViews';
 import type { AdminUserRow } from './types';
 
 export { STACKABLE_ITEM_KIND_LABEL, findStackableItem, formatItemQtyText, resolveHatDisplay };
-export type { Hat, HatSource, MailItemAttachment };
+export type { Costume, CostumeSource, Hat, HatSource, MailItemAttachment };
 
 export const HAT_SOURCE_LABEL: Record<HatSource, string> = {
   gold: '상점',
   achievement: '업적',
+  event: '이벤트',
+};
+
+export const COSTUME_SOURCE_LABEL: Record<CostumeSource, string> = {
   event: '이벤트',
 };
 
@@ -190,6 +194,49 @@ export function formatMailHatsSummary(hats: readonly string[]): string {
   return hats.map(id => hatById(id)?.name ?? id).join(' 및 ');
 }
 
+const COSTUME_SEARCH_LIMIT = 10;
+
+/** 이름·출처·id의 부분 일치로 첨부할 코스튬을 찾는다. 빈 검색어는 아무것도 찾지 않는다 */
+export function searchAttachableCostumes(query: string): Costume[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  return COSTUMES.filter(costume => {
+    const sourceLabel = COSTUME_SOURCE_LABEL[costume.source].toLowerCase();
+    return costume.name.toLowerCase().includes(needle)
+      || costume.id.toLowerCase().includes(needle)
+      || sourceLabel.includes(needle);
+  }).slice(0, COSTUME_SEARCH_LIMIT);
+}
+
+/** 첨부 목록에 코스튬을 넣는다. 잘못된 id나 중복은 오류 문구를 돌려준다 */
+export function addMailCostume(
+  list: readonly string[],
+  id: string,
+): { costumes: string[]; error: string | null } {
+  if (!costumeById(id)) {
+    return { costumes: [...list], error: '첨부할 수 없는 코스튬이에요.' };
+  }
+  if (list.includes(id)) {
+    return { costumes: [...list], error: '이미 첨부된 코스튬이에요.' };
+  }
+  return { costumes: [...list, id], error: null };
+}
+
+/** 첨부 목록에서 특정 코스튬을 뺀다 */
+export function removeMailCostume(list: readonly string[], id: string): string[] {
+  return list.filter(entry => entry !== id);
+}
+
+/** 코스튬 id의 표시 이름 — 은퇴한 눈사람 세트 id는 과거 기록용 이름으로 푼다 */
+export function costumeDisplayName(id: string): string {
+  return costumeName(id);
+}
+
+/** 첨부 코스튬 목록 요약 문구 */
+export function formatMailCostumesSummary(costumes: readonly string[]): string {
+  return costumes.map(costumeDisplayName).join(' 및 ');
+}
+
 /** 미리보기·보내기에서 서버가 돌려준 형태 문제를 안내 문장으로 바꾼다 */
 export const MAIL_PROBLEM_TEXT: Record<string, string> = {
   title: '제목은 1~60자여야 해요.',
@@ -198,7 +245,8 @@ export const MAIL_PROBLEM_TEXT: Record<string, string> = {
   items: '첨부 아이템 종류나 수량(상한 초과 포함)이 올바르지 않아요.',
   hats: '첨부 모자 정보가 올바르지 않아요.',
   outfits: '첨부 의상 정보가 올바르지 않아요.',
-  empty: '골드와 아이템과 모자와 의상 중 하나 이상을 보내야 해요.',
+  costumes: '첨부 코스튬 정보가 올바르지 않아요.',
+  empty: '골드와 아이템과 모자와 의상과 코스튬 중 하나 이상을 보내야 해요.',
   recipients: '받는 사람이 없거나 계정 id 형식이 틀렸어요.',
   duplicate: '같은 계정이 두 번 이상 들어 있어요.',
   totalGold: '총 지급 골드가 일괄 발송 상한(5억 G)을 초과했어요.',
