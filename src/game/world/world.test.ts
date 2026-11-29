@@ -269,10 +269,11 @@ describe('대양(병합) 동서 원통 경계', () => {
   });
 
   it('경계를 넘는 이동은 x를 정본 범위 [0, W)로 접는다', () => {
-    let p = { x: WORLD.bounds.w - 2, y: 100 };
-    for (let i = 0; i < 5; i++) p = movePlayer(WORLD, p, 1, 0, 0.05, 80);
-    expect(p.x).toBeGreaterThanOrEqual(0);
-    expect(p.x).toBeLessThan(WORLD.bounds.w);
+    const W = WORLD.bounds.w;
+    // 동쪽: 11518 + 4 = 11522 → 2
+    expect(movePlayer(WORLD, { x: W - 2, y: 100 }, 1, 0, 0.05, 80).x).toBe(2);
+    // 서쪽: 2 - 4 = -2 → 11518
+    expect(movePlayer(WORLD, { x: 2, y: 100 }, -1, 0, 0.05, 80).x).toBe(W - 2);
   });
 });
 

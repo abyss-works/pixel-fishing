@@ -104,23 +104,27 @@ describe('대양 좌표계', () => {
     }
   });
 
-  it('동서로는 창 밖 좌표가 반대편으로 이어진다 (동서 원통)', () => {
+  it('동서로는 범위 밖 x가 반대편 셀로 접힌다 (동서 원통)', () => {
     const { x, y, w, h } = WORLD.bounds;
     const midY = y + h / 2;
     // 서쪽 밖 x-20은 동쪽 끝 x+w-20과 같은 자리다 — 이동 판정과 구역이 같다
     expect(canMove(WORLD, x - 20, midY)).toBe(canMove(WORLD, x + w - 20, midY));
-    expect(canMove(WORLD, x + w + 20, midY)).toBe(canMove(WORLD, x + 20, midY));
     expect(zoneOf(WORLD, x - 20, midY)).toBe(zoneOf(WORLD, x + w - 20, midY));
+    expect(canMove(WORLD, x + w + 20, midY)).toBe(canMove(WORLD, x + 20, midY));
   });
 
-  it('세로 가장자리는 여유(4px) 안쪽부터 이동할 수 있고, 동서 가장자리는 여유 없이 건넌다', () => {
+  it('동서 가장자리는 서 x=4와 동 x=W-1이 각각 통행 가능하다 (여유 없음)', () => {
     const { x, y, w, h } = WORLD.bounds;
-    const midX = x + w / 2, midY = y + h / 2;
+    const midY = y + h / 2;
+    expect(canMove(WORLD, x + 4, midY)).toBe(true);
+    expect(canMove(WORLD, x + w - 1, midY)).toBe(true);
+  });
+
+  it('세로 가장자리는 여유(4px) 안쪽부터 이동할 수 있다', () => {
+    const { x, y, w, h } = WORLD.bounds;
+    const midX = x + w / 2;
     expect(canMove(WORLD, midX, y + 3)).toBe(false);
     expect(canMove(WORLD, midX, y + h - 1)).toBe(false);
-    // 동서 가장자리는 물이면 그대로 이어진다 (원통)
-    expect(canMove(WORLD, x - 1, midY)).toBe(true);
-    expect(canMove(WORLD, x + w - 1, midY)).toBe(true);
   });
 
   it('어군은 전지구 칸의 중앙에 놓이고 창 안이다', () => {

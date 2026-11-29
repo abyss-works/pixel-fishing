@@ -62,6 +62,16 @@ describe('visibleWorldCopies', () => {
     expect(visibleWorldCopies({ x: 11301, y: 0, w: 448, h: 252 }, bounds)).toEqual([0, 1]);
   });
 
+  it('시야가 정확히 세계 끝에서 끝나면 접점은 사본 하나다 (11072 → [0], 11072.5 → [0,1])', () => {
+    expect(visibleWorldCopies({ x: 11072, y: 0, w: 448, h: 252 }, bounds)).toEqual([0]);
+    expect(visibleWorldCopies({ x: 11072.5, y: 0, w: 448, h: 252 }, bounds)).toEqual([0, 1]);
+  });
+
+  it('시야가 세계보다 넓으면 주기마다 겹치는 사본을 모두 고른다', () => {
+    const small = { x: 0, y: 0, w: 100, h: 50 };
+    expect(visibleWorldCopies({ x: 0, y: 0, w: 448, h: 50 }, small)).toEqual([0, 1, 2, 3, 4]);
+  });
+
   it('동쪽 끝 카메라도 두 사본을 고른다', () => {
     const copies = visibleWorldCopies({ x: 11291, y: 0, w: 448, h: 252 }, bounds);
     expect(copies).toContain(0);

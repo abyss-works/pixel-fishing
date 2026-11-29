@@ -7,7 +7,7 @@ import { drawMaskTerrain } from '../../../../game/rendering/pixel/sprites/mask.j
 import { drawLand, drawWaterFill } from '../../../../game/rendering/pixel/sprites/scenery.js';
 import { drawSchools } from '../../../../game/rendering/pixel/sprites/overlays.js';
 import type { Point, Rect, RegionPack, School } from '../../../../game/world/types';
-import { visibleWorldCopies, wrapX } from '../../../../game/world/wrap.js';
+import { nearestCopyX, visibleWorldCopies, wrapX } from '../../../../game/world/wrap.js';
 
 /** 미니맵 crop 크기 — 필드 시야(448×252)의 3배 폭 감각. 16:9라 미니맵 프레임(aspect-video)에
  *  왜곡 없이 들어간다. 필드 시야 1.4× 확대(오픈월드 고도화)에 맞춰 비례 조정 — 1344px = 32px/°
@@ -68,26 +68,24 @@ export function renderWorldMap(
     drawSchools(ctx, schools, boat, opts.t ?? 0, false, z);
   }
 
-  // 마커(길드원·내 점)는 화면에 들어오는 사본 하나만 고른다 — 같은 점이 두 번 보이지 않게.
-  // 경계 데드존 덕분에 어군도 같은 점이 두 사본에서 동시에 화면에 들지 않는다.
-  const copyFor = (x: number): number => (pack.wrapX ? Math.round((view.x + view.w / 2 - x) / period) : 0);
-  const applyCopy = (k: number) => {
-    const copyX = view.x - k * period;
-    ctx.setTransform(s, 0, 0, s, -copyX * s, -view.y * s);
-  };
+  // 마커(길드원·내 점)는 화면에 들어오는 사본 하나만 그린다 — nearestCopyX로 화면 중앙에
+  // 가장 가까운 사본 좌표를 골라, 같은 점이 두 번 보이지 않게 한다.
+  const screenCenterX = view.x + view.w / 2;
+  const markerX = (x: number): number => (pack.wrapX ? nearestCopyX(x, screenCenterX, period) : x);
+  ctx.setTransform(s, 0, 0, s, -view.x * s, -view.y * s);
 
   // 길드원 — 길드 채팅과 같은 보라 점(어두운 테두리). 내 점보다 작게, 내 점 아래에 그린다
   for (const m of opts.mates ?? []) {
-    applyCopy(copyFor(m.x));
-    R(ctx, m.x - 5 * z, m.y - 5 * z, 10 * z, 10 * z, '#0a1526');
-    R(ctx, m.x - 4 * z, m.y - 4 * z, 8 * z, 8 * z, UI.guild);
+    const mx = markerX(m.x);
+    R(ctx, mx - 5 * z, m.y - 5 * z, 10 * z, 10 * z, '#0a1526');
+    R(ctx, mx - 4 * z, m.y - 4 * z, 8 * z, 8 * z, UI.guild);
   }
 
   // 점멸 점 — 표시 크기 일정 유지(zoom 보정). wrap 팩은 화면 안 사본 하나에 그린다.
   const blink = (Math.sin((opts.t ?? 0) * 6) + 1) / 2 > 0.35;
   if (blink) {
-    applyCopy(copyFor(player.x));
-    R(ctx, player.x - 6 * z, player.y - 6 * z, 12 * z, 12 * z, '#ffffff');
+    const px = markerX(player.x);
+    R(ctx, px - 6 * z, player.y - 6 * z, 12 * z, 12 * z, '#ffffff');
   }
 
   // 현재 구역 이름 — 화면 상단 중앙(표시 스케일, pack 좌표 무관). 미니맵 전용 옵션.
