@@ -92,7 +92,7 @@ describe('RedisLiveBus', () => {
     await bus.setFame('u1', 500);
     await bus.setBoat('u1', 5);
     await bus.setBlocked('u1', ['u2']);
-    await bus.setGuild('u1', 'g1');
+    await bus.setGuild('u1', 'g1', '바다');
     await bus.broadcastCatchFx('u1', { fishId: 'carp', form: 'normal' });
     await bus.disconnectWidget('u1');
 

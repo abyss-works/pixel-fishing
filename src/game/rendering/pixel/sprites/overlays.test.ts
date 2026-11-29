@@ -257,6 +257,22 @@ describe('동작 축소', () => {
   });
 });
 
+describe('낚싯줄 시작점', () => {
+  const startOf = (from?: { x: number; y: number }) => {
+    const r = recorder();
+    const moves: number[][] = [];
+    Object.assign(r.ctx, { strokeStyle: '', lineWidth: 1, beginPath() {}, moveTo: (x: number, y: number) => moves.push([x, y]), lineTo() {}, stroke() {} });
+    drawFishingGear(r.ctx, view({ phase: 'wait', reducedMotion: true }), from);
+    return moves[0];
+  };
+
+  it('지정한 시작점에서 줄이 나가고, 없으면 플레이어 머리 높이 가운데에서 나간다', () => {
+    const v = view({});
+    expect(startOf({ x: 7, y: 9 })).toEqual([7, 9]);
+    expect(startOf()).toEqual([v.player.x, v.player.y - 14]);
+  });
+});
+
 describe('judgmentFrame', () => {
   const samples = Array.from({ length: 41 }, (_, i) => i / 100);
 

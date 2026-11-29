@@ -186,8 +186,8 @@ export class RedisLiveBus implements LiveBus {
     await this.publishEvent({ t: 'setBlocked', uid, ids: [...ids] });
   }
 
-  async setGuild(uid: string, guild: string | null): Promise<void> {
-    await this.publishEvent({ t: 'setGuild', uid, guild });
+  async setGuild(uid: string, guild: string | null, name: string | null): Promise<void> {
+    await this.publishEvent({ t: 'setGuild', uid, guild, name });
   }
 
   async broadcastCatchFx(uid: string, payload: CatchFxPayload): Promise<void> {

@@ -33,10 +33,10 @@ import purgeAnon from '../cron/purge-anon.js';
 import { adminAuth, appAuth, sessionOf } from '../_auth/session.js';
 import { afterResponse, settleAfterResponse } from './afterResponse.js';
 import { attachLive } from './live.js';
+import { liveUserOf } from './liveAuth.js';
 import { provideBroadcastCatchFx, provideIsUserOnline, provideNotify, provideNotifyAll, provideNotifyGuild, provideOnline, providePresence, provideSetBoat, provideSetFame, provideSetNick } from './livePresence.js';
 import { widgetHub } from './widgetHub.js';
 import { database } from '../_db/client.js';
-import { liveIdentity } from '../_data/profile.js';
 import { blockedIds } from '../_data/blocks.js';
 import { recentChat, recentGuildChat, recentLocalChat, saveChat } from '../_data/chat.js';
 import { listLiveNotices } from '../_data/notices.js';
@@ -89,9 +89,9 @@ const blocks = blocksHandler((uid, ids) => {
   else void bus.setBlocked(uid, ids);
 });
 // 소속 길드가 바뀌면 실시간 채널의 길드 채팅 방을 바꾼다
-const guilds = guildRoutes((uid, guild) => {
-  if (embeddedLive) live?.setGuild(uid, guild);
-  else void bus.setGuild(uid, guild);
+const guilds = guildRoutes((uid, guild, name) => {
+  if (embeddedLive) live?.setGuild(uid, guild, name);
+  else void bus.setGuild(uid, guild, name);
 });
 
 const routes: Record<string, NodeHandler> = {
@@ -241,9 +241,7 @@ if (embeddedLive) {
     authenticate: async (req) => {
       const session = await sessionOf(req.headers);
       if (!session) return null;
-      const { nick, boat, fame, staff } = await liveIdentity(database().db, session.id);
-      // 프로필은 첫 액션에서 생긴다. 그 전에 연결한 게스트는 기본 이름으로 보인다
-      return { uid: session.id, nick: nick ?? '낚시꾼', boat, fame, guest: session.email === null, staff: Boolean(staff) };
+      return liveUserOf(database().db, session);
     },
     chat: {
       save: (user, text, guild, room, region) => saveChat(database().db, {

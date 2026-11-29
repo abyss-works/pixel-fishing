@@ -21,6 +21,7 @@ import ProgressMeter from '../../../ui/ProgressMeter';
 import TabBar from '../../../ui/TabBar';
 import Tip, { TipBullets } from '../../../ui/Tip';
 import { splitTipLines } from '../../../ui/tipText';
+import GuildInviteKeysModal from './GuildInviteKeysModal';
 import GuildListView from './GuildListView';
 import GuildLogbookTab from './GuildLogbookTab';
 import GuildManageTab from './GuildManageTab';
@@ -53,6 +54,7 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
   const retryGuild = onRetry ?? refresh;
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<GuildConfirm | null>(null);
+  const [inviteKeysOpen, setInviteKeysOpen] = useState(false);
   const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null);
 
   /** 요청 하나. 거부는 안내 문장으로 돌려주고, 연결 실패는 알림으로 보인다 */
@@ -113,6 +115,7 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
         ? (
           <GuildView guild={guild} me={you} busy={busy} run={run}
                      onResetEnhancements={() => runOp({ op: 'resetEnhancements', guildId: guild.id })}
+                     onOpenInviteKeys={() => setInviteKeysOpen(true)}
                      setToast={setToast} ask={setConfirm} dialogHost={dialogHost} gold={gold} artifacts={artifacts} onGoldChanged={onGoldChanged} />
         )
         : <NoGuild busy={busy} run={run} join={join} joinPublic={joinPublic} request={request} cooldown={cooldown} dialogHost={dialogHost} setToast={setToast} />;
@@ -123,6 +126,9 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
       <ModalCard title={inGuild ? '길드 정보' : '길드'} onClose={onClose} fixed>
         {body}
       </ModalCard>
+      {inviteKeysOpen && guild && you && (
+        <GuildInviteKeysModal guild={guild} me={you} setToast={setToast} onClose={() => setInviteKeysOpen(false)} />
+      )}
       {confirm && (
         <ConfirmDialog layer="stage" title={confirm.title} confirmLabel={confirm.label}
                        onCancel={() => setConfirm(null)}
@@ -152,9 +158,10 @@ type GuildMainTab = 'mine' | 'list';
 type GuildTab = 'skills' | 'members' | 'logbook' | 'manage';
 
 /** 길드가 있을 때: 상단 2탭(내 길드, 길드 목록)과 내 길드 고정 정보 줄·하위 탭 */
-function GuildView({ ask, dialogHost, gold, artifacts, onGoldChanged, onResetEnhancements, ...part }: GuildPartProps & {
+function GuildView({ ask, dialogHost, gold, artifacts, onGoldChanged, onResetEnhancements, onOpenInviteKeys, ...part }: GuildPartProps & {
   ask: GuildAsk; dialogHost: HTMLElement | null; gold: number; artifacts: ArtifactHolder; onGoldChanged: () => Promise<void> | void;
   onResetEnhancements: () => Promise<{ error: string | null; recovered?: number }>;
+  onOpenInviteKeys: () => void;
 }) {
   const [mainTab, setMainTab] = useState<GuildMainTab>('mine');
   const [tab, setTab] = useState<GuildTab>('skills');
@@ -176,7 +183,7 @@ function GuildView({ ask, dialogHost, gold, artifacts, onGoldChanged, onResetEnh
           ]} />
           <div className="flex flex-col flex-1 min-h-0">
             {tab === 'skills' && <GuildSkillsTab {...part} gold={gold} dialogHost={dialogHost} onResetEnhancements={onResetEnhancements} onGoldChanged={onGoldChanged} />}
-            {tab === 'members' && <GuildMembersTab {...part} ask={ask} artifacts={artifacts} />}
+            {tab === 'members' && <GuildMembersTab {...part} ask={ask} artifacts={artifacts} onOpenInviteKeys={onOpenInviteKeys} />}
             {tab === 'logbook' && <GuildLogbookTab logbook={part.guild.logbook} me={part.me} />}
             {tab === 'manage' && part.guild.role === 'leader' && <GuildManageTab {...part} gold={gold} dialogHost={dialogHost} onGoldChanged={onGoldChanged} />}
           </div>
