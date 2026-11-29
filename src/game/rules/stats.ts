@@ -117,7 +117,7 @@ export function rodPower(state: GameState): number {
 export interface PowerZone {
   power: number;      // 내 파워
   req: number;        // 수역 요구량 (0 = 제한 없음)
-  yellow: number;     // 노란(GOOD) 존 폭 % — 미달이면 0
+  yellow: number;     // 노란(GOOD) 존 폭 % — 빨강을 포함한 바깥 폭. 미달이면 0
   red: number;        // 빨간(PERFECT) 존 폭 % — +3레벨 이상 20, 미달이면 0
   mult: number;       // 일반 가중치 배수 — 초과 시 1, 미달 시 부족 1레벨마다 두 배
   biteExtra: number;  // 호환용. 파워 미달은 입질 대기를 바꾸지 않으므로 항상 0
@@ -153,7 +153,7 @@ export function zonesFor(power: number, req: number): Omit<PowerZone, 'power' | 
     const level = Math.min(3, Math.ceil(d / POWER_RULES.shortStep));
     const total = Math.min(ZONE_CAP, BASE_ZONE + level * ZONE_STEP);
     const red = level >= PERFECT_FROM_LEVEL ? PERFECT_WIDTH : 0;
-    return { yellow: total - red, red, mult: 1, biteExtra: 0 };
+    return { yellow: total, red, mult: 1, biteExtra: 0 };
   }
   const short = req - power;
   const level = Math.ceil(short / POWER_RULES.shortStep);
