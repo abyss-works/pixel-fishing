@@ -1040,11 +1040,40 @@ export interface EventLuckDayStamp {
   score: number | null;
 }
 
+export interface EventDrawDayBoardRow {
+  rank: number;
+  userId: string;
+  nickname: string | null;
+  look: { shirt: number; pants: number; hat: string | null; outfit: string };
+  kind: FortuneKind;
+  index: 3 | 5;
+  score: number;
+  me: boolean;
+}
+
+export interface EventDrawDayBoardMy {
+  rank: number;
+  nickname: string | null;
+  score: number;
+  kind: FortuneKind;
+  index: 3 | 5;
+}
+
+export interface EventDrawDayBoard {
+  day: string;
+  attendedCount: number;
+  upcoming: boolean;
+  rows: readonly EventDrawDayBoardRow[];
+  my: EventDrawDayBoardMy | null;
+}
+
 export interface EventDrawState {
   eventId: string;
   totalScore: number;
   attendedDays: number;
   days: readonly EventLuckDayStamp[];
+  /** 기간 날짜별 순위 보드 — 없으면 빈 배열로 다룬다 */
+  dayBoards?: readonly EventDrawDayBoard[];
   rank: number | null;
   top: readonly EventLeaderboardRow[];
   won: boolean;

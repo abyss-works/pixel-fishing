@@ -315,6 +315,62 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
     }
   });
 
+  it('행운왕 점괘판 날짜별 보드는 그날 순위 상위 10명과 10명 밖 내 줄·예정일을 나눠 담는다', async () => {
+    const boardNow = '2030-05-01T05:00:00.000Z'; // KST 2030-05-01 14:00 (gameDay 2030-05-01)
+    const members: string[] = [];
+    for (let i = 0; i < 11; i++) members.push(await seedMember(`보드${i + 1}`));
+    const absent = await seedMember('보드미출석');
+
+    await createAdminEvent(database.db, {
+      id: 'luck-board-1',
+      kind: 'draw',
+      title: '점괘판 보드',
+      description: '날짜별 순위',
+      startsAt: '2030-04-29T21:00:00.000Z', // gameDay 2030-04-30
+      endsAt: '2030-05-04T21:00:00.000Z',   // gameDay 2030-04-30..05-04
+      active: true,
+      config: {},
+    });
+
+    // 04-30 한 날에 11명이 100..90점으로 기록하고, 보드미출석은 기록이 없다
+    const values = members
+      .map((_, i) => `($${i + 1}, '2030-04-30', 'fish', 3, ${100 - i}, '2030-04-30T05:00:00Z')`)
+      .join(',');
+    await env.client.query(
+      `insert into public.daily_fortunes (user_id, day, kind, index, score, created_at) values ${values}`,
+      members,
+    );
+
+    const firstSnap = await loadEventsSnapshot(database.db, members[0], false, boardNow);
+    const boards = firstSnap.draw!.dayBoards;
+    expect(boards.map(b => b.day)).toEqual(['2030-04-30', '2030-05-01', '2030-05-02', '2030-05-03', '2030-05-04']);
+
+    const board = boards[0];
+    expect(board.attendedCount).toBe(11);
+    expect(board.upcoming).toBe(false);
+    expect(board.rows).toHaveLength(10);
+    expect(board.rows[0]).toMatchObject({ rank: 1, userId: members[0], nickname: '보드1', score: 100, me: true, kind: 'fish', index: 3 });
+    expect(board.rows[0].look).toMatchObject({ shirt: 0, pants: 0, outfit: 'base', hat: null });
+    expect(board.rows.some(r => r.userId === members[10])).toBe(false);
+    expect(board.my).toBeNull();
+
+    const lastSnap = await loadEventsSnapshot(database.db, members[10], false, boardNow);
+    const lastBoard = lastSnap.draw!.dayBoards[0];
+    expect(lastBoard.rows).toHaveLength(10);
+    expect(lastBoard.rows.some(r => r.me)).toBe(false);
+    expect(lastBoard.my).toEqual({ rank: 11, nickname: '보드11', score: 90, kind: 'fish', index: 3 });
+
+    const absentSnap = await loadEventsSnapshot(database.db, absent, false, boardNow);
+    const absentBoard = absentSnap.draw!.dayBoards[0];
+    expect(absentBoard.my).toBeNull();
+    expect(absentBoard.rows.some(r => r.userId === absent)).toBe(false);
+    expect(absentBoard.attendedCount).toBe(11);
+
+    // 예정일은 순위도 기록 인원도 없고, 오늘(05-01)은 기록이 없을 뿐 예정은 아니다
+    expect(absentSnap.draw!.dayBoards[2]).toMatchObject({ upcoming: true, attendedCount: 0, rows: [], my: null });
+    expect(absentSnap.draw!.dayBoards[1]).toMatchObject({ upcoming: false, attendedCount: 0, rows: [], my: null });
+  });
+
   it('listVisibleLiveEvents는 예정·종료 이벤트의 active를 false로 내리고, trio claimedAt은 당첨 우편 수령/열람 여부를 반영한다', async () => {
     const winner = await seedMember('트리오당첨자');
 
