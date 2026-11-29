@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { liveAvailable, openLive } from '../../../platform/api';
 import type { LiveConnection } from '../../../platform/api';
 import type { Look } from '../../../game/content/wardrobe';
-import type { Bob, ChatLine, NoticeItem, ServerMessage } from '../../../game/rules/live';
+import type { Bob, ChatLine, NoticeItem, Presence, ServerMessage } from '../../../game/rules/live';
 import { glidePosition, LIVE_MOVE_MS, nextGlide } from '../../../game/rules/live';
 import type { Glide } from '../../../game/rules/live';
 import { REGION_PACKS } from '../../../game/world';
@@ -62,10 +62,10 @@ const nickListeners = new Set<(e: NickEvent) => void>();
 /** 새 우편 도착 알림 구독자 — 우편함 캐시 즉시 무효화에 쓴다 */
 const mailListeners = new Set<() => void>();
 
-/** 바다 지역에서는 보낸 사람의 배 단계별 손 자리가 점프 목표다. 육지나 보낸 사람을 모르면 받은 좌표 그대로 */
-function catchTarget(x: number, y: number, region: RegionId, boat: number | undefined): { x: number; y: number } {
-  if (boat === undefined || REGION_PACKS[region].movement !== 'sail') return { x, y };
-  return fieldBoatHand(fieldBoatLayout(boat, x, y, 0));
+/** 바다 지역에서는 보낸 사람의 프레즌스 위치와 배 단계로 잡은 손 자리가 점프 목표다. 육지나 보낸 사람을 모르면 받은 좌표 그대로 */
+function catchTarget(toX: number, toY: number, region: RegionId, sender: Presence | undefined): { x: number; y: number } {
+  if (!sender || REGION_PACKS[region].movement !== 'sail') return { x: toX, y: toY };
+  return fieldBoatHand(fieldBoatLayout(sender.boat, sender.x, sender.y, 0));
 }
 
 function receive(msg: ServerMessage): void {
@@ -96,7 +96,7 @@ function receive(msg: ServerMessage): void {
         fishId: msg.fishId,
         ...(msg.form !== undefined ? { form: msg.form } : {}),
         from: { x: msg.x, y: msg.y },
-        ...(msg.toX != null && msg.toY != null ? { to: catchTarget(msg.toX, msg.toY, msg.region, state.others[msg.uid]?.presence.boat) } : {}),
+        ...(msg.toX != null && msg.toY != null ? { to: catchTarget(msg.toX, msg.toY, msg.region, state.others[msg.uid]?.presence) } : {}),
       },
     });
   }

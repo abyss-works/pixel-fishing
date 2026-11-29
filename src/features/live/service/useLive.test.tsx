@@ -413,12 +413,12 @@ describe('useLive 약관 수락 게이트 및 3방·공지 연동', () => {
     const presence = (uid: string, region: string, boat: number) => ({ uid, nick: uid, boat, fame: 0, region, x: 300, y: 400, dir: 0 as const, line: false });
     act(() => {
       liveMock.connections[0].onMessage({ t: 'hello', you: 'u1', others: [presence('u-3', 'world', 5), presence('u-4', 'village', 5)], recentChat: [], recentLocalChat: [], recentGuildChat: [] });
-      liveMock.connections[0].onMessage({ t: 'catchFx', uid: 'u-3', region: 'world', x: 101, y: 201, toX: 300, toY: 400, fishId: 'carp' });
-      liveMock.connections[0].onMessage({ t: 'catchFx', uid: 'u-4', region: 'village', x: 101, y: 201, toX: 300, toY: 400, fishId: 'carp' });
+      liveMock.connections[0].onMessage({ t: 'catchFx', uid: 'u-3', region: 'world', x: 101, y: 201, toX: 300, toY: 394, fishId: 'carp' });
+      liveMock.connections[0].onMessage({ t: 'catchFx', uid: 'u-4', region: 'village', x: 101, y: 201, toX: 300, toY: 394, fishId: 'carp' });
     });
     const hand = fieldBoatHand(fieldBoatLayout(5, 300, 400, 0));
     expect(activeFieldDirectives('world', Date.now()).map(d => 'to' in d.request.subject ? d.request.subject.to : undefined)).toEqual([hand]);
-    expect(activeFieldDirectives('village', Date.now()).map(d => 'to' in d.request.subject ? d.request.subject.to : undefined)).toEqual([{ x: 300, y: 400 }]);
+    expect(activeFieldDirectives('village', Date.now()).map(d => 'to' in d.request.subject ? d.request.subject.to : undefined)).toEqual([{ x: 300, y: 394 }]);
 
     // 재접속 확인(hello)이 오면 대기 중인 피어 요청을 비운다
     act(() => { liveMock.connections[0].onMessage({ t: 'hello', you: 'u1', others: [], recentChat: [], recentLocalChat: [], recentGuildChat: [] }); });
