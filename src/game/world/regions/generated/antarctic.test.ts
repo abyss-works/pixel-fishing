@@ -6,12 +6,11 @@ import { CELL_H, CELL_W, COLS, MASK_ROWS, ROWS, WINDOW } from './antarctic.mask'
 const count = (ch: string) => MASK_ROWS.reduce((n, row) => n + [...row].filter(c => c === ch).length, 0);
 
 describe('남극 지형 마스크', () => {
-  it('전 경도 -180..180, 남위 약 -85..-57 창이다', () => {
+  it('전 경도 -180..180, 남위 -84.97..-57.03 창이다', () => {
     expect(WINDOW.lonMin).toBe(-180);
     expect(WINDOW.lonMax).toBe(180);
-    expect(WINDOW.latMin).toBeLessThan(-84);
-    expect(WINDOW.latMax).toBeGreaterThan(-58);
-    expect(WINDOW.latMax).toBeLessThan(-56.5);
+    expect(WINDOW.latMin).toBeCloseTo(-84.9655, 3);
+    expect(WINDOW.latMax).toBeCloseTo(-57.0345, 3);
     expect(MASK_ROWS.length).toBe(ROWS);
     expect(COLS).toBe(1440);
     expect(CELL_W).toBe(8);
