@@ -1,7 +1,6 @@
 import SpriteCanvas from './SpriteCanvas';
 import { cx } from './cx';
 import { BOAT_PALETTE, BOAT_SPRITES } from '../../game/content/sprites/boatSprites.generated';
-import { OUTLINE_DARK } from '../../game/content/sprites/common';
 import { SPRITE_TARGETS } from '../../game/content/sprites/targets';
 
 // 배 스프라이트 — 단계(tier)별 격자. 구매 사다리 행(2×)·목록 썸네일(1×).
@@ -16,6 +15,6 @@ export default function BoatSprite({ tier, preset, ariaLabel, className }: {
   if (!sprite) return <span aria-hidden="true" className={cx('inline-block', className)} style={{ width: w, height: h }} />;
   return (
     <SpriteCanvas sprite={sprite} colors={BOAT_PALETTE} scale={scale} w={w} h={h}
-                  outline={OUTLINE_DARK} ariaLabel={ariaLabel} className={className} />
+                  ariaLabel={ariaLabel} className={className} />
   );
 }
