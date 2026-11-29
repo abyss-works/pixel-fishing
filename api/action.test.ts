@@ -4,7 +4,7 @@
 // NodeNext 설정이 서버 모듈의 해상도를 정적으로 검사하므로 여기서는 중복하지 않는다.
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import handler, {
-  catchLedgerCounts, fastCatch, guildLogsOf, isSantaHatGiftActive, parseFortuneSetArgs, parseServerAction, recordsToDex,
+  fastCatch, guildLogsOf, isSantaHatGiftActive, parseFortuneSetArgs, parseServerAction, recordsToDex,
   SANTA_HAT_GIFT_KEY, SKIP_DETAIL,
 } from './action.js';
 import type { RecordRow, StateRow } from './_data/load.js';
@@ -141,17 +141,6 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
   });
 });
 
-
-describe('catchLedgerCounts', () => {
-  it('수동 포획과 방치 포획을 나누고, 방치 정산 결과를 음수 없이 더한다', () => {
-    const manual = { type: 'catch', payload: { judgment: 'good' } };
-    const auto = { type: 'catch', payload: { judgment: 'auto' } };
-    expect(catchLedgerCounts([manual])).toEqual({ manual: 1, idle: 0 });
-    expect(catchLedgerCounts([auto])).toEqual({ manual: 0, idle: 1 });
-    expect(catchLedgerCounts([], 4)).toEqual({ manual: 0, idle: 4 });
-    expect(catchLedgerCounts([manual, auto], 3)).toEqual({ manual: 1, idle: 4 });
-  });
-});
 
 describe('guildLogsOf', () => {
   it('일반 전설 또는 form이 생략된 전설 캐치는 fishId만 기록한다', () => {

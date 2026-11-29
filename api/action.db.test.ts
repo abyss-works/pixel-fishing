@@ -2533,17 +2533,6 @@ describe('일반 의뢰 진행도 동기 반영', () => {
   });
 });
 
-describe('사용자 수집 원장', () => {
-  it('포획 액션이 확정되면 그날 수동 포획 수를 원장에 더한다', async () => {
-    const uid = await seed({ state: { boat: 1, fame: 10 } });
-    expect((await callAction(userToken(uid), { type: 'catch', spot: 'sea', judgment: 'good' })).status).toBe(200);
-    const { rows } = await env.client.query<{ day: string; manual: number; idle: number }>(
-      'select day::text as day, manual, idle from public.user_catch_daily where user_id = $1', [uid]);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ manual: 1, idle: 0 });
-  });
-});
-
 describe('실시간 배 단계 갱신', () => {
   it('배를 구매해 단계가 오르면 setBoat을 호출하고, 단계가 그대로면 호출하지 않는다', async () => {
     const calls: Array<[string, number]> = [];

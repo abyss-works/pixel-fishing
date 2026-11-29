@@ -394,25 +394,19 @@ describe('실시간 채널 접속 목록과 세션 기록', () => {
     expect(isoOrdered(sessions[0])).toBe(true);
   });
 
-  it('연결 시작을 세션으로 남기고, 이어받은 세션 시작 시각으로 끝내며, 처음 들어간 해역을 원장에 남긴다', async () => {
+  it('연결 시작을 세션으로 남기고, 이어받은 세션 시작 시각으로 끝낸다', async () => {
     const starts: string[] = [];
     const ends: { uid: string; startedAt: string; endedAt: string }[] = [];
-    const zones: { uid: string; zone: string }[] = [];
     const { url } = await start({
       startSession: (uid) => { starts.push(uid); return '2030-01-01T00:00:00.000Z'; },
       recordSession: (uid, startedAt, endedAt) => { ends.push({ uid, startedAt, endedAt }); },
-      recordZoneVisit: (uid, zone) => { zones.push({ uid, zone }); },
     });
     const a = connect(url, 'u1');
     await a.next();
     a.ws.send(JSON.stringify({ t: 'move', region: 'world', zone: 'pacific', x: 1, y: 2, dir: 0, line: false }));
-    a.ws.send(JSON.stringify({ t: 'move', region: 'world', zone: 'pacific', x: 2, y: 2, dir: 0, line: false }));
-    a.ws.send(JSON.stringify({ t: 'move', region: 'world', zone: 'deep', x: 3, y: 2, dir: 0, line: false }));
-    await until(() => zones.length === 2);
     a.ws.close();
     await a.closed;
     expect(starts).toEqual(['u1']);
-    expect(zones).toEqual([{ uid: 'u1', zone: 'pacific' }, { uid: 'u1', zone: 'deep' }]);
     expect(ends).toHaveLength(1);
     expect(ends[0]).toMatchObject({ uid: 'u1', startedAt: '2030-01-01T00:00:00.000Z' });
   });

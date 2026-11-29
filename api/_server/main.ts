@@ -41,7 +41,7 @@ import { blockedIds } from '../_data/blocks.js';
 import { recentChat, recentGuildChat, recentLocalChat, saveChat } from '../_data/chat.js';
 import { listLiveNotices } from '../_data/notices.js';
 import { guildIdOf } from '../_data/guilds.js';
-import { recordSession, recordZoneVisit, startSession, touchSession } from '../_data/activity.js';
+import { recordSession, startSession, touchSession } from '../_data/activity.js';
 import { flushClientMetrics } from '../_data/clientMetrics.js';
 import { flushHttpMetrics } from '../_data/httpMetrics.js';
 import { saveLastPosition } from '../_data/position.js';
@@ -270,10 +270,6 @@ if (embeddedLive) {
     touchSession: (uid, startedAt, nowAt) => {
       afterResponse(touchSession(database().db, uid, startedAt, nowAt).catch(e =>
         reportServerIssue('접속 세션 확인 실패', e, { uid, startedAt })));
-    },
-    recordZoneVisit: (uid, zone, at) => {
-      afterResponse(recordZoneVisit(database().db, uid, zone, at).catch(e =>
-        reportServerIssue('해역 방문 기록 실패', e, { uid, zone })));
     },
     // 종료 신호 때도 남은 기록이 끝날 때까지 기다리도록 응답 뒤 작업으로 추적한다
     recordSession: (uid, startedAt, endedAt) => {
