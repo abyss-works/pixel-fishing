@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { COOKING_UNLOCK_BOAT, recipeById } from '../../../../../game/content/cooking';
+import { ARTIFACTS } from '../../../../../game/content/artifacts';
+import { COOKING_UNLOCK_BOAT, ENERGY_DESCRIPTIONS, ENERGY_ITEM_IDS, recipeById } from '../../../../../game/content/cooking';
+import { POTIONS } from '../../../../../game/content/potions';
 import { newState } from '../../../../../game/rules/logic';
 import type { GameState } from '../../../../../game/rules/logic';
 import { selectItemSection } from '../../../../../features/kitchen/model/bagItems';
@@ -135,6 +137,7 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('작은 바다 영약')).toBeInTheDocument();
     expect(within(dialog).getByText('(특수)')).toHaveAttribute('data-rarity', 'special');
     expect(within(dialog).getByText('비약')).toBeInTheDocument();
+    expect(within(dialog).getByText(POTIONS[0].description)).toBeInTheDocument();
     expect(within(dialog).getByText('모든 행운 효과')).toBeInTheDocument();
     expect(within(dialog).getByText('×1.05')).toBeInTheDocument();
     expect(within(dialog).getByText('하루 동안')).toBeInTheDocument();
@@ -177,5 +180,95 @@ describe('ItemDetail', () => {
     const lockGroup = within(dialog).getByRole('group', { name: `${row.label} 잠김` });
     expect(lockGroup).toHaveTextContent('인도양 항로가 열리면 부엌에서 도시락과 미끼를 만들 수 있어요.');
     expect(within(lockGroup).getByRole('button', { name: '사용' })).toBeDisabled();
+  });
+
+  it('생명의 기운 상세는 48px 그림, 등급별 로어, 보유 수량·획득처·변환 단계, 등급 분기 안내를 보이고 하단 사용 버튼을 두지 않는다', () => {
+    const view = selectItemSection(
+      seed({ items: { [ENERGY_ITEM_IDS.common]: 125, [ENERGY_ITEM_IDS.rare]: 30, [ENERGY_ITEM_IDS.legendary]: 10 } }),
+      NOW,
+      'account',
+    );
+    const common = view.energy.find(e => e.grade === 'common')!;
+    const onClose = vi.fn();
+
+    render(<ItemDetail target={{ kind: 'energy', cell: common }} busy={false} onClose={onClose} />);
+    let dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('canvas')).toHaveAttribute('width', '48');
+    expect(within(dialog).getAllByText('생명의 기운')).toHaveLength(2);
+    expect(within(dialog).getByText('(일반)')).toHaveAttribute('data-rarity', 'common');
+    expect(within(dialog).getByText(ENERGY_DESCRIPTIONS.common)).toBeInTheDocument();
+    expect(within(dialog).getByText('12.5개')).toBeInTheDocument();
+    expect(within(dialog).getByText('변환 단계')).toBeInTheDocument();
+    expect(within(dialog).getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '희귀 기운으로 변환 (10:1)')).toBeInTheDocument();
+    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '부엌에서 요리하거나 희귀 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
+    expect(within(dialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
+
+    // 본문 순서: 로어 → 정보(보유 수량) → 안내 문구
+    const descEl = within(dialog).getByText(ENERGY_DESCRIPTIONS.common);
+    const qtyEl = within(dialog).getByText('보유 수량');
+    const noteEl = within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '부엌에서 요리하거나 희귀 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.');
+    expect(descEl.compareDocumentPosition(qtyEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(qtyEl.compareDocumentPosition(noteEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    cleanup();
+    const rare = view.energy.find(e => e.grade === 'rare')!;
+    render(<ItemDetail target={{ kind: 'energy', cell: rare }} busy={false} onClose={vi.fn()} />);
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('(희귀)')).toHaveAttribute('data-rarity', 'rare');
+    expect(within(dialog).getByText('3개')).toBeInTheDocument();
+    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '부엌에서 요리하거나 위 등급 기운으로 바꿀 때 쓰며, 물고기에서 기운 얻기로 모아요.')).toBeInTheDocument();
+
+    cleanup();
+    const legendary = view.energy.find(e => e.grade === 'legendary')!;
+    render(<ItemDetail target={{ kind: 'energy', cell: legendary }} busy={false} onClose={vi.fn()} />);
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('(전설)')).toHaveAttribute('data-rarity', 'legendary');
+    expect(within(dialog).getByText(ENERGY_DESCRIPTIONS.legendary)).toBeInTheDocument();
+    expect(within(dialog).queryByText('변환 단계')).toBeNull();
+    expect(within(dialog).getByText('부엌에서 도시락과 미끼를 요리할 때 쓰며, 물고기에서 기운 얻기로 모아요.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
+  });
+
+  it('교환 재료 상세는 등급 괄호 없는 이름, 전용 48px 스프라이트, 로어, 연결 유물·획득처·보유 수량, 전설 분기 안내를 보이고 하단 사용 버튼을 두지 않는다', () => {
+    const view = selectItemSection(
+      seed({ items: { 'mat-abyss-lantern': 4, 'mat-clouded-mirror': 1 } }),
+      NOW,
+      'account',
+    );
+    const tooth = view.materials.find(m => m.id === 'mat-abyss-lantern')!;
+    const onClose = vi.fn();
+
+    render(<ItemDetail target={{ kind: 'material', row: tooth }} busy={false} onClose={onClose} />);
+    let dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('canvas')).toHaveAttribute('width', '48');
+    const heading = within(dialog).getByRole('heading', { level: 3 });
+    expect(heading).toHaveTextContent(/^돌이 된 이빨$/);
+    expect(within(dialog).getByText('교환 재료')).toBeInTheDocument();
+    expect(within(dialog).getByText(ARTIFACTS[0].materialDescription)).toBeInTheDocument();
+    expect(within(dialog).getByText('연결 유물')).toBeInTheDocument();
+    expect(within(dialog).getByText('해구의 이빨')).toBeInTheDocument();
+    expect(within(dialog).getByText('(영웅)')).toHaveAttribute('data-rarity', 'epic');
+    expect(within(dialog).getByText('획득처')).toBeInTheDocument();
+    expect(within(dialog).getByText('메갈로돈')).toBeInTheDocument();
+    expect(within(dialog).getByText('4개')).toBeInTheDocument();
+    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '수배판에서 유물을 교환하거나 강화할 때 쓰며, 네임드 토벌 보상으로 얻어요.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
+    expect(within(dialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    const mirror = view.materials.find(m => m.id === 'mat-clouded-mirror')!;
+    render(<ItemDetail target={{ kind: 'material', row: mirror }} busy={false} onClose={vi.fn()} />);
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('heading', { level: 3 })).toHaveTextContent(/^흐려진 손거울$/);
+    expect(within(dialog).getByText('마미 와타의 거울')).toBeInTheDocument();
+    expect(within(dialog).getByText('(전설)')).toHaveAttribute('data-rarity', 'legendary');
+    expect(within(dialog).getByText('아다마스토르')).toBeInTheDocument();
+    expect(within(dialog).getByText('1개')).toBeInTheDocument();
+    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '수배판에서 유물을 교환할 때 쓰며, 네임드 토벌 보상으로 얻어요.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
   });
 });
