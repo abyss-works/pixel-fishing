@@ -5,6 +5,8 @@ import { defaultZoneOfRegion, topZoneOf, zoneById } from '../../../game/content/
 import type { ZoneId } from '../../../game/content/zones';
 import type { Bob, ChatLine, ChatRoom, ClientMessage, Dir, NoticeItem, Presence, ServerMessage } from '../../../game/rules/live';
 import { CHAT_MAX_LENGTH, formatIdle, GLOBAL_CHAT_COOLDOWN_MS, LIVE_STALE_MS } from '../../../game/rules/live';
+import { REGION_PACKS } from '../../../game/world';
+import { wrapDelta } from '../../../shared/lib/wrap';
 
 // 실시간 채널의 다른 플레이어 상태와 내 위치 송신 판정 — 표시용이라 게임 상태와 섞지 않는다.
 
@@ -82,6 +84,10 @@ export function resolveLiveRegion(
   return defaultZoneOfRegion('world');
 }
 
+/** 접속자 사전 조회 — uid는 임의 문자열이라 프로토타입 키(constructor 등)를 접속자로 오인하지 않는다 */
+const peerOf = (state: LiveState, uid: string): OtherPlayer | undefined =>
+  Object.hasOwn(state.others, uid) ? state.others[uid] : undefined;
+
 const roomStateKey = (room: ChatRoom | undefined): 'globalChat' | 'localChat' | 'guildChat' => {
   const resolved = room ?? 'local';
   if (resolved === 'global') return 'globalChat';
@@ -151,35 +157,35 @@ export function applyLiveMessage(state: LiveState, msg: ServerMessage, now: numb
       if (msg.presence.uid === state.you) return state;
       return { ...state, others: { ...state.others, [msg.presence.uid]: { presence: msg.presence, moving: false, lastAt: now, idleSince: idleSinceFrom(msg.presence.idleMs, now) } } };
     case 'move': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       if (!prev) return state;
       const { region, zone, x, y, dir, line, bob, look } = msg;
       return { ...state, others: { ...state.others,
         [msg.uid]: { presence: { ...prev.presence, region, zone: zone ?? null, x, y, dir, line, bob, ...(look ? { look } : {}) }, moving: true, lastAt: now, idleSince: idleSinceFrom(msg.idleMs, now) } } };
     }
     case 'stop': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       if (!prev) return state;
       return { ...state, others: { ...state.others, [msg.uid]: { ...prev, moving: false, lastAt: now } } };
     }
     case 'leave': {
-      if (!state.others[msg.uid]) return state;
+      if (!peerOf(state, msg.uid)) return state;
       const others = { ...state.others };
       delete others[msg.uid];
       return { ...state, others };
     }
     case 'boat': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       if (!prev || prev.presence.boat === msg.boat) return state;
       return { ...state, others: { ...state.others, [msg.uid]: { ...prev, presence: { ...prev.presence, boat: msg.boat } } } };
     }
     case 'guildName': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       if (!prev || (prev.presence.guild ?? null) === msg.guild) return state;
       return { ...state, others: { ...state.others, [msg.uid]: { ...prev, presence: { ...prev.presence, guild: msg.guild } } } };
     }
     case 'nick': {
-      const prev = state.others[msg.uid];
+      const prev = peerOf(state, msg.uid);
       const nextOther = prev && prev.presence.nick !== msg.nick
         ? { ...prev, presence: { ...prev.presence, nick: msg.nick } }
         : null;
@@ -322,6 +328,12 @@ export interface MyPosition { region: string; zone: string | null; x: number; y:
 
 const sameLook = (a: Look, b: Look) => a.shirt === b.shirt && a.pants === b.pants && a.outfit === b.outfit && a.hat === b.hat;
 
+/** 그 지역이 동서 원통이면 x 주기(px), 아니면 undefined — 위치·방향 판정을 wrap으로 잰다 */
+export function wrapPeriodOf(region: string): number | undefined {
+  const pack = REGION_PACKS[region as keyof typeof REGION_PACKS];
+  return pack?.wrapX ? pack.bounds.w : undefined;
+}
+
 const dirOf = (dx: number, dy: number): Dir =>
   Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 1 : 3) : (dy >= 0 ? 2 : 0);
 
@@ -334,7 +346,9 @@ export function nextPositionMessage(last: SentPosition | null, cur: MyPosition):
   const changed = !last || (last.idleMs === undefined) !== (cur.idleMs === undefined) || last.region !== cur.region || last.zone !== cur.zone || last.x !== cur.x || last.y !== cur.y
     || last.line !== cur.line || last.bob?.x !== cur.bob?.x || last.bob?.y !== cur.bob?.y || !sameLook(last.look, cur.look);
   if (changed) {
-    const dir = last ? dirOf(cur.x - last.x, cur.y - last.y) : 2;
+    // 경계를 넘는 이동은 최단 동서 차이로 방향을 고른다 — 11515→5는 서쪽이 아니라 동쪽이다
+    const period = last && last.region === cur.region ? wrapPeriodOf(cur.region) : undefined;
+    const dir = last ? dirOf(period ? wrapDelta(cur.x - last.x, period) : cur.x - last.x, cur.y - last.y) : 2;
     const { bob, look, idleMs, ...pos } = cur;
     // 외형은 처음과 바뀐 때만 싣는다
     const lookChanged = !last || !sameLook(last.look, look);

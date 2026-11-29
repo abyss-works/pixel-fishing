@@ -5,8 +5,9 @@ import type { Look } from '../../../game/content/wardrobe';
 import type { Bob, ChatLine, NoticeItem, Presence, ServerMessage } from '../../../game/rules/live';
 import { glidePosition, LIVE_MOVE_MS, nextGlide } from '../../../game/rules/live';
 import type { Glide } from '../../../game/rules/live';
-import { REGION_PACKS } from '../../../game/world';
+import { nearestCopyX, REGION_PACKS, wrapX } from '../../../game/world';
 import type { RegionId } from '../../../game/world';
+
 import { fieldBoatHand, fieldBoatLayout } from '../../../game/rendering/pixel/sprites/fieldBoat';
 import { clearFx, requestFx } from '../../display/service/fxPlayback';
 import { setSchoolDay } from '../../gameplay/service/schoolDay';
@@ -24,6 +25,7 @@ import {
   othersInRegion,
   selectPlayersInRegion,
   withoutAuthor,
+  wrapPeriodOf,
 } from '../model/live';
 import type { Bubble, ChatError, ChatRoom, LiveState, MyPosition, PlayerListItem, SentPosition } from '../model/live';
 
@@ -96,7 +98,7 @@ function receive(msg: ServerMessage): void {
         fishId: msg.fishId,
         ...(msg.form !== undefined ? { form: msg.form } : {}),
         from: { x: msg.x, y: msg.y },
-        ...(msg.toX != null && msg.toY != null ? { to: catchTarget(msg.toX, msg.toY, msg.region, state.others[msg.uid]?.presence) } : {}),
+        ...(msg.toX != null && msg.toY != null ? { to: catchTarget(msg.toX, msg.toY, msg.region, Object.hasOwn(state.others, msg.uid) ? state.others[msg.uid].presence : undefined) } : {}),
       },
     });
   }
@@ -110,10 +112,24 @@ function receive(msg: ServerMessage): void {
   if (msg.t === 'guild') for (const listener of guildListeners) listener(msg);
   if (msg.t === 'nick') for (const listener of nickListeners) listener(msg);
   if (msg.t === 'mail') for (const listener of mailListeners) listener();
-  if (msg.t === 'move') glides.set(msg.uid, nextGlide(glides.get(msg.uid) ?? null, msg, performance.now()));
-  const regionChanged = msg.t === 'move' && prev.others[msg.uid]?.presence.region !== msg.region;
-  const zoneChanged = msg.t === 'move' && (prev.others[msg.uid]?.presence.zone ?? null) !== (msg.zone ?? null);
-  const prevLook = msg.t === 'move' ? prev.others[msg.uid]?.presence.look : undefined;
+  // 접속자 id는 임의 문자열이라 프로토타입 키(constructor 등)를 아는 접속자로 오인하지 않게 직접 확인한다
+  const prevPeer = 'uid' in msg && Object.hasOwn(prev.others, msg.uid) ? prev.others[msg.uid] : undefined;
+  if (msg.t === 'move') {
+    // 모르는 접속자의 move는 상태에 반영되지 않는다 — 보간 항목도 남기지 않는다
+    if (!Object.hasOwn(state.others, msg.uid)) {
+      glides.delete(msg.uid);
+    } else {
+      const samePeerRegion = prevPeer?.presence.region === msg.region;
+      const at = performance.now();
+      // 지역이 바뀌면 좌표계가 달라진다 — 거리와 무관하게 그 자리로 바로 옮긴다
+      glides.set(msg.uid, prevPeer && !samePeerRegion
+        ? { from: { x: msg.x, y: msg.y }, to: { x: msg.x, y: msg.y }, at }
+        : nextGlide(glides.get(msg.uid) ?? null, msg, at, wrapPeriodOf(msg.region)));
+    }
+  }
+  const regionChanged = msg.t === 'move' && prevPeer?.presence.region !== msg.region;
+  const zoneChanged = msg.t === 'move' && (prevPeer?.presence.zone ?? null) !== (msg.zone ?? null);
+  const prevLook = prevPeer?.presence.look;
   const lookChanged = msg.t === 'move' && msg.look !== undefined
     && (prevLook?.shirt !== msg.look.shirt || prevLook?.pants !== msg.look.pants
       || prevLook?.outfit !== msg.look.outfit || prevLook?.hat !== msg.look.hat);
@@ -228,7 +244,7 @@ export function applyLocalNick(uid: string | null, nick: string): void {
 /** 그 플레이어가 지금 실시간 채널에 접속해 있는가 — 위치를 한 번이라도 보낸 연결만 접속으로 본다 */
 export function useOnline(uid: string): boolean {
   const s = useSyncExternalStore(subscribe, getState, getState);
-  return uid in s.others;
+  return Object.hasOwn(s.others, uid);
 }
 
 type Speech = string | 'typing' | null;
@@ -248,10 +264,15 @@ export function liveFrame(region: string, now: number): {
   const others = othersInRegion(state, region).map(o => {
     const { uid, x, y, nick, line, bob, look, boat, guild } = o.presence;
     const pos = glidePosition(glides.get(uid) ?? nextGlide(null, { x, y }, now), now);
+    const pack = REGION_PACKS[region as RegionId];
+    const period = pack?.wrapX ? pack.bounds.w : undefined;
+    // wrap 팩은 그리는 x를 정본으로 접고, 찌도 같은 사본으로 맞춘다 — 줄이 화면을 가로지르지 않게
+    const px = period ? wrapX(pos.x, pack!.bounds) : pos.x;
+    const pbob = bob ? { x: period ? nearestCopyX(bob.x, px, period) : bob.x, y: bob.y } : null;
     const bubble = speechOf(bubbleOf(said.get(uid) ?? null, typingAt.get(uid) ?? null, now));
     // 말풍선이 떠 있는 동안에는 방치 시간을 그리지 않는다
     const idle = bubble === null ? idleLabel(o.idleSince, wall) : null;
-    return { x: pos.x, y: pos.y, nick, line, bob: bob ?? null, stale: isStale(o, wall), bubble, idle, boat, guild: guild ?? null, ...(look ? { look } : {}) };
+    return { x: px, y: pos.y, nick, line, bob: pbob, stale: isStale(o, wall), bubble, idle, boat, guild: guild ?? null, ...(look ? { look } : {}) };
   });
   const mine = state.you === null ? null : said.get(state.you) ?? null;
   const bubble = speechOf(bubbleOf(mine, myTypingAt, now));

@@ -49,6 +49,21 @@ export function implementedRect(): Rect {
   return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
 }
 
+/** 날짜변경선에서 이만큼(월드 px, ≈0.06°) 안에 있으면 마커를 반대편 끝에도 그린다.
+ *  마커 점 지름(4px)의 절반이라, 경계를 걸친 점만 양 끝에 반쪽씩 보이고 경계에서 조금
+ *  떨어진 플레이어에는 완전한 점이 두 곳에 생기지 않는다. */
+export const ATLAS_SEAM_MARKER_BAND = 2;
+
+/** 세계지도에 그릴 플레이어 마커 지점 — 아틀라스는 평면(무한 팬 없음)이라 끝을 넘는 사본 대신,
+ *  경계에 붙은 플레이어를 반대편 끝에서 같은 거리만큼 안쪽에 하나 더 그린다.
+ *  세계 x는 [bounds.x, bounds.x + bounds.w)이고 양 끝이 같은 자리다. */
+export function seamMarkerCopies(player: Point): Point[] {
+  const b = WORLD_BOUNDS;
+  const fromWest = player.x - b.x, fromEast = b.x + b.w - player.x;
+  if (Math.min(fromWest, fromEast) > ATLAS_SEAM_MARKER_BAND) return [{ x: player.x, y: player.y }];
+  return [{ x: player.x, y: player.y }, { x: b.x + b.w - fromWest, y: player.y }];
+}
+
 const HARBORS: { name: string; anchor: { x: number; y: number } }[] = [
   { name: '부산항', anchor: WORLD_ANCHORS.harbor },
   { name: '마닐라항', anchor: WORLD_ANCHORS.manila },
@@ -107,7 +122,10 @@ export function renderAtlasOverlay(
   // 점멸 점 — 지금 서 있는 곳 (마을은 경위도가 없어 표시하지 않는다 — 항구 점이 고향을 가리킨다)
   const blink = (Math.sin(t * 6) + 1) / 2 > 0.35;
   if (player && blink) {
-    const d = toDisplay(player);
-    R(ctx, d.x - 2, d.y - 2, 4, 4, '#ffffff');
+    // 경계에 붙었으면 반대편 끝에도 하나 더 — "여기서 저쪽으로 이어진다"
+    for (const p of seamMarkerCopies(player)) {
+      const d = toDisplay(p);
+      R(ctx, d.x - 2, d.y - 2, 4, 4, '#ffffff');
+    }
   }
 }

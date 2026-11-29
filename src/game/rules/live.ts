@@ -7,6 +7,7 @@ import { safeLook } from '../content/wardrobe.js';
 import type { Look } from '../content/wardrobe.js';
 import type { FormId } from '../content/fish.js';
 import type { RegionId } from '../content/places.js';
+import { wrapDelta } from '../../shared/lib/wrap.js';
 
 export type Dir = 0 | 1 | 2 | 3;
 /** 찌가 떠 있는 자리(어군 위치) — 낚싯줄을 드리웠을 때만 보낸다 */
@@ -221,7 +222,9 @@ export const LIVE_STALE_MS = 3000;
 // 이보다 먼 목표는 미끄러지지 않고 바로 옮긴다(지역 이동·재접속)
 const SNAP_DISTANCE = 160;
 
-/** 다른 플레이어의 화면 이동 — at부터 송신 주기 동안 from에서 to로 간다 */
+/** 다른 플레이어의 화면 이동 — at부터 송신 주기 동안 from에서 to로 간다.
+ *  wrap 팩(동서 원통)은 to.x를 from에서 가장 가까운 사본으로 골라 두므로 x가 [0, 주기) 밖일 수 있다 —
+ *  화면 사본 루프가 그대로 감싸 그린다. */
 export interface Glide { from: { x: number; y: number }; to: { x: number; y: number }; at: number }
 
 /** 지금 그릴 위치. 송신 주기가 지나면 목표에 머문다 */
@@ -233,13 +236,17 @@ export function glidePosition(g: Glide, now: number): { x: number; y: number } {
 /**
  * 새 좌표를 받았을 때의 다음 이동. 지금 그리던 위치에서 출발해 일정 속도로 간다.
  * 처음 받았거나 멀리 떨어진 목표는 바로 옮긴다.
+ * @param period 동서 원통 팩의 x 주기(px). 주면 경계를 넘는 이동을 최단 경로로 잇고,
+ *   거리·방향 모두 wrap 기준으로 잰다 — 생략하면 직선 좌표계(마을·챔피언십)다.
  */
-export function nextGlide(prev: Glide | null, to: { x: number; y: number }, now: number): Glide {
+export function nextGlide(prev: Glide | null, to: { x: number; y: number }, now: number, period?: number): Glide {
   const target = { x: to.x, y: to.y };
   if (!prev) return { from: target, to: target, at: now };
   const from = glidePosition(prev, now);
-  if (Math.hypot(target.x - from.x, target.y - from.y) > SNAP_DISTANCE) return { from: target, to: target, at: now };
-  return { from, to: target, at: now };
+  // 경계를 넘는 이동은 11,520px를 미끄러지지 않게 from에서 가장 가까운 to의 사본으로 간다
+  const tx = period ? from.x + wrapDelta(to.x - from.x, period) : to.x;
+  if (Math.hypot(tx - from.x, target.y - from.y) > SNAP_DISTANCE) return { from: target, to: target, at: now };
+  return { from, to: { x: tx, y: target.y }, at: now };
 }
 
 /** 방치 시간 판정에 쓰는 위치 */

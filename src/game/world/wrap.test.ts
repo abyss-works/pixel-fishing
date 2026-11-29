@@ -41,6 +41,14 @@ describe('nearestCopyX', () => {
     expect(nearestCopyX(5, 11515, W)).toBe(W + 5);
     expect(nearestCopyX(W + 5, 5, W)).toBe(5);
   });
+
+  it('정확히 반 주기 동률이면 결정적으로 +주기 쪽을 고른다 (Math.round 반올림)', () => {
+    // 기준점과 반 주기 차이 — 두 사본이 똑같이 가깝다. 반올림 규칙으로 한쪽만 고른다.
+    expect(nearestCopyX(0, W / 2, W)).toBe(W);
+    expect(nearestCopyX(W / 2, 0, W)).toBe(W / 2); // 음의 반 주기는 -0으로 반올림돼 사본 그대로다
+    // 동률 쪽 사본과 반대 사본의 거리는 같다 — 마커는 한 번만 그린다
+    expect(Math.abs(nearestCopyX(0, W / 2, W) - W / 2)).toBe(W / 2);
+  });
 });
 
 describe('inRectWrapped', () => {
