@@ -45,8 +45,9 @@ function reachabilityCheck(pack: RegionPack, start: { x: number; y: number } = p
   const toX = (cx: number) => b.x + cx * STEP, toY = (cy: number) => b.y + cy * STEP;
   const queue: [number, number][] = [[Math.round((start.x - b.x) / STEP), Math.round((start.y - b.y) / STEP)]];
   visited[key(queue[0][0], queue[0][1])] = 1;
-  while (queue.length) {
-    const [cx, cy] = queue.shift()!;
+  // head 인덱스로 꺼낸다 — shift()는 매번 배열을 당겨 360° 전체(약 2.8M칸) 탐색이 O(n²)가 된다
+  for (let head = 0; head < queue.length; head++) {
+    const [cx, cy] = queue[head];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
