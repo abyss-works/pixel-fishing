@@ -2,21 +2,11 @@
 // 규칙·저장·서버는 canonical x 하나를 쓰고, 화면만 "보이는 사본"을 1~2개 그린다.
 // 이 파일은 순수 함수만 둔다(그리기·상태 없음) — 경계 판정을 한 곳에 모아 테스트한다.
 import type { Rect } from './types';
+export { wrapDelta, wrappedDx } from '../../shared/lib/wrap';
 
 /** x를 [b.x, b.x + b.w)로 접는다 — 음수·b.w·부동소수 오차를 한 곳에서 흡수한다 */
 export function wrapX(x: number, b: Rect): number {
   return b.x + ((((x - b.x) % b.w) + b.w) % b.w);
-}
-
-/** 동서 최단 차이 — 결과는 [-period/2, period/2) */
-export function wrapDelta(dx: number, period: number): number {
-  const r = ((dx % period) + period) % period;
-  return r >= period / 2 ? r - period : r;
-}
-
-/** 두 점의 최단 동서 차이(a - b) — x=W-5와 x=5는 거리 10이다 */
-export function wrappedDx(a: number, b: number, period: number): number {
-  return wrapDelta(a - b, period);
 }
 
 /** target + k*period 중 ref와 가장 가까운 값 — 마커·연출이 화면 안 사본을 고를 때 쓴다 */

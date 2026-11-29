@@ -51,9 +51,11 @@ function seaTones(style: keyof typeof WATER_STYLE) {
 /** view = 카메라 뷰포트(게임 좌표) — 병합 바다처럼 격자가 큰 지형은 보이는 칸만 찍는다
  *  (오픈월드 Phase 3: 전체 순회는 26k셀 × 프레임이라 컬링 필수). 미지정 = 전체(미니맵).
  *  tone = 컬러 영역(게임 좌표) — 이 사각형 **밖**은 흑백 톤(세계지도의 미개척 연출). 미지정 = 전부 컬러.
+ *  labels = 수역 라벨을 이 패스에서 함께 그릴지. 지도 사본을 여러 장 그리는 필드는 false로 두고
+ *  전 사본 지형이 끝난 뒤 drawMaskLabels로 한 번에 그린다(동쪽 경계 사본 지형이 앞 사본 라벨을 덮지 않게).
  *  격자는 원점에서 떨어진 자리에 놓이므로 칸은 격자 서북 모서리 기준으로 찍고 좌표만 옮긴다. */
 export function drawMaskTerrain(
-  ctx: Ctx, map: CompiledMap, detail: boolean, t?: number, view?: Rect, tone?: Rect,
+  ctx: Ctx, map: CompiledMap, detail: boolean, t?: number, view?: Rect, tone?: Rect, labels = true,
 ) {
   const shift = (r: Rect | undefined): Rect | undefined =>
     r && { x: r.x - map.originX, y: r.y - map.originY, w: r.w, h: r.h };
@@ -61,9 +63,15 @@ export function drawMaskTerrain(
   ctx.translate(map.originX, map.originY);
   paintGrid(ctx, map, detail, t, shift(view), shift(tone));
   ctx.restore();
-  if (!detail) return;
+  if (!detail || !labels) return;
+  drawMaskLabels(ctx, map);
+}
 
-  // 수역 라벨 자동 배치 (label 파생 — 위치는 격자가 결정. 전체 순회라 캐시 필수)
+/** 수역 라벨만 그리는 패스 — 지형 사본을 모두 그린 뒤 정적 오버레이에서 부른다.
+ *  지형 패스에 섞으면 동쪽 경계에서 다음 사본의 지형이 앞 사본의 라벨을 덮는다.
+ *  라벨은 절대 좌표라 사본 변환(호출자의 translate)을 그대로 탄다. */
+export function drawMaskLabels(ctx: Ctx, map: CompiledMap): void {
+  // 자동 배치 (label 파생 — 위치는 격자가 결정. 전체 순회라 캐시 필수)
   let anchors = LABEL_CACHE.get(map);
   if (!anchors) {
     anchors = zoneLabelAnchors(map);

@@ -7,10 +7,10 @@ import type { RegionId } from '../../../content/places';
 import { JUMP_S } from '../../pixel/sprites/schoolView';
 import { drawFishJump, drawFishingGear } from '../../pixel/sprites/overlays.js';
 import { CAST_RANGE } from '../../../rules/balance';
-import { drawMaskTerrain } from '../../pixel/sprites/mask.js';
+import { drawMaskLabels, drawMaskTerrain } from '../../pixel/sprites/mask.js';
 import { compileMap } from '../../../world/mask';
 
-vi.mock('../../pixel/sprites/mask.js', () => ({ drawMaskTerrain: vi.fn() }));
+vi.mock('../../pixel/sprites/mask.js', () => ({ drawMaskTerrain: vi.fn(), drawMaskLabels: vi.fn() }));
 
 vi.mock('../../pixel/sprites/actors.js', () => ({
   drawBoat: vi.fn(),
@@ -509,5 +509,25 @@ describe('renderRegion 동서 원통 사본', () => {
     expect(firstBoat).toBeGreaterThan(firstLabel);
     expect(seq.slice(firstWave).includes('terrain')).toBe(false);
     vi.mocked(drawMaskTerrain).mockReset();
+  });
+
+  it('마스크 수역 라벨은 사본 지형이 모두 끝난 뒤 정적 패스에서 한 번씩 그린다', () => {
+    const pack: RegionPack = {
+      ...wrapPack(1000),
+      map: compileMap(8, 11, { '.': { water: true } }, ['..', '..']),
+    };
+    // camX=771 — 사본 0과 +1이 화면을 나눠 갖는 경계 프레임
+    renderRegion(ctxOf().ctx, pack, viewOf({ x: 995, y: 200 }));
+
+    const terrain = vi.mocked(drawMaskTerrain).mock.calls;
+    const labels = vi.mocked(drawMaskLabels).mock.calls;
+    // 지형 패스는 라벨을 그리지 않는다 — 라벨은 정적 오버레이가 맡는다
+    expect(terrain).toHaveLength(2);
+    for (const call of terrain) expect(call[6]).toBe(false);
+    // 사본마다 한 번씩, 모든 지형 뒤에 그린다 (동쪽 사본 지형이 앞 사본 라벨을 덮지 않는다)
+    expect(labels).toHaveLength(2);
+    const terrainOrder = vi.mocked(drawMaskTerrain).mock.invocationCallOrder;
+    const labelOrder = vi.mocked(drawMaskLabels).mock.invocationCallOrder;
+    expect(Math.max(...terrainOrder)).toBeLessThan(Math.min(...labelOrder));
   });
 });

@@ -46,6 +46,7 @@ describe('minimapView — 동서 원통', () => {
   });
 });
 
+
 describe('renderWorldMap — 경계 사본', () => {
   it('경계 crop은 지도 사본 두 개를 그려 양쪽을 잇고, 경계 밖 crop은 사본 하나다', () => {
     const boundary = recordCtx();
