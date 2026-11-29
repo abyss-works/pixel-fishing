@@ -2,7 +2,7 @@
 import { label, R, UI } from '../common.js';
 import type { Ctx } from '../common.js';
 import { drawSprite } from '../sprite.js';
-import { fieldBoatLayout, nameplateLayout } from './fieldBoat.js';
+import { fieldBoatHand, fieldBoatLayout, nameplateLayout } from './fieldBoat.js';
 import { BOAT_PALETTE } from '../../../content/sprites/boatSprites.generated.js';
 import { OUTLINE_DARK } from '../../../content/sprites/common.js';
 import { FIELD_BOAT_SPRITES } from '../../../content/sprites/fieldBoatSprites.js';
@@ -490,7 +490,8 @@ export function drawOtherShip(ctx: Ctx, o: OtherShipView, t: number) {
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(l.footX, l.footY - 13);
+    const hand = fieldBoatHand(l);
+    ctx.moveTo(hand.x, hand.y);
     ctx.lineTo(bx, by - 2);
     ctx.stroke();
     R(ctx, bx - 2, by - 2, 4, 4, '#e53935');

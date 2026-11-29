@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FIELD_BOAT_DECK_COL, FIELD_BOAT_FEET, FIELD_BOAT_H, FIELD_BOAT_W, FIELD_BOAT_WATERLINE } from '../../../content/sprites/fieldBoatSprites';
-import { fieldBoatLayout, nameplateLayout, PERSON_TOP } from './fieldBoat';
+import { fieldBoatHand, fieldBoatLayout, nameplateLayout, PERSON_TOP } from './fieldBoat';
 
 describe('fieldBoatLayout 필드 배 배치', () => {
   it('배 그림은 흘수선이 수면(y)에 오고 가운데가 x에 온다', () => {
@@ -32,6 +32,13 @@ describe('fieldBoatLayout 필드 배 배치', () => {
     expect(rocked.top - rest.top).toBe(rocked.footY - rest.footY);
     expect(rocked.top).not.toBe(rest.top);
     expect(rocked.footX).toBe(rest.footX);
+  });
+
+  it('손 자리는 사람 발 자리 위 같은 높이이고 단계별 서는 열을 따른다', () => {
+    for (const tier of [1, 3, 9]) {
+      const l = fieldBoatLayout(tier, 100, 80, 0);
+      expect(fieldBoatHand(l)).toEqual({ x: l.footX, y: l.footY - 13 });
+    }
   });
 
   it('이름표 높이는 흔들림과 무관하다', () => {
