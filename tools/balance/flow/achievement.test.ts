@@ -35,7 +35,7 @@ describe('진행 업적 구역 보상 산식', () => {
       { zone: 'indian', zoneGold: 550_000, basic: 250_000, named: 300_000 },
       { zone: 'madagascar', zoneGold: 2_000_000, basic: 1_000_000, named: 1_000_000 },
       { zone: 'southatlantic', zoneGold: 10_000_000, basic: 5_000_000, named: 5_000_000 },
-      { zone: 'northatlantic', zoneGold: 40_000_000, basic: 20_000_000, named: 20_000_000 },
+      { zone: 'northatlantic', zoneGold: 45_000_000, basic: 20_000_000, named: 25_000_000 },
       { zone: 'arctic', zoneGold: 250_000_000, basic: 100_000_000, named: 150_000_000 },
     ]);
   });
