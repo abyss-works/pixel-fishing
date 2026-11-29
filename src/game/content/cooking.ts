@@ -28,6 +28,14 @@ export const ENERGY_ITEM_IDS: Readonly<Record<RarityId, string>> = {
   legendary: 'energy-legendary',
 };
 
+/** 생명의 기운 등급별 로어 설명 */
+export const ENERGY_DESCRIPTIONS: Readonly<Record<RarityId, string>> = {
+  common: '일반 물고기에서 거둔 옅고 수수한 기운이다. 어부들이 도시락과 미끼를 빚을 때 두루 쓰며, 여럿을 모아 희귀 기운으로 바꾸기도 한다.',
+  rare: '선명하고 짙은 결이 그릇 안에서 고르게 일렁인다. 희귀 물고기에서 거두거나 일반 기운을 겹쳐 빚어, 여러 요리와 미끼에 보탠다.',
+  epic: '그릇 바닥에 묵직하게 가라앉아 쉽게 식지 않는다. 영웅 물고기에서 거둔 깊은 기운이라, 오래 조리하는 도시락과 드문 미끼에 아껴 넣는다.',
+  legendary: '손대기 조심스러울 만큼 뜨거운 열기가 촘촘하게 여물어 있다. 전설 물고기에서 얻은 기운이라, 부엌에서 가장 귀하게 여기는 요리와 미끼에만 들어간다.',
+};
+
 /** 기운의 저장·계산 단위 — 화면 단위 1은 저장 단위 ENERGY_UNIT이다. 저장과 계산은 이 단위의 정수로 하고 화면에서만 나눈다 */
 export const ENERGY_UNIT = 10;
 

@@ -1,10 +1,19 @@
 // 가방 아이템 섹션 모델 — 기운 격자, 도시락과 미끼 행(보관함 완성분 포함), 해금 전 잠금과 빈 상태, 먹기 계획과 교체 확인.
 import { describe, expect, it } from 'vitest';
-import { COOKING_UNLOCK_BOAT, ENERGY_ITEM_IDS, recipeById } from '../../../game/content/cooking';
+import { ARTIFACTS } from '../../../game/content/artifacts';
+import { COOKING_UNLOCK_BOAT, ENERGY_DESCRIPTIONS, ENERGY_ITEM_IDS, recipeById } from '../../../game/content/cooking';
 import { newState } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
 import { GUEST_LOCK_DEFAULT_LINES, UNVERIFIED_LOCK_TEXT } from '../../display/model/menuLock';
-import { filterItemSection, ITEM_GROUP_HINT, planEat, selectItemSection } from './bagItems';
+import {
+  energyDetailNote,
+  filterItemSection,
+  ITEM_GROUPS,
+  ITEM_GROUP_HINT,
+  materialDetailNote,
+  planEat,
+  selectItemSection,
+} from './bagItems';
 import { recipesOfKind } from './recipes';
 
 const T0 = '2026-11-12T00:00:00.000Z';
@@ -26,9 +35,10 @@ describe('아이템 섹션: 해금 전과 게스트', () => {
     expect(emptyLow.bait).toHaveLength(6);
     expect(emptyLow.energy).toHaveLength(4);
     expect(emptyLow.potions).toHaveLength(1);
+    expect(emptyLow.materials).toHaveLength(ARTIFACTS.length);
     expect(emptyLow.lunch.every(r => r.lockLines !== null)).toBe(true);
     expect(emptyLow.bait.every(r => r.lockLines !== null)).toBe(true);
-    expect(filterItemSection(emptyLow, true)).toEqual({ lunch: [], bait: [], energy: [], potions: [], empty: true });
+    expect(filterItemSection(emptyLow, true)).toEqual({ lunch: [], bait: [], energy: [], potions: [], materials: [], empty: true });
 
     const ownedLow = selectItemSection(seed({
       boat: COOKING_UNLOCK_BOAT - 1,
@@ -230,7 +240,7 @@ describe('아이템 섹션: 열린 뒤', () => {
     if (emptyView.state !== 'open') throw new Error('open이어야 해요');
     expect(emptyView.empty).toBe(true);
     expect(filterItemSection(emptyView, false).empty).toBe(false);
-    expect(filterItemSection(emptyView, true)).toEqual({ lunch: [], bait: [], energy: [], potions: [], empty: true });
+    expect(filterItemSection(emptyView, true)).toEqual({ lunch: [], bait: [], energy: [], potions: [], materials: [], empty: true });
 
     const activeZeroOwned = selectItemSection(seed({
       items: { [ENERGY_ITEM_IDS.rare]: 1 },
@@ -382,5 +392,156 @@ describe('비약 묶음', () => {
       );
       expect(active.potions[0]).toMatchObject({ count: 2, active: true, usable: false });
     }
+  });
+});
+
+describe('생명의 기운 상세 모델과 묶음 순서', () => {
+  it('ITEM_GROUPS 순서는 생명의 기운, 도시락, 미끼, 비약, 교환 재료 순이다', () => {
+    expect(ITEM_GROUPS.map(g => [g.key, g.title])).toEqual([
+      ['energy', '생명의 기운'],
+      ['lunch', '도시락'],
+      ['bait', '미끼'],
+      ['potion', '비약'],
+      ['material', '교환 재료'],
+    ]);
+  });
+
+  it('생명의 기운 4종은 등급별 로어, 표시 수량, 획득처, 변환 단계, 등급 분기 안내 문구를 갖는다', () => {
+    const view = selectItemSection(
+      seed({ items: { [ENERGY_ITEM_IDS.common]: 12345, [ENERGY_ITEM_IDS.rare]: 15, [ENERGY_ITEM_IDS.legendary]: 20 } }),
+      T0,
+      'account',
+    );
+    expect(view.energy).toEqual([
+      {
+        id: ENERGY_ITEM_IDS.common,
+        grade: 'common',
+        title: { name: '생명의 기운', grade: 'common' },
+        label: '생명의 기운(일반)',
+        stored: 12345,
+        storedText: '1,234.5개',
+        description: ENERGY_DESCRIPTIONS.common,
+        source: '일반 등급 물고기 기운 얻기',
+        transmuteText: '희귀 기운으로 변환 (10:1)',
+        note: '부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 희귀 기운으로 바꿀 수 있어요.',
+      },
+      {
+        id: ENERGY_ITEM_IDS.rare,
+        grade: 'rare',
+        title: { name: '생명의 기운', grade: 'rare' },
+        label: '생명의 기운(희귀)',
+        stored: 15,
+        storedText: '1.5개',
+        description: ENERGY_DESCRIPTIONS.rare,
+        source: '희귀 등급 물고기 기운 얻기',
+        transmuteText: '영웅 기운으로 변환 (10:1)',
+        note: '부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.',
+      },
+      {
+        id: ENERGY_ITEM_IDS.epic,
+        grade: 'epic',
+        title: { name: '생명의 기운', grade: 'epic' },
+        label: '생명의 기운(영웅)',
+        stored: 0,
+        storedText: '0개',
+        description: ENERGY_DESCRIPTIONS.epic,
+        source: '영웅 등급 물고기 기운 얻기',
+        transmuteText: '전설 기운으로 변환 (10:1)',
+        note: '부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.',
+      },
+      {
+        id: ENERGY_ITEM_IDS.legendary,
+        grade: 'legendary',
+        title: { name: '생명의 기운', grade: 'legendary' },
+        label: '생명의 기운(전설)',
+        stored: 20,
+        storedText: '2개',
+        description: ENERGY_DESCRIPTIONS.legendary,
+        source: '전설 등급 물고기 기운 얻기',
+        transmuteText: null,
+        note: '부엌에서 도시락과 미끼를 만들 때 써요.',
+      },
+    ]);
+    expect(energyDetailNote('common')).toBe('부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 희귀 기운으로 바꿀 수 있어요.');
+    expect(energyDetailNote('rare')).toBe('부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.');
+    expect(energyDetailNote('epic')).toBe('부엌에서 도시락과 미끼를 만들 때 써요.\n부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.');
+    expect(energyDetailNote('legendary')).toBe('부엌에서 도시락과 미끼를 만들 때 써요.');
+  });
+});
+
+describe('교환 재료 묶음과 상세 모델', () => {
+  const FORBIDDEN_PUNCT = /[·—–]/;
+
+  it('교환 재료 8종은 등급 괄호 없는 이름, 전용 로어, 연결 유물, 구역+네임드 획득처, 강화 유무 분기 안내를 갖는다', () => {
+    const view = selectItemSection(
+      seed({ boat: 0, items: { 'mat-abyss-lantern': 3, 'mat-clouded-mirror': 1 } }),
+      T0,
+      'guest',
+    );
+    expect(view.materials).toHaveLength(8);
+    expect(view.materials.map(m => m.id)).toEqual(ARTIFACTS.map(a => a.materialId));
+
+    const tooth = view.materials.find(m => m.id === 'mat-abyss-lantern')!;
+    expect(tooth).toEqual({
+      id: 'mat-abyss-lantern',
+      name: '돌이 된 이빨',
+      description: ARTIFACTS[0].materialDescription,
+      count: 3,
+      artifact: { id: 'abyss-angler', name: '해구의 이빨', grade: 'epic', hasLevel: true },
+      zoneName: '태평양',
+      namedName: '메갈로돈',
+      source: '태평양 메갈로돈 토벌',
+      note: '수배판 유물 탭에서 유물과 교환하거나 그 유물을 강화할 때 써요.',
+    });
+
+    const mirrorMat = view.materials.find(m => m.id === 'mat-clouded-mirror')!;
+    expect(mirrorMat).toMatchObject({
+      id: 'mat-clouded-mirror',
+      name: '흐려진 손거울',
+      count: 1,
+      artifact: { id: 'mami-wata-mirror', name: '마미 와타의 거울', grade: 'legendary', hasLevel: false },
+      zoneName: '남대서양',
+      namedName: '아다마스토르',
+      source: '남대서양 아다마스토르 토벌',
+      note: '수배판 유물 탭에서 유물과 교환할 때 써요.',
+    });
+
+    const ropeMat = view.materials.find(m => m.id === 'mat-wet-sargasso-rope')!;
+    expect(ropeMat).toMatchObject({
+      id: 'mat-wet-sargasso-rope',
+      name: '젖은 모자반 밧줄',
+      count: 0,
+      artifact: { id: 'sargasso-net', name: '사르가소의 그물망', grade: 'legendary', hasLevel: false },
+      zoneName: '북대서양',
+      namedName: '구아반세스',
+      source: '북대서양 구아반세스 토벌',
+      note: '수배판 유물 탭에서 유물과 교환할 때 써요.',
+    });
+
+    for (const m of view.materials) {
+      expect(m.name).not.toMatch(/\((?:일반|희귀|영웅|전설|특수)\)$/);
+      expect(m.description.length).toBeGreaterThan(0);
+      expect(FORBIDDEN_PUNCT.test(m.name)).toBe(false);
+      expect(FORBIDDEN_PUNCT.test(m.description)).toBe(false);
+      expect(FORBIDDEN_PUNCT.test(m.source)).toBe(false);
+      expect(FORBIDDEN_PUNCT.test(m.note)).toBe(false);
+    }
+    expect(FORBIDDEN_PUNCT.test(ITEM_GROUP_HINT.material)).toBe(false);
+    expect(materialDetailNote({ grade: 'rare' })).toBe('수배판 유물 탭에서 유물과 교환하거나 그 유물을 강화할 때 써요.');
+    expect(materialDetailNote({ grade: 'epic' })).toBe('수배판 유물 탭에서 유물과 교환하거나 그 유물을 강화할 때 써요.');
+    expect(materialDetailNote({ grade: 'legendary' })).toBe('수배판 유물 탭에서 유물과 교환할 때 써요.');
+  });
+
+  it('보유 중만 보기 필터는 교환 재료 수량 1개 이상만 남기고 재료만 보유해도 빈 상태가 아니다', () => {
+    const onlyMaterial = selectItemSection(seed({ items: { 'mat-wreck-compass': 2 } }), T0, 'account');
+    if (onlyMaterial.state !== 'open') throw new Error('open이어야 해요');
+    expect(onlyMaterial.empty).toBe(false);
+    const filtered = filterItemSection(onlyMaterial, true);
+    expect(filtered.empty).toBe(false);
+    expect(filtered.lunch).toEqual([]);
+    expect(filtered.bait).toEqual([]);
+    expect(filtered.energy).toEqual([]);
+    expect(filtered.potions).toEqual([]);
+    expect(filtered.materials.map(m => [m.id, m.count])).toEqual([['mat-wreck-compass', 2]]);
   });
 });

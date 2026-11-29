@@ -25,7 +25,7 @@ export const POTIONS: readonly Potion[] = [
     id: 'luck-small',
     name: '작은 바다 영약',
     grade: 'special',
-    description: '마시면 하루 동안 희귀 이상 출현 비중, 판매가, 네임드 조우 확률이 ×1.05 올라요.',
+    description: '엄지손가락만 한 작은 유리병에 맑은 물약이 담겨 있다. 물가로 나서기 전 어부들이 하루 조업이 순조롭길 바라며 마개를 열어 단숨에 비운다.',
     duration: 'game-day',
     effects: {
       luck: { rarity: 0.05, sell: 0.05, named: 0.05 },

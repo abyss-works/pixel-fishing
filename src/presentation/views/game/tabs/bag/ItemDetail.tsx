@@ -1,5 +1,6 @@
-import type { ItemRow, PotionRow } from '../../../../../features/kitchen/model/bagItems';
+import type { EnergyCell, ItemRow, MaterialRow, PotionRow } from '../../../../../features/kitchen/model/bagItems';
 import type { RecipeTitle } from '../../../../../features/kitchen/model/recipes';
+import type { ItemSpriteKind } from '../../../../../game/content/sprites/itemSprites';
 import { cx } from '../../../../ui/cx';
 import Badge from '../../../../ui/Badge';
 import Button from '../../../../ui/Button';
@@ -17,33 +18,72 @@ import { fmtMinutes, fmtNum } from '../../../../ui/format';
 
 export type ItemDetailTarget =
   | { kind: 'recipe'; row: ItemRow; lockLines: readonly string[] | null; onUse: (row: ItemRow) => void }
-  | { kind: 'potion'; row: PotionRow; lockLines: readonly string[] | null; onUse: (row: PotionRow) => void };
+  | { kind: 'potion'; row: PotionRow; lockLines: readonly string[] | null; onUse: (row: PotionRow) => void }
+  | { kind: 'energy'; cell: EnergyCell }
+  | { kind: 'material'; row: MaterialRow };
 
-// 아이템 상세 창 — 가방 아이템 탭에서 도시락·미끼·비약 카드를 누르면 열린다.
-// 유물 상세 창(ArtifactDetail)과 같은 48px 그림·제목 머리, 로어(설명), 효과·상태 표, 주의사항, 하단 실행 버튼 구성을 쓰며 우상단 X로만 닫는다.
+// 아이템 상세 창 — 가방 아이템 탭에서 생명의 기운, 도시락, 미끼, 비약, 교환 재료 카드를 누르면 열린다.
+// 48px 그림과 제목 헤더, 로어(설명), 효과·정보 표, 안내 문구, 소비 품목 한정 하단 실행 버튼 구성을 쓰며 우상단 X로만 닫는다.
 export default function ItemDetail({ target, busy, onClose }: {
   target: ItemDetailTarget;
   busy: boolean;
   onClose: () => void;
 }) {
-  const isPotion = target.kind === 'potion';
-  const spriteKind = isPotion ? 'potion' : target.row.slot;
-  const id = isPotion ? target.row.potion.id : target.row.recipe.id;
-  const title: RecipeTitle = isPotion
-    ? { name: target.row.potion.name, grade: target.row.potion.grade }
-    : target.row.title;
-  const label = isPotion ? target.row.potion.name : target.row.label;
-  const categoryLabel = isPotion ? '비약' : target.row.slot === 'lunch' ? '도시락' : '미끼';
-  const description = isPotion ? target.row.potion.description : target.row.recipe.description;
-  const { effects, count, active, note } = target.row;
-  const durationText = isPotion ? '하루 동안' : fmtMinutes(target.row.durationMinutes);
-  const remainingMinutes = isPotion ? null : target.row.remainingMinutes;
-  const usable = target.lockLines === null && (isPotion ? target.row.usable : target.row.count > 0);
-  const actionLabel = isPotion ? '사용' : target.row.verb;
-  const handleUse = () => {
-    if (isPotion) target.onUse(target.row);
-    else target.onUse(target.row);
-  };
+  const spriteKind: ItemSpriteKind = target.kind === 'recipe'
+    ? target.row.slot
+    : target.kind;
+  const id = target.kind === 'energy'
+    ? target.cell.id
+    : target.kind === 'material'
+      ? target.row.id
+      : target.kind === 'potion'
+        ? target.row.potion.id
+        : target.row.recipe.id;
+  const categoryLabel = target.kind === 'energy'
+    ? '생명의 기운'
+    : target.kind === 'material'
+      ? '교환 재료'
+      : target.kind === 'potion'
+        ? '비약'
+        : target.row.slot === 'lunch'
+          ? '도시락'
+          : '미끼';
+  const description = target.kind === 'energy'
+    ? target.cell.description
+    : target.kind === 'material'
+      ? target.row.description
+      : target.kind === 'potion'
+        ? target.row.potion.description
+        : target.row.recipe.description;
+  const note = target.kind === 'energy'
+    ? target.cell.note
+    : target.row.note;
+  const effects = target.kind === 'recipe' || target.kind === 'potion' ? target.row.effects : [];
+
+  const footer = target.kind === 'recipe' || target.kind === 'potion' ? (() => {
+    const isPotion = target.kind === 'potion';
+    const title: RecipeTitle = isPotion
+      ? { name: target.row.potion.name, grade: target.row.potion.grade }
+      : target.row.title;
+    const label = isPotion ? target.row.potion.name : target.row.label;
+    const usable = target.lockLines === null && (isPotion ? target.row.usable : target.row.count > 0);
+    const actionLabel = isPotion ? '사용' : target.row.verb;
+    const handleUse = () => {
+      if (isPotion) target.onUse(target.row);
+      else target.onUse(target.row);
+    };
+    return (
+      <ItemDetailFooter
+        title={title}
+        label={label}
+        lockLines={target.lockLines}
+        busy={busy}
+        usable={usable}
+        actionLabel={actionLabel}
+        onUse={handleUse}
+      />
+    );
+  })() : null;
 
   return (
     <Modal
@@ -53,22 +93,22 @@ export default function ItemDetail({ target, busy, onClose }: {
         <header className="mb-3 flex items-center gap-3 border-b border-line pb-2 pr-8">
           <ItemSprite kind={spriteKind} id={id} preset="hero" className="shrink-0" />
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 min-w-0">
-            <PageTitle><GradeName name={title.name} grade={title.grade} /></PageTitle>
+            <PageTitle>
+              {target.kind === 'material' ? (
+                <GradeName name={target.row.name} grade={null} />
+              ) : target.kind === 'energy' ? (
+                <GradeName name={target.cell.title.name} grade={target.cell.title.grade} />
+              ) : target.kind === 'potion' ? (
+                <GradeName name={target.row.potion.name} grade={target.row.potion.grade} />
+              ) : (
+                <GradeName name={target.row.title.name} grade={target.row.title.grade} />
+              )}
+            </PageTitle>
             <Badge>{categoryLabel}</Badge>
           </div>
         </header>
       }
-      footer={
-        <ItemDetailFooter
-          title={title}
-          label={label}
-          lockLines={target.lockLines}
-          busy={busy}
-          usable={usable}
-          actionLabel={actionLabel}
-          onUse={handleUse}
-        />
-      }
+      footer={footer}
     >
       <div className="flex flex-col gap-3">
         {description && (
@@ -95,34 +135,84 @@ export default function ItemDetail({ target, busy, onClose }: {
           </Inset>
         )}
 
-        <Inset divided>
-          <KeyValueRow
-            label="지속 시간"
-            value={durationText}
-            valueEnd
-            valueClassName={isPotion ? 'font-bold text-text' : 'pf-accent text-text'}
-          />
-          <KeyValueRow
-            label="보유 수량"
-            value={`${fmtNum(count)}개`}
-            valueEnd
-            valueClassName="pf-accent text-text"
-          />
-          <KeyValueRow
-            label="현재 상태"
-            valueEnd
-            value={active ? (
-              <span className="inline-flex items-center justify-end gap-1.5">
-                <Badge tone="accent" size="2xs">사용 중</Badge>
-                {remainingMinutes !== null && (
-                  <span className="pf-accent text-accent">남음 {fmtEffectDuration(remainingMinutes)}</span>
-                )}
-              </span>
-            ) : (
-              <span className="text-text-dim">{count > 0 ? '미적용' : '미보유'}</span>
+        {target.kind === 'energy' ? (
+          <Inset divided>
+            <KeyValueRow
+              label="보유 수량"
+              value={target.cell.storedText}
+              valueEnd
+              valueClassName="pf-accent text-text"
+            />
+            <KeyValueRow
+              label="획득처"
+              value={<HighlightRarityText text={target.cell.source} />}
+              valueEnd
+              wrap
+              valueClassName="text-text"
+            />
+            {target.cell.transmuteText && (
+              <KeyValueRow
+                label="변환 단계"
+                value={<HighlightRarityText text={target.cell.transmuteText} />}
+                valueEnd
+                wrap
+                valueClassName="text-text"
+              />
             )}
-          />
-        </Inset>
+          </Inset>
+        ) : target.kind === 'material' ? (
+          <Inset divided>
+            <KeyValueRow
+              label="연결 유물"
+              value={<GradeName name={target.row.artifact.name} grade={target.row.artifact.grade} />}
+              valueEnd
+              wrap
+              valueClassName="text-text"
+            />
+            <KeyValueRow
+              label="획득처"
+              value={<span>{target.row.zoneName} <span className="text-named">{target.row.namedName}</span> 토벌</span>}
+              valueEnd
+              wrap
+              valueClassName="text-text"
+            />
+            <KeyValueRow
+              label="보유 수량"
+              value={`${fmtNum(target.row.count)}개`}
+              valueEnd
+              valueClassName="pf-accent text-text"
+            />
+          </Inset>
+        ) : (
+          <Inset divided>
+            <KeyValueRow
+              label="지속 시간"
+              value={target.kind === 'potion' ? '하루 동안' : fmtMinutes(target.row.durationMinutes)}
+              valueEnd
+              valueClassName={target.kind === 'potion' ? 'font-bold text-text' : 'pf-accent text-text'}
+            />
+            <KeyValueRow
+              label="보유 수량"
+              value={`${fmtNum(target.row.count)}개`}
+              valueEnd
+              valueClassName="pf-accent text-text"
+            />
+            <KeyValueRow
+              label="현재 상태"
+              valueEnd
+              value={target.row.active ? (
+                <span className="inline-flex items-center justify-end gap-1.5">
+                  <Badge tone="accent" size="2xs">사용 중</Badge>
+                  {target.kind === 'recipe' && target.row.remainingMinutes !== null && (
+                    <span className="pf-accent text-accent">남음 {fmtEffectDuration(target.row.remainingMinutes)}</span>
+                  )}
+                </span>
+              ) : (
+                <span className="text-text-dim">{target.row.count > 0 ? '미적용' : '미보유'}</span>
+              )}
+            />
+          </Inset>
+        )}
 
         {note && (
           <Inset tone="deep" className="px-3 py-2">

@@ -6,6 +6,7 @@ import {
   type StackableItem,
   type StackableItemKind,
 } from '../../../game/content/itemCatalog';
+import { ARTIFACTS } from '../../../game/content/artifacts';
 import { recipeById } from '../../../game/content/cooking';
 import { POTIONS } from '../../../game/content/potions';
 import type { DisplayGradeId } from '../../../game/content/rarity';
@@ -13,7 +14,7 @@ import { slotDurationMs } from '../../../game/rules/cooking';
 import { ITEM_CAP } from '../../../game/rules/logic';
 import { GAME_DAY_RESET_TEXT } from '../../../game/rules/time';
 import type { ItemSpriteKind } from '../../../game/content/sprites/itemSprites';
-import { potionEffectLines } from '../../kitchen/model/bagItems';
+import { energyDetailNote, materialDetailNote, potionEffectLines } from '../../kitchen/model/bagItems';
 import { recipeEffectLines, recipeEffectNote, type RecipeEffectLine } from '../../kitchen/model/recipes';
 
 export { STACKABLE_ITEMS, findStackableItem, itemStorageAmount, ITEM_CAP };
@@ -32,7 +33,7 @@ const SPRITE_KIND: Record<StackableItemKind, ItemSpriteKind | null> = {
   energy: 'energy',
   dish: 'lunch',
   bait: 'bait',
-  material: null,
+  material: 'material',
 };
 
 export interface ItemDisplayInfo {
@@ -101,16 +102,17 @@ export function resolveItemDetail(id: string): ItemDetailInfo | null {
       effects: [],
       durationMinutes: null,
       durationLabel: null,
-      note: '요리나 물약을 만들 때 쓰는 재료예요.',
+      note: item.rarity ? energyDetailNote(item.rarity) : '부엌에서 도시락과 미끼를 만들 때 써요.',
     };
   }
+  const artifact = ARTIFACTS.find(a => a.materialId === id);
   return {
     ...base,
     grade: item.grade ?? null,
     effects: [],
     durationMinutes: null,
     durationLabel: null,
-    note: '네임드 토벌 보상으로 받으며 유물 교환과 강화에 써요.',
+    note: artifact ? materialDetailNote(artifact) : '수배판 유물 탭에서 유물과 교환할 때 써요.',
   };
 }
 

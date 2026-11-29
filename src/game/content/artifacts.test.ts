@@ -77,4 +77,23 @@ describe('artifacts 데이터 계약', () => {
       expect(artifactById(a.id)?.name).toBe(a.name);
     }
   });
+
+  it('교환 재료 8종은 연결 유물 로어와 구별되는 전용 설명을 가진다', () => {
+    const expected: Record<string, string> = {
+      'mat-abyss-lantern': '어두운 검회색 표면에 굵은 소금기가 하얗게 말라붙어 있다. 가장자리의 잔 톱니가 아직 무뎌지지 않았고, 바싹 굳은 이빨을 쥔 손바닥이 서늘해진다.',
+      'mat-wreck-compass': '놋쇠 뚜껑의 경첩이 푸른 녹으로 굳어 열리지 않는다. 유리에 낀 이끼를 손등으로 훔쳐 내자, 고인 물 너머에서 붉은 바늘 끝이 미세하게 떨린다.',
+      'mat-varuna-weight': '꼭지 구멍에 젖은 노끈 자투리가 감긴 채 붉은 녹이 온몸을 덮었다. 틈새를 손끝으로 쓸어내리면 마른 소금 가루가 부서지며 무게를 새긴 낡은 홈이 드러난다.',
+      'mat-elder-scale': '들쭉날쭉 부러진 골판 조각의 모서리가 손끝에 거칠다. 겉면 틈새마다 하얀 따개비가 다닥다닥 붙어 있고, 깨진 뼈 단면에는 아직 검은 물기가 가시지 않았다.',
+      'mat-clouded-mirror': '뒷면 은칠이 소금물에 벗겨져 거울면 위로 얼룩이 길게 번졌다. 소매로 겉물기를 닦아 내도, 유리 안쪽에는 물안개 낀 듯 희뿌연 윤곽만 비친다.',
+      'mat-scorched-sinker': '돌결 깊숙이 배어든 까만 그을음이 바닷물을 털어 낸 뒤에도 그대로 남았다. 손끝에 검은 재가 묻어나며, 낚싯줄을 꿰던 구멍 가장자리만 반들거린다.',
+      'mat-salted-vertebra': '두 손으로 감싸 쥘 만큼 굵고 허연 등뼈가 소금에 절어 빳빳하다. 표면을 덮은 소금 막이 손끝에 닿을 때마다 마른 조개껍데기처럼 서걱거린다.',
+      'mat-wet-sargasso-rope': '거친 올 사이로 바닷말 줄기가 엉겨 붙어 밧줄 타래가 한층 무겁다. 물을 한껏 머금은 채 갑판에 놓이자마자, 꼬인 틈에서 짠물이 배어 나온다.',
+    };
+    expect(Object.fromEntries(ARTIFACTS.map(a => [a.materialId, a.materialDescription]))).toEqual(expected);
+    for (const a of ARTIFACTS) {
+      expect(a.materialDescription.trim().length, a.materialId).toBeGreaterThan(0);
+      expect(a.materialDescription, a.materialId).not.toBe(a.lore);
+      expect(a.materialDescription, a.materialId).not.toMatch(/[·—–\d]/);
+    }
+  });
 });

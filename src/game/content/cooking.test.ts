@@ -1,9 +1,9 @@
 // 요리 콘텐츠 — 레시피 표, 기운 아이템, 등급 미끼 재료, 해금 배 단계의 무결성.
 import { describe, it, expect } from 'vitest';
 import {
-  COOKING_UNLOCK_BOAT, COOK_EFFECT_KEYS, COOK_KIND_RULES, COOK_STORAGE_CAP, ENERGY_ITEM_IDS, ENERGY_PER_INDIVIDUAL,
-  ENERGY_TRANSMUTE_RATIO, ENERGY_TRANSMUTE_STEPS, ENERGY_UNIT, LEGACY_BAIT_REFUND, RECIPES, formatEnergy, isEnergyAmount,
-  recipeById, recipeCostStored, recipeWaitMs, toStoredEnergy, transmuteTargetOf,
+  COOKING_UNLOCK_BOAT, COOK_EFFECT_KEYS, COOK_KIND_RULES, COOK_STORAGE_CAP, ENERGY_DESCRIPTIONS, ENERGY_ITEM_IDS,
+  ENERGY_PER_INDIVIDUAL, ENERGY_TRANSMUTE_RATIO, ENERGY_TRANSMUTE_STEPS, ENERGY_UNIT, LEGACY_BAIT_REFUND, RECIPES,
+  formatEnergy, isEnergyAmount, recipeById, recipeCostStored, recipeWaitMs, toStoredEnergy, transmuteTargetOf,
 } from './cooking';
 import { ARTIFACTS } from './artifacts';
 import { RARITY_ORDER } from './rarity';
@@ -127,6 +127,18 @@ describe('기운 아이템', () => {
       ...RECIPES.map(r => r.id), ...Object.keys(LEGACY_BAIT_REFUND), ...ARTIFACTS.map(a => a.materialId),
     ]);
     for (const grade of RARITY_ORDER as RarityId[]) expect(taken.has(ENERGY_ITEM_IDS[grade])).toBe(false);
+  });
+
+  it('생명의 기운 4종 설명은 정해 둔 로어 문장과 같다', () => {
+    expect(ENERGY_DESCRIPTIONS).toEqual({
+      common: '일반 물고기에서 거둔 옅고 수수한 기운이다. 어부들이 도시락과 미끼를 빚을 때 두루 쓰며, 여럿을 모아 희귀 기운으로 바꾸기도 한다.',
+      rare: '선명하고 짙은 결이 그릇 안에서 고르게 일렁인다. 희귀 물고기에서 거두거나 일반 기운을 겹쳐 빚어, 여러 요리와 미끼에 보탠다.',
+      epic: '그릇 바닥에 묵직하게 가라앉아 쉽게 식지 않는다. 영웅 물고기에서 거둔 깊은 기운이라, 오래 조리하는 도시락과 드문 미끼에 아껴 넣는다.',
+      legendary: '손대기 조심스러울 만큼 뜨거운 열기가 촘촘하게 여물어 있다. 전설 물고기에서 얻은 기운이라, 부엌에서 가장 귀하게 여기는 요리와 미끼에만 들어간다.',
+    });
+    for (const grade of RARITY_ORDER) {
+      expect(ENERGY_DESCRIPTIONS[grade]).not.toMatch(/[·—–\d]/);
+    }
   });
 });
 
