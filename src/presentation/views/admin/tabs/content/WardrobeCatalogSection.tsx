@@ -12,29 +12,15 @@ import Subheading from '../../../../ui/Subheading';
 import TableBox from '../../../../ui/TableBox';
 import { fmtGold } from '../../../../ui/format';
 
-function WardrobePaletteRow({
-  title, colors, picked, onPick,
-}: {
-  title: string;
-  colors: readonly string[];
-  picked: number;
-  onPick: (idx: number) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <Subheading>{title} ({colors.length}색)</Subheading>
-      <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-12">
-        {colors.map((hex, i) => (
-          <SlotCell key={hex} ariaLabel={`${title} ${i + 1}번 색 ${hex}`} picked={picked === i}
-                    onSelect={() => onPick(i)} className="flex flex-col items-center gap-1 p-1.5">
-            <ColorSwatch color={hex} big />
-            <span className="text-2xs text-text-dim font-mono">{i}</span>
-          </SlotCell>
-        ))}
-      </div>
-    </div>
-  );
-}
+/** 이벤트 모자 획득처 — 한 종씩 실제 받는 자리를 적는다 */
+const EVENT_HAT_ACQUIRED: Readonly<Record<string, string>> = {
+  'event-hat-basin-conical': '대회 전용 도감 완성',
+  'event-hat-abyss-crown': '대회 전용 도감 완성',
+  'santa-hat': '겨울 접속 선물',
+  'snowman-head': '분지 호수 눈사람 선물',
+};
+
+const eventHatAcquired = (id: string): string => EVENT_HAT_ACQUIRED[id] ?? '이벤트 한정 모자';
 
 export default function WardrobeCatalogSection({
   wardrobe, hats,
@@ -42,12 +28,11 @@ export default function WardrobeCatalogSection({
   wardrobe: WardrobeCatalog;
   hats: readonly HatCatalogItem[];
 }) {
-  const [shirt, setShirt] = useState(wardrobe.defaultLook.shirt);
-  const [pants, setPants] = useState(wardrobe.defaultLook.pants);
+  const [outfitId, setOutfitId] = useState(wardrobe.defaultLook.outfit);
   const [selectedHatId, setSelectedHatId] = useState<string | null>(wardrobe.hats[0]?.id ?? null);
   const [sourceFilter, setSourceFilter] = useState<'all' | 'gold' | 'achievement' | 'event'>('all');
 
-  const previewLook = { shirt, pants, hat: selectedHatId };
+  const previewLook = { outfit: outfitId, hat: selectedHatId };
   const selectedHat = wardrobe.hats.find(h => h.id === selectedHatId) ?? null;
 
   const visibleHats = sourceFilter === 'all'
@@ -66,14 +51,14 @@ export default function WardrobeCatalogSection({
               {selectedHat ? selectedHat.name : '모자 없음'}
             </span>
             <span className="text-text-dim">
-              웃옷 #{shirt} ({wardrobe.shirtColors[shirt]}) 및 바지 #{pants} ({wardrobe.pantsColors[pants]})
+              {wardrobe.outfits.find(o => o.id === outfitId)?.name ?? '기본'} 의상
             </span>
             {selectedHat && (
               <span className="text-text-dim">
                 {selectedHat.source === 'gold'
                   ? `상점 구매 ${fmtGold(selectedHat.price)}`
                   : selectedHat.source === 'event'
-                    ? '이벤트 한정: 겨울 이벤트 접속 선물'
+                    ? `이벤트 획득: ${eventHatAcquired(selectedHat.id)}`
                     : `업적 획득: ${selectedHat.achievementName ?? ''} ${selectedHat.achievementDesc ?? ''}`}
               </span>
             )}
@@ -86,23 +71,20 @@ export default function WardrobeCatalogSection({
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <Subheading>의상 프리셋 ({wardrobe.presets.length}종)</Subheading>
+          <Subheading>의상 ({wardrobe.outfits.length}종, 시작 {wardrobe.starterOutfitCount} / 이벤트 {wardrobe.eventOutfitCount})</Subheading>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {wardrobe.presets.map(p => (
-              <SlotCell key={p.name} ariaLabel={`${p.name} 프리셋 적용`}
-                        picked={shirt === p.shirt && pants === p.pants}
-                        onSelect={() => { setShirt(p.shirt); setPants(p.pants); }}
+            {wardrobe.outfits.map(o => (
+              <SlotCell key={o.id} ariaLabel={`${o.name} 의상 미리보기`}
+                        picked={outfitId === o.id}
+                        onSelect={() => setOutfitId(o.id)}
                         className="flex flex-col items-center gap-1 py-2">
-                <PersonSprite look={{ shirt: p.shirt, pants: p.pants, hat: selectedHatId }} scale={3} />
-                <span className="text-xs">{p.name}</span>
-                <span className="text-2xs text-text-dim">웃옷 {p.shirt} 및 바지 {p.pants}</span>
+                <PersonSprite look={{ outfit: o.id, hat: selectedHatId }} scale={3} />
+                <span className="text-xs">{o.name}</span>
+                <span className="text-2xs text-text-dim">{o.sourceLabel}</span>
               </SlotCell>
             ))}
           </div>
         </div>
-
-        <WardrobePaletteRow title="웃옷 팔레트" colors={wardrobe.shirtColors} picked={shirt} onPick={setShirt} />
-        <WardrobePaletteRow title="바지 팔레트" colors={wardrobe.pantsColors} picked={pants} onPick={setPants} />
       </div>
 
       <div className="flex flex-col gap-2">
@@ -134,10 +116,10 @@ export default function WardrobeCatalogSection({
                           picked={selectedHatId === h.id}
                           onSelect={() => setSelectedHatId(h.id)}
                           className="flex flex-col items-center gap-1 p-2">
-                  <PersonSprite look={{ shirt, pants, hat: h.id }} scale={3} headOnly />
+                  <PersonSprite look={{ outfit: outfitId, hat: h.id }} scale={3} headOnly />
                   <span className="text-xs text-center leading-tight">{h.name}</span>
                   <span className="text-2xs text-text-dim">
-                    {h.source === 'gold' ? fmtGold(h.price) : h.source === 'event' ? '이벤트 한정' : (h.zoneName ?? '업적')}
+                    {h.source === 'gold' ? fmtGold(h.price) : h.source === 'event' ? eventHatAcquired(h.id) : (h.zoneName ?? '업적')}
                   </span>
                 </SlotCell>
               ))}
@@ -158,7 +140,7 @@ export default function WardrobeCatalogSection({
                 <tbody>
                   {visibleHats.map(h => (
                     <tr key={h.id} onClick={() => setSelectedHatId(h.id)} className="cursor-pointer hover:bg-surface-2">
-                      <td><PersonSprite look={{ shirt, pants, hat: h.id }} scale={2} headOnly /></td>
+                      <td><PersonSprite look={{ outfit: outfitId, hat: h.id }} scale={2} headOnly /></td>
                       <td className="whitespace-nowrap font-medium text-text">{h.name}</td>
                       <td className="whitespace-nowrap"><Badge>{h.sourceLabel}</Badge></td>
                       <td className="whitespace-nowrap">
@@ -171,11 +153,11 @@ export default function WardrobeCatalogSection({
                         {h.source === 'gold'
                           ? <span className="pf-accent text-gold">{fmtGold(h.price)}</span>
                           : h.source === 'event'
-                            ? '이벤트 한정'
+                            ? eventHatAcquired(h.id)
                             : (h.achievementName ?? '업적')}
                       </td>
                       <td className="text-xs text-text-dim">
-                        {h.source === 'gold' ? '상점 구매' : h.source === 'event' ? '겨울 이벤트 기간 접속 선물' : (h.achievementDesc ?? '--')}
+                        {h.source === 'gold' ? '상점 구매' : h.source === 'event' ? eventHatAcquired(h.id) : (h.achievementDesc ?? '--')}
                       </td>
                     </tr>
                   ))}

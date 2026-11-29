@@ -191,7 +191,7 @@ export function selectProfileView(profile: PublicProfile): ProfileView {
     name: h.name,
     source: h.source,
     owned: ownedHats.has(h.id),
-    look: { shirt: hatLookBase.shirt, pants: hatLookBase.pants, hat: h.id },
+    look: { outfit: hatLookBase.outfit, hat: h.id },
     conditionText: h.source === 'gold'
       ? `${h.price.toLocaleString('ko-KR')}G 구매`
       : h.source === 'event'

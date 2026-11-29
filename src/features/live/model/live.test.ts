@@ -105,7 +105,7 @@ describe('applyLiveMessage', () => {
   });
 
   it('hello와 join의 fame·boat·look을 보존하고 move·stop·nick 뒤에도 유지한다', () => {
-    const look = { shirt: 3, pants: 2, hat: 'cap-red' };
+    const look = { outfit: 'navy', hat: 'cap-red' };
     let s = applyLiveMessage(EMPTY_LIVE, {
       t: 'hello',
       you: 'me',
@@ -174,7 +174,7 @@ describe('접속자 목록 모델(정렬·검색·배 티어)', () => {
   });
 
   it('selectPlayersInRegion은 해당 지역 접속자의 fame·배 티어·외형(기본 외형 폴백)을 파생한다', () => {
-    const customLook = { shirt: 4, pants: 2, hat: 'straw-hat' };
+    const customLook = { outfit: 'forest', hat: 'straw-hat' };
     const s = applyLiveMessage(EMPTY_LIVE, {
       t: 'hello',
       you: 'me',
@@ -241,7 +241,7 @@ describe('nextPositionMessage', () => {
 
 describe('외형 송신과 반영', () => {
   const pos = { region: 'sea', zone: null, x: 1, y: 1, line: false, bob: null };
-  const red = { shirt: 1, pants: 2, hat: 'cap-red' };
+  const red = { outfit: 'fisher', hat: 'cap-red' };
 
   it('외형이 바뀌면 제자리에서도 move에 새 외형을 싣는다', () => {
     const still = nextPositionMessage(nextPositionMessage(null, { ...pos, look: DEFAULT_LOOK }).sent, { ...pos, look: DEFAULT_LOOK }).sent;

@@ -100,8 +100,8 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
   });
 
   it('championship 구역에서는 도보·항해·다른 배의 모자를 santa-hat으로 덮어쓰고 입력 객체를 변이하지 않는다', () => {
-    const myLook = { shirt: 2, pants: 3, hat: 'cap-red' };
-    const peerLook = { shirt: 4, pants: 5, hat: null };
+    const myLook = { outfit: 'sunset', hat: 'cap-red' };
+    const peerLook = { outfit: 'forest', hat: null };
     const peer = { x: 30, y: 30, nick: 'p', line: false, stale: false, look: peerLook };
 
     renderRegion(renderCtx(), basePack('championship', 'sail'), {
@@ -119,10 +119,10 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       others: [peer],
     });
 
-    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, { shirt: 2, pants: 3, hat: 'santa-hat' }, 1);
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, { outfit: 'sunset', hat: 'santa-hat' }, 1);
     expect(drawOtherShip).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ look: { shirt: 4, pants: 5, hat: 'santa-hat' } }),
+      expect.objectContaining({ look: { outfit: 'forest', hat: 'santa-hat' } }),
       0,
     );
     expect(myLook.hat).toBe('cap-red');
@@ -142,10 +142,10 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       look: myLook,
       others: [peer],
     });
-    expect(drawPerson).toHaveBeenCalledWith(expect.anything(), 20, 20, { shirt: 2, pants: 3, hat: 'santa-hat' });
+    expect(drawPerson).toHaveBeenCalledWith(expect.anything(), 20, 20, { outfit: 'sunset', hat: 'santa-hat' });
     expect(drawOtherPerson).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ look: { shirt: 4, pants: 5, hat: 'santa-hat' } }),
+      expect.objectContaining({ look: { outfit: 'forest', hat: 'santa-hat' } }),
       0,
     );
   });
@@ -176,7 +176,7 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
   });
 
   it('일반 구역에서는 look의 모자를 유지한다', () => {
-    const myLook = { shirt: 1, pants: 1, hat: 'cap-blue' };
+    const myLook = { outfit: 'navy', hat: 'cap-blue' };
     renderRegion(renderCtx(), basePack('world', 'sail'), {
       boat: 1,
       schools: [],

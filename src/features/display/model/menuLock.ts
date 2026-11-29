@@ -128,7 +128,7 @@ const GUEST_ACTION_OF: Partial<Record<FurnitureId, GameAction>> = {
   rod: { type: 'upgradeRod' },
   boat: { type: 'buyBoat' },
   sell: { type: 'sell', uids: [] },
-  wardrobe: { type: 'changeClothes', shirt: 0, pants: 0 },
+  wardrobe: { type: 'wearOutfit', outfit: 'default' },
   kitchen: { type: 'cook', recipe: '', count: 1 },
   ferry: { type: 'travel', to: { kind: 'region', id: 'world' } },
 };

@@ -27,7 +27,7 @@ const baseProfile = (): PublicProfile => ({
   artifacts: ['abyss-angler'],
   artifactLevels: { 'abyss-angler': 3 },
   hats: ['straw-hat'],
-  look: { shirt: 1, pants: 2, hat: 'straw-hat' },
+  look: { outfit: 'fisher', hat: 'straw-hat' },
   achievements: ['variant-village'],
   location: { kind: 'base', id: 'harbor' },
   lastPos: { region: 'world', x: 100, y: 200 },
