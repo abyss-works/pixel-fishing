@@ -5,6 +5,7 @@ import { CELL_W, COLS, MASK_ROWS } from './regions/generated/world.mask';
 import { WORLD, WORLD_LEGEND } from './regions/world';
 import { zoneLabelAnchors } from './mask';
 import { generateWorldSchools, SEAM_SCHOOL_DEAD_ZONE } from './schools';
+import { CAST_RANGE } from '../rules/balance';
 import type { Rect } from './types';
 
 const B = WORLD.bounds;
@@ -49,17 +50,19 @@ describe('경계 지형 — 좌우 끝 열', () => {
 });
 
 describe('경계 시설 — 트리거·건물·부두·라벨', () => {
-  const inside = (r: Rect): boolean =>
-    r.x >= B.x && r.y >= B.y && r.x + r.w <= B.x + B.w && r.y + r.h <= B.y + B.h;
+  // 시설은 경계에서 한 칸(CELL_W) 이상 떨어져야 한다 — x=0..5처럼 경계에 밀착한 rect도 잡는다
+  const clearOfBoundary = (r: Rect): boolean =>
+    r.x >= B.x + CELL_W && r.x + r.w <= B.x + B.w - CELL_W
+    && r.y >= B.y + CELL_W && r.y + r.h <= B.y + B.h - CELL_W;
 
-  it('건물·부두·접안 트리거는 모두 창 안이고 경계를 걸치지 않는다', () => {
+  it('건물·부두·접안 트리거는 경계에서 한 칸 이상 떨어져 있다', () => {
     const rects: [string, Rect][] = [
       ...WORLD.buildings.map((b, i): [string, Rect] => [`건물 ${i}`, b.rect]),
       ...(WORLD.decks ?? []).map((d, i): [string, Rect] => [`부두 ${i}`, d.rect]),
       ...WORLD.triggers.map((t, i): [string, Rect] => [`트리거 ${i}`, t.rect]),
     ];
     expect(rects.length).toBeGreaterThan(0);
-    for (const [name, r] of rects) expect(inside(r), name).toBe(true);
+    for (const [name, r] of rects) expect(clearOfBoundary(r), name).toBe(true);
   });
 
   it('항구 이름표·시설 라벨은 경계에서 충분히 안쪽이다', () => {
@@ -88,16 +91,16 @@ describe('경계 어군 — 데드존과 ID', () => {
   });
 
   it('데드존 밖 경계 부근 어군은 원통 반대편과 사거리 안에서 겹치지 않는다', () => {
-    // 경계에서 데드존보다 가까운 어군이 없으므로, 경계를 사이에 둔 두 어군의 최단 거리는 데드존 이상이다
+    // 경계를 사이에 두고 사거리 안에 들어오는 서로 다른 어군 쌍이 없어야 한다
     const schools = generateWorldSchools('2026-11-08');
-    const nearSeam = schools.filter(s =>
-      Math.min(s.x - B.x, B.x + B.w - s.x) < SEAM_SCHOOL_DEAD_ZONE * 3);
-    for (const s of nearSeam) {
-      for (const o of schools) {
-        if (o === s) continue;
-        const wrapped = Math.abs(o.x - s.x) > B.w / 2 ? B.w - Math.abs(o.x - s.x) : Math.abs(o.x - s.x);
-        if (wrapped < 48) expect(o.id, `${s.id}↔${o.id}`).toBe(s.id);
+    const closePairs: string[] = [];
+    for (let i = 0; i < schools.length; i++) {
+      for (let j = i + 1; j < schools.length; j++) {
+        const a = schools[i], b = schools[j];
+        const dx = Math.abs(b.x - a.x) > B.w / 2 ? B.w - Math.abs(b.x - a.x) : Math.abs(b.x - a.x);
+        if (Math.hypot(dx, b.y - a.y) < CAST_RANGE) closePairs.push(`${a.id}↔${b.id}`);
       }
     }
+    expect(closePairs).toEqual([]);
   });
 });

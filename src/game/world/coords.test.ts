@@ -114,13 +114,16 @@ describe('대양 좌표계', () => {
     // 서쪽 밖 x-20은 동쪽 끝 x+w-20과 같은 자리다 — 접힌 자리가 아니라 정본 x로 접은 값과 같다
     expect(canMove(WORLD, x - 20, midY)).toBe(canMove(WORLD, x + w - 20, midY));
     expect(canMove(WORLD, x - 20, midY)).toBe(canMove(WORLD, wrapX(x - 20, WORLD.bounds), midY));
-    expect(zoneOf(WORLD, x - 20, midY)).toBe(zoneOf(WORLD, x + w - 20, midY));
-    expect(zoneOf(WORLD, x - 20, midY)).toBe(zoneOf(WORLD, wrapX(x - 20, WORLD.bounds), midY));
     // 동쪽 밖도 같은 규칙이다
     expect(canMove(WORLD, x + w + 20, midY)).toBe(true);
     expect(canMove(WORLD, x + w + 20, midY)).toBe(canMove(WORLD, x + 20, midY));
     expect(canMove(WORLD, x + w + 20, midY)).toBe(canMove(WORLD, wrapX(x + w + 20, WORLD.bounds), midY));
-    expect(zoneOf(WORLD, x + w + 20, midY)).toBe(zoneOf(WORLD, wrapX(x + w + 20, WORLD.bounds), midY));
+    // 구역은 경계 바로 옆이 구역 밖 물(undefined)이라, 구역이 정의된 자리로 접히는 x에서 비교한다
+    const zonedX = 10000, zonedY = 1870;
+    expect(zoneOf(WORLD, zonedX, zonedY)).toBeDefined();
+    expect(zoneOf(WORLD, zonedX - w, zonedY)).toBe(zoneOf(WORLD, zonedX, zonedY));
+    expect(zoneOf(WORLD, zonedX - w, zonedY)).toBe(zoneOf(WORLD, wrapX(zonedX - w, WORLD.bounds), zonedY));
+    expect(zoneOf(WORLD, zonedX + w, zonedY)).toBe(zoneOf(WORLD, zonedX, zonedY));
   });
 
   it('동서 가장자리는 서 x=4와 동 x=W-1이 각각 통행 가능하다 (여유 없음)', () => {

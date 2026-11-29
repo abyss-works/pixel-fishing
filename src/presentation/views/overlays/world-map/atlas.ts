@@ -49,8 +49,10 @@ export function implementedRect(): Rect {
   return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
 }
 
-/** 날짜변경선에서 이만큼(월드 px ≈ 0.5°) 안에 있으면 마커를 반대편 끝에도 그린다 */
-export const ATLAS_SEAM_MARKER_BAND = 16;
+/** 날짜변경선에서 이만큼(월드 px, ≈0.06°) 안에 있으면 마커를 반대편 끝에도 그린다.
+ *  마커 점 지름(4px)의 절반이라, 경계를 걸친 점만 양 끝에 반쪽씩 보이고 경계에서 조금
+ *  떨어진 플레이어에는 완전한 점이 두 곳에 생기지 않는다. */
+export const ATLAS_SEAM_MARKER_BAND = 2;
 
 /** 세계지도에 그릴 플레이어 마커 지점 — 아틀라스는 평면(무한 팬 없음)이라 끝을 넘는 사본 대신,
  *  경계에 붙은 플레이어를 반대편 끝에서 같은 거리만큼 안쪽에 하나 더 그린다.
