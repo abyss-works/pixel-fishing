@@ -6,6 +6,7 @@ import {
 } from '../../../../features/events/model/events';
 import type { EventChampionshipView, EventDexEntryView } from '../../../../features/events/model/events';
 import type { FormId } from '../../../../game/content/fish';
+import { DEFAULT_LOOK } from '../../../../game/content/wardrobe';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
@@ -136,7 +137,7 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
           >
             <Inset tone="deep" className="size-10 shrink-0 flex items-center justify-center">
               <PersonSprite
-                look={{ outfit: 'default', hat: hat.id }}
+                look={{ ...DEFAULT_LOOK, hat: hat.id }}
                 scale={3}
                 headOnly
                 ariaLabel={hat.name}
@@ -273,9 +274,12 @@ export default function EventTourneyDetail({
         summary={view.summary}
         remainingText={view.remainingText}
         action={(
-          <Button variant="primary" size="sm" disabled={busy} onClick={view.inEventZone ? onLeaveZone : onEnterZone}>
-            {view.inEventZone ? '나가기' : '입장하기'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <span className="text-2xs text-text-dim whitespace-nowrap">첫 입장 때 눈사람 세트를 우편으로 받아요.</span>
+            <Button variant="primary" size="sm" disabled={busy} onClick={view.inEventZone ? onLeaveZone : onEnterZone}>
+              {view.inEventZone ? '나가기' : '입장하기'}
+            </Button>
+          </div>
         )}
         onBack={onBack}
       />
