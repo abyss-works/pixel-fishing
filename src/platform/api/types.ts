@@ -1015,7 +1015,7 @@ export interface EventLeaderboardRow {
   nickname: string | null;
   score: number;
   catches?: number;
-  look?: { shirt: number; pants: number; hat: string | null; outfit: string } | null;
+  look?: { shirt: number; pants: number; hat: string | null; outfit: string; costume?: string | null } | null;
   me: boolean;
 }
 
