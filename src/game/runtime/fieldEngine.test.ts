@@ -1417,3 +1417,11 @@ describe('GameFieldEngine 동서 원통 위치 정규화', () => {
     engine.dispose();
   });
 });
+
+describe('GameFieldEngine 생성자 정규화', () => {
+  it('world 팩은 initialPos의 x를 처음부터 정본 범위 [0, W)로 접는다', () => {
+    const W = WORLD.bounds.w;
+    expect(new GameFieldEngine('world', newState(), [], { x: W + 50, y: WORLD_SPAWN.y }).getPosition().x).toBe(50);
+    expect(new GameFieldEngine('world', newState(), [], { x: -5, y: WORLD_SPAWN.y }).getPosition().x).toBe(W - 5);
+  });
+});

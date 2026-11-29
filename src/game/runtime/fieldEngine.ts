@@ -201,7 +201,10 @@ export class GameFieldEngine {
     this.def = REGION_PACKS[region];
     this.game = game;
     this.schools = schools;
-    this.pos = { ...(initialPos ?? this.def.spawn) };
+    // world 팩은 최초 마운트부터 정본 x를 유지한다 — 비정본 x가 들어오면 낚싯줄이
+    // 경계 반대편까지 이어져 화면을 가로지른다.
+    const start = initialPos ?? this.def.spawn;
+    this.pos = { x: this.def.wrapX ? wrapX(start.x, this.def.bounds) : start.x, y: start.y };
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -477,7 +480,7 @@ export class GameFieldEngine {
     // 입력이 끊겼다 다시 시작되거나 막힌 자리에서 충분히 떨어졌다 다시 닿을 때 다시 알린다.
     if (!dx && !dy && !pad) this.releaseNotices();
     const blockedMessage = closedMessage ?? (step.revert ? step.blocked : null);
-    if (this.zoneNotice.step(blockedMessage !== null, this.pos) && blockedMessage) {
+    if (this.zoneNotice.step(blockedMessage !== null, this.pos, this.def.wrapX ? this.def.bounds.w : undefined) && blockedMessage) {
       this.callbacks.onEvent({ type: 'zone-blocked', message: blockedMessage });
     }
 
@@ -579,8 +582,8 @@ export class GameFieldEngine {
     )) {
       this.latchedSnowGift = false;
     }
-    if (this.guestNotice.step(guestBlocked, this.pos)) this.callbacks.onEvent({ type: 'guest-blocked' });
-    if (this.triggerNotice.step(triggerBlocked !== null, this.pos) && triggerBlocked !== null) {
+    if (this.guestNotice.step(guestBlocked, this.pos, this.def.wrapX ? this.def.bounds.w : undefined)) this.callbacks.onEvent({ type: 'guest-blocked' });
+    if (this.triggerNotice.step(triggerBlocked !== null, this.pos, this.def.wrapX ? this.def.bounds.w : undefined) && triggerBlocked !== null) {
       this.callbacks.onEvent({ type: 'trigger-blocked', message: triggerBlocked });
     }
 
