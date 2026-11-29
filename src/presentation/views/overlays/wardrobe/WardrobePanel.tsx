@@ -25,6 +25,14 @@ import { SCROLL_Y } from '../../../ui/scrollArea';
 
 type Screen = 'clothes' | 'hats';
 
+/** 아래 액션 줄이 다루는 고른 항목 — 의상 카드와 코스튬 카드 중 하나 */
+type ItemPick = { kind: 'outfit'; id: string } | { kind: 'costume'; id: string };
+
+/** 기본 선택 — 지금 입은 코스튬이 있으면 그 코스튬, 없으면 지금 입은 의상 */
+function defaultPick(look: Look): ItemPick {
+  return look.costume !== null ? { kind: 'costume', id: look.costume } : { kind: 'outfit', id: look.outfit };
+}
+
 const CARD = 'relative flex flex-col items-stretch gap-1 min-w-0 min-h-[96px] border p-1.5';
 const CARD_FORM = {
   raised: 'bg-surface-2 border-line',
@@ -50,38 +58,39 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
 }) {
   const hats = visibleHats(game);
   const [screen, setScreen] = useState<Screen>('clothes');
-  const [outfitPick, setOutfitPick] = useState(game.look.outfit);
+  const [pick, setPick] = useState<ItemPick>(() => defaultPick(game.look));
   const [colorPick, setColorPick] = useState({ shirt: game.look.shirt, pants: game.look.pants });
   const [hatId, setHatId] = useState<string | null>(game.look.hat);
-  const [costumePick, setCostumePick] = useState<string | null>(null);
 
-  // 저장 외형이 바뀌면(입기·사기·코스튬) 초안을 저장값에 맞춘다
+  // 저장 외형이 바뀌면(입기·사기·색·코스튬) 선택을 기본값으로 돌리고 색 초안도 저장값에 맞춘다
   const { shirt, pants, hat, outfit, costume } = game.look;
   useEffect(() => {
-    setOutfitPick(outfit);
+    setPick(costume !== null ? { kind: 'costume', id: costume } : { kind: 'outfit', id: outfit });
     setColorPick({ shirt, pants });
     setHatId(hat);
-    setCostumePick(null);
   }, [shirt, pants, hat, outfit, costume]);
 
   const costumeWorn = costume !== null;
   const colorsDiffer = clothesChanged(game.look, colorPick);
+  const outfitPick = pick.kind === 'outfit' ? pick.id : game.look.outfit;
   const outfitDiffer = outfitPick !== game.look.outfit;
   const hatDiffer = hatId !== game.look.hat;
+  const costumeCandidate = pick.kind === 'costume' && pick.id !== costume;
   const clothesDraft: Partial<Look> = { outfit: outfitPick, shirt: colorPick.shirt, pants: colorPick.pants };
+  const underlying = pick.kind === 'outfit' || colorsDiffer;
+  const changed = outfitDiffer || colorsDiffer;
   const preview: Look = screen === 'hats'
     ? (hatDiffer ? previewLook(game, { hat: hatId }, 'underlying') : game.look)
-    : costumePick !== null
-      ? previewLook(game, { ...clothesDraft, costume: costumePick }, 'candidate')
-      : outfitDiffer || colorsDiffer
+    : costumeCandidate
+      ? previewLook(game, { ...clothesDraft, costume: pick.id }, 'candidate')
+      : underlying && (costumeWorn || changed)
         ? previewLook(game, clothesDraft, 'underlying')
         : game.look;
-  const changed = screen === 'hats' ? hatDiffer : outfitDiffer || colorsDiffer;
   const caption = screen === 'hats'
-    ? (costumeWorn && changed ? '코스튬을 벗으면 이 모습이에요' : changed ? '써 본 모습' : '지금 쓴 모습')
-    : costumePick !== null
+    ? (costumeWorn && hatDiffer ? '코스튬을 벗으면 이 모습이에요' : hatDiffer ? '써 본 모습' : '지금 쓴 모습')
+    : costumeCandidate
       ? '입어 본 모습'
-      : changed
+      : underlying && (costumeWorn || changed)
         ? (costumeWorn ? '코스튬을 벗으면 이 모습이에요' : '고른 모습')
         : '지금 입은 모습';
 
@@ -111,7 +120,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
         <div className="flex flex-col gap-2 flex-1 min-h-0">
           <div className={`flex flex-col gap-3 flex-1 min-h-0 ${SCROLL_Y}`}>
             {costumeWorn && (
-              <CoverBanner onUnwear={() => onWearCostume(null)} busy={busy}>
+              <CoverBanner>
                 <b className="text-accent">코스튬이 옷과 모자를 덮고 있어요.</b> 벗으면 아래에서 고른 옷과 모자가 보여요.
               </CoverBanner>
             )}
@@ -127,13 +136,13 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                   return (
                     <div key={c.id}
                          className={cx(CARD, locked ? CARD_FORM.sunken : d.worn ? CARD_FORM.pressed : CARD_FORM.raised,
-                           costumePick === c.id && 'border-accent')}>
+                           pick.kind === 'costume' && pick.id === c.id && 'border-accent')}>
                       {d.worn && <span className="absolute left-1 top-1 z-1 bg-gold px-1 text-[10px] font-bold leading-4 text-bg">입는 중</span>}
                       {locked && <PixelIcon glyph="lock" size={12} className="absolute right-1 top-1 z-1 text-text-dim" />}
-                      <Frame as="button" type="button" disabled={locked}
+                      <Frame as="button" type="button"
                               aria-label={`${d.name} 코스튬 고르기${locked ? ', 잠김' : d.worn ? ', 입는 중' : ''}`}
-                              onClick={() => setCostumePick(c.id)}
-                              className="flex flex-col items-center gap-1 min-w-0 disabled:cursor-default">
+                              onClick={() => setPick({ kind: 'costume', id: c.id })}
+                              className="flex flex-col items-center gap-1 min-w-0">
                         <span className="shrink-0 bg-(--c-line) px-2 pt-1">
                           <PersonSprite look={{ ...DEFAULT_LOOK, costume: c.id }} scale={3} />
                         </span>
@@ -142,13 +151,6 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                           {d.worn ? '입는 중' : d.owned ? '가지고 있어요' : d.hint}
                         </span>
                       </Frame>
-                      <Button size="sm" full
-                              variant={d.action === 'unwear' ? 'ghost' : 'primary'}
-                              aria-label={`${d.name} 코스튬 ${d.action === 'unwear' ? '벗기' : d.action === 'wear' ? '입기' : '잠김'}`}
-                              disabled={busy || locked}
-                              onClick={() => onWearCostume(d.action === 'unwear' ? null : c.id)}>
-                        {d.action === 'unwear' ? '벗기' : d.action === 'wear' ? '입기' : '잠김'}
-                      </Button>
                     </div>
                   );
                 })}
@@ -166,12 +168,12 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                   return (
                     <div key={o.id}
                          className={cx(CARD, locked ? CARD_FORM.sunken : d.worn ? CARD_FORM.pressed : CARD_FORM.raised,
-                           outfitPick === o.id && 'border-accent')}>
+                           pick.kind === 'outfit' && pick.id === o.id && 'border-accent')}>
                       {d.worn && <span className="absolute left-1 top-1 z-1 bg-gold px-1 text-[10px] font-bold leading-4 text-bg">입는 중</span>}
                       {locked && <PixelIcon glyph="lock" size={12} className="absolute right-1 top-1 z-1 text-text-dim" />}
                       <Frame as="button" type="button"
                               aria-label={`${d.name} 의상 고르기${locked ? ', 잠김' : d.worn ? ', 입는 중' : ''}`}
-                              onClick={() => setOutfitPick(o.id)}
+                              onClick={() => setPick({ kind: 'outfit', id: o.id })}
                               className="flex flex-col items-center gap-1 min-w-0">
                         <span className="shrink-0 bg-(--c-line) px-2 pt-1">
                           <PersonSprite look={{ ...game.look, outfit: o.id, hat: null, costume: null }} scale={3} />
@@ -181,24 +183,6 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                           {d.source === 'starter' ? '무료' : locked ? fmtGold(d.price) : '보유'}
                         </span>
                       </Frame>
-                      {d.action === 'buy' ? (
-                        d.buyBlock !== null ? (
-                          <Tip wraps text={d.buyBlock} className="block w-full">
-                            <Button size="sm" full variant="primary" aria-label={`${d.name} 의상 사기`} disabled>사기 {fmtGold(d.price)}</Button>
-                          </Tip>
-                        ) : (
-                          <Button size="sm" full variant="primary" aria-label={`${d.name} 의상 사기`} disabled={busy} onClick={() => onBuyOutfit(o.id)}>
-                            사기 {fmtGold(d.price)}
-                          </Button>
-                        )
-                      ) : d.worn ? (
-                        <Button size="sm" full aria-label={`${d.name} 의상 입는 중`} disabled>입는 중</Button>
-                      ) : (
-                        <Button size="sm" full variant="primary" aria-label={`${d.name} 의상 입기`} disabled={busy} onClick={() => onWearOutfit(o.id)}>입기</Button>
-                      )}
-                      {d.action === 'buy' && d.buyBlock !== null && (
-                        <span className="text-[10px] leading-tight text-danger text-center break-keep">{d.buyBlock}</span>
-                      )}
                     </div>
                   );
                 })}
@@ -223,12 +207,14 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
             <ColorRow title="바지" colors={PANTS_COLORS} picked={colorPick.pants}
                       onPick={pantsIndex => setColorPick(v => ({ ...v, pants: pantsIndex }))} />
           </div>
+          <SelectedActionRow game={game} pick={pick} busy={busy}
+                             onBuyOutfit={onBuyOutfit} onWearOutfit={onWearOutfit} onWearCostume={onWearCostume} />
           <div className="flex items-center justify-between gap-2 shrink-0">
             <span className="text-2xs text-text-dim">색을 고르면 미리보기에만 먼저 보여요.</span>
             <div className="flex gap-2">
-              <Button variant="ghost" disabled={!colorsDiffer || busy}
+              <Button variant="ghost" aria-label="색 되돌리기" disabled={!colorsDiffer || busy}
                       onClick={() => setColorPick({ shirt: game.look.shirt, pants: game.look.pants })}>되돌리기</Button>
-              <Button variant="primary" disabled={!colorsDiffer || busy}
+              <Button variant="primary" aria-label="색 입기" disabled={!colorsDiffer || busy}
                       onClick={() => onChangeClothes(colorPick.shirt, colorPick.pants)}>입기</Button>
             </div>
           </div>
@@ -265,17 +251,64 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
   );
 }
 
-/** 코스튬이 옷·모자를 덮고 있음을 알리는 배너 — 옷 탭은 [벗기]를 함께 둔다 */
-function CoverBanner({ onUnwear, busy, children }: {
-  onUnwear?: () => void; busy?: boolean; children: ReactNode;
-}) {
+/** 코스튬이 옷·모자를 덮고 있음을 알리는 배너 — 벗기는 아래 액션 줄 하나로 모은다 */
+function CoverBanner({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border border-accent bg-accent/10 px-2 py-1.5 text-2xs leading-tight">
       <span className="min-w-0 break-keep">{children}</span>
-      {onUnwear && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={onUnwear}>벗기</Button>
-      )}
     </div>
+  );
+}
+
+/** 고른 항목의 액션 한 줄 — 카드 아래, 색 [되돌리기]·[입기] 줄 위에 둔다. 모자 상세 칸과 같은 위치·높이 감각을 쓴다 */
+function SelectedActionRow({ game, pick, busy, onBuyOutfit, onWearOutfit, onWearCostume }: {
+  game: GameState; pick: ItemPick; busy: boolean;
+  onBuyOutfit: (outfitId: string) => void;
+  onWearOutfit: (outfitId: string) => void;
+  onWearCostume: (costumeId: string | null) => void;
+}) {
+  if (pick.kind === 'costume') {
+    const d = costumeDetail(game, pick.id);
+    return (
+      <Inset className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[44px] py-1.5 px-3 shrink-0">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+          <b className="pf-accent text-base text-gold truncate">{d.name}</b>
+          <span className="text-xs text-text-dim">이벤트 보상</span>
+          {d.worn && <span className="text-xs text-text-dim">입는 중</span>}
+          {d.hint && <span className="text-xs text-text-dim break-keep">{d.hint}</span>}
+        </div>
+        <Button variant={d.action === 'unwear' ? 'ghost' : 'primary'}
+                aria-label={`${d.name} 코스튬 ${d.action === 'unwear' ? '벗기' : d.action === 'wear' ? '입기' : '잠김'}`}
+                disabled={busy || d.action === 'locked'}
+                onClick={() => onWearCostume(d.action === 'unwear' ? null : pick.id)}>
+          {d.action === 'unwear' ? '벗기' : d.action === 'wear' ? '입기' : '잠김'}
+        </Button>
+      </Inset>
+    );
+  }
+  const d = outfitDetail(game, pick.id);
+  const price = fmtGold(d.price);
+  return (
+    <Inset className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[44px] py-1.5 px-3 shrink-0">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+        <b className="pf-accent text-base text-gold truncate">{d.name}</b>
+        {d.worn ? (
+          <span className="text-xs text-text-dim">입는 중</span>
+        ) : (
+          <span className="text-xs text-text-dim">
+            {d.source === 'starter' ? '무료' : d.owned ? '보유' : `가격 ${price}`}
+          </span>
+        )}
+        {d.buyBlock && <span className="text-xs text-danger break-keep">{d.buyBlock}</span>}
+      </div>
+      {!d.worn && (d.action === 'buy' ? (
+        <Button variant="primary" aria-label={`${d.name} 의상 사기`} disabled={busy || d.buyBlock !== null}
+                onClick={() => onBuyOutfit(pick.id)}>사기 {price}</Button>
+      ) : (
+        <Button variant="primary" aria-label={`${d.name} 의상 입기`} disabled={busy}
+                onClick={() => onWearOutfit(pick.id)}>입기</Button>
+      ))}
+    </Inset>
   );
 }
 
