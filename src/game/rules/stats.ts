@@ -13,7 +13,7 @@ import { rodStats } from './logic.js';
 import type { GameState } from './logic.js';
 import type { SpotId } from '../content/spots.js';
 import { powerReqOf } from '../content/spots.js';
-import { FAME_ROD_THRESHOLDS } from '../content/achievements.js';
+import { FAME_ROD_DELTAS, FAME_ROD_THRESHOLDS } from '../content/achievements.js';
 import type { GuildBonusId } from './guild.js';
 
 export type StatModSource =
@@ -84,12 +84,12 @@ export interface FameRodBonus {
   nextThreshold: number | null;
 }
 
-/** 명성 파워 가산 — state.fame 현재값 즉시 판정, 새 저장 필드 없음. 문턱은 콘텐츠 단계 표가 정본이다 */
+/** 명성 파워 가산 — state.fame 현재값 즉시 판정, 새 저장 필드 없음. 문턱과 단계값은 콘텐츠 단계 표가 정본이다 */
 export function famePowerBonusOf(fame: number): number {
   if (typeof fame !== 'number' || !Number.isFinite(fame) || fame <= 0) return 0;
   const current = Math.floor(fame);
   let bonus = 0;
-  for (const threshold of FAME_ROD_THRESHOLDS) if (current >= threshold) bonus += 1;
+  for (let i = 0; i < FAME_ROD_THRESHOLDS.length; i++) if (current >= FAME_ROD_THRESHOLDS[i]) bonus += FAME_ROD_DELTAS[i];
   return bonus;
 }
 
