@@ -334,12 +334,15 @@ function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
       R(ctx, x - 4, y - 16, 8, 2, a);
       return;
     case 'snowman-head':
-      // 흰 눈덩이 머리 — 숯눈 둘과 옆으로 뻗은 당근 코
-      R(ctx, x - 4, y - 20, 8, 4, c);
-      R(ctx, x - 4, y - 17, 8, 1, '#d7e3ec');
-      R(ctx, x - 2, y - 19, 1, 1, a);
-      R(ctx, x + 1, y - 19, 1, 1, a);
-      R(ctx, x + 4, y - 18, 2, 1, '#f28c28');
+      // 이벤트맵 눈사람과 같은 얼굴 — 양철 양동이, 숯눈, 당근 코. 사람 얼굴과 머리카락을 눈머리로 덮는다
+      R(ctx, x - 4, y - 17, 8, 5, '#edf5fc');
+      R(ctx, x - 4, y - 13, 8, 1, '#cfe2f5');
+      R(ctx, x + 3, y - 16, 1, 4, '#cfe2f5');
+      R(ctx, x - 3, y - 20, 6, 2, '#263238');
+      R(ctx, x - 4, y - 18, 8, 1, '#182540');
+      R(ctx, x - 2, y - 15, 1, 1, '#182540');
+      R(ctx, x + 1, y - 15, 1, 1, '#182540');
+      R(ctx, x + 2, y - 14, 2, 1, '#ff7043');
       return;
     default:
       R(ctx, x - 4, y - 19, 8, 3, c);
@@ -423,15 +426,16 @@ export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
       R(ctx, x - 2, y - 3, 4, 3, legs);
       return;
     case 'snowman-body':
-      // 눈덩이 세 단 — 숯 단추, 나뭇가지 팔, 빨간 목도리. 다리 대신 아래 눈덩이가 땅에 닿는다
-      R(ctx, x - 4, y - 4, 8, 4, '#f4f8fb');
-      R(ctx, x - 4, y - 4, 8, 1, '#d7e3ec');
-      R(ctx, x - 3, y - 7, 6, 3, '#f4f8fb');
-      R(ctx, x - 1, y - 6, 1, 1, '#2b2b2b');
-      R(ctx, x - 1, y - 5, 1, 1, '#2b2b2b');
-      R(ctx, x - 2, y - 9, 4, 2, '#f4f8fb');
-      R(ctx, x - 3, y - 8, 6, 1, '#c62828');
-      R(ctx, x + 2, y - 7, 1, 2, '#c62828');
+      // 이벤트맵 눈사람과 같은 눈덩이 — 목까지 이어 붙이고 빨간 목도리로 경계를 덮는다
+      R(ctx, x - 3, y - 12, 6, 2, '#edf5fc');
+      R(ctx, x - 3, y - 11, 6, 1, '#e53935');
+      R(ctx, x + 2, y - 10, 1, 3, '#e53935');
+      R(ctx, x - 4, y - 10, 8, 4, '#edf5fc');
+      R(ctx, x - 4, y - 7, 8, 1, '#cfe2f5');
+      R(ctx, x - 5, y - 6, 10, 6, '#edf5fc');
+      R(ctx, x - 5, y - 1, 10, 1, '#cfe2f5');
+      R(ctx, x - 1, y - 8, 1, 1, '#182540');
+      R(ctx, x - 1, y - 3, 1, 1, '#182540');
       R(ctx, x - 6, y - 7, 3, 1, '#6d4c41');
       R(ctx, x - 6, y - 8, 1, 1, '#6d4c41');
       R(ctx, x + 3, y - 7, 3, 1, '#6d4c41');
