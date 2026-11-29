@@ -107,7 +107,7 @@ export interface CompiledMap {
   snow?: SnowField;
 }
 
-/** 위도 기반 눈 — 58N부터 70N까지 확률·밀도가 올라간다(남반구 자산은 fromLat/toLat로 조정) */
+/** 위도 기반 눈 — 70N부터 85N까지 확률·밀도가 올라간다(남반구 자산은 fromLat/toLat로 조정) */
 export interface SnowField {
   /** 첫 행 북쪽 가장자리의 위도 */
   latTop: number;
@@ -123,6 +123,8 @@ export interface SnowField {
   toLat?: number;
   /** 해상도와 무관한 공통 눈 격자(도) — 필드·미니맵·세계지도가 같은 지점에서 같은 눈을 갖는다 */
   snowGrid?: { lon: number; lat: number };
+  /** 눈 불투명도 배율(기본 1). 지구 마스크처럼 눈이 지도 가독성을 해치는 화면은 1보다 작게 둔다 */
+  opacity?: number;
 }
 
 /** 지역 소개 — 사이드바 지역 탭·도감 서브탭용 로어/팁 (구 게임 데이터 REGION_INFO 흡수) */
