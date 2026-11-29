@@ -121,13 +121,13 @@ describe('아틀라스 렌더 스모크(mock ctx)', () => {
     return { ctx, fills };
   };
 
-  it('지구 마스크 base를 실제로 그리고, 눈은 옅은 색으로만 찍는다', () => {
+  it('지구 마스크 base를 실제로 그리고, 눈은 진한 색으로 찍는다', () => {
     const { ctx, fills } = surface();
     expect(() => renderAtlasBase(ctx, EARTH_MAP)).not.toThrow();
     expect(fills.length).toBeGreaterThan(0);
-    // 지구 마스크의 눈은 지도 가독성을 위해 옅게(0.92 × 0.3) — 필드·미니맵의 진한 눈과 다르다
-    expect(fills).toContain('rgba(255,255,255,0.28)');
-    expect(fills).not.toContain('rgba(255,255,255,0.92)');
+    // 위도선 이상 육지는 눈으로 덮는다 — 필드·미니맵과 같은 진하기다
+    expect(fills).toContain('rgba(255,255,255,0.92)');
+    expect(fills).not.toContain('rgba(255,255,255,0.28)');
     expect(EARTH_MAP.snow?.opacity).toBe(EARTH_SNOW_OPACITY);
   });
 

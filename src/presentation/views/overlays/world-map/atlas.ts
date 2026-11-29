@@ -23,14 +23,13 @@ import { gameToLonLat } from '../../../../game/world/geo';
 
 const EARTH_W = E_COLS * E_CW, EARTH_H = E_ROWS * E_CH;
 
-/** 지구 마스크의 눈 불투명도 배율 — 지도 위 육지가 눈에 잠기지 않을 만큼만 남긴다 */
-export const EARTH_SNOW_OPACITY = 0.3;
+/** 지구 마스크의 눈 불투명도 배율 — 위도선 이상 육지는 눈으로 덮는다(필드·미니맵과 같은 진하기) */
+export const EARTH_SNOW_OPACITY = 1;
 
 let cachedEarthMap: CompiledMap | null = null;
 
 /** 전지구 컴파일 마스크 — world와 같은 legend(문자 체계를 extends로 상속받았다).
- *  눈은 옅게 찍는다(지구 마스크는 축소 지도라 흰 눈이 해안선·구역을 덮으면 읽기 어렵다).
- *  필드·미니맵의 눈 밀도는 그대로다.
+ *  눈은 필드·미니맵과 같은 진하기로 찍는다 — 위도선 이상 육지는 눈으로 덮는다.
  *  정적 import 시점이 아니라 첫 사용 시점에 컴파일해, 무거운 지형 생성 실패가 앱 초기화를
  *  막지 않고 모달 렌더 루프의 try/catch에서 안내·재시도로 처리되게 한다. */
 export function earthMap(): CompiledMap {

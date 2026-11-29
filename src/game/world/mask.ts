@@ -102,7 +102,7 @@ export function zoneLabelAnchors(map: CompiledMap): { text: string; x: number; y
 }
 
 /** 지리 창과 격자 크기에서 눈 설정을 파생한다 — 월드·지구 마스크가 같은 식을 쓴다.
- *  opacity를 주면 그 마스크의 눈만 옅게 찍는다(지구 마스크는 지도 가독성을 위해 옅게). */
+ *  opacity를 주면 그 마스크의 눈을 해당 배율로 찍는다. */
 export function snowFieldOf(
   win: { lonMin: number; lonMax: number; latMin: number; latMax: number },
   rows: number,
