@@ -121,8 +121,7 @@
     0%, 100% { text-shadow: 0 0 6px rgba(244, 114, 182, 0.72); opacity: 1; }
     50%      { text-shadow: 0 0 14px rgba(244, 114, 182, 0.92); opacity: 0.85; }
   }
-  /* 정적 X 오프셋은 transform이 들고 있고 상승은 translate 속성 키프레임이 맡아 서로 충돌하지 않는다.
-     무한 반복 이동이라 전환으로 낼 수 없어 위치 키프레임 가드의 이름 단위 예외다 */
+  /* 스스로 이동하는 장식 전용 요소다. 시작 위치와 이동 거리와 길이를 이 정의가 모두 가진다 */
   @keyframes fx-wisp {
     0%   { opacity: 0; }
     35%  { opacity: 0.95; }
@@ -144,6 +143,7 @@
     0%, 100% { opacity: 1; transform: scale(1); }
     50%      { opacity: 0.45; transform: scale(0.8); }
   }
+  /* 스스로 이동하는 장식 전용 요소다. 시작 위치와 이동 거리와 길이를 이 정의가 모두 가진다 */
   @keyframes catch-card-sweep-shift {
     0%   { translate: -80% 0; }
     45%  { translate: 80% 0; }
@@ -506,7 +506,6 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
       rgba(255, 248, 225, 0.12) 54%,
       transparent 62%
     );
-    translate: -80% 0;
     animation: catch-card-sweep-shift 3.2s ease-in-out infinite;
   }
   .catch-portrait-glow {

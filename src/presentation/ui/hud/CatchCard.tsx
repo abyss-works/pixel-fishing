@@ -73,12 +73,11 @@ export default function CatchCard({ fish, info, fxIntensity = null, fxReducedMot
                 }} />
         ))}
         {/* 변이 — 신비로운 잔광: 카드 곁에서 피어올라 흩어지는 자홍빛.
-            정적 X 오프셋은 transform, 상승은 keyframe의 translate 속성 — 서로 충돌하지 않는다 */}
+            전용 요소라 가로 자리는 left 계산이 정하고 상승은 애니메이션 정의가 모두 가진다 */}
         {layers.wisps && Array.from({ length: 8 }, (_, i) => (
           <span key={i}
                 className={cx(
-                  'absolute left-1/2 top-[60%] size-[5px] opacity-0',
-                  '[transform:translateX(calc((var(--i)-3.5)*38px))]',
+                  'absolute left-[calc(50%+(var(--i)-3.5)*38px)] top-[60%] size-[5px] opacity-0',
                   'animate-fx-wisp [animation-delay:calc(var(--i)*-0.4s)]',
                   i % 2
                     ? 'bg-[color-mix(in_oklab,var(--c-mutation)_60%,white)] shadow-[0_0_8px_2px_rgba(244,114,182,0.8)]'
