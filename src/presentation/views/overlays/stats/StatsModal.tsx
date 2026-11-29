@@ -94,6 +94,9 @@ export default function StatsModal({ game, movement, region, nickname, profileSt
             <span className="flex items-baseline gap-1.5 whitespace-nowrap">
               <span className="text-xs text-text-dim"><Tip text={<TipBullets items={splitTipLines(powerHelpText())} />}>파워</Tip></span>
               <ProgressCount value={selected.data.currentPower} className="text-xs" />
+              {selected.data.currentPowerBonus > 0 && (
+                <span className="text-xs text-text-dim">기본 {selected.data.currentPowerBase} + 가산 {selected.data.currentPowerBonus}</span>
+              )}
             </span>
           </Inset>
           <TabBar tabs={TABS} activeKey={tab} onSelect={setTab} />

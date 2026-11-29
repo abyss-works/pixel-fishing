@@ -106,6 +106,10 @@ export function cumulativeBonusValueOf(state: GameState, metric: CumulativeBonus
       return sumDexCatchCounts(state, FISH_IDS_BY_ZONE.get(metric.zone) ?? [], 'variant');
     case 'artifactLevel':
       return artifactLevelOf(state, metric.artifactId);
+    case 'fame': {
+      const fame = state.fame;
+      return typeof fame === 'number' && Number.isFinite(fame) && fame > 0 ? Math.floor(fame) : 0;
+    }
   }
 }
 
@@ -164,6 +168,7 @@ export function achievementBonusesOf(state: GameState): AchievementBonuses {
   let namedWeight = 0;
   let moveSpeed = 0;
   let artifactBoost = 0;
+  let rodPower = 0;
 
   for (const series of CUMULATIVE_BONUS_SERIES) {
     const { activeDelta } = cumulativeBonusProgress(state, series);
@@ -211,6 +216,9 @@ export function achievementBonusesOf(state: GameState): AchievementBonuses {
       case 'artifactBoost':
         artifactBoost = clean(artifactBoost + activeDelta);
         break;
+      case 'rodPower':
+        rodPower = clean(rodPower + activeDelta);
+        break;
     }
   }
 
@@ -229,6 +237,7 @@ export function achievementBonusesOf(state: GameState): AchievementBonuses {
     namedWeight,
     moveSpeed,
     artifactBoost,
+    rodPower,
   };
 }
 

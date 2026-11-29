@@ -100,7 +100,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     }
   });
 
-  it('4) 업적 86종(진행 34 + 치장 52)과 누적 보너스 40계열(40종)이 정본과 일치한다', () => {
+  it('4) 업적 86종(진행 34 + 치장 52)과 누적 보너스 41계열(41종)이 정본과 일치한다', () => {
     expect(CONTENT_CATALOG.achievements).toHaveLength(ACHIEVEMENTS.length);
     expect(CONTENT_CATALOG.achievements).toHaveLength(86);
     expect(CONTENT_CATALOG.achievements.filter(a => a.tab === 'progress')).toHaveLength(34);
@@ -108,7 +108,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
 
     expect(CONTENT_CATALOG.bonusSeries).toHaveLength(CUMULATIVE_BONUS_SERIES.length);
     expect(CONTENT_CATALOG.cumulativeBonusCount).toBe(CUMULATIVE_BONUS_COUNT);
-    expect(CONTENT_CATALOG.cumulativeBonusCount).toBe(40);
+    expect(CONTENT_CATALOG.cumulativeBonusCount).toBe(41);
 
     const summaryOf = (id: string) => CONTENT_CATALOG.bonusSeries.find(s => s.id === id)?.metricSummary;
     expect(summaryOf('bonus-day-legendary')).toBe('전체 낮 전설 수동 합계');
@@ -117,6 +117,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(summaryOf('bonus-zone-day-legendary-pacific')).toBe('태평양 도감 낮 전설 포획 수');
     expect(summaryOf('bonus-zone-night-legendary-pacific')).toBe('태평양 도감 밤 전설 포획 수');
     expect(summaryOf('bonus-zone-variant-pacific')).toBe('태평양 도감 돌연변이 포획 수');
+    expect(summaryOf('bonus-fame-rod')).toBe('명성 현재값');
   });
 
   it('5) 모자 60종(상점 5 + 업적 52 + 이벤트 3)과 의상 6종·코스튬 1종이 정본과 일치한다', () => {

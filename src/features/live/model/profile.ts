@@ -10,7 +10,7 @@ import type { HatSource, Look } from '../../../game/content/wardrobe';
 import { ZONE_IDS, topZoneOfSpot, zoneById } from '../../../game/content/zones';
 import type { ZoneId } from '../../../game/content/zones';
 import { MAX_BOAT } from '../../../game/rules/logic';
-import { powerOfLevel } from '../../../game/rules/stats';
+import { famePowerBonusOf, powerOfLevel } from '../../../game/rules/stats';
 import { zoneOf } from '../../../game/world/engine';
 import { WORLD } from '../../../game/world/regions/world';
 import type { PublicProfile } from '../../../platform/api';
@@ -224,7 +224,7 @@ export function selectProfileView(profile: PublicProfile): ProfileView {
     fame: profile.fame,
     look: profile.look,
     boat: { tier: profile.boat, name: boatNameOf(profile.boat), max: MAX_BOAT },
-    rod: { level: profile.rod, power: powerOfLevel(profile.rod) },
+    rod: { level: profile.rod, power: powerOfLevel(profile.rod) + famePowerBonusOf(profile.fame) },
     dex: {
       found: zones.reduce((n, z) => n + z.found, 0),
       variantFound: zones.reduce((n, z) => n + z.variantFound, 0),

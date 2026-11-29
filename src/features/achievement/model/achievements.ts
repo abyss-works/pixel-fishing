@@ -32,12 +32,13 @@ export const ACHIEVEMENT_TABS: { key: AchievementTab; label: string }[] = [
 ];
 
 /** 업적 창 4탭 — 진행, 전체 누적, 구역과 유물, 치장 */
-export type AchievementModalTab = 'progress' | 'global' | 'zoneArtifact' | 'cosmetic';
+export type AchievementModalTab = 'progress' | 'global' | 'zoneArtifact' | 'special' | 'cosmetic';
 
 export const ACHIEVEMENT_MODAL_TABS: readonly { key: AchievementModalTab; label: string }[] = [
   { key: 'progress', label: '진행' },
   { key: 'global', label: '전체 누적' },
   { key: 'zoneArtifact', label: '구역과 유물' },
+  { key: 'special', label: '특수' },
   { key: 'cosmetic', label: '치장' },
 ];
 
@@ -155,13 +156,15 @@ const bonusEffectLabelOf = (series: CumulativeBonusSeries): string => {
     case 'namedWeight': return '네임드 조우 확률';
     case 'moveSpeed': return '항해 속도';
     case 'artifactBoost': return '유물 증폭';
+    case 'rodPower': return '낚싯대 파워';
   }
 };
 
 const bonusIconOf = (series: CumulativeBonusSeries): CumulativeBonusIcon => {
   if (series.scope === 'artifact') return 'gem';
   switch (series.id) {
-    case 'bonus-manual-total': return 'rod';
+    case 'bonus-manual-total':
+    case 'bonus-fame-rod': return 'rod';
     case 'bonus-manual-legendary':
     case 'bonus-night-legendary': return 'star';
     case 'bonus-manual-variant':
@@ -254,8 +257,7 @@ export function achievementSummary(game: GameState, guest = false): {
     canClaimAll: canClaimAllAchievements(game, guest).ok,
   };
 }
-
-/** 누적 보너스 탭의 다단계 카드 37장 */
+/** 누적 보너스 탭의 다단계 카드 41장 */
 export function cumulativeBonusCards(game: GameState): CumulativeBonusCardModel[] {
   return CUMULATIVE_BONUS_SERIES.map(series => {
     const p = cumulativeBonusProgress(game, series);
@@ -268,8 +270,12 @@ export function cumulativeBonusCards(game: GameState): CumulativeBonusCardModel[
       ? '전체'
       : series.scope === 'artifact'
         ? '유물'
-        : (zoneById(series.zone!)?.shortName ?? series.zone!);
-
+        : series.scope === 'special'
+          ? '특수'
+          : (zoneById(series.zone!)?.shortName ?? series.zone!);
+    const fmtDelta = series.bonusKind === 'rodPower'
+      ? (v: number) => `+${v}`
+      : (v: number) => fmtPct(v, sign);
     let nowAssigned = false;
     const steps: CumulativeBonusStepView[] = series.steps.map(step => {
       const done = p.current >= step.threshold;
@@ -283,16 +289,16 @@ export function cumulativeBonusCards(game: GameState): CumulativeBonusCardModel[
       return {
         id: step.id,
         label: step.label,
-        deltaText: fmtPct(step.delta, sign),
+        deltaText: fmtDelta(step.delta),
         state,
       };
     });
 
     const activeText = p.activeDelta > 0
-      ? `${effectLabel} ${fmtPct(p.activeDelta, sign)}`
+      ? `${effectLabel} ${fmtDelta(p.activeDelta)}`
       : `${effectLabel} 아직 없음`;
-    const maxText = `최대 누적 ${fmtPct(p.maxDelta, sign)} (달성하면 바로 붙어요)`;
-    const nextDeltaText = p.nextStep ? fmtPct(p.nextStep.delta, sign) : null;
+    const maxText = `최대 누적 ${fmtDelta(p.maxDelta)} (달성하면 바로 붙어요)`;
+    const nextDeltaText = p.nextStep ? fmtDelta(p.nextStep.delta) : null;
 
     return {
       series,

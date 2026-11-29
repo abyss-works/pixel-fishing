@@ -21,7 +21,7 @@ import type { DailyFortune, FortuneTarget } from '../../../game/rules/fortune';
 import type { Potion } from '../../../game/content/potions';
 import type { GuildBonusItem } from '../../../platform/api/types';
 import {
-  minLevelOfPower, powerZones, rodAxes, rodPower,
+  fameRodBonusOf, minLevelOfPower, powerZones, rodAxes,
 } from '../../../game/rules/stats';
 import type { Movement } from '../../../game/rules/stats';
 import { FORTUNE_TARGET_BONUS_LABEL, fortuneName } from '../../fortune/model/fortune';
@@ -69,7 +69,8 @@ export function selectStatsModalData(
 ) {
   const spot = SPOTS[spotIndex];
   const requirement = spot.powerReq ?? 0;
-  const currentPower = rodPower(game);
+  const fameBonus = fameRodBonusOf(game);
+  const currentPower = fameBonus.value;
   const zones = powerZones(game, spot.id);
   // 방치 낚시 배수: 표시값(applied)은 추첨이 실제로 곱하는 값 그대로다. required는 요구 파워에서의 배수.
   const idleMult = commonWeightMultiplier('auto', currentPower, spot.id, zones.mult);
@@ -95,6 +96,9 @@ export function selectStatsModalData(
     },
     powerZones: zones,
     currentPower,
+    /** 표시 분리 — 기본(레벨)과 가산(명성). 합계는 currentPower와 같다 */
+    currentPowerBase: fameBonus.base,
+    currentPowerBonus: fameBonus.bonus,
     underpowered: currentPower < requirement,
   };
 }
@@ -500,7 +504,7 @@ export function selectBonusTableRows(
     }
     if (contrib.series.scope !== 'global') continue;
     const kind = contrib.series.bonusKind;
-    if (kind === 'baitAmplify' || kind === 'lunchAmplify' || kind === 'artifactBoost') continue;
+    if (kind === 'baitAmplify' || kind === 'lunchAmplify' || kind === 'artifactBoost' || kind === 'rodPower') continue;
     const achMap: Partial<Record<typeof kind, [BonusCategory, string, string, '+' | '−']>> = {
       moveSpeed: ['move', 'sail', '항해 속도', '+'],
       biteWaitCut: ['fish', 'biteWaitCut', '입질 대기', '−'],

@@ -55,6 +55,8 @@ export interface AchievementBonuses {
   moveSpeed: number;
   /** 보유 유물 효과 배율 증가 합 */
   artifactBoost: number;
+  /** 명성 낚싯대 파워 가산 (기본 파워에 더하는 정수) */
+  rodPower: number;
 }
 
 /** 업적 보너스가 없을 때 명시적으로 넘기는 동결 상수 */
@@ -73,6 +75,7 @@ export const NO_ACHIEVEMENT_BONUSES: Readonly<AchievementBonuses> = Object.freez
   namedWeight: 0,
   moveSpeed: 0,
   artifactBoost: 0,
+  rodPower: 0,
 });
 
 /** 플레이어 한 명의 파생 값 계산에 필요한 효과 묶음 */
@@ -104,6 +107,7 @@ export function createPlayerContext(input: PlayerContext): PlayerContext {
       namedWeight: input.achievements.namedWeight,
       moveSpeed: input.achievements.moveSpeed,
       artifactBoost: input.achievements.artifactBoost,
+      rodPower: input.achievements.rodPower,
     },
   };
 }

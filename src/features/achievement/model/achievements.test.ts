@@ -21,11 +21,11 @@ import {
 const seed = (over: Partial<GameState> = {}): GameState => ({ ...newState(), ...over });
 
 describe('탭', () => {
-  it('프로필 호환 3탭과 모달 4탭 구성을 함께 제공한다', () => {
+  it('프로필 호환 3탭과 모달 5탭 구성을 함께 제공한다', () => {
     expect(ACHIEVEMENT_TABS.map(t => t.key)).toEqual(['progress', 'bonus', 'cosmetic']);
     expect(ACHIEVEMENT_TABS.map(t => t.label)).toEqual(['진행', '누적 보너스', '치장']);
-    expect(ACHIEVEMENT_MODAL_TABS.map(t => t.key)).toEqual(['progress', 'global', 'zoneArtifact', 'cosmetic']);
-    expect(ACHIEVEMENT_MODAL_TABS.map(t => t.label)).toEqual(['진행', '전체 누적', '구역과 유물', '치장']);
+    expect(ACHIEVEMENT_MODAL_TABS.map(t => t.key)).toEqual(['progress', 'global', 'zoneArtifact', 'special', 'cosmetic']);
+    expect(ACHIEVEMENT_MODAL_TABS.map(t => t.label)).toEqual(['진행', '전체 누적', '구역과 유물', '특수', '치장']);
   });
 });
 
@@ -137,7 +137,7 @@ describe('요약 줄', () => {
 });
 
 describe('누적 보너스 카드', () => {
-  it('40개(전체 11 + 구역 21 + 유물 8) 다단계 누적 보너스 카드를 생성한다', () => {
+  it('41개(전체 11 + 특수 1 + 구역 21 + 유물 8) 다단계 누적 보너스 카드를 생성한다', () => {
     const boosted = seed({
       artifacts: ['mami-wata-mirror'],
       achievementCounters: {
@@ -150,8 +150,9 @@ describe('누적 보너스 카드', () => {
       },
     });
     const cards = cumulativeBonusCards(boosted);
-    expect(cards).toHaveLength(40);
+    expect(cards).toHaveLength(41);
     expect(cards.filter(c => c.series.scope === 'global')).toHaveLength(11);
+    expect(cards.filter(c => c.series.scope === 'special')).toHaveLength(1);
     expect(cards.filter(c => c.series.scope === 'zone')).toHaveLength(21);
     expect(cards.filter(c => c.series.scope === 'artifact')).toHaveLength(8);
 
@@ -169,6 +170,13 @@ describe('누적 보너스 카드', () => {
     expect(relic.scopeLabel).toBe('유물');
     expect(relic.allDone).toBe(true);
     expect(relic.activeText).toBe('유물 증폭 +2.5%');
+
+    const fameEmpty = cards.find(c => c.series.id === 'bonus-fame-rod')!;
+    expect(fameEmpty.scopeLabel).toBe('특수');
+    expect(fameEmpty.activeText).toBe('낚싯대 파워 아직 없음');
+    expect(fameEmpty.steps.map(s => s.deltaText)).toEqual(['+1', '+1', '+1', '+1']);
+    const fameCards = cumulativeBonusCards(seed({ fame: 1_220_000 }));
+    expect(fameCards.find(c => c.series.id === 'bonus-fame-rod')?.activeText).toBe('낚싯대 파워 +2');
   });
 
   it('바다 7구역 지역 누적 21종은 도감 포획 수로 계산하고 손맛·직접 챔질 문구를 쓰지 않으며 전역 수동 3종은 유지한다', () => {
