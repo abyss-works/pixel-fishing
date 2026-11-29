@@ -21,7 +21,7 @@ describe('outfitName', () => {
   it('등록된 의상은 의상 이름에 옷을 붙인다', () => {
     expect(outfitName('fisher')).toBe('어부 옷');
     expect(outfitName('default')).toBe('기본 옷');
-    expect(outfitName('snowman-body')).toBe('눈사람 몸 옷');
+    expect(outfitName('snowman-body')).toBe('눈사람 몸');
   });
   it('모르는 의상 id는 기본 옷이다', () => {
     expect(outfitName('nope')).toBe('기본 옷');

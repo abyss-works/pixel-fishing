@@ -39,7 +39,8 @@ export function outfitChanged(worn: Look, pick: string): boolean {
 /** 의상 이름 — `<이름> 옷`, 모르는 id는 기본 옷 */
 export function outfitName(id: string): string {
   const outfit = outfitById(id);
-  return outfit ? `${outfit.name} 옷` : '기본 옷';
+  if (!outfit) return '기본 옷';
+  return outfit.source === 'starter' ? `${outfit.name} 옷` : outfit.name;
 }
 
 /** 옷장 옷 탭에 보이는 의상 — 시작 의상과 이미 받은 이벤트 의상만 */
