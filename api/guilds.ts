@@ -40,7 +40,7 @@ import { sessionOf } from './_auth/session.js';
 import { database } from './_db/client.js';
 import {
   cancelJoinRequest, createGuild, createGuildInviteKey, decideJoinRequest, donateToBonus, enhanceBonus, handOver, joinByCode, joinByGuildId,
-  guildNameOf, listGuildInviteKeys, myGuild, myJoinRequest, publicGuilds, rejoinCooldownUntil, removeMember, renameGuild, resetEnhancements, revokeGuildInviteKey, setJoinSettings,
+  listGuildInviteKeys, myGuild, myJoinRequest, publicGuilds, rejoinCooldownUntil, removeMember, renameGuild, resetEnhancements, revokeGuildInviteKey, setJoinSettings,
 } from './_data/guilds.js';
 import { notifyGuild, notifyUser, presenceOf } from './_server/livePresence.js';
 import {
@@ -234,7 +234,7 @@ export function guildRoutes(changed: GuildChanged): Record<string, NodeHandler> 
     })();
     if (!r.ok) throw refuse(r.error);
     if (r.result === 'joined') {
-      changed(uid, r.id, await run('db-read', () => guildNameOf(database().db, uid)));
+      changed(uid, r.id, r.guild);
       guildUpdated(r.id);
       res.status(201).json({ id: r.id, result: 'joined' });
       return;
