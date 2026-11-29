@@ -110,8 +110,8 @@ export function rodPower(state: GameState): number {
 }
 
 // ---------- 해역 파워 게이트 (파워 기반 존, 낚싯대 zone 스탯 없음) ----------
-// 초과(파워 ≥ 요구량): GOOD 총 폭은 20, 40, 60, 80%로 넓어진다.
-//   PERFECT는 +3레벨 이상에서만 20% 열리고 GOOD 80% 중 20%를 덮는다.
+// 초과(파워 ≥ 요구량): GOOD 총 폭은 0, 20, 40, 60%로 넓어진다.
+//   PERFECT는 +3레벨 이상에서만 20% 열리고 GOOD 60% 중 20%를 덮는다.
 // 미달(파워 < 요구량): 존이 없고 일반 가중치만 ×4, ×8, ×16, ×32처럼 부족 1레벨마다 두 배로 커진다.
 //   상한은 두지 않고, 입질 시간도 바꾸지 않는다.
 export interface PowerZone {
@@ -124,10 +124,10 @@ export interface PowerZone {
 }
 
 const ZONE_STEP = 20; // 초과 1레벨마다 GOOD 총 폭이 넓어지는 양(%p)
-const BASE_ZONE = 20; // 기준 파워에서 GOOD 총 폭(%)
+const BASE_ZONE = 0; // 기준 파워에서 GOOD 총 폭(%)
 const PERFECT_FROM_LEVEL = 3; // PERFECT가 열리는 초과 레벨
 const PERFECT_WIDTH = 20; // PERFECT 폭(%)
-const ZONE_CAP = 80; // GOOD 총 폭 상한(%)
+const ZONE_CAP = 60; // GOOD 총 폭 상한(%)
 
 /** 파워 게이트 규칙 상수 — AdminPanel 개발자 화면이 같은 값을 보여준다(단일 출처).
  *  값 변경은 서버 리듀서와 함께 배포돼야 한다 — 클라만 바꾸면 판정이 갈라진다. */
