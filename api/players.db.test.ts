@@ -41,7 +41,7 @@ describe('공개 프로필 읽기', () => {
         nickname: '갈치', boat: 1, rod: 1, fame: 40,
         dexFish: ['crucian'], dexVariant: [],
         artifacts: [], artifactLevels: {},
-        hats: [], look: { outfit: 'default', hat: null },
+        hats: [], look: { shirt: 0, pants: 0, outfit: 'base', hat: null },
         achievements: [], location: { kind: 'region', id: 'village' }, lastPos: null,
         online: false, liveRegion: null, liveZone: null, account: true,
       } });

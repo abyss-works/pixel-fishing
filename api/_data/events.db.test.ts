@@ -46,7 +46,7 @@ beforeEach(() => {
   };
 });
 
-const seedMember = (nickname: string, look = { shirt: 0, pants: 0, outfit: 'fisher', hat: null as string | null }) =>
+const seedMember = (nickname: string, look = { shirt: 0, pants: 0, outfit: 'base', hat: null as string | null }) =>
   seedUser(env.client, {
     uid: testUid(nextUid++),
     email: `events-data-${nextUid}@example.test`,
@@ -223,8 +223,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       rank: 2,
     });
     expect(snapA.championship?.top.map(r => ({ nickname: r.nickname, rank: r.rank, look: r.look }))).toEqual([
-      { nickname: '선수B', rank: 1, look: { shirt: 0, pants: 0, outfit: 'forest', hat: null } },
-      { nickname: '선수A', rank: 2, look: { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red' } },
+      { nickname: '선수B', rank: 1, look: lookB },
+      { nickname: '선수A', rank: 2, look: lookA },
     ]);
 
     const legacyScoreB = fortuneScoreOf({ day: '2030-03-05', kind: 'fish', index: 3 });

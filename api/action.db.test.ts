@@ -1188,7 +1188,7 @@ describe('항구 빠른 이동', () => {
 describe('옷장', () => {
   const saved = async (uid: string) => {
     const { rows } = await env.client.query('select gold, data from public.saves_current where user_id = $1', [uid]);
-    return { gold: Number(rows[0].gold), look: rows[0].data.look, hats: rows[0].data.hats };
+    return { gold: Number(rows[0].gold), look: rows[0].data.look, hats: rows[0].data.hats, outfits: rows[0].data.outfits };
   };
 
   it('모자 구매, 착용, 의상 입기가 저장에 남는다', async () => {
@@ -1199,9 +1199,17 @@ describe('옷장', () => {
     const wear = await callAction(userToken(uid), { type: 'wearHat', hat: 'cap-red' });
     expect(wear.status).toBe(200);
     vi.setSystemTime(Date.parse(NOW) + 4000);
-    const clothes = await callAction(userToken(uid), { type: 'wearOutfit', outfit: 'fisher' });
+    const buyOutfit = await callAction(userToken(uid), { type: 'buyOutfit', outfit: 'raincoat' });
+    expect(buyOutfit.status).toBe(200);
+    vi.setSystemTime(Date.parse(NOW) + 6000);
+    const clothes = await callAction(userToken(uid), { type: 'wearOutfit', outfit: 'raincoat' });
     expect(clothes.status).toBe(200);
-    expect(await saved(uid)).toEqual({ gold: 70_000, look: { outfit: 'fisher', hat: 'cap-red' }, hats: ['cap-red'] });
+    expect(await saved(uid)).toEqual({
+      gold: 20_000,
+      look: { shirt: 0, pants: 0, hat: 'cap-red', outfit: 'raincoat' },
+      hats: ['cap-red'],
+      outfits: ['raincoat'],
+    });
   });
 
   it('골드가 모자라거나 갖지 않은 모자는 거부하고 저장을 바꾸지 않는다', async () => {

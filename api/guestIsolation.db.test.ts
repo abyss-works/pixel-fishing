@@ -50,7 +50,7 @@ describe('게스트 액션 허용 목록', () => {
     const before = await dumpUser(env.client, uid);
     const actions = [
       { type: 'setNickname', nickname: '바꿈' }, { type: 'sendLetter', text: '안녕' },
-      { type: 'wearOutfit', outfit: 'fisher' }, { type: 'buyHat', hat: 'cap' }, { type: 'wearHat', hat: null },
+      { type: 'wearOutfit', outfit: 'base' }, { type: 'buyHat', hat: 'cap' }, { type: 'wearHat', hat: null },
       { type: 'acceptQuest', questId: 'q', port: 'harbor' },
       { type: 'claimMail', id: 1 }, { type: 'exhibit', uid: 'u', slot: 0 },
     ];

@@ -61,7 +61,7 @@ describe('publicProfile', () => {
       artifacts: ['wreck-compass', 'abyss-angler', 'mami-wata-mirror'],
       artifactLevels: { 'wreck-compass': 3, 'mami-wata-mirror': 2, 'unknown': 4 },
       hats: ['cap-red', 'straw-hat', 'no-such-hat'],
-      look: { outfit: 'sunset', hat: 'straw-hat' },
+      look: { shirt: 2, pants: 7, outfit: 'base', hat: 'straw-hat' },
       achievements: { 'variant-village': 'claimed', 'zone-basic-pacific': 'claimed', 'manual-10': 'claimable' },
       location: { kind: 'base', id: 'manila' },
     })]);
@@ -76,7 +76,7 @@ describe('publicProfile', () => {
       artifacts: ['wreck-compass', 'abyss-angler', 'mami-wata-mirror'],
       artifactLevels: { 'wreck-compass': 3 },
       hats: ['cap-red', 'straw-hat'],
-      look: { outfit: 'sunset', hat: 'straw-hat' },
+      look: { shirt: 2, pants: 7, outfit: 'base', hat: 'straw-hat' },
       achievements: ['variant-village'],
       location: { kind: 'base', id: 'manila' },
       lastPos: { region: 'world', x: 120, y: 340 },
