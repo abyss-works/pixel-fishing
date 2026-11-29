@@ -471,6 +471,22 @@ export default function GameView(props: GameViewProps) {
     setEventTrip({ mode: 'leave' });
   };
 
+  // 눈사람 선물 — 이미 다 받았으면 보내지 않고, 새로 받았을 때만 메시지 줄에 한 줄 남긴다
+  const takeSnowGift = () => {
+    if (game.hats.includes('snowman-head') && game.outfits.includes('snowman-body')) return;
+    void when(props.dispatch({ type: 'takeSnowGift' }), result => {
+      if (result.status === 'rejected') {
+        sendNotice(props.setToast, { kind: 'system.modalRejected', text: REJECT_TEXT[result.error] });
+        return;
+      }
+      if (result.status !== 'ok' || result.result.type !== 'snowGift') return;
+      sendNotice(props.setToast, {
+        kind: 'wardrobe.lookChanged',
+        text: '눈사람에게서 선물을 받았어요. 눈사람 모자와 눈사람 몸이 옷장에 들어왔어요.',
+      });
+    });
+  };
+
   const runEventZoneMove = async () => {
     if (!eventTrip) return;
     if (eventTrip.mode === 'enter') {
@@ -585,7 +601,7 @@ export default function GameView(props: GameViewProps) {
           <BaseMenu key={scene.id} base={scene.id} game={game} onFacility={onFacility} locked={transitionLocked} accountState={accountState} />
         ) : (
           <Field key={scene.id} region={scene.id} game={game} dispatch={props.dispatch} setToast={props.setToast}
-                 onScene={go} onLeaveEventZone={leaveEventZone} guest={isConfirmedGuest(props.account, props.accountChecked)} onGuestBlocked={onGuestBlocked} paused={encounter !== null || props.blocker != null}
+                 onScene={go} onLeaveEventZone={leaveEventZone} onSnowGift={takeSnowGift} guest={isConfirmedGuest(props.account, props.accountChecked)} onGuestBlocked={onGuestBlocked} paused={encounter !== null || props.blocker != null}
                  initialPos={props.entryPos ?? undefined} playerPosRef={playerPosRef} placeSeq={props.placeSeq}
                  locked={transitionLocked} statusSlot={statusSlot} catchSlot={catchSlot} uid={props.uid} saveVersion={props.saveVersion} />
         )}

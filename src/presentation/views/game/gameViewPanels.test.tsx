@@ -30,7 +30,7 @@ const noticeMock = vi.hoisted(() => ({
 }));
 const eventMock = vi.hoisted(() => ({
   snap: null as EventsSnapshot | null,
-  players: [] as Array<{ uid: string; nick: string; boat: number; fame: number; look: { shirt: number; pants: number; hat: string | null } }>,
+  players: [] as Array<{ uid: string; nick: string; boat: number; fame: number; look: { outfit: string; hat: string | null } }>,
 }));
 
 const bountyMock = vi.hoisted(() => ({
@@ -527,7 +527,7 @@ describe('GameView 패널 초기화', () => {
 
   it('championship 구역에서는 바다 튜토리얼 없이 PresenceChip으로 접속 인원을 표시한다', () => {
     eventMock.players = [
-      { uid: 'p2', nick: '선원2', boat: 1, fame: 10, look: { shirt: 1, pants: 1, hat: null } },
+      { uid: 'p2', nick: '선원2', boat: 1, fame: 10, look: { outfit: 'fisher', hat: null } },
     ];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

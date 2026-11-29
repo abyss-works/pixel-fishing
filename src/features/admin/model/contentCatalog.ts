@@ -43,14 +43,8 @@ import type { DisplayGradeId, RarityId } from '../../../game/content/rarity';
 import { FISH_SPRITES, FISH_SPRITES_GENERATED, spriteKey } from '../../../game/content/sprites/index';
 import { SPOTS, spotById } from '../../../game/content/spots';
 import type { SpotId } from '../../../game/content/spots';
-import {
-  DEFAULT_LOOK,
-  HATS,
-  LOOK_PRESETS,
-  PANTS_COLORS,
-  SHIRT_COLORS,
-} from '../../../game/content/wardrobe';
-import type { Hat, HatSource, Look } from '../../../game/content/wardrobe';
+import { DEFAULT_LOOK, HATS, OUTFITS } from '../../../game/content/wardrobe';
+import type { Hat, HatSource, Look, OutfitSource } from '../../../game/content/wardrobe';
 import {
   ZONE_IDS,
   ZONES,
@@ -280,12 +274,11 @@ export interface HatCatalogItem {
   zoneName: string | null;
 }
 
-export interface LookPresetItem {
+export interface OutfitCatalogItem {
+  id: string;
   name: string;
-  shirt: number;
-  pants: number;
-  shirtHex: string;
-  pantsHex: string;
+  source: OutfitSource;
+  sourceLabel: string;
 }
 
 export interface WardrobeCatalog {
@@ -293,9 +286,9 @@ export interface WardrobeCatalog {
   shopHatCount: number;
   achievementHatCount: number;
   eventHatCount: number;
-  shirtColors: readonly string[];
-  pantsColors: readonly string[];
-  presets: readonly LookPresetItem[];
+  outfits: readonly OutfitCatalogItem[];
+  starterOutfitCount: number;
+  eventOutfitCount: number;
   defaultLook: Look;
 }
 
@@ -840,12 +833,11 @@ export function buildContentCatalog(): ContentCatalog {
     };
   });
 
-  const presets: LookPresetItem[] = LOOK_PRESETS.map(p => ({
-    name: p.name,
-    shirt: p.shirt,
-    pants: p.pants,
-    shirtHex: SHIRT_COLORS[p.shirt] ?? SHIRT_COLORS[0],
-    pantsHex: PANTS_COLORS[p.pants] ?? PANTS_COLORS[0],
+  const outfitItems: OutfitCatalogItem[] = OUTFITS.map(o => ({
+    id: o.id,
+    name: o.name,
+    source: o.source,
+    sourceLabel: o.source === 'starter' ? '시작 의상' : '이벤트',
   }));
 
   const recipeItems: RecipeCatalogItem[] = [...RECIPES]
@@ -1021,9 +1013,9 @@ export function buildContentCatalog(): ContentCatalog {
       shopHatCount: hatItems.filter(h => h.source === 'gold').length,
       achievementHatCount: hatItems.filter(h => h.source === 'achievement').length,
       eventHatCount: hatItems.filter(h => h.source === 'event').length,
-      shirtColors: [...SHIRT_COLORS],
-      pantsColors: [...PANTS_COLORS],
-      presets,
+      outfits: outfitItems,
+      starterOutfitCount: outfitItems.filter(o => o.source === 'starter').length,
+      eventOutfitCount: outfitItems.filter(o => o.source === 'event').length,
       defaultLook: { ...DEFAULT_LOOK },
     },
     cooking: {
@@ -1057,7 +1049,7 @@ export const CONTENT_AXES: readonly ContentAxisMeta[] = [
   { id: 'named', label: '네임드', count: CONTENT_CATALOG.named.length, summary: '수배서와 바다 위 흔적 및 전승 4문단과 결투 체력' },
   { id: 'artifacts', label: '유물', count: CONTENT_CATALOG.artifacts.length, summary: 'Lv1~5 효과 수치와 교환 재료 및 전설 시스템 효과' },
   { id: 'achievements', label: '업적과 보너스', count: CONTENT_CATALOG.achievements.length + CONTENT_CATALOG.cumulativeBonusCount, summary: '진행 30 + 치장 41 + 누적 보너스 23계열(25종)' },
-  { id: 'wardrobe', label: '모자와 의상', count: CONTENT_CATALOG.wardrobe.hats.length, summary: `모자 ${CONTENT_CATALOG.wardrobe.hats.length}종(상점 ${CONTENT_CATALOG.wardrobe.shopHatCount}종과 업적 ${CONTENT_CATALOG.wardrobe.achievementHatCount}종 및 이벤트 ${CONTENT_CATALOG.wardrobe.eventHatCount}종)과 팔레트 및 프리셋 6종` },
+  { id: 'wardrobe', label: '모자와 의상', count: CONTENT_CATALOG.wardrobe.hats.length, summary: `모자 ${CONTENT_CATALOG.wardrobe.hats.length}종(상점 ${CONTENT_CATALOG.wardrobe.shopHatCount}종과 업적 ${CONTENT_CATALOG.wardrobe.achievementHatCount}종 및 이벤트 ${CONTENT_CATALOG.wardrobe.eventHatCount}종)과 의상 6종` },
   { id: 'cooking', label: '요리와 기운', count: CONTENT_CATALOG.cooking.recipes.length + CONTENT_CATALOG.cooking.energies.length, summary: '도시락 5종과 미끼 5종 및 생명의 기운 4종' },
   { id: 'boats', label: '배', count: CONTENT_CATALOG.boats.length, summary: '9단계까지 배의 가격과 명성 조건 및 속도와 가방 상한 및 자동 추출 여부' },
   { id: 'zones', label: '구역과 해역', count: CONTENT_CATALOG.zones.zones.length, summary: '17개 구역 계층과 15개 해역 및 7개 거점 항구' },

@@ -6,7 +6,7 @@ import { fieldBoatLayout, nameplateLayout } from './fieldBoat.js';
 import { BOAT_PALETTE } from '../../../content/sprites/boatSprites.generated.js';
 import { OUTLINE_DARK } from '../../../content/sprites/common.js';
 import { FIELD_BOAT_SPRITES } from '../../../content/sprites/fieldBoatSprites.js';
-import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, isAchievementHat, isEventHat } from '../../../content/wardrobe.js';
+import { DEFAULT_LOOK, hatById, isAchievementHat, isEventHat, outfitById } from '../../../content/wardrobe.js';
 import type { Hat, Look } from '../../../content/wardrobe.js';
 
 function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
@@ -333,6 +333,14 @@ function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
       R(ctx, x - 4, y - 17, 8, 1, c);
       R(ctx, x - 4, y - 16, 8, 2, a);
       return;
+    case 'snowman-head':
+      // 흰 눈덩이 머리 — 숯눈 둘과 옆으로 뻗은 당근 코
+      R(ctx, x - 4, y - 20, 8, 4, c);
+      R(ctx, x - 4, y - 17, 8, 1, '#d7e3ec');
+      R(ctx, x - 2, y - 19, 1, 1, a);
+      R(ctx, x + 1, y - 19, 1, 1, a);
+      R(ctx, x + 4, y - 18, 2, 1, '#f28c28');
+      return;
     default:
       R(ctx, x - 4, y - 19, 8, 3, c);
       R(ctx, x + 3, y - 16, 3, 1, c);
@@ -362,11 +370,71 @@ export function drawHead(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LO
   }
 }
 
-/** 사람 — (x, y)는 발 아래 가운데다. 모자가 없으면 머리카락을 그린다 */
+/** 의상 하나의 몸통·다리 — (x, y)는 발 아래 가운데다. 의상마다 다른 실루엣을 그린다 */
+export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
+  const outfit = outfitById(look.outfit)?.id ?? DEFAULT_LOOK.outfit;
+  switch (outfit) {
+    case 'fisher':
+      // 노란 우비 — 어깨 덮개와 단추, 검은 바지
+      R(ctx, x - 4, y - 10, 8, 2, '#f9a825');
+      R(ctx, x - 3, y - 8, 6, 5, '#f9a825');
+      R(ctx, x - 3, y - 9, 6, 1, '#c67c00');
+      R(ctx, x - 1, y - 6, 1, 1, '#c67c00');
+      R(ctx, x - 2, y - 3, 4, 3, '#212121');
+      return;
+    case 'sunset':
+      // 주황 웃옷에 분홍 띠, 보랏빛 바지
+      R(ctx, x - 3, y - 10, 6, 7, '#ef6c00');
+      R(ctx, x - 3, y - 7, 6, 1, '#f06292');
+      R(ctx, x - 2, y - 3, 4, 3, '#6a1b9a');
+      return;
+    case 'navy':
+      // 남색 제복 — 흰 깃과 단추 두 줄, 검은 바지
+      R(ctx, x - 3, y - 10, 6, 7, '#1565c0');
+      R(ctx, x - 3, y - 10, 2, 1, '#eceff1');
+      R(ctx, x + 1, y - 10, 2, 1, '#eceff1');
+      R(ctx, x - 1, y - 8, 1, 1, '#eceff1');
+      R(ctx, x - 1, y - 6, 1, 1, '#eceff1');
+      R(ctx, x - 2, y - 3, 4, 3, '#212121');
+      return;
+    case 'forest':
+      // 초록 웃옷에 갈색 허리띠, 갈색 바지
+      R(ctx, x - 3, y - 10, 6, 7, '#2e7d32');
+      R(ctx, x - 3, y - 5, 6, 1, '#5d4037');
+      R(ctx, x - 2, y - 3, 4, 3, '#5d4037');
+      return;
+    case 'nightsea':
+      // 짙은 보랏빛 웃옷에 별 두 개, 검푸른 바지
+      R(ctx, x - 3, y - 10, 6, 7, '#4527a0');
+      R(ctx, x - 2, y - 9, 1, 1, '#ffd54f');
+      R(ctx, x + 1, y - 7, 1, 1, '#ffd54f');
+      R(ctx, x - 2, y - 3, 4, 3, '#263238');
+      return;
+    case 'snowman-body':
+      // 눈덩이 세 단 — 숯 단추, 나뭇가지 팔, 빨간 목도리. 다리 대신 아래 눈덩이가 땅에 닿는다
+      R(ctx, x - 4, y - 4, 8, 4, '#f4f8fb');
+      R(ctx, x - 4, y - 4, 8, 1, '#d7e3ec');
+      R(ctx, x - 3, y - 7, 6, 3, '#f4f8fb');
+      R(ctx, x - 1, y - 6, 1, 1, '#2b2b2b');
+      R(ctx, x - 1, y - 5, 1, 1, '#2b2b2b');
+      R(ctx, x - 2, y - 9, 4, 2, '#f4f8fb');
+      R(ctx, x - 3, y - 8, 6, 1, '#c62828');
+      R(ctx, x + 2, y - 7, 1, 2, '#c62828');
+      R(ctx, x - 6, y - 7, 3, 1, '#6d4c41');
+      R(ctx, x - 6, y - 8, 1, 1, '#6d4c41');
+      R(ctx, x + 3, y - 7, 3, 1, '#6d4c41');
+      R(ctx, x + 5, y - 8, 1, 1, '#6d4c41');
+      return;
+    default:
+      R(ctx, x - 3, y - 10, 6, 7, '#3f6d4e');
+      R(ctx, x - 2, y - 3, 4, 3, '#31427a');
+  }
+}
+
+/** 사람 — (x, y)는 발 아래 가운데다. 의상이 몸통·다리를, 모자가 없으면 머리카락을 그린다 */
 export function drawPerson(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
   drawHead(ctx, x, y - 10, look);
-  R(ctx, x - 3, y - 10, 6, 7, SHIRT_COLORS[look.shirt]);
-  R(ctx, x - 2, y - 3, 4, 3, PANTS_COLORS[look.pants]);
+  drawOutfit(ctx, x, y, look);
 }
 
 /** 필드의 배 — 그 단계의 필드용 배 그림 위에 사람이 선다. (x, y)는 수면 위 배 가운데이고, 흔들림은 배와 사람이 함께 따른다 */
