@@ -68,6 +68,8 @@ describe('publicProfile', () => {
     await client.query(`insert into public.records (user_id, fish_id, form, count) values
       ($1, 'crucian', 'normal', 3), ($1, 'crucian', 'variant', 1), ($1, 'carp', 'variant', 2),
       ($1, 'eel', 'normal', 1), ($1, 'perch', 'normal', 0)`, [uid]);
+    await client.query(`insert into public.achievement_counters (user_id, key, value) values
+      ($1, 'sell.gold', 500), ($1, 'manual.total', 120), ($1, 'unknown.key', 9)`, [uid]);
     await client.query(`insert into public.last_positions (user_id, region, x, y) values ($1, 'world', 120, 340)`, [uid]);
     expect(await publicProfile(database.db, uid)).toEqual({
       nickname: '고등어왕', boat: 2, rod: 9, fame: 12345,
@@ -78,6 +80,7 @@ describe('publicProfile', () => {
       hats: ['cap-red', 'straw-hat'],
       look: { shirt: 2, pants: 7, outfit: 'base', hat: 'straw-hat', costume: null },
       achievements: ['variant-village'],
+      achievementCounters: { 'sell.gold': 500, 'manual.total': 120 },
       location: { kind: 'base', id: 'manila' },
       lastPos: { region: 'world', x: 120, y: 340 },
       account: true,
@@ -88,7 +91,7 @@ describe('publicProfile', () => {
     expect(await publicProfile(database.db, await user())).toEqual({
       nickname: null, boat: 0, rod: 1, fame: 0,
       dexFish: [], dexVariant: [], artifacts: [], artifactLevels: {},
-      hats: [], look: null, achievements: [], location: null, lastPos: null, account: false,
+      hats: [], look: null, achievements: [], achievementCounters: {}, location: null, lastPos: null, account: false,
     });
   });
 

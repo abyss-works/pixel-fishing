@@ -7,7 +7,8 @@ import { throwRequestFailure } from './requestFailure';
 
 /**
  * 다른 플레이어에게 보이는 정보. dexFish는 일반 폼, dexVariant는 돌연변이 폼으로 한 번이라도 낚은 어종 id,
- * artifacts는 가진 유물 id, achievements는 보상 수령 완료(claimed) id, account는 게스트가 아닌 계정인가
+ * artifacts는 가진 유물 id, achievements는 보상 수령 완료(claimed) id, account는 게스트가 아닌 계정인가.
+ * achievementCounters는 누적 보너스 진척 근거(새니타이즈된 원시 업적 카운터)이며 서버는 항상 채운다.
  */
 export interface PublicProfile {
   nickname: string | null;
@@ -21,6 +22,7 @@ export interface PublicProfile {
   hats: string[];
   look: Look | null;
   achievements: string[];
+  achievementCounters?: Record<string, number>;
   location: LocationRef | null;
   lastPos: { region: string; x: number; y: number } | null;
   online: boolean;
