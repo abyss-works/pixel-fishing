@@ -94,9 +94,11 @@ describe('레벨별 효과', () => {
     expect(artifactEffectsAt(art('abyss-angler'), 99).duelSpeedupCut).toBe(0.2);
   });
 
-  it('북대서양 유물 2종 — 글로스터의 등마디는 레벨 계수대로 오르고, 사르가소의 그물망은 전설 고정이다', () => {
-    expect([1, 2, 3, 4, 5].map(l => artifactEffectsAt(art('gloucester-vertebra'), l).commonWeightCut))
+  it('북대서양 유물 2종 — 글로스터의 등마디는 희귀 이상 가중치가 레벨 계수대로 오르고, 협만의 그물추는 영웅 이상 가중치가 레벨 계수대로 오르며, 사르가소의 그물망은 전설 고정이다', () => {
+    expect([1, 2, 3, 4, 5].map(l => artifactEffectsAt(art('gloucester-vertebra'), l).rareWeight))
       .toEqual([0.1, 0.125, 0.15, 0.175, 0.2]);
+    expect([1, 2, 3, 4, 5].map(l => artifactEffectsAt(art('fjord-sinker'), l).epicWeight))
+      .toEqual([0.2, 0.25, 0.3, 0.35, 0.4]);
     expect(artifactHasLevel(art('sargasso-net'))).toBe(false);
     expect(artifactEffectsAt(art('sargasso-net'), 5)).toEqual({});
     const legendaryWithEffects = { ...art('mami-wata-mirror'), effects: { sail: 0.1 }, cook: { extraCookChance: 0.1 } };

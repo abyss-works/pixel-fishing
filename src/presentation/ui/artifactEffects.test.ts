@@ -12,8 +12,10 @@ describe('유물 효과 문장', () => {
     expect(artifactEffectLine(art('wreck-compass'), 'sail', 5)).toBe('항해 속도 +20%');
     expect(artifactEffectLines(art('abyss-angler'), 5)).toEqual(['네임드 결투 가속 −20%']);
     expect(artifactEffectLines(art('varuna-scale'), 5)).toEqual(['요리 추가 완성 +20%']);
-    expect(artifactEffectLines(art('gloucester-vertebra'), 1)).toEqual(['일반 어종 출현 비중 −10%']);
-    expect(artifactEffectLines(art('gloucester-vertebra'), 5)).toEqual(['일반 어종 출현 비중 −20%']);
+    expect(artifactEffectLines(art('gloucester-vertebra'), 1)).toEqual(['희귀 이상 출현 비중 +10%']);
+    expect(artifactEffectLines(art('gloucester-vertebra'), 5)).toEqual(['희귀 이상 출현 비중 +20%']);
+    expect(artifactEffectLines(art('fjord-sinker'), 1)).toEqual(['영웅 이상 출현 비중 +20%']);
+    expect(artifactEffectLines(art('fjord-sinker'), 5)).toEqual(['영웅 이상 출현 비중 +40%']);
     const bagRelic = { ...art('wreck-compass'), effects: { bagCap: 0.1 } };
     expect(artifactEffectLines(bagRelic, 1)).toEqual(['가방 용량 +10%']);
     expect(artifactEffectLines(bagRelic, 5)).toEqual(['가방 용량 +20%']);
@@ -61,7 +63,7 @@ describe('유물 효과 문장', () => {
     expect(artifactEffectLine(art('wreck-compass'), 'sail', 5, 1.15)).toBe('항해 속도 +23%');
     expect(artifactEffectLine(art('abyss-angler'), 'duelSpeedupCut', 1, 1.15)).toBe('네임드 결투 가속 −11.5%');
     expect(artifactEffectLine(art('outer-isle-sinker'), 'biteWaitCut', 1, 1.03)).toBe('입질 대기 −10.3%');
-    expect(artifactEffectLine(art('gloucester-vertebra'), 'commonWeightCut', 5, 1.15)).toBe('일반 어종 출현 비중 −23%');
+    expect(artifactEffectLine(art('gloucester-vertebra'), 'rareWeight', 5, 1.15)).toBe('희귀 이상 출현 비중 +23%');
     const bagRelic = { ...art('wreck-compass'), effects: { bagCap: 0.1 } };
     expect(artifactEffectLine(bagRelic, 'bagCap', 5, 1.15)).toBe('가방 용량 +23%');
     expect(artifactEffectLine(art('varuna-scale'), 'extraCookChance', 5, 1.15)).toBe('요리 추가 완성 +23%');

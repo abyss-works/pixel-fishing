@@ -34,7 +34,7 @@ import { LEGACY_SNOWMAN_ITEMS } from '../content/wardrobe.js';
 import { spotById } from '../content/spots.js';
 import { bountyById } from '../content/bounties.js';
 import { artifactById, artifactLevelCost, artifactOfNamed } from '../content/artifacts.js';
-import { artifactLevelOf, commonWeightCutOf, extraCookChance, namedRewardOf } from './artifactLevel.js';
+import { artifactLevelOf, commonWeightCutOf, epicWeightOf, extraCookChance, namedRewardOf, rareWeightOf } from './artifactLevel.js';
 import { isTutorialId } from '../content/tutorials.js';
 import type { SpotId } from '../content/spots.js';
 import type { CatchValue } from '../content/catalog.js';
@@ -511,6 +511,18 @@ export function drawCatch(
   }
   if (achievements.legendaryWeight > 0) {
     phaseOpts = addGradeEffect(phaseOpts, 'legendary', achievements.legendaryWeight);
+  }
+  const artifactRare = rareWeightOf(state, achievements.artifactBoost);
+  if (artifactRare > 0) {
+    for (const r of ['rare', 'epic', 'legendary'] as const) {
+      phaseOpts = addGradeEffect(phaseOpts, r, artifactRare);
+    }
+  }
+  const artifactEpic = epicWeightOf(state, achievements.artifactBoost);
+  if (artifactEpic > 0) {
+    for (const r of ['epic', 'legendary'] as const) {
+      phaseOpts = addGradeEffect(phaseOpts, r, artifactEpic);
+    }
   }
   if (achievements.nightWeight > 0) {
     phaseOpts = { ...phaseOpts, nightWeightBonus: (phaseOpts.nightWeightBonus ?? 0) + achievements.nightWeight };
