@@ -74,8 +74,9 @@ export type Decoration = {
 export interface MapCellDef {
   /** 육지 — sail 지역에서 통행 불가. 렌더러는 풀+모래테로 찍는다 */
   land?: boolean;
-  /** 육지 표면 — 생략하면 풀(grass). ice는 빙하·만년설 팔레트로 찍는다(이동 판정은 land와 같다) */
-  landStyle?: 'grass' | 'ice';
+  /** 육지 표면 — 생략하면 풀(grass). ice는 빙하·만년설, glacier는 작은 빙하 패치 팔레트로
+   *  찍는다(이동 판정은 모두 land와 같다) */
+  landStyle?: 'grass' | 'ice' | 'glacier';
   /** 물 — walk 지역에서 통행 불가 */
   water?: boolean;
   style?: WaterStyleId;   // 물 색 토큰 (WATER_STYLE)
@@ -102,6 +103,26 @@ export interface CompiledMap {
   originX: number; originY: number;
   codes: Uint8Array;
   palette: (MapCellDef | undefined)[];
+  /** 위도 기반 눈 전이 — 없으면 눈을 찍지 않는다(마을 등 비지구 마스크) */
+  snow?: SnowField;
+}
+
+/** 위도 기반 눈 — 58N부터 70N까지 확률·밀도가 올라간다(남반구 자산은 fromLat/toLat로 조정) */
+export interface SnowField {
+  /** 첫 행 북쪽 가장자리의 위도 */
+  latTop: number;
+  /** 행 하나가 내려가는 위도(양수) */
+  latPerRow: number;
+  /** 첫 열 서쪽 가장자리의 경도 */
+  lonLeft: number;
+  /** 열 하나가 동쪽으로 가는 경도(양수) */
+  lonPerCol: number;
+  /** 이 위도 아래는 눈 0 */
+  fromLat?: number;
+  /** 이 위도 이상은 거의 전부 덮는다 */
+  toLat?: number;
+  /** 해상도와 무관한 공통 눈 격자(도) — 필드·미니맵·세계지도가 같은 지점에서 같은 눈을 갖는다 */
+  snowGrid?: { lon: number; lat: number };
 }
 
 /** 지역 소개 — 사이드바 지역 탭·도감 서브탭용 로어/팁 (구 게임 데이터 REGION_INFO 흡수) */

@@ -9,7 +9,7 @@
 // extends — 구역 문자가 earth 마스크에도 찍힌다)이라, 여기서 하는 일은 좌표 변환과 톤 분기뿐이다.
 import { R, label, UI } from '../../../../game/rendering/pixel/common.js';
 import type { Ctx } from '../../../../game/rendering/pixel/common.js';
-import { compileMap, zoneLabelAnchors } from '../../../../game/world/mask';
+import { compileMap, snowFieldOf, zoneLabelAnchors } from '../../../../game/world/mask';
 import { drawMaskTerrain } from '../../../../game/rendering/pixel/sprites/mask.js';
 import type { CompiledMap, Point, Rect } from '../../../../game/world/types';
 import { WORLD_LEGEND } from '../../../../game/world/regions/world';
@@ -24,7 +24,8 @@ import { gameToLonLat } from '../../../../game/world/geo';
 const EARTH_W = E_COLS * E_CW, EARTH_H = E_ROWS * E_CH;
 
 /** 전지구 컴파일 마스크 — world와 같은 legend(문자 체계를 extends로 상속받았다) */
-export const EARTH_MAP: CompiledMap = compileMap(E_CW, E_CH, WORLD_LEGEND, EARTH_MASK_ROWS);
+export const EARTH_MAP: CompiledMap = compileMap(E_CW, E_CH, WORLD_LEGEND, EARTH_MASK_ROWS, undefined,
+  snowFieldOf(EARTH_WINDOW, E_ROWS, E_COLS));
 
 // 화면 크기 — 지구(5760×2717)를 폭 1280에 맞춘다(세계지도 2배 확대).
 // 배면만 커지고 모달 표시 폭은 .pf-modal-worldmap(전역 스타일, 레이어 밖)이 min(1280px, 96vw)로

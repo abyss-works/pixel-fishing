@@ -50,6 +50,17 @@
     { "lonMin": -60, "lonMax": -20, "latMin": 67, "latMax": 84 },
     { "lonMin": 10,  "lonMax": 30,  "latMin": 76, "latMax": 81 }
   ],
+  "_note_glaciers": "작은 빙하(G) 패치 — 북극 육지 위에 산발로 찍는다. 상자 안의 기존 육지(L/i)를 G로 바꾸며 이동 판정은 육지와 같다. 항구·특수 해역·열린 바다 경계와 겹치지 않게 배치한다.",
+  "glaciers": [
+    { "lonMin": -99.975, "lonMax": -99.275, "latMin": 73.0379, "latMax": 73.2379 },
+    { "lonMin": -69.975, "lonMax": -69.275, "latMin": 82.3483, "latMax": 82.5483 },
+    { "lonMin": -44.975, "lonMax": -44.275, "latMin": 81.6586, "latMax": 81.8586 },
+    { "lonMin": -24.975, "lonMax": -24.275, "latMin": 80.969, "latMax": 81.169 },
+    { "lonMin": 18.025, "lonMax": 18.725, "latMin": 78.5552, "latMax": 78.7552 },
+    { "lonMin": 59.775, "lonMax": 60.475, "latMin": 75.4517, "latMax": 75.6517 },
+    { "lonMin": 99.775, "lonMax": 100.225, "latMin": 75.7966, "latMax": 75.9966 },
+    { "lonMin": 139.775, "lonMax": 139.975, "latMin": 70.969, "latMax": 71.169 }
+  ],
   "islands": [
     { "name": "세인트헬레나", "lon": -5.7, "lat": -15.95 },
     { "name": "버뮤다", "lon": -64.8, "lat": 32.3 },
@@ -66,7 +77,7 @@
     { "ch": "m", "lonMin": 20,   "lonMax": 50.5, "latMin": -36, "latMax": 26 },
     { "ch": "a", "lonMin": -82,  "lonMax": 20,   "latMin": -36, "latMax": 0 },
     { "ch": "p", "lonMin": -82,  "lonMax": 40,   "latMin": 0,   "latMax": 66.5 },
-    { "ch": "q", "lonMin": -60,  "lonMax": 40,   "latMin": 66.5, "latMax": 85 }
+    { "ch": "q", "lonMin": -180, "lonMax": 180,  "latMin": 66.5, "latMax": 85 }
   ],
 
   "anchors": {

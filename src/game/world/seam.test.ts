@@ -27,16 +27,19 @@ describe('경계 지형 — 좌우 끝 열', () => {
     expect(EDGE_CELLS).toBe(WORLD.map!.rows);
   });
 
-  it('좌우 끝 열에는 구역 문자·라벨·미개방(closed) 셀이 없다', () => {
+  it('좌우 끝 열의 구역은 북극 arctic뿐이고 라벨·미개방(closed) 셀은 없다', () => {
     for (const { r, west, east } of edgePairs()) {
       for (const ch of [west, east]) {
         const def = WORLD_LEGEND[ch];
         expect(def, `${r}행 ${ch}`).toBeDefined();
-        expect(def?.zone, `${r}행 ${ch}`).toBeUndefined();
+        if (def?.zone !== undefined) expect(def.zone, `${r}행 ${ch}`).toBe('arctic');
         expect(def?.label, `${r}행 ${ch}`).toBeUndefined();
         expect(def?.closed, `${r}행 ${ch}`).toBeUndefined();
       }
     }
+    const arcticEdges = edgePairs().filter(({ west, east }) =>
+      WORLD_LEGEND[west]?.zone === 'arctic' && WORLD_LEGEND[east]?.zone === 'arctic');
+    expect(arcticEdges.length, '날짜변경선을 넘는 북극 q').toBeGreaterThan(0);
   });
 
   it('구역 라벨 앵커는 경계 열에서 한 칸 이상 떨어져 있다', () => {

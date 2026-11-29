@@ -6,11 +6,16 @@ import { R, label } from '../common.js';
 import type { Ctx } from '../common.js';
 import { WATER_STYLE } from '../styles.js';
 import type { CompiledMap, MapCellDef, Rect } from '../../../world/types';
-import { zoneLabelAnchors } from '../../../world/mask';
+import { snowAt, snowHash, snowProbability, zoneLabelAnchors } from '../../../world/mask';
 
 const LAND = '#74c69d', LAND_HI = '#8fd6b0', SAND = '#e9c46a', SPECK = '#2d6a4f';
 // 빙하·만년설 팔레트 — 육지 landStyle 'ice'. 이동 판정은 육지와 같고 색만 다르다
 const ICE = '#dfe9ef', ICE_HI = '#f4f9fc', ICE_SAND = '#c7d8e2', ICE_SPECK = '#9fb3c0';
+// 빙하 패치 팔레트 — 육지 landStyle 'glacier'. 얼음(i)보다 희고 푸른 균열·그늘로 구분한다
+const GLACIER = '#eef8fd', GLACIER_HI = '#ffffff', GLACIER_SAND = '#a9c7dc';
+const GLACIER_CRACK = 'rgba(79,145,190,0.55)', GLACIER_SHADE = 'rgba(143,188,216,0.5)';
+// 눈 — 위도 전이 확률로 셀마다 듬성듬성 찍는다(하드 경계 없음)
+const SNOW = 'rgba(255,255,255,0.92)', SNOW_SHADE = 'rgba(214,232,244,0.8)';
 const FAINT = 'rgba(242,247,251,0.5)';
 
 // 흑백 톤 — toneRect 밖(미개척 세계). 무채색이되 물/육지의 명도 차는 유지해 해안선이 읽히게.
@@ -126,7 +131,9 @@ function paintGrid(
         const m = key % 2 === 1;
         let color: string;
         if (m) color = def?.land ? MONO_LAND : mix(MONO_WATER_TOP, MONO_WATER_BOT, depth);
-        else if (def?.land) color = def.landStyle === 'ice' ? ICE : LAND;
+        else if (def?.land) {
+          color = def.landStyle === 'ice' ? ICE : def.landStyle === 'glacier' ? GLACIER : LAND;
+        }
         else {
           const st = (def?.style ?? 'sea') as keyof typeof WATER_STYLE;
           const tone2 = seaTones(st);
@@ -139,6 +146,37 @@ function paintGrid(
     }
   }
 
+  // 1.5패스 — 위도 기반 눈. 물·얼음(i)·빙하(G)는 제외하고 육지 풀에만 찍는다.
+  // 확률은 58N→70N으로 부드럽게 올라가고, 셀 해시로 듬성듬성 패치를 만들어 하드 라인이 없다.
+  if (map.snow) {
+    const { latTop, latPerRow, lonLeft, lonPerCol } = map.snow;
+    for (let r = r0; r <= r1; r++) {
+      const lat = latTop - (r + 0.5) * latPerRow;
+      if (snowProbability(lat, map.snow) <= 0) continue;
+      const rowMono = monoRow(r);
+      for (let c = c0; c <= c1; c++) {
+        if (rowMono || monoCol(c)) continue;
+        const def = at(c, r);
+        if (!def?.land || def.landStyle) continue;
+        const lon = lonLeft + (c + 0.5) * lonPerCol;
+        if (!snowAt(lon, lat, map.snow)) continue;
+        const x = c * sw, y = r * sh;
+        if (!detail) {
+          // 미니맵·세계지도 — 축소해도 보이게 셀 안쪽을 한 덩이로 밝힌다
+          R(ctx, x + 1, y + 2, sw - 2, sh - 4, SNOW);
+          continue;
+        }
+        const n = 1 + Math.floor(snowHash(lon, lat, map.snow, 1) * 3);
+        for (let i = 0; i < n; i++) {
+          const hx = snowHash(lon, lat, map.snow, 2 + i * 2);
+          const hy = snowHash(lon, lat, map.snow, 3 + i * 2);
+          R(ctx, x + 1 + Math.floor(hx * (sw - 4)), y + 1 + Math.floor(hy * (sh - 4)),
+            3, 2, i % 2 === 0 ? SNOW : SNOW_SHADE);
+        }
+      }
+    }
+  }
+
   if (!detail) return; // 미니맵 — 평면 채움만
 
   // 2패스 — 해안·수역 장식 (이웃 조회 at()은 창 밖도 읽는다 — 경계 셀의 모래테가 끊기지 않게)
@@ -147,9 +185,9 @@ function paintGrid(
       const def = at(c, r);
       const x = c * sw, y = r * sh;
       const mono = monoRow(r) || monoCol(c) || (!!tone && !!def?.closed);
-      const ice = def?.landStyle === 'ice';
-      const landFill = mono ? MONO_LAND_HI : ice ? ICE_HI : LAND_HI;
-      const sandFill = mono ? MONO_SAND : ice ? ICE_SAND : SAND;
+      const surface = def?.landStyle;
+      const landFill = mono ? MONO_LAND_HI : surface === 'ice' ? ICE_HI : surface === 'glacier' ? GLACIER_HI : LAND_HI;
+      const sandFill = mono ? MONO_SAND : surface === 'ice' ? ICE_SAND : surface === 'glacier' ? GLACIER_SAND : SAND;
 
       if (def?.land) {
         // 육지: 물 접촉변 모래테 + 북변 하이라이트 + 스펙클
@@ -157,7 +195,15 @@ function paintGrid(
         if (!isLand(c, r + 1)) R(ctx, x - 2, y + sh, sw + 4, 3, sandFill);
         if (!isLand(c - 1, r)) R(ctx, x - 2, y, 2, sh, sandFill);
         if (!isLand(c + 1, r)) R(ctx, x + sw, y, 2, sh, sandFill);
-        if (((c * 7 + r * 13) % 11) === 0) R(ctx, x + 2, y + Math.round(sh / 3), 3, 2, mono ? MONO_SPECK : ice ? ICE_SPECK : SPECK);
+        if (surface === 'glacier') {
+          // 흰 바탕 위 푸른 균열·그늘 — 얼음(i)과 시각적으로 구분한다
+          const k = (c * 17 + r * 29) % 7;
+          if (k < 3) R(ctx, x + 1 + k * 2, y + 2, 1, sh - 4, GLACIER_CRACK);
+          if (k >= 3) R(ctx, x + 2, y + 2 + (k - 3) * 2, sw - 4, 1, GLACIER_SHADE);
+          R(ctx, x + 1, y + 1, sw - 2, 1, GLACIER_HI);
+          continue;
+        }
+        if (((c * 7 + r * 13) % 11) === 0) R(ctx, x + 2, y + Math.round(sh / 3), 3, 2, mono ? MONO_SPECK : surface === 'ice' ? ICE_SPECK : SPECK);
         continue;
       }
 
