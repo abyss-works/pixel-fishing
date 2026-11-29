@@ -66,6 +66,28 @@ describe('우편함 모델', () => {
     expect(claimMailToastText(mail({ gold: 500, hats: ['santa-hat'] }))).toBe('우편 500G, 산타모자 수령!');
   });
 
+  it('코스튬 단독·혼합 우편도 보상 판정과 요약·안내에 포함한다', () => {
+    expect(hasReward(mail({ costumes: ['snowman'] }))).toBe(true);
+    expect(hasReward(mail({ costumes: [] }))).toBe(false);
+    expect(isClaimable(mail({ costumes: ['snowman'] }))).toBe(true);
+    expect(isClaimable(mail({ costumes: ['snowman'], claimedAt: AT }))).toBe(false);
+    expect(isPending(mail({ costumes: ['snowman'], readAt: AT }))).toBe(true);
+    expect(isPending(mail({ costumes: ['snowman'], readAt: AT, claimedAt: AT }))).toBe(false);
+    expect(mailRewardSummary(mail({ costumes: ['snowman'] }))).toBe('눈사람');
+    expect(mailRewardSummary(mail({ hats: ['santa-hat'], costumes: ['snowman'] }))).toBe('산타모자 외 1종');
+    expect(mailRewardSummary(mail({ gold: 500, costumes: ['snowman'] }))).toBe('500G 외 1종');
+    expect(claimMailNoticeText(mail({ costumes: ['snowman'] }))).toBe(
+      '눈사람 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.',
+    );
+    expect(claimMailToastText(mail({ costumes: ['snowman'] }))).toBe(
+      '눈사람 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.',
+    );
+    expect(claimMailNoticeText(mail({ gold: 500, costumes: ['snowman'] }))).toBe(
+      '우편에서 500G, 눈사람를 받았어요! 집의 옷장에서 쓸 수 있어요.',
+    );
+    expect(claimMailToastText(mail({ gold: 500, costumes: ['snowman'] }))).toBe('우편 500G, 눈사람 수령!');
+  });
+
   it('할 일이 남은 우편 수를 센다', () => {
     expect(pendingCount([
       mail({ gold: 5 }),
