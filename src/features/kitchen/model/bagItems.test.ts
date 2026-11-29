@@ -369,7 +369,7 @@ describe('비약 묶음', () => {
         active: false,
         usable: true,
         effects: [{ label: '모든 행운 효과', value: '×1.05' }],
-        note: '하루 동안 이어져요. 하루는 새벽 4시에 새로 시작해요.',
+        note: '하루 동안 이어져요. 하루는 새벽 6시에 새로 시작해요.',
       });
 
       const unowned = selectItemSection(seed({ boat: 0 }), T0, account);

@@ -496,26 +496,26 @@ describe('sell / upgradeRod / buyBoat / toggleLock', () => {
     const fixed = { day: '2026-08-22', kind: 'shadow' as const, index: 3 as const };
     const s = seed({ gold: 42, fortune: fixed });
     const out = applyAction(s, { type: 'boot' }, deps({
-      now: '2026-08-22T18:59:59.000Z', // KST 2026-08-23 03:59:59 (아직 2026-08-22 게임 날짜)
+      now: '2026-08-22T20:59:59.000Z', // KST 2026-08-23 05:59:59 (아직 2026-08-22 게임 날짜)
       rng: () => { throw new Error('같은 날 재접속 rng 호출 금지'); },
     }));
     if (!out.ok) throw new Error(out.error);
     expect(out.state).toEqual(s);
   });
 
-  it('boot — 게임 날짜(KST 04:00 경계)가 지나면 새 운세를 굴려 고정한다', () => {
+  it('boot — 게임 날짜(KST 06:00 경계)가 지나면 새 운세를 굴려 고정한다', () => {
     const prev = { day: '2026-08-21', kind: 'fish' as const, index: 3 as const };
     const s = seed({ fortune: prev });
-    // 2026-08-22 03:59:59 KST → 전날 게임 날짜(2026-08-21)라 기존 운세 유지
+    // 2026-08-22 05:59:59 KST → 전날 게임 날짜(2026-08-21)라 기존 운세 유지
     const before = applyAction(s, { type: 'boot' }, deps({
-      now: '2026-08-21T18:59:59.000Z',
+      now: '2026-08-21T20:59:59.000Z',
       rng: () => { throw new Error('경계 전 rng 호출 금지'); },
     }));
     if (!before.ok) throw new Error(before.error);
     expect(before.state.fortune).toEqual(prev);
-    // 2026-08-22 04:00:00 KST → 새 게임 날짜(2026-08-22)라 새 운세 고정
+    // 2026-08-22 06:00:00 KST → 새 게임 날짜(2026-08-22)라 새 운세 고정
     const after = applyAction(s, { type: 'boot' }, deps({
-      now: '2026-08-21T19:00:00.000Z',
+      now: '2026-08-21T21:00:00.000Z',
       rng: () => 0.9,
     }));
     if (!after.ok) throw new Error(after.error);
@@ -543,13 +543,13 @@ describe('sell / upgradeRod / buyBoat / toggleLock', () => {
     }
   });
 
-  it('boot — 어군 배치 날짜는 deps.now의 KST 04:00 경계로 정한다 (서버 시계가 정본)', () => {
-    // 2026-08-22 03:30 KST = 전날 배치
-    const early = applyAction(seed(), { type: 'boot' }, deps({ now: '2026-08-21T18:30:00.000Z' }));
+  it('boot — 어군 배치 날짜는 deps.now의 KST 06:00 경계로 정한다 (서버 시계가 정본)', () => {
+    // 2026-08-22 05:30 KST = 전날 배치
+    const early = applyAction(seed(), { type: 'boot' }, deps({ now: '2026-08-21T20:30:00.000Z' }));
     if (!early.ok) throw new Error(early.error);
     expect(early.result).toEqual({ type: 'boot', schoolDay: '2026-08-21' });
-    // 2026-08-22 04:00 KST = 당일 배치
-    const reset = applyAction(seed(), { type: 'boot' }, deps({ now: '2026-08-21T19:00:00.000Z' }));
+    // 2026-08-22 06:00 KST = 당일 배치
+    const reset = applyAction(seed(), { type: 'boot' }, deps({ now: '2026-08-21T21:00:00.000Z' }));
     if (!reset.ok) throw new Error(reset.error);
     expect(reset.result).toEqual({ type: 'boot', schoolDay: '2026-08-22' });
   });
@@ -819,7 +819,7 @@ describe('claimMail — 우편 골드 받기', () => {
 describe('usePotion — 비약 사용', () => {
   const now = '2026-08-22T03:00:00.000Z';
   const day = gameDayOf(now);
-  const nextNow = '2026-08-22T19:00:00.000Z'; // KST 다음날 04:00
+  const nextNow = '2026-08-22T21:00:00.000Z'; // KST 다음날 06:00
   const nextDay = gameDayOf(nextNow);
 
   it('모르는 id, 미보유, 오늘 이미 적용 중이면 거부한다', () => {
@@ -865,7 +865,7 @@ describe('usePotion — 비약 사용', () => {
     expect(out.result).toEqual({ type: 'none' });
     expect(out.events).toEqual([{ type: 'usePotion', payload: { id: 'luck-small', day } }]);
 
-    // 마지막 1개를 쓰고, KST 04:00 이후 다음 게임 날짜에는 다시 사용할 수 있다
+    // 마지막 1개를 쓰고, KST 06:00 이후 다음 게임 날짜에는 다시 사용할 수 있다
     const nextDayOut = applyAction(
       out.state,
       { type: 'usePotion', id: 'luck-small' },

@@ -666,9 +666,9 @@ describe('첫 액션 시딩 뒤 도감', () => {
 });
 
 describe('현상금 — 클리어 기준 한도와 만료', () => {
-  // NOW(2030-03-04 KST 14:06)가 속한 게임 날짜는 그날 KST 04:00에 시작했다
-  const DAY_START = '2030-03-03T19:00:00.000Z';
-  const BEFORE_START = '2030-03-03T18:59:59.999Z';
+  // NOW(2030-03-04 KST 14:06)가 속한 게임 날짜는 그날 KST 06:00에 시작했다
+  const DAY_START = '2030-03-03T21:00:00.000Z';
+  const BEFORE_START = '2030-03-03T20:59:59.999Z';
   const pacificState = (): Partial<GameState> => ({ dex: zoneDex('pacific', 'named'), location: at('harbor') });
   const namedState = (): Partial<GameState> => ({ dex: zoneDex('pacific', 'named'), location: at('harbor') });
   const offered = (uid: string, difficulty: 'easy' | 'normal' | 'hard' | 'named', day = TODAY_KST) =>
@@ -767,7 +767,7 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
     expect((await accept(uid, offered(uid, 'named').id)).status).toBe(200);
   });
 
-  it('클리어 뒤에는 같은 날 수주하지 못하고 다음 게임 날짜(KST 04:00 정각)부터 수주한다', async () => {
+  it('클리어 뒤에는 같은 날 수주하지 못하고 다음 게임 날짜(KST 06:00 정각)부터 수주한다', async () => {
     const uid = await seed({ state: pacificState() });
     const first = offered(uid, 'easy');
     expect((await accept(uid, first.id)).status).toBe(200);
@@ -776,11 +776,11 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
     expect((await deliver(uid, first.id)).status).toBe(200);
     after(4000);
     expect(await accept(uid, offered(uid, 'normal').id)).toMatchObject({ status: 422, body: { error: 'daily-cleared' } });
-    // 다음 날 KST 03:59:59.999 — 아직 같은 게임 날짜다
-    vi.setSystemTime(Date.parse('2030-03-04T18:59:59.999Z'));
+    // 다음 날 KST 05:59:59.999 — 아직 같은 게임 날짜다
+    vi.setSystemTime(Date.parse('2030-03-04T20:59:59.999Z'));
     expect(await accept(uid, offered(uid, 'normal').id)).toMatchObject({ status: 422, body: { error: 'daily-cleared' } });
-    // 04:00 정각 — 다음 게임 날짜, 일일 의뢰도 그날 것으로 바뀐다
-    vi.setSystemTime(Date.parse('2030-03-04T19:00:00.000Z'));
+    // 06:00 정각 — 다음 게임 날짜, 일일 의뢰도 그날 것으로 바뀐다
+    vi.setSystemTime(Date.parse('2030-03-04T21:00:00.000Z'));
     expect((await accept(uid, offered(uid, 'normal', '2030-03-05').id)).status).toBe(200);
   });
 
@@ -794,12 +794,12 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
     expect(await questIds(uid)).toEqual([offered(uid, 'named').id, held.id].sort());
   });
 
-  it('오늘 배정은 게임 날짜로 정한다 — KST 04:00 전에는 전날 배정 의뢰만 수주한다', async () => {
+  it('오늘 배정은 게임 날짜로 정한다 — KST 06:00 전에는 전날 배정 의뢰만 수주한다', async () => {
     let n = 5000;
     const differs = (u: string) => offered(u, 'easy', '2030-03-03').id !== offered(u, 'easy', '2030-03-04').id;
     while (!differs(testUid(n))) n++;
     const uid = await seed({ uid: testUid(n), state: pacificState() });
-    vi.setSystemTime(Date.parse('2030-03-03T18:59:59.000Z')); // 2030-03-04 KST 03:59:59
+    vi.setSystemTime(Date.parse('2030-03-03T20:59:59.000Z')); // 2030-03-04 KST 05:59:59
     expect(await accept(uid, offered(uid, 'easy', '2030-03-04').id)).toMatchObject({ status: 422, body: { error: 'bad-request' } });
     expect((await accept(uid, offered(uid, 'easy', '2030-03-03').id)).status).toBe(200);
   });
@@ -814,7 +814,7 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
       expect(await questIds(uid)).toEqual([quest.id]); // 만료 행은 응답 뒤 정리로 지워졌다
     });
 
-    it('수주 시각이 04:00 정각이면 오늘 몫이라 만료되지 않는다 — 1ms 전과 갈린다', async () => {
+    it('수주 시각이 06:00 정각이면 오늘 몫이라 만료되지 않는다 — 1ms 전과 갈린다', async () => {
       const onTime = await seed({ state: pacificState() });
       await progressRow(onTime, offered(onTime, 'normal').id, 0, DAY_START);
       expect(await accept(onTime, offered(onTime, 'easy').id)).toMatchObject({ status: 422, body: { error: 'quest-active' } });
@@ -879,7 +879,7 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
       await progressRow(uid, 'pacific-easy-common', 10, BEFORE_START);          // 만료
       await progressRow(uid, 'pacific-named-megalodon', 0, BEFORE_START);       // 만료 + 도전권
       await ticketRow(uid, 'pacific-named-megalodon', '2030-03-03T18:30:00.000Z');
-      await progressRow(uid, 'pacific-normal-common', 0, DAY_START);            // 04:00 정각 — 오늘 몫
+      await progressRow(uid, 'pacific-normal-common', 0, DAY_START);            // 06:00 정각 — 오늘 몫
       await progressRow(uid, 'pacific-hard-legendary', 2, '2030-02-01T00:00:00.000Z'); // 마쳤다(수량 2) — 보상 대기
       await progressRow(uid, 'seasia-named-leviathan', 0, NOW);                 // 오늘 수주 + 도전권
       await ticketRow(uid, 'seasia-named-leviathan', NOW);
@@ -893,7 +893,7 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
       const uid = await seed({ state: { boat: 1 } });
       const named = offered(uid, 'named');
       await progressRow(uid, named.id, 0, DAY_START);
-      await ticketRow(uid, named.id, DAY_START);           // KST 04:00 발급 — NOW(KST 14:06)는 10시간 뒤
+      await ticketRow(uid, named.id, DAY_START);           // KST 06:00 발급 — NOW(KST 14:06)는 8시간 뒤
       expect((await callAction(userToken(uid), { type: 'resolveChallenge', questId: named.id, success: true, hits: 99, misses: 0 })).status)
         .toBe(200);
     });
@@ -2130,7 +2130,7 @@ describe('오늘의 운세', () => {
     return { version: Number(rows[0].version), gold: Number(rows[0].gold), fortune: rows[0].data.fortune };
   };
 
-  it('boot 첫 접속 시 오늘의 운세를 고정해 저장하고, 같은 게임 날짜 내 재접속(04:00 경계 전)에는 바뀌지 않는다', async () => {
+  it('boot 첫 접속 시 오늘의 운세를 고정해 저장하고, 같은 게임 날짜 내 재접속(06:00 경계 전)에는 바뀌지 않는다', async () => {
     const uid = await seed({ state: { fortune: null } });
 
     const firstRes = await callAction(userToken(uid), { type: 'boot', buildId: 'dev' });
@@ -2146,8 +2146,8 @@ describe('오늘의 운세', () => {
     });
     expect(firstScalars.fortune).toEqual(firstSaved.fortune);
 
-    // 같은 게임 날짜의 마지막 시각(KST 03:59:59)에 재접속해도 운세는 그대로다
-    vi.setSystemTime(new Date('2030-03-04T18:59:59.000Z'));
+    // 같은 게임 날짜의 마지막 시각(KST 05:59:59)에 재접속해도 운세는 그대로다
+    vi.setSystemTime(new Date('2030-03-04T20:59:59.000Z'));
     const sameDayRes = await callAction(userToken(uid), { type: 'boot', buildId: 'dev' });
     expect(sameDayRes.status).toBe(200);
     const sameDayScalars = (sameDayRes.body as { patch: { scalars: { fortune: DailyFortune | null } } }).patch.scalars;
@@ -2157,11 +2157,11 @@ describe('오늘의 운세', () => {
     expect(sameDayScalars.fortune).toEqual(firstSaved.fortune);
   });
 
-  it('게임 날짜 경계(한국 시각 04:00) 이후 boot 시 새 게임 날짜의 운세로 갱신해 저장한다', async () => {
+  it('게임 날짜 경계(한국 시각 06:00) 이후 boot 시 새 게임 날짜의 운세로 갱신해 저장한다', async () => {
     const uid = await seed({ state: { fortune: { day: TODAY_KST, kind: 'fish', index: 3 } } });
 
-    // KST 2030-03-05 04:00:00 — 새 게임 날짜 '2030-03-05' 시작
-    vi.setSystemTime(new Date('2030-03-04T19:00:00.000Z'));
+    // KST 2030-03-05 06:00:00 — 새 게임 날짜 '2030-03-05' 시작
+    vi.setSystemTime(new Date('2030-03-04T21:00:00.000Z'));
     const nextDayRes = await callAction(userToken(uid), { type: 'boot', buildId: 'dev' });
     expect(nextDayRes.status).toBe(200);
     const nextDayScalars = (nextDayRes.body as { patch: { scalars: { fortune: DailyFortune | null } } }).patch.scalars;
@@ -2846,7 +2846,7 @@ describe('미완료 의뢰 포기', () => {
     expect(await callAction(userToken(uid), { type: 'abandonQuest', questId: quest.id }))
       .toMatchObject({ status: 422, body: { error: 'quest-not-active' } });
 
-    const beforeDayStart = '2030-03-03T18:59:59.999Z';
+    const beforeDayStart = '2030-03-03T20:59:59.999Z';
     await env.client.query(
       'insert into public.bounty_progress (user_id, zone, quest_id, progress, started_at) values ($1, $2, $3, 0, $4)',
       [uid, quest.zone, quest.id, beforeDayStart],
@@ -3013,14 +3013,14 @@ describe('주간 명성 집계', () => {
     expect((await env.client.query('select 1 from public.ranking_weekly_fame where user_id = $1', [conflictUid])).rows).toHaveLength(0);
   });
 
-  it('월요일 KST 04:00 경계를 지나면 새 week_start 행으로 분리 집계된다', async () => {
+  it('월요일 KST 06:00 경계를 지나면 새 week_start 행으로 분리 집계된다', async () => {
     const uid = await seed({ state: { firstCatch: endedFirstCatch(), fame: 0 } });
-    // 일요일 밤 ~ 월요일 KST 03:59:59 = 2030-03-10T18:59:59Z -> week_start = 2030-03-04
-    vi.setSystemTime(Date.parse('2030-03-10T18:59:59.000Z'));
+    // 일요일 밤 ~ 월요일 KST 05:59:59 = 2030-03-10T20:59:59Z -> week_start = 2030-03-04
+    vi.setSystemTime(Date.parse('2030-03-10T20:59:59.000Z'));
     expect((await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' })).status).toBe(200);
 
-    // 월요일 KST 04:00:15 = 2030-03-10T19:00:15Z (캐치 간격 충족) -> week_start = 2030-03-11
-    vi.setSystemTime(Date.parse('2030-03-10T19:00:15.000Z'));
+    // 월요일 KST 06:00:15 = 2030-03-10T21:00:15Z (캐치 간격 충족) -> week_start = 2030-03-11
+    vi.setSystemTime(Date.parse('2030-03-10T21:00:15.000Z'));
     expect((await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' })).status).toBe(200);
 
     const { rows } = await env.client.query<{ week_start: string; fame_gained: string }>(

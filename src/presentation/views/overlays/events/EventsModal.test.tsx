@@ -310,8 +310,8 @@ describe('EventsModal', () => {
       now: '2026-12-03T12:00:00.000Z',
       events: SAMPLE_SNAP.events.map(ev => ev.kind === 'draw' ? {
         ...ev,
-        startsAt: '2026-11-30T19:00:00.000Z',
-        endsAt: '2026-12-05T19:00:00.000Z',
+        startsAt: '2026-11-30T21:00:00.000Z',
+        endsAt: '2026-12-05T21:00:00.000Z',
       } : ev),
       draw: {
         ...SAMPLE_SNAP.draw!,

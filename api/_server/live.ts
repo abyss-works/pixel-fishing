@@ -21,13 +21,14 @@ import { isKnownLocation } from '../../src/game/content/places.js';
 import type { RegionId } from '../../src/game/content/places.js';
 import { topZoneOf, zoneById } from '../../src/game/content/zones.js';
 import type { ZoneId } from '../../src/game/content/zones.js';
+import { gameDayOf, gameDayStartISO } from '../../src/game/rules/time.js';
 import type { CatchFxPayload } from './livePresence.js';
 import { isPrerenderRequest } from './prerender.js';
 import type { SharedRateLimiter } from './rateLimit.js';
 import type { LiveBus, LiveBusEvent } from './realtimeBus.js';
 
 /** 연결한 사용자 — 표시 이름·배·명성·운영진 여부는 서버가 DB에서 읽는다. 클라이언트가 보낸 값을 믿지 않는다. guest는 이메일이 없는 계정이다 */
-export interface LiveUser { uid: string; nick: string; boat: number; fame: number; guest: boolean; staff?: boolean }
+export interface LiveUser { uid: string; nick: string; boat: number; fame: number; guest: boolean; staff?: boolean; guild?: string | null }
 
 export type LiveChatSaveResult =
   | { ok: true; line: ChatLine; room: ChatRoom; region: string | null; guild: string | null }
@@ -132,8 +133,8 @@ export interface LiveServer {
   online(): LiveOnline[];
   /** 그 사용자의 차단 목록이 바뀌었다. 이후 채팅부터 바뀐 목록으로 거른다 */
   setBlocked(uid: string, ids: readonly string[]): void;
-  /** 그 사용자의 소속 길드가 바뀌었다(null은 길드 없음). 이후 길드 채팅부터 바뀐 길드로 주고받는다 */
-  setGuild(uid: string, guild: string | null): void;
+  /** 그 사용자의 소속 길드(id)와 길드 이름이 바뀌었다(null은 길드 없음). 이후 길드 채팅부터 바뀐 길드로 주고받고, 프레즌스의 길드 이름을 갱신해 접속자에게 알린다 */
+  setGuild(uid: string, guild: string | null, name: string | null): void;
   /** 그 사용자의 닉네임이 바뀌었다. 활성 연결의 캐시를 즉시 갱신하고 본인 포함 접속자에게 알린다(게스트 제외) */
   setNick(uid: string, nick: string): void;
   /** 그 사용자의 명성이 바뀌었다. 활성 연결의 캐시를 즉시 갱신해 이후 합류·접속 상태에 반영한다 */
@@ -200,6 +201,7 @@ const CLOSE_POLICY = 1008;
 const CLOSE_ERROR = 1011;
 // 메시지 하나의 최대 바이트. 형식 검사의 길이 상한보다 넉넉하다
 const MAX_PAYLOAD = 4096;
+const DAY_MS = 86_400_000;
 
 function reject(socket: Duplex, status: 401 | 403 | 500): void {
   const text = { 401: 'Unauthorized', 403: 'Forbidden', 500: 'Internal Server Error' }[status];
@@ -268,8 +270,21 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
   const applyLocalBlocked = (uid: string, ids: readonly string[]) => {
     for (const c of conns.values()) if (c.user.uid === uid) c.blocked = new Set(ids);
   };
-  const applyLocalGuild = (uid: string, guild: string | null) => {
-    for (const c of conns.values()) if (c.user.uid === uid) c.guild = guild;
+  const applyLocalGuild = (uid: string, guild: string | null, name: string | null, broadcastAllIfMissing = false) => {
+    let found = false;
+    for (const c of conns.values()) {
+      if (c.user.uid !== uid) continue;
+      found = true;
+      c.guild = guild;
+      c.user.guild = name;
+      if (c.presence) {
+        c.presence.guild = name;
+        if (bus) void bus.publishPresence(c.presence, podId);
+        applyLocalSendToAll({ t: 'guildName', uid, guild: name });
+      }
+    }
+    // 연결이 다른 파드에 있으면 이 파드의 접속자에게도 알린다
+    if (!found && broadcastAllIfMissing) applyLocalSendToAll({ t: 'guildName', uid, guild: name });
   };
   // 위치와 입력 중 표시처럼 보낸 연결 말고 모두에게 보이는 메시지. 보낸 사람이 게스트면 아무에게도 보내지 않는다
   const broadcast = (from: WebSocket, sender: LiveUser, msg: ServerMessage, relay = true) => {
@@ -545,7 +560,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         applyLocalBlocked(event.uid, event.ids);
         break;
       case 'setGuild':
-        applyLocalGuild(event.uid, event.guild);
+        applyLocalGuild(event.uid, event.guild, event.name, true);
         break;
       case 'broadcastCatchFx':
         applyLocalCatchFx(event.uid, event.payload);
@@ -653,7 +668,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
               );
               const broadcastLook = nextLook && (look !== undefined || lookChanged) ? nextLook : undefined;
               if (!conn.presence) {
-                conn.presence = { uid: user.uid, nick: user.nick, boat: user.boat, fame: user.fame, region, zone, x, y, dir, line, ...(bob ? { bob } : {}), ...(nextLook ? { look: nextLook } : {}) };
+                conn.presence = { uid: user.uid, nick: user.nick, boat: user.boat, fame: user.fame, region, zone, x, y, dir, line, guild: user.guild ?? null, ...(bob ? { bob } : {}), ...(nextLook ? { look: nextLook } : {}) };
                 broadcast(ws, user, { t: 'join', presence: { ...conn.presence, ...idle } });
               } else {
                 Object.assign(conn.presence, { region, zone, x, y, dir, line, bob, ...(broadcastLook ? { look: broadcastLook } : {}) });
@@ -729,6 +744,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
             you: user.uid,
             others,
             recentChat,
+            schoolDay: gameDayOf(new Date(sentAt).toISOString()),
             globalCooldownExempt: Boolean(user.staff),
             ...(recentLocalChat !== undefined ? { recentLocalChat } : {}),
             ...(recentGuildChat ? { recentGuildChat } : {}),
@@ -778,6 +794,18 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     for (const c of conns.values()) opts.touchSession?.(c.user.uid, c.sessionStartedAt, nowISO);
   }, 60_000);
   sessionTimer.unref();
+  // 하루 경계(KST 06:00)에 연결된 모든 클라이언트에 새 어군 날짜를 보낸다. 다중 파드는 각자 자기 연결에 보낸다
+  let schoolDayTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleSchoolDay = (): void => {
+    const now = Date.now();
+    const nextBoundary = Date.parse(gameDayStartISO(new Date(now).toISOString())) + DAY_MS;
+    schoolDayTimer = setTimeout(() => {
+      applyLocalSendToAll({ t: 'schoolDay', day: gameDayOf(new Date().toISOString()) });
+      scheduleSchoolDay();
+    }, Math.max(0, nextBoundary - now));
+    schoolDayTimer.unref();
+  };
+  scheduleSchoolDay();
 
   return {
     presenceOf(uid) {
@@ -797,8 +825,8 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     setBlocked(uid, ids) {
       applyLocalBlocked(uid, ids);
     },
-    setGuild(uid, guild) {
-      applyLocalGuild(uid, guild);
+    setGuild(uid, guild, name) {
+      applyLocalGuild(uid, guild, name);
     },
     setNick(uid, nick) {
       applyLocalNick(uid, nick);
@@ -825,6 +853,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       unsubBus?.();
       clearInterval(timer);
       clearInterval(sessionTimer);
+      if (schoolDayTimer) clearTimeout(schoolDayTimer);
       latestUpgradeSeqByUid.clear();
       // 닫기 응답을 기다리지 않고 지금 기록한다. 모두 함께 닫히므로 떠남은 알리지 않는다
       for (const [ws, c] of conns) {

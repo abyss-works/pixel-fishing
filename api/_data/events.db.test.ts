@@ -179,8 +179,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       kind: 'draw',
       title: '천하제일 행운왕',
       description: '운세왕',
-      startsAt: '2030-03-04T19:00:00.000Z', // KST 2030-03-05 04:00 (gameDay 2030-03-05)
-      endsAt: '2030-03-06T19:00:00.000Z',   // KST 2030-03-07 04:00 (gameDay 2030-03-05..06)
+      startsAt: '2030-03-04T21:00:00.000Z', // KST 2030-03-05 06:00 (gameDay 2030-03-05)
+      endsAt: '2030-03-06T21:00:00.000Z',   // KST 2030-03-07 06:00 (gameDay 2030-03-05..06)
       active: true,
       config: {},
     });
@@ -256,8 +256,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       kind: 'draw',
       title: '행운왕 동점 티어 테스트',
       description: '티어별 추첨',
-      startsAt: '2030-03-07T19:00:00.000Z',
-      endsAt: '2030-03-09T19:00:00.000Z',
+      startsAt: '2030-03-07T21:00:00.000Z',
+      endsAt: '2030-03-09T21:00:00.000Z',
       active: true,
       config: {},
     });
@@ -428,8 +428,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       kind: 'draw',
       title: '행운왕 출석일 우선순위 테스트',
       description: '총점 동점 시 출석일수 티어 분리',
-      startsAt: '2030-03-09T19:00:00.000Z', // KST 2030-03-10 04:00
-      endsAt: '2030-03-15T19:00:00.000Z',   // KST 2030-03-16 04:00 (2030-03-10..15)
+      startsAt: '2030-03-09T21:00:00.000Z', // KST 2030-03-10 06:00
+      endsAt: '2030-03-15T21:00:00.000Z',   // KST 2030-03-16 06:00 (2030-03-10..15)
       active: true,
       config: {},
     });

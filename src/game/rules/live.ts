@@ -22,17 +22,18 @@ export type ClientMessage =
   | { t: 'typing'; on: boolean } // 채팅 입력 중 표시 켜기·끄기
   | { t: 'ping' };
 
-export interface Presence { uid: string; nick: string; boat: number; fame: number; region: string; zone?: string | null; x: number; y: number; dir: Dir; line: boolean; bob?: Bob; look?: Look; idleMs?: number } // idleMs: 낚시 중인 사람의 첫 결과 뒤 지난 시간(서버가 보내는 시점 기준, 선택 필드. 없으면 세지 않는다)
+export interface Presence { uid: string; nick: string; boat: number; fame: number; region: string; zone?: string | null; x: number; y: number; dir: Dir; line: boolean; bob?: Bob; look?: Look; idleMs?: number; guild?: string | null } // idleMs: 낚시 중인 사람의 첫 결과 뒤 지난 시간(서버가 보내는 시점 기준, 선택 필드. 없으면 세지 않는다), guild: 길드 이름(없거나 길드가 없으면 null·생략)
 export interface ChatLine { id: number; uid: string; nick: string; text: string; at: string; staffBadge?: 'admin' | 'maintainer' }
 
 export type ServerMessage =
-  | { t: 'hello'; you: string; others: Presence[]; recentChat: ChatLine[]; recentLocalChat?: ChatLine[]; recentGuildChat?: ChatLine[]; notices?: NoticeItem[]; globalCooldownExempt?: boolean } // recentGuildChat: 길드원일 때만, notices: 마감 전·최근 마감 공지, globalCooldownExempt: 전체 채팅 쿨다운 면제 여부
+  | { t: 'hello'; you: string; others: Presence[]; recentChat: ChatLine[]; recentLocalChat?: ChatLine[]; recentGuildChat?: ChatLine[]; notices?: NoticeItem[]; globalCooldownExempt?: boolean; schoolDay?: string } // recentGuildChat: 길드원일 때만, notices: 마감 전·최근 마감 공지, globalCooldownExempt: 전체 채팅 쿨다운 면제 여부, schoolDay: 현재 어군 날짜(서버가 채운다)
   | { t: 'move'; uid: string; region: string; zone?: string | null; x: number; y: number; dir: Dir; line: boolean; bob?: Bob; look?: Look; idleMs?: number }
   | { t: 'stop'; uid: string }
   | { t: 'join'; presence: Presence }
   | { t: 'leave'; uid: string }
   | { t: 'nick'; uid: string; nick: string } // 닉네임 변경 시 다른 접속자에게 전파
   | { t: 'boat'; uid: string; boat: number } // 배 단계 변경 시 다른 접속자에게 전파
+  | { t: 'guildName'; uid: string; guild: string | null } // 가입·탈퇴·내보내기·해산·이름 바꾸기로 길드 이름이 달라질 때 접속자에게 전파(null은 길드 없음)
   | { t: 'chat'; line: ChatLine; room?: ChatRoom } // 길드 채팅은 그 길드의 접속한 길드원에게만 간다
   | { t: 'localHistory'; region: string; lines: ChatLine[] } // 지역 이동·동기화 시 해당 지역의 최근 지역 대화
   | { t: 'notices'; notices: NoticeItem[] } // 공지 변경 시 전체 연결에 즉시 동기화
@@ -43,6 +44,7 @@ export type ServerMessage =
   | { t: 'guild'; kind: 'request' | 'approved' | 'rejected' | 'updated'; guild: string; nick: string | null }
   | { t: 'mail' } // 새 우편 도착 알림. 받는 사람에게만 간다
   | { t: 'catchFx'; uid: string; region: RegionId; x: number; y: number; toX?: number; toY?: number; fishId: string; form?: FormId } // 다른 플레이어가 물고기를 낚았을 때 수면 튀어오르기 연출
+  | { t: 'schoolDay'; day: string } // KST 06:00 경계에 연결된 전체 연결에 새 어군 날짜를 보낸다
   | { t: 'error'; code: 'chat-guest' | 'chat-rate' | 'chat-length' | 'chat-restricted' | 'chat-no-guild' | 'chat-global-cooldown'; retryAfterMs?: number };
 
 /** WebSocket 경로. 게임 서버와 같은 오리진이다 */

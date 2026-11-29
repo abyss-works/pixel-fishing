@@ -272,7 +272,7 @@ export function fastTravelTargets(state: GameState, from: BaseId): FastTravelTar
 
 /** 서버 주입 수배 진실 — 오늘 클리어 횟수·완료·진행 목록은 DB가 들고 있다.
  *  라이선스 조건(도감)은 상태에서 직접 본다 — 취득 절차가 없어 행이 없다.
- *  하루 경계(KST 04:00) 집계와 의뢰 만료를 서버가 끝낸 값만 들어온다. */
+ *  하루 경계(KST 06:00) 집계와 의뢰 만료를 서버가 끝낸 값만 들어온다. */
 export interface BountyCtx {
   clearsToday: Record<BountyKind, number>; // 오늘 클리어(보상 수령)한 횟수 — 갈래별
   tickets: { questId: string; issuedAt: string }[]; // 유효·만료 가리지 않은 도전권 목록 (만료된 의뢰의 것도 포함 — 결투 확정이 만료로 거부한다)
@@ -344,7 +344,7 @@ export function canResolveChallenge(
   const q = bountyById(questId);
   if (!q || q.difficulty !== 'named') return no('bad-request');
   if (!ctx) return no('no-license');
-  // 만료 판정을 먼저 한다 — 결투 중 KST 04:00을 넘기면 의뢰도 수주 목록에서 빠지므로, 그 경우도 만료로 알린다
+  // 만료 판정을 먼저 한다 — 결투 중 KST 06:00을 넘기면 의뢰도 수주 목록에서 빠지므로, 그 경우도 만료로 알린다
   const ticket = ctx.tickets.find(t => t.questId === questId);
   if (ticket && !(ticketRemainingMs(ticket.issuedAt, Date.parse(nowISO)) > 0)) return no('ticket-expired');
   // 이미 마친 토벌은 보상 수령만 남았다 — 결투를 다시 확정하지 않는다

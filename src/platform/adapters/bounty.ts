@@ -13,7 +13,7 @@ import type { BountySnapshot } from '../api/types';
 export const kstDay = (): string =>
   new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
-/** 게임 날짜(KST 04:00 경계) — 서버가 일일 의뢰를 정하고 의뢰를 만료시키는 날짜와 같다 */
+/** 게임 날짜(KST 06:00 경계) — 서버가 일일 의뢰를 정하고 의뢰를 만료시키는 날짜와 같다 */
 export const gameDay = (): string => gameDayOf(new Date().toISOString());
 
 export async function readBounty(): Promise<BountySnapshot | null> {

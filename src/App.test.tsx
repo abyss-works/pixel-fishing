@@ -10,6 +10,7 @@ import { fmtGold } from './presentation/ui/format';
 import { resetBagView } from './presentation/views/game/tabs/bag/bagView';
 import { resetCanvasCover } from './presentation/layouts/game-stage/canvasCover';
 import { resetTimeOverride } from './features/gameplay/service/timeOverride';
+import { resetSchoolDay } from './features/gameplay/service/schoolDay';
 import { resetFishArtStyle } from './features/display/service/fishArtStyle';
 import { resetToastEnabled } from './features/display/service/toastEnabled';
 import { resetAlerts } from './platform/api/attention';
@@ -120,6 +121,7 @@ beforeEach(() => {
   resetBagView();     // 가방 보기 설정은 모듈 전역이라 케이스 사이에 새로 시작해야 한다
   resetCanvasCover(); // 캔버스 덮개도 모듈 전역
   resetTimeOverride(); // 시간대 고정도 모듈 전역 (남으면 밤/낮 캐치가 오염된다)
+  resetSchoolDay(); // 어군 날짜 store도 모듈 전역 (남으면 날짜 픽스처가 오염된다)
   resetFishArtStyle(); // 물고기 그래픽 선택도 모듈 전역
   resetToastEnabled(); // 플로팅 토스트 표시 설정도 모듈 전역
   resetAlerts(); // 알림 선호도 모듈 전역

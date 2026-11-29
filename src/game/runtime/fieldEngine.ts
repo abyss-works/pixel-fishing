@@ -252,10 +252,11 @@ export class GameFieldEngine {
     this.fxSource = source;
   }
 
-  /** 어군 교체 — 배치 날짜가 서버 값으로 바뀌면 사거리 내 어군을 다시 판정한다 */
+  /** 어군 교체 — 현재 어군이 새 배열에 없으면 옛 좌표를 버리고 진행 중 낚시를 접는다. 사거리 내 어군도 다시 판정한다 */
   setSchools(schools: School[]): void {
     if (this.schools === schools) return;
     this.schools = schools;
+    if (this.school && !schools.includes(this.school)) this.cancelFishing();
     this.refreshNearby();
   }
 

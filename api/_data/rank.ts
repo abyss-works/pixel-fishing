@@ -89,7 +89,7 @@ async function rankBoard(
   return { ...rows[0].board, ...meta };
 }
 
-/** 명성 순위 — 주간(월요일 KST 04:00 시작) 또는 누적. 같은 명성이면 도달 시각이 이른 사람이 위 */
+/** 명성 순위 — 주간(월요일 KST 06:00 시작) 또는 누적. 같은 명성이면 도달 시각이 이른 사람이 위 */
 export async function fameBoard(
   db: Executor,
   uid: string | null,
@@ -118,7 +118,7 @@ export async function fameBoard(
     where not s.restricted and not u.is_anonymous and s.fame > 0`, uid, periodMeta(window, nowIso, null, []));
 }
 
-/** 판매골드 순위 — 주간(월요일 KST 04:00 시작) 또는 누적. 같은 금액이면 도달 시각이 이른 사람이 위 */
+/** 판매골드 순위 — 주간(월요일 KST 06:00 시작) 또는 누적. 같은 금액이면 도달 시각이 이른 사람이 위 */
 export async function sellGoldBoard(
   db: Executor,
   uid: string | null,
@@ -178,7 +178,7 @@ export function namedBoard(db: Executor, uid: string | null): Promise<RankBoard>
   return recordsCountBoard(db, uid, 'normal', NAMED_IDS);
 }
 
-/** 네임드 토벌 순위 — 주간(월요일 KST 04:00 시작) 또는 누적. 같은 수면 마지막 토벌 시각이 이른 사람이 위 */
+/** 네임드 토벌 순위 — 주간(월요일 KST 06:00 시작) 또는 누적. 같은 수면 마지막 토벌 시각이 이른 사람이 위 */
 export async function namedClearsBoard(
   db: Executor,
   uid: string | null,

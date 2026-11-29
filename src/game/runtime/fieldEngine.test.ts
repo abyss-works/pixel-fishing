@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newState, rodStats, redZoneCenter } from '../rules/logic';
 import { powerZones, rodAxes } from '../rules/stats';
 import { catchTooSoon } from '../rules/pacing';
+import { CAST_RANGE } from '../rules/balance';
 import { HARBORS, WORLD, WORLD_LEGEND, WORLD_SPAWN } from '../world/regions/world';
 import { V_PORT } from '../world/regions/village';
 import { REGION_PACKS } from '../world';
@@ -347,6 +348,55 @@ describe('GameFieldEngine 위치 재설정', () => {
     (engine as unknown as { transition(p: string): void }).transition('wait');
     engine.placePlayer({ x: WORLD_SPAWN.x + 5, y: WORLD_SPAWN.y });
     expect(engine.getSnapshot().phase).toBe('idle');
+    engine.dispose();
+  });
+});
+
+describe('GameFieldEngine 어군 교체', () => {
+  const game = () => ({ ...newState(), boat: 5, rod: 10 });
+  const near = { id: 's', spot: 'pond' as const, x: WORLD_SPAWN.x, y: WORLD_SPAWN.y };
+  const far = { id: 't', spot: 'pond' as const, x: WORLD_SPAWN.x + CAST_RANGE + 100, y: WORLD_SPAWN.y };
+
+  function cast(engine: GameFieldEngine, onIdleStop = vi.fn()) {
+    const events: FieldEvent[] = [];
+    engine.updateContext(game(), false, {
+      dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+      onEvent: event => { events.push(event); },
+      onScene: noop,
+      onIdleStop,
+    });
+    engine.action();
+    return { events, onIdleStop };
+  }
+
+  it('새 어군 배열에 현재 어군이 없으면 진행 중 낚시를 접고 찌를 지운다', () => {
+    const engine = new GameFieldEngine('world', game(), [near], WORLD_SPAWN);
+    const { onIdleStop } = cast(engine);
+    expect(engine.getSnapshot().phase).toBe('wait');
+    expect(engine.getBobber()).toEqual({ x: near.x, y: near.y });
+    engine.setSchools([far]);
+    expect(engine.getSnapshot().phase).toBe('idle');
+    expect(engine.getBobber()).toBeNull();
+    expect(onIdleStop).toHaveBeenCalledTimes(1);
+    engine.dispose();
+  });
+
+  it('새 어군 배열에 현재 어군이 남아 있으면 낚시를 이어 간다', () => {
+    const engine = new GameFieldEngine('world', game(), [near], WORLD_SPAWN);
+    const { onIdleStop } = cast(engine);
+    engine.setSchools([near, far]);
+    expect(engine.getSnapshot().phase).toBe('wait');
+    expect(engine.getBobber()).toEqual({ x: near.x, y: near.y });
+    expect(onIdleStop).not.toHaveBeenCalled();
+    engine.dispose();
+  });
+
+  it('어군 교체 뒤에는 옛 좌표로 캐스팅하지 않는다', () => {
+    const engine = new GameFieldEngine('world', game(), [near], WORLD_SPAWN);
+    engine.setSchools([far]);
+    const { events } = cast(engine);
+    expect(engine.getSnapshot().phase).toBe('idle');
+    expect(events).toEqual([{ type: 'cast-denied', reason: 'range' }]);
     engine.dispose();
   });
 });

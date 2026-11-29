@@ -44,7 +44,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyHat, onWe
     <ModalCard title="옷장" onClose={onClose} fixed>
       <Inset className="flex items-center gap-4 h-[108px] px-3 shrink-0">
         <PersonSprite look={preview} scale={4} ariaLabel="확대한 미리보기" />
-        <PersonSprite look={preview} scale={2} onBoat ariaLabel="배 위 미리보기" />
+        <PersonSprite look={preview} scale={2} boatTier={game.boat} ariaLabel="배 위 미리보기" />
         <div className="flex flex-col gap-1 min-w-0">
           <span className="text-2xs text-text-dim">{caption}</span>
           <b className="text-base text-text truncate">{outfitName(pick)}, {hatById(hatOnPreview)?.name ?? '모자 없음'}</b>

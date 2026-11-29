@@ -3,7 +3,7 @@ kind: CronJob
 metadata:
   name: purge-anon
 spec:
-  schedule: "30 18 * * *"
+  schedule: "30 20 * * *"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
   jobTemplate:

@@ -36,7 +36,7 @@ describe('VHelp 금지 문자 및 구 정보 제거', () => {
     expect(t).toContain(GAME_DAY_RESET_TEXT);
     expect(t).toContain(TICKET_EXPIRY_TEXT);
     // 오늘의 운세/물약/바운티 일일 초기화 1회 + 흔적 만료 상수(TICKET_EXPIRY_TEXT) 1회 외 수동 반복 없음
-    expect(t.match(/새벽 4시/g)).toHaveLength(2);
+    expect(t.match(/새벽 6시/g)).toHaveLength(2);
   });
 });
 

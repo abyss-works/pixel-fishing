@@ -10,7 +10,6 @@ import { recentChat, recentGuildChat, recentLocalChat, saveChat } from '../_data
 import { guildIdOf } from '../_data/guilds.js';
 import { listLiveNotices } from '../_data/notices.js';
 import { saveLastPosition } from '../_data/position.js';
-import { liveIdentity } from '../_data/profile.js';
 import { flushWsMetrics } from '../_data/wsMetrics.js';
 import { database } from '../_db/client.js';
 import { reportServerIssue } from '../observability.js';
@@ -20,6 +19,7 @@ import { liveConsentAdmit } from './consentGate.js';
 import { createDrainGuard } from './drain.js';
 import { applyKeepAlive } from './keepAlive.js';
 import { attachLive } from './live.js';
+import { liveUserOf } from './liveAuth.js';
 import { createOpsAlertDispatcher, evaluateOpsAlerts } from './opsAlerts.js';
 import { createSharedCooldown, createSharedSlidingRateLimiter } from './rateLimit.js';
 import { createLiveBus } from './redisBus.js';
@@ -80,8 +80,7 @@ const live = attachLive(server, {
   authenticate: async (req) => {
     const session = await sessionOf(req.headers);
     if (!session) return null;
-    const { nick, boat, fame, staff } = await liveIdentity(database().db, session.id);
-    return { uid: session.id, nick: nick ?? '낚시꾼', boat, fame, guest: session.email === null, staff: Boolean(staff) };
+    return liveUserOf(database().db, session);
   },
   chat: {
     save: (user, text, guild, room, region) => saveChat(database().db, {

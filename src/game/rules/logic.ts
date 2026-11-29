@@ -180,7 +180,7 @@ export interface GameState {
   autoLockedIds: Record<string, string>;
   /** 오늘의 운세 — 굴린 게임 날짜에 고정된다. 첫 판정(catch·sell)에서 서버가 굴리고, 그날 안에서는 불변 */
   fortune: DailyFortune | null;
-  /** 사용 중인 비약 — 비약 id → 효과가 지속되는 게임 날짜(YYYY-MM-DD, KST 04:00 경계) */
+  /** 사용 중인 비약 — 비약 id → 효과가 지속되는 게임 날짜(YYYY-MM-DD, KST 06:00 경계) */
   potions: Record<string, string>;
 }
 
