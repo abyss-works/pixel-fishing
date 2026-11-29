@@ -6,6 +6,7 @@ import type { Bob, ChatLine, NoticeItem, ServerMessage } from '../../../game/rul
 import { glidePosition, LIVE_MOVE_MS, nextGlide } from '../../../game/rules/live';
 import type { Glide } from '../../../game/rules/live';
 import { clearFx, requestFx } from '../../display/service/fxPlayback';
+import { setSchoolDay } from '../../gameplay/service/schoolDay';
 import { useSession } from '../../account/service/session';
 import { isDocumentPrerendering } from '../../account/service/prerender';
 import { useConsentReady } from '../../account/service/consentGate';
@@ -65,6 +66,7 @@ function receive(msg: ServerMessage): void {
   if (msg.t === 'hello') {
     helloCount++;
     noticesUpdatedAt = now;
+    if (msg.schoolDay) setSchoolDay(msg.schoolDay);
     glides.clear();
     said.clear();
     typingAt.clear();
@@ -72,6 +74,8 @@ function receive(msg: ServerMessage): void {
     if (currentRegion) conn?.send({ t: 'region', region: currentRegion });
   }
   if (msg.t === 'notices') noticesUpdatedAt = now;
+  // 06:00 경계에 서버가 새 어군 날짜를 보낸다 — 세션 중에도 즉시 새 어군으로 바꾼다
+  if (msg.t === 'schoolDay') setSchoolDay(msg.day);
   if (msg.t === 'leave') { glides.delete(msg.uid); said.delete(msg.uid); typingAt.delete(msg.uid); }
   if (msg.t === 'catchFx') {
     requestFx({

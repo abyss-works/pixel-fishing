@@ -1,5 +1,5 @@
 // 수배 스냅샷 읽기 — 세션이 서기 전의 거절과 실패를 빈 값(null)으로 숨기지 않는다.
-// 하루의 경계는 서버와 같은 게임 날짜(KST 04:00)이고, 만료된 의뢰는 스냅샷에 담지 않는다.
+// 하루의 경계는 서버와 같은 게임 날짜(KST 06:00)이고, 만료된 의뢰는 스냅샷에 담지 않는다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Rows = { clears: unknown[]; progress: unknown[]; tickets: unknown[] };
@@ -13,9 +13,9 @@ vi.mock('./auth', () => ({ isCloud: true }));
 
 import { gameDay, readBounty } from './bounty';
 
-// 2026-10-19 12:00 KST — 그날의 시작은 04:00 KST = 2026-10-18T19:00:00Z
+// 2026-10-19 12:00 KST — 그날의 시작은 06:00 KST = 2026-10-18T21:00:00Z
 const NOW = '2026-10-19T03:00:00.000Z';
-const BEFORE = '2026-10-18T18:59:59.999+00:00'; // 03:59:59.999 KST — 전날
+const BEFORE = '2026-10-18T20:59:59.999+00:00'; // 05:59:59.999 KST — 전날
 const TODAY = '2026-10-19T01:00:00+00:00';
 
 describe('readBounty', () => {
@@ -41,7 +41,7 @@ describe('readBounty', () => {
     await expect(readBounty()).rejects.toMatchObject({ name: 'AppError', kind: 'network' });
   });
 
-  it('클리어 기록은 게임 날짜의 시작(KST 04:00) 이후만 갈래별로 센다', async () => {
+  it('클리어 기록은 게임 날짜의 시작(KST 06:00) 이후만 갈래별로 센다', async () => {
     state.rows.clears = [
       { kind: 'general', cleared_at: TODAY },
       { kind: 'named', cleared_at: TODAY },
@@ -76,10 +76,10 @@ describe('readBounty', () => {
 describe('gameDay', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('KST 04:00 경계의 날짜다 — 서버가 일일 의뢰를 정하는 날짜와 같다', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-18T18:59:59.000Z') }); // 03:59:59 KST
+  it('KST 06:00 경계의 날짜다 — 서버가 일일 의뢰를 정하는 날짜와 같다', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-18T20:59:59.000Z') }); // 05:59:59 KST
     expect(gameDay()).toBe('2026-10-18');
-    vi.setSystemTime(new Date('2026-10-18T19:00:00.000Z')); // 04:00 KST
+    vi.setSystemTime(new Date('2026-10-18T21:00:00.000Z')); // 06:00 KST
     expect(gameDay()).toBe('2026-10-19');
   });
 });

@@ -117,6 +117,9 @@ export function applyLiveMessage(state: LiveState, msg: ServerMessage, now: numb
         notices: msg.notices,
         noticesSynced: true,
       };
+    // 어군 날짜는 실시간 상태가 아니라 어군 배치 정본이 따로 받는다
+    case 'schoolDay':
+      return state;
     case 'chat': {
       const key = roomStateKey(msg.room);
       if (state[key].some(l => l.id === msg.line.id)) return state;

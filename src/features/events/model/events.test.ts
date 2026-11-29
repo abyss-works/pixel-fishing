@@ -292,12 +292,12 @@ describe('events 모델 셀렉터', () => {
     expect(twoView.podium[2].entry).toBeNull();
   });
 
-  it('selectEventDrawView는 KST 04:00 경계로 전체 기간 타일을 생성해 병합하고 status를 부여한다', () => {
+  it('selectEventDrawView는 KST 06:00 경계로 전체 기간 타일을 생성해 병합하고 status를 부여한다', () => {
     const fiveDayEv: LiveEventSummary = {
       ...EV_DRAW,
-      // KST 2026-12-01 04:00 ~ 2026-12-06 04:00 (반열린 구간: 12/1~12/5 5일)
-      startsAt: '2026-11-30T19:00:00.000Z',
-      endsAt: '2026-12-05T19:00:00.000Z',
+      // KST 2026-12-01 06:00 ~ 2026-12-06 06:00 (반열린 구간: 12/1~12/5 5일)
+      startsAt: '2026-11-30T21:00:00.000Z',
+      endsAt: '2026-12-05T21:00:00.000Z',
     };
     const midNow = '2026-12-03T12:00:00.000Z';
     const view = selectEventDrawView(fiveDayEv, {
@@ -330,8 +330,8 @@ describe('events 모델 셀렉터', () => {
   it('selectEventDrawView는 당일 미출석 칸을 upcoming으로 분류하고 config.days를 우선 반영한다', () => {
     const fiveDayEv: LiveEventSummary = {
       ...EV_DRAW,
-      startsAt: '2026-11-30T19:00:00.000Z',
-      endsAt: '2026-12-05T19:00:00.000Z',
+      startsAt: '2026-11-30T21:00:00.000Z',
+      endsAt: '2026-12-05T21:00:00.000Z',
     };
     const midNow = '2026-12-03T12:00:00.000Z';
     const todayUnattended = selectEventDrawView(fiveDayEv, {

@@ -43,7 +43,7 @@ export function strikeChallenge(s: ChallengeRun, hit: boolean, needHits: number)
   return { hits, misses, done: false, success: false };
 }
 
-// 도전권 만료 기준 — 발급한 게임 날짜가 끝나는 KST 04:00. 네임드 의뢰와 같은 경계에서 사라진다.
+// 도전권 만료 기준 — 발급한 게임 날짜가 끝나는 KST 06:00. 네임드 의뢰와 같은 경계에서 사라진다.
 // 표시·알림 문구·서버 판정은 모두 아래 함수와 문구만 본다(호출부가 기준을 조립하지 않는다).
 
 /** 도전권 만료 시각(ms) — 깨진 발급 시각이면 NaN */

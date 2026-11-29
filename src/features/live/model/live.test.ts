@@ -22,6 +22,11 @@ describe('applyLiveMessage', () => {
     expect(Object.keys(s.others)).toEqual(['b']);
   });
 
+  it('schoolDay 메시지는 어군 날짜만 알리므로 실시간 상태를 바꾸지 않는다', () => {
+    const s = applyLiveMessage(EMPTY_LIVE, { t: 'hello', you: 'me', others: [p('a', '가')], recentChat: [] }, 0);
+    expect(applyLiveMessage(s, { t: 'schoolDay', day: '2026-11-30' }, 1)).toBe(s);
+  });
+
   it('boat 알림을 받으면 접속자 목록의 배 단계를 즉시 갱신한다', () => {
     let s = applyLiveMessage(EMPTY_LIVE, { t: 'hello', you: 'me', others: [p('a', '가'), p('b', '나')], recentChat: [] }, 0);
     s = applyLiveMessage(s, { t: 'boat', uid: 'a', boat: 5 }, 1);

@@ -237,6 +237,23 @@ describe('ServerMessage friend', () => {
   });
 });
 
+describe('ServerMessage schoolDay', () => {
+  it('hello는 현재 어군 날짜를 선택 필드로 싣고, schoolDay 메시지는 새 날짜를 전달한다', () => {
+    type HelloMessage = Extract<ServerMessage, { t: 'hello' }>;
+    expectTypeOf<HelloMessage['schoolDay']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<Extract<ServerMessage, { t: 'schoolDay' }>>()
+      .toEqualTypeOf<{ t: 'schoolDay'; day: string }>();
+
+    const hello: ServerMessage = {
+      t: 'hello', you: 'u-1', others: [], recentChat: [], schoolDay: '2026-11-29',
+    };
+    expect(JSON.parse(JSON.stringify(hello))).toMatchObject({ t: 'hello', schoolDay: '2026-11-29' });
+
+    const msg: ServerMessage = { t: 'schoolDay', day: '2026-11-30' };
+    expect(JSON.parse(JSON.stringify(msg))).toEqual({ t: 'schoolDay', day: '2026-11-30' });
+  });
+});
+
 describe('globalChatCooldown', () => {
   it('직전 전체 채팅 시각이 없거나 10초 이상 지나면 허용한다', () => {
     expect(GLOBAL_CHAT_COOLDOWN_MS).toBe(10_000);

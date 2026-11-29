@@ -21,6 +21,7 @@ import { isKnownLocation } from '../../src/game/content/places.js';
 import type { RegionId } from '../../src/game/content/places.js';
 import { topZoneOf, zoneById } from '../../src/game/content/zones.js';
 import type { ZoneId } from '../../src/game/content/zones.js';
+import { gameDayOf, gameDayStartISO } from '../../src/game/rules/time.js';
 import type { CatchFxPayload } from './livePresence.js';
 import { isPrerenderRequest } from './prerender.js';
 import type { SharedRateLimiter } from './rateLimit.js';
@@ -200,6 +201,7 @@ const CLOSE_POLICY = 1008;
 const CLOSE_ERROR = 1011;
 // 메시지 하나의 최대 바이트. 형식 검사의 길이 상한보다 넉넉하다
 const MAX_PAYLOAD = 4096;
+const DAY_MS = 86_400_000;
 
 function reject(socket: Duplex, status: 401 | 403 | 500): void {
   const text = { 401: 'Unauthorized', 403: 'Forbidden', 500: 'Internal Server Error' }[status];
@@ -743,6 +745,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
             you: user.uid,
             others,
             recentChat,
+            schoolDay: gameDayOf(new Date(sentAt).toISOString()),
             globalCooldownExempt: Boolean(user.staff),
             ...(recentLocalChat !== undefined ? { recentLocalChat } : {}),
             ...(recentGuildChat ? { recentGuildChat } : {}),
@@ -792,6 +795,18 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     for (const c of conns.values()) opts.touchSession?.(c.user.uid, c.sessionStartedAt, nowISO);
   }, 60_000);
   sessionTimer.unref();
+  // 하루 경계(KST 06:00)에 연결된 모든 클라이언트에 새 어군 날짜를 보낸다. 다중 파드는 각자 자기 연결에 보낸다
+  let schoolDayTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleSchoolDay = (): void => {
+    const now = Date.now();
+    const nextBoundary = Date.parse(gameDayStartISO(new Date(now).toISOString())) + DAY_MS;
+    schoolDayTimer = setTimeout(() => {
+      applyLocalSendToAll({ t: 'schoolDay', day: gameDayOf(new Date().toISOString()) });
+      scheduleSchoolDay();
+    }, Math.max(0, nextBoundary - now));
+    schoolDayTimer.unref();
+  };
+  scheduleSchoolDay();
 
   return {
     presenceOf(uid) {
@@ -839,6 +854,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       unsubBus?.();
       clearInterval(timer);
       clearInterval(sessionTimer);
+      if (schoolDayTimer) clearTimeout(schoolDayTimer);
       latestUpgradeSeqByUid.clear();
       // 닫기 응답을 기다리지 않고 지금 기록한다. 모두 함께 닫히므로 떠남은 알리지 않는다
       for (const [ws, c] of conns) {

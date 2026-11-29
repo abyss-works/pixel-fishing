@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { selectAwayTraceLine, selectTraceCard } from './trace';
 
-const issued = '2026-10-16T00:00:00.000Z'; // KST 09:00 — 다음 날 KST 04:00(19:00Z)까지 유효
-const expires = Date.parse('2026-10-16T19:00:00.000Z');
+const issued = '2026-10-16T00:00:00.000Z'; // KST 09:00 — 다음 날 KST 06:00(21:00Z)까지 유효
+const expires = Date.parse('2026-10-16T21:00:00.000Z');
 const now = Date.parse(issued) + 8 * 60_000;
 const snap = (over: Partial<Parameters<typeof selectTraceCard>[0] & object> = {}) => ({
   clearsToday: { general: 0, named: 0 }, progress: [], tickets: [], ...over,
