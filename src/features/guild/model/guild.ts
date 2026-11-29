@@ -208,6 +208,9 @@ export const GUILD_ERROR_TEXT: Record<string, string> = {
   'bad-guild': '길드 정보가 올바르지 않아요.',
   'bad-sort': '목록 정렬 기준이 올바르지 않아요.',
   'rejoin-cooldown': '재가입 대기 중이라 지금은 가입하거나 새 길드를 만들 수 없어요.',
+  'invite-limit': '링크가 가득 차서 더 만들 수 없어요. 하나가 만료되거나 폐기되면 새 링크를 만들 수 있어요.',
+  'no-invite': '이미 없어진 링크예요. 목록을 다시 확인해 주세요.',
+  'bad-invite': '폐기할 링크를 찾지 못했어요. 목록을 다시 확인해 주세요.',
 };
 
 export interface GuildCooldownInfo {

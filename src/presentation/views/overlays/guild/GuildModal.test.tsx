@@ -39,6 +39,14 @@ vi.mock('../../../../features/guild/service/useGuild', () => ({
 vi.mock('../../../../features/guild/service/useGuildInvite', () => ({
   useGuildInvite: (code: string | null) => ({ preview: code ? s.preview : null, settled: code !== null, failed: false, refresh: vi.fn() }),
 }));
+vi.mock('../../../../features/guild/service/useGuildInviteKeys', () => ({
+  useGuildInviteKeys: () => ({
+    keys: [], loading: false, failed: false, refresh: vi.fn(),
+    create: vi.fn(async () => ({ ok: true, invite: { id: 'inv-new', key: 'InviteKey_0123456789ab', createdAt: at, expiresAt: at } })),
+    revoke: vi.fn(async () => ({ ok: true })),
+    sessionKey: () => null,
+  }),
+}));
 vi.mock('../../../../features/guild/service/usePublicGuilds', () => ({
   usePublicGuilds: (q: string, sort: string, enabled: boolean) => {
     s.publicQueries.push({ q, sort, enabled });
@@ -245,7 +253,7 @@ describe('GuildModal', () => {
       '길드 이름',
       '가입 방식',
       '권유 문구',
-      '고유 코드와 링크',
+      '고유 코드',
       '가입 신청',
     ]);
     expect(manageScroll.querySelectorAll('.overflow-auto')).toHaveLength(0);
@@ -290,8 +298,8 @@ describe('GuildModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '코드 복사' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('길드 코드를 복사했어요.'));
-    fireEvent.click(screen.getByRole('button', { name: '링크 복사' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('초대 링크를 복사했어요.'));
+    expect(screen.queryByRole('button', { name: '링크 복사' })).toBeNull();
+    expect(screen.getByText('길드에 들어올 때 코드를 직접 넣을 수 있어요. 초대 링크는 길드원 탭에서 만들어요.')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /자유 가입/ }));
     await waitFor(() => expect(s.act).toHaveBeenCalledWith({ op: 'settings', guildId: 'g1', joinMode: 'open' }));
     fireEvent.click(screen.getByRole('button', { name: '승인' }));
@@ -326,6 +334,17 @@ describe('GuildModal', () => {
     expect(kickDialog.textContent).not.toContain('이 길드의 개인 자유 강화가 사라지며');
     fireEvent.click(screen.getAllByRole('button', { name: '내보내기' }).at(-1) as HTMLElement);
     await waitFor(() => expect(s.act).toHaveBeenCalledWith({ op: 'remove', guildId: 'g1', uid: 'M' }));
+  });
+
+  it('길드원 탭 하단의 초대 링크 버튼이 초대 링크 창을 연다', () => {
+    s.guild = GUILD;
+    render(<GuildModal gold={500_000} artifacts={{ artifacts: [] }} setToast={vi.fn()} onGoldChanged={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '길드원' }));
+    fireEvent.click(screen.getByRole('button', { name: '초대 링크' }));
+    const dialog = within(screen.getAllByRole('dialog').at(-1) as HTMLElement);
+    expect(dialog.getByText('초대 링크')).toBeTruthy();
+    expect(dialog.getByText('링크는 24시간 동안 유효하고 여러 번 쓸 수 있어요.')).toBeTruthy();
+    expect(dialog.getByText('유효한 초대 링크가 없어요.')).toBeTruthy();
   });
 
   it('길드원은 관리 동작과 관리 탭 없이 떠나기만 한다', () => {
