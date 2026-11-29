@@ -8,11 +8,11 @@ import { SCROLL_Y, SCROLL_Y_ROWS } from './scrollArea';
 const sources = import.meta.glob('../**/*.{ts,tsx}', {
   query: '?raw', import: 'default', eager: true,
 }) as Record<string, string>;
-/** 게임 화면 전체(표현·기능·앱 진입). 관리자 화면은 따로 정한다 */
+/** 게임 화면 전체(표현·기능·앱 진입). 관리자 화면도 같은 규칙을 따른다 */
 const appSources = Object.entries(import.meta.glob('../../**/*.{ts,tsx}', {
   query: '?raw', import: 'default', eager: true,
 }) as Record<string, string>)
-  .filter(([key]) => !/\.test\.tsx?$/.test(key) && !/\/admin\//.test(key) && key !== '../../admin.tsx');
+  .filter(([key]) => !/\.test\.tsx?$/.test(key));
 const appFiles = appSources.map(([key, src]) => ({ path: key.replace(/^\.\.\/\.\.\//, ''), src }));
 
 /** glob 키 → presentation 기준 경로. 이 파일과 같은 폴더(ui)는 './X', 나머지는 '../views/X'로 온다 */
@@ -52,10 +52,6 @@ const RAW_HEADING_EXCEPTIONS = new Set<string>([]);
  *  아래는 칸 안에서 표를 가로로 굴려야 하는 자리(관리자 표, 지역 탭 표)와 양방향 표 상자라 직접 둔다(줄이기만 한다) */
 const OVERFLOW_DIRECT = /\boverflow-(?:x-|y-)?(?:auto|scroll)\b|\[overflow(?:-x|-y)?:(?:auto|scroll)\]|\boverflow(?:X|Y)?\s*:\s*['"`](?:auto|scroll)['"`]/;
 const OVERFLOW_EXCEPTIONS = new Set([
-  'views/admin/tabs/BountyFunnelSection.tsx',
-  'views/admin/tabs/ChatReportsSection.tsx',
-  'views/admin/tabs/LiveTab.tsx',
-  'views/admin/tabs/OverviewTab.tsx',
   'views/game/tabs/region/VRegion.tsx',
 ]);
 
@@ -193,11 +189,11 @@ const hasVscrollWithoutBar = (line: string) =>
   /pf-vscroll/.test(line) && !/pf-scroll-panel|pf-scroll-hud|(?<![\w-])pf-scroll(?![\w-])/.test(line);
 
 /** 공용 상수(SCROLL_Y) 없이 pf-vscroll을 직접 쓰는 자리 — 세로 스크롤 칸은 공용 상수로 쓴다.
- *  관리자와 개발 도구 화면은 이 규칙을 따로 정한다 */
+ *  개발 도구 화면은 이 규칙을 따로 정한다 */
 const VSCROLL_LITERAL_EXCEPTIONS = new Set([
   'layouts/sidebar/index.tsx',         // 막대를 숨기는 사이드바
 ]);
-const isAdminOrDevtools = (path: string) => /^views\/(?:admin|devtools)\//.test(path);
+const isDevtools = (path: string) => path.startsWith('views/devtools/');
 
 /** 세로 스크롤을 거는 줄이 막대 자리(scrollbar-gutter)를 확보하지 않는 자리 */
 const SCROLL_LINE = /pf-vscroll|\boverflow-(?:y-)?(?:auto|scroll)\b|\[overflow(?:-y)?:(?:auto|scroll)\]/;
@@ -441,7 +437,7 @@ describe('UI 시스템 가드', () => {
   });
 
   it('화면의 세로 스크롤 칸은 공용 상수(SCROLL_Y)를 쓴다 — pf-vscroll 직접 지정은 예외 목록의 자리만', () => {
-    const using = screenFiles.filter(f => !isAdminOrDevtools(f.path) && /pf-vscroll/.test(f.src)).map(f => f.path);
+    const using = screenFiles.filter(f => !isDevtools(f.path) && /pf-vscroll/.test(f.src)).map(f => f.path);
     expect(using.filter(p => !VSCROLL_LITERAL_EXCEPTIONS.has(p))).toEqual([]);
     expect([...VSCROLL_LITERAL_EXCEPTIONS].filter(p => !using.includes(p))).toEqual([]);
   });
@@ -464,7 +460,7 @@ describe('UI 시스템 가드', () => {
     const targets = Object.entries(sources)
       .map(([key, src]) => ({ path: rel(key), src }))
       .filter(f => /^(views|layouts|ui)\//.test(f.path) && !isTestFile(f.path)
-        && !isAdminOrDevtools(f.path) && !GUTTER_EXCEPTIONS.has(f.path));
+        && !isDevtools(f.path) && !GUTTER_EXCEPTIONS.has(f.path));
     for (const { path, src } of targets) {
       src.split('\n').forEach((line, i) => {
         if (SCROLL_LINE.test(line) && !GUTTER.test(line)) offenders.push(`${path}:${i + 1}`);
@@ -722,9 +718,10 @@ describe('UI 시스템 가드', () => {
   });
 
   // UI 규칙 가드 — 게임 화면과 공용 UI는 둥근 모서리(예외 제외), 완료/잠금 opacity 흐림, 네이티브 title, PillButton,
-  // 2px 두꺼운 테두리·베벨, 가운뎃점·대시([·—–])를 쓰지 않는다 (admin/devtools 제외)
+  // 2px 두꺼운 테두리·베벨, 가운뎃점·대시([·—–])를 쓰지 않는다 (devtools 제외)
   const isGameUi = (p: string) =>
     p.startsWith('ui/') || p.startsWith('layouts/') || p.startsWith('views/game/') || p.startsWith('views/overlays/');
+  const isGameOrAdminUi = (p: string) => isGameUi(p) || p.startsWith('views/admin/');
 
   const ROUNDED_RE = /\brounded-(?:sm|md|lg|full|\[[^\]]+\])\b/;
   const ROUNDED_EXCEPTIONS = new Set([
@@ -749,8 +746,8 @@ describe('UI 시스템 가드', () => {
   });
 
   const NATIVE_TITLE_RE = /<[a-z][^>]*\stitle=/;
-  it('게임 UI는 브라우저 기본 title 속성 툴팁을 쓰지 않는다', () => {
-    const targets = presentationFiles.filter(f => isGameUi(f.path));
+  it('게임·관리자 UI는 브라우저 기본 title 속성 툴팁을 쓰지 않는다', () => {
+    const targets = presentationFiles.filter(f => isGameOrAdminUi(f.path));
     const offenders = targets.filter(f => NATIVE_TITLE_RE.test(f.src)).map(f => f.path);
     expect(offenders).toEqual([]);
   });
@@ -823,16 +820,15 @@ describe('UI 시스템 가드', () => {
   });
 
   const PUNCT_RE = /[·—–]/;
-  it('게임 UI와 기능 모델 코드 문자열은 가운뎃점·줄표를 쓰지 않는다', () => {
+  it('게임·관리자 UI와 기능 모델 코드 문자열은 가운뎃점·줄표를 쓰지 않는다', () => {
     const targets = appFiles.filter(
-      f => !f.path.includes('/admin/') && !f.path.includes('/devtools/')
-        && !f.path.startsWith('views/admin/') && !f.path.startsWith('views/devtools/'),
+      f => !f.path.includes('/devtools/') && !f.path.startsWith('views/devtools/'),
     );
     expect(targets.some(f => f.path === 'core/errors.ts')).toBe(true);
     expect(targets.some(f => f.path === 'platform/adapters/auth.ts')).toBe(true);
     expect(targets.some(f => f.path === 'shared/lib/format.ts')).toBe(true);
-    // 관리자 진입점은 게임 화면 가드 대상이 아니고, 게임 진입점은 대상이다
-    expect(targets.some(f => f.path === 'admin.tsx')).toBe(false);
+    // 관리자 진입점도 대상이다
+    expect(targets.some(f => f.path === 'admin.tsx')).toBe(true);
     expect(targets.some(f => f.path === 'App.tsx')).toBe(true);
     const offenders = targets.filter(f => PUNCT_RE.test(stripComments(f.src, f.path.endsWith('.tsx')))).map(f => f.path);
     expect(offenders).toEqual([]);
@@ -1049,12 +1045,11 @@ describe('UI 시스템 가드', () => {
     expect(locked).toMatch(/<TipCard\b/);
   });
 
-  // 기획·구현 내부 용어와 AI 슬롭 문구 재유입 가드 (테스트·admin·devtools·patchnotes·주석 제외)
+  // 기획·구현 내부 용어와 AI 슬롭 문구 재유입 가드 (테스트·devtools·patchnotes·주석 제외)
   const SLOP_COPY_RE = /한국 시간 새벽|운 배율|일반 폼|돌연변이 폼|클라우드 세이브|을\(를\)|친구 성사/;
   it('게임·기능·화면 노출 코드 문자열은 기획·시간대·구현 직역 용어를 쓰지 않는다', () => {
     const targets = [...gameFiles, ...featureFiles, ...presentationFiles].filter(
-      f => !f.path.includes('/admin/') && !f.path.includes('/devtools/')
-        && !f.path.startsWith('views/admin/') && !f.path.startsWith('views/devtools/')
+      f => !f.path.includes('/devtools/') && !f.path.startsWith('views/devtools/')
         && !f.path.includes('patchnotes'),
     );
     const offenders = targets.filter(f => SLOP_COPY_RE.test(stripComments(f.src, f.path.endsWith('.tsx')))).map(f => f.path);

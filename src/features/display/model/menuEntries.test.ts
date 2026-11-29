@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { NO_GUILD_EFFECTS } from '../../../game/rules/guild';
 import type { GuildInfo } from '../../guild/model/guild';
-import { menuGroups, menuKeys, menuMarks, menuMarkName } from './menuEntries';
+import { guildMenuBadges, guildMenuLabel, menuAlerts, menuBadges, menuGroups, menuKeys, menuMarks, questBadges, questMenuLabel } from './menuEntries';
 import type { RewardLine } from './rewardsDue';
 
 describe('메뉴 줄 항목 순서 및 그룹', () => {
-  it('상태(운세·랭킹), 활동(업적·의뢰), 소통(길드·친구·우편함) 순서이고 운세·업적·의뢰는 늘 있다', () => {
+  it('정보(운세·랭킹), 활동(업적·의뢰), 소통(길드·친구·우편함) 순서이고 운세·업적·의뢰는 늘 있다', () => {
     expect(menuKeys({ ranking: true, guild: true, friends: true, mailbox: true }))
       .toEqual(['fortune', 'ranking', 'achievements', 'quests', 'guild', 'friends', 'mailbox']);
     expect(menuKeys({ ranking: false, guild: false, friends: false, mailbox: false }))
       .toEqual(['fortune', 'achievements', 'quests']);
     expect(menuGroups({ ranking: true, guild: true, friends: true, mailbox: true })).toEqual([
-      { key: 'status', label: '상태', keys: ['fortune', 'ranking'] },
+      { key: 'status', label: '정보', keys: ['fortune', 'ranking'] },
       { key: 'activity', label: '활동', keys: ['achievements', 'quests'] },
       { key: 'social', label: '소통', keys: ['guild', 'friends', 'mailbox'] },
     ]);
@@ -104,10 +104,36 @@ describe('메뉴 표식', () => {
       .toEqual({ items: {}, button: null });
   });
 
-  it('접근성 이름은 표식이 있을 때 줄 이름 뒤에 상태를 싣는다', () => {
-    expect(menuMarkName('의뢰', 'reward')).toBe('의뢰, 받을 보상 있음');
-    expect(menuMarkName('우편함', 'mail')).toBe('우편함, 읽지 않은 우편 있음');
-    expect(menuMarkName('친구', 'accent')).toBe('친구, 새 알림 있음');
-    expect(menuMarkName('운세', undefined)).toBe('운세');
+
+  it('배지는 의뢰 남은 클리어, 업적 수령 가능 수, 길드 신청과 개인 강화 포인트, 친구 요청, 읽지 않은 우편에 붙는다', () => {
+    const g = makeGuild({ requests: [{ uid: 'r1', nick: '산호', requestedAt: '2026-11-05T00:00:00.000Z' }] });
+    expect(menuBadges({ clears: { general: 2, named: 1 }, claimable: 3, friendRequests: 4, guild: g, mailboxPending: 5 })).toEqual({
+      quests: [{ tone: 'gold', count: 2 }, { tone: 'named', count: 1 }],
+      achievements: [{ tone: 'gold', count: 3 }],
+      guild: [{ tone: 'danger', count: 1 }],
+      friends: [{ tone: 'danger', count: 4 }],
+      mailbox: [{ tone: 'danger', count: 5 }],
+    });
+  });
+
+  it('새 알림은 업적 수령 가능, 친구 요청, 길드장의 가입 신청, 읽지 않은 우편에만 켠다', () => {
+    const g = makeGuild({ requests: [{ uid: 'r1', nick: '산호', requestedAt: '2026-11-05T00:00:00.000Z' }] });
+    expect(menuAlerts({ claimable: 3, friendRequests: 4, guild: g, mailboxPending: 5 })).toEqual({
+      achievements: 'gold',
+      friends: 'danger',
+      guild: 'danger',
+      mailbox: 'danger',
+    });
+    expect(menuAlerts({ claimable: 0, friendRequests: 0, guild: makeGuild({ role: 'member' }), mailboxPending: 0 })).toEqual({});
+  });
+
+  it('의뢰와 길드 배지 접근성 이름은 남은 수를 싣고, 남은 수가 없으면 라벨만 쓴다', () => {
+    expect(questBadges({ general: 2, named: 1 })).toEqual([{ tone: 'gold', count: 2 }, { tone: 'named', count: 1 }]);
+    expect(questBadges(null)).toEqual([]);
+    expect(questMenuLabel({ general: 2, named: 1 })).toBe('의뢰, 오늘 남은 클리어 일반 2 네임드 1');
+    expect(questMenuLabel({ general: 0, named: 0 })).toBe('의뢰');
+    expect(guildMenuBadges(makeGuild({ role: 'member', growth: { level: 7, total: 350_000, floor: 350_000, next: 550_000 } })))
+      .toEqual([{ tone: 'guild', count: 2 }]);
+    expect(guildMenuLabel(null)).toBe('길드');
   });
 });

@@ -1,4 +1,4 @@
-// 유저 상세 모달 — 스냅샷, 관리 조치(우편, 제재, 세션 강제 종료), 세션 기록, 게임 상태 상세, 이벤트 타임라인.
+// 유저 상세 모달, 스냅샷, 관리 조치(우편, 제재, 세션 강제 종료), 세션 기록, 게임 상태 상세, 이벤트 타임라인.
 import { useMemo, useState } from 'react';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
@@ -8,6 +8,7 @@ import Modal from '../../../ui/Modal';
 import Note from '../../../ui/Note';
 import SubTabs from '../../../ui/SubTabs';
 import TableBox from '../../../ui/TableBox';
+import { SCROLL_Y_ROWS } from '../../../ui/scrollArea';
 import { cx } from '../../../ui/cx';
 import { useDialogs } from '../../../ui/useDialogs';
 import { adminGradeName, fmtNum, fmtDT, eventSummary, EVENT_LABELS, formatAdminEnergy, RISKY_EVENT_TYPES } from '../../../../features/admin/model/metrics';
@@ -59,7 +60,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
     () => selectAdminUserDetail(user.user_id, events, flags),
     [user.user_id, events, flags],
   );
-  // 확인 창은 모달의 형제로 그린다 — 모달 상자 안에 두면 상자의 스크롤 영역에 갇힌다
+  // 확인 창은 모달의 형제로 그린다, 모달 상자 안에 두면 상자의 스크롤 영역에 갇힌다
   const { confirm, dialogs } = useDialogs();
 
   return (
@@ -95,7 +96,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
                 {canViewEmail && <KeyValueRow label="가입" value={fmtDT(user.signed_up_at)} />}
                 {canViewEmail && <KeyValueRow label="마지막 로그인" value={fmtDT(user.last_sign_in_at)} />}
                 <KeyValueRow label="세이브 버전" value={`v${String(user.save_version ?? '?')}`} />
-                <KeyValueRow label="연타 (간격 2초 미만, 7일)" value={
+                <KeyValueRow label="최근 7일 연타 (간격 2초 미만)" value={
                   <span className={cx(flag && flag.fast_gap_7d > 0 && 'text-danger')}>{flag?.fast_gap_7d ?? 0}건</span>
                 } />
               </Cell>
@@ -130,7 +131,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
                   </div>
                 )}
                 {!loading && !error && events.length > 0 && (
-                  <ul className="pf-scroll-panel flex max-h-[260px] flex-col divide-y divide-line pf-vscroll select-text">
+                  <ul className={`${SCROLL_Y_ROWS} flex max-h-[260px] flex-col divide-y divide-line select-text`}>
                     {events.map((e, i) => (
                       <li key={e.id} className={cx('px-2 py-1 flex items-baseline gap-2 text-xs',
                                                    fastGaps.has(i) && 'bg-danger/10')}>
@@ -141,7 +142,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
                                             RISKY_EVENT_TYPES.has(e.type) ? 'text-danger' : 'text-gold')}>
                           {EVENT_LABELS[e.type] ?? e.type}
                         </span>
-                        <span className="min-w-0 truncate text-text">
+                        <span className="min-w-0 whitespace-pre-line text-text">
                           {eventSummary(e.type, e.payload)}
                         </span>
                         {fastGaps.has(i) && <span className="ml-auto text-2xs text-danger shrink-0">연타?</span>}
@@ -181,10 +182,9 @@ function UserStateCell({ state, loading, error, onRetry }: {
           {!state.hasSave && (
             <Note size="2xs" className="my-0 px-3 py-2">저장 상태가 아직 없어요.</Note>
           )}
-          <KeyValueRow
-            label="도감 현황"
-            value={`일반 ${state.dex.normal}/${state.dex.normalTotal}, 돌연변이 ${state.dex.variant}/${state.dex.variantTotal}, 네임드 ${state.dex.named}/${state.dex.namedTotal}`}
-          />
+          <KeyValueRow label="도감 일반" value={`${state.dex.normal}/${state.dex.normalTotal}`} />
+          <KeyValueRow label="도감 돌연변이" value={`${state.dex.variant}/${state.dex.variantTotal}`} />
+          <KeyValueRow label="도감 네임드" value={`${state.dex.named}/${state.dex.namedTotal}`} />
           <KeyValueRow
             label="네임드 토벌"
             value={`${fmtNum(state.bounty.namedClears)}회 (${state.bounty.namedDistinctClears}/${state.bounty.namedTotal}종)`}
@@ -197,7 +197,7 @@ function UserStateCell({ state, loading, error, onRetry }: {
                   <span key={a.id} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
                     {a.name}
                     <span className="text-text-dim ml-1">
-                      ({a.id}{a.grade ? `, ${adminGradeName(a.grade)}` : ''}{a.level !== null ? ` Lv.${a.level}` : ''})
+                      ({a.id}{a.grade ? ` 및 ${adminGradeName(a.grade)}` : ''}{a.level !== null ? ` Lv.${a.level}` : ''})
                     </span>
                   </span>
                 ))}
@@ -213,7 +213,7 @@ function UserStateCell({ state, loading, error, onRetry }: {
                     equippedHatId === h.id ? 'border-gold text-gold' : 'border-line')}>
                     {h.name}
                     <span className="text-text-dim ml-1">
-                      ({h.source === 'gold' ? '골드' : h.source === 'event' ? '이벤트' : '업적'}{equippedHatId === h.id ? ', 착용 중' : ''})
+                      ({h.source === 'gold' ? '골드' : h.source === 'event' ? '이벤트' : '업적'}{equippedHatId === h.id ? ' 및 착용 중' : ''})
                     </span>
                   </span>
                 ))}
@@ -236,36 +236,49 @@ function UserStateCell({ state, loading, error, onRetry }: {
               </span>
             )}
           />
-          <KeyValueRow
-            label="기운 4종"
-            value={`일반 ${formatAdminEnergy(state.cooking.energy.common)}, 희귀 ${formatAdminEnergy(state.cooking.energy.rare)}, 영웅 ${formatAdminEnergy(state.cooking.energy.epic)}, 전설 ${formatAdminEnergy(state.cooking.energy.legendary)}`}
-          />
+          <KeyValueRow label="일반 기운" value={formatAdminEnergy(state.cooking.energy.common)} />
+          <KeyValueRow label="희귀 기운" value={formatAdminEnergy(state.cooking.energy.rare)} />
+          <KeyValueRow label="영웅 기운" value={formatAdminEnergy(state.cooking.energy.epic)} />
+          <KeyValueRow label="전설 기운" value={formatAdminEnergy(state.cooking.energy.legendary)} />
           <KeyValueRow
             label="보유 요리"
-            value={[
-              state.cooking.cooked.length > 0
-                ? state.cooking.cooked.map(c => `${c.name} ×${c.count}`).join(', ')
-                : '없음',
-              state.cooking.inProgress
-                ? `조리 중: ${state.cooking.inProgress.name} ×${state.cooking.inProgress.count}${state.cooking.inProgress.id ? ` (${state.cooking.inProgress.id})` : ''}`
-                : null,
-            ].filter(Boolean).join(', ')}
+            value={state.cooking.cooked.length === 0 && !state.cooking.inProgress ? '없음' : (
+              <span className="flex flex-col items-end gap-0.5">
+                {state.cooking.cooked.map(c => (
+                  <span key={c.id}>{`${c.name} ×${c.count}`}</span>
+                ))}
+                {state.cooking.inProgress && (
+                  <span>
+                    {`조리 중: ${state.cooking.inProgress.name} ×${state.cooking.inProgress.count}${state.cooking.inProgress.id ? ` (${state.cooking.inProgress.id})` : ''}`}
+                  </span>
+                )}
+              </span>
+            )}
           />
           <KeyValueRow
             label={`조리 대기열 (${state.cooking.queue?.length ?? 0})`}
             value={!state.cooking.queue || state.cooking.queue.length === 0 ? '없음' : (
-              state.cooking.queue.map(q => `${q.name} ×${q.count}${q.id ? ` (${q.id})` : ''}`).join(', ')
+              <span className="flex flex-col items-end gap-0.5">
+                {state.cooking.queue.map(q => (
+                  <span key={q.id ?? q.recipe}>{`${q.name} ×${q.count}${q.id ? ` (${q.id})` : ''}`}</span>
+                ))}
+              </span>
             )}
           />
           <KeyValueRow
             label="활성 슬롯"
-            value={[
-              `도시락 ${state.cooking.slots.lunch ? `${state.cooking.slots.lunch.name} (${fmtDT(state.cooking.slots.lunch.endsAt)}까지)` : '비어 있음'}`,
-              `미끼 ${state.cooking.slots.bait ? `${state.cooking.slots.bait.name} (${fmtDT(state.cooking.slots.bait.endsAt)}까지)` : '비어 있음'}`,
-              state.cooking.slots.bait2 ? `미끼2 ${state.cooking.slots.bait2.name} (${fmtDT(state.cooking.slots.bait2.endsAt)}까지)` : null,
-            ].filter(Boolean).join(', ')}
+            value={
+              <span className="flex flex-col items-end gap-0.5">
+                <span>{`도시락 ${state.cooking.slots.lunch ? `${state.cooking.slots.lunch.name} (${fmtDT(state.cooking.slots.lunch.endsAt)}까지)` : '비어 있음'}`}</span>
+                <span>{`미끼 ${state.cooking.slots.bait ? `${state.cooking.slots.bait.name} (${fmtDT(state.cooking.slots.bait.endsAt)}까지)` : '비어 있음'}`}</span>
+                {state.cooking.slots.bait2 && (
+                  <span>{`미끼2 ${state.cooking.slots.bait2.name} (${fmtDT(state.cooking.slots.bait2.endsAt)}까지)`}</span>
+                )}
+              </span>
+            }
           />
-          <KeyValueRow label="가방, 전시 개체" value={`가방 ${fmtNum(state.instances.bag)}마리, 전시 ${fmtNum(state.instances.exhibit)}마리`} />
+          <KeyValueRow label="가방" value={`${fmtNum(state.instances.bag)}마리`} />
+          <KeyValueRow label="전시 개체" value={`${fmtNum(state.instances.exhibit)}마리`} />
           <KeyValueRow
             label={`최근 잡은 가방 어종 (${recentBag.length})`}
             value={recentBag.length === 0 ? '없음' : (
@@ -286,13 +299,23 @@ function UserStateCell({ state, loading, error, onRetry }: {
               <KeyValueRow label="활성 로그인 세션" value={`${fmtNum(progression.activeSessions)}건`} />
               <KeyValueRow
                 label="방문 지역"
-                value={progression.visited.length === 0
-                  ? '없음'
-                  : progression.visited.map(v => REGION_NAMES[v] ?? v).join(', ')}
+                value={progression.visited.length === 0 ? '없음' : (
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {progression.visited.map(v => (
+                      <span key={v} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
+                        {REGION_NAMES[v] ?? v}
+                      </span>
+                    ))}
+                  </span>
+                )}
               />
               <KeyValueRow
                 label={`사용 쿠폰 (${progression.coupons.length})`}
-                value={progression.coupons.length === 0 ? '없음' : progression.coupons.join(', ')}
+                value={progression.coupons.length === 0 ? '없음' : (
+                  <span className="flex flex-col items-end gap-0.5">
+                    {progression.coupons.map(code => <span key={code}>{code}</span>)}
+                  </span>
+                )}
               />
               <KeyValueRow
                 label={`진행 중 수배 (${progression.bountyProgress.length})`}
@@ -308,8 +331,13 @@ function UserStateCell({ state, loading, error, onRetry }: {
               />
               <KeyValueRow
                 label={`활성 도전권 (${progression.bountyTickets.length})`}
-                value={progression.bountyTickets.length === 0 ? '없음'
-                  : progression.bountyTickets.map(t => `${t.questId} (${fmtDT(t.issuedAt)})`).join(', ')}
+                value={progression.bountyTickets.length === 0 ? '없음' : (
+                  <span className="flex flex-col items-end gap-0.5">
+                    {progression.bountyTickets.map(t => (
+                      <span key={`${t.questId}-${t.issuedAt}`}>{`${t.questId} (${fmtDT(t.issuedAt)})`}</span>
+                    ))}
+                  </span>
+                )}
               />
             </>
           )}
@@ -343,7 +371,7 @@ function UserSessions({ user }: { user: AdminUserRow }) {
               {sessions.map(s => (
                 <tr key={s.id}>
                   <td className="whitespace-nowrap text-xs">{fmtDT(s.startedAt)}</td>
-                  <td className="whitespace-nowrap text-xs text-text-dim">{fmtDT(s.endedAt)}</td>
+                  <td className="whitespace-nowrap text-xs text-text-dim">{s.endedAt ? fmtDT(s.endedAt) : '진행 중'}</td>
                   <td className="whitespace-nowrap text-right text-xs">{fmtDuration(s.durationSec)}</td>
                 </tr>
               ))}

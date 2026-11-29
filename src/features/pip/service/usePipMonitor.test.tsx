@@ -54,7 +54,7 @@ beforeEach(() => {
   resetFxPlayback();
   resetPipLiveState();
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); resetPipLiveState(); resetFxPlayback(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); resetPipLiveState(); resetFxPlayback(); });
 
 describe('usePipMonitor 효과 지시 연동', () => {
   it('버퍼가 먼저 오고 지시가 나중에 와도 도약을 한 번만 재생한다', async () => {
@@ -101,5 +101,118 @@ describe('usePipMonitor 효과 지시 연동', () => {
     const { result } = await mountOpen();
     act(() => { recordPipCatch(catchResult('c-5')); fxFor('c-5', 'catch.legendaryOrFirstVariant'); });
     expect(result.current.leapTrigger?.intensity).toBe('largest');
+  });
+});
+
+async function openWindow() {
+  const win = fakeWindow();
+  pipMock.open.mockResolvedValue(win);
+  const hook = renderHook(() => usePipMonitor({
+    game: newState(), scene: { kind: 'region', id: 'village' }, pipCss: '',
+  }));
+  await act(async () => { await hook.result.current.togglePip(); });
+  return { hook, win };
+}
+
+function mountMonitor() {
+  return renderHook(() => usePipMonitor({
+    game: newState(), scene: { kind: 'region', id: 'village' }, pipCss: '',
+  }));
+}
+
+describe('usePipMonitor 게임 탭 활성 판정', () => {
+  it('게임 탭 문서가 보이고 포커스가 있으면 활성으로 시작한다', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { result } = mountMonitor();
+    expect(result.current.gameTabActive).toBe(true);
+  });
+
+  it('게임 탭 창이 포커스를 잃으면 비활성으로 바뀐다', () => {
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { result } = mountMonitor();
+    act(() => {
+      hasFocus.mockReturnValue(false);
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(result.current.gameTabActive).toBe(false);
+  });
+
+  it('게임 탭 창이 포커스를 되찾고 문서가 보이면 활성으로 바뀐다', () => {
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const { result } = mountMonitor();
+    expect(result.current.gameTabActive).toBe(false);
+    act(() => {
+      hasFocus.mockReturnValue(true);
+      hidden.mockReturnValue(false);
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(result.current.gameTabActive).toBe(true);
+  });
+
+  it('다른 탭으로 전환해 문서가 숨겨지면 비활성으로 바뀐다', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { result } = mountMonitor();
+    act(() => {
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(result.current.gameTabActive).toBe(false);
+  });
+
+  it('문서가 다시 보이고 포커스가 있으면 활성으로 바뀐다', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const { result } = mountMonitor();
+    expect(result.current.gameTabActive).toBe(false);
+    act(() => {
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(result.current.gameTabActive).toBe(true);
+  });
+
+  it('미니창을 연 뒤 PiP 창이 포커스를 가져간 상태로 동기화한다', async () => {
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { result } = mountMonitor();
+    expect(result.current.gameTabActive).toBe(true);
+    pipMock.open.mockResolvedValue(fakeWindow());
+    hasFocus.mockReturnValue(false);
+    await act(async () => { await result.current.togglePip(); });
+    expect(result.current.isOpen).toBe(true);
+    expect(result.current.gameTabActive).toBe(false);
+  });
+});
+
+describe('usePipMonitor 수명주기', () => {
+  it('오프너 탭의 포커스·가시성 변화로는 미니창을 닫지 않는다', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const { hook, win } = await openWindow();
+    expect(hook.result.current.isOpen).toBe(true);
+    vi.setSystemTime(Date.now() + 1_000);
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(win.close).not.toHaveBeenCalled();
+    expect(hook.result.current.isOpen).toBe(true);
+  });
+
+  it('오프너 탭의 pagehide 이벤트로 미니창을 닫는다', async () => {
+    const { win } = await openWindow();
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    expect(win.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('미니창 버튼을 다시 누르면 미니창을 닫는다', async () => {
+    const { hook, win } = await openWindow();
+    await act(async () => { await hook.result.current.togglePip(); });
+    expect(win.close).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.isOpen).toBe(false);
   });
 });

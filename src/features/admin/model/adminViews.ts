@@ -6,7 +6,7 @@ import type {
 import { percentile } from './metrics';
 import { OPEN_WORLD_ZONE_UNLOCKS, REGION_ORDER } from './regions';
 
-/** DB 숫자 열은 number·string·null 어느 형태로도 올 수 있다. */
+/** DB 숫자 열은 number, string, null 어느 형태로도 올 수 있다. */
 export const adminNumber = (value: number | string | null): number =>
   value === null ? NaN : Number(value);
 
@@ -77,7 +77,7 @@ const buildRodHistFromCounts = (entries: ReadonlyArray<{ level: number; count: n
   return { values, labels: values.map((_, index) => `${min + index}`), min };
 };
 
-/** 배·낚싯대·지역 분포와 다음 배 명성 게이트 정체 데이터를 만든다. 사전 집계가 있으면 분포·도달·게이트 총합을 집계에서 읽는다. */
+/** 배, 낚싯대, 지역 분포와 다음 배 명성 게이트 정체 데이터를 만든다. 사전 집계가 있으면 분포, 도달, 게이트 총합을 집계에서 읽는다. */
 export function selectProgressionDashboard(
   users: readonly AdminUserRow[],
   aggregates?: AdminUserAggregates | null,
@@ -209,7 +209,7 @@ export interface AntiAbuseRows {
   restricted: AdminUserRow[];
 }
 
-/** 이상탐지 탭에서 정렬·필터하는 운영 자료를 만든다. */
+/** 이상탐지 탭에서 정렬, 필터하는 운영 자료를 만든다. */
 export function selectAntiAbuseRows(
   users: readonly AdminUserRow[], flags: readonly AdminSpamFlagRow[],
 ): AntiAbuseRows {
@@ -283,7 +283,7 @@ export function adminUserLabel(user: AdminIdentity): string {
   const name = user.nickname ?? '이름 없음';
   if (user.opHandle) return user.is_anonymous === true ? `${name}(게스트)` : name;
   if (!user.email && user.is_anonymous === false) return name;
-  const contact = user.is_anonymous === true ? '게스트' : user.email ?? '—';
+  const contact = user.is_anonymous === true ? '게스트' : user.email ?? '--';
   return `${name}(${contact})`;
 }
 
@@ -320,7 +320,7 @@ export function splitDormantGuests(users: readonly AdminUserRow[]): { active: Ad
   return { active, dormant };
 }
 
-/** 사용자 명부 검색을 계정 id·불투명 핸들·이메일·닉네임의 대소문자 구분 없는 부분 일치로 처리한다. */
+/** 사용자 명부 검색을 계정 id, 불투명 핸들, 이메일, 닉네임의 대소문자 구분 없는 부분 일치로 처리한다. */
 export function filterAdminUsers(users: readonly AdminUserRow[], query: string): AdminUserRow[] {
   const normalized = query.trim().toLowerCase();
   return users.filter(user => !normalized || user.user_id.toLowerCase().includes(normalized)
@@ -335,7 +335,7 @@ export interface AdminUserDetailData {
   fastGaps: Set<number>;
 }
 
-/** 한 사용자 감사 창의 이벤트 집계·연타 인덱스와 연타·판정 플래그를 추린다. */
+/** 한 사용자 감사 창의 이벤트 집계, 연타 인덱스와 연타, 판정 플래그를 추린다. */
 export function selectAdminUserDetail(
   userId: string, events: readonly AdminEventRow[], flags: readonly AdminSpamFlagRow[],
 ): AdminUserDetailData {

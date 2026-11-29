@@ -1,4 +1,4 @@
-// 라이브 지표 구역 — 밸런스 탭에서 시뮬레이션 위에 놓이는 실측 지표 카드들이다.
+// 라이브 지표 구역, 밸런스 탭에서 시뮬레이션 위에 놓이는 실측 지표 카드들이다.
 // 요약 보기에서는 경제 탭과 중복되는 골드 유입/유출을 빼고 판정 분포만 간결하게 보여준다.
 import { SPOTS } from '../../../../game/content/spots';
 import { boatNameOf } from '../../../../game/rules/logic';
@@ -10,11 +10,11 @@ import { AdminCard, AdminSplit, AdminTableWrap, TabState } from '../layout';
 import type { AdminViewMode } from '../viewMode';
 
 const spotName = (id: string | null) => (id === null ? '기록 없음' : SPOTS.find(s => s.id === id)?.name ?? id);
-const gold = (v: number | null) => (v === null ? '—' : fmtGold(v));
-const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
+const gold = (v: number | null) => (v === null ? '--' : fmtGold(v));
+const pct = (v: number | null) => (v === null ? '--' : `${v}%`);
 
 export default function BalanceLiveSection({ granted, mode = 'detail' }: {
-  /** 관리자 세션 여부 — 조회 상태 문구를 고른다(조회 자체는 훅이 granted일 때만 한다) */
+  /** 관리자 세션 여부, 조회 상태 문구를 고른다(조회 자체는 훅이 granted일 때만 한다) */
   granted: boolean;
   mode?: AdminViewMode;
 }) {
@@ -32,7 +32,7 @@ export default function BalanceLiveSection({ granted, mode = 'detail' }: {
   const judgmentCard = (
     <AdminCard title={`판정 분포 (최근 ${BALANCE_LIVE_DAYS}일)`}>
       <AdminTableWrap>
-        <DataTable className="pf-admin-table">
+        <DataTable>
           <thead><tr><th>판정</th><th>낚시</th><th>비율</th></tr></thead>
           <tbody>
             {data.judgment.map(r => (
@@ -69,7 +69,7 @@ export default function BalanceLiveSection({ granted, mode = 'detail' }: {
 
       <AdminCard title="체류 해역">
         <AdminTableWrap>
-          <DataTable className="pf-admin-table">
+          <DataTable>
             <thead><tr><th>해역</th><th>낚시</th><th>사용자</th></tr></thead>
             <tbody>
               {data.spots.map(r => (
@@ -82,7 +82,7 @@ export default function BalanceLiveSection({ granted, mode = 'detail' }: {
 
       <AdminCard title="진행 분포">
         <AdminTableWrap>
-          <DataTable className="pf-admin-table">
+          <DataTable>
             <thead><tr><th>배</th><th>사용자</th><th>이탈(7일 미접속)</th><th>이탈 평균 명성</th></tr></thead>
             <tbody>
               {data.boats.map(r => {
@@ -90,7 +90,7 @@ export default function BalanceLiveSection({ granted, mode = 'detail' }: {
                 return (
                   <tr key={r.boat}>
                     <td>{boatNameOf(r.boat, '배 없음')}</td><td>{fmtNum(r.users)}</td>
-                    <td>{churn ? fmtNum(churn.users) : 0}</td><td>{churn ? fmtNum(churn.avgFame) : '—'}</td>
+                    <td>{churn ? fmtNum(churn.users) : 0}</td><td>{churn ? fmtNum(churn.avgFame) : '--'}</td>
                   </tr>
                 );
               })}
@@ -99,9 +99,9 @@ export default function BalanceLiveSection({ granted, mode = 'detail' }: {
         </AdminTableWrap>
       </AdminCard>
 
-      <AdminCard title="낚싯대·도감 구간">
+      <AdminCard title="낚싯대 및 도감 구간">
         <AdminTableWrap>
-          <DataTable className="pf-admin-table">
+          <DataTable>
             <thead><tr><th>구간</th><th>사용자</th></tr></thead>
             <tbody>
               {data.rodBuckets.map(r => <tr key={`rod-${r.fromLevel}`}><td>낚싯대 Lv.{r.fromLevel}~</td><td>{fmtNum(r.users)}</td></tr>)}
@@ -111,19 +111,27 @@ export default function BalanceLiveSection({ granted, mode = 'detail' }: {
         </AdminTableWrap>
       </AdminCard>
 
-      <AdminCard title="바운티·이상치">
+      <AdminCard title="바운티 및 이상치">
         <div className="flex flex-col divide-y divide-line">
           <KeyValueRow label="일반 수주" value={fmtNum(data.bountyFunnel.generalAccepts)} />
           <KeyValueRow label="네임드 수주" value={fmtNum(data.bountyFunnel.namedAccepts)} />
           <KeyValueRow label="흔적" value={fmtNum(data.bountyFunnel.tickets)} />
-          <KeyValueRow label="결투 승·패" value={`${fmtNum(data.bountyFunnel.duelsWon)} / ${fmtNum(data.bountyFunnel.duelsLost)}`} />
+          <KeyValueRow label="결투 승 및 패" value={`${fmtNum(data.bountyFunnel.duelsWon)} / ${fmtNum(data.bountyFunnel.duelsLost)}`} />
           <KeyValueRow label="납품" value={fmtNum(data.bountyFunnel.delivered)} />
-          <KeyValueRow label="2초 미만 연타" value={`${fmtNum(data.anomalies.fastGaps)}회, ${fmtNum(data.anomalies.fastUsers)}명`} />
+          <KeyValueRow label="2초 미만 연타" value={`${fmtNum(data.anomalies.fastGaps)}회`} />
+          <KeyValueRow label="연타 사용자" value={`${fmtNum(data.anomalies.fastUsers)}명`} />
           <KeyValueRow label="PERFECT 비율" value={pct(data.anomalies.perfectPct)} />
           <KeyValueRow
             label="명성 게이트 정체"
-            value={data.fameGateStuck.length === 0 ? '없음'
-              : data.fameGateStuck.map(r => `${boatNameOf(r.nextBoat, '')} ${fmtNum(r.users)}명`).join(', ')}
+            value={data.fameGateStuck.length === 0 ? '없음' : (
+              <span className="flex flex-wrap justify-end gap-1">
+                {data.fameGateStuck.map(r => (
+                  <span key={r.nextBoat} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
+                    {`${boatNameOf(r.nextBoat, '')} ${fmtNum(r.users)}명`}
+                  </span>
+                ))}
+              </span>
+            )}
           />
         </div>
       </AdminCard>

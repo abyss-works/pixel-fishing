@@ -167,13 +167,13 @@ describe('관리자 대시보드 비-목킹 요청 횟수 및 429 통합 테스�
     const beforePlayers = fetchCalls.length;
     fireEvent.click(screen.getByRole('tab', { name: '플레이어' }));
     expect(await screen.findByText('1/1명')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: '제재·무결성' }));
+    fireEvent.click(screen.getByRole('tab', { name: '제재 무결성' }));
     expect(await screen.findByText(/PERFECT 판정 비율 이상치/)).toBeInTheDocument();
     expect(fetchCalls.slice(beforePlayers).filter(u => u === '/api/admin?q=users' || u === '/api/admin?q=spamFlags')).toEqual([]);
 
     // 3. InsightsTab (경제·진행) 전환 — economy(7) 1건만 호출, 중복 users 호출 0회
     const beforeEconomy = fetchCalls.length;
-    fireEvent.click(screen.getByRole('tab', { name: '지표·밸런스' }));
+    fireEvent.click(screen.getByRole('tab', { name: '지표 밸런스' }));
     expect(await screen.findByRole('img', { name: '골드 유입 일별 추이' })).toBeInTheDocument();
     await waitFor(() => expect(fetchCalls.slice(beforeEconomy)).toContain('/api/admin?q=economy&days=7'));
 
@@ -259,7 +259,7 @@ describe('관리자 대시보드 비-목킹 요청 횟수 및 429 통합 테스�
     expect((await screen.findAllByText('테스트어부(angler@example.com)', {}, { timeout: 5000 })).length).toBeGreaterThanOrEqual(1);
     expect(overviewAttempts).toBe(2);
 
-    fireEvent.click(screen.getByRole('tab', { name: '지표·밸런스' }));
+    fireEvent.click(screen.getByRole('tab', { name: '지표 밸런스' }));
     expect(await screen.findByText('요청이 너무 많아 잠시 기다렸다가 다시 시도해 주세요.')).toBeInTheDocument();
   }, 15_000);
 });

@@ -136,7 +136,7 @@ export async function users(db: Executor, role: AdminRole = 'admin'): Promise<un
         c.restricted, c.version as save_version, c.updated_at as last_action_at,
         ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
       from auth.users u
-      left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+      left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
         from public.play_sessions group by user_id) ps on ps.user_id = u.id
       left join public.profiles p on p.user_id = u.id
       left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`);
@@ -152,7 +152,7 @@ export async function users(db: Executor, role: AdminRole = 'admin'): Promise<un
       c.restricted, c.version as save_version, c.updated_at as last_action_at,
       ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
     from auth.users u
-    left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+    left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
       from public.play_sessions group by user_id) ps on ps.user_id = u.id
     left join public.profiles p on p.user_id = u.id
     left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`);
@@ -186,7 +186,7 @@ export async function userSearch(
         c.restricted, c.version as save_version, c.updated_at as last_action_at,
         ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
       from auth.users u
-      left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+      left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
         from public.play_sessions group by user_id) ps on ps.user_id = u.id
       left join public.profiles p on p.user_id = u.id
       left join public.saves_current c on c.user_id = u.id
@@ -206,7 +206,7 @@ export async function userSearch(
       c.restricted, c.version as save_version, c.updated_at as last_action_at,
       ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
     from auth.users u
-    left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+    left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
       from public.play_sessions group by user_id) ps on ps.user_id = u.id
     left join public.profiles p on p.user_id = u.id
     left join public.saves_current c on c.user_id = u.id
@@ -642,7 +642,8 @@ export async function sessions(
   _role: AdminRole = 'admin',
 ): Promise<unknown[]> {
   return jsonRows(db, sql`select s.id, s.user_id as "userId", p.nickname as nick,
-      s.started_at as "startedAt", s.ended_at as "endedAt", s.duration_sec as "durationSec"
+      s.started_at as "startedAt", s.ended_at as "endedAt",
+      coalesce(s.duration_sec, extract(epoch from s.last_seen_at - s.started_at))::int as "durationSec"
     from public.play_sessions s
     left join public.profiles p on p.user_id = s.user_id
     where ${userId}::uuid is null or s.user_id = ${userId}::uuid
@@ -840,7 +841,7 @@ async function overviewUsers(
       ps.last_session_at,
       coalesce(ps.total_session_sec, 0) as total_session_sec
     from auth.users u
-    left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+    left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
       from public.play_sessions group by user_id) ps on ps.user_id = u.id
     left join public.profiles p on p.user_id = u.id
     left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`) as AggregateUserRow[];

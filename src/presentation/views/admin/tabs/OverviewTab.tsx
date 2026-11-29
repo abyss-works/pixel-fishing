@@ -1,4 +1,4 @@
-// 현황 탭 — "지금 살아 있는가 · 즉시 처리할 신고/경보가 있는가 · 추세가 어떤가"를 요약/상세 전환으로 본다.
+// 현황 탭, "지금 살아 있는가, 즉시 처리할 신고/경보가 있는가, 추세가 어떤가"를 요약/상세 전환으로 본다.
 import { Suspense, lazy, useState } from 'react';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
@@ -105,7 +105,7 @@ export default function OverviewTab({
   const d7 = retentionRows && latestRetention(retentionRows, 'd7');
   const series = selectDailySeries(statsRows, lastNDays(days));
 
-  const count = (v: number | null | undefined) => (v === null || v === undefined ? '—' : fmtNum(v));
+  const count = (v: number | null | undefined) => (v === null || v === undefined ? '--' : fmtNum(v));
   const httpAlertCount = httpMetrics.data
     ? httpMetrics.data.summary.status5xx + httpMetrics.data.summary.status429
     : null;
@@ -163,14 +163,19 @@ export default function OverviewTab({
           tone="gold"
         />
         <AdminKpiCard
-          label="서버·이상 경보"
+          label="이상 경보"
           value={count(alertTotal)}
-          sub={`HTTP ${count(httpAlertCount)} · 제재/연타 ${overview.data ? fmtNum(risk.riskTotal) : '—'}`}
+          sub={(
+            <span className="inline-flex flex-wrap gap-x-2">
+              <span>{`HTTP ${count(httpAlertCount)}`}</span>
+              <span>{`제재/연타 ${overview.data ? fmtNum(risk.riskTotal) : '--'}`}</span>
+            </span>
+          )}
           tone={alertTotal !== null && alertTotal > 0 ? 'warn' : 'dim'}
         />
         <AdminKpiCard
           label="미처리 신고"
-          value={granted ? fmtNum(reports.length) : '—'}
+          value={granted ? fmtNum(reports.length) : '--'}
           sub="채팅 신고 대기"
           tone={reports.length > 0 ? 'danger' : 'dim'}
         />
@@ -181,16 +186,16 @@ export default function OverviewTab({
             <AdminKpiCard
               label="MAU"
               value={count(active?.month)}
-              sub={overview.data ? `최근 30일, 등록 ${fmtNum(totalUsers)}명` : '최근 30일 활동'}
+              sub={overview.data ? `최근 30일 등록 ${fmtNum(totalUsers)}명` : '최근 30일 활동'}
             />
             <AdminKpiCard
               label="D1 리텐션"
-              value={d1 ? `${d1.pct}%` : '—'}
+              value={d1 ? `${d1.pct}%` : '--'}
               sub={d1 ? `${d1.day} 가입 ${fmtNum(d1.size)}명` : retentionRows ? '코호트 대기' : '가입일 코호트'}
             />
             <AdminKpiCard
               label="D7 리텐션"
-              value={d7 ? `${d7.pct}%` : '—'}
+              value={d7 ? `${d7.pct}%` : '--'}
               sub={d7 ? `${d7.day} 가입 ${fmtNum(d7.size)}명` : retentionRows ? '코호트 대기' : '가입일 코호트'}
             />
           </>
@@ -259,9 +264,11 @@ export default function OverviewTab({
 
             <AdminQueueItem tone={alertTotal !== null && alertTotal > 0 ? 'warn' : 'default'}>
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold text-text">서버·무결성 경보</div>
-                <div className="text-2xs text-text-dim mt-0.5">
-                  제재 {fmtNum(risk.restrictedCount)}명 · 연타 {fmtNum(risk.spamUsers)}명 · HTTP 경보 {count(httpAlertCount)}
+                <div className="text-xs font-bold text-text">서버 및 무결성 경보</div>
+                <div className="text-2xs text-text-dim mt-0.5 inline-flex flex-wrap gap-x-2">
+                  <span>{`제재 ${fmtNum(risk.restrictedCount)}명`}</span>
+                  <span>{`연타 ${fmtNum(risk.spamUsers)}명`}</span>
+                  <span>{`HTTP 경보 ${count(httpAlertCount)}`}</span>
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -311,8 +318,8 @@ export default function OverviewTab({
 
           <AdminSplit variant="2">
             <AdminCard title="최근 이벤트 피드">
-              <AdminTableWrap className="max-h-[360px] overflow-y-auto">
-                <DataTable className="pf-admin-table">
+              <AdminTableWrap scroll maxHeight={360}>
+                <DataTable>
                   <thead>
                     <tr>
                       <th>시각</th><th>유형</th><th>유저</th><th>내용</th>
@@ -328,7 +335,7 @@ export default function OverviewTab({
                           </span>
                         </td>
                         <td className="max-w-[200px]"><UserIdentity user={identityOf(e.user_id)} /></td>
-                        <td className="max-w-[240px] truncate text-xs">{eventSummary(e.type, e.payload)}</td>
+                        <td className="max-w-[240px] whitespace-pre-line text-xs">{eventSummary(e.type, e.payload)}</td>
                       </tr>
                     ))}
                     {recent.length === 0 && (
@@ -345,8 +352,8 @@ export default function OverviewTab({
               <HttpMetricsOverviewCell data={httpMetrics.data} days={days} granted={granted} />
 
               <AdminCard title={`실시간 접속 (${liveData?.online.length ?? 0})`}>
-                <AdminTableWrap className="max-h-[260px] overflow-y-auto">
-                  <DataTable className="pf-admin-table">
+                <AdminTableWrap scroll maxHeight={260}>
+                  <DataTable>
                     <thead>
                       <tr><th>계정</th><th>위치</th><th>접속 시각</th></tr>
                     </thead>

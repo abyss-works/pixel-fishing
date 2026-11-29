@@ -1,5 +1,5 @@
-// 관리자 화면의 계정 식별 표기 — 계정을 보이는 모든 자리가 이 표기를 쓴다.
-// 마우스 호버·포커스 시 대화형 식별 호버 카드가 열려 닉네임·이메일(admin 전용)·UUID 원클릭 복사를 제공한다.
+// 관리자 화면의 계정 식별 표기, 계정을 보이는 모든 자리가 이 표기를 쓴다.
+// 마우스 호버, 포커스 시 대화형 식별 호버 카드가 열려 닉네임, 이메일(admin 전용), UUID 원클릭 복사를 제공한다.
 import { useEffect, useRef, useState } from 'react';
 import Button from '../../ui/Button';
 import { cx } from '../../ui/cx';
@@ -82,8 +82,7 @@ export default function UserIdentity({ user, inline = false, className }: {
   const handle = masked ? user.opHandle! : shortUid(user.user_id);
   return (
     <Tip interactive plain text={<IdentityHoverCard user={user} masked={masked} />}>
-      <span title={masked ? undefined : user.user_id}
-            className={cx('min-w-0 text-xs', inline ? 'inline-flex items-baseline gap-1.5' : 'inline-flex flex-col', className)}>
+      <span className={cx('min-w-0 text-xs', inline ? 'inline-flex items-baseline gap-1.5' : 'inline-flex flex-col', className)}>
         <span className="break-all">{adminUserLabel(user)}</span>
         <span className="pf-accent text-2xs text-text-dim select-text">{handle}</span>
       </span>

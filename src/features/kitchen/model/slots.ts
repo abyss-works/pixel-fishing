@@ -87,21 +87,23 @@ export function activeSlot(game: Pick<GameState, 'slots'>, slotKey: SlotInstance
 
 export type EffectCardKind = 'lunch' | 'bait' | 'potion' | 'fortune';
 
-/** 적용 중인 효과 카드의 항목 하나 — 아이콘 한 칸이다 */
+/** 적용 중인 효과 카드의 자리 하나 - 아이콘 한 칸과 막대 하나다 */
 export interface EffectCardItem {
-  /** 내부 추적 키 — 슬롯('lunch' | 'bait' | 'bait2'), 비약('potion:<id>'), 운세('fortune') */
-  id: string;
+  /** 자리 키 - 도시락, 미끼, 비약, 운세 */
+  id: EffectCardKind;
   kind: EffectCardKind;
-  /** 접근성 이름에 쓰는 효과 이름 */
+  /** 접근성 이름에 쓰는 효과 이름. 꺼진 자리는 자리 이름이다 */
   name: string;
-  /** 남은 시간 막대 비율(0~1). 도시락과 미끼만 있고 비약과 운세는 막대가 없어 null이다 */
-  ratio: number | null;
+  /** 효과가 켜져 있는가 */
+  on: boolean;
+  /** 막대 비율(0~1). 도시락과 미끼는 남은 시간 비율, 비약과 운세는 켜져 있으면 1이고 꺼져 있으면 0이다 */
+  ratio: number;
 }
 
+/** 네 자리는 항상 도시락, 미끼, 비약, 운세 순서로 모두 담긴다 */
 export type EffectCard =
-  | { state: 'locked'; lines: string[] }
-  | { state: 'empty' }
-  | { state: 'active'; items: EffectCardItem[] };
+  | { state: 'locked'; lines: string[]; items: EffectCardItem[] }
+  | { state: 'empty' | 'active'; items: EffectCardItem[] };
 
 const POTION_TARGETS: readonly FortuneTarget[] = ['rarity', 'sell', 'named'];
 
@@ -112,41 +114,45 @@ const potionLuckEntries = (potion: Potion): readonly (readonly [FortuneTarget, n
     .filter((entry): entry is readonly [FortuneTarget, number] => typeof entry[1] === 'number' && entry[1] > 0);
 };
 
+const SEAT_NAME: Record<EffectCardKind, string> = { lunch: '도시락', bait: '미끼', potion: '비약', fortune: '운세' };
+
 /**
  * 오른쪽 아래 열의 적용 중인 효과 카드.
- * 활성 효과가 하나라도 있으면 도시락, 미끼, 비약, 운세 순서로 항목을 낸다. 도시락과 미끼의 막대 비율은 남은 시간을
- * 규칙의 전체 지속 시간으로 나눠 0~1로 자른다(먹은 뒤 지속 보정이 바뀌어 남은 시간이 더 길어도 가득 찬 막대).
+ * 도시락, 미끼, 비약, 운세 네 자리를 항상 이 순서로 낸다. 도시락과 미끼의 막대 비율은 남은 시간을 규칙의 전체 지속 시간으로
+ * 나눠 0~1로 자른다(먹은 뒤 지속 보정이 바뀌어 남은 시간이 더 길어도 가득 찬 막대). 미끼 자리는 켜진 미끼 슬롯이 둘이면 남은 시간이 더 짧은 슬롯을, 하나면 그 슬롯을 보인다.
  * 요리가 열리기 전이나 게스트 상태에서 활성 효과도 없으면 잠금(locked), 열린 뒤 활성 효과가 없으면 비어 있음(empty)이다.
  */
 export function selectEffectCard(game: GameState, now: string, account: AccountLockState): EffectCard {
-  const slotItems: EffectCardItem[] = ALL_SLOT_KEYS.flatMap((slotKey): EffectCardItem[] => {
-    const slot = activeSlot(game, slotKey, now);
-    if (!slot) return [];
+  const slotSeat = (kind: 'lunch' | 'bait', keys: readonly SlotInstanceKey[]): EffectCardItem => {
+    const slot = keys.map(key => activeSlot(game, key, now)).filter(s => s !== null)
+      .reduce<ActiveSlot | undefined>((a, b) => (a && a.remainingMs <= b.remainingMs ? a : b), undefined);
+    if (!slot) return { id: kind, kind, name: SEAT_NAME[kind], on: false, ratio: 0 };
     const ratio = Math.min(1, Math.max(0, slot.remainingMs / slotDurationMs(slot.recipe, game)));
-    return [{ id: slot.slotKey, kind: slot.key, name: slot.label, ratio }];
-  });
-  const potionItems: EffectCardItem[] = activePotionsOf(game.potions, now).map(potion => ({
-    id: `potion:${potion.id}`, kind: 'potion', name: potion.name, ratio: null,
-  }));
+    return { id: kind, kind, name: slot.label, on: true, ratio };
+  };
+  const [potion] = activePotionsOf(game.potions, now);
   const fortune = fortuneOf(game, now);
-  const fortuneItems: EffectCardItem[] = fortune ? [{ id: 'fortune', kind: 'fortune', name: fortuneName(fortune), ratio: null }] : [];
-
-  const items = [...slotItems, ...potionItems, ...fortuneItems];
-  if (items.length > 0) return { state: 'active', items };
+  const items: EffectCardItem[] = [
+    slotSeat('lunch', ['lunch']),
+    slotSeat('bait', ['bait', 'bait2']),
+    { id: 'potion', kind: 'potion', name: potion?.name ?? SEAT_NAME.potion, on: !!potion, ratio: potion ? 1 : 0 },
+    { id: 'fortune', kind: 'fortune', name: fortune ? fortuneName(fortune) : SEAT_NAME.fortune, on: !!fortune, ratio: fortune ? 1 : 0 },
+  ];
+  if (items.some(item => item.on)) return { state: 'active', items };
 
   const progress = facilityProgress('kitchen', game.boat);
   const locked = !cookingUnlocked(game.boat) || (account !== 'account' && !facilityGuestAllowed('kitchen'));
   if (locked) {
     const lock = menuLock({ account, guestAllowed: facilityGuestAllowed('kitchen'), feature: '활성 효과', progress });
     if (lock.kind === 'progress') {
-      return { state: 'locked', lines: progressNote(COOKING_UNLOCK_BOAT, '부엌에서 도시락과 미끼를 만들 수 있어요.') };
+      return { state: 'locked', lines: progressNote(COOKING_UNLOCK_BOAT, '부엌에서 도시락과 미끼를 만들 수 있어요.'), items };
     }
     if (lock.kind !== 'none') {
-      return { state: 'locked', lines: lock.lines };
+      return { state: 'locked', lines: lock.lines, items };
     }
   }
 
-  return { state: 'empty' };
+  return { state: 'empty', items };
 }
 
 export interface ActiveEffectEntry {

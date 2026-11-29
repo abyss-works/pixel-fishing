@@ -72,7 +72,7 @@ describe('LettersTab', () => {
     show();
     expect(await screen.findByText('바다가 좋아요')).toBeTruthy();
     expect((await screen.findAllByText('바다친구(friend@example.com)')).length).toBe(2);
-    expect(screen.getByText('편지 (2, 처리 전 1)')).toBeTruthy();
+    expect(screen.getByText('편지 (전체 2건 중 처리 전 1건)')).toBeTruthy();
   });
 
   it('우편으로 답장은 보낸 사람을 받는 사람으로 넘기고, 처리 표시는 편지 id와 바뀐 상태를 보낸다', async () => {

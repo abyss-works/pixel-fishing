@@ -22,6 +22,7 @@ const MUTANT_WISP_SPECS = [
 ] as const;
 
 interface PipMonitorViewProps {
+  gameTabActive: boolean;
   spotInfo: PipSpotInfo;
   look: Look;
   fishingActive: boolean;
@@ -81,6 +82,7 @@ function MiniLogRowContent({ item }: { item: PipCatchItem }) {
 
 /** 브라우저 Document PiP 미니 모니터 본체 화면 */
 export default function PipMonitorView({
+  gameTabActive,
   spotInfo,
   look,
   fishingActive,
@@ -259,6 +261,7 @@ export default function PipMonitorView({
       style={{ '--pf-pip-zoom': String(zoom) } as React.CSSProperties}
     >
       <PipDioramaStage
+        paused={gameTabActive}
         spotInfo={spotInfo}
         look={look}
         fishingActive={fishingActive}
@@ -281,6 +284,16 @@ export default function PipMonitorView({
         onHideTip={onHideTip}
       />
       {renderBottom()}
+      {gameTabActive && (
+        <div className="pf-pip-browser-cover" role="status" aria-live="polite">
+          <p className="pf-pip-browser-cover-text">브라우저에서 플레이 중입니다</p>
+          <span className="pf-pip-browser-cover-dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        </div>
+      )}
     </section>
   );
 }

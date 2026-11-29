@@ -1,4 +1,4 @@
-// 관리자 콘텐츠 카탈로그 탭 — 9개 콘텐츠 축 정본을 오프라인에서도 검색·필터·열람한다.
+// 관리자 콘텐츠 카탈로그 탭, 9개 콘텐츠 축 정본을 오프라인에서도 검색, 필터, 열람한다.
 import { useMemo, useState } from 'react';
 import {
   CATALOG_RARITY_OPTIONS,
@@ -92,7 +92,7 @@ export default function ContentTab({ embedded = false }: { embedded?: boolean } 
           <TextInput
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="이름·로어·구역·재료 검색"
+            placeholder="이름 또는 로어 또는 구역 또는 재료 검색"
             aria-label="콘텐츠 검색"
             className="w-[220px]"
           />

@@ -97,21 +97,21 @@ describe('개요 탭', () => {
     expect(await screen.findByText('낚시')).toBeInTheDocument(); // 피드의 유형 이름(catch)
     await waitFor(() => expect(within(tile('지금 접속')).getByText('4')).toBeInTheDocument());
     expect(within(tile('오늘 DAU')).getByText('1')).toBeInTheDocument();
-    expect(within(tile('서버·이상 경보')).getByText('20')).toBeInTheDocument();
+    expect(within(tile('이상 경보')).getByText('20')).toBeInTheDocument();
     expect(within(tile('미처리 신고')).getByText('0')).toBeInTheDocument();
     expect(within(tile('WAU')).getByText('2')).toBeInTheDocument();
     expect(within(tile('MAU')).getByText('3')).toBeInTheDocument();
     expect(within(tile('MAU')).getByText(/등록 3명/)).toBeInTheDocument();
     expect(within(tile('D1 리텐션')).getByText('50%')).toBeInTheDocument();
     expect(within(tile('D1 리텐션')).getByText('2026-11-03 가입 4명')).toBeInTheDocument();
-    expect(within(tile('D7 리텐션')).getByText('—')).toBeInTheDocument();
+    expect(within(tile('D7 리텐션')).getByText('--')).toBeInTheDocument();
 
     // 어제 집계는 막대로, 오늘(미집계)은 빈 칸으로 그린다
     const dau = screen.getByRole('img', { name: '최근 30일 일별 활성 사람 수' });
-    await waitFor(() => expect(dau.querySelector('[title="11-04: 6"]')).not.toBeNull());
-    expect(dau.querySelector('[title="11-05: 미집계"]')).not.toBeNull();
+    await waitFor(() => expect(dau.querySelector('[data-label="11-04: 6"]')).not.toBeNull());
+    expect(dau.querySelector('[data-label="11-05: 미집계"]')).not.toBeNull();
     expect(screen.getByRole('img', { name: '최근 30일 일별 평균 세션 길이(분)' })
-      .querySelector('[title="11-04: 10분"]')).not.toBeNull();
+      .querySelector('[data-label="11-04: 10분"]')).not.toBeNull();
     expect(screen.getByText(/최근 30일 중 1일이 집계되어 있어요/)).toBeInTheDocument();
     expect(vi.mocked(api.admin.overview)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(api.admin.overview)).toHaveBeenCalledWith(30);
@@ -119,7 +119,9 @@ describe('개요 탭', () => {
 
     // 즉시 처리 큐 — 제재 1명, 연타 1명, HTTP 경보 18
     const queue = screen.getByRole('heading', { name: /즉시 처리 큐/ }).closest('section')!;
-    expect(within(queue).getByText(/제재 1명 · 연타 1명 · HTTP 경보 18/)).toBeInTheDocument();
+    expect(within(queue).getByText('제재 1명')).toBeInTheDocument();
+    expect(within(queue).getByText('연타 1명')).toBeInTheDocument();
+    expect(within(queue).getByText('HTTP 경보 18')).toBeInTheDocument();
 
     // 앱 서버 HTTP 오류율·429 요약
     expect(vi.mocked(api.admin.httpMetrics)).toHaveBeenCalledWith(30);
@@ -141,8 +143,8 @@ describe('개요 탭', () => {
 
   it('권한이 없으면 조회하지 않고 빈 골격과 안내를 그린다', () => {
     show('local');
-    expect(within(tile('오늘 DAU')).getByText('—')).toBeInTheDocument();
-    expect(within(tile('지금 접속')).getByText('—')).toBeInTheDocument();
+    expect(within(tile('오늘 DAU')).getByText('--')).toBeInTheDocument();
+    expect(within(tile('지금 접속')).getByText('--')).toBeInTheDocument();
     expect(within(tile('앱 서버 총 요청')).getByText('--')).toBeInTheDocument();
     expect(within(tile('5xx 서버 오류')).getByText('--')).toBeInTheDocument();
     expect(within(tile('429 레이트리밋')).getByText('--')).toBeInTheDocument();
