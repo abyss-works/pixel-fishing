@@ -33,7 +33,7 @@ export interface JumpFx {
   t: number;
   /** 효과 강도. 작게는 꼬리 스파크 없이 물고기만 그린다 */
   intensity: 'small' | 'large' | 'largest';
-  /** 동작 축소. 켜지면 이동, 물보라, 꼬리 반짝이를 그리지 않는다 */
+  /** @deprecated 렌더러는 읽지 않는다. 동작 축소는 뷰의 reducedMotion 한 곳에서 받는다 */
   reducedMotion?: boolean;
 }
 
@@ -167,29 +167,33 @@ function bloomUnit(i: number, salt: number): number {
   return v - Math.floor(v);
 }
 
+interface BloomParticle { x: number; y: number; size: number; color: string }
+// 프레임마다 입자 객체를 새로 만들지 않도록 고정 풀을 재사용한다. 반환 배열은 다음 호출까지만 유효하다
+const bloomPool: BloomParticle[] = Array.from({ length: BLOOM_COUNT }, () => ({ x: 0, y: 0, size: 1, color: '' }));
+const bloomOut: BloomParticle[] = [];
+
 /** 낚은 배 위치에서 피어오르는 금빛 입자. age는 배에 닿은 뒤 경과 초다. 이진 알파 정사각 입자를 끝에서 깜빡여 지운다 */
-export function goldBloomParticles(
-  age: number, x: number, y: number,
-): { x: number; y: number; size: number; color: string }[] {
-  const out: { x: number; y: number; size: number; color: string }[] = [];
+export function goldBloomParticles(age: number, x: number, y: number): readonly BloomParticle[] {
+  bloomOut.length = 0;
   for (let i = 0; i < BLOOM_COUNT; i++) {
     const a = age - (i * BLOOM_SPAWN_S) / BLOOM_COUNT;
     const life = BLOOM_LIFE_MIN_S + bloomUnit(i, 1) * BLOOM_LIFE_SPAN_S;
     if (a < 0 || a >= life) continue;
     if (life - a < BLOOM_BLINK_S && Math.floor(a / BLOOM_BLINK_STEP_S) % 2 === 1) continue;
-    out.push({
-      x: x + Math.round((bloomUnit(i, 2) - 0.5) * 18 + (bloomUnit(i, 3) - 0.5) * 8 * a),
-      y: y - 3 - Math.round((14 + bloomUnit(i, 4) * 12) * a),
-      size: bloomUnit(i, 5) < 0.3 ? 2 : 1,
-      color: bloomUnit(i, 6) < 0.25 ? '#fff8e1' : '#ffd54f',
-    });
+    const p = bloomPool[i];
+    p.x = x + Math.round((bloomUnit(i, 2) - 0.5) * 18 + (bloomUnit(i, 3) - 0.5) * 8 * a);
+    p.y = y - 3 - Math.round((14 + bloomUnit(i, 4) * 12) * a);
+    p.size = bloomUnit(i, 5) < 0.3 ? 2 : 1;
+    p.color = bloomUnit(i, 6) < 0.25 ? '#fff8e1' : '#ffd54f';
+    bloomOut.push(p);
   }
-  return out;
+  return bloomOut;
 }
 
-/** 수면 물고기 점프 — 이륙 물보라와 목표 포물선 이동, 등급 꼬리 스파클을 포함한 단일 점프를 그린다 */
-export function drawFishJump(ctx: Ctx, jump: JumpFx, style: FishArtStyle = DEFAULT_FISH_ART_STYLE) {
-  if (jump.reducedMotion || jump.t < 0) return;
+/** 수면 물고기 점프 — 이륙 물보라와 목표 포물선 이동, 등급 꼬리 스파클을 포함한 단일 점프를 그린다.
+ *  reducedMotion이 켜지면 이동, 물보라, 꼬리 반짝이, 피어오름을 모두 그리지 않는다 */
+export function drawFishJump(ctx: Ctx, jump: JumpFx, style: FishArtStyle = DEFAULT_FISH_ART_STYLE, reducedMotion = false) {
+  if (reducedMotion || jump.t < 0) return;
   const fish = fishById(jump.fishId);
   if (!fish) return;
   if (fish.rarity === 'legendary' && jump.intensity === 'largest' && jump.toX != null && jump.toY != null) {
@@ -262,10 +266,41 @@ const JUDGMENT_STYLE = {
   perfect: { text: 'PERFECT', color: '#ef5350' },
   good: { text: 'GOOD', color: '#ffd54f' },
 } as const;
-const JUDGMENT_FONT_PX = 10;
+const JUDGMENT_SHADOW = '#060c18';
+const GLYPH_W = 5;
+const GLYPH_H = 7;
+const GLYPH_GAP = 1;
+
+// 판정 글자 전용 5x7 픽셀 글리프 — 글꼴 안티앨리어싱 없이 불투명 칸으로만 그린다
+const GLYPHS: Readonly<Record<string, readonly string[]>> = {
+  P: ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+  E: ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
+  R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+  F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+  C: ['.####', '#....', '#....', '#....', '#....', '#....', '.####'],
+  T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+  G: ['.####', '#....', '#....', '#.###', '#...#', '#...#', '.####'],
+  O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
+};
+
+function drawPixelText(ctx: Ctx, text: string, cx: number, top: number, color: string) {
+  const width = text.length * (GLYPH_W + GLYPH_GAP) - GLYPH_GAP;
+  const left = Math.round(cx - width / 2);
+  for (const [ink, dx, dy] of [[JUDGMENT_SHADOW, 1, 1], [color, 0, 0]] as const) {
+    for (let n = 0; n < text.length; n++) {
+      const rows = GLYPHS[text[n]];
+      for (let y = 0; y < GLYPH_H; y++) {
+        for (let x = 0; x < GLYPH_W; x++) {
+          if (rows[y][x] === '#') R(ctx, left + n * (GLYPH_W + GLYPH_GAP) + x + dx, top + y + dy, 1, 1, ink);
+        }
+      }
+    }
+  }
+}
 
 /** 판정 순간 사라진 타이밍 바 자리에 판정 글자를 그린다 */
 export function drawJudgmentFx(ctx: Ctx, v: Pick<GearView, 'player'>, fx: JudgmentFx) {
   const style = JUDGMENT_STYLE[fx.grade];
-  label(ctx, style.text, v.player.x, v.player.y + 17, style.color, JUDGMENT_FONT_PX);
+  drawPixelText(ctx, style.text, v.player.x, v.player.y + 10, style.color);
 }

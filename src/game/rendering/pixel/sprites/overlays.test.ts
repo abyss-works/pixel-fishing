@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BLOOM_COUNT, BLOOM_TOTAL_S, drawFishJump, drawSchools, drawTimingBar, goldBloomParticles, jumpPoint } from './overlays';
+import { BLOOM_COUNT, BLOOM_TOTAL_S, drawFishJump, drawFishingGear, drawJudgmentFx, drawSchools, drawTimingBar, goldBloomParticles, jumpPoint } from './overlays';
 import type { GearView, JumpFx } from './overlays';
 import { JUMP_S, jumpHeight } from './schoolView';
 import { fishArt } from '../fishArt/index';
@@ -229,5 +229,44 @@ describe('goldBloomParticles', () => {
 
   it('전체 길이는 전설 잡기 홀드 안에 끝난다', () => {
     expect(JUMP_S + BLOOM_TOTAL_S).toBeLessThanOrEqual(CATCH_MS_LEGENDARY / 1000);
+  });
+});
+
+describe('동작 축소', () => {
+  const jump: JumpFx = { x: 100, y: 80, toX: 140, toY: 60, fishId: 'goldcarp', t: 0.3, intensity: 'largest' };
+
+  it('점프와 전설 피어오름을 그리지 않는다', () => {
+    const on = recorder();
+    drawFishJump(on.ctx, jump, 'v1', true);
+    drawFishJump(on.ctx, { ...jump, t: JUMP_S + 0.5 }, 'v1', true);
+    expect(on.calls).toEqual([]);
+    const off = recorder();
+    drawFishJump(off.ctx, jump, 'v1', false);
+    expect(off.calls.length).toBeGreaterThan(0);
+  });
+
+  it('찌는 시간이 달라도 같은 자리에 그린다', () => {
+    const draw = (t: number, phase: string) => {
+      const r = recorder();
+      Object.assign(r.ctx, { strokeStyle: '', lineWidth: 1, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} });
+      drawFishingGear(r.ctx, view({ phase, t, reducedMotion: true }));
+      return r.calls;
+    };
+    expect(draw(0.37, 'wait')).toEqual(draw(1.9, 'wait'));
+    expect(draw(0.37, 'bite')).toEqual(draw(1.9, 'bite'));
+  });
+});
+
+describe('drawJudgmentFx', () => {
+  it('글꼴 없이 불투명 정수 칸으로만 그린다', () => {
+    for (const grade of ['perfect', 'good'] as const) {
+      const { ctx, calls } = recorder();
+      drawJudgmentFx(ctx, { player: { x: 80, y: 80 } }, { grade, t: 0.1 });
+      expect(calls.length).toBeGreaterThan(0);
+      for (const c of calls) {
+        expect(c).not.toMatch(/^text:/);
+        expect(c).toMatch(/^#[0-9a-f]{6}@-?\d+,-?\d+,1,1$/);
+      }
+    }
   });
 });
