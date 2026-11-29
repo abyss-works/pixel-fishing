@@ -137,7 +137,7 @@ export const HATS: readonly Hat[] = [
   { id: 'event-hat-basin-conical', name: '천지 강태공 삿갓', color: '#d9b45a', accentColor: '#4fc3f7', price: 0, source: 'event' },
   { id: 'event-hat-abyss-crown', name: '천년 비늘 왕관', color: '#ffd54f', accentColor: '#f472b6', price: 0, source: 'event' },
   { id: 'santa-hat', name: '산타모자', color: '#c62828', accentColor: '#eceff1', price: 0, source: 'event' },
-  { id: 'snowman-head', name: '눈사람 머리', color: '#eef4fa', accentColor: '#1b2838', price: 0, source: 'event' },
+  { id: 'snowman-head', name: '눈사람 머리', color: '#edf5fc', accentColor: '#182540', price: 0, source: 'event' },
 ];
 
 export const isAchievementHat = (hat: Hat): boolean => hat.source === 'achievement';
