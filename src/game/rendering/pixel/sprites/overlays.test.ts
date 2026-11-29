@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BLOOM_COUNT, BLOOM_TOTAL_S, drawFishJump, drawSchools, drawTimingBar, goldBloomParticles, jumpPoint } from './overlays';
+import { BLOOM_COUNT, BLOOM_TOTAL_S, drawFishJump, drawFishingGear, drawJudgmentFx, drawSchools, judgmentFrame, drawTimingBar, goldBloomParticles, jumpPoint } from './overlays';
 import type { GearView, JumpFx } from './overlays';
 import { JUMP_S, jumpHeight } from './schoolView';
 import { fishArt } from '../fishArt/index';
@@ -229,5 +229,75 @@ describe('goldBloomParticles', () => {
 
   it('전체 길이는 전설 잡기 홀드 안에 끝난다', () => {
     expect(JUMP_S + BLOOM_TOTAL_S).toBeLessThanOrEqual(CATCH_MS_LEGENDARY / 1000);
+  });
+});
+
+describe('동작 축소', () => {
+  const jump: JumpFx = { x: 100, y: 80, toX: 140, toY: 60, fishId: 'goldcarp', t: 0.3, intensity: 'largest' };
+
+  it('점프와 전설 피어오름을 그리지 않는다', () => {
+    const on = recorder();
+    drawFishJump(on.ctx, jump, 'v1', true);
+    drawFishJump(on.ctx, { ...jump, t: JUMP_S + 0.5 }, 'v1', true);
+    expect(on.calls).toEqual([]);
+    const off = recorder();
+    drawFishJump(off.ctx, jump, 'v1', false);
+    expect(off.calls.length).toBeGreaterThan(0);
+  });
+
+  it('찌는 시간이 달라도 같은 자리에 그린다', () => {
+    const draw = (t: number, phase: string) => {
+      const r = recorder();
+      Object.assign(r.ctx, { strokeStyle: '', lineWidth: 1, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} });
+      drawFishingGear(r.ctx, view({ phase, t, reducedMotion: true }));
+      return r.calls;
+    };
+    expect(draw(0.37, 'wait')).toEqual(draw(1.9, 'wait'));
+    expect(draw(0.37, 'bite')).toEqual(draw(1.9, 'bite'));
+  });
+});
+
+describe('judgmentFrame', () => {
+  const samples = Array.from({ length: 41 }, (_, i) => i / 100);
+
+  it('크기와 오프셋이 항상 정수다', () => {
+    for (const t of samples) {
+      const f = judgmentFrame(t, false);
+      expect(Number.isInteger(f.scalePct)).toBe(true);
+      expect(Number.isInteger(f.rise)).toBe(true);
+    }
+  });
+
+  it('제 크기보다 크게 나와 제 크기로 돌아오고, 사라질 때 최대 3픽셀 떠오른다', () => {
+    expect(judgmentFrame(0, false).scalePct).toBeGreaterThan(100);
+    expect(judgmentFrame(0.2, false)).toEqual({ scalePct: 100, rise: 0 });
+    const last = judgmentFrame(0.399, false);
+    expect(last.rise).toBeLessThan(0);
+    expect(Math.min(...samples.map(t => judgmentFrame(t, false).rise))).toBeGreaterThanOrEqual(-3);
+  });
+
+  it('동작 축소에서는 튀어나옴과 떠오름이 없다', () => {
+    for (const t of samples) expect(judgmentFrame(t, true)).toEqual({ scalePct: 100, rise: 0 });
+  });
+});
+
+describe('drawJudgmentFx', () => {
+  it('동작 축소에서는 모든 시점에 같은 그림이다', () => {
+    const at = (t: number) => { const { ctx, calls } = recorder(); drawJudgmentFx(ctx, { player: { x: 80, y: 80 }, reducedMotion: true }, { grade: 'perfect', t }); return calls; };
+    expect(at(0)).toEqual(at(0.39));
+  });
+
+  it('글꼴 없이 불투명 정수 칸으로만 그린다', () => {
+    for (const grade of ['perfect', 'good'] as const) {
+      for (const t of [0, 0.05, 0.2, 0.3, 0.39]) {
+        const { ctx, calls } = recorder();
+        drawJudgmentFx(ctx, { player: { x: 80, y: 80 }, reducedMotion: false }, { grade, t });
+        expect(calls.length).toBeGreaterThan(0);
+        for (const c of calls) {
+          expect(c).not.toMatch(/^text:/);
+          expect(c).toMatch(/^#[0-9a-f]{6}@-?\d+,-?\d+,[1-9]\d*,[1-9]\d*$/);
+        }
+      }
+    }
   });
 });

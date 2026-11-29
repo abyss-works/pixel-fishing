@@ -15,7 +15,6 @@ import {
   nextPipScalePreset,
   normalizePipGameHour,
   parsePipScalePreset,
-  PIP_AUTOCLOSE_GRACE_MS,
   PIP_BASE_HEIGHT,
   PIP_BASE_WIDTH,
   PIP_DIORAMA_HEIGHT,
@@ -169,7 +168,6 @@ describe('pipMonitor 순수 모델', () => {
     expect(PIP_BASE_WIDTH).toBe(420);
     expect(PIP_BASE_HEIGHT).toBe(156);
     expect(PIP_DIORAMA_HEIGHT).toBe(90);
-    expect(PIP_AUTOCLOSE_GRACE_MS).toBe(250);
     expect(nextPipScalePreset(85)).toBe(100);
     expect(nextPipScalePreset(100)).toBe(125);
     expect(nextPipScalePreset(125)).toBe(85);
@@ -224,11 +222,11 @@ describe('pipMonitor 순수 모델', () => {
     const item = buildPipCatchItem(makeCatchResult({ fishId: FISH[0].id, uid: 'c-1' }), 100)!;
     let s = pipMonitorReducer(initialPipMonitorState, { type: 'append', item });
     expect(s.leapTrigger).toBeNull();
-    s = pipMonitorReducer(s, { type: 'play', item, intensity: 'largest' });
-    expect(s.leapTrigger).toEqual({ seq: 1, item, intensity: 'largest' });
+    s = pipMonitorReducer(s, { type: 'play', item, intensity: 'largest', reducedMotion: false });
+    expect(s.leapTrigger).toEqual({ seq: 1, item, intensity: 'largest', reducedMotion: false });
     expect(s.recentCatches).toHaveLength(1);
-    const next = pipMonitorReducer(s, { type: 'play', item, intensity: 'small' });
-    expect(next.leapTrigger).toEqual({ seq: 2, item, intensity: 'small' });
+    const next = pipMonitorReducer(s, { type: 'play', item, intensity: 'small', reducedMotion: true });
+    expect(next.leapTrigger).toEqual({ seq: 2, item, intensity: 'small', reducedMotion: true });
   });
 
   it('같은 항목을 다시 append해도 상태가 바뀌지 않는다', () => {

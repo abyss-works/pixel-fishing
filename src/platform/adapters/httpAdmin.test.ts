@@ -18,6 +18,7 @@ const CALLS: [method: string, call: () => Promise<unknown>, url: string][] = [
   ['economy', () => admin.economy(90), '/api/admin?q=economy&days=90'],
   ['bountyFunnel', () => admin.bountyFunnel(7), '/api/admin?q=bountyFunnel&days=7'],
   ['onboardingFunnel', () => admin.onboardingFunnel(), '/api/admin?q=onboardingFunnel'],
+  ['socialAdoption', () => admin.socialAdoption(), '/api/admin?q=socialAdoption'],
   ['httpMetrics', () => admin.httpMetrics(30), '/api/admin?q=httpMetrics&days=30'],
   ['clientMetrics', () => admin.clientMetrics(7), '/api/admin?q=clientMetrics&days=7'],
   ['opsHealth', () => admin.opsHealth(7), '/api/admin?q=opsHealth&days=7'],
@@ -201,7 +202,7 @@ describe('HttpAdmin', () => {
   });
 
   it('서버 응답 본문을 그대로 돌려준다', async () => {
-    const rows = [{ day: '2026-10-18', size: 3, d1: 0.5, d7: null, d30: null }];
+    const rows = [{ day: '2026-10-18', size: 3, d1: 0.5, d7: null, d14: null, d30: null }];
     fetchMock.mockResolvedValue(new Response(JSON.stringify(rows), { status: 200 }));
     await expect(admin.retention()).resolves.toEqual(rows);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ kind: 'denied', uid: 'u-1' }), { status: 200 }));
@@ -292,12 +293,8 @@ describe('HttpAdmin', () => {
 
     it('세션 저장소를 쓸 수 없으면 이동하지 않는다', async () => {
       fetchMock.mockResolvedValue(new Response(JSON.stringify({ url: 'https://accounts.example.test/auth' }), { status: 200 }));
-      const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
-      try {
-        await expect(admin.signIn()).resolves.toEqual({ ok: false, msg: '브라우저 저장소를 쓸 수 없어요.' });
-      } finally {
-        set.mockRestore();
-      }
+      vi.stubGlobal('sessionStorage', { setItem: () => { throw new Error('denied'); } });
+      await expect(admin.signIn()).resolves.toEqual({ ok: false, msg: '브라우저 저장소를 쓸 수 없어요.' });
       expect(assign).not.toHaveBeenCalled();
     });
   });
@@ -353,18 +350,15 @@ describe('HttpAdmin', () => {
     });
 
     it('세션 저장소를 읽거나 지우다 예외가 나도 안내 없이 무시한다', () => {
-      const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
-      const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('denied'); });
-      try {
-        land('');
-        expect(admin.takeSignInReturn()).toBeNull();
-        land('?google=sign-in&error=signup_disabled');
-        expect(admin.takeSignInReturn()).toBeNull();
-        expect(window.location.search).toBe('');
-      } finally {
-        get.mockRestore();
-        remove.mockRestore();
-      }
+      vi.stubGlobal('sessionStorage', {
+        getItem: () => { throw new Error('denied'); },
+        removeItem: () => { throw new Error('denied'); },
+      });
+      land('');
+      expect(admin.takeSignInReturn()).toBeNull();
+      land('?google=sign-in&error=signup_disabled');
+      expect(admin.takeSignInReturn()).toBeNull();
+      expect(window.location.search).toBe('');
     });
 
     it('이 탭에서 시작하지 않았으면 질의만 지우고 무시한다', () => {

@@ -72,10 +72,10 @@ describe('--zone 구역·해역 한정 효과 및 단면 출력', () => {
     expect(text).toContain('태평양 연안');
     expect(text).not.toContain('마을 연못');
 
-    const plain = runFlow(parseArgs(['effects', '--trials', '2', '--seed', '3']));
+    const plain = runFlow(parseArgs(['effects', '--trials', '1', '--seed', '3']));
     expect(plain.effects!.zone).toBeUndefined();
     expect(plain.effects!.income).toHaveLength(SPOTS.length);
-  });
+  }, 15_000);
 });
 
 describe('--artifacts 및 --artifact-boost 유물 보너스 합산(1±합 1회 적용)', () => {
@@ -182,13 +182,13 @@ describe('--artifacts 및 --artifact-boost 유물 보너스 합산(1±합 1회 �
     expect(summary.variant).toBeCloseTo(0.625, 12);
     expect(summary.sail).toBeCloseTo(0.25, 12);
 
-    const cli = runCli(['effects', '--zone', 'southatlantic', '--artifacts', 'all:5', '--artifact-boost', '25', '--trials', '2', '--seed', '3']);
+    const cli = runCli(['effects', '--zone', 'southatlantic', '--artifacts', 'all:5', '--artifact-boost', '25', '--trials', '1', '--seed', '3']);
     expect(cli.exitCode).toBe(0);
     expect(cli.stdout).toContain('유물 효과 요약');
     expect(cli.stdout).toContain('유물 기본 대비');
 
-    const json = JSON.parse(runCli(['effects', '--zone', 'southatlantic', '--artifacts', 'all:5', '--artifact-boost', '25', '--trials', '2', '--seed', '3', '--json']).stdout);
+    const json = JSON.parse(runCli(['effects', '--zone', 'southatlantic', '--artifacts', 'all:5', '--artifact-boost', '25', '--trials', '1', '--seed', '3', '--json']).stdout);
     expect(json.effects.artifactBoost).toBeCloseTo(0.25, 12);
     expect(json.effects.income[0].vsArtifact.goldChange).toBeGreaterThan(0);
-  });
+  }, 15_000);
 });

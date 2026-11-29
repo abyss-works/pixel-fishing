@@ -5,7 +5,7 @@ import { zoneById } from '../../../game/content/zones';
 import { boardPortNameOf } from '../../bounty/model/questInfo';
 import { questLabel } from '../../bounty/model/panel';
 import type { BountySnapshot } from '../../bounty/model/types';
-import { guestLock } from './menuLock';
+import { isMarkable } from './menuLock';
 import type { AccountLockState } from './menuLock';
 import type { MenuKey } from './menuEntries';
 
@@ -59,7 +59,7 @@ export function selectRewardsDue({ snapshot, claimable, mailPending, accountStat
   mailPending: number;
   accountState: AccountLockState;
 }): RewardsDue {
-  const open = (window: RewardWindow) => guestLock(window, accountState) === null;
+  const open = (window: RewardWindow) => isMarkable(window, accountState);
   const lines: RewardLine[] = [];
   if (open('quests')) lines.push(...questLines(snapshot));
   if (open('achievements') && claimable > 0) {

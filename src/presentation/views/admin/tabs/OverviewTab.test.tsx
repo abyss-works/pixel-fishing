@@ -30,8 +30,8 @@ const sampleOverview = () => ({
     medianSessionMinutes: 7, catches: 50, goldIn: 2000, goldOut: 500, actions: 120,
   }],
   retention: [
-    { day: '2026-11-04', size: 2, d1: null, d7: null, d30: null },
-    { day: '2026-11-03', size: 4, d1: 0.5, d7: null, d30: null },
+    { day: '2026-11-04', size: 2, d1: null, d7: null, d14: null, d30: null },
+    { day: '2026-11-03', size: 4, d1: 0.5, d7: null, d14: null, d30: null },
   ],
   sessions: [
     { id: 2, userId: 'u1', nick: null, startedAt: '2026-11-05T01:00:00Z', endedAt: '2026-11-05T01:20:00Z', durationSec: 1200 },
@@ -97,21 +97,21 @@ describe('개요 탭', () => {
     expect(await screen.findByText('낚시')).toBeInTheDocument(); // 피드의 유형 이름(catch)
     await waitFor(() => expect(within(tile('지금 접속')).getByText('4')).toBeInTheDocument());
     expect(within(tile('오늘 DAU')).getByText('1')).toBeInTheDocument();
-    expect(within(tile('서버·이상 경보')).getByText('20')).toBeInTheDocument();
+    expect(within(tile('이상 경보')).getByText('20')).toBeInTheDocument();
     expect(within(tile('미처리 신고')).getByText('0')).toBeInTheDocument();
     expect(within(tile('WAU')).getByText('2')).toBeInTheDocument();
     expect(within(tile('MAU')).getByText('3')).toBeInTheDocument();
     expect(within(tile('MAU')).getByText(/등록 3명/)).toBeInTheDocument();
     expect(within(tile('D1 리텐션')).getByText('50%')).toBeInTheDocument();
     expect(within(tile('D1 리텐션')).getByText('2026-11-03 가입 4명')).toBeInTheDocument();
-    expect(within(tile('D7 리텐션')).getByText('—')).toBeInTheDocument();
+    expect(within(tile('D7 리텐션')).getByText('--')).toBeInTheDocument();
 
     // 어제 집계는 막대로, 오늘(미집계)은 빈 칸으로 그린다
     const dau = screen.getByRole('img', { name: '최근 30일 일별 활성 사람 수' });
-    await waitFor(() => expect(dau.querySelector('[title="11-04: 6"]')).not.toBeNull());
-    expect(dau.querySelector('[title="11-05: 미집계"]')).not.toBeNull();
+    await waitFor(() => expect(dau.querySelector('[data-label="11-04: 6"]')).not.toBeNull());
+    expect(dau.querySelector('[data-label="11-05: 미집계"]')).not.toBeNull();
     expect(screen.getByRole('img', { name: '최근 30일 일별 평균 세션 길이(분)' })
-      .querySelector('[title="11-04: 10분"]')).not.toBeNull();
+      .querySelector('[data-label="11-04: 10분"]')).not.toBeNull();
     expect(screen.getByText(/최근 30일 중 1일이 집계되어 있어요/)).toBeInTheDocument();
     expect(vi.mocked(api.admin.overview)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(api.admin.overview)).toHaveBeenCalledWith(30);
@@ -119,7 +119,9 @@ describe('개요 탭', () => {
 
     // 즉시 처리 큐 — 제재 1명, 연타 1명, HTTP 경보 18
     const queue = screen.getByRole('heading', { name: /즉시 처리 큐/ }).closest('section')!;
-    expect(within(queue).getByText(/제재 1명 · 연타 1명 · HTTP 경보 18/)).toBeInTheDocument();
+    expect(within(queue).getByText('제재 1명')).toBeInTheDocument();
+    expect(within(queue).getByText('연타 1명')).toBeInTheDocument();
+    expect(within(queue).getByText('HTTP 경보 18')).toBeInTheDocument();
 
     // 앱 서버 HTTP 오류율·429 요약
     expect(vi.mocked(api.admin.httpMetrics)).toHaveBeenCalledWith(30);
@@ -141,8 +143,8 @@ describe('개요 탭', () => {
 
   it('권한이 없으면 조회하지 않고 빈 골격과 안내를 그린다', () => {
     show('local');
-    expect(within(tile('오늘 DAU')).getByText('—')).toBeInTheDocument();
-    expect(within(tile('지금 접속')).getByText('—')).toBeInTheDocument();
+    expect(within(tile('오늘 DAU')).getByText('--')).toBeInTheDocument();
+    expect(within(tile('지금 접속')).getByText('--')).toBeInTheDocument();
     expect(within(tile('앱 서버 총 요청')).getByText('--')).toBeInTheDocument();
     expect(within(tile('5xx 서버 오류')).getByText('--')).toBeInTheDocument();
     expect(within(tile('429 레이트리밋')).getByText('--')).toBeInTheDocument();
@@ -150,6 +152,22 @@ describe('개요 탭', () => {
     expect(screen.getAllByText('운영 DB에 연결하면 채워져요.').length).toBeGreaterThan(0);
     expect(vi.mocked(api.admin.overview)).not.toHaveBeenCalled();
     expect(vi.mocked(api.admin.httpMetrics)).not.toHaveBeenCalled();
+  });
+
+  it('즉시 처리 큐의 제재 해제는 확인 창을 거친 뒤에만 실행한다', async () => {
+    vi.mocked(api.admin.chatReports).mockResolvedValueOnce([{
+      id: 1, user_id: 'u2', message_id: 11, target_id: 'u1', created_at: '2026-11-05T02:30:00Z',
+      lines: [{ id: 11, uid: 'u1', nick: '어부', text: '신고된 말', at: '2026-11-05T02:30:00.000Z' }],
+    }]);
+    show('granted', 'admin', 'summary');
+
+    const queue = (await screen.findByRole('heading', { name: /즉시 처리 큐/ })).closest('section')!;
+    fireEvent.click(await within(queue).findByRole('button', { name: '제재 해제' }));
+    const dialog = await screen.findByRole('dialog', { name: '제재 해제' });
+    expect(vi.mocked(api.admin.restrict)).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '해제하기' }));
+    await waitFor(() => expect(vi.mocked(api.admin.restrict)).toHaveBeenCalledWith('u1', false));
   });
 
   it('maintainer 역할에서 명부 시각·수치가 null이어도 userAggregates로 DAU·WAU·MAU·신규·등록 수를 표시한다', async () => {

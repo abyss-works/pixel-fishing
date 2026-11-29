@@ -626,7 +626,7 @@ export class GameFieldEngine {
       if (seq !== this.hookSeq) {
         if (result.status === 'ok' && result.result.type === 'catch') {
           this.recordConfirmedCatch();
-          this.emitCatch(judgment, result.result, school);
+          this.emitCatch(judgment, result.result, school, this.snapshot.phase === 'catch');
         }
         return;
       }
@@ -642,7 +642,8 @@ export class GameFieldEngine {
     });
   }
 
-  private emitCatch(judgment: Judgment, result: CatchResult, school: School): void {
+  /** late는 다른 포획이 진행 중일 때 뒤늦게 온 응답이다. 진행 중 홀드를 덮지 않도록 홀드를 잡지 않는다 */
+  private emitCatch(judgment: Judgment, result: CatchResult, school: School, late = false): void {
     const fish = findAnyFish(result.fishId);
     this.callbacks.onEvent({
       type: 'catch',
@@ -653,7 +654,7 @@ export class GameFieldEngine {
       variant: result.info.form === 'variant',
       named: Boolean(result.ticket),
       jump: { from: { x: school.x, y: school.y }, to: { x: this.pos.x, y: this.pos.y - 6 } },
-      holdEndsAt: Date.now() + this.phaseMs('catch', fish?.rarity, school.spot),
+      holdEndsAt: late ? Date.now() : Date.now() + this.phaseMs('catch', fish?.rarity, school.spot),
     });
   }
 

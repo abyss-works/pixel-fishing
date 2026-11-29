@@ -1,15 +1,21 @@
-// 검색·명부 구역 — 서버 측 계정 검색(searchAdminUsers), 4종 필터(전체·접속 중·제재 중·무결성 감등), 7열 압축 표, 인라인 상세·조치 패널을 제공한다.
+// 검색, 명부 구역, 서버 측 계정 검색(searchAdminUsers), 4종 필터(전체, 접속 중, 제재 중, 무결성 감등), 6열 압축 표,
+// 상시 2열 상세 조치 패널을 제공한다.
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import CheckToggle from '../../../ui/CheckToggle';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Inset from '../../../ui/Inset';
+import KeyValueRow from '../../../ui/KeyValueRow';
 import Note from '../../../ui/Note';
+import Skeleton from '../../../ui/Skeleton';
 import TextInput from '../../../ui/TextInput';
 import ToggleChip from '../../../ui/ToggleChip';
+import { useDialogs } from '../../../ui/useDialogs';
 import { fmtNum, fmtDT } from '../../../../features/admin/model/metrics';
 import { adminNumber, filterAdminUsers, splitDormantGuests } from '../../../../features/admin/model/adminViews';
+import { restrictConfirmSpec, revokeSessionsConfirmSpec } from '../../../../features/admin/model/userActionConfirm';
 import { fmtDuration } from '../../../../features/admin/model/dashboard';
 import { formatAdminLocation } from '../../../../features/admin/model/regions';
 import { readAdminUsers, searchAdminUsers } from '../../../../features/admin/service/queries';
@@ -39,6 +45,7 @@ export default function UsersTab({ onCompose }: {
   const granted = access === 'granted';
   const { viewMode } = useAdminViewMode();
   const actions = useAdminUserActions();
+  const { confirm, dialogs } = useDialogs();
 
   const usersQuery = useAdminQuery(adminKeys.users, readAdminUsers, granted);
   const liveQuery = useAdminLive();
@@ -113,11 +120,13 @@ export default function UsersTab({ onCompose }: {
   };
 
   const toggleRestrict = async (u: AdminUserRow) => {
+    const next = u.restricted !== true;
+    const ok = await confirm({ layer: 'app', ...restrictConfirmSpec(u, !next) });
+    if (!ok) return;
     setBusyUid(u.user_id);
     setActionError(null);
     setActionMsg(null);
     try {
-      const next = u.restricted !== true;
       await actions.restrict(u.user_id, next);
       setActionMsg(next ? '제재를 적용했어요.' : '제재를 해제했어요.');
     } catch (e) {
@@ -128,6 +137,8 @@ export default function UsersTab({ onCompose }: {
   };
 
   const revokeSessions = async (u: AdminUserRow) => {
+    const ok = await confirm({ layer: 'app', ...revokeSessionsConfirmSpec(u) });
+    if (!ok) return;
     setRevokingUid(u.user_id);
     setActionError(null);
     setActionMsg(null);
@@ -142,6 +153,7 @@ export default function UsersTab({ onCompose }: {
   };
 
   const loading = usersQuery.loading || (searchEnabled && searchQuery.loading);
+  const showLoading = granted && loading;
   const error = usersQuery.error ?? (searchEnabled ? searchQuery.error : null);
   const refresh = () => {
     usersQuery.refresh();
@@ -156,24 +168,24 @@ export default function UsersTab({ onCompose }: {
           <TextInput
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder={canViewEmail ? '닉네임·이메일·UUID 검색' : '닉네임·UUID 검색'}
+            placeholder={canViewEmail ? '닉네임 또는 이메일 또는 UUID 검색' : '닉네임 또는 UUID 검색'}
             className="w-[260px]"
             aria-label="유저 검색"
           />
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="명부 빠른 필터">
-            <ToggleChip variant="choice" size="sm" pressed={quickFilter === 'all'}
+            <ToggleChip variant="choice" size="sm" emphasis pressed={quickFilter === 'all'}
                         onClick={() => setQuickFilter('all')}>
               전체
             </ToggleChip>
-            <ToggleChip variant="choice" size="sm" pressed={quickFilter === 'online'}
+            <ToggleChip variant="choice" size="sm" emphasis pressed={quickFilter === 'online'}
                         onClick={() => setQuickFilter('online')}>
               접속 중
             </ToggleChip>
-            <ToggleChip variant="choice" size="sm" pressed={quickFilter === 'restricted'}
+            <ToggleChip variant="choice" size="sm" emphasis pressed={quickFilter === 'restricted'}
                         onClick={() => setQuickFilter('restricted')}>
               제재 중
             </ToggleChip>
-            <ToggleChip variant="choice" size="sm" pressed={quickFilter === 'integrity'}
+            <ToggleChip variant="choice" size="sm" emphasis pressed={quickFilter === 'integrity'}
                         onClick={() => setQuickFilter('integrity')}>
               무결성 감등
             </ToggleChip>
@@ -185,7 +197,7 @@ export default function UsersTab({ onCompose }: {
         </div>
 
         <AdminTableWrap scroll>
-          <DataTable className="pf-admin-table">
+          <DataTable>
             <thead>
               <tr>
                 <th>플레이어</th>
@@ -194,21 +206,34 @@ export default function UsersTab({ onCompose }: {
                 <th className="text-right">골드</th>
                 <th>상태</th>
                 <th>최근 활동</th>
-                <th className="text-right">즉시 액션</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map(u => {
+              {showLoading ? (
+                <tr>
+                  <td colSpan={6} className="p-0">
+                    <div role="status" aria-label="유저 명부를 불러오는 중" className="flex flex-col gap-2 p-2">
+                      {[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-[26px]" />)}
+                    </div>
+                  </td>
+                </tr>
+              ) : filtered.map(u => {
                 const isOnline = onlineUids.has(u.user_id.toLowerCase());
                 const restricted = u.restricted === true;
                 const integ = integrityByUid.get(u.user_id.toLowerCase());
-                const busy = busyUid === u.user_id;
                 const isSelected = current?.user_id === u.user_id;
                 return (
                   <tr
                     key={u.user_id}
+                    tabIndex={0}
+                    aria-selected={isSelected}
                     onClick={() => selectPlayer(u)}
-                    className={isSelected ? 'cursor-pointer is-selected' : 'cursor-pointer'}
+                    onKeyDown={e => {
+                      if (e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      selectPlayer(u);
+                    }}
+                    className={`cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold${isSelected ? ' is-selected' : ''}`}
                   >
                     <td><UserIdentity user={u} /></td>
                     <td className="whitespace-nowrap text-xs">{boatNameOf(u.boat ?? 0)}</td>
@@ -224,31 +249,16 @@ export default function UsersTab({ onCompose }: {
                       </div>
                     </td>
                     <td className="whitespace-nowrap text-2xs text-text-dim">{fmtDT(u.last_action_at)}</td>
-                    <td className="whitespace-nowrap text-right" onClick={e => e.stopPropagation()}>
-                      <div className="inline-flex items-center gap-1">
-                        <Button size="xs" variant="ghost" onClick={() => onCompose(u.user_id)}>
-                          우편
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant={restricted ? 'ghost' : 'danger'}
-                          disabled={!granted || busy || u.restricted === null}
-                          onClick={() => void toggleRestrict(u)}
-                        >
-                          {restricted ? '해제' : '제재'}
-                        </Button>
-                        <Button size="xs" variant="ghost" onClick={() => selectPlayer(u)}>
-                          상세
-                        </Button>
-                      </div>
-                    </td>
                   </tr>
                 );
               })}
-              {filtered.length === 0 && (
+              {!showLoading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="text-text-dim text-center py-4">
-                    {granted ? '검색 결과가 없어요.' : '운영 DB에 연결하면 유저 명부가 채워져요.'}
+                  <td colSpan={6} className="py-4">
+                    <EmptyState
+                      framed={false}
+                      message={granted ? '조건에 맞는 플레이어가 없어요.' : '운영 DB에 연결하면 유저 명부가 채워져요.'}
+                    />
                   </td>
                 </tr>
               )}
@@ -260,17 +270,17 @@ export default function UsersTab({ onCompose }: {
 
   return (
     <div className="flex flex-col gap-3">
-      <TabState loading={granted && loading} error={error} onRetry={refresh} />
+      <TabState error={error} onRetry={refresh} />
       {actionError && <Note tone="warn" className="my-0">{actionError}</Note>}
 
-      <div className={current ? 'pf-admin-master-detail' : undefined}>
+      <div className="pf-admin-master-detail">
         {directoryCard}
-        {current && (
-          <div className="pf-admin-detail-sticky">
+        <div className="pf-admin-detail-sticky">
+          {current ? (
             <AdminCard
               title={
                 <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="shrink-0">플레이어 상세·조치</span>
+                  <span className="shrink-0">플레이어 상세 및 조치</span>
                   <UserIdentity user={current} inline className="flex-wrap" />
                 </span>
               }
@@ -289,15 +299,19 @@ export default function UsersTab({ onCompose }: {
               <div className="flex flex-col gap-2.5">
                 <Inset tone="deep" className="flex flex-col gap-3 p-3">
                   <div className="text-xs font-bold text-text">계정 요약 및 즉시 조치</div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                    <span>골드: <strong className="pf-accent text-gold">{fmtNum(adminNumber(current.gold))}</strong></span>
-                    <span>명성: <strong className="pf-accent">{fmtNum(adminNumber(current.fame))}</strong></span>
-                    <span>배: <strong>{boatNameOf(current.boat ?? 0)}</strong></span>
-                    <span>낚싯대: <strong>{current.rod ?? '—'}</strong></span>
-                    <span>위치: <strong>{formatAdminLocation({ kind: current.location_kind, id: current.location_id })}</strong></span>
-                    <span>플레이: <strong>{fmtDuration(current.total_session_sec)}</strong></span>
+                  <div className="flex flex-col">
+                    <KeyValueRow compact label="골드"
+                                  value={<span className="pf-accent text-gold">{fmtNum(adminNumber(current.gold))}</span>} />
+                    <KeyValueRow compact label="명성"
+                                  value={<span className="pf-accent">{fmtNum(adminNumber(current.fame))}</span>} />
+                    <KeyValueRow compact label="배" value={boatNameOf(current.boat ?? 0)} />
+                    <KeyValueRow compact label="낚싯대" value={current.rod ?? '--'} />
+                    <KeyValueRow compact label="위치" wrap
+                                  value={formatAdminLocation({ kind: current.location_kind, id: current.location_id })} />
+                    <KeyValueRow compact label="플레이" value={fmtDuration(current.total_session_sec)} />
                     {viewMode === 'detail' && canViewEmail && current.email && (
-                      <span>이메일: <strong className="select-text">{current.email}</strong></span>
+                      <KeyValueRow compact label="이메일" wrap
+                                    value={<span className="select-text">{current.email}</span>} />
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -320,28 +334,32 @@ export default function UsersTab({ onCompose }: {
                     >
                       세션 강제 종료
                     </Button>
-                    <Button size="sm" variant="primary" onClick={() => setModalOpen(true)}>
+                    <Button size="sm" onClick={() => setModalOpen(true)}>
                       전체 상세 모달
                     </Button>
                   </div>
                 </Inset>
 
                 <Inset tone="deep" className="flex flex-col gap-2 p-3">
-                  <div className="text-xs font-bold text-text">제재·무결성 상태</div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span>제재 상태:</span>
-                    <Badge tone={current.restricted === true ? 'danger' : 'dim'} size="xs">
-                      {current.restricted === true ? '제재 중' : '정상'}
-                    </Badge>
-                    <span>무결성 단계:</span>
-                    <Badge tone={currentIntegrity ? 'gold' : 'dim'} size="xs">
-                      {currentIntegrity ? `단계 ${currentIntegrity.stage}` : '단계 0 (정상)'}
-                    </Badge>
-                    {currentIntegrity && (
-                      <span className="text-2xs text-text-dim">
-                        압력 {currentIntegrity.pressure.toFixed(2)} / 배율 {currentIntegrity.modifier !== null ? `×${currentIntegrity.modifier}` : '—'}
+                  <div className="text-xs font-bold text-text">제재 및 무결성 상태</div>
+                  <div className="flex flex-col">
+                    <KeyValueRow compact label="제재 상태" value={(
+                      <Badge tone={current.restricted === true ? 'danger' : 'dim'} size="xs">
+                        {current.restricted === true ? '제재 중' : '정상'}
+                      </Badge>
+                    )} />
+                    <KeyValueRow compact label="무결성 단계" wrap value={(
+                      <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                        <Badge tone={currentIntegrity ? 'gold' : 'dim'} size="xs">
+                          {currentIntegrity ? `단계 ${currentIntegrity.stage}` : '단계 0 (정상)'}
+                        </Badge>
+                        {currentIntegrity && (
+                          <span className="text-2xs text-text-dim">
+                            압력 {currentIntegrity.pressure.toFixed(2)} / 배율 {currentIntegrity.modifier !== null ? `×${currentIntegrity.modifier}` : '--'}
+                          </span>
+                        )}
                       </span>
-                    )}
+                    )} />
                   </div>
                   <Note size="2xs" className="my-0">
                     기간별 제재 프리셋과 누적 이력은 추후 연동 예정이에요.
@@ -349,16 +367,21 @@ export default function UsersTab({ onCompose }: {
                 </Inset>
               </div>
             </AdminCard>
-          </div>
-        )}
+          ) : (
+            <AdminCard title="플레이어 상세 및 조치">
+              <EmptyState message="선택된 플레이어가 없어요." />
+            </AdminCard>
+          )}
+        </div>
       </div>
 
-      {/* 전체 상세 모달은 칸 밖에 둔다 — [전체 상세 모달] 버튼으로 드릴다운 */}
+      {/* 전체 상세 모달은 칸 밖에 둔다, [전체 상세 모달] 버튼으로 드릴다운 */}
       {modalOpen && current && (
         <Suspense fallback={null}>
           <UserDetail key={current.user_id} user={current} onClose={() => setModalOpen(false)} onCompose={onCompose} />
         </Suspense>
       )}
+      {dialogs}
     </div>
   );
 }

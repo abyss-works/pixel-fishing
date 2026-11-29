@@ -159,17 +159,17 @@ describe('운영 탭', () => {
     expect(screen.getByText('API 상태')).toBeInTheDocument();
     expect(screen.getByText('데이터베이스')).toBeInTheDocument();
     expect(screen.getByText('실시간 채널')).toBeInTheDocument();
-    expect(screen.getByText('런타임·오류')).toBeInTheDocument();
+    expect(screen.getByText('런타임 오류')).toBeInTheDocument();
 
     expect(screen.queryByText('이 화면의 정체')).toBeNull();
     expect(screen.queryByText('관측')).toBeNull();
     expect(screen.queryByText('데이터 계약')).toBeNull();
-    expect(screen.queryByText('서버, 소켓, DB 상태 및 경보')).toBeNull();
+    expect(screen.queryByText('서버 상태 및 경보')).toBeNull();
     await waitFor(() => expect(vi.mocked(api.admin.httpMetrics)).toHaveBeenCalledWith(7));
     expect(vi.mocked(api.admin.opsHealth)).toHaveBeenCalledWith(7);
   });
 
-  it('상세 보기에서 HTTP 오류율·429 섹션과 기간 전환(7일/14일/30일)을 단일 제어로 제공한다', async () => {
+  it('상세 보기에서 HTTP 오류율 및 429 섹션과 기간 전환(7일/14일/30일)을 단일 제어로 제공한다', async () => {
     show('granted', 'admin', 'server', 'detail');
     expect(screen.getAllByRole('group', { name: '운영 기간 선택' })).toHaveLength(1);
     expect(await screen.findByText('게임 액션')).toBeInTheDocument();
@@ -184,7 +184,7 @@ describe('운영 탭', () => {
     expect(screen.getByRole('img', { name: '최근 30일 일별 429 응답 수' })).toBeInTheDocument();
   });
 
-  it('HTTP 지연 백분위, 세부 상태/429 사유와 서버, 소켓, DB 상태 및 경보 섹션을 함께 렌더링한다', async () => {
+  it('HTTP 지연 백분위, 세부 상태/429 사유와 서버 상태 및 경보 섹션을 함께 렌더링한다', async () => {
     show('granted', 'admin', 'server', 'detail');
     expect(await screen.findByText('140ms')).toBeInTheDocument();
     expect(screen.getByText('22ms')).toBeInTheDocument();
@@ -193,13 +193,13 @@ describe('운영 탭', () => {
     expect(screen.getByText('캐치 6')).toBeInTheDocument();
     expect(screen.getByText('편지 3')).toBeInTheDocument();
     expect(screen.getByText('기타 1')).toBeInTheDocument();
-    expect(screen.getByText('서버, 소켓, DB 상태 및 경보')).toBeInTheDocument();
+    expect(screen.getByText('서버 상태 및 경보')).toBeInTheDocument();
     expect(await screen.findByText('활성 경보 없음')).toBeInTheDocument();
     expect(vi.mocked(api.admin.opsHealth)).toHaveBeenCalledWith(7);
 
     cleanup();
     show('granted', 'admin', 'client', 'summary');
-    expect(screen.getByText('클라이언트 오류·체감 요약 (최근 7일)')).toBeInTheDocument();
+    expect(screen.getByText('클라이언트 오류 및 체감 요약 (최근 7일)')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: '일별 클라이언트 체감 성능' })).toBeNull();
 
     cleanup();
@@ -213,8 +213,8 @@ describe('운영 탭', () => {
   it('미연결(local) 상태에서 HTTP·서버 상태·클라이언트 성능 섹션의 빈 값 표기를 --로 일관화한다', () => {
     show('local', 'admin', 'server', 'detail');
     for (const heading of [
-      '앱 서버 HTTP 오류율·429 (최근 7일)',
-      '서버, 소켓, DB 상태 및 경보',
+      '앱 서버 HTTP 오류율 및 429 (최근 7일)',
+      '서버 상태 및 경보',
     ]) {
       const section = screen.getByText(heading).closest('section')!;
       expect(within(section).getAllByText('--').length).toBeGreaterThan(0);

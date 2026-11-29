@@ -96,7 +96,7 @@ const WRITES: Record<string, Write> = {
 const KNOWN_READ_QUERIES = new Set([
   'overview', 'users', 'userSearch', 'spamFlags', 'recentEvents', 'letters', 'changelog',
   'chatReports', 'notices', 'events', 'eventDraws', 'coupons', 'mails',
-  'economy', 'bountyFunnel', 'onboardingFunnel', 'httpMetrics', 'clientMetrics',
+  'economy', 'bountyFunnel', 'onboardingFunnel', 'socialAdoption', 'httpMetrics', 'clientMetrics',
   'opsHealth', 'balanceLive', 'userEvents', 'userState',
   'integrityStages', 'integrityEvents', 'integrityMetrics',
 ]);
@@ -213,6 +213,7 @@ function parse(name: string | undefined, req: Req, role: read.AdminRole, pool: D
     case 'economy': { const days = daysOf(req); return db => read.economy(db, days); }
     case 'bountyFunnel': { const days = daysOf(req); return db => read.bountyFunnel(db, days); }
     case 'onboardingFunnel': return onboardingFunnel;
+    case 'socialAdoption': return read.socialAdoption;
     case 'httpMetrics': {
       const days = optionalDaysOf(req) ?? STATS_DEFAULT_DAYS;
       if (days < 1 || days > MAX_DAYS) throw new ApiError(400, 'bad-days');

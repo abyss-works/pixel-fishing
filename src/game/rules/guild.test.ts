@@ -63,11 +63,12 @@ describe('가입 방식', () => {
     expect(joinOutcome('closed', 3)).toBe('closed');
   });
 
-  it('초대 링크로 오면 승인 가입도 바로 들어온다. 닫힘과 인원 가득은 링크로 와도 받지 않는다', () => {
-    expect(joinOutcome('approval', 3, 'link')).toBe('join');
+  it('유효한 초대 키로 오면 승인 가입도 바로 들어온다. 닫힘과 인원 가득은 키가 있어도 받지 않는다', () => {
+    expect(joinOutcome('approval', 3, 'link', true)).toBe('join');
+    expect(joinOutcome('approval', 3, 'link')).toBe('request');
     expect(joinOutcome('open', 3, 'link')).toBe('join');
-    expect(joinOutcome('closed', 3, 'link')).toBe('closed');
-    expect(joinOutcome('approval', GUILD_MAX_MEMBERS, 'link')).toBe('guild-full');
+    expect(joinOutcome('closed', 3, 'link', true)).toBe('closed');
+    expect(joinOutcome('approval', GUILD_MAX_MEMBERS, 'link', true)).toBe('guild-full');
     expect(joinOutcome('approval', 3, 'code')).toBe('request');
   });
 

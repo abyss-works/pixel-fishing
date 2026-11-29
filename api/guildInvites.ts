@@ -7,13 +7,14 @@
 //
 // 주의: 시그니처는 Node 스타일(req, res)만 쓴다. 경로 변수는 Express가 req.params로 넘긴다.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { database } from './_db/client.js';
-import { guildPreview } from './_data/guilds.js';
+import { guildInviteKeyState, guildPreview } from './_data/guilds.js';
 import type { GuildPreview } from './_data/guilds.js';
 import { withMeta } from './_server/ogMeta.js';
 import { clientKey, createSharedRateLimiter } from './_server/rateLimit.js';
-import { guildLinkPath, normalizeGuildCode } from '../src/game/rules/guild.js';
+import { guildLinkPath, normalizeGuildCode, normalizeGuildInviteKey } from '../src/game/rules/guild.js';
 import { ApiError, toApiError } from './errors.js';
 import { reportServerIssue } from './observability.js';
 
@@ -63,7 +64,12 @@ export function guildInviteRoutes(origin: string, indexHtml: () => Promise<strin
         throw new ApiError(500, 'db-read', {}, { cause: e });
       }
       if (!invite) throw new ApiError(404, 'bad-code');
-      res.status(200).json({ invite });
+      const rawKey = req.headers['x-guild-invite-key'];
+      const inviteKey = normalizeGuildInviteKey(Array.isArray(rawKey) ? rawKey[0] : rawKey);
+      const keyState = typeof rawKey === 'string'
+        ? inviteKey ? await guildInviteKeyState(database().db, invite.code, createHash('sha256').update(inviteKey).digest('hex'), new Date().toISOString()) : 'expired'
+        : null;
+      res.status(200).json({ invite: keyState ? { ...invite, key: keyState } : invite });
     } catch (e) {
       const err = toApiError(e);
       if (err.status === 429 && typeof err.context.retryAfter === 'string') {
@@ -89,6 +95,7 @@ export function guildInviteRoutes(origin: string, indexHtml: () => Promise<strin
       : base;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('X-Robots-Tag', 'noindex');
     res.status(200).send(body);
   };
 

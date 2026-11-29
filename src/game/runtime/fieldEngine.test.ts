@@ -784,6 +784,19 @@ describe('GameFieldEngine 이전 던짐의 응답', () => {
     engine.dispose();
   });
 
+  it('다른 포획이 진행 중일 때 늦게 온 응답은 잡기 홀드를 잡지 않는다', async () => {
+    const { engine, events, resolvers } = twoHooks();
+    resolvers[0](caught('old'));
+    await Promise.resolve();
+    resolvers[1](caught('new'));
+    await Promise.resolve();
+    const holds = events.flatMap(event => event.type === 'catch' ? [[event.result.fishId, event.holdEndsAt] as const] : []);
+    expect(holds.map(([id]) => id)).toEqual(['old', 'new']);
+    expect(holds[0][1]).toBeLessThanOrEqual(Date.now());
+    expect(holds[1][1]).toBeGreaterThan(Date.now());
+    engine.dispose();
+  });
+
   it('이전 요청의 거절은 새 챔질을 취소하지 않고 알리지도 않는다', async () => {
     const { engine, events, resolvers } = twoHooks();
     resolvers[0]({ status: 'rejected', error: 'too-fast' });

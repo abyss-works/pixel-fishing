@@ -1,4 +1,4 @@
-// 운영 지표 파생 — 일별 집계·접속 세션·실시간 접속·코호트 리텐션을 화면이 그대로 그릴 값으로 바꾼다.
+// 운영 지표 파생, 일별 집계, 접속 세션, 실시간 접속, 코호트 리텐션을 화면이 그대로 그릴 값으로 바꾼다.
 // 날짜는 서버 집계와 같은 KST 하루 기준이다.
 import { zoneById } from '../../../game/content/zones';
 import type { ZoneId } from '../../../game/content/zones';
@@ -19,9 +19,9 @@ const msOf = (iso: string | null | undefined): number => (iso ? Date.parse(iso) 
 
 // ---------- 시간 표기 ----------
 
-/** 초 → '1시간 23분' · '4분' · '1분 미만' · '0분'. 값이 없거나 음수면 '—' */
+/** 초 → '1시간 23분', '4분', '1분 미만', '0분'. 값이 없거나 음수면 '--' */
 export function fmtDuration(sec: number | null | undefined): string {
-  if (sec === null || sec === undefined || !Number.isFinite(sec) || sec < 0) return '—';
+  if (sec === null || sec === undefined || !Number.isFinite(sec) || sec < 0) return '--';
   if (sec === 0) return '0분';
   if (sec < 60) return '1분 미만';
   const minutes = Math.floor(sec / 60);
@@ -74,7 +74,7 @@ export function selectDailySeries(rows: readonly AdminDailyStatsRow[], days: rea
 
 // ---------- 개요 지표 ----------
 
-/** 그 사람이 마지막으로 보인 시각 — 마지막 행동과 마지막 세션 종료 중 늦은 쪽(ms). 둘 다 없으면 NaN */
+/** 그 사람이 마지막으로 보인 시각, 마지막 행동과 마지막 세션 종료 중 늦은 쪽(ms). 둘 다 없으면 NaN */
 const lastSeenMs = (user: AdminUserRow): number => {
   const seen = [msOf(user.last_action_at), msOf(user.last_session_at)].filter(Number.isFinite);
   return seen.length > 0 ? Math.max(...seen) : NaN;
@@ -117,7 +117,7 @@ export function selectActiveUsers(
   return { today: todayCount, week, month };
 }
 
-/** 오늘(KST) 처음 들어온 사람과 그중 가입 계정 수 — 사전 집계가 있으면 우선 쓰고, 없으면 명부의 최초 생성 시각을 본다 */
+/** 오늘(KST) 처음 들어온 사람과 그중 가입 계정 수, 사전 집계가 있으면 우선 쓰고, 없으면 명부의 최초 생성 시각을 본다 */
 export function selectNewToday(
   users: readonly AdminUserRow[],
   nowMs: number,
@@ -137,7 +137,7 @@ export function selectNewToday(
   return { users: fresh.length, accounts: fresh.filter(user => user.is_anonymous === false).length };
 }
 
-/** 전체 등록 계정 수 — 사전 집계가 있으면 집계값을 우선 쓴다 */
+/** 전체 등록 계정 수, 사전 집계가 있으면 집계값을 우선 쓴다 */
 export const selectTotalUsersCount = (
   users: readonly AdminUserRow[],
   aggregates?: AdminUserAggregates | null,
@@ -154,11 +154,11 @@ export function selectTodaySessions(sessions: readonly AdminSessionRow[], nowMs:
   return { count: todays.length, avgSec: todays.length > 0 ? total / todays.length : null };
 }
 
-/** 리텐션 지표 하나 — 그 값이 정해진 가장 최근 코호트 */
+/** 리텐션 지표 하나, 그 값이 정해진 가장 최근 코호트 */
 export interface RetentionPoint { day: string; size: number; pct: number }
 
-/** d1·d7 값이 정해진(null이 아닌) 가장 최근 가입일 코호트. 그런 코호트가 없으면 null */
-export function latestRetention(rows: readonly AdminRetentionRow[], key: 'd1' | 'd7' | 'd30'): RetentionPoint | null {
+/** d1, d7 값이 정해진(null이 아닌) 가장 최근 가입일 코호트. 그런 코호트가 없으면 null */
+export function latestRetention(rows: readonly AdminRetentionRow[], key: 'd1' | 'd7' | 'd14' | 'd30'): RetentionPoint | null {
   let best: AdminRetentionRow | null = null;
   for (const row of rows) {
     if (row[key] === null || row.size <= 0) continue;
@@ -167,20 +167,20 @@ export function latestRetention(rows: readonly AdminRetentionRow[], key: 'd1' | 
   return best ? { day: best.day, size: best.size, pct: ratioPct(best[key]) ?? 0 } : null;
 }
 
-/** 코호트 표 — 최근 가입일부터 limit개, 비율은 정수 백분율(미관측은 null) */
+/** 코호트 표, 최근 가입일부터 limit개, 비율은 정수 백분율(미관측은 null) */
 export function selectRetentionTable(rows: readonly AdminRetentionRow[], limit: number): AdminRetentionRow[] {
   return [...rows].sort((a, b) => b.day.localeCompare(a.day)).slice(0, limit)
-    .map(row => ({ ...row, d1: ratioPct(row.d1), d7: ratioPct(row.d7), d30: ratioPct(row.d30) }));
+    .map(row => ({ ...row, d1: ratioPct(row.d1), d7: ratioPct(row.d7), d14: ratioPct(row.d14), d30: ratioPct(row.d30) }));
 }
 
 // ---------- 실시간 접속 ----------
 
-/** 접속 위치 이름 — 마을은 '마을', 바다는 해역 이름, 해역을 모르면 지역 이름이다 */
+/** 접속 위치 이름, 마을은 '마을', 바다는 해역 이름, 해역을 모르면 지역 이름이다 */
 export function placeName(region: string | null, zone: string | null): string {
   if (region === 'village') return REGION_NAMES.village;
   const zoneName = zone ? zoneById(zone as ZoneId)?.name : undefined;
   if (zoneName) return zoneName;
-  return region ? (REGION_NAMES[region] ?? region) : '—';
+  return region ? (REGION_NAMES[region] ?? region) : '--';
 }
 
 export interface LiveRow {
@@ -193,11 +193,11 @@ export interface LiveBoard {
   rows: LiveRow[];
   members: number;
   guests: number;
-  /** 위치별 인원 — 많은 순 */
+  /** 위치별 인원, 많은 순 */
   places: { labels: string[]; values: number[] };
 }
 
-/** 실시간 접속 목록을 오래 연결된 순으로 놓고, 가입·게스트 수와 위치 분포를 센다 */
+/** 실시간 접속 목록을 오래 연결된 순으로 놓고, 가입, 게스트 수와 위치 분포를 센다 */
 export function selectLiveBoard(live: AdminLive | null, nowMs: number): LiveBoard {
   const rows: LiveRow[] = (live?.online ?? []).map(entry => ({
     uid: entry.uid,

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   RARITY_PRESETS, RARITY_TOTAL, rarityWeightsOf, rarityWeightOf, stableRarityShare,
 } from './rarityWeights.js';
@@ -78,6 +78,11 @@ describe('등급 가중치 프리셋', () => {
 });
 
 describe('지역 단계에 따른 프리셋 선택', () => {
+  afterEach(() => {
+    vi.doUnmock('./zones.js');
+    vi.resetModules();
+  });
+
   const load = async (zoneIds: string[]) => {
     vi.resetModules();
     vi.doMock('./zones.js', async importOriginal => ({

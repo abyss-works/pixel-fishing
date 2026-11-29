@@ -7,7 +7,7 @@ import type {
   PipScalePreset,
   PipSpotInfo,
 } from '../../../features/pip/model/pipMonitor';
-import { useReducedMotion } from '../../../features/display/service/reducedMotion';
+import { useFxReducedMotion } from '../../../features/display/service/fxPlayback';
 import type { Look } from '../../../game/content/wardrobe';
 import type { FishArtStyle } from '../../../game/rendering/pixel/fishArt';
 import PixelIcon from '../PixelIcon';
@@ -51,6 +51,7 @@ export function PipHudButton({
 
 interface PipMonitorPortalProps {
   pipWindow: Window;
+  gameTabActive: boolean;
   spotInfo: PipSpotInfo;
   look: Look;
   fishingActive: boolean;
@@ -77,6 +78,7 @@ interface PipMonitorPortalProps {
 /** 열린 Document Picture-in-Picture 창 본문에 미니 모니터를 포털로 마운트한다 */
 export default function PipMonitorPortal({
   pipWindow,
+  gameTabActive,
   spotInfo,
   look,
   fishingActive,
@@ -109,7 +111,7 @@ export default function PipMonitorPortal({
       ? tipEntry.tip
       : null;
 
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useFxReducedMotion();
 
   const showTip = useCallback((text: string, element: HTMLElement) => {
     setTipEntry({
@@ -144,6 +146,7 @@ export default function PipMonitorPortal({
   return createPortal(
     <>
       <PipMonitorView
+        gameTabActive={gameTabActive}
         spotInfo={spotInfo}
         look={look}
         fishingActive={fishingActive}

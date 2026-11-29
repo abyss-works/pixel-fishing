@@ -340,9 +340,10 @@ export function renderPipDiorama(
   }
 
   const leap = state.leap;
-  const leapActive = leap !== null && (reduced || (leap.elapsedS >= 0 && leap.elapsedS < JUMP_DURATION_S));
-  const leapSampleS = leap ? (reduced ? JUMP_DURATION_S / 2 : leap.elapsedS) : -1;
-  const bobShift = leapActive && !reduced
+  // 동작 축소에서는 이동하는 효과(도약 물고기, 스파크)를 그리지 않는다
+  const leapActive = !reduced && leap !== null && leap.elapsedS >= 0 && leap.elapsedS < JUMP_DURATION_S;
+  const leapSampleS = leap ? leap.elapsedS : -1;
+  const bobShift = leapActive
     ? Math.sin(t * 28) * 2
     : (reduced ? 0 : Math.round(Math.sin(t * 2)));
   const curBobY = bobY + bobShift;

@@ -75,7 +75,7 @@ class HttpAuth implements AuthApi {
 
 import type {
   AdminApi, AdminAccessResult,
-  AdminUserRow, AdminUserState, AdminOverview, AdminRetentionRow, AdminEconomyRow, AdminBountyFunnelRow,
+  AdminUserRow, AdminUserState, AdminOverview, AdminRetentionRow, AdminSocialAdoption, AdminEconomyRow, AdminBountyFunnelRow,
   AdminOnboardingFunnel, AdminHttpMetrics, AdminClientMetrics, AdminOpsHealth,
   AdminLive, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult, BalanceLive,
   AdminIntegrityStageSummary, AdminIntegrityEventRow, AdminIntegrityMetrics,
@@ -278,6 +278,9 @@ class HttpAdmin implements AdminApi {
   }
   retention(): Promise<AdminRetentionRow[]> {
     return readAdminPath('retention');
+  }
+  socialAdoption(): Promise<AdminSocialAdoption> {
+    return readAdmin('socialAdoption');
   }
   sessions(userId?: string, limit?: number): Promise<AdminSessionRow[]> {
     return readAdminPath('sessions', { user: userId, limit });

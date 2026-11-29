@@ -72,8 +72,8 @@ import { clearsOf, splitQuestRows } from '../src/game/rules/bountyRows.js';
 import type { QuestRow } from '../src/game/rules/bountyRows.js';
 import { gameDayOf, gameDayStartISO, previousGameDayISO } from '../src/game/rules/time.js';
 import type { DayPhase } from '../src/game/rules/time.js';
-import { parseIntegrityConfig, processIntegrityInput } from '../src/game/rules/integrity.js';
-import type { IntegrityEvaluation, IntegrityInput } from '../src/game/rules/integrity.js';
+import { aggregateIntegrityEvaluations, parseIntegrityConfig, processIntegrityInput } from '../src/game/rules/integrity.js';
+import type { IntegrityEvaluation, IntegrityInput, IntegrityState } from '../src/game/rules/integrity.js';
 import { checkNickname, pickGuestName } from '../src/game/rules/nickname.js';
 import { powerZones, rodPower, zonesFor } from '../src/game/rules/stats.js';
 import { MIN_ACTION_GAP_MS, SNAPSHOT_EVERY } from '../src/game/rules/balance.js';
@@ -148,12 +148,12 @@ function scalarState(row: StateRow, counters: Record<string, number> = {}, clear
 function integrityInputOf(action: GameAction, row: StateRow, atMs: number): IntegrityInput | null {
   if (action.type === 'boot' || action.type === 'debugSnapshot'
     || action.type === 'startIdle' || action.type === 'stopIdle' || action.type === 'settleIdle') return null;
-  if (action.type !== 'catch') return { kind: 'break', at: atMs };
+  if (action.type !== 'catch') return { kind: 'action-break', at: atMs };
   const rodLevel = action.spot === 'championship' ? EVENT2_STANDARD_SPEC.rodLevel : row.rod;
   const pos = timingPos(action.biteElapsed, rodStats(rodLevel).sweep);
   return action.judgment !== 'auto' && pos !== null
     ? { kind: 'sample', pos, at: atMs }
-    : { kind: 'break', at: atMs };
+    : { kind: 'catch-break', at: atMs };
 }
 import { reportServerIssue } from './observability.js';
 import { ApiError, toApiError } from './errors.js';
@@ -660,11 +660,13 @@ async function route(req: Req, res: Res): Promise<void> {
   // 상태·이력 기록은 아래 확정 문장에 조각으로만 들어가 규칙 거부나 낙관 락 경합 때는 남지 않는다.
   const integrityConfig = parseIntegrityConfig(process.env.DRAW_WEIGHTING_CONFIG);
   let integrityEval: IntegrityEvaluation | null = null;
+  let integrityPrior: IntegrityState | null = null;
   if (integrityConfig) {
     const input = integrityInputOf(action, row, Date.now());
-    if (input) {
-      const prior = await step('db-read', { uid, action: action.type }, () => readIntegrityState(db, uid));
-      integrityEval = processIntegrityInput(prior, input, integrityConfig);
+    const settlesIdle = action.type === 'stopIdle' || action.type === 'settleIdle';
+    if (input || settlesIdle) {
+      integrityPrior = await step('db-read', { uid, action: action.type }, () => readIntegrityState(db, uid));
+      if (input) integrityEval = processIntegrityInput(integrityPrior, input, integrityConfig);
     }
   }
 
@@ -856,6 +858,7 @@ async function route(req: Req, res: Res): Promise<void> {
         bounty,
         guest: user.email === null,
         integrityModifier: integrityEval?.modifier,
+        ...(integrityConfig && integrityPrior ? { integrity: { state: integrityPrior, config: integrityConfig } } : {}),
         newUid: () => crypto.randomUUID(),
       })
       : null;
@@ -972,8 +975,22 @@ async function route(req: Req, res: Res): Promise<void> {
   const eventNow = nowISO;
   const guard = COMMIT_GUARD;
   const fragments: (SQL | null)[] = [...writeFragments(guard, uid, out.writes, nowISO)];
-  if (integrityEval?.stateChanged) fragments.push(integrityStateFragment(guard, uid, integrityEval, nowISO));
-  if (integrityEval) fragments.push(integrityEventFragment(guard, uid, integrityEval, nowISO));
+  const integrityEvaluations = idleSettled?.result.integrityEvaluations?.length
+    ? idleSettled.result.integrityEvaluations
+    : (integrityEval ? [integrityEval] : []);
+  const integrityCommitEval = aggregateIntegrityEvaluations(integrityEvaluations);
+  if (integrityCommitEval?.stateChanged) fragments.push(integrityStateFragment(guard, uid, integrityCommitEval, nowISO));
+  if (integrityCommitEval) {
+    for (const evaluation of integrityEvaluations) {
+      fragments.push(integrityEventFragment(
+        guard,
+        uid,
+        evaluation,
+        new Date(evaluation.inputAt).toISOString(),
+        integrityCommitEval.stateBefore,
+      ));
+    }
+  }
   if (action.type === 'acceptQuest' && typeof action.questId === 'string' && typeof action.port === 'string') {
     const quest = bountyById(action.questId);
     if (quest) fragments.push(...acceptFragments(guard, uid, quest, action.port, nowISO, dayStart));
@@ -1500,6 +1517,7 @@ export function clearQuestForAction(action: GameAction): BountyQuest | null {
 }
 
 /** 액션 이벤트가 길드 항해일지에 남기는 줄 — 전설 등급 캐치(돌연변이는 |variant 구분)와 네임드 토벌 납품 */
+
 export function guildLogsOf(events: readonly GameEvent[]): { kind: GuildLogKind; detail: string }[] {
   return events.flatMap((e): { kind: GuildLogKind; detail: string }[] => {
     const p = e.payload as { fishId?: unknown; form?: unknown; questId?: unknown };

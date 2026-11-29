@@ -6,7 +6,7 @@ import { guildMenuLabel, menuAlerts, menuBadges, menuGroups, menuMarks, questMen
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import { useRewardsDue } from '../../../../features/display/service/useRewardsDue';
 import type { MenuAlertTone, MenuBadge, MenuKey } from '../../../../features/display/model/menuEntries';
-import { guestLock } from '../../../../features/display/model/menuLock';
+import { guestLock, isMarkable } from '../../../../features/display/model/menuLock';
 import type { AccountLockState } from '../../../../features/display/model/menuLock';
 import { useMailbox } from '../../../../features/mailbox/service/useMailbox';
 import { claimableCount } from '../../../../features/achievement/model/achievements';
@@ -131,9 +131,9 @@ export default function GameMenu({ game, account, accountState, onQuests, onAchi
   };
   const liveAvailable = !mailbox.offline;
   const resolveEntry = (key: MenuKey): Entry => {
-    const lock = guestLock(key, accountState);
+    if (isMarkable(key, accountState)) return byKey[key];
     // 잠긴 줄은 알릴 것이 없다. 접근성 이름도 표식 없이 라벨만 쓴다
-    return lock ? { ...byKey[key], name: byKey[key].label, badges: [], alert: undefined, lock } : byKey[key];
+    return { ...byKey[key], name: byKey[key].label, badges: [], alert: undefined, lock: guestLock(key, accountState) };
   };
   const groups = menuGroups({
     ranking: liveAvailable,

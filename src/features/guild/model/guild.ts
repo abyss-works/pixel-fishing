@@ -132,7 +132,7 @@ export interface InviteDialogView {
 /**
  * 초대 확인 창이 보일 것. preview가 null이면 없는 코드다.
  * @param viewer account는 계정 유저인지, guild는 지금 속한 길드 이름(없으면 null), cooldownRemaining은 재가입 대기 남은 시간 문구
- * @param via 초대 링크로 열었는가(link), 코드를 직접 넣어 찾았는가(code). 링크로 오면 승인 가입도 바로 들어간다
+ * @param via 초대 링크로 열었는가(link), 코드를 직접 넣어 찾았는가(code). 바로 가입 여부는 서버가 검증한 초대 키가 정한다
  */
 export function inviteDialogView(
   preview: GuildInvitePreview | null,

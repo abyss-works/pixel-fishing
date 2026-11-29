@@ -40,10 +40,10 @@ describe('관리자 지역 및 위치 포맷', () => {
     expect(formatAdminLocation('region:unknown-sea')).toBe('unknown-sea');
     expect(formatAdminLocation('unknown-token')).toBe('unknown-token');
     expect(formatAdminLocation({ kind: 'other', id: 'x' })).toBe('x');
-    expect(formatAdminLocation({ kind: null, id: null })).toBe('—');
-    expect(formatAdminLocation('')).toBe('—');
-    expect(formatAdminLocation('   ')).toBe('—');
-    expect(formatAdminLocation(undefined)).toBe('—');
-    expect(formatAdminLocation(null)).toBe('—');
+    expect(formatAdminLocation({ kind: null, id: null })).toBe('--');
+    expect(formatAdminLocation('')).toBe('--');
+    expect(formatAdminLocation('   ')).toBe('--');
+    expect(formatAdminLocation(undefined)).toBe('--');
+    expect(formatAdminLocation(null)).toBe('--');
   });
 });

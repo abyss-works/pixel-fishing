@@ -1,5 +1,6 @@
 // 시각 효과 강도 파생과 렌더러 배정(순수 모델). 강도 규칙의 정본은 사건 분류 표다.
 import type { FormId, RarityId } from '../../../game/rules/logic';
+import { MOTION_MS } from '../../../game/rendering/motion';
 import type { RegionId } from '../../../game/world';
 import { DUPLICATE_SUPPRESS_MS, FX_ONLY_RULES, TOAST_POLICY } from './toastPolicy';
 import type { FxEventKind, FxIntensity, FxOnlyKind, FxRule, SystemEventKind } from './toastPolicy';
@@ -41,8 +42,8 @@ export interface JudgmentFxSubject {
   judgment: 'perfect' | 'good';
 }
 
-/** 판정 글자를 띄우는 시간(ms) */
-export const JUDGMENT_MS = 700;
+/** 판정 글자를 띄우는 시간(ms). 공용 효과 길이 기준값의 가장 긴 단계다 */
+export const JUDGMENT_MS = MOTION_MS.long;
 
 /** at은 Date.now() 벽시계 ms(UTC epoch)다 */
 export type FxRequest =

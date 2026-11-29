@@ -15,7 +15,7 @@ describe('관리자 대시보드 페이지', () => {
     expect(await screen.findByText('픽셀 피싱 관리자')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^스탯$/ })).not.toBeInTheDocument();
     expect(screen.queryByText('표면 위장')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: '지표·밸런스' }));
+    fireEvent.click(screen.getByRole('tab', { name: '지표 밸런스' }));
     fireEvent.click(screen.getByRole('tab', { name: '밸런스 시뮬' }));
     fireEvent.click(within(screen.getByRole('group', { name: '보기 모드' })).getByRole('button', { name: '상세' }));
     fireEvent.click(screen.getByRole('button', { name: '모두 펼치기' }));
@@ -36,7 +36,7 @@ describe('관리자 대시보드 페이지', () => {
 
   it('Δ 열은 사다리 보기에서 첫 행만 — 이고 나머지는 값을 가진다', async () => {
     await openFish();
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('--').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/\+\d/).length).toBeGreaterThan(0);
   });
 
@@ -60,9 +60,9 @@ describe('관리자 대시보드 탐색', () => {
   const tabNames = () => within(screen.getByRole('navigation', { name: '대시보드 섹션' }))
     .getAllByRole('tab').map(b => b.textContent?.trim());
 
-  it('탭은 다섯 개다 — 현황 · 플레이어 · 소통·지급 · 지표·밸런스 · 운영·콘텐츠', async () => {
+  it('탭은 다섯 개다: 현황, 플레이어, 소통 지급, 지표 밸런스, 운영 콘텐츠', async () => {
     await open('#/admin/overview/summary');
-    expect(tabNames()).toEqual(['현황', '플레이어', '소통·지급', '지표·밸런스', '운영·콘텐츠']);
+    expect(tabNames()).toEqual(['현황', '플레이어', '소통 지급', '지표 밸런스', '운영 콘텐츠']);
     expect(screen.getByRole('tab', { name: '현황', selected: true })).toBeInTheDocument();
   });
 
@@ -80,29 +80,29 @@ describe('관리자 대시보드 탐색', () => {
 
   it('탭을 누르면 그 탭의 기본 구역 해시로 간다', async () => {
     await open('#/admin/overview/summary');
-    fireEvent.click(screen.getByRole('tab', { name: '지표·밸런스' }));
+    fireEvent.click(screen.getByRole('tab', { name: '지표 밸런스' }));
     expect(window.location.hash).toBe('#/admin/insights/economy');
-    expect(screen.getByRole('tab', { name: '지표·밸런스', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '지표 밸런스', selected: true })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '플레이어' }));
     expect(window.location.hash).toBe('#/admin/players/directory');
-    fireEvent.click(screen.getByRole('tab', { name: '소통·지급' }));
+    fireEvent.click(screen.getByRole('tab', { name: '소통 지급' }));
     expect(window.location.hash).toBe('#/admin/comms/mail');
-    expect(screen.getByRole('tab', { name: '소통·지급', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '소통 지급', selected: true })).toBeInTheDocument();
   });
 
   it('구역 탭을 누르면 해시가 구역까지 바뀐다', async () => {
     await open('#/admin/players');
     expect(window.location.hash).toBe('#/admin/players/directory');
-    fireEvent.click(screen.getByRole('tab', { name: '제재·무결성' }));
+    fireEvent.click(screen.getByRole('tab', { name: '제재 무결성' }));
     expect(window.location.hash).toBe('#/admin/players/sanctions');
-    expect(screen.getByRole('tab', { name: '제재·무결성', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '제재 무결성', selected: true })).toBeInTheDocument();
   });
 
   it('주소의 해시가 바뀌면 화면이 따라간다', async () => {
     await open('#/admin/overview/summary');
     act(() => { window.location.hash = '#/admin/players/sanctions'; });
     await waitFor(() => expect(window.location.hash).toBe('#/admin/players/sanctions'));
-    expect(screen.getByRole('tab', { name: '제재·무결성', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: '제재 무결성', selected: true })).toBeInTheDocument();
   });
 
   it('상단 요약 / 상세 토글은 기본값 요약이고 sessionStorage에 유지된다', async () => {
@@ -126,7 +126,9 @@ describe('관리자 대시보드 탐색', () => {
     expect(screen.getByText('지금 접속')).toBeInTheDocument();
     expect(screen.getAllByText('운영 DB에 연결하면 채워져요.').length).toBeGreaterThan(0);
     const refreshBtn = screen.getByRole('button', { name: '현재 탭 새로고침' });
-    expect(refreshBtn).toHaveAttribute('title', '마지막 조회 —');
+    expect(refreshBtn).not.toHaveAttribute('title');
+    fireEvent.mouseEnter(refreshBtn.parentElement!);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('마지막 조회 --');
     expect(refreshBtn).toBeDisabled();
   });
 });
@@ -153,17 +155,19 @@ describe('운영자(maintainer) 공통 대시보드 통합', () => {
     expect(screen.getByText('픽셀 피싱 관리자')).toBeInTheDocument();
     expect(screen.getByText('운영자')).toBeInTheDocument();
     expect(window.location.hash).toBe('#/admin/comms/mail');
-    expect(screen.getByRole('tab', { name: '우편 발송' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '우편' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '공지' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '쿠폰' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '편지' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: '플레이어' }));
     expect(window.location.hash).toBe('#/admin/players/directory');
-    expect(screen.getByRole('tab', { name: '검색·명부' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '검색 명부' })).toBeInTheDocument();
 
     const badgeBtn = screen.getByRole('button', { name: '채팅 운영진 별 표기' });
     fireEvent.click(badgeBtn);
+    const badgeDialog = await screen.findByRole('dialog', { name: '채팅 별 표기 켜기' });
+    fireEvent.click(within(badgeDialog).getByRole('button', { name: '켜기' }));
     await waitFor(() => expect(setStaffBadge).toHaveBeenCalledWith(true));
   });
 });

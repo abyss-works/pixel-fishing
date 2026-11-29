@@ -7,7 +7,7 @@ import { JUMP_S } from '../../../game/rendering/pixel/sprites/schoolView';
 import { createFxMediatorState, mediateFx } from '../model/fxPolicy';
 import type { FxDirective, FxMediatorState, FxRenderer, FxRequest } from '../model/fxPolicy';
 import type { FxEventKind } from '../model/toastPolicy';
-import { getReducedMotion } from './reducedMotion';
+import { getReducedMotion, subscribeReducedMotion } from './reducedMotion';
 
 /** 동시에 남길 다른 플레이어 포획 지시 수 */
 const MAX_PEER_FIELD_DIRECTIVES = 12;
@@ -25,12 +25,36 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
+// 동작 축소 판정은 한 번 읽어 두고 설정이 바뀔 때만 갱신한다. 프레임마다 질의 객체를 만들지 않는다
+let reducedMotionCache: boolean | null = null;
+function currentReducedMotion(): boolean {
+  if (reducedMotionCache === null) {
+    reducedMotionCache = getReducedMotion();
+    subscribeReducedMotion(() => { reducedMotionCache = getReducedMotion(); });
+  }
+  return reducedMotionCache;
+}
+
+/** 효과 중재자가 쓰는 동작 축소 판정. 렌더러는 OS 설정을 따로 읽지 않고 이 값을 따른다 */
+export function useFxReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeReducedMotion, currentReducedMotion, currentReducedMotion);
+}
+
 const isPeer = (d: FxDirective): boolean => d.request.kind === 'live.peerCatch';
+
+/** 다른 포획의 잡기 홀드가 진행 중이면 늦게 온 요청은 그 카드의 지시를 바꾸지 않는다 */
+function isLateForCard(directive: FxDirective): boolean {
+  const active = getFxDirective('catch-card');
+  if (!active || active.request.kind === 'live.peerCatch' || active.request.kind === 'catch.judgment') return false;
+  const { request } = directive;
+  return request.kind !== 'live.peerCatch' && request.kind !== 'catch.judgment'
+    && request.subject.eventId !== active.request.subject.eventId;
+}
 
 export function requestFx(request: FxRequest): void {
   const result = mediateFx(mediator, request, {
     windowsOpen: windowsOpen(),
-    reducedMotion: getReducedMotion(),
+    reducedMotion: currentReducedMotion(),
     jumpMs: JUMP_MS,
   });
   mediator = result.state;
@@ -38,6 +62,8 @@ export function requestFx(request: FxRequest): void {
   for (const directive of result.directives) {
     if (directive.renderer === 'field') {
       fieldDirectives.push(directive);
+    } else if (directive.renderer === 'catch-card' && isLateForCard(directive)) {
+      continue;
     } else {
       latest[directive.renderer] = directive;
       domChanged = true;
@@ -83,14 +109,14 @@ function jumpOf(d: FxDirective, wallMs: number): JumpFx | null {
   const { subject } = d.request;
   const target = subject.to ? { toX: subject.to.x, toY: subject.to.y } : {};
   const form = subject.form !== undefined ? { form: subject.form } : {};
-  return { x: subject.from.x, y: subject.from.y, ...target, fishId: subject.fishId, ...form, t, intensity: d.intensity, reducedMotion: d.reducedMotion };
+  return { x: subject.from.x, y: subject.from.y, ...target, fishId: subject.fishId, ...form, t, intensity: d.intensity };
 }
 
 /** 엔진 주입용. 그 지역의 유효한 필드 지시를 점프로 바꿔 내 것과 다른 플레이어 것으로 나눈다 */
 export function fieldFxFrame(region: string, wallMs: number): FieldFxFrame {
   const active = activeFieldDirectives(region, wallMs);
   return {
-    reducedMotion: getReducedMotion(),
+    reducedMotion: currentReducedMotion(),
     localJumps: active.filter(d => !isPeer(d)).flatMap(d => jumpOf(d, wallMs) ?? []),
     peerJumps: active.filter(isPeer).flatMap(d => jumpOf(d, wallMs) ?? []),
     judgment: active.flatMap(d => judgmentOf(d, wallMs) ?? []).at(-1) ?? null,
@@ -113,7 +139,7 @@ export function bindFxEnvironment(env: { windowsOpen: () => boolean }): () => vo
   return () => { if (windowsOpen === env.windowsOpen) windowsOpen = () => false; };
 }
 
-/** 테스트 격리와 계정 교체 때 지시와 중재 상태를 비운다 */
+/** 계정 교체와 개발 도구 초기화, 테스트 격리 때 지시와 중재 상태를 비운다 */
 export function resetFxPlayback(): void {
   mediator = createFxMediatorState();
   latest['catch-card'] = null;

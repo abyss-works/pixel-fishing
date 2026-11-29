@@ -136,7 +136,7 @@ export async function users(db: Executor, role: AdminRole = 'admin'): Promise<un
         c.restricted, c.version as save_version, c.updated_at as last_action_at,
         ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
       from auth.users u
-      left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+      left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
         from public.play_sessions group by user_id) ps on ps.user_id = u.id
       left join public.profiles p on p.user_id = u.id
       left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`);
@@ -152,7 +152,7 @@ export async function users(db: Executor, role: AdminRole = 'admin'): Promise<un
       c.restricted, c.version as save_version, c.updated_at as last_action_at,
       ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
     from auth.users u
-    left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+    left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
       from public.play_sessions group by user_id) ps on ps.user_id = u.id
     left join public.profiles p on p.user_id = u.id
     left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`);
@@ -186,7 +186,7 @@ export async function userSearch(
         c.restricted, c.version as save_version, c.updated_at as last_action_at,
         ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
       from auth.users u
-      left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+      left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
         from public.play_sessions group by user_id) ps on ps.user_id = u.id
       left join public.profiles p on p.user_id = u.id
       left join public.saves_current c on c.user_id = u.id
@@ -206,7 +206,7 @@ export async function userSearch(
       c.restricted, c.version as save_version, c.updated_at as last_action_at,
       ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
     from auth.users u
-    left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+    left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
       from public.play_sessions group by user_id) ps on ps.user_id = u.id
     left join public.profiles p on p.user_id = u.id
     left join public.saves_current c on c.user_id = u.id
@@ -615,7 +615,7 @@ export function dailyStats(db: Executor, from: string, to: string): Promise<unkn
 }
 
 /**
- * 가입일 리텐션. 최근 60일(오늘 포함)의 KST 가입일 코호트별 크기와, 가입 1·7·30일 뒤에 활동일이 있는 비율(0~1, 소수 넷째 자리)이다.
+ * 가입일 리텐션. 최근 60일(오늘 포함)의 KST 가입일 코호트별 크기와, 가입 1·7·14·30일 뒤에 활동일이 있는 비율(0~1, 소수 넷째 자리)이다.
  * 그 날이 아직 오지 않았으면 null이다. 최신 코호트부터 준다.
  */
 export function signupRetention(db: Executor): Promise<unknown[]> {
@@ -629,9 +629,30 @@ export function signupRetention(db: Executor): Promise<unknown[]> {
       from auth.users u, today t
       where u.created_at >= (t.d - 59)::timestamp at time zone 'Asia/Seoul'
     )
-    select c.day, count(*)::int as size, ${ratio(1)} as d1, ${ratio(7)} as d7, ${ratio(30)} as d30
+    select c.day, count(*)::int as size, ${ratio(1)} as d1, ${ratio(7)} as d7, ${ratio(14)} as d14, ${ratio(30)} as d30
     from cohort c cross join today t
     group by c.day, t.d`, sql`t.day desc`);
+}
+
+/** 게스트가 아닌 전체 계정 기준 길드·친구 가입률 스냅샷 */
+export async function socialAdoption(db: Executor): Promise<{ accounts: number; guildMembers: number; friendUsers: number }> {
+  const { rows } = await db.execute<{ accounts: number; guild_members: number; friend_users: number }>(sql`select
+      (select count(*)::int from auth.users u where not u.is_anonymous) as accounts,
+      (select count(distinct g.user_id)::int
+        from public.guild_members g join auth.users u on u.id = g.user_id
+        where g.left_at is null and not u.is_anonymous) as guild_members,
+      (select count(distinct f.user_id)::int
+        from (
+          select requester_id as user_id from public.friends where accepted_at is not null
+          union
+          select addressee_id as user_id from public.friends where accepted_at is not null
+        ) f join auth.users u on u.id = f.user_id
+        where not u.is_anonymous) as friend_users`);
+  return {
+    accounts: Number(rows[0]?.accounts ?? 0),
+    guildMembers: Number(rows[0]?.guild_members ?? 0),
+    friendUsers: Number(rows[0]?.friend_users ?? 0),
+  };
 }
 
 /** 접속 세션 목록. 시작이 늦은 순으로 limit건(1~500, 기본 100)이고, 사용자를 주면 그 사람의 세션만 준다 */
@@ -642,7 +663,8 @@ export async function sessions(
   _role: AdminRole = 'admin',
 ): Promise<unknown[]> {
   return jsonRows(db, sql`select s.id, s.user_id as "userId", p.nickname as nick,
-      s.started_at as "startedAt", s.ended_at as "endedAt", s.duration_sec as "durationSec"
+      s.started_at as "startedAt", s.ended_at as "endedAt",
+      coalesce(s.duration_sec, extract(epoch from s.last_seen_at - s.started_at))::int as "durationSec"
     from public.play_sessions s
     left join public.profiles p on p.user_id = s.user_id
     where ${userId}::uuid is null or s.user_id = ${userId}::uuid
@@ -840,7 +862,7 @@ async function overviewUsers(
       ps.last_session_at,
       coalesce(ps.total_session_sec, 0) as total_session_sec
     from auth.users u
-    left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+    left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
       from public.play_sessions group by user_id) ps on ps.user_id = u.id
     left join public.profiles p on p.user_id = u.id
     left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`) as AggregateUserRow[];

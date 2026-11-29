@@ -7,7 +7,7 @@ import type { GameState } from '../../../game/rules/logic';
 import { gameDayOf } from '../../../game/rules/time';
 import { GUEST_LOCK_DEFAULT_LINES, UNVERIFIED_LOCK_TEXT } from '../../display/model/menuLock';
 import {
-  activeSlot, DEFAULT_POLL_MS, fmtSlotTimeLeft, selectActiveEffectsView, selectEffectCard, slotPollIntervalMs, SUB_MINUTE_POLL_MS,
+  activeSlot, DEFAULT_POLL_MS, fmtSlotTimeLeft, selectActiveEffectsView, selectEffectCard, selectEffectCardDetail, slotPollIntervalMs, SUB_MINUTE_POLL_MS,
 } from './slots';
 
 const T0 = '2026-11-12T00:00:00.000Z';
@@ -85,12 +85,12 @@ describe('적용 중인 효과 카드 표시 조건과 순서', () => {
       .toEqual({ state: 'locked', lines: LOCK_LINES, items: OFF(SEATS) });
   });
 
-  it('게스트는 해금 전+활성 효과 없음이면 진행 조건 잠금이고, 해금 뒤+활성 효과 없음이면 게스트 잠금이다', () => {
+  it('게스트는 해금 전+적용 중인 효과 없음이면 진행 조건 잠금이고, 해금 뒤+적용 중인 효과 없음이면 게스트 잠금이다', () => {
     expect(selectEffectCard(seed({ boat: COOKING_UNLOCK_BOAT - 1 }), T0, 'guest')).toMatchObject({ state: 'locked', lines: LOCK_LINES });
     expect(selectEffectCard(seed({ boat: COOKING_UNLOCK_BOAT }), T0, 'guest')).toMatchObject({ state: 'locked', lines: [...GUEST_LOCK_DEFAULT_LINES] });
   });
 
-  it('확인 실패 상태이고 활성 효과가 없으면 확인 실패 잠금이 먼저다', () => {
+  it('확인 실패 상태이고 적용 중인 효과가 없으면 확인 실패 잠금이 먼저다', () => {
     expect(selectEffectCard(seed({ boat: COOKING_UNLOCK_BOAT - 1 }), T0, 'unverified')).toMatchObject({ state: 'locked', lines: [UNVERIFIED_LOCK_TEXT] });
   });
 
@@ -110,7 +110,7 @@ describe('적용 중인 효과 카드 표시 조건과 순서', () => {
     });
   });
 
-  it('요리가 열린 뒤 활성 효과가 하나도 없으면 꺼진 네 자리를 담은 empty를 낸다', () => {
+  it('요리가 열린 뒤 적용 중인 효과가 하나도 없으면 꺼진 네 자리를 담은 empty를 낸다', () => {
     expect(selectEffectCard(seed(), T0, 'account')).toEqual({ state: 'empty', items: OFF(SEATS) });
   });
 
@@ -176,7 +176,7 @@ describe('적용 중인 효과 카드 표시 조건과 순서', () => {
 });
 
 describe('적용 중인 효과 창 모델', () => {
-  it('selectActiveEffectsView는 비어 있는 상태와 4종 활성 효과(비약·운세 곱연산 배수 포함)를 구획별로 돌려준다', () => {
+  it('selectActiveEffectsView는 비어 있는 상태와 4종 적용 중인 효과(비약·운세 곱연산 배수 포함)를 구획별로 돌려준다', () => {
     expect(selectActiveEffectsView(seed(), T0)).toEqual({
       hasAny: false,
       lunch: [],
@@ -237,5 +237,58 @@ describe('조건부 슬롯 갱신 주기(slotPollIntervalMs)', () => {
     expect(slotPollIntervalMs(seed({ slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(59_000) }, bait: null } }), T0)).toBe(SUB_MINUTE_POLL_MS);
     expect(slotPollIntervalMs(seed({ slots: { lunch: null, bait: { id: 'cook-bait-rare', endsAt: at(-1) }, bait2: { id: 'cook-bait-epic', endsAt: at(30_000) } } }), T0)).toBe(SUB_MINUTE_POLL_MS);
     expect(slotPollIntervalMs(seed({ slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(-1_000) }, bait: null } }), T0)).toBe(DEFAULT_POLL_MS);
+  });
+});
+
+describe('효과 카드 툴팁 줄 목록과 접근성 이름', () => {
+  const day = gameDayOf(T0);
+  const shape = (d: ReturnType<typeof selectEffectCardDetail>) => d.lines.map(l => [l.kind, l.on, l.left, l.right]);
+
+  it('모두 꺼져 있으면 네 자리가 자리 순서대로 자리 이름과 없음이다', () => {
+    const d = selectEffectCardDetail(seed(), T0);
+    expect(shape(d)).toEqual([['lunch', false, '도시락', '없음'], ['bait', false, '미끼', '없음'], ['potion', false, '비약', '없음'], ['fortune', false, '운세', '없음']]);
+    expect(Object.keys(d).sort()).toEqual(['ariaLabel', 'lines']);
+    expect(d.ariaLabel).toBe('적용 중인 효과. 도시락 없음. 미끼 없음. 비약 없음. 운세 없음.');
+  });
+
+  it('켜진 줄은 효과 이름과 남은 시간이고 비약과 운세는 하루 동안이다', () => {
+    const game = seed({
+      slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(8 * HOUR + 12 * MIN) }, bait: null },
+      potions: { 'luck-small': day }, fortune: { day, kind: 'fish', index: 5 },
+    });
+    const d = selectEffectCardDetail(game, T0);
+    const lunch = activeSlot(game, 'lunch', T0)!;
+    expect(shape(d)).toEqual([
+      ['lunch', true, lunch.label, '8시간 12분'],
+      ['bait', false, '미끼', '없음'],
+      ['potion', true, '작은 바다 영약(특수)', '하루 동안'],
+      ['fortune', true, '만선 풍어운', '하루 동안'],
+    ]);
+    expect(d.lines[0].title).toEqual(lunch.title);
+    expect(d.ariaLabel).toBe(`적용 중인 효과. ${lunch.label} 8시간 12분. 미끼 없음. 작은 바다 영약(특수) 하루 동안. 만선 풍어운 하루 동안.`);
+  });
+
+  it('미끼 두 슬롯이 켜져 있으면 슬롯마다 한 줄이다', () => {
+    const game = seed({
+      artifacts: ['sargasso-net'],
+      slots: { lunch: null, bait: { id: 'cook-bait-rare', endsAt: at(5 * MIN) }, bait2: { id: 'cook-bait-epic', endsAt: at(2 * MIN) } },
+    });
+    const a = activeSlot(game, 'bait', T0)!.label;
+    const b = activeSlot(game, 'bait2', T0)!.label;
+    const d = selectEffectCardDetail(game, T0);
+    expect(shape(d).filter(l => l[0] === 'bait')).toEqual([['bait', true, a, '5분'], ['bait', true, b, '2분']]);
+    expect(d.ariaLabel).toContain(`${a} 5분. ${b} 2분.`);
+  });
+
+  it('효과 줄, 설명, 안내 문장이 줄 목록과 접근성 이름에 없다', () => {
+    const game = seed({
+      boat: COOKING_UNLOCK_BOAT - 1,
+      slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(HOUR) }, bait: null },
+      potions: { 'luck-small': day },
+    });
+    const d = selectEffectCardDetail(game, T0);
+    expect(d.lines.every(l => Object.keys(l).sort().join() === 'kind,left,on,right,title')).toBe(true);
+    expect(d.ariaLabel).not.toMatch(/효과가 있어요|켜져요|만들 수 있어요|남음/);
+    expect(d.ariaLabel.endsWith('운세 없음.')).toBe(true);
   });
 });

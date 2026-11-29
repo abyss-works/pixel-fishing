@@ -1,4 +1,4 @@
-// 활동 구역 — 요약 보기에서는 핵심 4 KPI(1일차/7일차 잔존, 최근 DAU, 활성·신규 추이)만, 상세 보기에서는 추이 차트 4개와 코호트 표를 보여준다.
+// 활동 구역, 요약 보기에서는 핵심 4 KPI(1일차/7일차 잔존, 최근 DAU, 활성, 신규 추이)만, 상세 보기에서는 추이 차트 4개와 코호트 표를 보여준다.
 import DataTable from '../../../ui/DataTable';
 import Note from '../../../ui/Note';
 import { fmtNum, lastNDays } from '../../../../features/admin/model/metrics';
@@ -12,7 +12,7 @@ import type { AdminViewMode } from '../viewMode';
 import type { DayRange } from './dayRange';
 
 const RETENTION_COLS = [
-  { key: 'd1', label: 'D+1' }, { key: 'd7', label: 'D+7' }, { key: 'd30', label: 'D+30' },
+  { key: 'd1', label: 'D+1' }, { key: 'd7', label: 'D+7' }, { key: 'd14', label: 'D+14' }, { key: 'd30', label: 'D+30' },
 ] as const;
 
 // 코호트 표에 보이는 가입일 수
@@ -70,7 +70,7 @@ export default function MetricsTab({ range, mode }: { range: DayRange; mode?: Ad
           tone="gold"
         />
         <AdminKpiCard
-          label="활성·신규 추이"
+          label="활성 및 신규 추이"
           value={latestStat ? `+${fmtNum(latestStat.newUsers)}명` : '--'}
           sub={latestStat
             ? `세션 ${fmtNum(latestStat.sessions)}회 / 집계 ${series.collected}일`
@@ -104,7 +104,7 @@ export default function MetricsTab({ range, mode }: { range: DayRange; mode?: Ad
             {cohorts.length > 0 ? (
               <>
                 <AdminTableWrap scroll>
-                  <DataTable className="pf-admin-table">
+                  <DataTable>
                     <thead>
                       <tr>
                         <th className="text-left">가입일</th>

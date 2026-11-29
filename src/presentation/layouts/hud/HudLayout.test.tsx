@@ -45,7 +45,7 @@ const unlocked = (slots: GameState['slots'] = { lunch: null, bait: null }): Game
 const HOUR_LATER = '2026-11-12T01:00:00.000Z';
 
 describe('HudLayout 오른쪽 아래 열', () => {
-  it('미니맵을 보이면 접속 칩은 미니맵 왼쪽 위, 시계는 오른쪽 아래에 겹치고 칩 줄은 없다', () => {
+  it('미니맵을 보이면 접속 칩은 미니맵 왼쪽 위, 시계는 오른쪽 아래에 겹치고 지도 버튼은 없다', () => {
     setMinimapVisible(true);
     render(<HudLayout {...props} game={newState()} scene={region} presenceChip={chip} />);
     expect(screen.getByTestId('top-left')).toContainElement(screen.getByTestId('presence'));
@@ -53,7 +53,7 @@ describe('HudLayout 오른쪽 아래 열', () => {
     expect(screen.queryByRole('button', { name: '미니맵 보이기' })).toBeNull();
   });
 
-  it('미니맵을 숨기면 그 자리에 접속 칩, 시계, 지도 버튼만 이 순서의 한 줄로 남고 칩 줄은 포인터 이벤트를 받지 않는다', () => {
+  it('미니맵을 숨기면 그 자리에 접속 칩, 시계, 지도 버튼만 이 순서의 한 줄로 남고 그 줄은 포인터 이벤트를 받지 않는다', () => {
     setMinimapVisible(false);
     render(<HudLayout {...props} game={newState()} scene={region} presenceChip={chip} />);
     expect(screen.queryByTestId('minimap')).toBeNull();
@@ -75,7 +75,7 @@ describe('HudLayout 오른쪽 아래 열', () => {
     render(<HudLayout {...props} onOpenEffects={onOpenEffects} scene={region}
                       game={unlocked({ lunch: { id: 'cook-lunch-bite', endsAt: HOUR_LATER }, bait: null })}
                       notice={<div data-testid="notice">알림</div>} />);
-    const card = screen.getByRole('button', { name: '적용 중인 효과 1개' });
+    const card = screen.getByRole('button', { name: /^적용 중인 효과\. / });
     const notice = screen.getByTestId('notice');
     const minimap = screen.getByTestId('minimap');
     expect(notice.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -84,13 +84,13 @@ describe('HudLayout 오른쪽 아래 열', () => {
     expect(onOpenEffects).toHaveBeenCalledTimes(1);
   });
 
-  it('해금 전 활성 효과가 없으면 잠금 카드, 해금 뒤 활성 효과가 없으면 흐린 카드다', () => {
+  it('해금 전 적용 중인 효과가 없으면 잠금 카드, 해금 뒤 적용 중인 효과가 없으면 흐린 카드다', () => {
     setMinimapVisible(true);
     const { unmount } = render(<HudLayout {...props} game={newState()} scene={region} />);
     expect(screen.getByRole('group', { name: '적용 중인 효과 잠김' })).toBeInTheDocument();
     unmount();
     render(<HudLayout {...props} game={unlocked()} scene={region} />);
-    expect(screen.getByRole('button', { name: '적용 중인 효과 없음' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^적용 중인 효과\. 도시락 없음/ })).toBeInTheDocument();
   });
 
   it.each([false, true])('미니맵 숨김 줄은 모바일에서 한 줄이고 PC에서만 줄을 나눈다(mobile=%s)', mobile => {
@@ -146,7 +146,7 @@ describe('HudLayout 하단 HUD 묶음 및 상태 띠 고정 슬롯 분리', () =
     expect(screen.getByTestId('trace')).toBeInTheDocument();
   });
 
-  it('채팅이 칩 줄, 미니맵과 같은 묶음의 마지막 자식이다 - 채팅 높이가 늘면 칩 줄과 미니맵이 그 위에 쌓인 채 따라 올라간다', () => {
+  it('채팅이 칩, 미니맵과 같은 묶음의 마지막 자식이다 - 채팅 높이가 늘면 칩과 미니맵이 그 위에 쌓인 채 따라 올라간다', () => {
     layout.mobile = true;
     setMinimapVisible(true);
     render(<HudLayout {...props} game={newState()} scene={region} />);
@@ -159,7 +159,7 @@ describe('HudLayout 하단 HUD 묶음 및 상태 띠 고정 슬롯 분리', () =
     expect(bundle.className).not.toContain('z-(--z-');
   });
 
-  it('칩 줄과 미니맵을 담은 줄기는 스테이지 위 HUD 층이고 묶음 자체는 층을 갖지 않는다', () => {
+  it('칩과 미니맵을 담은 줄기는 스테이지 위 HUD 층이고 묶음 자체는 층을 갖지 않는다', () => {
     layout.mobile = true;
     setMinimapVisible(true);
     render(<HudLayout {...props} game={newState()} scene={region} />);

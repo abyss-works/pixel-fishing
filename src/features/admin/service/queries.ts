@@ -27,6 +27,9 @@ export const readAdminDailyStats = (days: number) => {
 
 export const readAdminRetention = () => api.admin.retention();
 
+/** 게스트 제외 전체 계정 기준 길드·친구 가입률 스냅샷 */
+export const readAdminSocialAdoption = () => api.admin.socialAdoption();
+
 /** 끝난 접속 세션(최근 순). userId를 주면 그 사람의 기록만 */
 export const readAdminSessions = (userId: string | undefined, limit: number) => api.admin.sessions(userId, limit);
 

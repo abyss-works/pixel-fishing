@@ -80,13 +80,14 @@ function FishCatalogCard({
       </Inset>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-dim">
-        <span>
-          크기 <span className="text-text">{fmtSize(item.sizeRange.min)} ~ {fmtSize(item.sizeRange.max)}</span>
-          {' · '}평균 {fmtSize(item.sizeRange.mean)}
-          {' · '}월척(상위 {item.sizeRange.bigPercentile}%) ≥{' '}
-          <span className="text-gold">{fmtSize(item.sizeRange.bigThreshold)}</span>
+        <span className="inline-flex flex-wrap gap-x-2">
+          <span>크기 <span className="text-text">{fmtSize(item.sizeRange.min)} ~ {fmtSize(item.sizeRange.max)}</span></span>
+          <span>평균 {fmtSize(item.sizeRange.mean)}</span>
+          <span>월척(상위 {item.sizeRange.bigPercentile}%) ≥{' '}
+            <span className="text-gold">{fmtSize(item.sizeRange.bigThreshold)}</span>
+          </span>
         </span>
-        <span className="text-2xs">형태 {item.shape} · 가중치 {item.night ? `${item.effectiveNightWeight}(밤)` : item.baseWeight}</span>
+        <span className="text-2xs">형태 {item.shape} 및 가중치 {item.night ? `${item.effectiveNightWeight}(밤)` : item.baseWeight}</span>
       </div>
 
       <FishArtSupportBadge item={item} />
@@ -122,7 +123,7 @@ export default function FishCatalogSection({ items }: { items: readonly FishCata
           <CheckToggle checked={animate} onChange={setAnimate} label="유영 움직임 (v2)" className="ml-2" />
         </div>
         <span className="text-xs text-text-dim">
-          표시 {items.length}종 (밤 전용 {nightCount}종 · v2 원화 {v2OwnCount}종)
+          표시 {items.length}종 (밤 전용 {nightCount}종 및 v2 원화 {v2OwnCount}종)
         </span>
       </Inset>
 

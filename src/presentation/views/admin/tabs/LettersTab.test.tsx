@@ -72,7 +72,7 @@ describe('LettersTab', () => {
     show();
     expect(await screen.findByText('바다가 좋아요')).toBeTruthy();
     expect((await screen.findAllByText('바다친구(friend@example.com)')).length).toBe(2);
-    expect(screen.getByText('편지 (2, 처리 전 1)')).toBeTruthy();
+    expect(screen.getByText('편지 (전체 2건 중 처리 전 1건)')).toBeTruthy();
   });
 
   it('우편으로 답장은 보낸 사람을 받는 사람으로 넘기고, 처리 표시는 편지 id와 바뀐 상태를 보낸다', async () => {
@@ -81,9 +81,14 @@ describe('LettersTab', () => {
     fireEvent.click(within(row).getByRole('button', { name: '우편으로 답장' }));
     expect(mocks.compose).toHaveBeenCalledWith(UID);
     fireEvent.click(within(row).getByRole('button', { name: '처리 완료' }));
+    const doneDialog = await screen.findByRole('dialog', { name: '편지 처리 완료' });
+    expect(mocks.letterHandled).not.toHaveBeenCalled();
+    fireEvent.click(within(doneDialog).getByRole('button', { name: '처리 완료' }));
     await waitFor(() => expect(mocks.letterHandled).toHaveBeenCalledWith(1, true));
     const done = screen.getByText('고마워요').closest('tr')!;
     fireEvent.click(within(done).getByRole('button', { name: '처리 취소' }));
+    const cancelDialog = await screen.findByRole('dialog', { name: '편지 처리 취소' });
+    fireEvent.click(within(cancelDialog).getByRole('button', { name: '처리 취소' }));
     await waitFor(() => expect(mocks.letterHandled).toHaveBeenLastCalledWith(2, false));
   });
 

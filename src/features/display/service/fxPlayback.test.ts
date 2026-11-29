@@ -5,6 +5,13 @@ import {
 import { JUDGMENT_MS } from '../model/fxPolicy';
 import type { CatchFxKind, FxRequest, PeerCatchFxSubject } from '../model/fxPolicy';
 
+const motion = vi.hoisted(() => ({ reduced: false, listeners: new Set<() => void>(), reads: 0 }));
+vi.mock('./reducedMotion', () => ({
+  getReducedMotion: () => { motion.reads++; return motion.reduced; },
+  subscribeReducedMotion: (listener: () => void) => { motion.listeners.add(listener); return () => { motion.listeners.delete(listener); }; },
+}));
+const setReducedMotion = (value: boolean) => { motion.reduced = value; for (const l of motion.listeners) l(); };
+
 const catchReq = (kind: CatchFxKind, at: number, over: { holdEndsAt?: number; region?: 'village' | 'world' } = {}): FxRequest => ({
   kind, direct: true, at,
   subject: {
@@ -28,6 +35,19 @@ describe('requestFx', () => {
     expect(getFxDirective('catch-card')?.intensity).toBe('large');
     expect(getFxDirective('pip')?.intensity).toBe('large');
     expect(listener).toHaveBeenCalled();
+  });
+
+  it('다른 포획의 잡기 홀드 중에 온 늦은 요청은 진행 중인 카드 지시를 바꾸지 않는다', () => {
+    const now = Date.now();
+    requestFx(catchReq('catch.legendaryOrFirstVariant', now, { holdEndsAt: now + 5000 }));
+    const before = getFxDirective('catch-card');
+    const late = catchReq('catch.routine', now + 1000, { holdEndsAt: now + 9000 });
+    if (late.kind !== 'live.peerCatch' && late.kind !== 'catch.judgment') late.subject.eventId = 'late';
+    requestFx(late);
+    expect(getFxDirective('catch-card')).toBe(before);
+    vi.setSystemTime(now + 5000);
+    requestFx(late);
+    expect(getFxDirective('catch-card')?.request).toBe(late);
   });
 
   it('지시가 만료되면 null이다', () => {
@@ -115,12 +135,12 @@ describe('fieldFxFrame', () => {
     const frame = fieldFxFrame('world', Date.now() + 300);
     expect(frame.reducedMotion).toBe(false);
     expect(frame.localJumps).toEqual([
-      { x: 1, y: 2, toX: 3, toY: 4, fishId: 'carp', form: 'normal', t: 0.3, intensity: 'large', reducedMotion: false },
+      { x: 1, y: 2, toX: 3, toY: 4, fishId: 'carp', form: 'normal', t: 0.3, intensity: 'large', },
     ]);
     expect(frame.peerJumps).toEqual([
-      { x: 1, y: 1, toX: 9, toY: 9, fishId: 'carp', form: 'variant', t: 0.3, intensity: 'large', reducedMotion: false },
+      { x: 1, y: 1, toX: 9, toY: 9, fishId: 'carp', form: 'variant', t: 0.3, intensity: 'large', },
       // 같은 종류 크게가 겹치면 두 번째부터 작게다
-      { x: 1, y: 1, fishId: 'no-target', t: 0.3, intensity: 'small', reducedMotion: false },
+      { x: 1, y: 1, fishId: 'no-target', t: 0.3, intensity: 'small' },
     ]);
   });
 
@@ -130,18 +150,26 @@ describe('fieldFxFrame', () => {
     expect(fieldFxFrame('village', Date.now() + 900).localJumps).toEqual([]);
   });
 
-  it('동작 축소가 켜져 있으면 프레임과 각 점프가 그 값을 싣는다', () => {
-    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+  it('동작 축소가 켜져 있으면 프레임이 그 값을 싣는다', () => {
+    setReducedMotion(true);
     try {
       requestFx(catchReq('catch.routine', Date.now(), { region: 'world' }));
       requestFx(peerReq(Date.now()));
       const frame = fieldFxFrame('world', Date.now());
       expect(frame.reducedMotion).toBe(true);
-      expect(frame.localJumps[0].reducedMotion).toBe(true);
-      expect(frame.peerJumps[0].reducedMotion).toBe(true);
     } finally {
-      vi.unstubAllGlobals();
+      setReducedMotion(false);
     }
+  });
+
+  it('동작 축소 판정은 설정이 바뀔 때만 다시 읽는다', () => {
+    fieldFxFrame('world', Date.now());
+    const reads = motion.reads;
+    for (let i = 0; i < 5; i++) fieldFxFrame('world', Date.now());
+    expect(motion.reads).toBe(reads);
+    setReducedMotion(true);
+    expect(fieldFxFrame('world', Date.now()).reducedMotion).toBe(true);
+    setReducedMotion(false);
   });
 
   it('챔질 판정은 점프가 아니라 판정 글자로 프레임에 실린다', () => {

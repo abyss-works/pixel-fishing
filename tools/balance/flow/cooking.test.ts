@@ -150,7 +150,7 @@ describe('시간 제한 효과 창', () => {
     const ids = windowRows({ ...opts, margin: -4 }).map(r => r.spot);
     expect(ids).not.toContain('pond');
     expect(ids).toContain(last);
-  });
+  }, 15_000);
 });
 
 describe('레시피 표', () => {

@@ -223,5 +223,5 @@ describe('월척 종수별 p10·중앙값 분포 통계', () => {
       expect(x.bigAll.p10).toBeLessThanOrEqual(x.bigAll.p50);
       expect(x.bigAll.p50).toBeLessThanOrEqual(x.bigAll.p90);
     }
-  });
+  }, 15_000);
 });

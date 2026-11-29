@@ -17,7 +17,7 @@ import {
   fortuneEffectRows,
   fortuneName,
 } from '../../fortune/model/fortune';
-import { SLOT_SCOPE, recipeEffectLines, recipeEffectNote, recipeLabel, recipeTitle } from './recipes';
+import { SLOT_SCOPE, recipeEffectLines, recipeEffectNote, recipeLabel, recipeTitle, titleLabel } from './recipes';
 import type { RecipeEffectLine, RecipeTitle } from './recipes';
 
 const MIN_MS = 60_000;
@@ -120,7 +120,7 @@ const SEAT_NAME: Record<EffectCardKind, string> = { lunch: '도시락', bait: '�
  * 오른쪽 아래 열의 적용 중인 효과 카드.
  * 도시락, 미끼, 비약, 운세 네 자리를 항상 이 순서로 낸다. 도시락과 미끼의 막대 비율은 남은 시간을 규칙의 전체 지속 시간으로
  * 나눠 0~1로 자른다(먹은 뒤 지속 보정이 바뀌어 남은 시간이 더 길어도 가득 찬 막대). 미끼 자리는 켜진 미끼 슬롯이 둘이면 남은 시간이 더 짧은 슬롯을, 하나면 그 슬롯을 보인다.
- * 요리가 열리기 전이나 게스트 상태에서 활성 효과도 없으면 잠금(locked), 열린 뒤 활성 효과가 없으면 비어 있음(empty)이다.
+ * 요리가 열리기 전이나 게스트 상태에서 적용 중인 효과도 없으면 잠금(locked), 열린 뒤 적용 중인 효과가 없으면 비어 있음(empty)이다.
  */
 export function selectEffectCard(game: GameState, now: string, account: AccountLockState): EffectCard {
   const slotSeat = (kind: 'lunch' | 'bait', keys: readonly SlotInstanceKey[]): EffectCardItem => {
@@ -143,7 +143,7 @@ export function selectEffectCard(game: GameState, now: string, account: AccountL
   const progress = facilityProgress('kitchen', game.boat);
   const locked = !cookingUnlocked(game.boat) || (account !== 'account' && !facilityGuestAllowed('kitchen'));
   if (locked) {
-    const lock = menuLock({ account, guestAllowed: facilityGuestAllowed('kitchen'), feature: '활성 효과', progress });
+    const lock = menuLock({ account, guestAllowed: facilityGuestAllowed('kitchen'), feature: '적용 중인 효과', progress });
     if (lock.kind === 'progress') {
       return { state: 'locked', lines: progressNote(COOKING_UNLOCK_BOAT, '부엌에서 도시락과 미끼를 만들 수 있어요.'), items };
     }
@@ -227,4 +227,40 @@ export function selectActiveEffectsView(game: GameState, now: string): ActiveEff
     potions,
     fortune,
   };
+}
+
+/** 카드 툴팁의 한 줄. 켜진 줄의 left는 효과 이름(title로 등급 표기를 그린다), 꺼진 줄의 left는 자리 이름이다 */
+export interface EffectCardLine {
+  kind: EffectCardKind;
+  on: boolean;
+  left: string;
+  title: RecipeTitle | null;
+  right: string;
+}
+
+export interface EffectCardDetail {
+  lines: EffectCardLine[];
+  ariaLabel: string;
+}
+
+const SEAT_OFF_VALUE = '없음';
+const DAY_LONG_TEXT = '하루 동안';
+
+/** 적용 중인 효과 카드의 툴팁 줄 목록과 접근성 이름. 자리 순서대로 켜진 효과마다 한 줄, 꺼진 자리는 없음 한 줄이다 */
+export function selectEffectCardDetail(game: GameState, now: string): EffectCardDetail {
+  const view = selectActiveEffectsView(game, now);
+  const on = (kind: EffectCardKind, title: RecipeTitle, right: string): EffectCardLine => ({ kind, on: true, left: titleLabel(title), title, right });
+  const slotLines = (kind: 'lunch' | 'bait', keys: readonly SlotInstanceKey[]): EffectCardLine[] =>
+    keys.flatMap(key => { const slot = activeSlot(game, key, now); return slot ? [on(kind, slot.title, slot.timeLeft)] : []; });
+  const lines: Record<EffectCardKind, EffectCardLine[]> = {
+    lunch: slotLines('lunch', ['lunch']),
+    bait: slotLines('bait', ['bait', 'bait2']),
+    potion: view.potions.map(p => on('potion', p.title, DAY_LONG_TEXT)),
+    fortune: view.fortune ? [on('fortune', view.fortune.title, DAY_LONG_TEXT)] : [],
+  };
+  const kinds: EffectCardKind[] = ['lunch', 'bait', 'potion', 'fortune'];
+  const all = kinds.flatMap((kind): EffectCardLine[] => lines[kind].length > 0
+    ? lines[kind]
+    : [{ kind, on: false, left: SEAT_NAME[kind], title: null, right: SEAT_OFF_VALUE }]);
+  return { lines: all, ariaLabel: ['적용 중인 효과.', ...all.map(l => `${l.left} ${l.right}.`)].join(' ') };
 }

@@ -21,7 +21,8 @@ const CONFIG: IntegrityConfig = {
 };
 
 const sample = (pos: number, at: number) => ({ kind: 'sample' as const, pos, at });
-const breakInput = (at: number) => ({ kind: 'break' as const, at });
+const catchBreakInput = (at: number) => ({ kind: 'catch-break' as const, at });
+const actionBreakInput = (at: number) => ({ kind: 'action-break' as const, at });
 
 function feedPositions(
   positions: readonly number[],
@@ -133,7 +134,7 @@ describe('연속 입력 창 판정', () => {
 
   it('break 입력이 끼면 연속 창이 끊긴다', () => {
     let state = feedPositions(Array.from({ length: 9 }, () => 0.501), 1_000, 1_000).state;
-    const broken = processIntegrityInput(state, breakInput(10_000), CONFIG);
+    const broken = processIntegrityInput(state, catchBreakInput(10_000), CONFIG);
     expect(broken.triggered).toBe(false);
     state = broken.state;
     const after = feedPositions(Array.from({ length: 9 }, () => 0.502), 11_000, 1_000, state);
@@ -173,11 +174,20 @@ describe('압력 버킷 동역학', () => {
     expect(calculateIntegrityModifier(state.pressure, CONFIG)).toBe(1);
   });
 
-  it('break도 비판정 입력으로 연속 창을 끊고 압력을 줄인다', () => {
-    const pressured = { pressure: 30, samples: [] };
-    const r = processIntegrityInput(pressured, breakInput(1_000), CONFIG);
+  it('catch-break는 연속 창을 끊고 캐치 입력이므로 압력을 줄인다', () => {
+    const pressured = { pressure: 30, samples: [{ pos: 0.5, at: 500 }] };
+    const r = processIntegrityInput(pressured, catchBreakInput(1_000), CONFIG);
     expect(r.pressureAfter).toBe(30 - CONFIG.pressureLeak);
+    expect(r.state.samples).toEqual([]);
     expect(r.modifier).toBe(CONFIG.midModifier);
+  });
+
+  it('action-break는 연속 창만 끊고 압력을 줄이지 않는다', () => {
+    const pressured = { pressure: 30, samples: [{ pos: 0.5, at: 500 }] };
+    const r = processIntegrityInput(pressured, actionBreakInput(1_000), CONFIG);
+    expect(r.pressureAfter).toBe(30);
+    expect(r.state.samples).toEqual([]);
+    expect(r.stateChanged).toBe(true);
   });
 });
 
@@ -213,7 +223,7 @@ describe('입력 분포 모형 구조 검증(시드 고정)', () => {
     expect(triggersIn(quantized)).toBe(0);
   });
 
-  it('break가 섞인 입력 분포 모형 E에서는 판정하지 않는다', () => {
+  it('catch-break가 섞인 입력 분포 모형 E에서는 판정하지 않는다', () => {
     let state = emptyIntegrityState();
     let triggers = 0;
     let at = 1_000;
@@ -223,7 +233,7 @@ describe('입력 분포 모형 구조 검증(시드 고정)', () => {
         triggers += r.triggered ? 1 : 0;
         state = r.state;
       }
-      const breaker = processIntegrityInput(state, breakInput(at += 1_000), CONFIG);
+      const breaker = processIntegrityInput(state, catchBreakInput(at += 1_000), CONFIG);
       state = breaker.state;
     }
     expect(triggers).toBe(0);

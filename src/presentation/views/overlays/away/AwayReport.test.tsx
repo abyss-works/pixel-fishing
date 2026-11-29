@@ -68,6 +68,17 @@ describe('알림 카드의 흔적 줄', () => {
     expect(row.hasAttribute('data-omittable')).toBe(true);
     expect(row.className).toContain(STACK_OMIT_CLASS);
   });
+
+  it('생략되지 않은 넓은 화면에서도 줄 이름에 마우스를 올리거나 포커스하면 설명이 뜬다', () => {
+    render(<AwayCard report={full} trace={{ leftMins: 90 }} onClose={() => {}} onDetail={() => {}} />);
+    const label = within(screen.getByRole('status')).getByText('흔적 남은 시간');
+    fireEvent.mouseEnter(label);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('흔적이 남아 있어요.');
+    fireEvent.mouseLeave(label);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(label);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('바다로 나가 흔적 카드의 추적을 눌러 보세요.');
+  });
 });
 
 describe('알림 카드의 생략 줄', () => {

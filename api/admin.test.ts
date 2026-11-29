@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     live: { count: 0, online: [] },
   })),
   economy: vi.fn(async () => []),
+  socialAdoption: vi.fn(async (): Promise<unknown> => ({ accounts: 0, guildMembers: 0, friendUsers: 0 })),
   onboardingFunnel: vi.fn(async (): Promise<unknown> => ({
     eventsWindowDays: 7,
     conversion: { totalUsers: 0, guestUsers: 0, googleLinkedUsers: 0, conversionRate: 0, medianMinutes: null, p90Minutes: null, buckets: [] },

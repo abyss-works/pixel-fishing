@@ -6,6 +6,8 @@ import { WALK_BAG_CAP, newState } from './logic';
 import type { FishInstance, GameState } from './logic';
 import { AWAY_SETTLE_EVENT_TYPE, summarizeAway } from './away';
 import { DEFAULT_MAX_IDLE_WINDOW_MS, settleIdleWindow } from './awaySettle';
+import { applyAction } from './actions';
+import type { IntegrityConfig } from './integrity';
 
 const T_DAY_START = Date.parse('2026-10-16T00:15:00.000Z');   // 00:15 UTC = 낮 시작 (06:00)
 const T_NIGHT_CROSS = Date.parse('2026-10-16T00:50:00.000Z'); // 00:50 UTC (낮) → 00:55 UTC (밤) 교차
@@ -77,6 +79,45 @@ describe('settleIdleWindow', () => {
     expect(res.writes.instancesAdded.length).toBeGreaterThan(0);
     expect(res.writes.records.length).toBeGreaterThan(0);
     expect(res.commitData.fameDelta).toBeGreaterThan(0);
+  });
+
+
+  it('방치 정산의 자동 캐치마다 직전 압력 배수를 적용하고 누수를 다음 캐치에 반영한다', () => {
+    const config: IntegrityConfig = {
+      spanMax: 0.01,
+      runLength: 3,
+      sessionGapMs: 10_000,
+      pressureStep: 1.7,
+      pressureLeak: 0.7,
+      midPressure: 1.1,
+      highPressure: 8.4,
+      midModifier: 0.7,
+      highModifier: 0.4,
+    };
+    const seen: Array<number | undefined> = [];
+    const res = settleIdleWindow({
+      state: newState(),
+      spotId: 'pond',
+      fromMs: T_DAY_START,
+      toMs: T_DAY_START + 30_000,
+      seed: 'integrity-dynamic',
+      integrity: { state: { pressure: 2, samples: [{ pos: 0.5, at: 1 }] }, config },
+      rules: {
+        cycleMs: 10_000,
+        runCatch: (state, spotId, deps) => {
+          seen.push(deps.integrityModifier);
+          return applyAction(state, { type: 'catch', spot: spotId, judgment: 'auto' }, deps);
+        },
+      },
+    });
+
+    expect(res.catches).toBe(3);
+    expect(seen).toEqual([0.7, 0.7, 1]);
+    expect(res.integrityEvaluations).toHaveLength(3);
+    expect(res.integrityState).toEqual({ pressure: 0, samples: [] });
+    expect(res.integrityEvaluations?.[0]).toMatchObject({ pressureBefore: 2, pressureAfter: 1.3 });
+    expect(res.integrityEvaluations?.[2].pressureBefore).toBeCloseTo(0.6, 12);
+    expect(res.integrityEvaluations?.[2].pressureAfter).toBe(0);
   });
 
   it('강태공 선수권 대회(championship)는 방치 정산에서 제외한다', () => {

@@ -22,6 +22,8 @@ const DOM_ONLY_TS_TESTS = [
   'src/platform/adapters/live.test.ts',
   'src/platform/adapters/localGameGateway.timeOverride.test.ts',
   'src/platform/adapters/minimapVisible.test.ts',
+  'src/platform/adapters/toastEnabled.test.ts',
+  'src/platform/clientMetrics.test.ts',
   'src/presentation/views/devtools/panelPosition.test.ts',
   'src/presentation/views/game/guestBlockedNotice.test.ts',
   'src/presentation/views/overlays/world-map/mapView.test.ts',
@@ -29,7 +31,7 @@ const DOM_ONLY_TS_TESTS = [
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), ...(process.env.VITEST ? [] : [tailwindcss()])],
   // 버전은 버전 상수(클라+서버 공유 리터럴)가 단일 근원 — define 주입 폐지 (version.test가 설정 정보와 동기화 강제)
   //
   // 배포 식별자는 버전과 **다른 값**이다. APP_VERSION은 릴리즈 라벨이라 dev 빌드에서는
@@ -46,8 +48,8 @@ export default defineConfig({
   },
   server: { port: 5199 },
   test: {
-    // DOM·브라우저 전역이 필요 없는 .test.ts(게임 규칙·모델·서비스·어댑터·정적 가드·서버·도구)는 node 환경으로 돌린다.
-    // jsdom 준비 비용이 테스트 시간의 대부분이므로, 브라우저 API나 React 렌더링에 의존하는 .test.ts만 예외 목록으로 dom에 남긴다.
+    // DOM·브라우저 전역이 필요 없는 .test.ts(게임 규칙·모델·서비스·어댑터·정적 가드·서버·도구)는 node 환경(threads)으로 돌린다.
+    // DOM 테스트는 happy-dom + vmThreads로 환경 초기화 비용을 줄이면서 파일 격리를 유지한다.
     // 실제 Postgres가 필요한 테스트는 test:db(vitest.db.config.ts)가 따로 실행한다. 작업용 워크트리는 검사 대상이 아니다.
     projects: [
       {
@@ -55,6 +57,7 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
+          pool: 'threads',
           include: ['**/*.test.ts'],
           exclude: [...COMMON_TEST_EXCLUDE, ...DOM_ONLY_TS_TESTS],
         },
@@ -63,7 +66,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'dom',
-          environment: 'jsdom',
+          environment: 'happy-dom',
+          pool: 'vmThreads',
           setupFiles: './src/test-setup.ts',
           include: ['**/*.test.tsx', ...DOM_ONLY_TS_TESTS],
           exclude: COMMON_TEST_EXCLUDE,

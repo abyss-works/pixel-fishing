@@ -22,7 +22,6 @@ import {
   initialPipMonitorState,
   nextPipScalePreset,
   parsePipScalePreset,
-  PIP_AUTOCLOSE_GRACE_MS,
   PIP_LOG_EXIT_MS,
   PIP_SCALE_STORAGE_KEY,
   pipMonitorReducer,
@@ -50,6 +49,11 @@ function writeStoredScale(preset: PipScalePreset): void {
   }
 }
 
+/** 오프너 게임 탭이 보이고 포커스가 있는지 — 미니창 안내 덮개의 표시 조건 */
+function readGameTabActive(): boolean {
+  return !document.hidden && document.hasFocus();
+}
+
 export function usePipMonitor({
   game,
   scene,
@@ -71,8 +75,8 @@ export function usePipMonitor({
 
   const [pipWindow, setPipWindow] = useState<Window | null>(null);
   const pipWindowRef = useRef<Window | null>(null);
-  const openedAtRef = useRef(0);
   const openingRef = useRef(false);
+  const [gameTabActive, setGameTabActive] = useState(readGameTabActive);
 
   const [scalePreset, setScalePreset] = useState<PipScalePreset>(() => readStoredScale());
   const scalePresetRef = useRef<PipScalePreset>(scalePreset);
@@ -84,6 +88,19 @@ export function usePipMonitor({
   useEffect(() => {
     pipWindowRef.current = pipWindow;
   }, [pipWindow]);
+
+  // 게임 탭의 포커스·가시성 변화로 덮개 표시 상태를 갱신한다
+  useEffect(() => {
+    const sync = () => setGameTabActive(readGameTabActive());
+    window.addEventListener('focus', sync);
+    window.addEventListener('blur', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('blur', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
 
   useEffect(() => {
     scalePresetRef.current = scalePreset;
@@ -145,7 +162,7 @@ export function usePipMonitor({
     const { request } = fxDirective;
     if (request.kind === 'live.peerCatch' || request.kind === 'catch.judgment' || !latestCatch || request.subject.eventId !== latestCatch.eventId) return;
     lastPlayedFxSeqRef.current = fxDirective.seq;
-    if (isOpen) dispatchMonitor({ type: 'play', item: latestCatch, intensity: fxDirective.intensity });
+    if (isOpen) dispatchMonitor({ type: 'play', item: latestCatch, intensity: fxDirective.intensity, reducedMotion: fxDirective.reducedMotion });
   }, [fxDirective, latestCatch, isOpen]);
 
   // 퇴장 중인 4번째 일지 행은 240ms 전환 뒤 DOM에서 비운다
@@ -164,7 +181,7 @@ export function usePipMonitor({
     }
   }, [fishingActive]);
 
-  // 창이 열려 있는 동안 오프너 탭 복귀 시 자동 닫기 및 오프너 탭 종료·이동 시 PiP 창도 함께 닫는다
+  // 창이 열려 있는 동안 오프너 탭 종료·이동 시와 PiP 창 자체 종료 시 정리한다
   useEffect(() => {
     if (!pipWindow) return;
     const onPipPageHide = () => {
@@ -176,31 +193,13 @@ export function usePipMonitor({
     const onOpenerUnload = () => {
       if (!pipWindow.closed) pipWindow.close();
     };
-    const closeOnReturn = () => {
-      if (
-        Date.now() - openedAtRef.current >= PIP_AUTOCLOSE_GRACE_MS
-        && !document.hidden
-        && document.hasFocus()
-        && !pipWindow.closed
-      ) {
-        pipWindow.close();
-        if (pipWindowRef.current === pipWindow) {
-          pipWindowRef.current = null;
-        }
-        setPipWindow(current => (current === pipWindow ? null : current));
-      }
-    };
     pipWindow.addEventListener('pagehide', onPipPageHide);
     window.addEventListener('beforeunload', onOpenerUnload);
     window.addEventListener('pagehide', onOpenerUnload);
-    window.addEventListener('focus', closeOnReturn);
-    document.addEventListener('visibilitychange', closeOnReturn);
     return () => {
       pipWindow.removeEventListener('pagehide', onPipPageHide);
       window.removeEventListener('beforeunload', onOpenerUnload);
       window.removeEventListener('pagehide', onOpenerUnload);
-      window.removeEventListener('focus', closeOnReturn);
-      document.removeEventListener('visibilitychange', closeOnReturn);
     };
   }, [pipWindow]);
 
@@ -229,11 +228,12 @@ export function usePipMonitor({
         disallowReturnToOpener: true,
         preferInitialWindowPlacement: false,
       });
-      openedAtRef.current = Date.now();
       injectPipStyles(win.document, pipCss);
       const latest = getPipLiveState().recentCatches;
       lastSeenEventIdRef.current = latest[0]?.eventId ?? null;
       dispatchMonitor({ type: 'hydrate', recentCatches: latest });
+      // PiP 창이 포커스를 가져간 직후 상태로 맞춰 덮개가 한 번 깜빡이지 않게 한다
+      setGameTabActive(readGameTabActive());
       pipWindowRef.current = win;
       setPipWindow(win);
     } catch {
@@ -269,6 +269,7 @@ export function usePipMonitor({
     supported,
     isOpen,
     pipWindow,
+    gameTabActive,
     scalePreset,
     zoom: scaledSize.zoom,
     spotInfo,

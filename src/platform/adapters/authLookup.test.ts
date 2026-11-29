@@ -28,6 +28,7 @@ describe('계정 조회 (currentAccount)', () => {
     vi.unstubAllEnvs();
     vi.doUnmock('better-auth/client');
     vi.doUnmock('better-auth/client/plugins');
+    vi.resetModules();
   });
 
   it('영구 계정이면 이메일과 함께 계정으로 돌려준다', async () => {

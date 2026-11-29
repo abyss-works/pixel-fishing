@@ -1,12 +1,14 @@
-// 제재·무결성 구역 — 요약 보기에서는 2열(활성 제재 현황 + 무결성 단계 현황)만, 상세 보기에서는 등급 분포 비교·전환 로그·연타/PERFECT 이상치를 함께 보여 준다.
+// 제재, 무결성 구역, 요약 보기에서는 2열(활성 제재 현황 + 무결성 단계 현황)만, 상세 보기에서는 등급 분포 비교, 전환 로그, 연타/PERFECT 이상치를 함께 보여 준다.
 import { Suspense, lazy, useMemo, useState } from 'react';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
 import Note from '../../../ui/Note';
 import { cx } from '../../../ui/cx';
+import { useDialogs } from '../../../ui/useDialogs';
 import { adminGradeName, fmtNum, fmtDT } from '../../../../features/admin/model/metrics';
 import { adminIdentityLookup, selectAntiAbuseRows } from '../../../../features/admin/model/adminViews';
+import { integrityReleaseConfirmSpec, restrictConfirmSpec } from '../../../../features/admin/model/userActionConfirm';
 import {
   readAdminSpamFlags,
   readAdminUsers,
@@ -70,6 +72,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const { confirm, dialogs } = useDialogs();
 
   const users = usersQuery.data ?? NO_USERS;
   const flags = flagsQuery.data ?? NO_FLAGS;
@@ -103,11 +106,13 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
   );
   const stageCount = (stageNum: number) => stages.find(s => s.stage === stageNum)?.count ?? 0;
 
-  const releaseRestriction = async (userId: string) => {
-    setBusyUid(userId);
+  const releaseRestriction = async (target: AdminUserRow) => {
+    const ok = await confirm({ layer: 'app', ...restrictConfirmSpec(target, true) });
+    if (!ok) return;
+    setBusyUid(target.user_id);
     setActionError(null);
     try {
-      await actions.restrict(userId, false);
+      await actions.restrict(target.user_id, false);
     } catch (e) {
       setActionError(String((e as { message?: unknown }).message ?? e));
     } finally {
@@ -116,6 +121,8 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
   };
 
   const releaseIntegrity = async (userId: string) => {
+    const ok = await confirm({ layer: 'app', ...integrityReleaseConfirmSpec(identityOf(userId)) });
+    if (!ok) return;
     setBusyUid(userId);
     setActionError(null);
     try {
@@ -147,7 +154,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
           badge={<Badge tone={restricted.length > 0 ? 'danger' : 'dim'} size="xs">{restricted.length}건 활성</Badge>}
         >
           <AdminTableWrap>
-            <DataTable className="pf-admin-table">
+            <DataTable>
               <thead>
                 <tr>
                   <th>플레이어</th>
@@ -167,7 +174,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                       <td className="whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-1">
                           <Button size="xs" variant="primary" disabled={busy}
-                                  onClick={() => void releaseRestriction(u.user_id)}>
+                                  onClick={() => void releaseRestriction(u)}>
                             해제
                           </Button>
                           <Button size="xs" variant="ghost" onClick={() => setSelectedUid(u.user_id)}>
@@ -210,8 +217,10 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                       <UserIdentity user={identityOf(a.userId)} inline />
                       <Badge tone={a.stage >= 2 ? 'danger' : 'gold'} size="xs">단계 {a.stage}</Badge>
                     </div>
-                    <div className="text-2xs text-text-dim mt-0.5">
-                      압력 {a.pressure.toFixed(2)} / 배율 {a.modifier !== null ? `×${a.modifier}` : '—'} · {fmtDT(a.updatedAt)}
+                    <div className="text-2xs text-text-dim mt-0.5 inline-flex flex-wrap gap-x-2">
+                      <span>압력 {a.pressure.toFixed(2)}</span>
+                      <span>배율 {a.modifier !== null ? `×${a.modifier}` : '--'}</span>
+                      <span>{fmtDT(a.updatedAt)}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -242,7 +251,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
           <AdminSplit variant="2">
             <AdminCard title="무결성 등급 분포 비교 (7일)">
               <AdminTableWrap>
-                <DataTable className="pf-admin-table">
+                <DataTable>
                   <thead>
                     <tr>
                       <th>등급</th>
@@ -263,7 +272,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                       </tr>
                     )) : (
                       <tr><td colSpan={5} className="text-text-dim text-center py-3">
-                        {granted ? '지표 데이터가 없어요.' : '—'}
+                        {granted ? '지표 데이터가 없어요.' : '--'}
                       </td></tr>
                     )}
                   </tbody>
@@ -273,7 +282,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
 
             <AdminCard title={`무결성 전환 로그 (${integrityEvents.length})`}>
               <AdminTableWrap scroll>
-                <DataTable className="pf-admin-table">
+                <DataTable>
                   <thead>
                     <tr>
                       <th>시각</th>
@@ -295,7 +304,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                     ))}
                     {integrityEvents.length === 0 && (
                       <tr><td colSpan={5} className="text-text-dim text-center py-3">
-                        {granted ? '전환 로그가 없어요.' : '—'}
+                        {granted ? '전환 로그가 없어요.' : '--'}
                       </td></tr>
                     )}
                   </tbody>
@@ -305,12 +314,12 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
           </AdminSplit>
 
           <AdminSplit variant="2">
-            <AdminCard title="연타 (낚시 간격 2초 미만, 최근 7일)">
+            <AdminCard title="최근 7일 연타 (낚시 간격 2초 미만)">
               <Note size="2xs" className="my-0">
                 최근 7일 내 2초 미만 간격으로 기록된 캐치를 관측해요.
               </Note>
               <AdminTableWrap>
-                <DataTable className="pf-admin-table">
+                <DataTable>
                   <thead>
                     <tr>
                       <th>유저</th>
@@ -330,7 +339,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                     ))}
                     {spamUsers.length === 0 && (
                       <tr><td colSpan={3} className="text-text-dim text-center py-2">
-                        {granted ? '연타가 없어요.' : '—'}
+                        {granted ? '연타가 없어요.' : '--'}
                       </td></tr>
                     )}
                   </tbody>
@@ -340,10 +349,10 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
 
             <AdminCard title="PERFECT 판정 비율 이상치 (7일)">
               <Note size="2xs" className="my-0">
-                30일 전체 평균은 {(flags[0]?.perfect_pct_global ?? '—')}%예요 (7일 20낚시 이상).
+                30일 전체 평균은 {(flags[0]?.perfect_pct_global ?? '--')}%예요 (7일 20낚시 이상).
               </Note>
               <AdminTableWrap>
-                <DataTable className="pf-admin-table">
+                <DataTable>
                   <thead>
                     <tr>
                       <th>유저</th>
@@ -363,7 +372,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                     ))}
                     {perfectOutliers.length === 0 && (
                       <tr><td colSpan={4} className="text-text-dim text-center py-2">
-                        {granted ? '이상치가 없어요.' : '—'}
+                        {granted ? '이상치가 없어요.' : '--'}
                       </td></tr>
                     )}
                   </tbody>
@@ -380,6 +389,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                       onClose={() => setSelectedUid(null)} onCompose={onCompose} />
         </Suspense>
       )}
+      {dialogs}
     </div>
   );
 }

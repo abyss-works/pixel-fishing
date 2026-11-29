@@ -2,9 +2,9 @@
 import { useMemo } from 'react';
 import DataTable from '../../../ui/DataTable';
 import Note from '../../../ui/Note';
-import { fmtNum } from '../../../../features/admin/model/metrics';
+import { fmtNum, fmtPct } from '../../../../features/admin/model/metrics';
 import { adminNumber, selectProgressionDashboard, splitDormantGuests } from '../../../../features/admin/model/adminViews';
-import { useAdminAggregateUsers } from '../../../../features/admin/service/useAdminStats';
+import { useAdminAggregateUsers, useAdminSocialAdoption } from '../../../../features/admin/service/useAdminStats';
 import { useAdminAuth } from '../../../../features/admin/service/accessContext';
 import { REGION_NAMES } from '../../../../features/admin/model/regions';
 import { BarsChart } from '../charts';
@@ -17,6 +17,7 @@ export default function ProgressionTab() {
   const { access } = useAdminAuth();
   const granted = access === 'granted';
   const { users: rawUsers, userAggregates, loading, error, refresh } = useAdminAggregateUsers();
+  const social = useAdminSocialAdoption();
   // 분포는 진행이 있는 계정만 센다. 휴면 게스트는 모두 출발 단계라 분포를 한쪽으로 기울인다
   const split = useMemo(() => splitDormantGuests(rawUsers), [rawUsers]);
 
@@ -36,6 +37,14 @@ export default function ProgressionTab() {
           전체 {fmtNum(totalCount)}명 중 휴면 게스트 {fmtNum(dormantCount)}명을 제외한 활성 플레이어 {fmtNum(activeCount)}명 기준이에요.
         </Note>
       )}
+      {granted && social.error && (
+        <Note size="2xs" tone="warn" className="my-0">가입률을 불러오지 못했어요.</Note>
+      )}
+      {granted && social.data && social.data.accounts > 0 && (
+        <Note size="2xs" className="my-0">
+          게스트 제외 계정 {fmtNum(social.data.accounts)}명 기준, 길드 가입률 {fmtPct(Math.round(100 * social.data.guildMembers / social.data.accounts))}, 친구 가입률 {fmtPct(Math.round(100 * social.data.friendUsers / social.data.accounts))}
+        </Note>
+      )}
 
       <AdminSplit variant="2">
         <AdminCard title="배 단계">
@@ -49,7 +58,7 @@ export default function ProgressionTab() {
           <Note size="2xs" className="my-0 mt-2">
             {granted
               ? (boatHist.legend.filter(l => l.count > 0)
-                  .map(l => `${l.name} ${l.count}`).join(', ') || '데이터가 없어요.')
+                  .map(l => `${l.name} ${l.count}`).join('\n') || '데이터가 없어요.')
               : '운영 DB에 연결하면 채워져요.'}
           </Note>
         </AdminCard>
@@ -86,10 +95,10 @@ export default function ProgressionTab() {
             ariaLabel="오픈월드 존별 해금 유저 수"
           />
           <Note size="2xs" className="my-0 mt-2">
-            {zoneUnlocks.map(z => `${z.name} ${z.users}/${activeCount}${z.hasBounty ? '(수배)' : ''}`).join(', ')}
+            {zoneUnlocks.map(z => `${z.name} ${z.users}/${activeCount}${z.hasBounty ? '(수배)' : ''}`).join('\n')}
           </Note>
           <Note size="2xs" className="my-0">
-            {`visited 기준 현행 지역 도달: ${regionReach.map(r => `${REGION_NAMES[r.id]} ${r.users}/${activeCount}`).join(', ')}.`}
+            {`visited 기준 현행 지역 도달:\n${regionReach.map(r => `${REGION_NAMES[r.id]} ${r.users}/${activeCount}`).join('\n')}.`}
             {!granted && ' 운영 DB에 연결하면 채워져요.'}
           </Note>
         </AdminCard>
@@ -99,7 +108,7 @@ export default function ProgressionTab() {
             <Note size="2xs" className="my-0">운영 DB에 연결하면 채워져요.</Note>
           ) : stalled.length > 0 ? (
             <AdminTableWrap scroll>
-              <DataTable className="pf-admin-table">
+              <DataTable>
                 <thead>
                   <tr>
                     <th className="text-left">유저</th>
@@ -127,7 +136,7 @@ export default function ProgressionTab() {
               <Note size="2xs" className="my-0 pb-2">
                 총 {fmtNum(stalledSummary.total)}명이 다음 배 명성 조건에 막혀 있어요.
               </Note>
-              <DataTable className="pf-admin-table">
+              <DataTable>
                 <thead>
                   <tr>
                     <th className="text-left">다음 배</th>

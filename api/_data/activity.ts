@@ -11,12 +11,62 @@ import { isCatchEventSql } from './telemetry.js';
 const SESSION_JOIN_GAP = sql`interval '2 minutes'`;
 
 /**
- * 끝난 연결 하나를 세션으로 기록한다. 그 사용자의 직전 세션이 이 연결의 시작보다 2분 안쪽에서 끝났으면
- * 그 행의 끝 시각을 늘리고, 아니면 새 행을 넣는다. 길이는 이어 붙인 세션의 시작부터 끝까지다.
+ * 연결이 열릴 때 세션을 시작한다. 끝난 세션이 2분 안쪽에서 끝났으면 그 세션을 다시 열고, 아니면 새 행을 넣는다.
+ * 최근에 열려 있는 세션은 다른 연결이 살아 있을 수 있어 건드리지 않는다. 돌려주는 시각은 이 연결이 이어받은 세션의 시작 시각이다.
+ */
+export async function startSession(db: Executor, uid: string, startedISO: string, nowISO: string): Promise<string> {
+  const started = at(startedISO);
+  const now = at(nowISO);
+  // 서버가 비정상 종료돼 남은 오래된 열린 행은 마지막 확인 시각에서 닫는다. 최근 열린 행은 다른 연결이
+  // 아직 살아 있을 수 있으므로 건드리지 않고 새 행을 만든다.
+  await db.execute(sql`update public.play_sessions
+    set ended_at = last_seen_at,
+        duration_sec = extract(epoch from last_seen_at - started_at)::int
+    where user_id = ${uid} and ended_at is null and last_seen_at < ${started} - ${SESSION_JOIN_GAP}`);
+  const { rows } = await db.execute<{ started_at: string }>(sql`with prev as (
+      select id, started_at from public.play_sessions
+      where user_id = ${uid} and started_at <= ${started}
+        and ended_at is not null and ended_at >= ${started} - ${SESSION_JOIN_GAP}
+      order by started_at desc
+      limit 1
+      for update
+    ),
+    reopened as (
+      update public.play_sessions s
+      set ended_at = null, duration_sec = null, last_seen_at = ${now}
+      from prev where s.id = prev.id
+      returning s.started_at
+    ),
+    inserted as (
+      insert into public.play_sessions (user_id, started_at, ended_at, duration_sec, last_seen_at)
+      select ${uid}, ${started}, null, null, ${now}
+      where not exists (select 1 from prev)
+      returning started_at
+    )
+    select started_at::text as started_at from reopened union all select started_at::text from inserted`);
+  return rows[0]?.started_at ?? startedISO;
+}
+
+/** 연결이 살아 있는 동안 마지막 확인 시각을 남긴다. 서버가 갑자기 내려가도 이 시각까지는 세션 길이로 센다 */
+export async function touchSession(db: Executor, uid: string, startedISO: string, nowISO: string): Promise<void> {
+  await db.execute(sql`update public.play_sessions
+    set last_seen_at = greatest(last_seen_at, ${at(nowISO)})
+    where user_id = ${uid} and started_at = ${at(startedISO)} and ended_at is null`);
+}
+
+/**
+ * 끝난 연결의 세션을 닫는다. 시작할 때 만든 행을 끝 시각과 길이로 채우고, 없으면 예전처럼
+ * 2분 안쪽의 앞 세션에 이어 붙이거나 새 행을 만든다.
  */
 export async function recordSession(db: Executor, uid: string, startedISO: string, endedISO: string): Promise<void> {
   const started = at(startedISO);
   const ended = at(endedISO);
+  const closed = await db.execute(sql`update public.play_sessions
+    set ended_at = greatest(coalesce(ended_at, ${ended}), ${ended}),
+        duration_sec = extract(epoch from greatest(coalesce(ended_at, ${ended}), ${ended}) - started_at)::int,
+        last_seen_at = greatest(last_seen_at, ${ended})
+    where user_id = ${uid} and started_at = ${started} and ended_at is null`);
+  if ((closed.rowCount ?? 0) > 0) return;
   await db.execute(sql`with prev as (
       select id from public.play_sessions
       where user_id = ${uid} and started_at <= ${started} and ended_at >= ${started} - ${SESSION_JOIN_GAP}
@@ -27,12 +77,13 @@ export async function recordSession(db: Executor, uid: string, startedISO: strin
     extended as (
       update public.play_sessions s
       set ended_at = greatest(s.ended_at, ${ended}),
-          duration_sec = extract(epoch from greatest(s.ended_at, ${ended}) - s.started_at)::int
+          duration_sec = extract(epoch from greatest(s.ended_at, ${ended}) - s.started_at)::int,
+          last_seen_at = greatest(s.last_seen_at, ${ended})
       from prev where s.id = prev.id
       returning s.id
     )
-    insert into public.play_sessions (user_id, started_at, ended_at, duration_sec)
-    select ${uid}, ${started}, ${ended}, extract(epoch from ${ended} - ${started})::int
+    insert into public.play_sessions (user_id, started_at, ended_at, duration_sec, last_seen_at)
+    select ${uid}, ${started}, ${ended}, extract(epoch from ${ended} - ${started})::int, ${ended}
     where not exists (select 1 from extended)`);
 }
 
@@ -80,8 +131,8 @@ export async function refreshDailyStats(db: Executor, nowISO: string): Promise<s
     cross join today t
     cross join lateral (
       select count(*)::int as n,
-             coalesce(round(sum(ps.duration_sec) / 60.0), 0)::int as minutes,
-             round((percentile_cont(0.5) within group (order by ps.duration_sec))::numeric / 60, 1) as median
+             coalesce(round(sum(coalesce(ps.duration_sec, extract(epoch from ps.last_seen_at - ps.started_at))) / 60.0), 0)::int as minutes,
+             round((percentile_cont(0.5) within group (order by coalesce(ps.duration_sec, extract(epoch from ps.last_seen_at - ps.started_at))))::numeric / 60, 1) as median
       from public.play_sessions ps
       where ${onDay(sql`ps.started_at`, sql`p.day`)}
     ) s

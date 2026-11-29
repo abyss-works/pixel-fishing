@@ -61,6 +61,12 @@ describe('CouponsTab', () => {
     expect(await screen.findByText('등록된 쿠폰이 없어요.')).toBeInTheDocument();
   });
 
+  it('쿠폰 목록을 불러오는 동안 스켈레톤을 보인다', async () => {
+    mockApi.readCoupons.mockImplementation(() => new Promise(() => {}));
+    renderTab();
+    expect(screen.getByRole('status', { name: '쿠폰 목록을 불러오는 중' })).toBeInTheDocument();
+  });
+
   it('쿠폰 목록에서 활성·예약·만료·비활성 상태 배지와 보상·사용 현황·유효 기간을 표시한다', async () => {
     mockApi.coupons = [
       sampleCoupon({ code: 'LIVE1', redeemedCount: 3 }),
@@ -103,6 +109,7 @@ describe('CouponsTab', () => {
     expect(screen.queryByLabelText(/^코드/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '쿠폰 생성' }));
+    expect(screen.getByRole('dialog', { name: '새 쿠폰 발행' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '쿠폰 발행' }));
     expect(screen.getByText(/쿠폰 코드는 1자 이상/)).toBeInTheDocument();
     expect(mockApi.writeCoupon).not.toHaveBeenCalled();
@@ -137,6 +144,9 @@ describe('CouponsTab', () => {
     fireEvent.change(screen.getByLabelText(/^총 사용 한도/), { target: { value: '50' } });
     fireEvent.change(screen.getByLabelText(/^계정당 사용 한도/), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: '쿠폰 발행' }));
+    expect(mockApi.writeCoupon).not.toHaveBeenCalled();
+    const createDialog = await screen.findByRole('dialog', { name: '쿠폰 발행' });
+    fireEvent.click(within(createDialog).getByRole('button', { name: '발행' }));
 
     await waitFor(() => expect(mockApi.writeCoupon).toHaveBeenCalledWith({
       op: 'create',
@@ -171,6 +181,9 @@ describe('CouponsTab', () => {
 
     fireEvent.change(screen.getByLabelText(/^설명/), { target: { value: '수정된 설명' } });
     fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
+    expect(mockApi.writeCoupon).not.toHaveBeenCalled();
+    const saveDialog = await screen.findByRole('dialog', { name: '쿠폰 수정 저장' });
+    fireEvent.click(within(saveDialog).getByRole('button', { name: '저장' }));
     await waitFor(() => expect(mockApi.writeCoupon).toHaveBeenCalledWith({
       op: 'update',
       code: 'USED1',
@@ -184,8 +197,12 @@ describe('CouponsTab', () => {
       perAccountLimit: 1,
     }));
 
-    // 원클릭 비활성화 / 활성화 토글
+    // 원클릭 비활성화 / 활성화 토글도 확인 창을 거친다
+    const callsAfterSave = mockApi.writeCoupon.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '비활성화' }));
+    const offDialog = await screen.findByRole('dialog', { name: '쿠폰 비활성화' });
+    expect(mockApi.writeCoupon).toHaveBeenCalledTimes(callsAfterSave);
+    fireEvent.click(within(offDialog).getByRole('button', { name: '비활성화' }));
     await waitFor(() => expect(mockApi.writeCoupon).toHaveBeenCalledWith(expect.objectContaining({
       op: 'update',
       code: 'USED1',
@@ -193,6 +210,8 @@ describe('CouponsTab', () => {
     })));
 
     fireEvent.click(screen.getByRole('button', { name: '활성화' }));
+    const onDialog = await screen.findByRole('dialog', { name: '쿠폰 활성화' });
+    fireEvent.click(within(onDialog).getByRole('button', { name: '활성화' }));
     await waitFor(() => expect(mockApi.writeCoupon).toHaveBeenCalledWith(expect.objectContaining({
       op: 'update',
       code: 'UNUSED2',
@@ -239,8 +258,10 @@ describe('CouponsTab', () => {
     fireEvent.click(within(rowUsed).getByRole('button', { name: '수정' }));
     fireEvent.change(screen.getByLabelText(/^설명/), { target: { value: '변경된 설명' } });
     fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
+    const saveDialog = await screen.findByRole('dialog', { name: '쿠폰 수정 저장' });
+    fireEvent.click(within(saveDialog).getByRole('button', { name: '저장' }));
 
-    expect(screen.getByRole('button', { name: '수정 저장' })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: '수정 저장' })).toBeDisabled());
     expect(screen.getByRole('button', { name: '취소' })).toBeDisabled();
     expect(within(rowUsed).getByRole('button', { name: '수정' })).toBeDisabled();
     expect(within(rowUsed).getByRole('button', { name: '비활성화' })).toBeDisabled();
@@ -249,6 +270,8 @@ describe('CouponsTab', () => {
     expect(within(rowUnused).getByRole('button', { name: '삭제' })).toBeEnabled();
 
     fireEvent.click(within(rowUnused).getByRole('button', { name: '활성화' }));
+    const onDialog = await screen.findByRole('dialog', { name: '쿠폰 활성화' });
+    fireEvent.click(within(onDialog).getByRole('button', { name: '활성화' }));
     await waitFor(() => expect(mockApi.writeCoupon).toHaveBeenCalledWith(expect.objectContaining({
       op: 'update',
       code: 'UNUSED2',
@@ -270,10 +293,14 @@ describe('CouponsTab', () => {
     fireEvent.change(screen.getByLabelText(/^보상 골드/), { target: { value: '300' } });
 
     fireEvent.click(within(rowUsed).getByRole('button', { name: '비활성화' }));
-    expect(within(rowUsed).getByRole('button', { name: '비활성화' })).toBeDisabled();
+    const offDialog = await screen.findByRole('dialog', { name: '쿠폰 비활성화' });
+    fireEvent.click(within(offDialog).getByRole('button', { name: '비활성화' }));
+    await waitFor(() => expect(within(rowUsed).getByRole('button', { name: '비활성화' })).toBeDisabled());
     expect(screen.getByRole('button', { name: '쿠폰 발행' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: '쿠폰 발행' }));
+    const createDialog = await screen.findByRole('dialog', { name: '쿠폰 발행' });
+    fireEvent.click(within(createDialog).getByRole('button', { name: '발행' }));
     await waitFor(() => expect(mockApi.writeCoupon).toHaveBeenCalledWith(expect.objectContaining({
       op: 'create',
       code: 'NEW3',
@@ -285,7 +312,9 @@ describe('CouponsTab', () => {
     // 3. 같은 코드(USED1) 수정 중일 때 USED1 행 토글을 누르면 폼 저장/취소가 잠긴다
     fireEvent.click(within(rowUsed).getByRole('button', { name: '수정' }));
     fireEvent.click(within(rowUsed).getByRole('button', { name: '비활성화' }));
-    expect(screen.getByRole('button', { name: '수정 저장' })).toBeDisabled();
+    const lockDialog = await screen.findByRole('dialog', { name: '쿠폰 비활성화' });
+    fireEvent.click(within(lockDialog).getByRole('button', { name: '비활성화' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '수정 저장' })).toBeDisabled());
     expect(screen.getByRole('button', { name: '취소' })).toBeDisabled();
     resolveRow();
     await waitFor(() => expect(screen.getByRole('button', { name: '수정 저장' })).toBeEnabled());
@@ -317,6 +346,9 @@ describe('CouponsTab', () => {
     fireEvent.click(within(rowA).getByRole('button', { name: '수정' }));
     expect((screen.getByLabelText(/^코드/) as HTMLInputElement).value).toBe('COUPON_A');
     fireEvent.click(within(rowA).getByRole('button', { name: '비활성화' }));
+    const offDialog = await screen.findByRole('dialog', { name: '쿠폰 비활성화' });
+    fireEvent.click(within(offDialog).getByRole('button', { name: '비활성화' }));
+    await waitFor(() => expect(resolveToggleA).toBeDefined());
 
     // 응답 대기 중 쿠폰 B 수정 모드로 전환
     fireEvent.click(within(rowB).getByRole('button', { name: '수정' }));

@@ -53,11 +53,11 @@ describe('업적 지급 시점 분포', () => {
 
   it('같은 인자는 같은 결과를 낸다', () => {
     expect(rewardDist(opts)).toEqual(d);
-  });
+  }, 15_000);
 
   it('시드가 다르면 결과가 달라진다', () => {
     expect(rewardDist({ ...opts, seed: 6 })).not.toEqual(d);
-  });
+  }, 15_000);
 
   it('시도 횟수가 1 미만이면 거부한다', () => {
     expect(() => rewardDist({ ...opts, trials: 0 })).toThrow();

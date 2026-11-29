@@ -46,6 +46,7 @@ export type {
   AdminOpsHealth,
   AdminOverview,
   AdminRetentionRow,
+  AdminSocialAdoption,
   AdminRole,
   AdminSentMailRow,
   AdminSessionRow,

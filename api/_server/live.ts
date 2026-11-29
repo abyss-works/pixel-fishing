@@ -80,6 +80,10 @@ export interface LiveOptions {
   chat: LiveChat;
   /** 접속 hello에 실을 마감 전·최근 마감 기간제 공지 목록 조회 */
   activeNotices?: () => Promise<NoticeItem[]>;
+  /** 연결이 열릴 때 세션을 시작하고, 이 연결이 이어받은 세션 시작 시각을 돌려준다. 없으면 연결 시작 시각을 쓴다 */
+  startSession?: (uid: string, startedAt: string, nowAt: string) => Promise<string> | string;
+  /** 연결이 살아 있는 동안 세션의 마지막 확인 시각을 남긴다. 기다리지 않는다 */
+  touchSession?: (uid: string, startedAt: string, nowAt: string) => void;
   /** 끝난 연결 하나를 접속 세션으로 기록한다. 기다리지 않으므로 오류와 완료 추적은 호출된 쪽이 맡는다 */
   recordSession: (uid: string, startedAt: string, endedAt: string) => void;
   /**
@@ -176,6 +180,8 @@ interface Conn {
   /** 지금 속한 길드 — 이 길드의 채팅을 주고받는다 */
   guild: string | null;
   connectedAt: number;
+  /** 이 연결이 이어받은 세션의 시작 시각(ISO) */
+  sessionStartedAt: string;
   lastSeen: number;
   /** 마지막 위치를 마지막으로 남긴 시각. 아직 남기지 않았으면 null */
   positionSavedAt: number | null;
@@ -465,7 +471,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
   };
   const recordEnd = (conn: Conn) => {
     if (conn.positionDirty) savePosition(conn, Date.now());
-    opts.recordSession(conn.user.uid, new Date(conn.connectedAt).toISOString(), new Date().toISOString());
+    opts.recordSession(conn.user.uid, conn.sessionStartedAt, new Date().toISOString());
   };
   // 연결을 목록에서 빼 세션으로 기록하고, 이미 알린 사람이면 떠났다고 알린다
   const drop = (ws: WebSocket, conn: Conn, notifyOffline = true, clearBus = notifyOffline) => {
@@ -606,6 +612,19 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
           if (!socket.destroyed) socket.destroy();
           return;
         }
+        const sessionStartedAt = new Date();
+        const sessionStartISO = sessionStartedAt.toISOString();
+        const resumedFrom = opts.startSession
+          ? await Promise.resolve(opts.startSession(user.uid, sessionStartISO, sessionStartISO)).catch((err: unknown) => {
+            opts.onError?.('live:session-start', err);
+            return sessionStartISO;
+          })
+          : sessionStartISO;
+        if (latestUpgradeSeqByUid.get(user.uid) !== seq || socket.destroyed || !socket.writable) {
+          if (latestUpgradeSeqByUid.get(user.uid) === seq) latestUpgradeSeqByUid.delete(user.uid);
+          if (!socket.destroyed) socket.destroy();
+          return;
+        }
         accept(req, socket, head, (ws) => {
           if (latestUpgradeSeqByUid.get(user.uid) !== seq) {
             ws.close(LIVE_CLOSE_REPLACED);
@@ -620,7 +639,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
           const now = Date.now();
           const conn: Conn = {
             user, upgradeSeq: seq, presence: null, region: initRegion, idleSince: null, blocked: new Set(blocked), guild,
-            connectedAt: now, lastSeen: now, windowStart: now, windowCount: 0,
+            connectedAt: now, sessionStartedAt: resumedFrom, lastSeen: now, windowStart: now, windowCount: 0,
             positionSavedAt: null, positionDirty: false, pending: Promise.resolve(),
           };
           conns.set(ws, conn);
@@ -768,6 +787,11 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     for (const [uid, at] of lastGlobalAt) if (now - at >= GLOBAL_CHAT_COOLDOWN_MS) lastGlobalAt.delete(uid);
   }, opts.sweepMs ?? LIVE_PING_MS);
   timer.unref();
+  const sessionTimer = setInterval(() => {
+    const nowISO = new Date().toISOString();
+    for (const c of conns.values()) opts.touchSession?.(c.user.uid, c.sessionStartedAt, nowISO);
+  }, 60_000);
+  sessionTimer.unref();
 
   return {
     presenceOf(uid) {
@@ -814,6 +838,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     close() {
       unsubBus?.();
       clearInterval(timer);
+      clearInterval(sessionTimer);
       latestUpgradeSeqByUid.clear();
       // 닫기 응답을 기다리지 않고 지금 기록한다. 모두 함께 닫히므로 떠남은 알리지 않는다
       for (const [ws, c] of conns) {

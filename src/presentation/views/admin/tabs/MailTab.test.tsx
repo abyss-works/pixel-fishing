@@ -92,7 +92,7 @@ describe('MailTab', () => {
     expect(send).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: '미리보기' }));
-    expect(await screen.findByText(/대상 1명, 골드 합계 6,309,483G/)).toBeTruthy();
+    expect(await screen.findByText(/대상 1명이에요\. 골드 합계 6,309,483G/)).toBeTruthy();
     const request = {
       title: '강화비 차액', body: '돌려드려요.',
       target: { kind: 'users', recipients: [{ userId: USER, gold: 6309483 }] },
@@ -182,8 +182,8 @@ describe('MailTab', () => {
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '비약 선물' } });
     fireEvent.change(screen.getByLabelText('본문'), { target: { value: '행운이 함께하길!' } });
 
-    fireEvent.change(screen.getByLabelText(/첨부 수량/), { target: { value: '3' } });
-    fireEvent.change(screen.getByLabelText(/첨부 아이템 찾기/), { target: { value: '바다 영약' } });
+    fireEvent.change(screen.getByLabelText('아이템 수량'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText(/아이템 찾기/), { target: { value: '바다 영약' } });
     fireEvent.click(screen.getByRole('option', { name: /작은 바다 영약/ }));
 
     expect(screen.getByLabelText('첨부된 아이템')).toHaveTextContent('작은 바다 영약×3');
@@ -215,7 +215,7 @@ describe('MailTab', () => {
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '빈 보상' } });
     fireEvent.change(screen.getByLabelText('본문'), { target: { value: '본문' } });
     fireEvent.click(screen.getByRole('button', { name: '미리보기' }));
-    expect(await screen.findByText('골드, 아이템, 모자 중 하나 이상을 보내야 해요.')).toBeTruthy();
+    expect(await screen.findByText('골드와 아이템과 모자 중 하나 이상을 보내야 해요.')).toBeTruthy();
     expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled();
   });
 
@@ -227,7 +227,7 @@ describe('MailTab', () => {
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '산타 선물' } });
     fireEvent.change(screen.getByLabelText('본문'), { target: { value: '산타모자를 드려요.' } });
 
-    fireEvent.change(screen.getByLabelText(/첨부 모자 찾기/), { target: { value: '산타' } });
+    fireEvent.change(screen.getByLabelText(/모자 찾기/), { target: { value: '산타' } });
     fireEvent.click(screen.getByRole('option', { name: /산타모자/ }));
     expect(screen.getByLabelText('첨부된 모자')).toHaveTextContent('모자 산타모자');
 
@@ -252,7 +252,7 @@ describe('MailTab', () => {
   it('상세 보기에서 보낸 우편을 제목·본문·받는 사람으로 검색하고 걸러진 건수를 표시한다', async () => {
     show('detail');
     expect(await screen.findByText('3/3건')).toBeTruthy();
-    const filterInput = screen.getByPlaceholderText('제목, 본문, 받는 사람 검색');
+    const filterInput = screen.getByPlaceholderText('제목 또는 본문 또는 받는 사람 검색');
 
     fireEvent.change(filterInput, { target: { value: '둘째 줄' } });
     expect(screen.getByText('1/3건')).toBeTruthy();

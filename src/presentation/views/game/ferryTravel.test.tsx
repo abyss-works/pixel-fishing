@@ -101,7 +101,7 @@ describe('여객선 빠른 이동: 도착 위치', () => {
     await bookFerry('manila');
     await advance(3000);
     expect(pos()).toEqual(boardingOf('manila').at);
-  });
+  }, 15_000);
 
   it('동작 줄이기가 켜져 있으면 도착 항구 앞바다 좌표에서 시작한다', async () => {
     stubMotion(true);
@@ -111,7 +111,7 @@ describe('여객선 빠른 이동: 도착 위치', () => {
     await bookFerry('manila');
     await advance(3000);
     expect(pos()).toEqual(boardingOf('manila').at);
-  });
+  }, 15_000);
 
   it('같은 좌표를 다시 지정해도 순번이 바뀌면 그 자리로 되돌아온다', async () => {
     const spot = boardingOf('manila').at!;

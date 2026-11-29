@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   computePipLeapFrame,
+  pipSparkRarity,
   PIP_BASE_WIDTH,
   PIP_DIORAMA_HEIGHT,
   PIP_JUMP_DURATION_S,
@@ -19,6 +20,7 @@ import { cx } from '../cx';
 const CALM_FRAME_MS = 125;
 
 interface PipDioramaStageProps {
+  paused: boolean;
   spotInfo: PipSpotInfo;
   look: Look;
   fishingActive: boolean;
@@ -43,6 +45,7 @@ interface PipDioramaStageProps {
 
 /** PiP 상단 픽셀 디오라마 캔버스와 4모서리 HUD 오버레이 */
 export default function PipDioramaStage({
+  paused,
   spotInfo,
   look,
   fishingActive,
@@ -72,29 +75,39 @@ export default function PipDioramaStage({
     displayGameHourRef.current = displayGameHour;
   }, [getLiveGameHour, displayGameHour]);
 
-  const leapStateRef = useRef<{ item: PipCatchItem; elapsedS: number; seq: number } | null>(null);
+  const leapStateRef = useRef<{ item: PipCatchItem; elapsedS: number; seq: number; intensity: PipLeapTrigger['intensity'] } | null>(null);
   const lastAppliedLeapSeqRef = useRef(0);
 
   useEffect(() => {
+    // 덮개 동안 들어온 도약은 버리고 처리된 것으로 표시해 해제 뒤 재생하지 않는다
+    if (paused) {
+      leapStateRef.current = null;
+      if (leapTrigger) {
+        lastAppliedLeapSeqRef.current = Math.max(lastAppliedLeapSeqRef.current, leapTrigger.seq);
+      }
+      return;
+    }
     if (!leapTrigger || !fishingActive) {
       leapStateRef.current = null;
       return;
     }
     if (leapTrigger.seq <= lastAppliedLeapSeqRef.current) return;
     lastAppliedLeapSeqRef.current = leapTrigger.seq;
+    // 동작 축소 지시는 도약을 그리지 않는다
+    if (leapTrigger.reducedMotion) return;
     leapStateRef.current = {
       seq: leapTrigger.seq,
       item: leapTrigger.item,
+      intensity: leapTrigger.intensity,
       elapsedS: 0,
     };
-  }, [leapTrigger, fishingActive]);
+  }, [leapTrigger, fishingActive, paused]);
 
   useEffect(() => {
     if (!reducedMotion) return;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const activeItem = leapStateRef.current?.item ?? null;
     renderPipDiorama(ctx, canvas.width, canvas.height, {
       timeMs: 0,
       gameHour: getLiveGameHourRef.current() ?? displayGameHourRef.current,
@@ -104,22 +117,14 @@ export default function PipDioramaStage({
       look,
       fishArtStyle,
       reducedMotion: true,
-      leap: fishingActive && activeItem
-        ? {
-            elapsedS: PIP_JUMP_DURATION_S / 2,
-            flipped: false,
-            rarity: activeItem.rarity,
-            form: activeItem.form,
-            fishSubject: activeItem.fishSubject,
-          }
-        : null,
+      leap: null,
     });
-  }, [spotInfo.spotName, spotInfo.seaTheme, look, fishingActive, reducedMotion, displayGameHour, leapTrigger, fishArtStyle]);
+  }, [spotInfo.spotName, spotInfo.seaTheme, look, fishingActive, reducedMotion, displayGameHour, fishArtStyle]);
 
   // 애니메이션 루프와 visibilitychange 리스너를 오프너가 아닌 PiP 창 컨텍스트에 직접 바인딩한다
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || reducedMotion) return;
+    if (!canvas || reducedMotion || paused) return;
     const ctx = canvas.getContext('2d');
     const pipDoc = canvas.ownerDocument;
     const pipWin = pipDoc.defaultView;
@@ -159,7 +164,7 @@ export default function PipDioramaStage({
             ? {
                 elapsedS: activeLeap.elapsedS,
                 flipped: frame.flipped,
-                rarity: activeLeap.item.rarity,
+                rarity: pipSparkRarity(activeLeap.item.rarity, activeLeap.intensity),
                 form: activeLeap.item.form,
                 fishSubject: activeLeap.item.fishSubject,
               }
@@ -205,7 +210,7 @@ export default function PipDioramaStage({
       }
       pipDoc.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [spotInfo.spotName, spotInfo.seaTheme, look, fishingActive, reducedMotion, fishArtStyle]);
+  }, [spotInfo.spotName, spotInfo.seaTheme, look, fishingActive, reducedMotion, paused, fishArtStyle]);
 
   const bagTipText = `가방 ${bagCount.toLocaleString('ko-KR')} / ${bagCap.toLocaleString('ko-KR')}`;
   const spotStatusLabel = fishingActive ? '낚시 중' : '대기 중';

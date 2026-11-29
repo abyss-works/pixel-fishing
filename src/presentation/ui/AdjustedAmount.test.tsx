@@ -36,7 +36,7 @@ describe('AdjustedAmount', () => {
     const amount = { base: 1000, mods: [{ id: 'g', label: '판매가 보너스', delta: 60 }], value: 1060 };
     render(<button type="button">판매 (+<AdjustedAmount amount={amount} inButton />)</button>);
     expect(document.querySelector('[tabindex]')).toBeNull();
-    expect(screen.getByRole('button', { name: /^판매 \(\+기본 금액 1,000G, 판매가 보너스 \+60G, 합계 1,060G\)$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^판매 \(\+\s*기본 금액 1,000G, 판매가 보너스 \+60G, 합계 1,060G\s*\)$/ })).toBeInTheDocument();
     fireEvent.mouseEnter(document.querySelector('button span span')!);
     expect(screen.getByRole('tooltip')).toHaveTextContent('합계1,060G');
   });

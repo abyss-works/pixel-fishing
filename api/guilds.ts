@@ -18,6 +18,11 @@
 //   DELETE /api/guilds/:id/requests/:uid   → { result: 'rejected' }   가입 신청 거절(길드장)
 //   DELETE /api/guilds/:id/members/:uid    → { result }               자기 자신이면 떠나기, 다른 길드원이면 내보내기(길드장)
 //   PUT    /api/guilds/:id/leader { uid }  → { result }               길드장 위임(길드장)
+//   GET    /api/guilds/:id/invites     → { invites }              유효 초대 키 목록. 길드원은 자기 키, 길드장은 모든 키
+//   POST   /api/guilds/:id/invites     → 201 { id, key, createdAt, expiresAt }
+//                                                                        초대 키 발급(활성 길드원). key 평문은 이 응답에만 싣고 해시만 저장한다
+//   DELETE /api/guilds/:id/invites/:inviteId
+//                                          → { result: 'revoked' }    초대 키 폐기(만든 사람 또는 길드장)
 //   POST   /api/guilds/:id/bonuses/:bonus/donations { amount }
 //                                          → 201 { rank, pool, accepted, gold }  보너스 기부(길드원 누구나). 상한까지 필요한 골드만 받고
 //                                                                       accepted만큼 내 골드에서 뺀다. gold는 기부 뒤 내 골드다
@@ -30,16 +35,16 @@
 //
 // 주의: 시그니처는 Node 스타일(req, res)만 쓴다. 경로 변수는 Express가 req.params로 넘긴다.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { sessionOf } from './_auth/session.js';
 import { database } from './_db/client.js';
 import {
-  cancelJoinRequest, createGuild, decideJoinRequest, donateToBonus, enhanceBonus, handOver, joinByCode, joinByGuildId,
-  guildNameOf, myGuild, myJoinRequest, publicGuilds, rejoinCooldownUntil, removeMember, renameGuild, resetEnhancements, setJoinSettings,
+  cancelJoinRequest, createGuild, createGuildInviteKey, decideJoinRequest, donateToBonus, enhanceBonus, handOver, joinByCode, joinByGuildId,
+  guildNameOf, listGuildInviteKeys, myGuild, myJoinRequest, publicGuilds, rejoinCooldownUntil, removeMember, renameGuild, resetEnhancements, revokeGuildInviteKey, setJoinSettings,
 } from './_data/guilds.js';
 import { notifyGuild, notifyUser, presenceOf } from './_server/livePresence.js';
 import {
-  GUILD_BONUS_IDS, checkGuildName, guildCode, normalizeGuildCode, normalizeGuildPitch, parseJoinMode, parseJoinVia,
+  GUILD_BONUS_IDS, checkGuildName, guildCode, normalizeGuildCode, normalizeGuildInviteKey, normalizeGuildPitch, parseJoinMode, parseJoinVia,
   parsePublicGuildSort, validDonationAmount,
 } from '../src/game/rules/guild.js';
 import type { GuildBonusId, GuildJoinMode, PublicGuildSort } from '../src/game/rules/guild.js';
@@ -64,6 +69,7 @@ const STATUS: Record<string, number> = {
   'bad-guild': 400,
   'not-enough-gold': 409, 'bonus-locked': 409, 'rank-maxed': 409, restricted: 403, 'renamed-today': 409,
   'enhance-locked': 409, 'no-enhance-points': 409, 'enhance-maxed': 409, 'no-enhance-used': 409,
+  'invite-limit': 409, 'invite-expired': 410, 'no-invite': 404,
 };
 const refuse = (error: string) => new ApiError(STATUS[error] ?? 400, error);
 
@@ -216,10 +222,15 @@ export function guildRoutes(changed: GuildChanged): Record<string, NodeHandler> 
       }
       const code = normalizeGuildCode(rawCode);
       if (!code) throw new ApiError(400, 'bad-code');
-      // via는 초대 링크의 확인 창에서 온 요청에만 붙는다. 링크의 내용이 곧 고유 코드라 코드를 아는 사람이 via를 붙여도
-      // 링크를 받은 사람과 얻는 것이 같으므로 서버는 이 표시를 그대로 받는다
+      // via는 클라이언트의 화면 경로 표시일 뿐 신뢰 근거가 아니다. 승인 없는 링크 가입은 서버가 검증한 초대 키만 연다.
       const via = parseJoinVia(bodyField(req, 'via'));
-      return run('db-write', () => joinByCode(database().withTransaction, uid, code, nowISO, via));
+      let inviteKeyHash: string | null = null;
+      if (hasField(req, 'key')) {
+        const key = normalizeGuildInviteKey(bodyField(req, 'key'));
+        if (!key) throw new ApiError(410, 'invite-expired');
+        inviteKeyHash = createHash('sha256').update(key).digest('hex');
+      }
+      return run('db-write', () => joinByCode(database().withTransaction, uid, code, nowISO, via, inviteKeyHash));
     })();
     if (!r.ok) throw refuse(r.error);
     if (r.result === 'joined') {
@@ -303,6 +314,30 @@ export function guildRoutes(changed: GuildChanged): Record<string, NodeHandler> 
     res.status(200).json({ gold: r.gold, recovered: r.recovered, enhanceResetCount: r.enhanceResetCount });
   });
 
+  const invites = handle(['GET', 'POST'], async (req, res, uid) => {
+    const id = uuidParam(req, 'id');
+    if (req.method === 'GET') {
+      const rows = await run('db-read', () => listGuildInviteKeys(database().db, uid, id, new Date().toISOString()));
+      if (rows === null) throw refuse('not-member');
+      res.status(200).json({ invites: rows });
+      return;
+    }
+    const key = randomBytes(16).toString('base64url');
+    const keyHash = createHash('sha256').update(key).digest('hex');
+    const r = await run('db-write', () => createGuildInviteKey(database().withTransaction, uid, id, keyHash, new Date().toISOString()));
+    if (!r.ok) throw refuse(r.error);
+    res.status(201).json({ id: r.id, key, createdAt: r.createdAt, expiresAt: r.expiresAt });
+  });
+
+  const revokeInvite = handle(['DELETE'], async (req, res, uid) => {
+    const id = uuidParam(req, 'id');
+    const inviteId = req.params?.inviteId ?? '';
+    if (!UUID.test(inviteId)) throw new ApiError(400, 'bad-invite');
+    const r = await run('db-write', () => revokeGuildInviteKey(database().withTransaction, uid, id, inviteId.toLowerCase(), new Date().toISOString()));
+    if (!r.ok) throw refuse(r.error);
+    res.status(200).json({ result: 'revoked' });
+  });
+
   const reject = decide(false);
   return {
     '/api/guilds/me': me,
@@ -312,6 +347,8 @@ export function guildRoutes(changed: GuildChanged): Record<string, NodeHandler> 
     '/api/guilds/:id/enhancements/reset': resetEnhance,
     '/api/guilds': create,
     '/api/guilds/:id': settings,
+    '/api/guilds/:id/invites': invites,
+    '/api/guilds/:id/invites/:inviteId': revokeInvite,
     '/api/guilds/:id/requests/:uid/approval': decide(true),
     '/api/guilds/:id/requests/:uid': reject,
     '/api/guilds/:id/members/:uid': member,

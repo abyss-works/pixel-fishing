@@ -104,6 +104,23 @@ const landData = readJson(geo);
 // 섞여 있다(예: lon -180..180, lat -16.54..-16.49, 4점). 이런 링은 한 행 전체를 육지로
 // 오염시킨다 — 셀 중심이 밴드에 걸리면 바다가 통째로 막혀 지역이 분단된다. 실지형에
 // "경도 90° 이상 × 위도 0.1° 이하" 모양은 없다.
+// 날짜변경선 언랩 — 벤더 육지 링은 베링 해협 같은 곳에서 경도가 -180 ↔ +179로 360도 점프한다.
+// 그대로 두면 레이캐스팅이 그 점프를 지도 전체를 가로지르는 가로 변으로 읽어 위도 한 줄을
+// 육지로 채우고 추코트카 같은 반대편 땅을 물로 뒤집는다. 링 경도를 연속으로 펼쳐 두고,
+// 셀 경도를 링 범위로 ±360 옮겨 판정한다(아래 래스터 루프).
+const unwrapRing = (ring) => {
+  const out = [[ring[0][0], ring[0][1]]];
+  let prev = ring[0][0];
+  for (let i = 1; i < ring.length; i++) {
+    let lo = ring[i][0];
+    const la = ring[i][1];
+    while (lo - prev > 180) lo -= 360;
+    while (lo - prev < -180) lo += 360;
+    out.push([lo, la]);
+    prev = lo;
+  }
+  return out;
+};
 const rings = [];
 for (const ring of landData.rings) {
   let lo0 = Infinity, lo1 = -Infinity, la0 = Infinity, la1 = -Infinity;
@@ -115,7 +132,7 @@ for (const ring of landData.rings) {
     warns.push(`퇴화 링 폐기 — lon ${lo0}..${lo1}, lat ${la0}..${la1} (${ring.length}점)`);
     continue;
   }
-  rings.push(ring);
+  rings.push(unwrapRing(ring));
 }
 const ch = Array.from({ length: rows }, () => Array(cols).fill('.'));
 let landCells = 0;
@@ -136,16 +153,22 @@ for (const ring of rings) {
     if (lo < lo0) lo0 = lo; if (lo > lo1) lo1 = lo;
     if (la < la0) la0 = la; if (la > la1) la1 = la;
   }
-  const c0 = Math.max(0, Math.floor(colOf(lo0)));
-  const c1 = Math.min(cols - 1, Math.ceil(colOf(lo1)));
+  // 언랩한 링이 ±180 밖으로 나가면(날짜변경선을 넘는 대륙) 셀 경도를 ±360 옮겨 판정하므로
+  // 후보 열은 전 경도로 잡는다. 그런 링은 소수라 비용이 작다.
+  const wide = lo0 < -180 || lo1 > 180 || lo1 - lo0 > 360;
+  const c0 = wide ? 0 : Math.max(0, Math.floor(colOf(lo0)));
+  const c1 = wide ? cols - 1 : Math.min(cols - 1, Math.ceil(colOf(lo1)));
   const r0 = Math.max(0, Math.floor(rowOf(la1)));
   const r1 = Math.min(rows - 1, Math.ceil(rowOf(la0)));
   if (c0 > c1 || r0 > r1) continue;
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
       if (ch[r][c] === LAND) continue;
-      const lon = lonAt(c + 0.5);
+      let lon = lonAt(c + 0.5);
       const lat = latAt(r + 0.5);
+      // 언랩된 링 범위 밖이면 셀 경도를 ±360 옮겨 날짜변경선 건너편을 같은 링으로 판정한다
+      if (lon < lo0) lon += 360;
+      else if (lon > lo1) lon -= 360;
       if (pointInRing(lon, lat, ring)) { ch[r][c] = LAND; landCells++; }
     }
   }

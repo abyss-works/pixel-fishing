@@ -141,6 +141,7 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
   });
 });
 
+
 describe('guildLogsOf', () => {
   it('일반 전설 또는 form이 생략된 전설 캐치는 fishId만 기록한다', () => {
     expect(guildLogsOf([

@@ -165,34 +165,35 @@ describe('GET /api/admin/retention', () => {
     await user(964, 60, [1]);
     const rows = (await call('/api/admin/retention')).body as Row[];
     expect(rows).toEqual([
-      { day: await kstDay(0), size: 3, d1: null, d7: null, d30: null },
-      { day: await kstDay(-8), size: 2, d1: 0.5, d7: 1, d30: null },
-      { day: await kstDay(-40), size: 1, d1: 1, d7: 0, d30: 1 },
+      { day: await kstDay(0), size: 3, d1: null, d7: null, d14: null, d30: null },
+      { day: await kstDay(-8), size: 2, d1: 0.5, d7: 1, d14: null, d30: null },
+      { day: await kstDay(-40), size: 1, d1: 1, d7: 0, d14: 0, d30: 1 },
     ]);
   });
 });
 
 describe('GET /api/admin/sessions와 명부의 세션 열', () => {
   beforeAll(async () => {
-    await env.client.query(`insert into public.play_sessions (user_id, started_at, ended_at, duration_sec) values
-      ($1, '2030-01-01T00:00:00Z', '2030-01-01T00:10:00Z', 600),
-      ($2, '2030-01-01T01:00:00Z', '2030-01-01T01:00:30Z', 30),
-      ($1, '2030-01-02T00:00:00Z', '2030-01-02T00:20:00Z', 1200)`, [PLAYER, GUEST]);
+    await env.client.query(`insert into public.play_sessions (user_id, started_at, ended_at, duration_sec, last_seen_at) values
+      ($1, '2030-01-01T00:00:00Z', '2030-01-01T00:10:00Z', 600, '2030-01-01T00:10:00Z'),
+      ($2, '2030-01-01T01:00:00Z', '2030-01-01T01:00:30Z', 30, '2030-01-01T01:00:30Z'),
+      ($1, '2030-01-02T00:00:00Z', '2030-01-02T00:20:00Z', 1200, '2030-01-02T00:20:00Z'),
+      ($1, '2030-01-03T00:00:00Z', null, null, '2030-01-03T04:00:00Z')`, [PLAYER, GUEST]);
   });
 
   it('시작이 늦은 순으로 닉네임과 함께 준다. 사용자를 주면 그 사람의 세션만 준다', async () => {
     const all = (await call('/api/admin/sessions')).body as Row[];
-    expect(all.map(r => [r.userId, r.durationSec])).toEqual([[PLAYER, 1200], [GUEST, 30], [PLAYER, 600]]);
+    expect(all.map(r => [r.userId, r.durationSec])).toEqual([[PLAYER, 14_400], [PLAYER, 1200], [GUEST, 30], [PLAYER, 600]]);
     expect(all[0]).toEqual({ id: expect.any(Number), userId: PLAYER, nick: '플레이어',
-      startedAt: '2030-01-02T00:00:00+00:00', endedAt: '2030-01-02T00:20:00+00:00', durationSec: 1200 });
-    expect(all[1].nick).toBeNull();
+      startedAt: '2030-01-03T00:00:00+00:00', endedAt: null, durationSec: 14_400 });
+    expect(all[2].nick).toBeNull();
     const mine = (await call(`/api/admin/sessions?user=${PLAYER}&limit=1`)).body as Row[];
-    expect(mine.map(r => r.durationSec)).toEqual([1200]);
+    expect(mine.map(r => r.durationSec)).toEqual([14_400]);
   });
 
   it('건수는 1~500으로 맞추고, 사용자 id나 건수 형식이 틀리면 400이다', async () => {
     expect(((await call('/api/admin/sessions?limit=0')).body as Row[])).toHaveLength(1);
-    expect(((await call('/api/admin/sessions?limit=999999')).body as Row[])).toHaveLength(3);
+    expect(((await call('/api/admin/sessions?limit=999999')).body as Row[])).toHaveLength(4);
     expect(await call('/api/admin/sessions?user=nope')).toMatchObject({ status: 400, body: { error: 'bad-user' } });
     expect(await call('/api/admin/sessions?limit=x')).toMatchObject({ status: 400, body: { error: 'bad-limit' } });
   });
@@ -200,7 +201,7 @@ describe('GET /api/admin/sessions와 명부의 세션 열', () => {
   it('명부는 사용자별 마지막 세션 종료 시각과 누적 세션 시간(초)을 싣는다. 세션이 없으면 null과 0이다', async () => {
     const rows = (await call('/api/admin?q=users')).body as Row[];
     const of = (uid: string) => rows.find(r => r.user_id === uid);
-    expect(of(PLAYER)).toMatchObject({ last_session_at: '2030-01-02T00:20:00+00:00', total_session_sec: 1800 });
+    expect(of(PLAYER)).toMatchObject({ last_session_at: '2030-01-03T04:00:00+00:00', total_session_sec: 16_200 });
     expect(of(GUEST)).toMatchObject({ last_session_at: '2030-01-01T01:00:30+00:00', total_session_sec: 30 });
     expect(of(ADMIN)).toMatchObject({ last_session_at: null, total_session_sec: 0 });
   });
