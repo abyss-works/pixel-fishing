@@ -34,9 +34,11 @@ beforeEach(() => {
   setLocation('');
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.doUnmock('better-auth/client');
   vi.doUnmock('better-auth/client/plugins');
+  vi.resetModules();
   Object.defineProperty(window, 'location', { configurable: true, value: original });
 });
 
@@ -67,9 +69,8 @@ describe('구글 인증 시작', () => {
   it('세션 저장소에 쓰지 못하면 이동하지 않고 실패로 알린다', async () => {
     const auth = await load();
     client.$fetch.mockResolvedValue({ data: { url: 'https://accounts.google.test/auth' }, error: null });
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
+    vi.stubGlobal('sessionStorage', { setItem: () => { throw new Error('denied'); } });
     const r = await auth.startGoogleAuth('link', 'link-guest');
-    write.mockRestore();
     expect(r.ok).toBe(false);
     expect(assign).not.toHaveBeenCalled();
   });
@@ -145,9 +146,8 @@ describe('복귀 주소 읽기', () => {
   it('세션 저장소를 읽지 못하면 시작한 흐름이 아닌 것으로 보고 질의만 지운다', async () => {
     const auth = await load();
     setLocation('?google=link-guest');
-    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    vi.stubGlobal('sessionStorage', { getItem: () => { throw new Error('denied'); } });
     expect(auth.takeGoogleLanding()).toBeNull();
-    read.mockRestore();
     expect(replace).toHaveBeenCalledWith(window.history.state, '', '/');
   });
 

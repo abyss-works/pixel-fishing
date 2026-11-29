@@ -46,7 +46,7 @@ describe('계정 식별 표기', () => {
   it('호버 카드에서 admin은 닉네임·이메일·UUID를 복사하고, maintainer는 이메일 없이 닉네임·UUID만 복사한다', () => {
     vi.useFakeTimers();
     const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 
     render(
       <UserIdentity user={{ user_id: UID, nickname: '갈치', email: 'galchi@example.com', is_anonymous: false }} />,

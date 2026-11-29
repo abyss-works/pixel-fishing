@@ -256,7 +256,7 @@ describe('BountyPanel', () => {
   it('네임드 토벌 탭은 전설 없이 일반·희귀·영웅 도감을 채우면 조건 목록과 가림막이 사라진다', async () => {
     show(game({ dex: fullDex }));
     fireEvent.click(await screen.findByRole('button', { name: '네임드 토벌' }));
-    expect(await screen.findByRole('button', { name: '수주' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '수주' })).toBeInTheDocument());
     expect(screen.queryByText(/모든 어종/)).toBeNull();
     expect(document.querySelector('.blur-sm.pointer-events-none')).toBeNull();
   });

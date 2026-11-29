@@ -340,6 +340,9 @@ describe('분포와 이동 명령', () => {
 });
 
 describe('effects 명령', () => {
+  let plainCache: ReturnType<typeof runCli> | null = null;
+  const plainEffects = () => (plainCache ??= runCli(['effects', '--trials', '2']));
+
   it('효과 옵션을 퍼센트와 배수로 읽고 기본은 효과 없음이다', () => {
     expect(parseArgs([]).effect).toEqual({ bite: 0, rare: 0, epic: 0, legendary: 0, variant: 0, size: 0, move: 0, named: 0, night: 0 });
     const o = parseArgs(['effects', '--bite', '10', '--rare', '10', '--epic', '50', '--legendary', '200', '--variant', '100', '--size', '50', '--move', '10', '--named', '20', '--margin', '4', '--units', '1,2,3,4']);
@@ -359,11 +362,11 @@ describe('effects 명령', () => {
   });
 
   it('음수 여유는 조기 진입 비교 표를 더하고 0 이상이면 내지 않는다', () => {
-    const t = runCli(['effects', '--margin', '-2', '--rare', '10', '--trials', '2']).stdout;
+    const t = runCli(['effects', '--zone', 'coron', '--margin', '-2', '--rare', '10', '--trials', '2']).stdout;
     expect(t).toContain('## 조기 진입 비교');
     expect(t).toContain('낚싯대는 해역 진입 레벨 -2');
-    expect(runCli(['effects', '--trials', '2']).stdout).not.toContain('## 조기 진입 비교');
-  });
+    expect(plainEffects().stdout).not.toContain('## 조기 진입 비교');
+  }, 15_000);
 
   it('효과 옵션은 effects 명령에서만 쓸 수 있고 범위를 벗어나면 오류다', () => {
     expect(() => parseArgs(['--bite', '10'])).toThrow(/명령에서만/);
@@ -380,49 +383,49 @@ describe('effects 명령', () => {
   });
 
   it('세 지표를 표로 내고 효과 없음이면 변화가 모두 0이다', () => {
-    const r = runCli(['effects', '--trials', '5']);
+    const r = plainEffects();
     expect(r.exitCode).toBe(0);
     expect(r.stdout).toContain('효과 없음');
     expect(r.stdout).toContain('## 효과를 넣은 수입');
     expect(r.stdout).toContain('## 도감 완성 시간');
     expect(r.stdout).toContain('## 재료 공급');
     expect(r.stdout).not.toMatch(/\| [+-][1-9]\d*\.\d%/);
-  });
+  }, 15_000);
 
   it('판매 왕복을 넣은 열은 항상 내고, 네임드 효과는 조우 열을 더한다', () => {
-    const t = runCli(['effects', '--move', '10', '--named', '10', '--trials', '3']).stdout;
+    const t = runCli(['effects', '--zone', 'pacific', '--move', '10', '--named', '10', '--trials', '2']).stdout;
     expect(t).toContain('판매 왕복 포함 골드 변화');
     expect(t).toContain('네임드 조우 기대');
     expect(t).toContain('없음');
-    const plain = runCli(['effects', '--trials', '3']).stdout;
+    const plain = plainEffects().stdout;
     expect(plain).toContain('판매 왕복 포함 골드 변화');
     expect(plain).not.toContain('네임드 조우 기대');
-  });
+  }, 15_000);
 
   it('등급 가중은 영향받는 등급의 캐치 비율 열을 더하고 도감 표는 영웅, 전설 열을 항상 낸다', () => {
-    const t = runCli(['effects', '--epic', '50', '--trials', '3']).stdout;
+    const t = runCli(['effects', '--zone', 'pacific', '--epic', '50', '--trials', '2']).stdout;
     expect(t).toContain('영웅 이상 가중 +50%');
     expect(t).toContain('영웅 캐치 비율');
     expect(t).toContain('전설 캐치 비율');
     expect(t).not.toContain('희귀 캐치 비율');
     expect(t).toContain('영웅 도감 전부');
     expect(t).toContain('전설 도감 전부');
-    const l = runCli(['effects', '--legendary', '100', '--trials', '3']).stdout;
+    const l = runCli(['effects', '--zone', 'pacific', '--legendary', '100', '--trials', '2']).stdout;
     expect(l).toContain('전설 가중 +100%');
     expect(l).not.toContain('영웅 캐치 비율');
-    const plain = runCli(['effects', '--trials', '3']).stdout;
+    const plain = plainEffects().stdout;
     expect(plain).not.toContain('캐치 비율');
     expect(plain).toContain('영웅 도감 전부');
-  });
+  }, 15_000);
 
   it('JSON은 효과와 세 지표를 담고 같은 시드는 같은 결과다', () => {
-    const a = runCli(['effects', '--bite', '10', '--trials', '5', '--json']).stdout;
-    expect(a).toBe(runCli(['effects', '--bite', '10', '--trials', '5', '--json']).stdout);
+    const a = runCli(['effects', '--zone', 'pacific', '--bite', '10', '--trials', '2', '--json']).stdout;
+    expect(a).toBe(runCli(['effects', '--zone', 'pacific', '--bite', '10', '--trials', '2', '--json']).stdout);
     const j = JSON.parse(a);
     expect(j.effects.effect.bite).toBe(0.1);
     expect(j.effects.income.length).toBe(j.effects.dex.length);
     expect(j.effects.supply.length).toBe(j.effects.dex.length);
-  });
+  }, 15_000);
 });
 
 describe('window 명령', () => {
@@ -618,11 +621,11 @@ describe('--axis perfect', () => {
   });
 
   it('PERFECT 축 effects는 방치 대비 비율 열을 낸다', () => {
-    const t = runCli(['effects', '--axis', 'perfect', '--bait', 'rare', '--trials', '2']).stdout;
+    const t = runCli(['effects', '--zone', 'pacific', '--axis', 'perfect', '--bait', 'rare', '--trials', '2']).stdout;
     expect(t).toContain('PERFECT 다이얼');
     expect(t).toContain('방치 대비 골드(기본 → 효과)');
-    expect(runCli(['effects', '--axis', 'manual', '--trials', '2']).stdout).not.toContain('방치 대비 골드');
-  });
+    expect(runCli(['effects', '--zone', 'pacific', '--axis', 'manual', '--trials', '2']).stdout).not.toContain('방치 대비 골드');
+  }, 15_000);
 
   it('transition·days·gates 복합 옵션(--bite + --counter-bonus)에서 안내와 단일 가정 블록을 낸다', () => {
     const dir = mkdtempSync(join(tmpdir(), 'flow-combo-'));

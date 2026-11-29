@@ -79,7 +79,7 @@ describe('EventZoneVeil 겨울 덮개와 자막·키 차단', () => {
     expect(veil.className).toContain('fixed inset-0');
     expect(veil.className).toContain('z-(--z-veil)');
     expect(veil.className).toContain('pointer-events-none');
-    expect(veil.style.backgroundColor).toBe('rgb(7, 17, 34)');
+    expect(veil.style.backgroundColor).toMatch(/^(#071122|rgb\(7, 17, 34\))$/i);
     expect(veil.querySelectorAll('[data-snowflake]').length).toBeGreaterThan(0);
     expect(screen.getByText('강태공 분지 호수로 이동하고 있어요.')).toBeInTheDocument();
     act(() => release?.());

@@ -102,7 +102,7 @@ describe('관리자 대시보드 탐색', () => {
     await open('#/admin/overview/summary');
     act(() => { window.location.hash = '#/admin/players/sanctions'; });
     await waitFor(() => expect(window.location.hash).toBe('#/admin/players/sanctions'));
-    expect(screen.getByRole('tab', { name: '제재 무결성', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: '제재 무결성', selected: true })).toBeInTheDocument();
   });
 
   it('상단 요약 / 상세 토글은 기본값 요약이고 sessionStorage에 유지된다', async () => {

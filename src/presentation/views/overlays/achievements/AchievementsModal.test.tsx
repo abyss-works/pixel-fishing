@@ -191,7 +191,8 @@ describe('업적 창 카드 격자', () => {
       addEventListener: () => {}, removeEventListener: () => {},
     })) as unknown as typeof window.matchMedia;
     render(<AchievementsModal game={claimable} guest dispatch={vi.fn()} setToast={vi.fn()} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: '모두 받기' }));
+    // 비활성 버튼은 클릭 이벤트를 받지 않아 감싼 툴팁 자리가 받는다
+    fireEvent.click(screen.getByRole('button', { name: '모두 받기' }).parentElement!);
     expect(screen.getByRole('tooltip')).toHaveTextContent('태평양 항로가 열리면 쓸 수 있어요.');
   });
 

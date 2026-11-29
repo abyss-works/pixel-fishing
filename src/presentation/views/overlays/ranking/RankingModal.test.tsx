@@ -275,10 +275,14 @@ describe('랭킹 창', () => {
     state.results = {
       'dex:all': boardRes('dex', 'all', [{ rank: 1, nickname: '아주긴닉네임예시', value: 117, me: false }], { rank: 42, value: 88 }),
     };
+    const calcTerms = (v: string) => {
+      const m = /^calc\((.+)\)$/.exec(v);
+      return m ? m[1].split(/\s*\+\s*/).sort() : [];
+    };
     show();
     fireEvent.click(screen.getByRole('button', { name: '도감' }));
     const pcTable = (await screen.findByRole('table')) as HTMLTableElement;
-    expect(pcTable.style.minWidth).toBe('calc(136px + 3.5rem + 6rem)');
+    expect(calcTerms(pcTable.style.minWidth)).toEqual(['136px', '3.5rem', '6rem']);
     expect([...pcTable.querySelectorAll('col')].map(c => c.style.width)).toEqual(['3.5rem', '', '136px']);
 
     cleanup();
@@ -286,7 +290,7 @@ describe('랭킹 창', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: '도감' }));
     const mobileTable = (await screen.findByRole('table')) as HTMLTableElement;
-    expect(mobileTable.style.minWidth).toBe('calc(144px + 2.5rem + 4.5rem)');
+    expect(calcTerms(mobileTable.style.minWidth)).toEqual(['144px', '2.5rem', '4.5rem']);
     expect([...mobileTable.querySelectorAll('col')].map(c => c.style.width)).toEqual(['2.5rem', '', '144px']);
   });
 });

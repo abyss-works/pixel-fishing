@@ -292,12 +292,8 @@ describe('HttpAdmin', () => {
 
     it('세션 저장소를 쓸 수 없으면 이동하지 않는다', async () => {
       fetchMock.mockResolvedValue(new Response(JSON.stringify({ url: 'https://accounts.example.test/auth' }), { status: 200 }));
-      const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
-      try {
-        await expect(admin.signIn()).resolves.toEqual({ ok: false, msg: '브라우저 저장소를 쓸 수 없어요.' });
-      } finally {
-        set.mockRestore();
-      }
+      vi.stubGlobal('sessionStorage', { setItem: () => { throw new Error('denied'); } });
+      await expect(admin.signIn()).resolves.toEqual({ ok: false, msg: '브라우저 저장소를 쓸 수 없어요.' });
       expect(assign).not.toHaveBeenCalled();
     });
   });
@@ -353,18 +349,15 @@ describe('HttpAdmin', () => {
     });
 
     it('세션 저장소를 읽거나 지우다 예외가 나도 안내 없이 무시한다', () => {
-      const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
-      const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('denied'); });
-      try {
-        land('');
-        expect(admin.takeSignInReturn()).toBeNull();
-        land('?google=sign-in&error=signup_disabled');
-        expect(admin.takeSignInReturn()).toBeNull();
-        expect(window.location.search).toBe('');
-      } finally {
-        get.mockRestore();
-        remove.mockRestore();
-      }
+      vi.stubGlobal('sessionStorage', {
+        getItem: () => { throw new Error('denied'); },
+        removeItem: () => { throw new Error('denied'); },
+      });
+      land('');
+      expect(admin.takeSignInReturn()).toBeNull();
+      land('?google=sign-in&error=signup_disabled');
+      expect(admin.takeSignInReturn()).toBeNull();
+      expect(window.location.search).toBe('');
     });
 
     it('이 탭에서 시작하지 않았으면 질의만 지우고 무시한다', () => {

@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 // 플로팅 토스트 표시 여부 저장소 — 기기별 표시 설정(localStorage). 세이브·서버와 무관하다.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
