@@ -17,7 +17,7 @@ import { recentHttpSummary, recentPool, recentRuntime, recentWsSnapshot, slowReq
 import { canAccessResource, canReadQuery, canWriteAction, capabilitiesFor } from './_server/adminPolicy.js';
 import { COUPONS } from '../src/game/content/coupons.js';
 import { normalizeNoticeDraft } from '../src/game/rules/live.js';
-import { integrityModifierOfStage, parseIntegrityConfig } from '../src/game/rules/integrity.js';
+import { integrityModifierOfStage, parseIntegrityConfig, zoneDispersionConfigOf } from '../src/game/rules/integrity.js';
 import { accountKind, revokeUserSessions } from './_data/account.js';
 import * as read from './_data/admin.js';
 import { balanceLive } from './_data/adminBalance.js';
@@ -35,6 +35,7 @@ import { readHttpMetrics } from './_data/httpMetrics.js';
 import {
   integrityValidationMetrics, listIntegrityEvents, listIntegrityStages, resetIntegrityState,
 } from './_data/integrity.js';
+import { zoneStdDistribution } from './_data/integrityZone.js';
 import { readOpsHealth } from './_data/opsHealth.js';
 import { setLetterHandled } from './_data/mail.js';
 import { deliverMail, DuplicateMailError, parseMailRequest, planMail, recentSentMails } from './_data/mailbox.js';
@@ -270,7 +271,15 @@ function parse(name: string | undefined, req: Req, role: read.AdminRole, pool: D
     case 'integrityMetrics': {
       const days = optionalDaysOf(req) ?? STATS_DEFAULT_DAYS;
       if (days < 1 || days > MAX_DAYS) throw new ApiError(400, 'bad-days');
-      return db => integrityValidationMetrics(db, days);
+      return async db => {
+        const rarity = await integrityValidationMetrics(db, days);
+        const config = parseIntegrityConfig(process.env.DRAW_WEIGHTING_CONFIG);
+        const zone = config ? zoneDispersionConfigOf(config) : null;
+        return {
+          ...(rarity as Record<string, unknown>),
+          zoneStd: zone ? await zoneStdDistribution(db, zone) : null,
+        };
+      };
     }
     default: throw new ApiError(400, 'bad-query');
   }

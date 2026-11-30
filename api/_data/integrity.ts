@@ -8,7 +8,7 @@ import { RARITY_ORDER, rarityShareOf } from '../../src/game/rules/logic.js';
 import type { RarityId } from '../../src/game/rules/logic.js';
 import type { SpotId } from '../../src/game/content/spots.js';
 import { emptyIntegrityState, sanitizeIntegrityState } from '../../src/game/rules/integrity.js';
-import type { IntegrityEvaluation, IntegrityState } from '../../src/game/rules/integrity.js';
+import type { IntegrityEvaluation, IntegrityState, ZoneDispersionSignal } from '../../src/game/rules/integrity.js';
 import { at } from './json.js';
 import { isCatchEventSql } from './telemetry.js';
 
@@ -61,11 +61,74 @@ export function integrityEventFragment(
       )`;
 }
 
-/** 관리자 초기화 — 압력과 입력 창을 즉시 빈 상태로 되돌린다. 행이 없으면 빈 행을 만든다 */
+export interface ZonePressureUpdate {
+  pressureBefore: number;
+  pressureAfter: number;
+  stageBefore: number;
+  stageAfter: number;
+}
+
+/**
+ * 존 추적 편차 배치 압력을 트랜잭션 안에서 더한다. 상태 행이 없으면 만들고 잠근 뒤 관리자 해제 이벤트를 다시 읽어,
+ * 판정 표본 이후에 해제가 커밋됐으면 압력을 올리지 않는다. 이미 최고 단계여도 건너뛴다.
+ * 읽은 압력이 그대로일 때만 갱신해, 같은 시점에 끼어든 액션 확정의 상태를 덮지 않는다.
+ * 갱신하지 못했으면 null이다.
+ */
+export async function applyZoneDispersion(
+  tx: Executor,
+  uid: string,
+  signal: ZoneDispersionSignal,
+  pressureStep: number,
+  stageOf: (pressure: number) => number,
+  nowISO: string,
+): Promise<ZonePressureUpdate | null> {
+  // 상태 행이 없으면 잠글 대상이 없어, 겹친 관리자 해제가 커밋되기 전에 표본 기준 판정이 끝난다.
+  // 먼저 행을 보장해 해제 트랜잭션의 커밋을 기다린 뒤 잠근다
+  await tx.execute(sql`insert into public.integrity_states (user_id, pressure, stage, samples, updated_at)
+    values (${uid}, 0, 0, '[]'::jsonb, ${at(nowISO)})
+    on conflict (user_id) do nothing`);
+  const { rows } = await tx.execute<{ pressure: number; stage: number }>(
+    sql`select pressure, stage from public.integrity_states where user_id = ${uid} for update`,
+  );
+  // 잠근 뒤 최신 해제 시각을 다시 읽는다. 집계 뒤 해제가 커밋됐으면 해제 전 표본으로 압력을 올리지 않는다
+  const { rows: resetRows } = await tx.execute<{ reset_after: boolean }>(sql`
+    select coalesce(max(created_at) >= ${at(signal.lastSampleAt)}, false) as reset_after
+    from public.integrity_events
+    where user_id = ${uid} and detector = 'manual' and signal->>'reason' = 'reset'`);
+  if (resetRows[0]?.reset_after) return null;
+  const pressureBefore = rows.length > 0 ? Number(rows[0].pressure) : 0;
+  const stageBefore = rows.length > 0 ? Number(rows[0].stage) : 0;
+  if (stageBefore >= 2) return null;
+  const pressureAfter = pressureBefore + pressureStep;
+  const stageAfter = stageOf(pressureAfter);
+  const applied = await tx.execute(sql`insert into public.integrity_states (user_id, pressure, stage, samples, updated_at)
+    values (${uid}, ${pressureAfter}, ${stageAfter}, '[]'::jsonb, ${at(nowISO)})
+    on conflict (user_id) do update set
+      pressure = excluded.pressure,
+      stage = excluded.stage,
+      updated_at = excluded.updated_at
+    where public.integrity_states.pressure = ${pressureBefore}`);
+  if ((applied.rowCount ?? 0) === 0) return null;
+  await tx.execute(sql`insert into public.integrity_events
+      (user_id, detector, signal, pressure_before, pressure_after, stage_before, stage_after, created_at)
+    values (${uid}, 'zone-delta-dispersion', ${JSON.stringify(signal)}::jsonb,
+      ${pressureBefore}, ${pressureAfter}, ${stageBefore}, ${stageAfter}, ${at(nowISO)})`);
+  return { pressureBefore, pressureAfter, stageBefore, stageAfter };
+}
+
+/** 관리자 초기화 — 압력과 입력 창을 즉시 빈 상태로 되돌리고 해제 이벤트를 남긴다. 행이 없으면 빈 행을 만든다 */
 export async function resetIntegrityState(db: Executor, uid: string, nowISO: string): Promise<void> {
+  const { rows } = await db.execute<{ pressure: number; stage: number }>(
+    sql`select pressure, stage from public.integrity_states where user_id = ${uid}`);
+  const pressureBefore = rows.length > 0 ? Number(rows[0].pressure) : 0;
+  const stageBefore = rows.length > 0 ? Number(rows[0].stage) : 0;
   await db.execute(sql`insert into public.integrity_states (user_id, pressure, stage, samples, updated_at)
     values (${uid}, 0, 0, '[]'::jsonb, ${at(nowISO)})
     on conflict (user_id) do update set pressure = 0, stage = 0, samples = '[]'::jsonb, updated_at = excluded.updated_at`);
+  await db.execute(sql`insert into public.integrity_events
+      (user_id, detector, signal, pressure_before, pressure_after, stage_before, stage_after, created_at)
+    values (${uid}, 'manual', ${JSON.stringify({ kind: 'manual', reason: 'reset' })}::jsonb,
+      ${pressureBefore}, 0, ${stageBefore}, 0, ${at(nowISO)})`);
 }
 
 /** 계정 정리에서 사용자의 가중치 상태와 변화 이력을 모두 지운다 */

@@ -22,6 +22,10 @@ const CONFIG = JSON.stringify({
   highPressure: 8.4,
   midModifier: 0.7,
   highModifier: 0.4,
+  zoneWindowDays: 30,
+  zoneMinSamples: 5,
+  zoneStdMax: 0.02,
+  zonePressureStep: 1.5,
 });
 
 let env: ActionEnv;
@@ -60,6 +64,18 @@ async function manualCatch(uid: string, biteElapsed: number) {
   const res = await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'normal', biteElapsed });
   await env.client.query('update public.saves_current set last_catch_at = null where user_id = $1', [uid]);
   return res;
+}
+
+async function manualCatchWithoutPos(uid: string) {
+  const res = await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'normal' });
+  await env.client.query('update public.saves_current set last_catch_at = null where user_id = $1', [uid]);
+  return res;
+}
+
+async function noPosEvents(uid: string) {
+  const { rows } = await env.client.query(
+    "select id from public.integrity_events where user_id = $1 and detector = 'no-pos'", [uid]);
+  return rows;
 }
 
 async function integrityRow(uid: string) {
@@ -221,8 +237,10 @@ describe('추첨 가중치 서버 저장', () => {
     }
 
     expect(await integrityRow(uid)).toMatchObject({ pressure: 0, stage: 0, samples: [] });
-    const { rows } = await env.client.query('select id from public.integrity_events where user_id = $1', [uid]);
-    expect(rows).toHaveLength(0);
+    const { rows } = await env.client.query<{ detector: string; signal: { kind: string; reason: string } }>(
+      'select detector, signal from public.integrity_events where user_id = $1 order by id', [uid]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ detector: 'manual', signal: { kind: 'manual', reason: 'reset' } });
   });
 
   it('catch-break 입력은 연속 창을 끊고 판정을 막는다', async () => {
@@ -234,6 +252,59 @@ describe('추첨 가중치 서버 저장', () => {
     for (const biteElapsed of [701, 700]) expect((await manualCatch(uid, biteElapsed)).status).toBe(200);
     const { rows } = await env.client.query('select id from public.integrity_events where user_id = $1', [uid]);
     expect(rows).toHaveLength(0);
+  });
+
+  it('위치 없는 정규 수동 캐치는 누수 없이 no-pos 신호로 압력과 단계를 올린다', async () => {
+    process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
+    const uid = await seedPlayer();
+    expect((await manualCatchWithoutPos(uid)).status).toBe(200);
+
+    expect(await integrityRow(uid)).toMatchObject({ pressure: 1.7, stage: 1, samples: [] });
+    const { rows } = await env.client.query<{ detector: string; signal: Record<string, unknown> }>(
+      'select detector, signal from public.integrity_events where user_id = $1 order by id', [uid]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].detector).toBe('no-pos');
+    expect(rows[0].signal).toMatchObject({ detector: 'no-pos', runLength: 1, span: 0, positions: [] });
+  });
+
+  it('위치가 있는 정규 수동 캐치는 no-pos 이벤트를 남기지 않는다', async () => {
+    process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
+    const uid = await seedPlayer();
+    expect((await manualCatch(uid, 700)).status).toBe(200);
+    expect(await noPosEvents(uid)).toHaveLength(0);
+    expect(await integrityRow(uid)).toMatchObject({ pressure: 0, stage: 0 });
+  });
+
+  it('auto 캐치는 no-pos 이벤트를 남기지 않는다', async () => {
+    process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
+    const uid = await seedPlayer();
+    expect((await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'auto' })).status).toBe(200);
+    expect(await noPosEvents(uid)).toHaveLength(0);
+  });
+
+  it('선수권 수동 캐치는 no-pos 이벤트를 남기지 않는다', async () => {
+    process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
+    const uid = await seedPlayer();
+    await env.client.query(`insert into public.live_events (id, kind, title, description, starts_at, ends_at, active, config)
+      values ('evt-champ-integrity', 'championship', '대회', '테스트', '2020-01-01T00:00:00Z', '2100-01-01T00:00:00Z', true, '{}'::jsonb)`);
+    expect((await callAction(userToken(uid), { type: 'catch', spot: 'championship', judgment: 'normal' })).status).toBe(200);
+    expect(await noPosEvents(uid)).toHaveLength(0);
+    expect(await integrityRow(uid)).toBeNull();
+  });
+
+  it('위치가 있는 선수권 수동 캐치는 창 표본으로 들어가고 no-pos 이벤트를 남기지 않는다', async () => {
+    process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
+    const uid = await seedPlayer();
+    await env.client.query(`insert into public.live_events (id, kind, title, description, starts_at, ends_at, active, config)
+      values ('evt-champ-integrity-pos', 'championship', '대회', '테스트', '2020-01-01T00:00:00Z', '2100-01-01T00:00:00Z', true, '{}'::jsonb)`);
+    expect((await callAction(userToken(uid), {
+      type: 'catch', spot: 'championship', judgment: 'normal', biteElapsed: 700,
+    })).status).toBe(200);
+    expect(await noPosEvents(uid)).toHaveLength(0);
+    const row = await integrityRow(uid);
+    const samples = (row?.samples ?? []) as { pos: number }[];
+    expect(samples).toHaveLength(1);
+    expect(samples[0].pos).toBeCloseTo(0.5, 5);
   });
 });
 
@@ -270,6 +341,55 @@ describe('추첨 가중치 관리자 조회와 초기화', () => {
     const { rows } = await env.client.query<{ action: string; target_id: string }>(
       'select action, target_id from public.admin_audit_logs where target_id = $1', [uid]);
     expect(rows.some(r => r.action === 'integrityRelease')).toBe(true);
+  });
+
+  it('검증 지표에 단계 코호트별 편차 표준편차 분포를 계정 식별자 없이 담는다', async () => {
+    process.env.DRAW_WEIGHTING_CONFIG = CONFIG;
+    const admin = testUid(seq++);
+    await seedUser(env.client, { uid: admin, email: `admin-${seq}@example.test`, admin: true, state: {} });
+    const cleanUid = await seedPlayer();
+    const pressuredUid = await seedPlayer();
+    const cleanDeltas = [0.1, 0.12, 0.08, 0.11, 0.09];
+    const pressuredDeltas = [-0.05, -0.051, -0.049, -0.05, -0.052];
+    for (const [uid, deltas] of [[cleanUid, cleanDeltas], [pressuredUid, pressuredDeltas]] as const) {
+      for (const delta of deltas) {
+        await env.client.query(
+          `insert into public.events (user_id, type, payload, created_at)
+           values ($1, 'catch', $2::jsonb, now())`,
+          [uid, JSON.stringify({ judgment: 'perfect', pos: 0.5, redPos: 0.5 - delta, fishId: 'carp', spot: 'pond' })],
+        );
+      }
+    }
+    await env.client.query('insert into public.integrity_states (user_id, pressure, stage) values ($1, 2, 1)', [pressuredUid]);
+
+    const metrics = await callAdmin({ q: 'integrityMetrics', days: '7' }, userToken(admin));
+
+    expect(metrics.status).toBe(200);
+    const body = metrics.body as {
+      days: number;
+      clean: { total: number };
+      pressured: { total: number };
+      zoneStd: {
+        windowDays: number; minSamples: number;
+        clean: { accounts: number; p10: number | null; p50: number | null; p90: number | null };
+        pressured: { accounts: number; p10: number | null; p50: number | null; p90: number | null };
+      };
+    };
+    expect(body).toMatchObject({
+      days: 7,
+      zoneStd: { windowDays: 30, minSamples: 5, clean: { accounts: 1 }, pressured: { accounts: 1 } },
+    });
+    expect(body.clean.total).toBeGreaterThanOrEqual(0);
+    expect(body.pressured.total).toBeGreaterThanOrEqual(0);
+    const mean = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+    const stdOf = (values: readonly number[]) => {
+      const m = mean(values);
+      return Math.sqrt(values.reduce((sum, value) => sum + (value - m) ** 2, 0) / (values.length - 1));
+    };
+    expect(body.zoneStd.clean.p50).toBeCloseTo(stdOf(cleanDeltas), 10);
+    expect(body.zoneStd.pressured.p50).toBeCloseTo(stdOf(pressuredDeltas), 10);
+    expect(JSON.stringify(metrics.body)).not.toContain(cleanUid);
+    expect(JSON.stringify(metrics.body)).not.toContain(pressuredUid);
   });
 });
 

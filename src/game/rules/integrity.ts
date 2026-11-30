@@ -21,6 +21,32 @@ export interface IntegrityConfig {
   midModifier: number;
   /** 높은 구간 배수 */
   highModifier: number;
+  /** 존 추적 배치 표본 기간(일). 아래 세 값과 모두 있어야 배치가 켜진다 */
+  zoneWindowDays?: number;
+  /** 배치 판정에 필요한 최소 perfect 표본 수 */
+  zoneMinSamples?: number;
+  /** 편차 표준편차 상한. 이보다 좁으면 존 추적 자동화 신호다 */
+  zoneStdMax?: number;
+  /** 배치 판정 한 번의 압력 증가량 */
+  zonePressureStep?: number;
+}
+
+/** 완전한 존 추적 배치 설정. 네 값이 모두 유효할 때만 만들어진다 */
+export interface ZoneDispersionConfig {
+  zoneWindowDays: number;
+  zoneMinSamples: number;
+  zoneStdMax: number;
+  zonePressureStep: number;
+}
+
+/** 존 추적 배치가 남기는 판정 근거 수치. 계정을 식별하지 않는다 */
+export interface ZoneDispersionSignal {
+  n: number;
+  std: number;
+  mean: number;
+  windowDays: number;
+  /** 판정에 쓴 표본의 마지막 캐치 시각(ISO). 적용 시점에 관리자 해제가 끼어들었는지 판정한다 */
+  lastSampleAt: string;
 }
 
 export interface IntegritySample {
@@ -36,10 +62,11 @@ export interface IntegrityState {
 export type IntegrityInput =
   | { kind: 'sample'; pos: number; at: number }
   | { kind: 'catch-break'; at: number }
-  | { kind: 'action-break'; at: number };
+  | { kind: 'action-break'; at: number }
+  | { kind: 'manual-missing-pos'; at: number };
 
 export interface IntegritySignal {
-  detector: 'window-a';
+  detector: 'window-a' | 'no-pos';
   runLength: number;
   span: number;
   startedAt: number;
@@ -98,7 +125,7 @@ export function parseIntegrityConfig(raw: unknown): IntegrityConfig | null {
   if (!finite(c.highPressure) || c.highPressure <= c.midPressure) return null;
   if (!finite(c.midModifier) || c.midModifier <= 0 || c.midModifier > 1) return null;
   if (!finite(c.highModifier) || c.highModifier <= 0 || c.highModifier > c.midModifier) return null;
-  return {
+  const config: IntegrityConfig = {
     spanMax: c.spanMax,
     runLength: c.runLength as number,
     sessionGapMs: c.sessionGapMs,
@@ -109,6 +136,29 @@ export function parseIntegrityConfig(raw: unknown): IntegrityConfig | null {
     midModifier: c.midModifier,
     highModifier: c.highModifier,
   };
+  // 존 추적 배치는 네 값이 모두 유효할 때만 켠다. 하나라도 빠지거나 잘못되면 기존 계통만 유지한다
+  const zone = [c.zoneWindowDays, c.zoneMinSamples, c.zoneStdMax, c.zonePressureStep];
+  if (zone.every(v => v === undefined)) return config;
+  if (!Number.isInteger(c.zoneWindowDays) || (c.zoneWindowDays as number) <= 0) return config;
+  if (!Number.isInteger(c.zoneMinSamples) || (c.zoneMinSamples as number) < 5) return config;
+  if (!finite(c.zoneStdMax) || c.zoneStdMax <= 0) return config;
+  if (!finite(c.zonePressureStep) || c.zonePressureStep <= 0) return config;
+  return {
+    ...config,
+    zoneWindowDays: c.zoneWindowDays as number,
+    zoneMinSamples: c.zoneMinSamples as number,
+    zoneStdMax: c.zoneStdMax,
+    zonePressureStep: c.zonePressureStep,
+  };
+}
+
+/** 배치 설정이 완전할 때만 묶어서 돌려준다. 하나라도 없으면 배치를 끈다 */
+export function zoneDispersionConfigOf(config: IntegrityConfig): ZoneDispersionConfig | null {
+  const { zoneWindowDays, zoneMinSamples, zoneStdMax, zonePressureStep } = config;
+  if (zoneWindowDays === undefined || zoneMinSamples === undefined || zoneStdMax === undefined || zonePressureStep === undefined) {
+    return null;
+  }
+  return { zoneWindowDays, zoneMinSamples, zoneStdMax, zonePressureStep };
 }
 
 export function integrityStageOf(pressure: number, config: IntegrityConfig): number {
@@ -155,8 +205,9 @@ const sameSamples = (a: readonly IntegritySample[], b: readonly IntegritySample[
 
 /**
  * 입력 하나를 압력 버킷에 반영한다.
- * sample은 위치를 가진 유효 수동 입력이다. catch-break는 auto 캐치·위치 없는 캐치,
+ * sample은 위치를 가진 유효 수동 입력이다. catch-break는 auto 캐치·선수권 캐치,
  * action-break는 캐치가 아닌 조작이다. 둘 다 연속을 끊지만 누수는 catch-break만 준다.
+ * manual-missing-pos는 위치 없는 정규 수동 캐치로, 연속을 끊고 누수 없이 압력을 올린다.
  */
 export function processIntegrityInput(
   current: IntegrityState,
@@ -166,6 +217,31 @@ export function processIntegrityInput(
   const before = sanitizeIntegrityState(current);
   const pressureBefore = before.pressure;
   const stageBefore = integrityStageOf(pressureBefore, config);
+
+  if (input.kind === 'manual-missing-pos') {
+    const pressureAfter = pressureBefore + config.pressureStep;
+    const stageAfter = integrityStageOf(pressureAfter, config);
+    return {
+      stateBefore: before,
+      state: { pressure: pressureAfter, samples: [] },
+      stateChanged: pressureAfter !== pressureBefore || before.samples.length > 0,
+      triggered: true,
+      signal: {
+        detector: 'no-pos',
+        runLength: 1,
+        span: 0,
+        startedAt: input.at,
+        endedAt: input.at,
+        positions: [],
+      },
+      pressureBefore,
+      pressureAfter,
+      stageBefore,
+      stageAfter,
+      modifier: calculateIntegrityModifier(pressureAfter, config),
+      inputAt: input.at,
+    };
+  }
 
   if (input.kind !== 'sample') {
     const pressureAfter = input.kind === 'catch-break'

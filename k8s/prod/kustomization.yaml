@@ -16,6 +16,7 @@ resources:
   - ingress.yaml
   - certificate.yaml
   - cronjob-archive.yaml
+  - cronjob-integrity-zone.yaml
   - cronjob-purge-anon.yaml
   - db.yaml
   - db-backup.yaml

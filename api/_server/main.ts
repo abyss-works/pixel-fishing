@@ -29,6 +29,7 @@ import { provideWidgetDisconnect } from '../widget/guard.js';
 import widgetStreamHandler from '../widget/stream.js';
 import widgetSummaryHandler from '../widget/summary.js';
 import archive from '../cron/archive.js';
+import integrityZone from '../cron/integrity-zone.js';
 import purgeAnon from '../cron/purge-anon.js';
 import { adminAuth, appAuth, sessionOf } from '../_auth/session.js';
 import { afterResponse, settleAfterResponse } from './afterResponse.js';
@@ -132,6 +133,7 @@ const routes: Record<string, NodeHandler> = {
   '/api/widget/summary': widgetSummaryHandler,
   '/api/widget/stream': widgetStreamHandler,
   '/api/cron/archive': archive,
+  '/api/cron/integrity-zone': integrityZone,
   '/api/cron/purge-anon': purgeAnon,
 };
 

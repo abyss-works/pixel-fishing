@@ -38,7 +38,7 @@ import {
 import type { WidgetBagSummary, WidgetCatchValue } from '../src/game/rules/widget.js';
 import { fishById } from '../src/game/content/fish.js';
 import { catalogFishById } from '../src/game/content/catalog.js';
-import { demoteJudgment, evaluateCatchTiming, isEventCatchPayload } from '../src/game/rules/catchPipeline.js';
+import { demoteJudgment, evaluateCatchTiming, isEventCatchPayload, spotRuleProfileOf } from '../src/game/rules/catchPipeline.js';
 import { appliedSlots, applyEnergyGain, planOverflow } from '../src/game/rules/cooking.js';
 import { isFirstCatchSpot, needsLegacyFirstCatchMigration } from '../src/game/rules/firstCatch.js';
 import { drawNamedEncounter, speciesPityCandidates } from '../src/game/rules/pity.js';
@@ -147,17 +147,21 @@ function scalarState(row: StateRow, counters: Record<string, number> = {}, clear
     achievementCounters: counters, clearedNamed });
 }
 
-/** 추첨 가중치 입력 — 수동 캐치의 위치만 sample이고 auto·위치 없음·다른 게임 조작은 연속을 끊는다.
+/** 추첨 가중치 입력 — 위치가 있는 수동 캐치만 sample이고, 위치 없는 정규 수동 캐치는 manual-missing-pos,
+ *  auto 캐치·위치 없는 선수권 수동 캐치·다른 게임 조작은 연속을 끊는다.
  *  boot와 읽기 전용 스냅샷은 플레이 조작이 아니라 연속에 영향을 주지 않는다. */
 function integrityInputOf(action: GameAction, row: StateRow, atMs: number): IntegrityInput | null {
   if (action.type === 'boot' || action.type === 'debugSnapshot'
     || action.type === 'startIdle' || action.type === 'stopIdle' || action.type === 'settleIdle') return null;
   if (action.type !== 'catch') return { kind: 'action-break', at: atMs };
-  const rodLevel = action.spot === 'championship' ? EVENT2_STANDARD_SPEC.rodLevel : row.rod;
+  const profile = spotRuleProfileOf(action.spot);
+  const rodLevel = profile.rodSpec.kind === 'standard' ? profile.rodSpec.rodLevel : row.rod;
   const pos = timingPos(action.biteElapsed, rodStats(rodLevel).sweep);
-  return action.judgment !== 'auto' && pos !== null
-    ? { kind: 'sample', pos, at: atMs }
-    : { kind: 'catch-break', at: atMs };
+  if (action.judgment === 'auto') return { kind: 'catch-break', at: atMs };
+  if (pos !== null) return { kind: 'sample', pos, at: atMs };
+  return profile.mode === 'event'
+    ? { kind: 'catch-break', at: atMs }
+    : { kind: 'manual-missing-pos', at: atMs };
 }
 import { reportServerIssue } from './observability.js';
 import { ApiError, toApiError } from './errors.js';

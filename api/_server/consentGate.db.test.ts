@@ -65,7 +65,7 @@ describe('consentGate', () => {
     process.env.CONSENT_EFFECTIVE_DATE = dayOffset(0);
     const token = userToken(await member('exempt'));
     for (const path of ['/account', '/account/consents', '/auth/sign-out', '/admin', '/admin/live', '/admin/auth/sign-out',
-      '/cron/archive', '/cron/purge-anon', '/guild-invites/ABCD1234',
+      '/cron/archive', '/cron/integrity-zone', '/cron/purge-anon', '/guild-invites/ABCD1234',
       '/widget/auth/start', '/widget/auth/exchange', '/widget/auth/logout', '/widget/summary', '/widget/stream']) {
       expect(await through(path, token), path).toEqual(PASSED);
     }

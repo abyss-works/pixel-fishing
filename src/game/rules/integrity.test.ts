@@ -5,6 +5,7 @@ import {
   emptyIntegrityState,
   parseIntegrityConfig,
   processIntegrityInput,
+  zoneDispersionConfigOf,
 } from './integrity';
 import type { IntegrityConfig, IntegrityState } from './integrity';
 
@@ -23,6 +24,7 @@ const CONFIG: IntegrityConfig = {
 const sample = (pos: number, at: number) => ({ kind: 'sample' as const, pos, at });
 const catchBreakInput = (at: number) => ({ kind: 'catch-break' as const, at });
 const actionBreakInput = (at: number) => ({ kind: 'action-break' as const, at });
+const manualMissingPosInput = (at: number) => ({ kind: 'manual-missing-pos' as const, at });
 
 function feedPositions(
   positions: readonly number[],
@@ -92,6 +94,48 @@ describe('최종 배수 계산과 설정 주입', () => {
     expect(parseIntegrityConfig(JSON.stringify({ ...CONFIG, midPressure: CONFIG.highPressure }))).toBeNull();
     expect(parseIntegrityConfig(JSON.stringify({ ...CONFIG, midModifier: 1.2 }))).toBeNull();
     expect(parseIntegrityConfig(JSON.stringify(CONFIG))).toEqual(CONFIG);
+  });
+});
+
+describe('존 추적 편차 배치 설정', () => {
+  const ZONE = { zoneWindowDays: 14, zoneMinSamples: 8, zoneStdMax: 0.02, zonePressureStep: 2.5 };
+
+  it('네 값이 모두 유효하면 기존 계통 위에 배치 설정을 얹는다', () => {
+    const parsed = parseIntegrityConfig(JSON.stringify({ ...CONFIG, ...ZONE }));
+    expect(parsed).toEqual({ ...CONFIG, ...ZONE });
+    expect(parsed && zoneDispersionConfigOf(parsed)).toEqual(ZONE);
+
+    const lowerBounds = parseIntegrityConfig({ ...CONFIG, ...ZONE, zoneWindowDays: 1, zoneMinSamples: 5 });
+    expect(lowerBounds).toMatchObject({ zoneWindowDays: 1, zoneMinSamples: 5 });
+  });
+
+  it.each(Object.keys(ZONE))('zone 설정 중 %s가 없으면 기존 계통만 유지하고 배치를 끈다', key => {
+    const partial: Record<string, unknown> = { ...CONFIG, ...ZONE };
+    delete partial[key];
+    const parsed = parseIntegrityConfig(partial);
+    expect(parsed).toEqual(CONFIG);
+    expect(parsed && zoneDispersionConfigOf(parsed)).toBeNull();
+  });
+
+  it.each([
+    ['zoneWindowDays', 0],
+    ['zoneWindowDays', 1.5],
+    ['zoneMinSamples', 4],
+    ['zoneMinSamples', 5.5],
+    ['zoneStdMax', 0],
+    ['zoneStdMax', Number.POSITIVE_INFINITY],
+    ['zonePressureStep', -0.1],
+    ['zonePressureStep', Number.NaN],
+  ])('zone 설정 %s가 %s이면 기존 계통만 유지하고 배치를 끈다', (key, value) => {
+    const parsed = parseIntegrityConfig({ ...CONFIG, ...ZONE, [key]: value });
+    expect(parsed).toEqual(CONFIG);
+    expect(parsed && zoneDispersionConfigOf(parsed)).toBeNull();
+  });
+
+  it('기존 설정만 있으면 기존 계통은 그대로이고 배치는 꺼진다', () => {
+    const parsed = parseIntegrityConfig(JSON.stringify(CONFIG));
+    expect(parsed).toEqual(CONFIG);
+    expect(parsed && zoneDispersionConfigOf(parsed)).toBeNull();
   });
 });
 
@@ -174,12 +218,40 @@ describe('압력 버킷 동역학', () => {
     expect(calculateIntegrityModifier(state.pressure, CONFIG)).toBe(1);
   });
 
-  it('catch-break는 연속 창을 끊고 캐치 입력이므로 압력을 줄인다', () => {
+  it('catch-break는 연속 창을 끊고 캐치 입력이므로 압력을 줄이며 신호를 내지 않는다', () => {
     const pressured = { pressure: 30, samples: [{ pos: 0.5, at: 500 }] };
     const r = processIntegrityInput(pressured, catchBreakInput(1_000), CONFIG);
     expect(r.pressureAfter).toBe(30 - CONFIG.pressureLeak);
     expect(r.state.samples).toEqual([]);
     expect(r.modifier).toBe(CONFIG.midModifier);
+    expect(r.triggered).toBe(false);
+    expect(r.signal).toBeNull();
+  });
+
+  it('위치 없는 수동 캐치는 누수 없이 압력을 올리고 no-pos 신호를 남기며 반복하면 단계가 오른다', () => {
+    const pressured = { pressure: 0, samples: [{ pos: 0.5, at: 500 }] };
+    const first = processIntegrityInput(pressured, manualMissingPosInput(1_000), CONFIG);
+    expect(first.pressureAfter).toBe(CONFIG.pressureStep);
+    expect(first.stageAfter).toBe(1);
+    expect(first.modifier).toBe(CONFIG.midModifier);
+    expect(first.triggered).toBe(true);
+    expect(first.signal).toEqual({
+      detector: 'no-pos',
+      runLength: 1,
+      span: 0,
+      startedAt: 1_000,
+      endedAt: 1_000,
+      positions: [],
+    });
+    expect(first.state.samples).toEqual([]);
+    expect(first.stateChanged).toBe(true);
+
+    const second = processIntegrityInput(first.state, manualMissingPosInput(2_000), CONFIG);
+    expect(second.pressureAfter).toBe(CONFIG.pressureStep * 2);
+    expect(second.stageAfter).toBe(2);
+    expect(second.modifier).toBe(CONFIG.highModifier);
+    expect(second.triggered).toBe(true);
+    expect(second.signal?.detector).toBe('no-pos');
   });
 
   it('action-break는 연속 창만 끊고 압력을 줄이지 않는다', () => {
