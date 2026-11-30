@@ -118,7 +118,7 @@ patches:
         path: /spec/template/spec/containers/0/resources/limits/memory
         value: 128Mi
       - op: replace
-        path: /spec/template/spec/containers/0/args/6
+        path: /spec/template/spec/containers/0/env/1/value
         value: 96mb
   - target:
       kind: Deployment

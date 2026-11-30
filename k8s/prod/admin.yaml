@@ -51,7 +51,10 @@ spec:
             - name: DEPLOY_ENV
               value: production
             - name: REDIS_URL
-              value: redis://pixel-fishing-valkey:6379
+              valueFrom:
+                secretKeyRef:
+                  name: pixel-fishing-valkey-auth
+                  key: redis-url
             - name: POD_NAME
               valueFrom:
                 fieldRef:

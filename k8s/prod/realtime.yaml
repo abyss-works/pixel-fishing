@@ -51,7 +51,10 @@ spec:
             - name: CONSENT_EFFECTIVE_DATE
               value: "2026-11-25"
             - name: REDIS_URL
-              value: redis://pixel-fishing-valkey:6379
+              valueFrom:
+                secretKeyRef:
+                  name: pixel-fishing-valkey-auth
+                  key: redis-url
             - name: POD_NAME
               valueFrom:
                 fieldRef:
