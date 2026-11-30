@@ -259,6 +259,30 @@ describe('RedisLiveBus', () => {
     await bus.close();
   });
 
+  it('초기 구독이 실패해도 재연결 ready에서 다시 구독한다', async () => {
+    const { client, subscriber, listeners } = createMockRedisPair();
+    subscriber.subscribe.mockRejectedValueOnce(new Error('boom'));
+    const bus = new RedisLiveBus({ env: 'preview', client: client as never, subscriber: subscriber as never });
+    const received: LiveBusEvent[] = [];
+    bus.subscribe(ev => received.push(ev));
+
+    // 첫 구독은 실패하고 subscribed는 거짓으로 남는다
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(subscriber.subscribe).toHaveBeenCalledTimes(1);
+
+    // 재연결 ready에서 다시 구독해야 한다
+    for (const fn of listeners.get('ready') ?? []) fn();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(subscriber.subscribe).toHaveBeenCalledTimes(2);
+    expect(subscriber.subscribe).toHaveBeenLastCalledWith('pf:preview:bus:events');
+
+    await bus.notifyUser('u1', { t: 'mail' });
+    expect(received).toContainEqual({ t: 'notifyUser', uid: 'u1', msg: { t: 'mail' } });
+    await bus.close();
+  });
+
   it('relayBroadcast 이벤트와 sourcePodId를 발행·구독한다', async () => {
     const { client, subscriber } = createMockRedisPair();
     const bus = new RedisLiveBus({ env: 'preview', client: client as never, subscriber: subscriber as never });

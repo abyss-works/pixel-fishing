@@ -125,10 +125,10 @@ export class RedisLiveBus implements LiveBus {
   };
 
   private readonly handleReady = (): void => {
-    if (!this.subscriber || !this.subscribed || this.handlers.size === 0) return;
-    void Promise.resolve(this.subscriber.subscribe(this.eventsChannel)).catch(err =>
-      warnRedisOnce('bus-resubscribe', err),
-    );
+    if (!this.subscriber || this.handlers.size === 0) return;
+    void Promise.resolve(this.subscriber.subscribe(this.eventsChannel))
+      .then(() => { this.subscribed = true; })
+      .catch(err => warnRedisOnce('bus-resubscribe', err));
   };
 
   private dispatchLocal(event: LiveBusEvent): void {
