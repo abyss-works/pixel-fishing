@@ -73,6 +73,9 @@ export interface RedisCooldownClient {
   status?: string;
   get(key: string): Promise<string | null>;
   psetex(key: string, milliseconds: number, value: string): Promise<unknown>;
+  set?(key: string, value: string, mode: 'PX', ttl: number, nx: 'NX'): Promise<'OK' | null>;
+  del?(key: string): Promise<number>;
+  eval?(script: string, numkeys: number, ...args: (string | number)[]): Promise<unknown>;
 }
 
 export interface SharedCooldownOptions {
@@ -85,11 +88,22 @@ export interface SharedCooldownOptions {
 export interface SharedCooldown {
   check(key: string, now?: number): Promise<{ allowed: boolean; retryAfterMs: number }>;
   record(key: string, savedAt?: number): Promise<void>;
+  /** 확인과 기록을 한 번에 한다. 성공하면 token을 돌려주고, 실패하면 남은 시간을 돌려준다 */
+  claim(key: string, now?: number): Promise<{ allowed: boolean; retryAfterMs: number; token?: string }>;
+  /** 성공하지 못한 claim을 되돌린다. token이 같을 때만 지운다 */
+  release(key: string, token: string): Promise<void>;
 }
 
 function resolveEnv(explicit?: string): string {
   return (explicit ?? process.env.DEPLOY_ENV ?? 'local').trim().toLowerCase() || 'local';
 }
+
+const RELEASE_IF_VALUE_LUA = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`;
 
 const SLIDING_RATE_LIMIT_LUA = `
 local key = KEYS[1]
@@ -181,30 +195,41 @@ export function createSharedSlidingRateLimiter(opts: SharedSlidingRateLimiterOpt
  * Redis 미설정·미연결·오류 시 프로세스 내 타임스탬프 맵으로 폴백한다(Fail-open).
  */
 export function createSharedCooldown(opts: SharedCooldownOptions): SharedCooldown {
-  const localTimestamps = new Map<string, number>();
+  const local = new Map<string, { at: number; token: string }>();
   const env = resolveEnv(opts.env);
+  let seq = 0;
 
   const checkLocal = (key: string, now: number): { allowed: boolean; retryAfterMs: number } => {
-    const lastAt = localTimestamps.get(key);
-    if (lastAt === undefined || !Number.isFinite(lastAt)) {
-      return { allowed: true, retryAfterMs: 0 };
-    }
-    const elapsed = now - lastAt;
+    const state = local.get(key);
+    if (!state || !Number.isFinite(state.at)) return { allowed: true, retryAfterMs: 0 };
+    const elapsed = now - state.at;
     if (elapsed >= opts.cooldownMs) {
-      localTimestamps.delete(key);
+      local.delete(key);
       return { allowed: true, retryAfterMs: 0 };
     }
     return { allowed: false, retryAfterMs: Math.max(1, opts.cooldownMs - elapsed) };
   };
 
   const recordLocal = (key: string, savedAt: number): void => {
-    for (const [k, ts] of localTimestamps) {
-      if (k !== key && savedAt - ts >= opts.cooldownMs) {
-        localTimestamps.delete(k);
-      }
+    for (const [k, state] of local) {
+      if (k !== key && savedAt - state.at >= opts.cooldownMs) local.delete(k);
     }
-    localTimestamps.set(key, savedAt);
+    local.set(key, { at: savedAt, token: '' });
   };
+
+  const claimLocal = (key: string, now: number): { allowed: boolean; retryAfterMs: number; token?: string } => {
+    const checked = checkLocal(key, now);
+    if (!checked.allowed) return checked;
+    const token = `${now}:${++seq}`;
+    local.set(key, { at: now, token });
+    return { allowed: true, retryAfterMs: 0, token };
+  };
+
+  const releaseLocal = (key: string, token: string): void => {
+    if (local.get(key)?.token === token) local.delete(key);
+  };
+
+  const cooldownKey = (key: string) => `pf:${env}:cd:${opts.prefix}:${key}`;
 
   return {
     async check(key: string, now = Date.now()): Promise<{ allowed: boolean; retryAfterMs: number }> {
@@ -212,11 +237,10 @@ export function createSharedCooldown(opts: SharedCooldownOptions): SharedCooldow
       if (!client || (client.status !== undefined && client.status !== 'ready')) {
         return checkLocal(key, now);
       }
-      const redisKey = `pf:${env}:cd:${opts.prefix}:${key}`;
       try {
-        const raw = await client.get(redisKey);
+        const raw = await client.get(cooldownKey(key));
         if (raw === null) return { allowed: true, retryAfterMs: 0 };
-        const savedAt = Number(raw);
+        const savedAt = Number(raw.split(':')[0]);
         if (!Number.isFinite(savedAt)) return { allowed: true, retryAfterMs: 0 };
         const elapsed = now - savedAt;
         if (elapsed >= opts.cooldownMs) return { allowed: true, retryAfterMs: 0 };
@@ -233,12 +257,50 @@ export function createSharedCooldown(opts: SharedCooldownOptions): SharedCooldow
         recordLocal(key, savedAt);
         return;
       }
-      const redisKey = `pf:${env}:cd:${opts.prefix}:${key}`;
       try {
-        await client.psetex(redisKey, opts.cooldownMs, String(savedAt));
+        await client.psetex(cooldownKey(key), opts.cooldownMs, String(savedAt));
       } catch (err) {
         warnRedisOnce('cooldown-record', err);
         recordLocal(key, savedAt);
+      }
+    },
+
+    async claim(key: string, now = Date.now()): Promise<{ allowed: boolean; retryAfterMs: number; token?: string }> {
+      const client = opts.client !== undefined ? opts.client : getRedisClient();
+      if (!client || (client.status !== undefined && client.status !== 'ready') || typeof client.set !== 'function') {
+        return claimLocal(key, now);
+      }
+      const token = `${now}:${++seq}`;
+      try {
+        const res = await client.set(cooldownKey(key), token, 'PX', opts.cooldownMs, 'NX');
+        if (res === 'OK') return { allowed: true, retryAfterMs: 0, token };
+        const raw = await client.get(cooldownKey(key));
+        const savedAt = raw ? Number(raw.split(':')[0]) : now;
+        const retryAfterMs = Number.isFinite(savedAt)
+          ? Math.max(1, opts.cooldownMs - (now - savedAt))
+          : 1;
+        return { allowed: false, retryAfterMs };
+      } catch (err) {
+        warnRedisOnce('cooldown-claim', err);
+        return claimLocal(key, now);
+      }
+    },
+
+    async release(key: string, token: string): Promise<void> {
+      const client = opts.client !== undefined ? opts.client : getRedisClient();
+      if (!client || (client.status !== undefined && client.status !== 'ready')) {
+        releaseLocal(key, token);
+        return;
+      }
+      try {
+        if (typeof client.eval === 'function') {
+          await client.eval(RELEASE_IF_VALUE_LUA, 1, cooldownKey(key), token);
+        } else if (typeof client.get === 'function' && typeof client.del === 'function') {
+          if (await client.get(cooldownKey(key)) === token) await client.del(cooldownKey(key));
+        }
+      } catch (err) {
+        warnRedisOnce('cooldown-release', err);
+        releaseLocal(key, token);
       }
     },
   };

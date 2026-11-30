@@ -239,6 +239,42 @@ describe('공유 쿨다운(createSharedCooldown)', () => {
     expect(await cooldown.check('u1', 12_000)).toEqual({ allowed: true, retryAfterMs: 0 });
   });
 
+  it('claim은 확인과 기록을 원자적으로 하고 release로 되돌린다', async () => {
+    const store = new Map<string, string>();
+    const client = {
+      status: 'ready',
+      async get(key: string) {
+        return store.get(key) ?? null;
+      },
+      async psetex(key: string, _ms: number, value: string) {
+        store.set(key, value);
+        return 'OK';
+      },
+      async set(key: string, value: string, _mode: 'PX', _ttl: number, _nx: 'NX') {
+        if (store.has(key)) return null;
+        store.set(key, value);
+        return 'OK';
+      },
+      async del(key: string) {
+        return store.delete(key) ? 1 : 0;
+      },
+    };
+    const cooldown = createSharedCooldown({
+      prefix: 'ws-global-cd',
+      cooldownMs: 10_000,
+      env: 'preview',
+      client,
+    });
+
+    const first = await cooldown.claim('u1', 1_000);
+    expect(first.allowed).toBe(true);
+    expect(typeof first.token).toBe('string');
+    expect(await cooldown.claim('u1', 1_500)).toMatchObject({ allowed: false, retryAfterMs: 9_500 });
+
+    await cooldown.release('u1', first.token!);
+    expect(await cooldown.claim('u1', 2_000)).toMatchObject({ allowed: true });
+  });
+
   it('Redis 오류나 미연결 시 인메모리 쿨다운으로 폴백한다(Fail-open)', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const brokenClient = {

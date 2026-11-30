@@ -74,6 +74,8 @@ export interface LiveBus {
   removePresence(uid: string, podId?: string): Promise<void>;
   listPresence(): Promise<BusPresence[]>;
   presenceOf(uid: string): Promise<BusPresence | null>;
+  /** 그 계정의 프레즌스를 마지막으로 발행한 파드. 없으면 null */
+  presenceOwnerOf(uid: string): Promise<string | null>;
   publishOnline(entry: OnlineEntry): Promise<void>;
   removeOnline(uid: string, podId?: string): Promise<void>;
   /** 이 파드의 온라인 항목을 지우고, 그 계정이 다른 파드에 남아 있는지 돌려준다 */
@@ -165,6 +167,10 @@ export class InProcessLiveBus implements LiveBus {
 
   async presenceOf(uid: string): Promise<BusPresence | null> {
     return this.presences.get(uid)?.presence ?? null;
+  }
+
+  async presenceOwnerOf(uid: string): Promise<string | null> {
+    return this.presences.get(uid)?.podId ?? null;
   }
 
   async publishOnline(entry: OnlineEntry): Promise<void> {

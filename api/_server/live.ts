@@ -24,7 +24,7 @@ import type { ZoneId } from '../../src/game/content/zones.js';
 import { gameDayOf, gameDayStartISO } from '../../src/game/rules/time.js';
 import type { CatchFxPayload } from './livePresence.js';
 import { isPrerenderRequest } from './prerender.js';
-import type { SharedRateLimiter } from './rateLimit.js';
+import type { SharedCooldown, SharedRateLimiter } from './rateLimit.js';
 import type { BusPresence, LiveBus, LiveBusEvent } from './realtimeBus.js';
 
 /** 임베디드 실시간 허브를 켤지 — 배포 환경(DEPLOY_ENV)에서는 값이 없으면 끄고, 로컬 개발만 기본으로 켠다 */
@@ -116,10 +116,7 @@ export interface LiveOptions {
   /** 공유 채팅 슬라이딩 윈도우 리미터 (미지정 시 메모리) */
   chatLimiter?: SharedRateLimiter;
   /** 공유 전체 채팅 쿨다운 리미터 (미지정 시 메모리) */
-  globalCooldownLimiter?: {
-    check(key: string, now: number): Promise<{ allowed: boolean; retryAfterMs: number }>;
-    record(key: string, savedAt: number): Promise<void>;
-  };
+  globalCooldownLimiter?: SharedCooldown;
 }
 
 /** 지금 연결된 사용자 하나. 아직 위치를 보내지 않았으면 region과 zone은 null이다 */
@@ -343,7 +340,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     }
     applyLocalSendToAll({ t: 'boat', uid, boat });
   };
-  const applyLocalCatchFx = (uid: string, payload: CatchFxPayload) => {
+  const applyLocalCatchFx = async (uid: string, payload: CatchFxPayload): Promise<void> => {
     let senderWs: WebSocket | null = null;
     let sender: Conn | null = null;
     for (const [ws, c] of conns) {
@@ -369,15 +366,18 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       fishId: payload.fishId,
       ...(payload.form ? { form: payload.form } : {}),
     };
+    // 같은 계정의 프레즌스가 여러 파드에 있으면 마지막으로 발행한 파드만 연출을 중계한다
+    if (bus) {
+      const owner = await bus.presenceOwnerOf(uid).catch(() => null);
+      if (owner !== null && owner !== podId) return;
+    }
     const data = JSON.stringify(msg);
     for (const [ws, c] of conns) {
       if (ws === senderWs || ws.readyState !== WebSocket.OPEN) continue;
       if (c.presence?.region !== region) continue;
       ws.send(data);
     }
-    if (bus) {
-      void bus.relayBroadcast({ sourcePodId: podId, fromUid: uid, msg, region });
-    }
+    if (bus) void bus.relayBroadcast({ sourcePodId: podId, fromUid: uid, msg, region });
   };
   // 방별 중계: global은 전체, local은 같은 정규화 지역, guild는 같은 길드원에게 보낸다(수신자 차단 제외)
   const sendChat = (line: ChatLine, room: ChatRoom, region: string | null, guild: string | null) => {
@@ -424,13 +424,17 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       chatTimes.set(user.uid, rate.window);
       if (!rate.ok) { send(ws, { t: 'error', code: 'chat-rate' }); return; }
     }
+    let claimToken: string | undefined;
+    let keepClaim = false;
     if (room === 'global' && !user.staff) {
       if (opts.globalCooldownLimiter) {
-        const cdRes = await opts.globalCooldownLimiter.check(user.uid, now);
+        // 확인과 기록을 원자적으로 해, 같은 계정이 두 파드에 있어도 한 번만 통과시킨다
+        const cdRes = await opts.globalCooldownLimiter.claim(user.uid, now);
         if (!cdRes.allowed) {
           send(ws, { t: 'error', code: 'chat-global-cooldown', retryAfterMs: cdRes.retryAfterMs });
           return;
         }
+        claimToken = cdRes.token;
       } else {
         const cooldown = globalChatCooldown(lastGlobalAt.get(user.uid), now);
         if (!cooldown.ok) {
@@ -439,30 +443,33 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         }
       }
     }
-    const saved = await opts.chat.save(user, text, guild, room, targetRegion);
-    if (!saved) { send(ws, { t: 'error', code: 'chat-restricted' }); return; }
-    let line: ChatLine;
-    let outRoom: ChatRoom = room;
-    let outRegion: string | null = targetRegion;
-    let outGuild: string | null = guild;
-    if ('ok' in saved) {
-      if (!saved.ok) { send(ws, { t: 'error', code: saved.code }); return; }
-      line = saved.line;
-      outRoom = saved.room;
-      outRegion = saved.region;
-      outGuild = saved.guild;
-    } else {
-      line = saved;
-    }
-    const savedAt = Date.now();
-    if (outRoom === 'global' && !user.staff) {
-      if (opts.globalCooldownLimiter) {
-        await opts.globalCooldownLimiter.record(user.uid, savedAt);
+    try {
+      const saved = await opts.chat.save(user, text, guild, room, targetRegion);
+      if (!saved) { send(ws, { t: 'error', code: 'chat-restricted' }); return; }
+      let line: ChatLine;
+      let outRoom: ChatRoom = room;
+      let outRegion: string | null = targetRegion;
+      let outGuild: string | null = guild;
+      if ('ok' in saved) {
+        if (!saved.ok) { send(ws, { t: 'error', code: saved.code }); return; }
+        line = saved.line;
+        outRoom = saved.room;
+        outRegion = saved.region;
+        outGuild = saved.guild;
       } else {
+        line = saved;
+      }
+      const savedAt = Date.now();
+      keepClaim = true;
+      if (outRoom === 'global' && !user.staff && !opts.globalCooldownLimiter) {
         lastGlobalAt.set(user.uid, savedAt);
       }
+      sendChat(line, outRoom, outRegion, outGuild);
+    } finally {
+      if (claimToken && !keepClaim && opts.globalCooldownLimiter) {
+        await opts.globalCooldownLimiter.release(user.uid, claimToken).catch(() => {});
+      }
     }
-    sendChat(line, outRoom, outRegion, outGuild);
   };
   const onChat = (ws: WebSocket, conn: Conn, raw: string, rawRoom: ChatRoom | undefined) => {
     const uid = conn.user.uid;
@@ -597,7 +604,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         applyLocalGuild(event.uid, event.guild, event.name, true);
         break;
       case 'broadcastCatchFx':
-        applyLocalCatchFx(event.uid, event.payload);
+        void applyLocalCatchFx(event.uid, event.payload);
         break;
     }
   });
@@ -879,7 +886,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       applyLocalBoat(uid, boat);
     },
     broadcastCatchFx(uid, payload) {
-      applyLocalCatchFx(uid, payload);
+      void applyLocalCatchFx(uid, payload);
     },
     sendTo(uid, msg) {
       applyLocalSendTo(uid, msg);

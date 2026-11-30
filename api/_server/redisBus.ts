@@ -295,6 +295,19 @@ export class RedisLiveBus implements LiveBus {
     }
   }
 
+  async presenceOwnerOf(uid: string): Promise<string | null> {
+    if (!this.client) return this.fallback.presenceOwnerOf(uid);
+    try {
+      const raw = await this.client.hget(this.presenceKey, uid);
+      if (!raw) return null;
+      const parsed = parseJsonObject<StoredPresence>(raw);
+      return typeof parsed?._podId === 'string' ? parsed._podId : null;
+    } catch (err) {
+      warnRedisOnce('bus-presence-owner', err);
+      return this.fallback.presenceOwnerOf(uid);
+    }
+  }
+
   async publishOnline(entry: OnlineEntry): Promise<void> {
     if (!this.client) {
       await this.fallback.publishOnline(entry);
