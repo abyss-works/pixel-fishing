@@ -27,6 +27,15 @@ import { isPrerenderRequest } from './prerender.js';
 import type { SharedRateLimiter } from './rateLimit.js';
 import type { BusPresence, LiveBus, LiveBusEvent } from './realtimeBus.js';
 
+/** 임베디드 실시간 허브를 켤지 — 배포 환경(DEPLOY_ENV)에서는 값이 없으면 끄고, 로컬 개발만 기본으로 켠다 */
+export function embeddedLiveEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const flag = env.ENABLE_EMBEDDED_LIVE?.trim();
+  if (flag === 'true') return true;
+  if (flag === 'false') return false;
+  const deployEnv = env.DEPLOY_ENV?.trim().toLowerCase();
+  return !deployEnv || deployEnv === 'local';
+}
+
 /** 연결한 사용자 — 표시 이름·배·명성·운영진 여부는 서버가 DB에서 읽는다. 클라이언트가 보낸 값을 믿지 않는다. guest는 이메일이 없는 계정이다 */
 export interface LiveUser { uid: string; nick: string; boat: number; fame: number; guest: boolean; staff?: boolean; guild?: string | null }
 

@@ -5,7 +5,7 @@ import { connect as tcpConnect } from 'node:net';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocket } from 'ws';
-import { attachLive } from './live.js';
+import { attachLive, embeddedLiveEnabled } from './live.js';
 import type { LiveOptions, LiveServer } from './live.js';
 import { InProcessLiveBus } from './realtimeBus.js';
 import { createSharedCooldown, createSharedSlidingRateLimiter } from './rateLimit.js';
@@ -127,6 +127,17 @@ const rejected = (
   const ws = new WebSocket(url, { headers: { origin, ...(uid ? { cookie: uid } : {}), ...extraHeaders } });
   ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
   ws.on('error', () => {});
+});
+
+describe('embeddedLiveEnabled', () => {
+  it('명시 true만 켜고 배포 환경에서 값이 없으면 끈다', () => {
+    expect(embeddedLiveEnabled({ ENABLE_EMBEDDED_LIVE: 'true' })).toBe(true);
+    expect(embeddedLiveEnabled({ ENABLE_EMBEDDED_LIVE: 'false' })).toBe(false);
+    expect(embeddedLiveEnabled({ DEPLOY_ENV: 'preview' })).toBe(false);
+    expect(embeddedLiveEnabled({ DEPLOY_ENV: 'production' })).toBe(false);
+    expect(embeddedLiveEnabled({ DEPLOY_ENV: 'local' })).toBe(true);
+    expect(embeddedLiveEnabled({})).toBe(true);
+  });
 });
 
 describe('실시간 채널 서버', () => {
