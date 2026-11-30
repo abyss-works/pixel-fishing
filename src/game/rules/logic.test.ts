@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { spotById } from '../content/spots';
 import { ZONES } from '../content/zones';
+import { BASE_REGION } from '../content/places';
 import {
   RARITY, RARITY_ORDER, SPOTS, FISH, BOATS, MAX_BOAT, JUDGMENT_MULT, COUPONS,
   rodStats, rollFish, judgeTiming, migrate, computeFame, redeemCoupon,
@@ -821,8 +822,8 @@ describe('R18b: 세이브 마이그레이션', () => {
       .toEqual({ kind: 'region', id: 'ocean' });
   });
 
-  it('모든 거점 위치는 보존된다 — 콜롬보 상점의 구매처 검증에 필요', () => {
-    for (const id of ['home', 'harbor', 'manila', 'colombo', 'toamasina', 'walvisbay'] as const) {
+  it('모든 거점 위치는 보존된다 — 거점 정의의 id를 모두 포함한다', () => {
+    for (const id of Object.keys(BASE_REGION) as (keyof typeof BASE_REGION)[]) {
       expect(mig({ v: 8, location: { kind: 'base', id } }).location)
         .toEqual({ kind: 'base', id });
     }

@@ -1123,10 +1123,8 @@ function safeLocation(v: unknown): LocationRef {
   const l = v as Partial<LocationRef> | undefined;
   if (l && typeof l.id === 'string') {
     if (l.kind === 'region') return { kind: 'region', id: l.id as RegionId };
-    if (l.kind === 'base'
-        && (l.id === 'home' || l.id === 'harbor' || l.id === 'manila' || l.id === 'colombo'
-          || l.id === 'toamasina' || l.id === 'walvisbay' || l.id === 'lisbon')) {
-      return { kind: 'base', id: l.id };
+    if (l.kind === 'base' && isKnownLocation({ kind: 'base', id: l.id })) {
+      return { kind: 'base', id: l.id as BaseId };
     }
   }
   return { kind: 'base', id: 'home' };
