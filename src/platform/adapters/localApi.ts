@@ -4,7 +4,7 @@ import { LocalGameGateway } from './localGameGateway';
 import type {
   AcceptConsentResult, AccountLookup, GameGateway, AuthApi, AuthResult, ConfirmGoogleSwitchResult, ConsentStatus, DevApi, PromoteTestResult, ResetDevAccountResult,
 } from '../api/types';
-import type { AdminApi, AdminNoticeRequest } from '../api/types';
+import type { AdminApi, AdminCouponRequest, AdminNoticeRequest } from '../api/types';
 import { newState } from '../../game/rules/logic';
 import type { GameState } from '../../game/rules/logic';
 
@@ -81,14 +81,18 @@ class LocalAdmin implements AdminApi {
   signOut(): Promise<never> { return rejected(); }
   overview(_days?: number): Promise<never> { return rejected(); }
   users(): Promise<never[]> { return rejected(); }
+  searchAdminUsers(_term: string, _limit?: number): Promise<never[]> { return rejected(); }
   live(): Promise<never> { return rejected(); }
   dailyStats(_from: string, _to: string): Promise<never[]> { return rejected(); }
   retention(): Promise<never[]> { return rejected(); }
+  socialAdoption(): Promise<never> { return rejected(); }
   sessions(_userId?: string, _limit?: number): Promise<never[]> { return rejected(); }
   economy(_days: number): Promise<never[]> { return rejected(); }
   bountyFunnel(_days: number): Promise<never[]> { return rejected(); }
   onboardingFunnel(): Promise<never> { return rejected(); }
   httpMetrics(_days?: number): Promise<never> { return rejected(); }
+  clientMetrics(_days?: number): Promise<never> { return rejected(); }
+  opsHealth(_days?: number): Promise<never> { return rejected(); }
   spamFlags(): Promise<never[]> { return rejected(); }
   recentEvents(): Promise<never[]> { return rejected(); }
   letters(): Promise<never[]> { return rejected(); }
@@ -96,12 +100,18 @@ class LocalAdmin implements AdminApi {
   chatReports(): Promise<never[]> { return rejected(); }
   notices(): Promise<never[]> { return rejected(); }
   writeNotice(_request: AdminNoticeRequest): Promise<never> { return rejected(); }
+  coupons(): Promise<never[]> { return rejected(); }
+  writeCoupon(_request: AdminCouponRequest): Promise<never> { return rejected(); }
   sentMails(): Promise<never[]> { return rejected(); }
   mail(_op: 'preview' | 'send', _request: unknown): Promise<never> { return rejected(); }
   restrict(_userId: string, _restricted: boolean): Promise<never> { return rejected(); }
   letterHandled(_letterId: number, _handled: boolean): Promise<never> { return rejected(); }
   revokeSessions(_userId: string): Promise<never> { return rejected(); }
   setStaffBadge(_show: boolean): Promise<never> { return rejected(); }
+  readIntegrityStages(): Promise<never[]> { return rejected(); }
+  readIntegrityEvents(_userId?: string, _limit?: number): Promise<never[]> { return rejected(); }
+  readIntegrityMetrics(_days?: number): Promise<never> { return rejected(); }
+  releaseIntegrityStage(_userId: string): Promise<never> { return rejected(); }
   userEvents(_userId: string, _limit?: number): Promise<never[]> { return rejected(); }
   userState(_uid: string): Promise<never> { return rejected(); }
   balanceLive(_days?: number): Promise<never> { return rejected(); }

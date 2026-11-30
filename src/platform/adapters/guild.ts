@@ -1,37 +1,79 @@
 // 길드 — 서버 함수(/api/guilds, /api/guild-memberships, /api/guild-requests, /api/guild-invites)를 부른다. 길드 표를 브라우저에서 직접 읽지 않는다.
 // 로컬 모드(클라우드 미설정)에는 길드 기능이 없어 부르는 쪽이 조회하지 않는다. 세션이 아직 없으면 실패로 던진다(조회가 다시 시도한다).
-// 초대 링크(/g/코드)로 열린 첫 화면은 부팅 때 주소에서 코드를 꺼내 들고 주소를 첫 화면으로 되돌린다.
+// 초대 링크(/g/코드#키)로 열린 첫 화면은 부팅 때 주소에서 코드와 키를 꺼내 들고 주소를 첫 화면으로 되돌린다.
 import { AppError } from '../../core/errors';
-import { GUILD_LINK_PREFIX, normalizeGuildCode } from '../../game/rules/guild';
+import { GUILD_LINK_PREFIX, normalizeGuildCode, normalizeGuildInviteKey } from '../../game/rules/guild';
 import type { PublicGuildSort } from '../../game/rules/guild';
 import { isCloud } from './auth';
-import type { GuildInvitePreview, GuildOp, GuildOpResult, GuildState, PublicGuildItem } from '../api/types';
+import type {
+  GuildInviteKeyCreated, GuildInviteKeyIssueResult, GuildInviteKeyRevokeResult, GuildInviteKeyView, GuildInvitePreview,
+  GuildOp, GuildOpResult, GuildState, PublicGuildItem,
+} from '../api/types';
 import {
   CONSENT_REQUIRED_CODE, isRateLimited, requestFailure, throwConsentRequired, throwRequestFailure,
 } from './requestFailure';
 
-const NO_GUILD: GuildState = { guild: null, request: null };
+const NO_GUILD: GuildState = { guild: null, request: null, cooldownUntil: null };
 
-/** 내 길드와, 길드가 없으면 내가 넣어 둔 가입 신청. 로컬 모드면 둘 다 null */
+/** 내 길드와, 길드가 없으면 내가 넣어 둔 가입 신청 및 재가입 대기 종료 시각. 로컬 모드면 모두 null */
 export async function readGuild(): Promise<GuildState> {
   if (!isCloud) return NO_GUILD;
   const res = await fetch('/api/guilds/me');
   if (res.status === 401) throw new AppError('unauthorized', 'guild read before session');
   if (!res.ok) await throwRequestFailure(res, 'guild read failed');
   const body = await res.json() as Partial<GuildState>;
-  return { guild: body.guild ?? null, request: body.request ?? null };
+  return {
+    guild: body.guild ?? null,
+    request: body.request ?? null,
+    cooldownUntil: typeof body.cooldownUntil === 'string' ? body.cooldownUntil : null,
+  };
 }
 
-/** 초대 링크 미리보기. 없는 코드면 null이고, 그 밖의 실패는 던진다 */
-export async function readGuildInvite(code: string): Promise<GuildInvitePreview | null> {
+/** 초대 링크 미리보기. 없는 코드면 null이고, 그 밖의 실패는 던진다. 초대 키는 주소가 아니라 머리글로만 보낸다 */
+export async function readGuildInvite(code: string, key?: string): Promise<GuildInvitePreview | null> {
   if (!isCloud) return null;
-  const res = await fetch(`/api/guild-invites/${encodeURIComponent(code)}`);
+  const url = `/api/guild-invites/${encodeURIComponent(code)}`;
+  const res = key ? await fetch(url, { headers: { 'x-guild-invite-key': key } }) : await fetch(url);
   if (res.status === 404) return null;
   if (!res.ok) await throwRequestFailure(res, 'guild invite read failed');
   return (await res.json() as { invite: GuildInvitePreview }).invite;
 }
 
-/** 자유 가입 공개 길드 목록 조회(검색 q, 정렬 sort) */
+const invitesPath = (guildId: string) => `/api/guilds/${encodeURIComponent(guildId)}/invites`;
+
+/** 유효한 초대 키 목록. 길드원은 자기 키, 길드장은 그 길드의 모든 키를 본다 */
+export async function readGuildInviteKeys(guildId: string): Promise<GuildInviteKeyView[]> {
+  if (!isCloud) return [];
+  const res = await fetch(invitesPath(guildId));
+  if (res.status === 401) throw new AppError('unauthorized', 'guild invite keys read before session');
+  if (!res.ok) await throwRequestFailure(res, 'guild invite keys read failed');
+  const body = await res.json() as { invites?: GuildInviteKeyView[] };
+  return body.invites ?? [];
+}
+
+/** 초대 키 발급. 키 평문은 이 응답에만 있다. 동시 유효 상한(invite-limit)은 거절 값으로 돌려준다 */
+export async function createGuildInviteKey(guildId: string): Promise<GuildInviteKeyIssueResult> {
+  const res = await fetch(invitesPath(guildId), { method: 'POST' });
+  if (res.status >= 500) throw requestFailure(res, 'guild invite key create failed');
+  const body = await res.json().catch(() => ({})) as Partial<GuildInviteKeyCreated> & { error?: string };
+  if (isRateLimited(res) && typeof body.error !== 'string') throw requestFailure(res, 'guild invite key create failed');
+  if (res.status === 403 && body.error === CONSENT_REQUIRED_CODE) throwConsentRequired('guild invite key create failed', { status: 403 });
+  if (!res.ok) return { ok: false, error: body.error ?? 'unknown' };
+  return { ok: true, invite: body as GuildInviteKeyCreated };
+}
+
+/** 초대 키 폐기. 만든 사람이나 길드장만 폐기한다 */
+export async function revokeGuildInviteKey(guildId: string, inviteId: string): Promise<GuildInviteKeyRevokeResult> {
+  const res = await fetch(`${invitesPath(guildId)}/${encodeURIComponent(inviteId)}`, { method: 'DELETE' });
+  if (res.status >= 500) throw requestFailure(res, 'guild invite key revoke failed');
+  const body = await res.json().catch(() => ({})) as { error?: string };
+  if (isRateLimited(res) && typeof body.error !== 'string') throw requestFailure(res, 'guild invite key revoke failed');
+  if (res.status === 403 && body.error === CONSENT_REQUIRED_CODE) throwConsentRequired('guild invite key revoke failed', { status: 403 });
+  if (!res.ok) return { ok: false, error: body.error ?? 'unknown' };
+  return { ok: true };
+}
+
+/** 전체 길드 목록 조회(검색 q, 정렬 sort) */
 export async function readPublicGuilds(opts: { q?: string; sort?: PublicGuildSort } = {}): Promise<PublicGuildItem[]> {
   if (!isCloud) return [];
   const params = new URLSearchParams();
@@ -54,7 +96,7 @@ function request(op: GuildOp): [string, RequestInit] {
   switch (op.op) {
     case 'create': return ['/api/guilds', json('POST', { name: op.name })];
     case 'rename': return [`${guild(op.guildId)}/name`, json('PUT', { name: op.name })];
-    case 'join': return ['/api/guild-memberships', json('POST', op.via ? { code: op.code, via: op.via } : { code: op.code })];
+    case 'join': return ['/api/guild-memberships', json('POST', op.key ? { code: op.code, key: op.key } : { code: op.code })];
     case 'joinPublic': return ['/api/guild-memberships', json('POST', { guildId: op.guildId })];
     case 'settings': {
       const body: Record<string, unknown> = {};
@@ -94,14 +136,16 @@ export async function guildAction(op: GuildOp): Promise<GuildOpResult> {
 }
 
 /**
- * 초대 링크로 열린 주소면 길드 코드를 꺼내고 주소를 첫 화면(/)으로 되돌린다. 아니면 null.
- * 새로고침하거나 뒤로 가도 같은 초대가 다시 뜨지 않게 주소에서 바로 지운다.
+ * 초대 링크로 열린 주소(`/g/<코드>#<키>`)면 코드와 초대 키를 꺼내고 주소를 첫 화면(/)으로 되돌린다. 아니면 null.
+ * 키 없는 기존 링크는 key가 null이고, 형식이 틀린 키는 버린다.
+ * 새로고침하거나 뒤로 가도 같은 초대가 다시 뜨지 않게 경로와 조각을 주소에서 바로 지운다.
  */
-export function takeGuildInviteLanding(): string | null {
+export function takeGuildInviteLanding(): { code: string; key: string | null } | null {
   if (typeof window === 'undefined') return null;
   const path = window.location.pathname;
   if (!path.startsWith(GUILD_LINK_PREFIX)) return null;
   const code = normalizeGuildCode(decodeURIComponent(path.slice(GUILD_LINK_PREFIX.length)).replace(/\/$/, ''));
+  const key = normalizeGuildInviteKey(window.location.hash.replace(/^#/, ''));
   window.history.replaceState(window.history.state, '', '/');
-  return code;
+  return code ? { code, key } : null;
 }

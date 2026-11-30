@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COOKING_UNLOCK_BOAT } from '../../../game/content/cooking';
 import { REJECT_TEXT } from '../../../game/rules/rules';
-import { energyTabLock, facilityGuestAllowed, facilityProgress, GUEST_CHAT_NOTICE, GUEST_LOCK_DEFAULT_LINES, GUEST_LOCK_TEXT, guestLock, menuLock, progressLines, progressNote, UNVERIFIED_LOCK_TEXT } from './menuLock';
+import { energyTabLock, facilityGuestAllowed, facilityProgress, GUEST_CHAT_NOTICE, GUEST_LOCK_DEFAULT_LINES, GUEST_LOCK_TEXT, guestLock, isMarkable, menuLock, progressLines, progressNote, UNVERIFIED_LOCK_TEXT } from './menuLock';
 import type { GuestFeature } from './menuLock';
 import { POLICY } from '../../../core/errors';
 
@@ -146,6 +146,15 @@ describe('게스트에게 닫힌 화면 기능의 잠금 문안', () => {
     for (const feature of closed) {
       expect(guestLock(feature, 'guest'), feature).not.toBeNull();
       expect(guestLock(feature, 'account'), feature).toBeNull();
+    }
+  });
+
+  it('표식은 열린 줄에만 켠다 - 잠긴 줄(게스트, 확인 실패)은 표식이 없다', () => {
+    expect(isMarkable('fortune', 'guest')).toBe(true);
+    for (const feature of closed) {
+      expect(isMarkable(feature, 'account'), feature).toBe(true);
+      expect(isMarkable(feature, 'guest'), feature).toBe(false);
+      expect(isMarkable(feature, 'unverified'), feature).toBe(false);
     }
   });
 

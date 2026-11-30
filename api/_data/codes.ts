@@ -23,6 +23,8 @@ export interface AdminCouponRow {
 
 export const COUPON_CODE_MAX = 64;
 export const COUPON_DESC_MAX = 200;
+/** PostgreSQL int4 최댓값 — max_redemptions·per_account_limit 상한 */
+export const COUPON_LIMIT_MAX = 2_147_483_647;
 
 export interface DynamicCoupon {
   gold: number;
@@ -164,7 +166,8 @@ export async function consumeCoupon(
   code: string,
   uid: string,
   nowISO: string,
-): Promise<'ok' | 'used' | 'invalid'> {
+  guest = false,
+): Promise<'ok' | 'used' | 'invalid' | 'account-only'> {
   const { rows } = await tx.execute<{
     active: boolean;
     in_window: boolean;
@@ -181,6 +184,9 @@ export async function consumeCoupon(
   const row = rows[0];
   if (!row || !row.active || !row.in_window) return 'invalid';
 
+  const maxRedemptions = row.max_redemptions === null ? null : Number(row.max_redemptions);
+  if (guest && maxRedemptions !== null) return 'account-only';
+
   const counts = await tx.execute<{ total: number; mine: number }>(sql`select
       count(*)::int as total,
       count(*) filter (where user_id = ${uid}::uuid)::int as mine
@@ -188,7 +194,6 @@ export async function consumeCoupon(
     where code = ${code}`);
   const { total, mine } = counts.rows[0];
   const perAccountLimit = Number(row.per_account_limit);
-  const maxRedemptions = row.max_redemptions === null ? null : Number(row.max_redemptions);
 
   if (mine >= perAccountLimit) return 'used';
   if (maxRedemptions !== null && total >= maxRedemptions) return 'invalid';
@@ -282,13 +287,23 @@ export function parseCouponDraft(raw: unknown, op: 'create' | 'update'): CouponD
   const maxRedemptionsRaw = op === 'create' && b.maxRedemptions === undefined ? null : b.maxRedemptions;
   if (
     maxRedemptionsRaw !== null
-    && (typeof maxRedemptionsRaw !== 'number' || !Number.isSafeInteger(maxRedemptionsRaw) || maxRedemptionsRaw < 1)
+    && (
+      typeof maxRedemptionsRaw !== 'number'
+      || !Number.isSafeInteger(maxRedemptionsRaw)
+      || maxRedemptionsRaw < 1
+      || maxRedemptionsRaw > COUPON_LIMIT_MAX
+    )
   ) {
     return null;
   }
 
   const perAccountLimitRaw = op === 'create' && b.perAccountLimit === undefined ? 1 : b.perAccountLimit;
-  if (typeof perAccountLimitRaw !== 'number' || !Number.isSafeInteger(perAccountLimitRaw) || perAccountLimitRaw < 1) {
+  if (
+    typeof perAccountLimitRaw !== 'number'
+    || !Number.isSafeInteger(perAccountLimitRaw)
+    || perAccountLimitRaw < 1
+    || perAccountLimitRaw > COUPON_LIMIT_MAX
+  ) {
     return null;
   }
 

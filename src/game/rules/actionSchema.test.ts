@@ -122,11 +122,16 @@ describe('parseAction', () => {
   });
 
   it('옷장 액션은 형식이 맞아야 통과한다 — 값의 범위는 리듀서가 본다', () => {
+    expect(parseAction({ type: 'wearOutfit', outfit: 'vest' })).toEqual({ type: 'wearOutfit', outfit: 'vest' });
+    expect(parseAction({ type: 'buyOutfit', outfit: 'raincoat' })).toEqual({ type: 'buyOutfit', outfit: 'raincoat' });
     expect(parseAction({ type: 'changeClothes', shirt: 1, pants: 2 })).toEqual({ type: 'changeClothes', shirt: 1, pants: 2 });
     expect(parseAction({ type: 'buyHat', hat: 'cap-red' })).toEqual({ type: 'buyHat', hat: 'cap-red' });
     expect(parseAction({ type: 'wearHat', hat: null })).toEqual({ type: 'wearHat', hat: null });
     expect(parseAction({ type: 'buyHat' })).toBeNull();
     expect(parseAction({ type: 'wearHat' })).toBeNull();
+    expect(parseAction({ type: 'wearOutfit' })).toBeNull();
+    expect(parseAction({ type: 'buyOutfit' })).toBeNull();
+    expect(parseAction({ type: 'changeClothes', shirt: 1 })).toBeNull();
   });
 
   it('업적 수령 액션의 형태를 검증한다', () => {
@@ -157,5 +162,15 @@ describe('parseAction', () => {
       .toEqual({ type: 'abandonQuest', questId: 'pacific-easy-common' });
     expect(parseAction({ type: 'abandonQuest' })).toBeNull();
     expect(parseAction({ type: 'abandonQuest', questId: 1 })).toBeNull();
+  });
+
+  it('서버 방치 큐 액션(startIdle·stopIdle·settleIdle)의 형태를 검증한다', () => {
+    expect(parseAction({ type: 'startIdle', spot: 'sea' })).toEqual({ type: 'startIdle', spot: 'sea' });
+    expect(parseAction({ type: 'startIdle' })).toBeNull();
+    expect(parseAction({ type: 'startIdle', spot: 1 })).toBeNull();
+    expect(parseAction({ type: 'stopIdle' })).toEqual({ type: 'stopIdle' });
+    expect(parseAction({ type: 'settleIdle' })).toEqual({ type: 'settleIdle' });
+    expect(parseAction({ type: 'settleIdle', keepActive: true })).toEqual({ type: 'settleIdle', keepActive: true });
+    expect(parseAction({ type: 'settleIdle', keepActive: 'yes' })).toBeNull();
   });
 });

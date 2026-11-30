@@ -2,11 +2,12 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
-import { EVENT1_TRIO_TARGETS } from '../../src/game/content/eventFish.js';
+import { EVENT1_TRIO_TARGETS, EVENT_FISH } from '../../src/game/content/eventFish.js';
 import type { EventTrioTarget } from '../../src/game/content/eventFish.js';
 import { fishById } from '../../src/game/content/fish.js';
 import { isAttachableItemId, itemStorageAmount } from '../../src/game/content/itemCatalog.js';
 import { hatById, safeLook } from '../../src/game/content/wardrobe.js';
+import type { Look } from '../../src/game/content/wardrobe.js';
 import { fortuneScoreOf } from '../../src/game/rules/fortune.js';
 import type { FortuneKind } from '../../src/game/rules/fortune.js';
 import { ITEM_CAP } from '../../src/game/rules/logic.js';
@@ -52,7 +53,7 @@ export interface EventLeaderboardRow {
   nickname: string | null;
   score: number;
   catches?: number;
-  look?: { shirt: number; pants: number; hat: string | null } | null;
+  look?: Look | null;
   me: boolean;
 }
 
@@ -77,14 +78,54 @@ export interface EventLuckDayStamp {
   score: number | null;
 }
 
+export interface EventDrawDayBoardRow {
+  rank: number;
+  userId: string;
+  nickname: string | null;
+  look: Look;
+  kind: FortuneKind;
+  index: 3 | 5;
+  score: number;
+  me: boolean;
+}
+
+export interface EventDrawDayBoardMy {
+  rank: number;
+  nickname: string | null;
+  score: number;
+  kind: FortuneKind;
+  index: 3 | 5;
+}
+
+export interface EventDrawDayBoard {
+  day: string;
+  attendedCount: number;
+  upcoming: boolean;
+  rows: EventDrawDayBoardRow[];
+  my: EventDrawDayBoardMy | null;
+}
+
 export interface EventDrawState {
   eventId: string;
   totalScore: number;
   attendedDays: number;
   days: EventLuckDayStamp[];
+  dayBoards: EventDrawDayBoard[];
   rank: number | null;
   top: EventLeaderboardRow[];
   won: boolean;
+}
+
+export interface EventDexAppearance {
+  eventId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+}
+
+export interface EventDexSnapshot {
+  counts: Record<string, { normal: number; variant: number }>;
+  appearances: Record<string, EventDexAppearance[]>;
 }
 
 export interface EventsSnapshot {
@@ -93,6 +134,7 @@ export interface EventsSnapshot {
   trio: EventTrioState | null;
   championship: EventChampionshipState | null;
   draw: EventDrawState | null;
+  eventDex: EventDexSnapshot;
 }
 
 export interface AdminLiveEventRow extends LiveEventSummary {
@@ -178,7 +220,7 @@ export function trioTargetsOf(config: Record<string, unknown> | null | undefined
   return parsed;
 }
 
-/** 이벤트 기간([startsAt, endsAt))에 해당하는 KST 04:00 경계 게임 날짜 목록을 오름차순으로 계산한다 */
+/** 이벤트 기간([startsAt, endsAt))에 해당하는 KST 06:00 경계 게임 날짜 목록을 오름차순으로 계산한다 */
 export function eventDaysInRange(
   startsAt: string,
   endsAt: string,
@@ -310,6 +352,59 @@ export function upsertTrioProgressFragment(
         case when (
           (event_trio_progress.counts || jsonb_build_object(${slotKey}::text, coalesce((event_trio_progress.counts->>${slotKey}::text)::int, 0) + 1)) ?& ${reqArr}
         ) then ${at(nowISO)} else null end
+      ),
+      updated_at = ${at(nowISO)}`;
+}
+
+/** 방치 일괄 소모에서 일치한 트리오 목표 슬롯 여러 개를 단일 UPSERT로 합산 반영한다 */
+export function upsertTrioProgressBatchFragment(
+  guard: SQL,
+  uid: string,
+  eventId: string,
+  targets: readonly EventTrioTarget[],
+  catches: readonly { fishId: string; form: 'normal' | 'variant'; count: number; lastAt: string }[],
+  nowISO: string,
+): SQL | null {
+  const targetKeys = new Set(targets.map(t => `${t.fishId}:${t.form}`));
+  const matched = catches.filter(c => c.count > 0 && targetKeys.has(`${c.fishId}:${c.form}`));
+  if (matched.length === 0) return null;
+
+  const requiredKeys = [...targetKeys];
+  const reqArr = textArray(requiredKeys);
+  const initialCounts: Record<string, number> = {};
+  for (const c of matched) {
+    const k = `${c.fishId}:${c.form}`;
+    initialCounts[k] = (initialCounts[k] ?? 0) + c.count;
+    initialCounts[`${k}:at`] = Date.parse(c.lastAt) || Date.parse(nowISO);
+  }
+  const initialComplete = requiredKeys.every(k => Object.hasOwn(initialCounts, k));
+
+  let updateExpr: SQL = sql`event_trio_progress.counts`;
+  for (const c of matched) {
+    const slotKey = `${c.fishId}:${c.form}`;
+    const slotAtKey = `${slotKey}:at`;
+    const atMs = Date.parse(c.lastAt) || Date.parse(nowISO);
+    updateExpr = sql`(${updateExpr}
+      || jsonb_build_object(${slotKey}::text, coalesce((event_trio_progress.counts->>${slotKey}::text)::int, 0) + ${c.count}::int)
+      || case
+        when event_trio_progress.counts ? ${slotAtKey}::text then '{}'::jsonb
+        else jsonb_build_object(${slotAtKey}::text, ${atMs}::bigint)
+      end)`;
+  }
+
+  return sql`insert into public.event_trio_progress (event_id, user_id, counts, completed_at, updated_at)
+    select
+      ${eventId}::text,
+      ${uid}::uuid,
+      ${JSON.stringify(initialCounts)}::jsonb,
+      case when ${initialComplete}::boolean then ${at(nowISO)} else null end,
+      ${at(nowISO)}
+    where ${guard}
+    on conflict (event_id, user_id) do update set
+      counts = ${updateExpr},
+      completed_at = coalesce(
+        event_trio_progress.completed_at,
+        case when (${updateExpr}) ?& ${reqArr} then ${at(nowISO)} else null end
       ),
       updated_at = ${at(nowISO)}`;
 }
@@ -621,13 +716,16 @@ async function loadChampionshipState(db: Executor, uid: string, event: LiveEvent
 
 // ---------- 이벤트 3: 천하제일 행운왕 ----------
 
+type LuckDayRow = { day: string; kind: FortuneKind; index: 3 | 5; score: number };
+
 type LuckAggregateRow = {
   userId: string;
   nickname: string | null;
-  look: ReturnType<typeof safeLook>;
+  look: Look;
   totalScore: number;
   attendedDays: number;
   firstReachedMs: number;
+  dayRows: LuckDayRow[];
 };
 
 async function computeLuckRankings(
@@ -643,6 +741,7 @@ async function computeLuckRankings(
     attended_days: number;
     first_reached: string;
     null_rows: Array<{ day: string; kind: FortuneKind; index: number }>;
+    day_rows: Array<{ day: string; kind: FortuneKind; index: number; score: number | null }>;
   }>(sql`select
       df.user_id::text as user_id,
       p.nickname,
@@ -651,7 +750,8 @@ async function computeLuckRankings(
       count(*)::int as attended_days,
       ${isoOf('max(df.created_at)')} as first_reached,
       coalesce(json_agg(json_build_object('day', df.day, 'kind', df.kind, 'index', df.index))
-        filter (where df.score is null), '[]'::json) as null_rows
+        filter (where df.score is null), '[]'::json) as null_rows,
+      coalesce(json_agg(json_build_object('day', df.day, 'kind', df.kind, 'index', df.index, 'score', df.score)), '[]'::json) as day_rows
     from public.daily_fortunes df
     join auth.users u on u.id = df.user_id and not u.is_anonymous
     left join public.saves_current sc on sc.user_id = df.user_id
@@ -672,6 +772,17 @@ async function computeLuckRankings(
       totalScore: Number(r.known_score) + fallbackSum,
       attendedDays: Number(r.attended_days),
       firstReachedMs: Date.parse(r.first_reached),
+      dayRows: (r.day_rows ?? []).map(dr => {
+        const index = Number(dr.index) as 3 | 5;
+        return {
+          day: dr.day,
+          kind: dr.kind,
+          index,
+          score: typeof dr.score === 'number'
+            ? dr.score
+            : fortuneScoreOf({ day: dr.day, kind: dr.kind, index }),
+        };
+      }),
     };
   });
 
@@ -682,6 +793,60 @@ async function computeLuckRankings(
     || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
 
   return entries;
+}
+
+/** 기간 날짜마다 그날 기록 인원과 상위 10명·내 줄을 만든다. 아직 오지 않은 날짜는 예정으로 둔다. */
+function buildLuckDayBoards(
+  allDays: readonly string[],
+  currentDay: string,
+  rankings: readonly LuckAggregateRow[],
+  uid: string,
+): EventDrawDayBoard[] {
+  const byDay = new Map<string, Array<{ row: LuckAggregateRow; entry: LuckDayRow }>>();
+  for (const row of rankings) {
+    for (const entry of row.dayRows) {
+      const list = byDay.get(entry.day);
+      if (list) list.push({ row, entry });
+      else byDay.set(entry.day, [{ row, entry }]);
+    }
+  }
+
+  return allDays.map(day => {
+    if (day > currentDay) return { day, attendedCount: 0, upcoming: true, rows: [], my: null };
+    const list = (byDay.get(day) ?? []).sort((a, b) =>
+      (b.entry.score - a.entry.score)
+      || (b.row.totalScore - a.row.totalScore)
+      || (b.row.attendedDays - a.row.attendedDays)
+      || (a.row.firstReachedMs - b.row.firstReachedMs)
+      || (a.row.userId < b.row.userId ? -1 : a.row.userId > b.row.userId ? 1 : 0));
+    const myIndex = list.findIndex(item => item.row.userId === uid);
+    const rows: EventDrawDayBoardRow[] = list.slice(0, TOP_LIMIT).map((item, idx) => ({
+      rank: idx + 1,
+      userId: item.row.userId,
+      nickname: item.row.nickname,
+      look: item.row.look,
+      kind: item.entry.kind,
+      index: item.entry.index,
+      score: item.entry.score,
+      me: item.row.userId === uid,
+    }));
+    const myRow = myIndex >= TOP_LIMIT ? list[myIndex] : null;
+    return {
+      day,
+      attendedCount: list.length,
+      upcoming: false,
+      rows,
+      my: myRow
+        ? {
+            rank: myIndex + 1,
+            nickname: myRow.row.nickname,
+            score: myRow.entry.score,
+            kind: myRow.entry.kind,
+            index: myRow.entry.index,
+          }
+        : null,
+    };
+  });
 }
 
 async function loadDrawState(
@@ -739,6 +904,7 @@ async function loadDrawState(
     totalScore,
     attendedDays,
     days,
+    dayBoards: buildLuckDayBoards(allDays, currentDay, rankings, uid),
     rank: myRank,
     top,
     won: Boolean(wonRes.rows[0]?.won),
@@ -754,6 +920,64 @@ function pickEventForKind(events: readonly LiveEventSummary[], kind: LiveEventKi
   return ended ?? null;
 }
 
+/** 이벤트 2 전 회차 누적 도감과 어종별 등장 이력(최신순, 미래 회차 제외)을 조회한다 */
+export async function loadEventDexSnapshot(
+  db: Executor,
+  uid: string | null,
+  isGuest: boolean,
+  nowISO: string,
+): Promise<EventDexSnapshot> {
+  const eventsPromise = db.execute<{
+    id: string;
+    title: string;
+    starts_at: string;
+    ends_at: string;
+  }>(sql`select
+      id,
+      title,
+      ${isoOf('starts_at')} as starts_at,
+      ${isoOf('ends_at')} as ends_at
+    from public.live_events
+    where kind = 'championship'
+      and starts_at <= ${at(nowISO)}
+    order by starts_at desc, created_at desc`);
+
+  const dexPromise = uid && !isGuest
+    ? db.execute<{ dex: unknown }>(sql`select dex
+        from public.event_championship_scores
+        where user_id = ${uid}::uuid`)
+    : Promise.resolve({ rows: [] as Array<{ dex: unknown }> });
+
+  const [eventsRes, dexRes] = await Promise.all([eventsPromise, dexPromise]);
+
+  const list: EventDexAppearance[] = eventsRes.rows.map(r => ({
+    eventId: r.id,
+    title: r.title,
+    startsAt: r.starts_at,
+    endsAt: r.ends_at,
+  }));
+  const appearances: Record<string, EventDexAppearance[]> = {};
+  for (const fish of EVENT_FISH) {
+    appearances[fish.id] = list.map(item => ({ ...item }));
+  }
+
+  const counts: Record<string, { normal: number; variant: number }> = {};
+  for (const row of dexRes.rows) {
+    const parsed = parseChampDex(row.dex);
+    for (const [fishId, entry] of Object.entries(parsed)) {
+      const prev = counts[fishId];
+      if (prev) {
+        prev.normal += entry.normal;
+        prev.variant += entry.variant;
+      } else {
+        counts[fishId] = { normal: entry.normal, variant: entry.variant };
+      }
+    }
+  }
+
+  return { counts, appearances };
+}
+
 /** GET /api/events 응답용 전체 스냅샷을 조회한다. 게스트는 활성 요약 목록만 받고 개인·순위·PIN 정보는 숨긴다 */
 export async function loadEventsSnapshot(
   db: Executor,
@@ -761,19 +985,24 @@ export async function loadEventsSnapshot(
   isGuest: boolean,
   nowISO: string = new Date().toISOString(),
 ): Promise<EventsSnapshot> {
-  const events = await listVisibleLiveEvents(db, nowISO);
   if (!uid || isGuest) {
-    return { now: nowISO, events, trio: null, championship: null, draw: null };
+    const [events, eventDex] = await Promise.all([
+      listVisibleLiveEvents(db, nowISO),
+      loadEventDexSnapshot(db, uid, isGuest, nowISO),
+    ]);
+    return { now: nowISO, events, trio: null, championship: null, draw: null, eventDex };
   }
+  const events = await listVisibleLiveEvents(db, nowISO);
   const trioEvent = pickEventForKind(events, 'trio', nowISO);
   const champEvent = pickEventForKind(events, 'championship', nowISO);
   const drawEvent = pickEventForKind(events, 'draw', nowISO);
-  const [trio, championship, draw] = await Promise.all([
+  const [trio, championship, draw, eventDex] = await Promise.all([
     trioEvent ? loadTrioState(db, uid, trioEvent) : Promise.resolve(null),
     champEvent ? loadChampionshipState(db, uid, champEvent) : Promise.resolve(null),
     drawEvent ? loadDrawState(db, uid, drawEvent, nowISO) : Promise.resolve(null),
+    loadEventDexSnapshot(db, uid, isGuest, nowISO),
   ]);
-  return { now: nowISO, events, trio, championship, draw };
+  return { now: nowISO, events, trio, championship, draw, eventDex };
 }
 
 /** 계정 정리에서 사용자의 라이브 이벤트 진행·점수·당첨 이력을 모두 지운다 */

@@ -2,14 +2,14 @@
 // 비춘다. 지구는 아직 만들지 않은 바다가 대부분이라는 걸 보여주는 화면이다:
 // 흑백 = 미개척, 컬러 = 지금 항해할 수 있는 세계.
 //
-// ⚠️ 이 모듈은 **동적 import 전용**이다 — earth 마스크(~178KB)가 들어있어 진입점 배럴에
-// 재수출하면 초기 번들에 녹아든다. WorldMapModal이 첫 오픈 시 import()한다.
+// 장면 합성(세계지도)은 화면 계층이 소유하므로 픽셀 프리미티브 배럴에는 두지 않는다 —
+// WorldMapModal이 이 모듈을 정적 import한다.
 //
 // 구현 영역 판정은 월드 설정의 window와 **같은 래스터라이즈 계약**(지구 설정이 월드 설정을
 // extends — 구역 문자가 earth 마스크에도 찍힌다)이라, 여기서 하는 일은 좌표 변환과 톤 분기뿐이다.
 import { R, label, UI } from '../../../../game/rendering/pixel/common.js';
 import type { Ctx } from '../../../../game/rendering/pixel/common.js';
-import { compileMap, zoneLabelAnchors } from '../../../../game/world/mask';
+import { compileMap, snowFieldOf, zoneLabelAnchors } from '../../../../game/world/mask';
 import { drawMaskTerrain } from '../../../../game/rendering/pixel/sprites/mask.js';
 import type { CompiledMap, Point, Rect } from '../../../../game/world/types';
 import { WORLD_LEGEND } from '../../../../game/world/regions/world';
@@ -23,8 +23,20 @@ import { gameToLonLat } from '../../../../game/world/geo';
 
 const EARTH_W = E_COLS * E_CW, EARTH_H = E_ROWS * E_CH;
 
-/** 전지구 컴파일 마스크 — world와 같은 legend(문자 체계를 extends로 상속받았다) */
-export const EARTH_MAP: CompiledMap = compileMap(E_CW, E_CH, WORLD_LEGEND, EARTH_MASK_ROWS);
+/** 지구 마스크의 눈 불투명도 배율 — 위도선 이상 육지는 눈으로 덮는다(필드·미니맵과 같은 진하기) */
+export const EARTH_SNOW_OPACITY = 1;
+
+let cachedEarthMap: CompiledMap | null = null;
+
+/** 전지구 컴파일 마스크 — world와 같은 legend(문자 체계를 extends로 상속받았다).
+ *  눈은 필드·미니맵과 같은 진하기로 찍는다 — 위도선 이상 육지는 눈으로 덮는다.
+ *  정적 import 시점이 아니라 첫 사용 시점에 컴파일해, 무거운 지형 생성 실패가 앱 초기화를
+ *  막지 않고 모달 렌더 루프의 try/catch에서 안내·재시도로 처리되게 한다. */
+export function earthMap(): CompiledMap {
+  cachedEarthMap ??= compileMap(E_CW, E_CH, WORLD_LEGEND, EARTH_MASK_ROWS, undefined,
+    snowFieldOf(EARTH_WINDOW, E_ROWS, E_COLS, EARTH_SNOW_OPACITY));
+  return cachedEarthMap;
+}
 
 // 화면 크기 — 지구(5760×2717)를 폭 1280에 맞춘다(세계지도 2배 확대).
 // 배면만 커지고 모달 표시 폭은 .pf-modal-worldmap(전역 스타일, 레이어 밖)이 min(1280px, 96vw)로
@@ -49,6 +61,21 @@ export function implementedRect(): Rect {
   return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
 }
 
+/** 날짜변경선에서 이만큼(월드 px, ≈0.06°) 안에 있으면 마커를 반대편 끝에도 그린다.
+ *  마커 점 지름(4px)의 절반이라, 경계를 걸친 점만 양 끝에 반쪽씩 보이고 경계에서 조금
+ *  떨어진 플레이어에는 완전한 점이 두 곳에 생기지 않는다. */
+export const ATLAS_SEAM_MARKER_BAND = 2;
+
+/** 세계지도에 그릴 플레이어 마커 지점 — 아틀라스는 평면(무한 팬 없음)이라 끝을 넘는 사본 대신,
+ *  경계에 붙은 플레이어를 반대편 끝에서 같은 거리만큼 안쪽에 하나 더 그린다.
+ *  세계 x는 [bounds.x, bounds.x + bounds.w)이고 양 끝이 같은 자리다. */
+export function seamMarkerCopies(player: Point): Point[] {
+  const b = WORLD_BOUNDS;
+  const fromWest = player.x - b.x, fromEast = b.x + b.w - player.x;
+  if (Math.min(fromWest, fromEast) > ATLAS_SEAM_MARKER_BAND) return [{ x: player.x, y: player.y }];
+  return [{ x: player.x, y: player.y }, { x: b.x + b.w - fromWest, y: player.y }];
+}
+
 const HARBORS: { name: string; anchor: { x: number; y: number } }[] = [
   { name: '부산항', anchor: WORLD_ANCHORS.harbor },
   { name: '마닐라항', anchor: WORLD_ANCHORS.manila },
@@ -56,6 +83,7 @@ const HARBORS: { name: string; anchor: { x: number; y: number } }[] = [
   { name: '투아마시나항', anchor: WORLD_ANCHORS.toamasina },
   { name: '월비스베이항', anchor: WORLD_ANCHORS.walvisbay },
   { name: '리스본항', anchor: WORLD_ANCHORS.lisbon },
+  { name: '니올레순항', anchor: WORLD_ANCHORS.nyalesund },
 ];
 
 /** 지구 전체 1회 렌더 — 호출자가 오프스크린 캔버스에 캐시한다(모달 열림당 1회).
@@ -107,7 +135,10 @@ export function renderAtlasOverlay(
   // 점멸 점 — 지금 서 있는 곳 (마을은 경위도가 없어 표시하지 않는다 — 항구 점이 고향을 가리킨다)
   const blink = (Math.sin(t * 6) + 1) / 2 > 0.35;
   if (player && blink) {
-    const d = toDisplay(player);
-    R(ctx, d.x - 2, d.y - 2, 4, 4, '#ffffff');
+    // 경계에 붙었으면 반대편 끝에도 하나 더 — "여기서 저쪽으로 이어진다"
+    for (const p of seamMarkerCopies(player)) {
+      const d = toDisplay(p);
+      R(ctx, d.x - 2, d.y - 2, 4, 4, '#ffffff');
+    }
   }
 }

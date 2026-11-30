@@ -14,7 +14,7 @@ interface FerryVeilProps {
 
 // 여객선 빠른 이동의 화면 전환 덮개 — 검은 막의 농도만 그린다. 게임 화면 전체(PC는 사이드바, 모바일은 탭 줄과 시트까지)를 덮으려고
 // 스테이지 바깥의 창 층 자리에 fixed로 그린다. 스테이지는 자체 쌓임 맥락이라 안에서는 탭 줄을 덮을 수 없다. 포인터·일반 키 입력은 막지 않되 전환 중 Esc는 차단한다.
-// 모션 줄이기 설정이면 덮개 없이 바로 옮긴다.
+// OS 모션 설정과 무관하게 항상 덮개를 그려 전환을 보여 준다.
 export default function FerryVeil(props: FerryVeilProps) {
   useKeyScope(e => {
     if (e.key !== 'Escape') return;
@@ -39,31 +39,23 @@ export default function FerryVeil(props: FerryVeilProps) {
       t.done = true;
       latest.current.onDone();
     };
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!t.started) {
       t.started = true;
       t.start = performance.now();
-      if (reduced) {
+      latest.current.onSurface();
+    }
+    const tick = () => {
+      const elapsed = performance.now() - t.start;
+      if (!t.moving && elapsed >= FERRY_MOVE_AT_MS) {
         t.moving = true;
-        void latest.current.onMove().then(finish);
-      } else {
-        latest.current.onSurface();
+        void latest.current.onMove().then(() => { t.settledAt = performance.now() - t.start; });
       }
-    }
-    if (!reduced) {
-      const tick = () => {
-        const elapsed = performance.now() - t.start;
-        if (!t.moving && elapsed >= FERRY_MOVE_AT_MS) {
-          t.moving = true;
-          void latest.current.onMove().then(() => { t.settledAt = performance.now() - t.start; });
-        }
-        const f = ferryFrame(elapsed, t.settledAt);
-        if (f.phase === 'done') { finish(); return; }
-        setVeil(f.veil);
-        frame = requestAnimationFrame(tick);
-      };
+      const f = ferryFrame(elapsed, t.settledAt);
+      if (f.phase === 'done') { finish(); return; }
+      setVeil(f.veil);
       frame = requestAnimationFrame(tick);
-    }
+    };
+    frame = requestAnimationFrame(tick);
     return () => { mounted.current = false; cancelAnimationFrame(frame); };
   }, []);
 

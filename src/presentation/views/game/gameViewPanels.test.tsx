@@ -16,7 +16,7 @@ import { resetFortuneModalSession } from '../../../features/fortune/service/fort
 import { resetCanvasCover } from '../../layouts/game-stage/canvasCover';
 import type { NoticeItem } from '../../../game/rules/live';
 import type { EventsSnapshot } from '../../../platform/api';
-import { boardingOf } from '../../../game/world';
+import { boardingOf, resumePoint, schoolsOf } from '../../../game/world';
 import { resetKeyScopes } from '../../ui/hotkeys';
 import { resetOpenWindows } from '../../ui/openWindows';
 import { resetMinimapVisible } from '../../../features/display/service/minimapVisible';
@@ -30,11 +30,16 @@ const noticeMock = vi.hoisted(() => ({
 }));
 const eventMock = vi.hoisted(() => ({
   snap: null as EventsSnapshot | null,
-  players: [] as Array<{ uid: string; nick: string; boat: number; fame: number; look: { shirt: number; pants: number; hat: string | null } }>,
+  players: [] as Array<{ uid: string; nick: string; boat: number; fame: number; look: { outfit: string; hat: string | null } }>,
 }));
 
 const bountyMock = vi.hoisted(() => ({
   snap: null as BountySnapshot | null,
+}));
+
+const fieldMock = vi.hoisted(() => ({
+  onLeaveEventZone: undefined as (() => void) | undefined,
+  playerPosRef: undefined as { current: { x: number; y: number } | null } | undefined,
 }));
 
 vi.mock('../../../features/live/service/useNotices', () => ({
@@ -63,7 +68,13 @@ vi.mock('../../../features/live/service/useLive', async importOriginal => {
 vi.mock('../../../features/bounty/service/useBounty', () => ({
   useBounty: () => ({ snap: bountyMock.snap, loaded: true, failed: false, offline: bountyMock.snap === null, refresh: vi.fn() }),
 }));
-vi.mock('../../layouts/game-stage/Field', () => ({ default: () => null }));
+vi.mock('../../layouts/game-stage/Field', () => ({
+  default: (props: { onLeaveEventZone?: () => void; playerPosRef?: { current: { x: number; y: number } | null } }) => {
+    fieldMock.onLeaveEventZone = props.onLeaveEventZone;
+    fieldMock.playerPosRef = props.playerPosRef;
+    return null;
+  },
+}));
 
 const originalConfigured = api.auth.isConfigured;
 const originalMatchMedia = window.matchMedia;
@@ -81,6 +92,7 @@ function fakeContext(): CanvasRenderingContext2D {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   resetCanvasCover();
   resetWhatsNewSession();
   resetTutorialSession();
@@ -98,6 +110,8 @@ beforeEach(() => {
   eventMock.snap = null;
   eventMock.players = [];
   bountyMock.snap = null;
+  fieldMock.onLeaveEventZone = undefined;
+  fieldMock.playerPosRef = undefined;
   api.auth.isConfigured = false;
   window.matchMedia = ((query: string) => ({
     matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {},
@@ -267,7 +281,7 @@ describe('GameView 패널 초기화', () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '활성 효과 없음' }));
+    fireEvent.click(screen.getByRole('button', { name: /^적용 중인 효과\. 도시락 없음/ }));
     expect(screen.getByRole('dialog', { name: '적용 중인 효과' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '전체 보너스 보기' }));
@@ -275,7 +289,7 @@ describe('GameView 패널 초기화', () => {
     expect(screen.getByRole('button', { name: '보너스' }).className).toContain('active');
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '활성 효과 없음' }));
+    fireEvent.click(screen.getByRole('button', { name: /^적용 중인 효과\. 도시락 없음/ }));
     fireEvent.click(screen.getByRole('button', { name: '가방 열기' }));
     expect(screen.queryByRole('dialog', { name: '적용 중인 효과' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '아이템' })).toHaveAttribute('aria-pressed', 'true');
@@ -513,7 +527,7 @@ describe('GameView 패널 초기화', () => {
 
   it('championship 구역에서는 바다 튜토리얼 없이 PresenceChip으로 접속 인원을 표시한다', () => {
     eventMock.players = [
-      { uid: 'p2', nick: '선원2', boat: 1, fame: 10, look: { shirt: 1, pants: 1, hat: null } },
+      { uid: 'p2', nick: '선원2', boat: 1, fame: 10, look: { outfit: 'fisher', hat: null } },
     ];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -914,6 +928,202 @@ describe('GameView 이벤트 구역 전환 및 미니맵 지도 차단', () => {
       expect(setToast).toHaveBeenCalledWith('부산항에 도착했어요.');
       await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
       expect(screen.queryByText('원래 있던 곳으로 돌아가고 있어요.')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Field의 onLeaveEventZone 콜백이 호출되면 leaveEventZone 전환과 도착 토스트를 실행한다', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseGame = { ...newState(), boat: 1, tutorials: [...TUTORIAL_IDS] };
+      const dispatch = vi.fn(async () => ({
+        status: 'ok' as const,
+        state: { ...baseGame, location: { kind: 'base' as const, id: 'harbor' as const } },
+        result: { type: 'none' as const },
+      }));
+      const onPlace = vi.fn();
+      const setToast = vi.fn();
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+      render(
+        <QueryClientProvider client={client}>
+          <GameView
+            game={{ ...baseGame, location: { kind: 'region', id: 'championship' } }}
+            scene={{ kind: 'region', id: 'championship' }}
+            entryPos={null}
+            placeSeq={0}
+            dispatch={dispatch}
+            setToast={setToast}
+            onScene={() => {}}
+            onPlace={onPlace}
+            log={[]}
+            syncLabel={null}
+            syncState="on"
+            guestProgress="nothing"
+            account="dev@localhost"
+            accountChecked={true}
+            accountFailed={false}
+            uid="u1"
+            nickname="테스터"
+            onRename={async () => null}
+            onAuthChanged={async () => {}}
+            onResync={async () => {}}
+          />
+        </QueryClientProvider>,
+      );
+
+      expect(fieldMock.onLeaveEventZone).toBeTypeOf('function');
+      act(() => {
+        fieldMock.onLeaveEventZone?.();
+      });
+
+      expect(screen.getByText('원래 있던 곳으로 돌아가고 있어요.')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(350); });
+      expect(dispatch).toHaveBeenCalledWith({ type: 'leaveEventZone' });
+      expect(onPlace).toHaveBeenCalledWith({ kind: 'base', id: 'harbor' });
+      expect(setToast).toHaveBeenCalledWith('부산항에 도착했어요.');
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.queryByText('원래 있던 곳으로 돌아가고 있어요.')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('이벤트 구역에서 나오면 입장 전 해역 좌표로 돌아온다', async () => {
+    vi.useFakeTimers();
+    try {
+      const school = schoolsOf('world', '2026-12-01')[0];
+      const expected = resumePoint('world', { region: 'world', x: school.x, y: school.y });
+      expect(expected).not.toBeNull();
+
+      const baseGame = {
+        ...newState(),
+        boat: 3,
+        location: { kind: 'region' as const, id: 'world' as const },
+        tutorials: [...TUTORIAL_IDS],
+      };
+      eventMock.snap = {
+        now: '2026-12-01T12:00:00.000Z',
+        events: [{
+          id: 'ev-champ',
+          kind: 'championship',
+          title: '강태공 선수권 대회',
+          description: '분지 호수 대회',
+          startsAt: '2026-12-01T00:00:00.000Z',
+          endsAt: '2026-12-11T12:00:00.000Z',
+          active: true,
+          config: {},
+        }],
+        trio: null,
+        championship: {
+          eventId: 'ev-champ',
+          score: 0,
+          bestFishId: null,
+          bestFishScore: 0,
+          catches: 0,
+          dex: {},
+          hatsGranted: [],
+          pendingGold: 0,
+          pendingFame: 0,
+          rank: null,
+          top: [],
+        },
+        draw: null,
+      };
+      const dispatch = vi.fn(async (action: { type: string }) => {
+        if (action.type === 'enterEventZone') {
+          return {
+            status: 'ok' as const,
+            state: {
+              ...baseGame,
+              location: { kind: 'region' as const, id: 'championship' as const },
+              eventReturn: { kind: 'region' as const, id: 'world' as const },
+            },
+            result: { type: 'none' as const },
+          };
+        }
+        return {
+          status: 'ok' as const,
+          state: { ...baseGame, eventReturn: null },
+          result: { type: 'none' as const },
+        };
+      });
+      const onPlace = vi.fn();
+      const setToast = vi.fn();
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+      const { rerender } = render(
+        <QueryClientProvider client={client}>
+          <GameView
+            game={baseGame}
+            scene={{ kind: 'region', id: 'world' }}
+            entryPos={null}
+            placeSeq={0}
+            dispatch={dispatch}
+            setToast={setToast}
+            onScene={() => {}}
+            onPlace={onPlace}
+            log={[]}
+            syncLabel={null}
+            syncState="on"
+            guestProgress="nothing"
+            account="dev@localhost"
+            accountChecked={true}
+            accountFailed={false}
+            uid="u1"
+            nickname="테스터"
+            onRename={async () => null}
+            onAuthChanged={async () => {}}
+            onResync={async () => {}}
+          />
+        </QueryClientProvider>,
+      );
+
+      act(() => { if (fieldMock.playerPosRef) fieldMock.playerPosRef.current = { x: school.x, y: school.y }; });
+
+      fireEvent.click(screen.getByRole('button', { name: '이벤트' }));
+      fireEvent.click(screen.getByRole('button', { name: /강태공 선수권 대회/ }));
+      fireEvent.click(screen.getByRole('button', { name: '입장하기' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(350); });
+      expect(dispatch).toHaveBeenCalledWith({ type: 'enterEventZone', eventId: 'ev-champ' });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+
+      rerender(
+        <QueryClientProvider client={client}>
+          <GameView
+            game={{ ...baseGame, location: { kind: 'region', id: 'championship' } }}
+            scene={{ kind: 'region', id: 'championship' }}
+            entryPos={null}
+            placeSeq={0}
+            dispatch={dispatch}
+            setToast={setToast}
+            onScene={() => {}}
+            onPlace={onPlace}
+            log={[]}
+            syncLabel={null}
+            syncState="on"
+            guestProgress="nothing"
+            account="dev@localhost"
+            accountChecked={true}
+            accountFailed={false}
+            uid="u1"
+            nickname="테스터"
+            onRename={async () => null}
+            onAuthChanged={async () => {}}
+            onResync={async () => {}}
+          />
+        </QueryClientProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: '이벤트' }));
+      fireEvent.click(screen.getByRole('button', { name: /강태공 선수권 대회/ }));
+      fireEvent.click(screen.getByRole('button', { name: '나가기' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(350); });
+
+      expect(onPlace).toHaveBeenLastCalledWith({ kind: 'region', id: 'world' }, expected);
+      expect(sessionStorage.getItem('pf-event-return:u1')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     } finally {
       vi.useRealTimers();
     }

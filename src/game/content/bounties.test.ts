@@ -22,6 +22,7 @@ const REWARDS: Record<string, Record<string, number>> = {
   madagascar: { easy: 700000, normal: 1500000, hard: 3000000, named: 5500000 },
   southatlantic: { easy: 3000000, normal: 6500000, hard: 15000000, named: 25000000 },
   northatlantic: { easy: 15000000, normal: 25000000, hard: 55000000, named: 100000000 },
+  arctic: { easy: 65000000, normal: 135000000, hard: 270000000, named: 550000000 },
 };
 
 describe('bounties 데이터 계약', () => {
@@ -79,17 +80,21 @@ describe('bounties 데이터 계약', () => {
   });
 });
 
-describe('남대서양·북대서양 현상금', () => {
-  it('의뢰 구역 6개, 수배 창구는 월비스베이항·리스본항, 네임드는 각 2종이다', () => {
-    expect(new Set(BOUNTIES.map(q => q.zone)).size).toBe(6);
+describe('남대서양·북대서양·북극해 현상금', () => {
+  it('의뢰 구역 7개, 수배 창구는 월비스베이항·리스본항·니올레순항, 대서양·북극해 네임드는 각 2종이다', () => {
+    expect(new Set(BOUNTIES.map(q => q.zone)).size).toBe(7);
     expect(BOUNTY_PORT_ZONE.walvisbay).toBe('southatlantic');
     expect(BOUNTY_PORT_ZONE.lisbon).toBe('northatlantic');
+    expect(BOUNTY_PORT_ZONE.nyalesund).toBe('arctic');
     const saNamed = BOUNTIES.filter(q => q.zone === 'southatlantic' && q.difficulty === 'named');
     expect(saNamed.map(q => q.targetFish)).toEqual(['adamastor', 'jasconius']);
     expect(saNamed.map(q => q.reward)).toEqual([25000000, 25000000]);
     const naNamed = BOUNTIES.filter(q => q.zone === 'northatlantic' && q.difficulty === 'named');
     expect(naNamed.map(q => q.targetFish)).toEqual(['gloucester-serpent', 'guabancex']);
     expect(naNamed.map(q => q.reward)).toEqual([100000000, 100000000]);
+    const arcNamed = BOUNTIES.filter(q => q.zone === 'arctic' && q.difficulty === 'named');
+    expect(arcNamed.map(q => q.targetFish)).toEqual(['kalupiruk', 'aupallovik']);
+    expect(arcNamed.map(q => q.reward)).toEqual([550000000, 550000000]);
   });
 });
 

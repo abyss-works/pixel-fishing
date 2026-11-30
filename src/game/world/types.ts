@@ -55,7 +55,8 @@ export type TriggerDef =
       /** 경계 봉합(오픈월드) — 지정하면 스폰 텔레포트 대신 상대 지역의 마주 보는 가장자리에서
        *  벗어난 자리 좌표를 보존해 입장한다(edge=top/bottom이면 x, left/right면 y 보존).
        *  미지정이면 목적지 pack.spawn에서 시작(거점 항로 — 포구→항구 앞). */
-      entry?: { edge: Edge } };
+      entry?: { edge: Edge } }
+  | { rect: Rect; action: 'leaveEventZone' };                       // 이벤트 구역 도보 퇴장
 
 export interface MapLabel {
   text: string; x: number; y: number;
@@ -73,6 +74,9 @@ export type Decoration = {
 export interface MapCellDef {
   /** 육지 — sail 지역에서 통행 불가. 렌더러는 풀+모래테로 찍는다 */
   land?: boolean;
+  /** 육지 표면 — 생략하면 풀(grass). ice는 빙하·만년설, glacier는 작은 빙하 패치 팔레트로
+   *  찍는다(이동 판정은 모두 land와 같다) */
+  landStyle?: 'grass' | 'ice' | 'glacier';
   /** 물 — walk 지역에서 통행 불가 */
   water?: boolean;
   style?: WaterStyleId;   // 물 색 토큰 (WATER_STYLE)
@@ -99,6 +103,29 @@ export interface CompiledMap {
   originX: number; originY: number;
   codes: Uint8Array;
   palette: (MapCellDef | undefined)[];
+  /** 위도 기반 눈 전이 — 없으면 눈을 찍지 않는다(마을 등 비지구 마스크) */
+  snow?: SnowField;
+}
+
+/** 위도 기반 눈 — 58N부터 63N까지 확률·밀도가 올라가고 63N 이상은 0.98로 포화된다
+ *  (남반구 자산은 fromLat/toLat로 조정) */
+export interface SnowField {
+  /** 첫 행 북쪽 가장자리의 위도 */
+  latTop: number;
+  /** 행 하나가 내려가는 위도(양수) */
+  latPerRow: number;
+  /** 첫 열 서쪽 가장자리의 경도 */
+  lonLeft: number;
+  /** 열 하나가 동쪽으로 가는 경도(양수) */
+  lonPerCol: number;
+  /** 이 위도 아래는 눈 0 */
+  fromLat?: number;
+  /** 이 위도 이상은 거의 전부 덮는다 */
+  toLat?: number;
+  /** 해상도와 무관한 공통 눈 격자(도) — 필드·미니맵·세계지도가 같은 지점에서 같은 눈을 갖는다 */
+  snowGrid?: { lon: number; lat: number };
+  /** 눈 불투명도 배율(기본 1). 지구 마스크처럼 눈이 지도 가독성을 해치는 화면은 1보다 작게 둔다 */
+  opacity?: number;
 }
 
 /** 지역 소개 — 사이드바 지역 탭·도감 서브탭용 로어/팁 (구 게임 데이터 REGION_INFO 흡수) */
@@ -122,6 +149,9 @@ export interface RegionPack {
    *  이 값으로 px↔m 스케일을 파생한다(1° 위도 ≈ 111,320m). walk 지역(마을)은 없음. */
   geoWindow?: { lonMin: number; lonMax: number; latMin: number; latMax: number };
   movement: 'walk' | 'sail';
+  /** 동서 원통 — true면 x를 [bounds.x, bounds.x + bounds.w) 주기로 잇는다. y는 유한하다.
+   *  world(대양)만 켠다. 마을·챔피언십은 지금처럼 사각 경계다. */
+  wrapX?: boolean;
   /** 구역 id 단일 지정 — walk 지역이 기본 'village' 대신 다른 구역(championship 등)일 때 쓴다 */
   zone?: ZoneId;
   /** 다른 플레이어(실시간 접속자)를 이 지역에서도 그릴지 여부 — sail이 아닌 이벤트 도보 구역용 */

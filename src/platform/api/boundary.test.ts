@@ -77,9 +77,11 @@ const INITIAL_PRESENTATION_GAME_VALUE_IMPORTS: Record<string, readonly string[]>
   'presentation/layouts/game-stage/Field.tsx': ['FISH', 'SPOTS', 'boatGateText', 'nextBoatText', 'zoneById'],
   'presentation/ui/SizeBar.tsx': ['BIG_CATCH_PERCENTILE'],
   'presentation/ui/artifactEffects.ts': ['MUTATION_WEIGHTS', 'artifactEffectsAt', 'artifactExtraCookChanceAt'],
+  'presentation/ui/CostumeBadge.tsx': ['DEFAULT_LOOK'],
+  'presentation/ui/OutfitBadge.tsx': ['DEFAULT_LOOK', 'LEGACY_SNOWMAN_ITEMS', 'outfitById'],
   'presentation/ui/fish/InstanceLine.tsx': ['sizePercentile'],
   'presentation/ui/fish/RarityTag.tsx': ['DISPLAY_GRADE', 'RARITY'],
-  'presentation/ui/hud/CatchCard.tsx': ['RARITY', 'formName', 'priceOf'],
+  'presentation/ui/hud/CatchCard.tsx': ['formName'],
   'presentation/ui/hud/Minimap.tsx': ['topZoneOf', 'zoneById', 'zoneOfSpot'],
   'presentation/views/admin/tabs/BalanceLiveSection.tsx': ['SPOTS', 'boatNameOf'],
   'presentation/views/admin/tabs/FishTab.tsx': ['FISH', 'RARITY', 'SPOTS'],
@@ -109,12 +111,13 @@ const INITIAL_PRESENTATION_GAME_VALUE_IMPORTS: Record<string, readonly string[]>
   'presentation/views/overlays/bounty/boardParts.tsx': ['GAME_DAY_RESET_TEXT'],
   'presentation/views/overlays/facility/BoatPanel.tsx': ['AUTO_ENERGY_BOAT'],
   'presentation/views/overlays/facility/EnergyTab.tsx': ['formatEnergy'],
-  'presentation/views/overlays/facility/FacilityModal.tsx': ['hatById', 'isBountyPort'],
+  'presentation/views/overlays/facility/FacilityModal.tsx': ['costumeById', 'hatById', 'isBountyPort', 'outfitById'],
   'presentation/views/overlays/facility/RecipeTab.tsx': ['formatEnergy'],
   'presentation/views/overlays/ferry/FerryModal.tsx': ['fastTravelTargets', 'zoneById'],
   'presentation/views/overlays/guild/GuildManageTab.tsx': ['GUILD_JOIN_MODES', 'checkGuildName'],
   'presentation/views/overlays/guild/GuildModal.tsx': ['GUILD_MAX_MEMBERS'],
   'presentation/views/overlays/guild/GuildSkillsTab.tsx': ['applyDonation'],
+  'presentation/views/overlays/events/EventTourneyDetail.tsx': ['DEFAULT_LOOK'],
   'presentation/views/overlays/letter/LetterModal.tsx': ['LETTER_MAX'],
   'presentation/views/overlays/live/ChatBar.tsx': ['CHAT_MAX_LENGTH'],
   'presentation/views/overlays/patchnotes/PatchNotesModal.tsx': ['PATCH_NOTES'],
@@ -123,7 +126,7 @@ const INITIAL_PRESENTATION_GAME_VALUE_IMPORTS: Record<string, readonly string[]>
   'presentation/views/overlays/stats/RodTab.tsx': ['boatNameOf'],
   'presentation/views/overlays/stats/StatsModal.tsx': ['powerHelpText'],
   'presentation/views/overlays/tutorial/TutorialModal.tsx': ['BOUNTY_DAILY_CAP', 'CHALLENGE_MISS_LIMIT', 'GAME_DAY_RESET_TEXT', 'TICKET_EXPIRY_TEXT'],
-  'presentation/views/overlays/wardrobe/WardrobePanel.tsx': ['HATS', 'LOOK_PRESETS', 'PANTS_COLORS', 'SHIRT_COLORS', 'hatById'],
+  'presentation/views/overlays/wardrobe/WardrobePanel.tsx': ['DEFAULT_LOOK', 'HATS', 'LOOK_PRESETS', 'PANTS_COLORS', 'SHIRT_COLORS', 'hatById'],
   'presentation/views/overlays/whats-new/FishArtPreview.tsx': ['FISH'],
 };
 
@@ -187,7 +190,8 @@ describe('src 구조 경계', () => {
       if (owner === 'src-root') return false;
       if (owner === 'core') return parts.length !== 2;
       if (owner === 'features') return !FEATURE_CONCERN_DIRS.has(parts[2] ?? '');
-      if (path === 'platform/observability.ts') return false;
+      if (path === 'platform/observability.ts' || path === 'platform/observability.test.ts'
+        || path === 'platform/clientMetrics.ts' || path === 'platform/clientMetrics.test.ts') return false;
       return !CONCERN_DIRS[owner]?.has(parts[1] ?? '');
     });
     expect(offenders).toEqual([]);
@@ -368,6 +372,71 @@ describe('src 구조 경계', () => {
     }
     expect(added).toEqual([]);
     expect(stale).toEqual([]);
+  });
+
+  describe('효과 재생 구조', () => {
+    /** 값 import만 모은다(type import와 `type` 항목 제외). 대상은 src 기준 정규화 경로(확장자 없음) */
+    function valueImports(path: string, src: string): Array<{ target: string; names: string[] }> {
+      const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+      const out: Array<{ target: string; names: string[] }> = [];
+      const re = /\bimport\s+([\s\S]*?)\s+from\s+["']([^"']+)["']/g;
+      let match: RegExpExecArray | null;
+      while ((match = re.exec(code)) !== null) {
+        const clause = match[1].trim();
+        if (!match[2].startsWith('.') || /^type\b/.test(clause)) continue;
+        const names: string[] = [];
+        const named = /\{([\s\S]*?)\}/.exec(clause);
+        if (named) {
+          for (const part of named[1].split(',')) {
+            const item = part.trim();
+            if (item && !/^type\s+/.test(item)) names.push(item.split(/\s+as\s+/)[0].trim());
+          }
+        }
+        out.push({ target: normalize(`${dir}/${match[2]}`).replace(/\.js$/, ''), names });
+      }
+      return out;
+    }
+    const appSources = () => Object.entries(sources)
+      .map(([key, src]) => ({ path: sourcePath(key), src }))
+      .filter(({ path }) => !isTestFile(path) && /\.tsx?$/.test(path));
+
+    it('효과 강도와 중재 판정의 값은 요청 창구만 가져다 쓴다', () => {
+      const guarded: Record<string, readonly string[]> = {
+        'features/display/model/fxPolicy': ['fxIntensityOf', 'mediateFx', 'createFxMediatorState', 'FX_RENDERERS'],
+        'features/display/model/toastPolicy': ['FX_ONLY_RULES'],
+      };
+      const allowed = new Set(['features/display/service/fxPlayback.ts', 'features/display/model/fxPolicy.ts']);
+      const offenders: string[] = [];
+      for (const { path, src } of appSources()) {
+        if (allowed.has(path)) continue;
+        for (const { target, names } of valueImports(path, src)) {
+          for (const name of guarded[target] ?? []) {
+            if (names.includes(name)) offenders.push(`${path}: ${name}`);
+          }
+        }
+      }
+      expect(offenders).toEqual([]);
+    });
+
+    it('동작 줄이기 미디어 질의 문자열을 비테스트 소스에 두지 않는다', () => {
+      const offenders = Object.entries(sources)
+        .map(([key, src]) => ({ path: sourcePath(key), src }))
+        .filter(({ path, src }) => !isTestFile(path) && src.includes('prefers-reduced-motion'))
+        .map(({ path }) => path);
+      expect(offenders).toEqual([]);
+    });
+
+    it('점프 길이 상수는 렌더링 계층과 요청 창구만 가져다 쓴다', () => {
+      const offenders: string[] = [];
+      for (const { path, src } of appSources()) {
+        if (path.startsWith('game/rendering/') || path === 'features/display/service/fxPlayback.ts') continue;
+        for (const { target, names } of valueImports(path, src)) {
+          if (target.endsWith('/schoolView') && names.includes('JUMP_S')) offenders.push(path);
+        }
+      }
+      expect(offenders).toEqual([]);
+    });
   });
 
   it('효과 규칙 모듈의 공개 함수 시그니처에 효과 기본값을 두지 않는다', () => {

@@ -10,6 +10,7 @@ import { fmtGold } from './presentation/ui/format';
 import { resetBagView } from './presentation/views/game/tabs/bag/bagView';
 import { resetCanvasCover } from './presentation/layouts/game-stage/canvasCover';
 import { resetTimeOverride } from './features/gameplay/service/timeOverride';
+import { resetSchoolDay } from './features/gameplay/service/schoolDay';
 import { resetFishArtStyle } from './features/display/service/fishArtStyle';
 import { resetToastEnabled } from './features/display/service/toastEnabled';
 import { resetAlerts } from './platform/api/attention';
@@ -120,6 +121,7 @@ beforeEach(() => {
   resetBagView();     // 가방 보기 설정은 모듈 전역이라 케이스 사이에 새로 시작해야 한다
   resetCanvasCover(); // 캔버스 덮개도 모듈 전역
   resetTimeOverride(); // 시간대 고정도 모듈 전역 (남으면 밤/낮 캐치가 오염된다)
+  resetSchoolDay(); // 어군 날짜 store도 모듈 전역 (남으면 날짜 픽스처가 오염된다)
   resetFishArtStyle(); // 물고기 그래픽 선택도 모듈 전역
   resetToastEnabled(); // 플로팅 토스트 표시 설정도 모듈 전역
   resetAlerts(); // 알림 선호도 모듈 전역
@@ -145,12 +147,12 @@ afterEach(() => {
 // ---------- 집(마을 거점): 가구 클릭 → 정비 탭 인라인 패널 ----------
 
 describe('마을 랭킹 게시판', () => {
-  it('게시판 클릭 → 5탭(명성·도감 3종·네임드 토벌) 랭킹 창이 열린다(로컬 모드는 연결 안내)', async () => {
+  it('게시판 클릭 → 랭킹·도감 탭과 세부 분류를 가진 랭킹 창이 열린다(로컬 모드는 연결 안내)', async () => {
     seed({});
     render(<App />);
     clickFurniture('rank');
     const dialog = screen.getByRole('heading', { name: '랭킹' }).closest('[role="dialog"]') as HTMLElement;
-    for (const label of ['명성', '도감(일반)', '도감(돌연변이)', '도감(네임드)', '네임드 토벌']) {
+    for (const label of ['랭킹', '도감', '명성', '판매골드', '네임드 토벌']) {
       expect(within(dialog).getByRole('button', { name: label })).toBeInTheDocument();
     }
     await waitFor(() => expect(within(dialog).getByText('랭킹은 연결된 상태에서만 볼 수 있어요.')).toBeInTheDocument());
@@ -467,19 +469,34 @@ describe('R3: 도감 탭 (지역 서브탭)', () => {
     expect(screen.queryByText('???')).not.toBeInTheDocument();
   });
 
-  it('활성 도감 탭 재클릭 = 일반→돌연변이→네임드 보기 순환', () => {
+  it('활성 도감 탭 재클릭 = 일반→네임드→이벤트 보기 순환 · 일반 안쪽 돌연변이 토글', () => {
     seed({ dex: { crucian: { normal: rec(3), variant: rec(1) } } });
     render(<App />);
     clickTab('도감');
-    clickTab('도감'); // 활성 상태에서 한 번 더 → 돌연변이 보기
     expect(screen.getByRole('button', { name: '도감' })).toHaveClass('active');
-    expect(screen.getByRole('heading', { name: /^돌연변이/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^일반 어종/ })).toBeInTheDocument();
+    expect(screen.getByText('붕어')).toBeInTheDocument();
+
+    // 일반 탭 안쪽 돌연변이 토글 — 제목은 '일반 어종'을 유지하고 (n/n) 수치에만 돌연변이 색이 적용된다
+    fireEvent.click(screen.getByRole('button', { name: '돌연변이' }));
+    const variantHeading = screen.getByRole('heading', { name: /^일반 어종/ });
+    expect(variantHeading).toBeInTheDocument();
+    expect(within(variantHeading).getByText(/^\(\d+\/\d+\)$/)).toHaveClass('text-mutation');
     expect(screen.getByText('황금 붕어')).toBeInTheDocument(); // 발견한 변이는 변이 이름
     expect(screen.getByText('1마리 잡음')).toBeInTheDocument(); // 변이 폼 별도 마릿수 (v7)
     expect(screen.getAllByText('???').length).toBe(11); // 나머지 변이는 미확인
-    clickTab('도감');
+    fireEvent.click(screen.getByRole('button', { name: '돌연변이' }));
+    const normalHeading = screen.getByRole('heading', { name: /^일반 어종/ });
+    expect(normalHeading).toBeInTheDocument();
+    expect(within(normalHeading).getByText(/^\(\d+\/\d+\)$/)).not.toHaveClass('text-mutation');
+
+    clickTab('도감'); // 활성 상태에서 한 번 더 → 네임드 보기
+    expect(screen.getByRole('button', { name: '도감' })).toHaveClass('active');
     expect(screen.getByRole('heading', { name: /^네임드/ })).toBeInTheDocument();
+    clickTab('도감'); // 네임드 → 이벤트 보기
+    expect(screen.getByRole('heading', { name: /^이벤트 어종/ })).toBeInTheDocument();
     clickTab('도감'); // 끝에서 처음으로
+    expect(screen.getByRole('heading', { name: /^일반 어종/ })).toBeInTheDocument();
     expect(screen.getByText('붕어')).toBeInTheDocument();
   });
 
@@ -499,8 +516,7 @@ describe('R3: 도감 탭 (지역 서브탭)', () => {
     seed({}); // 시작 씬 = 마을 → 도감 열람 존도 마을이지만 네임드는 첫 수배 존(태평양)을 대신 보인다
     render(<App />);
     clickTab('도감');
-    clickTab('도감');
-    clickTab('도감');
+    clickTab('도감'); // 일반 → 네임드
     expect(screen.getByRole('heading', { name: /^네임드/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^마을/ })).not.toBeInTheDocument();
     expect(screen.getByText('???')).toBeInTheDocument(); // 메갈로돈 미획득
@@ -979,7 +995,7 @@ describe('지역 탭: 수역 정보 슬롯 — 가까운 수역 ↔ 진입 상�
     // 존 계층화 — 로어 슬롯은 항상 존 정보 ('고향 마을')
     expect(screen.getByRole('heading', { name: '고향 마을' })).toBeInTheDocument();
     expect(screen.getAllByText('마을 연못').length).toBeGreaterThan(0);
-    expect(screen.queryByText('태평양')).not.toBeInTheDocument();      // 다른 지역 수역 미노출
+    expect(screen.queryByText('태평양 연안')).not.toBeInTheDocument(); // 다른 지역 수역 미노출
     // 사거리 내 어군이 없으면 어군 목록만 — 어종 카드는 사거리 진입 시
     expect(screen.queryByText('붕어')).not.toBeInTheDocument();
     // 등급 분포 테이블 — 마을 존 서브트리 (연못·강)
@@ -1253,15 +1269,14 @@ describe('가방 탭: 조회 + 어종 잠금 (전부 판매 제외)', () => {
     seed({});
     render(<App />);
     fireEvent.keyDown(document, { key: '3' });
-    fireEvent.keyDown(document, { key: '3' });
-    fireEvent.keyDown(document, { key: '3' }); // 일반 → 돌연변이 → 네임드
+    fireEvent.keyDown(document, { key: '3' }); // 일반 → 네임드
     const zone = () => [...document.querySelectorAll('aside button[aria-pressed="true"]')].at(-1)?.textContent ?? '';
     expect(zone()).toMatch(/^태평양/); // 마을은 수배가 없어 첫 수배 해역을 대신 보인다
     fireEvent.keyDown(document, { key: 'Tab' });
     expect(zone()).toMatch(/^동남아/);
   });
 
-  it('같은 숫자를 다시 누르면 보기가 순환한다 — 가방 물고기→아이템→유물 · 도감 일반→돌연변이→네임드', () => {
+  it('같은 숫자를 다시 누르면 보기가 순환한다 — 가방 물고기→아이템→유물 · 도감 일반→네임드→이벤트', () => {
     seed({});
     render(<App />);
     const active = () => (document.querySelector('.pf-tabbar button.active')?.textContent ?? '')
@@ -1282,10 +1297,13 @@ describe('가방 탭: 조회 + 어종 잠금 (전부 판매 제외)', () => {
     expect(active()).toBe('도감');
     expect(screen.getByRole('button', { name: '일반' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(document, { key: '3' });
-    expect(screen.getByRole('heading', { name: /^돌연변이/ })).toBeInTheDocument();
-    fireEvent.keyDown(document, { key: '3' });
+    expect(screen.getByRole('button', { name: '네임드' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: /^네임드/ })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: '3' });
+    expect(screen.getByRole('button', { name: '이벤트' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: /^이벤트 어종/ })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: '3' });
+    expect(screen.getByRole('button', { name: '일반' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: /^일반 어종/ })).toBeInTheDocument();
   });
 
@@ -1483,7 +1501,13 @@ describe('가방 탭: 조회 + 어종 잠금 (전부 판매 제외)', () => {
     fireEvent.click(screen.getByLabelText('자동 잠금'));
     // 먼저 확인 창 — 풀리는 수를 알려 준다. 정리하기를 눌러야 바뀐다
     expect(screen.getByText(/가장 큰 물고기 한 마리만/)).toBeInTheDocument();
-    expect(screen.getByText(/잠금 해제/).textContent).toContain('1');
+    expect(screen.getByText(/잠금 해제/, { selector: 'span' }).textContent).toContain('1');
+    // 확인 창은 무엇이 바뀌는지 물고기 이름과 크기로 알려 준다
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/40\.0cm 붕어/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/55\.0cm 돌연변이 붕어/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/33\.0cm 잉어/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/12\.0cm 붕어/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '정리' }));
     openRow('붕어');
     openRow('잉어');
@@ -1497,6 +1521,49 @@ describe('가방 탭: 조회 + 어종 잠금 (전부 판매 제외)', () => {
     fireEvent.click(screen.getByLabelText('자동 잠금'));
     expect(screen.getByText(/정리할 잠금이 없어요/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '정리' })).toBeNull();
+  });
+
+  it('자동 잠금 — 정리 대상이 많으면 앞 3마리만 보여 주고 나머지는 외 N마리로 뭉뚱그린다', () => {
+    seed({ bag: [
+      inst('crucian', 'normal', 40),
+      inst('carp', 'normal', 33),
+      inst('minnow', 'normal', 12),
+      inst('loach', 'normal', 20),
+      inst('catfish', 'normal', 50),
+    ] });
+    render(<App />);
+    clickTab(/^가방/);
+    fireEvent.click(screen.getByLabelText('자동 잠금'));
+    const dialog = screen.getByRole('dialog');
+    // 큰 것부터 앞 3마리 — 정렬 순서를 고정한다
+    expect(within(dialog).getByText(/50\.0cm 메기, 40\.0cm 붕어, 33\.0cm 잉어 외 2마리/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/12\.0cm 피라미/)).toBeNull();
+  });
+
+  it('자동 잠금 — 확인 창 내역은 크기 미상을 미상으로, 변이 고유명 경로를 가방 목록과 맞춘다', () => {
+    seed({
+      bag: [
+        { ...inst('crucian', 'variant', 55), size: null },
+        inst('carp', 'normal', null),
+      ],
+      dex: { crucian: { variant: rec(1, 55) } },
+    });
+    render(<App />);
+    clickTab(/^가방/);
+    fireEvent.click(screen.getByLabelText('자동 잠금'));
+    const dialog = screen.getByRole('dialog');
+    // 크기 미상은 미상으로 표기하고, 일반 미발견+변이만 보유면 가방과 같은 변이 고유명을 쓴다
+    expect(within(dialog).getByText(/미상 돌연변이 황금 붕어/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/미상 잉어/)).toBeInTheDocument();
+  });
+
+  it('자동 잠금 — 콘텐츠에서 삭제된 어종도 내역의 마릿수에서 빠뜨리지 않는다', () => {
+    seed({ bag: [inst('carp', 'normal', 33), inst('ghostfish', 'normal', 20)] });
+    render(<App />);
+    clickTab(/^가방/);
+    fireEvent.click(screen.getByLabelText('자동 잠금'));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/ghostfish/)).toBeInTheDocument();
   });
 
   it('가공 플랜트선 보유 시 바다에서도 가방 하단 기운 얻기 버튼으로 기운 얻기 창을 연다', () => {
@@ -1633,7 +1700,7 @@ describe('스탯창 — 자원 바 클릭 진입 (v0.6.1)', () => {
     openTab('낚싯대');
     expect(dialog.getByText('왕복 속도')).toBeInTheDocument();
     expect(dialog.getByText('입질 최소 대기')).toBeInTheDocument();
-    expect(dialog.getByText('방치 효율')).toBeInTheDocument();
+    expect(dialog.getByText('방치 배수')).toBeInTheDocument();
     expect(dialog.getByRole('row', { name: /마을 연못/ })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(dialog.getByRole('row', { name: /마을 강/ }));
     expect(dialog.getByRole('row', { name: /마을 강/ })).toHaveAttribute('aria-selected', 'true');

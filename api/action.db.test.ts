@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 // 액션 엔드포인트 특성 테스트 — 같은 입력에 같은 응답과 같은 DB 상태가 나오는지 실제 Postgres로 고정한다.
 // 스냅샷은 데이터 계층 전환 전 구현으로 기록했다. 전환 뒤 구현도 이 스냅샷을 그대로 통과해야 한다.
 // 난수는 고정 시드, 시각은 고정된 가짜 시계, uid는 테스트 번호로 고정한다.
@@ -11,7 +12,7 @@ import type { ServerMessage } from '../src/game/rules/live.js';
 import { saveChat } from './_data/chat.js';
 import { liveIdentity } from './_data/profile.js';
 import { attachLive } from './_server/live.js';
-import { provideBroadcastCatchFx, provideSetFame, provideSetNick } from './_server/livePresence.js';
+import { provideBroadcastCatchFx, provideSetBoat, provideSetFame, provideSetNick } from './_server/livePresence.js';
 import type { CatchFxPayload } from './_server/livePresence.js';
 import { achievementById } from '../src/game/content/achievements.js';
 import { artifactById, artifactLevelCost } from '../src/game/content/artifacts.js';
@@ -26,10 +27,14 @@ import { SNAPSHOT_EVERY, upgradeCost } from '../src/game/rules/balance.js';
 import { endedFirstCatch, newFirstCatch } from '../src/game/rules/firstCatch.js';
 import { FORTUNE_CATALOG, luckMultOf } from '../src/game/rules/fortune.js';
 import type { DailyFortune } from '../src/game/rules/fortune.js';
-import { FISH, LICENSE_GRADES, WALK_BAG_CAP, newState, sellSelected, zoneDexMissing } from '../src/game/rules/logic.js';
+import {
+  FISH, LICENSE_GRADES, WALK_BAG_CAP, newState, redZoneCenter, sellSelected, zoneDexMissing,
+} from '../src/game/rules/logic.js';
 import type { GameState } from '../src/game/rules/logic.js';
+import { powerZones, rodAxes } from '../src/game/rules/stats.js';
 import { NAMED_PITY_CATCHES, PITY_DONE, SPECIES_PITY_K } from '../src/game/rules/pity.js';
 import { APP_VERSION } from '../src/version.js';
+import { ACTIVE_CLIENT_HOLD_MS } from './action.js';
 import { database } from './_db/client.js';
 import {
   LOCAL_ORIGIN, callAction, captureRealClock, dumpUser, fish, normalize, seedUser, seededRandom,
@@ -662,9 +667,9 @@ describe('첫 액션 시딩 뒤 도감', () => {
 });
 
 describe('현상금 — 클리어 기준 한도와 만료', () => {
-  // NOW(2030-03-04 KST 14:06)가 속한 게임 날짜는 그날 KST 04:00에 시작했다
-  const DAY_START = '2030-03-03T19:00:00.000Z';
-  const BEFORE_START = '2030-03-03T18:59:59.999Z';
+  // NOW(2030-03-04 KST 14:06)가 속한 게임 날짜는 그날 KST 06:00에 시작했다
+  const DAY_START = '2030-03-03T21:00:00.000Z';
+  const BEFORE_START = '2030-03-03T20:59:59.999Z';
   const pacificState = (): Partial<GameState> => ({ dex: zoneDex('pacific', 'named'), location: at('harbor') });
   const namedState = (): Partial<GameState> => ({ dex: zoneDex('pacific', 'named'), location: at('harbor') });
   const offered = (uid: string, difficulty: 'easy' | 'normal' | 'hard' | 'named', day = TODAY_KST) =>
@@ -763,7 +768,7 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
     expect((await accept(uid, offered(uid, 'named').id)).status).toBe(200);
   });
 
-  it('클리어 뒤에는 같은 날 수주하지 못하고 다음 게임 날짜(KST 04:00 정각)부터 수주한다', async () => {
+  it('클리어 뒤에는 같은 날 수주하지 못하고 다음 게임 날짜(KST 06:00 정각)부터 수주한다', async () => {
     const uid = await seed({ state: pacificState() });
     const first = offered(uid, 'easy');
     expect((await accept(uid, first.id)).status).toBe(200);
@@ -772,11 +777,11 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
     expect((await deliver(uid, first.id)).status).toBe(200);
     after(4000);
     expect(await accept(uid, offered(uid, 'normal').id)).toMatchObject({ status: 422, body: { error: 'daily-cleared' } });
-    // 다음 날 KST 03:59:59.999 — 아직 같은 게임 날짜다
-    vi.setSystemTime(Date.parse('2030-03-04T18:59:59.999Z'));
+    // 다음 날 KST 05:59:59.999 — 아직 같은 게임 날짜다
+    vi.setSystemTime(Date.parse('2030-03-04T20:59:59.999Z'));
     expect(await accept(uid, offered(uid, 'normal').id)).toMatchObject({ status: 422, body: { error: 'daily-cleared' } });
-    // 04:00 정각 — 다음 게임 날짜, 일일 의뢰도 그날 것으로 바뀐다
-    vi.setSystemTime(Date.parse('2030-03-04T19:00:00.000Z'));
+    // 06:00 정각 — 다음 게임 날짜, 일일 의뢰도 그날 것으로 바뀐다
+    vi.setSystemTime(Date.parse('2030-03-04T21:00:00.000Z'));
     expect((await accept(uid, offered(uid, 'normal', '2030-03-05').id)).status).toBe(200);
   });
 
@@ -790,12 +795,12 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
     expect(await questIds(uid)).toEqual([offered(uid, 'named').id, held.id].sort());
   });
 
-  it('오늘 배정은 게임 날짜로 정한다 — KST 04:00 전에는 전날 배정 의뢰만 수주한다', async () => {
+  it('오늘 배정은 게임 날짜로 정한다 — KST 06:00 전에는 전날 배정 의뢰만 수주한다', async () => {
     let n = 5000;
     const differs = (u: string) => offered(u, 'easy', '2030-03-03').id !== offered(u, 'easy', '2030-03-04').id;
     while (!differs(testUid(n))) n++;
     const uid = await seed({ uid: testUid(n), state: pacificState() });
-    vi.setSystemTime(Date.parse('2030-03-03T18:59:59.000Z')); // 2030-03-04 KST 03:59:59
+    vi.setSystemTime(Date.parse('2030-03-03T20:59:59.000Z')); // 2030-03-04 KST 05:59:59
     expect(await accept(uid, offered(uid, 'easy', '2030-03-04').id)).toMatchObject({ status: 422, body: { error: 'bad-request' } });
     expect((await accept(uid, offered(uid, 'easy', '2030-03-03').id)).status).toBe(200);
   });
@@ -810,7 +815,7 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
       expect(await questIds(uid)).toEqual([quest.id]); // 만료 행은 응답 뒤 정리로 지워졌다
     });
 
-    it('수주 시각이 04:00 정각이면 오늘 몫이라 만료되지 않는다 — 1ms 전과 갈린다', async () => {
+    it('수주 시각이 06:00 정각이면 오늘 몫이라 만료되지 않는다 — 1ms 전과 갈린다', async () => {
       const onTime = await seed({ state: pacificState() });
       await progressRow(onTime, offered(onTime, 'normal').id, 0, DAY_START);
       expect(await accept(onTime, offered(onTime, 'easy').id)).toMatchObject({ status: 422, body: { error: 'quest-active' } });
@@ -875,7 +880,7 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
       await progressRow(uid, 'pacific-easy-common', 10, BEFORE_START);          // 만료
       await progressRow(uid, 'pacific-named-megalodon', 0, BEFORE_START);       // 만료 + 도전권
       await ticketRow(uid, 'pacific-named-megalodon', '2030-03-03T18:30:00.000Z');
-      await progressRow(uid, 'pacific-normal-common', 0, DAY_START);            // 04:00 정각 — 오늘 몫
+      await progressRow(uid, 'pacific-normal-common', 0, DAY_START);            // 06:00 정각 — 오늘 몫
       await progressRow(uid, 'pacific-hard-legendary', 2, '2030-02-01T00:00:00.000Z'); // 마쳤다(수량 2) — 보상 대기
       await progressRow(uid, 'seasia-named-leviathan', 0, NOW);                 // 오늘 수주 + 도전권
       await ticketRow(uid, 'seasia-named-leviathan', NOW);
@@ -889,7 +894,7 @@ describe('현상금 — 클리어 기준 한도와 만료', () => {
       const uid = await seed({ state: { boat: 1 } });
       const named = offered(uid, 'named');
       await progressRow(uid, named.id, 0, DAY_START);
-      await ticketRow(uid, named.id, DAY_START);           // KST 04:00 발급 — NOW(KST 14:06)는 10시간 뒤
+      await ticketRow(uid, named.id, DAY_START);           // KST 06:00 발급 — NOW(KST 14:06)는 8시간 뒤
       expect((await callAction(userToken(uid), { type: 'resolveChallenge', questId: named.id, success: true, hits: 99, misses: 0 })).status)
         .toBe(200);
     });
@@ -1056,7 +1061,7 @@ describe('캐치 간격과 활성 창', () => {
   const CLIENT_A = '11111111-1111-4111-8111-111111111111';
   const CLIENT_B = '22222222-2222-4222-8222-222222222222';
   const ago = (ms: number) => new Date(Date.parse(NOW) - ms).toISOString();
-  const column = async (uid: string, name: 'last_catch_at' | 'active_client') =>
+  const column = async (uid: string, name: 'last_catch_at' | 'active_client' | 'active_client_at') =>
     (await env.client.query(`select ${name} as v from public.saves_current where user_id = $1`, [uid])).rows[0].v as unknown;
 
   it('직전 캐치로부터 낚시 한 사이클이 지나지 않은 catch는 429와 Retry-After 헤더로 응답한다', async () => {
@@ -1080,27 +1085,84 @@ describe('캐치 간격과 활성 창', () => {
     expect((await column(uid, 'last_catch_at') as Date).toISOString()).toBe(NOW);
   });
 
-  it('활성 창이 아닌 창의 액션은 423이다', async () => {
-    const uid = await seed({ state: {}, activeClient: CLIENT_A });
+  it('다른 창이 2분 안에 조작했으면 그 밖의 창 액션은 423이다', async () => {
+    const uid = await seed({ state: {}, activeClient: CLIENT_A, activeClientAt: NOW });
     expect(await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' }, { clientId: CLIENT_B }))
       .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
     expect(await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' }, { clientId: CLIENT_A }))
       .toMatchObject({ status: 200 });
   });
 
-  it('boot한 창이 활성 창이 되고 이전 창의 액션은 423이 된다', async () => {
-    const uid = await seed({ state: {}, activeClient: CLIENT_A });
+  it('boot는 다른 창의 활성 창을 밀어내지 않는다', async () => {
+    const uid = await seed({ state: {}, activeClient: CLIENT_A, activeClientAt: NOW });
     expect(await callAction(userToken(uid), { type: 'boot', buildId: 'dev' }, { clientId: CLIENT_B }))
       .toMatchObject({ status: 200 });
-    expect(await column(uid, 'active_client')).toBe(CLIENT_B);
+    expect(await column(uid, 'active_client')).toBe(CLIENT_A);
+    expect((await column(uid, 'active_client_at') as Date).toISOString()).toBe(NOW);
     vi.setSystemTime(Date.parse(NOW) + 60_000);
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+  });
+
+  it('첫 게임 액션이 활성 창을 차지하고, 그 창의 다음 액션이 시각을 갱신한다', async () => {
+    const uid = await seed({ state: { gold: 10_000 } });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+    expect(await column(uid, 'active_client')).toBe(CLIENT_B);
+    expect((await column(uid, 'active_client_at') as Date).toISOString()).toBe(NOW);
+    vi.setSystemTime(Date.parse(NOW) + 60_000);
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+    expect((await column(uid, 'active_client_at') as Date).toISOString()).toBe(new Date(Date.parse(NOW) + 60_000).toISOString());
+  });
+
+  it('마지막 조작 뒤 인계 기준 시간이 지나면 다른 창의 액션이 활성 창을 이어받는다', async () => {
+    const uid = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: ago(ACTIVE_CLIENT_HOLD_MS + 1_000) });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+    expect(await column(uid, 'active_client')).toBe(CLIENT_B);
+    expect((await column(uid, 'active_client_at') as Date).toISOString()).toBe(NOW);
+    // 권한을 넘겨받은 뒤에는 이전 창의 액션이 423이다
     expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_A }))
       .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+  });
+
+  it('인계 기준 시간 경계에서는 지난 것으로 보고 이어받고, 1ms 이르면 거부한다', async () => {
+    const held = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: ago(ACTIVE_CLIENT_HOLD_MS - 1) });
+    expect(await callAction(userToken(held), { type: 'upgradeRod' }, { clientId: CLIENT_B }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+
+    const due = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: ago(ACTIVE_CLIENT_HOLD_MS) });
+    expect(await callAction(userToken(due), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+    expect(await column(due, 'active_client')).toBe(CLIENT_B);
+  });
+
+  it('423 뒤 접속에 실은 인계 요청은 그 창에 창을 넘긴다', async () => {
+    const uid = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: NOW });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+    expect(await callAction(userToken(uid), { type: 'boot', buildId: 'dev' },
+      { clientId: CLIENT_B, headers: { 'x-claim-window': '1' } })).toMatchObject({ status: 200 });
+    expect(await column(uid, 'active_client')).toBe(CLIENT_B);
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_A }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }, { clientId: CLIENT_B })).toMatchObject({ status: 200 });
+  });
+
+  it('인계 요청은 접속에만 적용되고 다른 액션의 창 판정을 바꾸지 않는다', async () => {
+    const uid = await seed({ state: { gold: 10_000 }, activeClient: CLIENT_A, activeClientAt: NOW });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' },
+      { clientId: CLIENT_B, headers: { 'x-claim-window': '1' } }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
+    expect(await column(uid, 'active_client')).toBe(CLIENT_A);
   });
 
   it('활성 창 기록이 없으면 창 식별자 없이도 받는다', async () => {
     const uid = await seed({ state: {} });
     expect(await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' })).toMatchObject({ status: 200 });
+  });
+
+  it('활성 창 기록이 있으면 창 식별자 없는 게임 액션은 423이다', async () => {
+    const uid = await seed({ state: {}, activeClient: CLIENT_A, activeClientAt: NOW });
+    expect(await callAction(userToken(uid), { type: 'upgradeRod' }))
+      .toMatchObject({ status: 423, body: { error: 'session-replaced' } });
   });
 });
 
@@ -1126,10 +1188,10 @@ describe('항구 빠른 이동', () => {
 describe('옷장', () => {
   const saved = async (uid: string) => {
     const { rows } = await env.client.query('select gold, data from public.saves_current where user_id = $1', [uid]);
-    return { gold: Number(rows[0].gold), look: rows[0].data.look, hats: rows[0].data.hats };
+    return { gold: Number(rows[0].gold), look: rows[0].data.look, hats: rows[0].data.hats, outfits: rows[0].data.outfits };
   };
 
-  it('모자 구매, 착용, 옷 바꾸기가 저장에 남는다', async () => {
+  it('모자 구매, 착용, 의상 입기가 저장에 남는다', async () => {
     const uid = await seed({ state: { gold: 120_000 } });
     const buy = await callAction(userToken(uid), { type: 'buyHat', hat: 'cap-red' });
     expect(buy.status).toBe(200);
@@ -1137,9 +1199,17 @@ describe('옷장', () => {
     const wear = await callAction(userToken(uid), { type: 'wearHat', hat: 'cap-red' });
     expect(wear.status).toBe(200);
     vi.setSystemTime(Date.parse(NOW) + 4000);
-    const clothes = await callAction(userToken(uid), { type: 'changeClothes', shirt: 6, pants: 1 });
+    const buyOutfit = await callAction(userToken(uid), { type: 'buyOutfit', outfit: 'raincoat' });
+    expect(buyOutfit.status).toBe(200);
+    vi.setSystemTime(Date.parse(NOW) + 6000);
+    const clothes = await callAction(userToken(uid), { type: 'wearOutfit', outfit: 'raincoat' });
     expect(clothes.status).toBe(200);
-    expect(await saved(uid)).toEqual({ gold: 70_000, look: { shirt: 6, pants: 1, hat: 'cap-red' }, hats: ['cap-red'] });
+    expect(await saved(uid)).toEqual({
+      gold: 20_000,
+      look: { shirt: 0, pants: 0, hat: 'cap-red', outfit: 'raincoat', costume: null },
+      hats: ['cap-red'],
+      outfits: ['raincoat'],
+    });
   });
 
   it('골드가 모자라거나 갖지 않은 모자는 거부하고 저장을 바꾸지 않는다', async () => {
@@ -1148,7 +1218,7 @@ describe('옷장', () => {
     vi.setSystemTime(Date.parse(NOW) + 2000);
     expect((await callAction(userToken(uid), { type: 'wearHat', hat: 'cap-red' })).body).toMatchObject({ error: 'hat-not-owned' });
     vi.setSystemTime(Date.parse(NOW) + 4000);
-    expect((await callAction(userToken(uid), { type: 'changeClothes', shirt: 12, pants: 0 })).status).toBe(422);
+    expect((await callAction(userToken(uid), { type: 'wearOutfit', outfit: 'nope' })).status).toBe(422);
     expect((await saved(uid)).gold).toBe(49_999);
   });
 });
@@ -2126,7 +2196,7 @@ describe('오늘의 운세', () => {
     return { version: Number(rows[0].version), gold: Number(rows[0].gold), fortune: rows[0].data.fortune };
   };
 
-  it('boot 첫 접속 시 오늘의 운세를 고정해 저장하고, 같은 게임 날짜 내 재접속(04:00 경계 전)에는 바뀌지 않는다', async () => {
+  it('boot 첫 접속 시 오늘의 운세를 고정해 저장하고, 같은 게임 날짜 내 재접속(06:00 경계 전)에는 바뀌지 않는다', async () => {
     const uid = await seed({ state: { fortune: null } });
 
     const firstRes = await callAction(userToken(uid), { type: 'boot', buildId: 'dev' });
@@ -2142,8 +2212,8 @@ describe('오늘의 운세', () => {
     });
     expect(firstScalars.fortune).toEqual(firstSaved.fortune);
 
-    // 같은 게임 날짜의 마지막 시각(KST 03:59:59)에 재접속해도 운세는 그대로다
-    vi.setSystemTime(new Date('2030-03-04T18:59:59.000Z'));
+    // 같은 게임 날짜의 마지막 시각(KST 05:59:59)에 재접속해도 운세는 그대로다
+    vi.setSystemTime(new Date('2030-03-04T20:59:59.000Z'));
     const sameDayRes = await callAction(userToken(uid), { type: 'boot', buildId: 'dev' });
     expect(sameDayRes.status).toBe(200);
     const sameDayScalars = (sameDayRes.body as { patch: { scalars: { fortune: DailyFortune | null } } }).patch.scalars;
@@ -2153,11 +2223,11 @@ describe('오늘의 운세', () => {
     expect(sameDayScalars.fortune).toEqual(firstSaved.fortune);
   });
 
-  it('게임 날짜 경계(한국 시각 04:00) 이후 boot 시 새 게임 날짜의 운세로 갱신해 저장한다', async () => {
+  it('게임 날짜 경계(한국 시각 06:00) 이후 boot 시 새 게임 날짜의 운세로 갱신해 저장한다', async () => {
     const uid = await seed({ state: { fortune: { day: TODAY_KST, kind: 'fish', index: 3 } } });
 
-    // KST 2030-03-05 04:00:00 — 새 게임 날짜 '2030-03-05' 시작
-    vi.setSystemTime(new Date('2030-03-04T19:00:00.000Z'));
+    // KST 2030-03-05 06:00:00 — 새 게임 날짜 '2030-03-05' 시작
+    vi.setSystemTime(new Date('2030-03-04T21:00:00.000Z'));
     const nextDayRes = await callAction(userToken(uid), { type: 'boot', buildId: 'dev' });
     expect(nextDayRes.status).toBe(200);
     const nextDayScalars = (nextDayRes.body as { patch: { scalars: { fortune: DailyFortune | null } } }).patch.scalars;
@@ -2529,6 +2599,35 @@ describe('일반 의뢰 진행도 동기 반영', () => {
   });
 });
 
+describe('실시간 배 단계 갱신', () => {
+  it('배를 구매해 단계가 오르면 setBoat을 호출하고, 단계가 그대로면 호출하지 않는다', async () => {
+    const calls: Array<[string, number]> = [];
+    provideSetBoat((u, b) => { calls.push([u, b]); });
+    try {
+      const uid = await seed({ state: { boat: 0, gold: BOATS[0].price, fame: 500 } });
+
+      const rejectedBefore = await callAction(userToken(uid), { type: 'setNickname', nickname: '!' });
+      expect(rejectedBefore.status).toBe(422);
+      expect(calls).toEqual([]);
+
+      const bought = await callAction(userToken(uid), { type: 'buyBoat' });
+      expect(bought.status).toBe(200);
+      expect(calls).toEqual([[uid, 1]]);
+
+      const rejected = await callAction(userToken(uid), { type: 'setNickname', nickname: '!' });
+      expect(rejected.status).toBe(422);
+      expect(calls).toEqual([[uid, 1]]);
+
+      const guestUid = await seed({ uid: randomUUID(), email: null, state: { boat: 0, gold: BOATS[0].price, fame: 500 } });
+      const guestBought = await callAction(userToken(guestUid), { type: 'buyBoat' });
+      expect(guestBought.status).toBe(200);
+      expect(calls).toEqual([[uid, 1]]);
+    } finally {
+      provideSetBoat(() => {});
+    }
+  });
+});
+
 describe('실시간 명성 갱신', () => {
   it('명성이 오르는 액션이 커밋되면 setFame을 호출하고, 명성이 변하지 않거나 거부되면 호출하지 않는다', async () => {
     const calls: Array<[string, number]> = [];
@@ -2813,7 +2912,7 @@ describe('미완료 의뢰 포기', () => {
     expect(await callAction(userToken(uid), { type: 'abandonQuest', questId: quest.id }))
       .toMatchObject({ status: 422, body: { error: 'quest-not-active' } });
 
-    const beforeDayStart = '2030-03-03T18:59:59.999Z';
+    const beforeDayStart = '2030-03-03T20:59:59.999Z';
     await env.client.query(
       'insert into public.bounty_progress (user_id, zone, quest_id, progress, started_at) values ($1, $2, $3, 0, $4)',
       [uid, quest.zone, quest.id, beforeDayStart],
@@ -2980,14 +3079,14 @@ describe('주간 명성 집계', () => {
     expect((await env.client.query('select 1 from public.ranking_weekly_fame where user_id = $1', [conflictUid])).rows).toHaveLength(0);
   });
 
-  it('월요일 KST 04:00 경계를 지나면 새 week_start 행으로 분리 집계된다', async () => {
+  it('월요일 KST 06:00 경계를 지나면 새 week_start 행으로 분리 집계된다', async () => {
     const uid = await seed({ state: { firstCatch: endedFirstCatch(), fame: 0 } });
-    // 일요일 밤 ~ 월요일 KST 03:59:59 = 2030-03-10T18:59:59Z -> week_start = 2030-03-04
-    vi.setSystemTime(Date.parse('2030-03-10T18:59:59.000Z'));
+    // 일요일 밤 ~ 월요일 KST 05:59:59 = 2030-03-10T20:59:59Z -> week_start = 2030-03-04
+    vi.setSystemTime(Date.parse('2030-03-10T20:59:59.000Z'));
     expect((await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' })).status).toBe(200);
 
-    // 월요일 KST 04:00:15 = 2030-03-10T19:00:15Z (캐치 간격 충족) -> week_start = 2030-03-11
-    vi.setSystemTime(Date.parse('2030-03-10T19:00:15.000Z'));
+    // 월요일 KST 06:00:15 = 2030-03-10T21:00:15Z (캐치 간격 충족) -> week_start = 2030-03-11
+    vi.setSystemTime(Date.parse('2030-03-10T21:00:15.000Z'));
     expect((await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'good' })).status).toBe(200);
 
     const { rows } = await env.client.query<{ week_start: string; fame_gained: string }>(
@@ -2996,5 +3095,174 @@ describe('주간 명성 집계', () => {
     );
     expect(rows.map(r => r.week_start)).toEqual(['2030-03-04', '2030-03-11']);
     expect(rows.every(r => Number(r.fame_gained) > 0)).toBe(true);
+  });
+});
+
+describe('수동 캐치 redPos·redWidth 이벤트 기록', () => {
+  it('수동 캐치에는 redPos와 redWidth가 기록되고 auto 캐치에는 기록되지 않는다', async () => {
+    const manualUid = await seed({ state: { firstCatch: endedFirstCatch() } });
+    const manualRes = await callAction(userToken(manualUid), { type: 'catch', spot: 'pond', judgment: 'good' });
+    expect(manualRes.status).toBe(200);
+
+    const pz = powerZones({ ...newState(), firstCatch: endedFirstCatch() }, 'pond');
+    const expectedWidth = pz.red / 100;
+    const expectedPos = redZoneCenter(`${manualUid}:2`, pz.yellow / 100, expectedWidth);
+    const manualDump = await dumpUser(env.client, manualUid);
+    const manualCatch = (manualDump.events as { type: string; payload: Record<string, unknown> }[])
+      .find(e => e.type === 'catch');
+    expect(manualCatch?.payload.redPos).toBe(expectedPos);
+    expect(manualCatch?.payload.redWidth).toBe(expectedWidth);
+
+    const autoUid = await seed({ state: { firstCatch: endedFirstCatch() } });
+    const autoRes = await callAction(userToken(autoUid), { type: 'catch', spot: 'pond', judgment: 'auto' });
+    expect(autoRes.status).toBe(200);
+
+    const autoDump = await dumpUser(env.client, autoUid);
+    const autoCatch = (autoDump.events as { type: string; payload: Record<string, unknown> }[])
+      .find(e => e.type === 'catch');
+    expect(autoCatch?.payload).toBeDefined();
+    expect('redPos' in autoCatch!.payload).toBe(false);
+    expect('redWidth' in autoCatch!.payload).toBe(false);
+  });
+});
+
+describe('cook 동시 요청 경합과 기운 소진', () => {
+  it('동일 readVersion을 읽은 즉시 완료 미끼 cook 동시 요청은 [200, 409]를 반환하고 1회분 순차 요청의 두 번째는 422를 반환한다', async () => {
+    const recipe = recipeById('cook-bait-rare')!;
+    const commonCost = recipeCostStored(recipe, 'common');
+    const rareCost = recipeCostStored(recipe, 'rare');
+    const concurrentUid = await seed({
+      state: {
+        boat: COOKING_UNLOCK_BOAT,
+        location: at('home'),
+        items: { [ENERGY_ITEM_IDS.common]: commonCost * 2, [ENERGY_ITEM_IDS.rare]: rareCost * 2 },
+      },
+    });
+
+    const commitMod = await import('./_data/commit.js');
+    const origCommit = commitMod.commitAction;
+    let arrived = 0;
+    let releaseBarrier!: () => void;
+    const barrier = new Promise<void>(resolve => { releaseBarrier = resolve; });
+    const spy = vi.spyOn(commitMod, 'commitAction').mockImplementation(async (db, versionUpdate, fragments) => {
+      arrived += 1;
+      if (arrived === 2) releaseBarrier();
+      await barrier;
+      return origCommit(db, versionUpdate, fragments);
+    });
+
+    try {
+      const results = await Promise.all([
+        callAction(userToken(concurrentUid), { type: 'cook', recipe: recipe.id, count: 1 }),
+        callAction(userToken(concurrentUid), { type: 'cook', recipe: recipe.id, count: 1 }),
+      ]);
+      expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    } finally {
+      spy.mockRestore();
+    }
+
+    const seqUid = await seed({
+      state: {
+        boat: COOKING_UNLOCK_BOAT,
+        location: at('home'),
+        items: { [ENERGY_ITEM_IDS.common]: commonCost, [ENERGY_ITEM_IDS.rare]: rareCost },
+      },
+    });
+    const first = await callAction(userToken(seqUid), { type: 'cook', recipe: recipe.id, count: 1 });
+    expect(first.status).toBe(200);
+
+    vi.setSystemTime(Date.parse(NOW) + 2_000);
+    const second = await callAction(userToken(seqUid), { type: 'cook', recipe: recipe.id, count: 1 });
+    expect(second.status).toBe(422);
+  });
+});
+
+describe('게스트 동적 쿠폰 FOR UPDATE 재확인', () => {
+  it('사전 조회 뒤 max_redemptions가 설정되면 트랜잭션 내 재확인으로 403 account-only를 반환한다', async () => {
+    const uid = await seed({ email: null, state: {} });
+    await env.client.query(
+      `insert into public.coupons (code, gold, items, description, active, max_redemptions, per_account_limit)
+       values ('RACE-LIMITED-COUPON', 500, '[]'::jsonb, '경합 테스트', true, null, 1)`,
+    );
+
+    const commitMod = await import('./_data/commit.js');
+    const origCommit = commitMod.commitConsumingCode;
+    const spy = vi.spyOn(commitMod, 'commitConsumingCode').mockImplementationOnce(
+      async (withTx, consume, versionWrite, fragments) => {
+        await env.client.query(
+          `update public.coupons set max_redemptions = 10 where code = 'RACE-LIMITED-COUPON'`,
+        );
+        return origCommit(withTx, consume, versionWrite, fragments);
+      },
+    );
+
+    try {
+      const res = await callAction(userToken(uid), { type: 'redeemCoupon', code: 'RACE-LIMITED-COUPON' });
+      expect(res).toMatchObject({ status: 403, body: { error: 'account-only' } });
+
+      const redemptions = await env.client.query(
+        'select 1 from public.coupon_redemptions where user_id = $1',
+        [uid],
+      );
+      expect(redemptions.rows).toHaveLength(0);
+
+      const dump = await dumpUser(env.client, uid);
+      expect(Number((dump.saves_current[0] as { version: number | string }).version)).toBe(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('수동 캐치 claimCheck 이벤트 기록', () => {
+  it('수동 캐치에는 claimCheck(ok/mismatch/missing-pos)가 기록되고 응답 판정은 유지되며 auto에는 미기록된다', async () => {
+    const state = { firstCatch: endedFirstCatch(), rod: 2 };
+    const sweepMs = rodAxes({ ...newState(), ...state }).sweep.value * 1000;
+
+    const okUid = await seed({ state });
+    const okRes = await callAction(userToken(okUid), {
+      type: 'catch', spot: 'pond', judgment: 'good', biteElapsed: sweepMs * 0.5,
+    });
+    expect(okRes.status).toBe(200);
+    expect((okRes.body as { result: { type: string } }).result.type).toBe('catch');
+    const okDump = await dumpUser(env.client, okUid);
+    const okDbCatch = (okDump.events as { type: string; payload: Record<string, unknown> }[])
+      .find(e => e.type === 'catch');
+    expect(okDbCatch?.payload.judgment).toBe('good');
+    expect(okDbCatch?.payload.claimCheck).toBe('ok');
+
+    const mismatchUid = await seed({ state });
+    const mismatchRes = await callAction(userToken(mismatchUid), {
+      type: 'catch', spot: 'pond', judgment: 'good', biteElapsed: 0,
+    });
+    expect(mismatchRes.status).toBe(200);
+    expect((mismatchRes.body as { result: { type: string } }).result.type).toBe('catch');
+    const mismatchDump = await dumpUser(env.client, mismatchUid);
+    const mismatchDbCatch = (mismatchDump.events as { type: string; payload: Record<string, unknown> }[])
+      .find(e => e.type === 'catch');
+    expect(mismatchDbCatch?.payload.judgment).toBe('good');
+    expect(mismatchDbCatch?.payload.claimCheck).toBe('mismatch');
+
+    const missingUid = await seed({ state });
+    const missingRes = await callAction(userToken(missingUid), {
+      type: 'catch', spot: 'pond', judgment: 'good',
+    });
+    expect(missingRes.status).toBe(200);
+    expect((missingRes.body as { result: { type: string } }).result.type).toBe('catch');
+    const missingDump = await dumpUser(env.client, missingUid);
+    const missingDbCatch = (missingDump.events as { type: string; payload: Record<string, unknown> }[])
+      .find(e => e.type === 'catch');
+    expect(missingDbCatch?.payload.claimCheck).toBe('missing-pos');
+
+    const autoUid = await seed({ state });
+    const autoRes = await callAction(userToken(autoUid), {
+      type: 'catch', spot: 'pond', judgment: 'auto',
+    });
+    expect(autoRes.status).toBe(200);
+    const autoDump = await dumpUser(env.client, autoUid);
+    const autoDbCatch = (autoDump.events as { type: string; payload: Record<string, unknown> }[])
+      .find(e => e.type === 'catch');
+    expect(autoDbCatch?.payload).toBeDefined();
+    expect('claimCheck' in autoDbCatch!.payload).toBe(false);
   });
 });

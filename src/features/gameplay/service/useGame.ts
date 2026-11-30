@@ -16,16 +16,17 @@ import { BUILD_ID } from '../../../buildId';
 import { settleForcedEncounter, withForcedEncounter } from '../../bounty/service/forceEncounter';
 import { getPhaseOverride } from './timeOverride';
 import { fetchSession, isSessionRateLimited, sessionKey } from '../../account/service/session';
+import { waitUntilActivated } from '../../account/service/prerender';
 import { allowConsentGate, blockConsentGate, holdConsentGate, resetConsentGate } from '../../account/service/consentGate';
 import { guestProgress } from '../../account/model/accountRules';
 import { newlyClaimable } from '../../achievement/model/achievements';
-import { setSchoolDay } from './schoolDay';
+import { getSchoolDay, setSchoolDay, subscribeSchoolDay } from './schoolDay';
 import { queueFortuneModal, resetFortuneModalSession } from '../../fortune/service/fortuneModal';
 import { applyLocalNick, onNickEvent } from '../../live/service/useLive';
 import { setSharedProfileStatus } from './profileStatus';
 import type { ProfileStatus, SyncState } from './types';
 import { alertUpdate } from './updateAlert';
-import { isRetryExhausted, retryOnRateLimit } from './rateLimitRetry';
+import { retryOnRateLimit } from './rateLimitRetry';
 import { eventsKey } from '../../events/service/useEvents';
 import {
   emitEventSettleSound,
@@ -33,6 +34,8 @@ import {
   emitRewardClaimSound,
   emitShopSellSound,
 } from '../../sound/service/soundEvents';
+import { resetFxPlayback } from '../../display/service/fxPlayback';
+import { recordPipCatch, resetPipLiveState } from '../../pip/service/pipLiveStore';
 
 // 게임 상태 소유와 액션 흐름 조율 (계층: 서비스 — 서버 권위 v0.5.0)
 // 모든 상태 변경은 API가 제공한 게임 게이트웨이의 dispatch 하나로 흐른다 — http/local 구현은
@@ -50,6 +53,7 @@ const SYNC_LABEL: Record<SyncState, string | null> = {
 export const GUEST_VILLAGE_ONLY_TEXT = POLICY['guest-village-only'].message;
 
 const VILLAGE_GREETING_TEXT = '마을 연못 어군에서 낚시하고, 집에 들어가 정비해 보세요.';
+const SCHOOL_DAY_CHANGED_TEXT = '날이 밝아 어군이 새 자리로 옮겼어요. 하던 낚시는 멈췄으니 새 자리에서 찌를 다시 던져 주세요.';
 
 function isInitialVillageEntry(game: Pick<GameState, 'location' | 'fortune' | 'fame' | 'dex'>): boolean {
   return game.location.kind === 'region'
@@ -163,6 +167,18 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
   consentPromptRef.current = consentPrompt;
   const bootedRef = useRef(false);
   const greetedRef = useRef(false);
+  // 어군 날짜가 세션 중 바뀌면(서버 06:00 알림) 새 어군으로 바뀐 사실을 알린다.
+  // 접속·계정 교체의 초기 boot 설정은 알리지 않는다.
+  useEffect(() => {
+    let seen = getSchoolDay();
+    return subscribeSchoolDay(() => {
+      const next = getSchoolDay();
+      if (next === seen) return;
+      seen = next;
+      if (!bootedRef.current) return;
+      sendNotice(setToast, { kind: 'school.dayChanged', text: SCHOOL_DAY_CHANGED_TEXT });
+    });
+  }, [setToast]);
   const emitGreetingOnce = () => {
     if (greetedRef.current) return;
     greetedRef.current = true;
@@ -177,6 +193,16 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
+
+  const clearConsentGate = () => {
+    allowConsentGate();
+    setConsentPrompt({ consent: null, mismatch: false, error: null, busy: false });
+    setBlocker(c => (c === 'consent' ? null : c));
+    const resume = pendingResumeRef.current;
+    pendingResumeRef.current = null;
+    void client.invalidateQueries({ predicate: q => q.queryKey[0] !== 'session' });
+    if (resume) resumeFlowRef.current(resume);
+  };
 
   const openConsentGate = (initial?: ConsentStatus) => {
     if (!bootedRef.current && pendingResumeRef.current === null) {
@@ -195,12 +221,7 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
       .then(latest => {
         if (!mountedRef.current) return;
         if (!latest.required) {
-          allowConsentGate();
-          setConsentPrompt({ consent: null, mismatch: false, error: null, busy: false });
-          setBlocker(c => (c === 'consent' ? null : c));
-          const resume = pendingResumeRef.current;
-          pendingResumeRef.current = null;
-          if (resume) resumeFlowRef.current(resume);
+          clearConsentGate();
           return;
         }
         setConsentPrompt({ consent: latest, mismatch: false, error: null, busy: false });
@@ -295,6 +316,9 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
         }
         // 해역 일반 도감 100% 완성 알림 — 업적 잠금 여부와 무관하게 게스트 포함 모든 플레이어에게 알린다
         if (action.type === 'catch') {
+          if (r.result.type === 'catch') {
+            recordPipCatch(r.result, Date.now());
+          }
           const completedSpot = newlyCompletedSpotDex(prev.dex, r.state.dex, action.spot);
           if (completedSpot) {
             const spotName = spotById(completedSpot)?.name ?? completedSpot;
@@ -383,10 +407,10 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
   /** 서버 저장 상태 읽기 — 요청 속도 초과(429)면 기다렸다 다시 시도하고, 끝내 실패하면 network 실패로 던진다 */
   const loadSave = (signal: AbortSignal) => retryOnRateLimit(() => gameGatewayRef.current.load(), signal);
 
-  // 접속 기록 — DAU·리텐션의 정본(events)이고, 서버는 접속한 창을 계정의 활성 창으로 삼는다.
+  // 접속 기록 — DAU·리텐션의 정본(events)이다. 서버는 마지막으로 상태를 저장한 창을 계정의 조작 창으로 삼는다.
   // 세션 시작과 계정 교체마다 보내고, 응답이 올 때까지 플레이를 열지 않는다.
   // 요청 속도 초과(429)는 기다렸다 다시 시도하고, 약관 미동의(consent-required) 외 모든 실패(네트워크·5xx·401·423·426)도
-  // 삼키지 않고 전파해 active_client 갱신 없이 플레이 화면으로 넘어가지 않게 한다.
+  // 삼키지 않고 전파해, 접속을 마친 것으로 처리하지 않고 플레이 화면으로 넘어가지 않게 한다.
   const boot = async (signal: AbortSignal): Promise<void> => {
     try {
       await retryOnRateLimit(async () => { await dispatch({ type: 'boot', buildId: BUILD_ID }); }, signal);
@@ -417,6 +441,8 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
     setLoading(true);
     const signal = newRetryScope();
     try {
+      await waitUntilActivated(signal);
+      if (signal.aborted) return;
       let uid: string | null;
       try {
         uid = await fetchSession(client);
@@ -458,7 +484,7 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
           await dispatch({ type: 'import', save: init.game });
           api.storage.clearLegacySave(); // 브리지 성공 — 로컬 저장 사용 종료
         } catch (e) {
-          if (!(e instanceof AppError && e.kind === 'restricted' && !isConsentRequiredError(e))) throw e;
+          if (!(e instanceof AppError && e.kind === 'forbidden' && !isConsentRequiredError(e))) throw e;
         }
       }
       // 세션 시작에 1회, 새로고침마다 다시 센다.
@@ -501,7 +527,10 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
     setLoading(true);
     setProfileStatus('loading');
     setNickname(null);
-    if (api.auth.isConfigured) holdConsentGate();
+    if (api.auth.isConfigured) {
+      holdConsentGate();
+      setSync('connecting');
+    }
     try {
       if (api.auth.isConfigured && !skipConsent) {
         const consent = await retryOnRateLimit(() => api.auth.getAccountConsent(), signal);
@@ -521,6 +550,8 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
       if (signal.aborted) return false;
       guestRef.current = lookup.status !== 'account';
       resetFortuneModalSession();
+      resetPipLiveState();
+      resetFxPlayback();
       setGame(cloud ?? newState());
       await boot(signal);
       if (signal.aborted) return false;
@@ -536,7 +567,7 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
       if (signal.aborted) return false;
       setProfileStatus('error');
       const isConsent = isConsentRequiredError(e) || (e instanceof AppError && e.kind === 'consent-required');
-      if (isRetryExhausted(e) || isConsent) fail(e);
+      fail(e);
       if (isConsent) return false;
       throw e;
     } finally {
@@ -559,25 +590,13 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
           setConsentPrompt({ consent: res.consent, mismatch: true, error: null, busy: false });
           return;
         }
-        allowConsentGate();
-        setConsentPrompt({ consent: null, mismatch: false, error: null, busy: false });
-        setBlocker(c => (c === 'consent' ? null : c));
-        const resume = pendingResumeRef.current;
-        pendingResumeRef.current = null;
-        void client.invalidateQueries({ predicate: q => q.queryKey[0] !== 'session' });
-        if (resume) resumeFlowRef.current(resume);
+        clearConsentGate();
         return;
       }
       if (res.code === 'consent-version-mismatch') {
         const latest = await api.auth.getAccountConsent();
         if (!latest.required) {
-          allowConsentGate();
-          setConsentPrompt({ consent: null, mismatch: false, error: null, busy: false });
-          setBlocker(c => (c === 'consent' ? null : c));
-          const resume = pendingResumeRef.current;
-          pendingResumeRef.current = null;
-          void client.invalidateQueries({ predicate: q => q.queryKey[0] !== 'session' });
-          if (resume) resumeFlowRef.current(resume);
+          clearConsentGate();
           return;
         }
         setConsentPrompt({ consent: latest, mismatch: true, error: null, busy: false });
@@ -631,6 +650,8 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
     /** 개발 도구 계정 초기화 결과(state)를 즉시 반영하고 게이트웨이·프로필·조회 캐시를 동기화한다 */
     applyDevReset: async (state: GameState): Promise<void> => {
       resetFortuneModalSession();
+      resetPipLiveState();
+      resetFxPlayback();
       setGame(state);
       if (api.auth.isConfigured) {
         await readSave().catch(() => {});

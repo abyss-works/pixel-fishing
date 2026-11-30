@@ -28,7 +28,7 @@ const BORDER = {
 
 export type InsetBorder = keyof typeof BORDER;
 
-type InsetTag = 'div' | 'li' | 'section';
+type InsetTag = 'div' | 'li' | 'section' | 'button';
 
 export default function Inset({
   as: Tag = 'div',
@@ -39,6 +39,7 @@ export default function Inset({
   borderless,
   hoverAccent,
   className,
+  type,
   children,
   ...rest
 }: {
@@ -50,6 +51,8 @@ export default function Inset({
   borderless?: boolean;
   /** 마우스 호버·바깥 group 포커스 시 테두리와 바탕을 강조한다(툴팁 카드 등) */
   hoverAccent?: boolean;
+  /** as="button"일 때만 붙는 버튼 종류 */
+  type?: 'button' | 'submit' | 'reset';
   className?: string;
   children?: ReactNode;
 } & Omit<HTMLAttributes<HTMLElement>, 'title'>) {
@@ -59,7 +62,7 @@ export default function Inset({
                        !borderless && BORDER[border],
                        TONE[tone], divided && 'divide-y divide-line',
                        hoverAccent && 'transition-colors hover:border-accent hover:bg-(--inset-light) group-focus-visible:border-accent group-focus-visible:bg-(--inset-light)',
-                       className)} {...rest}>
+                       className)} {...(Tag === 'button' ? { type } : null)} {...rest}>
       {title && <h3 className="pf-accent text-base text-gold">{title}</h3>}
       {children}
     </Tag>

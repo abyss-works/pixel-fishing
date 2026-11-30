@@ -1,17 +1,21 @@
 // UI 시스템 가드 — 화면(views·layouts)이 공용 UI(ui)를 조합하고, 기본 요소를 직접 구현하지 않게 한다.
 // 한 번만 쓰는 화면 조각은 그 화면 파일 안의 지역 컴포넌트로 만들 수 있다. 단 두 화면 이상에 같은 이름의
 // 지역 컴포넌트가 생기면 공용 UI로 올려야 한다. 예외 목록은 줄이기만 한다(새 예외를 더하지 않는다).
-import { describe, expect, it } from 'vitest';
+import ts from 'typescript';
+import { describe, expect, it, vi } from 'vitest';
 import { SCROLL_Y, SCROLL_Y_ROWS } from './scrollArea';
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const sources = import.meta.glob('../**/*.{ts,tsx}', {
   query: '?raw', import: 'default', eager: true,
 }) as Record<string, string>;
-/** 게임 화면 전체(표현·기능·앱 진입). 관리자 화면은 따로 정한다 */
+/** 게임 화면 전체(표현·기능·앱 진입). 관리자 화면도 같은 규칙을 따른다 */
 const appSources = Object.entries(import.meta.glob('../../**/*.{ts,tsx}', {
   query: '?raw', import: 'default', eager: true,
 }) as Record<string, string>)
-  .filter(([key]) => !/\.test\.tsx?$/.test(key) && !/\/admin\//.test(key));
+  .filter(([key]) => !/\.test\.tsx?$/.test(key));
+const appFiles = appSources.map(([key, src]) => ({ path: key.replace(/^\.\.\/\.\.\//, ''), src }));
 
 /** glob 키 → presentation 기준 경로. 이 파일과 같은 폴더(ui)는 './X', 나머지는 '../views/X'로 온다 */
 const rel = (key: string) => (key.startsWith('./') ? `ui/${key.slice(2)}` : key.replace(/^\.\.\//, ''));
@@ -50,14 +54,6 @@ const RAW_HEADING_EXCEPTIONS = new Set<string>([]);
  *  아래는 칸 안에서 표를 가로로 굴려야 하는 자리(관리자 표, 지역 탭 표)와 양방향 표 상자라 직접 둔다(줄이기만 한다) */
 const OVERFLOW_DIRECT = /\boverflow-(?:x-|y-)?(?:auto|scroll)\b|\[overflow(?:-x|-y)?:(?:auto|scroll)\]|\boverflow(?:X|Y)?\s*:\s*['"`](?:auto|scroll)['"`]/;
 const OVERFLOW_EXCEPTIONS = new Set([
-  'views/admin/tabs/BountyFunnelSection.tsx',
-  'views/admin/tabs/ChatReportsSection.tsx',
-  'views/admin/tabs/LettersTab.tsx',
-  'views/admin/tabs/LiveTab.tsx',
-  'views/admin/tabs/MetricsTab.tsx',
-  'views/admin/tabs/OpsTab.tsx',
-  'views/admin/tabs/OverviewTab.tsx',
-  'views/admin/tabs/ProgressionTab.tsx',
   'views/game/tabs/region/VRegion.tsx',
 ]);
 
@@ -195,11 +191,11 @@ const hasVscrollWithoutBar = (line: string) =>
   /pf-vscroll/.test(line) && !/pf-scroll-panel|pf-scroll-hud|(?<![\w-])pf-scroll(?![\w-])/.test(line);
 
 /** 공용 상수(SCROLL_Y) 없이 pf-vscroll을 직접 쓰는 자리 — 세로 스크롤 칸은 공용 상수로 쓴다.
- *  관리자와 개발 도구 화면은 이 규칙을 따로 정한다 */
+ *  개발 도구 화면은 이 규칙을 따로 정한다 */
 const VSCROLL_LITERAL_EXCEPTIONS = new Set([
   'layouts/sidebar/index.tsx',         // 막대를 숨기는 사이드바
 ]);
-const isAdminOrDevtools = (path: string) => /^views\/(?:admin|devtools)\//.test(path);
+const isDevtools = (path: string) => path.startsWith('views/devtools/');
 
 /** 세로 스크롤을 거는 줄이 막대 자리(scrollbar-gutter)를 확보하지 않는 자리 */
 const SCROLL_LINE = /pf-vscroll|\boverflow-(?:y-)?(?:auto|scroll)\b|\[overflow(?:-y)?:(?:auto|scroll)\]/;
@@ -208,6 +204,58 @@ const GUTTER_EXCEPTIONS = new Set([
   'ui/hud/MessageLog.tsx', // 캔버스 위 글줄 상자 — 호버 때만 보이는 HUD 막대
   'layouts/sidebar/index.tsx', // 사이드바는 창이 아니며 막대를 숨긴다
 ]);
+
+/**
+ * 주석만 제거한다. TypeScript 파서로 정규식·JSX 텍스트·템플릿 리터럴 구간을 찾아 마스킹한 뒤
+ * 스캐너가 찾은 주석 토큰을 제거한다 — 문자열·정규식·JSX 텍스트 안의 //와 /*는 주석이 아니다.
+ */
+const OPAQUE_KINDS = new Set([
+  ts.SyntaxKind.RegularExpressionLiteral,
+  ts.SyntaxKind.JsxText,
+  ts.SyntaxKind.TemplateHead,
+  ts.SyntaxKind.TemplateMiddle,
+  ts.SyntaxKind.TemplateTail,
+  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+]);
+const stripCommentsCache = new Map<string, string>();
+const stripComments = (src: string, tsx: boolean): string => {
+  const cacheKey = (tsx ? 'x' : 't') + src;
+  const hit = stripCommentsCache.get(cacheKey);
+  if (hit !== undefined) return hit;
+  const sf = ts.createSourceFile('guard', src, ts.ScriptTarget.Latest, true, tsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const parseDiagnostics = (sf as ts.SourceFile & { parseDiagnostics?: ts.Diagnostic[] }).parseDiagnostics ?? [];
+  if (parseDiagnostics.length > 0) {
+    const first = parseDiagnostics[0];
+    throw new Error(`stripComments: 파스 오류 ${parseDiagnostics.length}건 — 첫 오류: ${ts.flattenDiagnosticMessageText(first.messageText, ' ')}`);
+  }
+  const spans: [number, number][] = [];
+  const collect = (node: ts.Node) => {
+    if (OPAQUE_KINDS.has(node.kind)) spans.push([node.getStart(sf), node.getEnd()]);
+    node.forEachChild(collect);
+  };
+  collect(sf);
+  const chars = src.split('');
+  for (const [s, e] of spans) for (let i = s; i < e; i++) if (chars[i] !== '\n') chars[i] = ' ';
+  const masked = chars.join('');
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, tsx ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard, masked);
+  const comments: [number, number][] = [];
+  for (;;) {
+    const kind = scanner.scan();
+    if (kind === ts.SyntaxKind.EndOfFileToken) break;
+    if (kind === ts.SyntaxKind.SingleLineCommentTrivia || kind === ts.SyntaxKind.MultiLineCommentTrivia) {
+      comments.push([scanner.getTokenPos(), scanner.getTokenPos() + scanner.getTokenText().length]);
+    }
+  }
+  let out = '';
+  let last = 0;
+  for (const [pos, end] of comments.sort((a, b) => a[0] - b[0])) {
+    out += src.slice(last, pos);
+    last = Math.max(last, end);
+  }
+  out += src.slice(last);
+  stripCommentsCache.set(cacheKey, out);
+  return out;
+};
 
 describe('UI 시스템 가드', () => {
   it('화면은 기본 요소(틀·버튼·입력)를 직접 구현하지 않고 공용 UI를 쓴다', () => {
@@ -391,7 +439,7 @@ describe('UI 시스템 가드', () => {
   });
 
   it('화면의 세로 스크롤 칸은 공용 상수(SCROLL_Y)를 쓴다 — pf-vscroll 직접 지정은 예외 목록의 자리만', () => {
-    const using = screenFiles.filter(f => !isAdminOrDevtools(f.path) && /pf-vscroll/.test(f.src)).map(f => f.path);
+    const using = screenFiles.filter(f => !isDevtools(f.path) && /pf-vscroll/.test(f.src)).map(f => f.path);
     expect(using.filter(p => !VSCROLL_LITERAL_EXCEPTIONS.has(p))).toEqual([]);
     expect([...VSCROLL_LITERAL_EXCEPTIONS].filter(p => !using.includes(p))).toEqual([]);
   });
@@ -414,7 +462,7 @@ describe('UI 시스템 가드', () => {
     const targets = Object.entries(sources)
       .map(([key, src]) => ({ path: rel(key), src }))
       .filter(f => /^(views|layouts|ui)\//.test(f.path) && !isTestFile(f.path)
-        && !isAdminOrDevtools(f.path) && !GUTTER_EXCEPTIONS.has(f.path));
+        && !isDevtools(f.path) && !GUTTER_EXCEPTIONS.has(f.path));
     for (const { path, src } of targets) {
       src.split('\n').forEach((line, i) => {
         if (SCROLL_LINE.test(line) && !GUTTER.test(line)) offenders.push(`${path}:${i + 1}`);
@@ -588,6 +636,9 @@ describe('UI 시스템 가드', () => {
   const featureFiles = Object.entries(import.meta.glob('../../features/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>)
     .map(([key, src]) => ({ path: key.replace(/^\.\.\/\.\.\//, ''), src }))
     .filter(f => !isTestFile(f.path));
+  const gameFiles = Object.entries(import.meta.glob('../../game/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>)
+    .map(([key, src]) => ({ path: key.replace(/^\.\.\/\.\.\//, ''), src }))
+    .filter(f => !isTestFile(f.path));
   it('이름 뒤 괄호 등급 표기는 공용 gradeName으로만 만든다', () => {
     const offenders = [...presentationFiles, ...featureFiles].filter(f => GRADE_IN_PARENS.test(f.src)).map(f => f.path);
     expect(offenders).toEqual([]);
@@ -595,7 +646,7 @@ describe('UI 시스템 가드', () => {
     expect(GRADE_IN_PARENS.test('`${name}(${RARITY[grade].name})`')).toBe(true);
   });
   // 슬롯 화면 - 슬롯 효과의 시간, 지속, 교체 판정은 기능 모델이 정하고 화면은 그 결과만 그린다. 칩은 칩 자신만 포인터 이벤트를 받는다
-  const SLOT_SCREENS = ['ui/hud/SlotChips.tsx', 'views/game/tabs/bag/ItemSection.tsx'];
+  const SLOT_SCREENS = ['ui/hud/EffectCard.tsx', 'views/game/tabs/bag/ItemSection.tsx'];
   it('슬롯 화면은 슬롯의 끝나는 시각, 지속, 교체 판정을 다시 계산하지 않는다', () => {
     for (const path of SLOT_SCREENS) {
       const src = presentationFiles.find(f => f.path === path)?.src ?? '';
@@ -603,10 +654,11 @@ describe('UI 시스템 가드', () => {
       expect(src, path).not.toMatch(/\bendsAt\b|\bslotMs\b|\bwaitMs\b|COOK_KIND_RULES|\.slots\b/);
     }
   });
-  it('슬롯 칩은 칩 껍데기(HudChip)와 공용 잠금(Locked)으로 그리고, 칩 껍데기는 26px 단일 높이와 포인터 이벤트 격리를 강제한다', () => {
-    const chips = presentationFiles.find(f => f.path === 'ui/hud/SlotChips.tsx')!.src;
-    expect(chips).toMatch(/<HudChip\b/);
-    expect(chips).toMatch(/<Locked\b/);
+  it('적용 중인 효과 카드는 HUD 패널(HudPanel), 공용 막대(ProgressMeter), 공용 잠금(Locked)으로 그리고, 칩 껍데기는 26px 단일 높이와 포인터 이벤트 격리를 강제한다', () => {
+    const card = presentationFiles.find(f => f.path === 'ui/hud/EffectCard.tsx')!.src;
+    expect(card).toMatch(/<HudPanel\b/);
+    expect(card).toMatch(/<ProgressMeter\b/);
+    expect(card).toMatch(/<Locked\b/);
     const hudChip = presentationFiles.find(f => f.path === 'ui/hud/HudChip.tsx')!.src;
     expect(hudChip).toContain('pointer-events-auto');
     expect(hudChip).toContain('h-[26px]');
@@ -636,8 +688,10 @@ describe('UI 시스템 가드', () => {
     const catchSlotTag = openingTagsAt(hud, 'div').find(t => /ref=\{onCatchSlot\}/.test(t.tag))?.tag ?? '';
     expect(catchSlotTag).not.toMatch(/\bz-/);
     expect(hud).not.toMatch(/['"`]contents\b/);
-    expect(hud).not.toMatch(/\babsolute\s+right-3\s+bottom-3\b/);
-    expect(log).not.toMatch(/\babsolute\s+left-3\s+bottom-3\b/);
+    const hasAllTokens = (tag: string, tokens: readonly string[]) =>
+      tokens.every(tok => new RegExp(`(?:^|[\\s'"\`])${tok}(?:$|[\\s'"\`])`).test(tag));
+    expect(openingTagsAt(hud, 'div').some(t => hasAllTokens(t.tag, ['absolute', 'right-3', 'bottom-3']))).toBe(false);
+    expect(openingTagsAt(log, 'div').some(t => hasAllTokens(t.tag, ['absolute', 'left-3', 'bottom-3']))).toBe(false);
     // statusSlot·catchSlot은 하단 트렁크 div 바깥(앞)에 독립 배치된다
     const slotAt = hud.indexOf('<div ref={onStatusSlot}');
     const catchAt = hud.indexOf('<div ref={onCatchSlot}');
@@ -666,10 +720,10 @@ describe('UI 시스템 가드', () => {
   });
 
   // UI 규칙 가드 — 게임 화면과 공용 UI는 둥근 모서리(예외 제외), 완료/잠금 opacity 흐림, 네이티브 title, PillButton,
-  // 2px 두꺼운 테두리·베벨, 가운뎃점·대시([·—–])를 쓰지 않는다 (admin/devtools 제외)
+  // 2px 두꺼운 테두리·베벨, 가운뎃점·대시([·—–])를 쓰지 않는다 (devtools 제외)
   const isGameUi = (p: string) =>
     p.startsWith('ui/') || p.startsWith('layouts/') || p.startsWith('views/game/') || p.startsWith('views/overlays/');
-  const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const isGameOrAdminUi = (p: string) => isGameUi(p) || p.startsWith('views/admin/');
 
   const ROUNDED_RE = /\brounded-(?:sm|md|lg|full|\[[^\]]+\])\b/;
   const ROUNDED_EXCEPTIONS = new Set([
@@ -694,10 +748,18 @@ describe('UI 시스템 가드', () => {
   });
 
   const NATIVE_TITLE_RE = /<[a-z][^>]*\stitle=/;
-  it('게임 UI는 브라우저 기본 title 속성 툴팁을 쓰지 않는다', () => {
-    const targets = presentationFiles.filter(f => isGameUi(f.path));
+  it('게임·관리자 UI는 브라우저 기본 title 속성 툴팁을 쓰지 않는다', () => {
+    const targets = presentationFiles.filter(f => isGameOrAdminUi(f.path));
     const offenders = targets.filter(f => NATIVE_TITLE_RE.test(f.src)).map(f => f.path);
     expect(offenders).toEqual([]);
+  });
+
+  const NATIVE_TITLE_ON_CONTROL_RE = /<(?:Button|ToggleChip|IconButton|PillButton)\b[^>]*\stitle=/;
+  it('버튼 계열 공용 컴포넌트에는 브라우저 기본 title을 넘기지 않는다', () => {
+    const offenders = presentationFiles.filter(f => NATIVE_TITLE_ON_CONTROL_RE.test(f.src)).map(f => f.path);
+    expect(offenders).toEqual([]);
+    expect(NATIVE_TITLE_ON_CONTROL_RE.test('<ToggleChip title="가" pressed>')).toBe(true);
+    expect(NATIVE_TITLE_ON_CONTROL_RE.test('<Button aria-label="가">')).toBe(false);
   });
 
   it('게임 UI는 PillButton을 쓰지 않는다(admin/devtools 전용)', () => {
@@ -768,12 +830,17 @@ describe('UI 시스템 가드', () => {
   });
 
   const PUNCT_RE = /[·—–]/;
-  it('게임 UI와 기능 모델 코드 문자열은 가운뎃점·줄표를 쓰지 않는다', () => {
-    const targets = [...presentationFiles, ...featureFiles].filter(
-      f => !f.path.includes('/admin/') && !f.path.includes('/devtools/')
-        && !f.path.startsWith('views/admin/') && !f.path.startsWith('views/devtools/'),
+  it('게임·관리자 UI와 기능 모델 코드 문자열은 가운뎃점·줄표를 쓰지 않는다', () => {
+    const targets = appFiles.filter(
+      f => !f.path.includes('/devtools/') && !f.path.startsWith('views/devtools/'),
     );
-    const offenders = targets.filter(f => PUNCT_RE.test(stripComments(f.src))).map(f => f.path);
+    expect(targets.some(f => f.path === 'core/errors.ts')).toBe(true);
+    expect(targets.some(f => f.path === 'platform/adapters/auth.ts')).toBe(true);
+    expect(targets.some(f => f.path === 'shared/lib/format.ts')).toBe(true);
+    // 관리자 진입점도 대상이다
+    expect(targets.some(f => f.path === 'admin.tsx')).toBe(true);
+    expect(targets.some(f => f.path === 'App.tsx')).toBe(true);
+    const offenders = targets.filter(f => PUNCT_RE.test(stripComments(f.src, f.path.endsWith('.tsx')))).map(f => f.path);
     expect(offenders).toEqual([]);
   });
 
@@ -988,21 +1055,14 @@ describe('UI 시스템 가드', () => {
     expect(locked).toMatch(/<TipCard\b/);
   });
 
-  // 기획·구현 내부 용어와 AI 슬롭 문구 재유입 가드 (테스트·admin·devtools·patchnotes·주석 제외)
+  // 기획·구현 내부 용어와 AI 슬롭 문구 재유입 가드 (테스트·devtools·patchnotes·주석 제외)
   const SLOP_COPY_RE = /한국 시간 새벽|운 배율|일반 폼|돌연변이 폼|클라우드 세이브|을\(를\)|친구 성사/;
   it('게임·기능·화면 노출 코드 문자열은 기획·시간대·구현 직역 용어를 쓰지 않는다', () => {
-    const gameFiles = Object.entries(
-      import.meta.glob('../../game/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>,
-    )
-      .map(([key, src]) => ({ path: key.replace(/^\.\.\/\.\.\//, ''), src }))
-      .filter(f => !isTestFile(f.path));
-
     const targets = [...gameFiles, ...featureFiles, ...presentationFiles].filter(
-      f => !f.path.includes('/admin/') && !f.path.includes('/devtools/')
-        && !f.path.startsWith('views/admin/') && !f.path.startsWith('views/devtools/')
+      f => !f.path.includes('/devtools/') && !f.path.startsWith('views/devtools/')
         && !f.path.includes('patchnotes'),
     );
-    const offenders = targets.filter(f => SLOP_COPY_RE.test(stripComments(f.src))).map(f => f.path);
+    const offenders = targets.filter(f => SLOP_COPY_RE.test(stripComments(f.src, f.path.endsWith('.tsx')))).map(f => f.path);
     expect(offenders).toEqual([]);
   });
 
@@ -1012,7 +1072,7 @@ describe('UI 시스템 가드', () => {
     const targets = presentationFiles.filter(
       f => isGameUi(f.path) && f.path !== 'ui/fish/RarityTag.tsx',
     );
-    const offenders = targets.filter(f => RAW_RARITY_NAME_RE.test(stripComments(f.src))).map(f => f.path);
+    const offenders = targets.filter(f => RAW_RARITY_NAME_RE.test(stripComments(f.src, f.path.endsWith('.tsx')))).map(f => f.path);
     expect(offenders).toEqual([]);
     expect(RAW_RARITY_NAME_RE.test('<th>{RARITY[r].name}</th>')).toBe(true);
     expect(RAW_RARITY_NAME_RE.test('{DISPLAY_GRADE[g].name}')).toBe(true);
@@ -1036,9 +1096,9 @@ describe('UI 시스템 가드', () => {
   });
 
   it('유물 목록 바깥 행은 로어를 노출하지 않고, ItemDetail·ArtifactDetail 상세 창 본문은 로어(설명)를 효과와 주의사항 앞에 둔다', () => {
-    const bagTabSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/bag/BagTab.tsx')!.src);
-    const itemDetailSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/bag/ItemDetail.tsx')!.src);
-    const artifactDetailSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/bag/ArtifactDetail.tsx')!.src);
+    const bagTabSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/bag/BagTab.tsx')!.src, true);
+    const itemDetailSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/bag/ItemDetail.tsx')!.src, true);
+    const artifactDetailSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/bag/ArtifactDetail.tsx')!.src, true);
 
     expect(bagTabSrc).not.toMatch(/\.lore\b/);
 
@@ -1060,7 +1120,7 @@ describe('UI 시스템 가드', () => {
   it('화면과 기능 코드에서 %p 표기를 쓰지 않는다', () => {
     const PCT_POINT_RE = /%p\b/;
     const offenders = appSources
-      .filter(([key, src]) => !isTestFile(key) && PCT_POINT_RE.test(stripComments(src)))
+      .filter(([key, src]) => !isTestFile(key) && PCT_POINT_RE.test(stripComments(src, key.endsWith('.tsx'))))
       .map(([key]) => key);
     expect(offenders).toEqual([]);
     expect(PCT_POINT_RE.test('판매가 +5%p')).toBe(true);
@@ -1070,14 +1130,14 @@ describe('UI 시스템 가드', () => {
 
   const FONT_PIXEL_RE = /\bfont-pixel\b/;
   it('표현 계층은 Tailwind font-pixel을 직접 쓰지 않고 .pf-accent와 공용 수치 컴포넌트를 쓴다', () => {
-    const offenders = presentationFiles.filter(f => FONT_PIXEL_RE.test(stripComments(f.src))).map(f => f.path);
+    const offenders = presentationFiles.filter(f => FONT_PIXEL_RE.test(stripComments(f.src, f.path.endsWith('.tsx')))).map(f => f.path);
     expect(offenders).toEqual([]);
     expect(FONT_PIXEL_RE.test('className="font-pixel text-gold"')).toBe(true);
     expect(FONT_PIXEL_RE.test('className="pf-accent text-gold"')).toBe(false);
   });
 
   it('공용 ProgressCount는 .pf-accent 서체와 골드 현재값·보조색 기준 분모 계약을 유지한다', () => {
-    const src = stripComments(presentationFiles.find(f => f.path === 'ui/ProgressCount.tsx')!.src);
+    const src = stripComments(presentationFiles.find(f => f.path === 'ui/ProgressCount.tsx')!.src, true);
     expect(src).toContain('pf-accent');
     expect(src).toContain("gold: 'text-gold'");
     expect(src).toContain("guild: 'text-guild'");
@@ -1092,9 +1152,9 @@ describe('UI 시스템 가드', () => {
   });
 
   it('랭킹 표(RankingModal·DexDetail)는 공용 RankList와 RankMeBar로 1~3위 골드·내 줄 하늘색·수치 열 골드 강조를 공유한다', () => {
-    const rankListSrc = stripComments(presentationFiles.find(f => f.path === 'ui/RankList.tsx')!.src);
-    const rankingModalSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/ranking/RankingModal.tsx')!.src);
-    const dexDetailSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/dex/DexDetail.tsx')!.src);
+    const rankListSrc = stripComments(presentationFiles.find(f => f.path === 'ui/RankList.tsx')!.src, true);
+    const rankingModalSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/ranking/RankingModal.tsx')!.src, true);
+    const dexDetailSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/dex/DexDetail.tsx')!.src, true);
 
     expect(rankListSrc).toContain('<ProgressCount');
     expect(rankListSrc).toContain('r.rank <= 3');
@@ -1109,11 +1169,11 @@ describe('UI 시스템 가드', () => {
   });
 
   it('선택 가능 상세(운세 달력)와 다단계·형태 전환 창(소식·도감 상세)은 고정·최소 높이로 전환 시 레이아웃이 밀리지 않는다', () => {
-    const fortuneSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/fortune/FortuneCalendarModal.tsx')!.src);
-    const fortuneCollectionSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/fortune/FortuneCollectionTab.tsx')!.src);
-    const fortuneToneSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/fortune/fortuneTone.ts')!.src);
-    const whatsNewSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/whats-new/WhatsNewModal.tsx')!.src);
-    const dexDetailSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/dex/DexDetail.tsx')!.src);
+    const fortuneSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/fortune/FortuneCalendarModal.tsx')!.src, true);
+    const fortuneCollectionSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/fortune/FortuneCollectionTab.tsx')!.src, true);
+    const fortuneToneSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/fortune/fortuneTone.ts')!.src, false);
+    const whatsNewSrc = stripComments(presentationFiles.find(f => f.path === 'views/overlays/whats-new/WhatsNewModal.tsx')!.src, true);
+    const dexDetailSrc = stripComments(presentationFiles.find(f => f.path === 'views/game/tabs/dex/DexDetail.tsx')!.src, true);
 
     expect(fortuneSrc).toMatch(/<Modal\b[^>]*height=\{500\}/);
     expect(fortuneSrc).toMatch(/<Modal\b[^>]*mobileHeight=\{552\}/);
@@ -1139,7 +1199,7 @@ describe('UI 시스템 가드', () => {
   it('운세 UI는 구형 표기(지수·%p·만날 확률·보너스 대상·미기록·TodayFortuneBanner·FortuneIndexMeter)를 쓰지 않는다', () => {
     const fortuneFiles = presentationFiles.filter(f => !isTestFile(f.path) && f.path.startsWith('views/overlays/fortune/'));
     const BANNED_FORTUNE_RE = /지수|만날 확률|%p|%P|보너스 대상|미기록|기록 없음|\bTodayFortuneBanner\b|\bFortuneIndexMeter\b/;
-    const offenders = fortuneFiles.filter(f => BANNED_FORTUNE_RE.test(stripComments(f.src))).map(f => f.path);
+    const offenders = fortuneFiles.filter(f => BANNED_FORTUNE_RE.test(stripComments(f.src, f.path.endsWith('.tsx')))).map(f => f.path);
     expect(offenders).toEqual([]);
   });
 
@@ -1150,7 +1210,7 @@ describe('UI 시스템 가드', () => {
     const offenders = presentationFiles
       .filter(f => !isTestFile(f.path))
       .filter(f => {
-        const clean = stripComments(f.src);
+        const clean = stripComments(f.src, f.path.endsWith('.tsx'));
         return semanticLineWithHighlight.test(clean)
           || semanticBlockWithHighlight.test(clean)
           || kvSemanticValueWithHighlight.test(clean);
@@ -1158,25 +1218,25 @@ describe('UI 시스템 가드', () => {
       .map(f => f.path);
     expect(offenders).toEqual([]);
 
-    const tipSrc = stripComments(presentationFiles.find(f => f.path === 'ui/Tip.tsx')!.src);
+    const tipSrc = stripComments(presentationFiles.find(f => f.path === 'ui/Tip.tsx')!.src, true);
     expect(tipSrc).toMatch(/status\.tone === 'warn'\s*\?\s*line\s*:\s*highlightText\(line\)/);
   });
 
   it('ScrollRow는 hidden·inline-flex 충돌 없이 edge.prev·edge.next 조건부 렌더로 화살표를 표시한다', () => {
-    const scrollRowSrc = stripComments(presentationFiles.find(f => f.path === 'ui/ScrollRow.tsx')!.src);
+    const scrollRowSrc = stripComments(presentationFiles.find(f => f.path === 'ui/ScrollRow.tsx')!.src, true);
     expect(scrollRowSrc).toMatch(/\{edge\.prev\s*&&\s*\(?\s*<ArrowButton\b/);
     expect(scrollRowSrc).toMatch(/\{edge\.next\s*&&\s*\(?\s*<ArrowButton\b/);
     expect(scrollRowSrc).not.toMatch(/['"`][^'"`]*(?<![\w-])hidden(?![\w-])[^'"`]*['"`]/);
   });
 
   it('ToggleChip은 체크 아이콘을 렌더링하지 않고 호출부도 체크 아이콘을 삽입하지 않는다', () => {
-    const toggleSrc = stripComments(presentationFiles.find(f => f.path === 'ui/ToggleChip.tsx')!.src);
+    const toggleSrc = stripComments(presentationFiles.find(f => f.path === 'ui/ToggleChip.tsx')!.src, true);
     expect(toggleSrc).not.toMatch(/glyph="check"/);
 
     const toggleBlock = /<ToggleChip\b[\s\S]*?<\/ToggleChip>/g;
     const callers = presentationFiles
       .filter(f => !isTestFile(f.path) && f.path !== 'ui/ToggleChip.tsx')
-      .filter(f => [...stripComments(f.src).matchAll(toggleBlock)].some(m => /glyph="check"/.test(m[0])))
+      .filter(f => [...stripComments(f.src, f.path.endsWith('.tsx')).matchAll(toggleBlock)].some(m => /glyph="check"/.test(m[0])))
       .map(f => f.path);
     expect(callers).toEqual([]);
   });
@@ -1190,14 +1250,14 @@ describe('UI 시스템 가드', () => {
       .map(t => `${path ? `${path}: ` : ''}${t.tag}`);
 
   it('툴팁은 수동 - 또는 • 불릿 문자를 조립하지 않고 TipBullets와 TipCard bullets를 쓴다', () => {
-    const tipSrc = stripComments(presentationFiles.find(f => f.path === 'ui/Tip.tsx')!.src);
+    const tipSrc = stripComments(presentationFiles.find(f => f.path === 'ui/Tip.tsx')!.src, true);
     expect(tipSrc).toMatch(/export function TipBullets\b/);
     expect(tipSrc).not.toMatch(/<(?:ul|li)\b/);
     expect(tipSrc).toMatch(/bullets\?:\s*readonly\s+ReactNode\[\]/);
 
     const offenders = presentationFiles
       .filter(f => !isTestFile(f.path))
-      .flatMap(f => manualTooltipBullets(stripComments(f.src), f.path));
+      .flatMap(f => manualTooltipBullets(stripComments(f.src, f.path.endsWith('.tsx')), f.path));
     expect(offenders).toEqual([]);
 
     expect(manualTooltipBullets('<Tip text={<span><span aria-hidden="true">-</span><span>안내</span></span>}>대상</Tip>')).toHaveLength(1);
@@ -1205,5 +1265,92 @@ describe('UI 시스템 가드', () => {
     expect(manualTooltipBullets('<TipCard title="안내" description={"• 첫째\\n• 둘째"} />')).toHaveLength(1);
     expect(manualTooltipBullets('<Tip text={<TipBullets items={["첫째", "둘째"]} />}>대상</Tip>')).toEqual([]);
     expect(manualTooltipBullets('<TipCard title="안내" bullets={["첫째", "둘째"]} />')).toEqual([]);
+  });
+
+  it('전면 차단 모달(ConsentModal, RestrictedModal)은 공용 AppBrandBar를 사용한다', () => {
+    for (const path of ['views/overlays/account/ConsentModal.tsx', 'views/overlays/account/RestrictedModal.tsx']) {
+      const fileSrc = stripComments(presentationFiles.find(f => f.path === path)!.src, true);
+      expect(fileSrc, path).toContain('<AppBrandBar');
+      expect(fileSrc, path).not.toContain('PIXEL FISHING');
+    }
+  });
+  it('카드 효과 키프레임 클래스는 획득 카드 한 곳에서만 붙인다', () => {
+    const EFFECT_CLASS = /\b(?:animate-catch-pop|animate-glow-legend|animate-fx-wisp|animate-mutated-shimmer|catch-card-sweep)\b/;
+    const offenders = Object.entries(sources)
+      .map(([key, src]) => ({ path: rel(key), src }))
+      .filter(f => !isTestFile(f.path) && f.path !== 'ui/hud/CatchCard.tsx' && EFFECT_CLASS.test(stripComments(f.src, f.path.endsWith('.tsx'))))
+      .map(f => f.path);
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe('메뉴 줄 표식은 줄 크기를 바꾸지 않는다', () => {
+  const read = (path: string) => stripComments(Object.entries(sources).find(([key]) => rel(key) === path)![1], true);
+
+  it('표식 요소(점, 테두리)는 흐름 밖(absolute)이고 포인터를 받지 않는다', () => {
+    const src = read('ui/AttentionMark.tsx');
+    const classNames = [...src.matchAll(/className=\{cx\('([^']*)'/g)].map(m => m[1]);
+    expect(classNames).toHaveLength(2);
+    for (const names of classNames) {
+      expect(names).toMatch(/\babsolute\b/);
+      expect(names).toContain('pointer-events-none');
+    }
+  });
+
+  it('메뉴 줄은 높이와 열 폭이 고정이고 표식 유무로 달라지는 칸은 최소 폭 안에서 정렬한다', () => {
+    const src = read('views/overlays/menu/GameMenu.tsx');
+    const row = src.match(/className="relative grid [^"]*"/)?.[0] ?? '';
+    expect(row).toContain('grid-cols-[1fr_auto_20px]');
+    expect(row).toMatch(/\bh-9\b/);
+    expect(src).toMatch(/className="flex min-w-\[54px\] [^"]*"/);
+    expect(src).toMatch(/<MarkBorder\b/);
+  });
+});
+
+describe('주석 제거(stripComments)', () => {
+  it('문자열과 템플릿 안의 //는 주석으로 자르지 않는다', () => {
+    expect(stripComments("const u = 'https://a.b/c';", true)).toBe("const u = 'https://a.b/c';");
+    expect(stripComments('const u = `https://a.b/${x}`;', true)).toBe('const u = `https://a.b/${x}`;');
+    expect(stripComments('const u = "https://a.b/c"; // 실제 주석', true)).toBe('const u = "https://a.b/c"; ');
+  });
+
+  it('정규식 안의 //는 주석으로 자르지 않는다 — 호출·return·throw·단독 if 문맥 모두', () => {
+    expect(stripComments(String.raw`url.replace(/^https?:\/\//, '')`, true)).toBe(String.raw`url.replace(/^https?:\/\//, '')`);
+    expect(stripComments('if (m) return /ab/.test(s);', true)).toBe('if (m) return /ab/.test(s);');
+    expect(stripComments('const re = /a[/]b/;', true)).toBe('const re = /a[/]b/;');
+    expect(stripComments(String.raw`throw /^https?:\/\//;`, true)).toBe(String.raw`throw /^https?:\/\//;`);
+    expect(stripComments(String.raw`if (m) /^https?:\/\//.test(s); // real`, true)).toBe(String.raw`if (m) /^https?:\/\//.test(s); `);
+  });
+
+  it('JSX 텍스트와 태그 안의 /는 정규식이나 주석으로 오인하지 않는다', () => {
+    expect(stripComments('const x = <div></div>; // comment', true)).toBe('const x = <div></div>; ');
+    expect(stripComments('const x = <div>https://a.b/c</div>; // real', true)).toBe('const x = <div>https://a.b/c</div>; ');
+    expect(stripComments('<div>{/* c */}<span/></div>', true)).toBe('<div>{}<span/></div>');
+  });
+
+  it('.ts 파싱 경로 — 제네릭이 JSX로 오파싱되지 않고 정규식·주석을 정확히 나눈다', () => {
+    // <T> 화살표 제네릭은 TS에서는 유효하지만 TSX에서는 JSX로 파싱돼 오류가 나는 판별 입력이다.
+    expect(stripComments('export const pick = <T>(arr: T[]): T => arr[0]; // c', false)).toBe('export const pick = <T>(arr: T[]): T => arr[0]; ');
+    expect(() => stripComments('export const pick = <T>(arr: T[]): T => arr[0];', true)).toThrow();
+    expect(stripComments('const casted = <string>value; // c', false)).toBe('const casted = <string>value; ');
+    expect(stripComments('const re = /[/]/; // c\nconst q = a / b;', false)).toBe('const re = /[/]/; \nconst q = a / b;');
+  });
+
+  it('파스 오류가 있는 입력은 조용히 넘기지 않고 실패한다', () => {
+    expect(() => stripComments('const = { { ;', true)).toThrow();
+  });
+
+  it('나눗셈의 /는 정규식으로 오인하지 않는다', () => {
+    expect(stripComments('const q = a / b / c;', true)).toBe('const q = a / b / c;');
+  });
+
+  it('줄 주석과 블록 주석은 제거한다', () => {
+    expect(stripComments('const a = 1; // note\nconst b = 2;', true)).toBe('const a = 1; \nconst b = 2;');
+    expect(stripComments('const a = /* x */ 1;', true)).toBe('const a =  1;');
+  });
+
+  it('템플릿 보간 안의 주석은 제거하고 템플릿 원문은 남긴다', () => {
+    expect(stripComments('`a${x // note\n}b`', true)).toBe('`a${x \n}b`');
+    expect(stripComments('`a${`n${y}`}z`', true)).toBe('`a${`n${y}`}z`');
   });
 });

@@ -123,9 +123,17 @@ export default function PlayersModal({ region, account, accountFailed = false, s
                         <span className="flex flex-col gap-1 min-w-0">
                           <span className="flex items-center gap-1.5 min-w-0">
                             <span className="size-[7px] shrink-0 bg-accent" aria-hidden="true" />
-                            <span className={cx('truncate text-xs', on ? 'text-gold font-bold' : 'text-text font-medium')}>
+                            <span className={cx('truncate text-xs flex-1 min-w-0', on ? 'text-gold font-bold' : 'text-text font-medium')}>
                               {p.nick}
                             </span>
+                            {p.zoneLabel && (
+                              <span
+                                className="max-w-[42%] shrink-0 truncate text-2xs text-text-dim"
+                                aria-label={`현재 해역 ${p.zoneLabel}`}
+                              >
+                                {p.zoneLabel}
+                              </span>
+                            )}
                           </span>
                           <span className="flex items-center justify-between gap-2 min-w-0">
                             <span
@@ -157,7 +165,7 @@ export default function PlayersModal({ region, account, accountFailed = false, s
                 />
               )}
             </Inset>
-            <PlayerInfo key={selected.uid} target={selected} self={false} account={account} accountFailed={accountFailed} setToast={setToast} />
+            <PlayerInfo target={selected} self={false} account={account} accountFailed={accountFailed} setToast={setToast} />
           </div>
         ) : (
           <EmptyState

@@ -1,6 +1,7 @@
 // 게임 좌표계: 원점은 항해 창이 아니라 전지구 고정 원점이다.
 import { describe, expect, it } from 'vitest';
 import { compileMap, cellDefAt, cellIndex, indexCenter, mapBounds } from './mask';
+import { wrapX } from './wrap';
 import { gameToLonLat } from './geo';
 import { WORLD, WORLD_MAP, WORLD_SPAWN, HARBORS, canMove, zoneOf, generateWorldSchools } from './index';
 import { ANCHORS } from './regions/generated/world.mask';
@@ -60,11 +61,11 @@ describe('격자 배치(창)', () => {
 });
 
 describe('대양 좌표계', () => {
-  it('창의 서북 모서리는 원점에서 정수 칸 떨어져 있고 경위도 82W 44N이다', () => {
-    expect(WORLD.bounds).toEqual({ x: 392 * 8, y: 119 * 11, w: 956 * 8, h: 232 * 11 });
+  it('창의 서북 모서리는 원점과 같고 경위도 180W 85.03N이다', () => {
+    expect(WORLD.bounds).toEqual({ x: 0, y: 0, w: 1440 * 8, h: 351 * 11 });
     const nw = gameToLonLat(WORLD.bounds.x, WORLD.bounds.y);
-    expect(nw.lon).toBeCloseTo(-82, 9);
-    expect(nw.lat).toBeCloseTo(44, 9);
+    expect(nw.lon).toBeCloseTo(-180, 9);
+    expect(nw.lat).toBeCloseTo(85.0344827586207, 6);
   });
 
   it('원점은 경도 -180에서 열 0, 북위 85 이상에서 행 0이다', () => {
@@ -90,14 +91,10 @@ describe('대양 좌표계', () => {
     expect(canMove(WORLD, WORLD_SPAWN.x, WORLD_SPAWN.y)).toBe(true);
   });
 
-  it('창 밖 좌표는 이동할 수 없는 칸이고 구역도 없다', () => {
+  it('세로 창 밖 좌표는 이동할 수 없는 칸이고 구역도 없다', () => {
     const { x, y, w, h } = WORLD.bounds;
-    const midX = x + w / 2, midY = y + h / 2;
+    const midX = x + w / 2;
     const outside: [string, number, number][] = [
-      ['옛 원점', 0, 0],
-      ['옛 창 좌표계의 출발점 자리', 3088, 399],
-      ['서쪽', x - 20, midY],
-      ['동쪽', x + w + 20, midY],
       ['북쪽', midX, y - 20],
       ['남쪽', midX, y + h + 20],
       ['동남쪽 먼 곳', x + w + 4000, y + h + 4000],
@@ -108,12 +105,39 @@ describe('대양 좌표계', () => {
     }
   });
 
-  it('창 가장자리는 여유(4px) 안쪽부터 이동할 수 있다', () => {
+  it('동서로는 범위 밖 x가 반대편 셀로 접힌다 (동서 원통)', () => {
     const { x, y, w, h } = WORLD.bounds;
-    expect(canMove(WORLD, x - 1, y + h / 2)).toBe(false);
-    expect(canMove(WORLD, x + 3, y + h / 2)).toBe(false);
-    expect(canMove(WORLD, x + w - 1, y + h / 2)).toBe(false);
-    expect(canMove(WORLD, x + w / 2, y + h - 1)).toBe(false);
+    const midY = y + h / 2;
+    // 베링 해협 한가운데(midY)는 양 끝 모두 물이다 — 판정이 false로 뭉개지지 않게 먼저 확인한다
+    expect(canMove(WORLD, x + w - 20, midY)).toBe(true);
+    expect(canMove(WORLD, x + 20, midY)).toBe(true);
+    // 서쪽 밖 x-20은 동쪽 끝 x+w-20과 같은 자리다 — 접힌 자리가 아니라 정본 x로 접은 값과 같다
+    expect(canMove(WORLD, x - 20, midY)).toBe(canMove(WORLD, x + w - 20, midY));
+    expect(canMove(WORLD, x - 20, midY)).toBe(canMove(WORLD, wrapX(x - 20, WORLD.bounds), midY));
+    // 동쪽 밖도 같은 규칙이다
+    expect(canMove(WORLD, x + w + 20, midY)).toBe(true);
+    expect(canMove(WORLD, x + w + 20, midY)).toBe(canMove(WORLD, x + 20, midY));
+    expect(canMove(WORLD, x + w + 20, midY)).toBe(canMove(WORLD, wrapX(x + w + 20, WORLD.bounds), midY));
+    // 구역은 경계 바로 옆이 구역 밖 물(undefined)이라, 구역이 정의된 자리로 접히는 x에서 비교한다
+    const zonedX = 10000, zonedY = 1870;
+    expect(zoneOf(WORLD, zonedX, zonedY)).toBeDefined();
+    expect(zoneOf(WORLD, zonedX - w, zonedY)).toBe(zoneOf(WORLD, zonedX, zonedY));
+    expect(zoneOf(WORLD, zonedX - w, zonedY)).toBe(zoneOf(WORLD, wrapX(zonedX - w, WORLD.bounds), zonedY));
+    expect(zoneOf(WORLD, zonedX + w, zonedY)).toBe(zoneOf(WORLD, zonedX, zonedY));
+  });
+
+  it('동서 가장자리는 서 x=4와 동 x=W-1이 각각 통행 가능하다 (여유 없음)', () => {
+    const { x, y, w, h } = WORLD.bounds;
+    const midY = y + h / 2;
+    expect(canMove(WORLD, x + 4, midY)).toBe(true);
+    expect(canMove(WORLD, x + w - 1, midY)).toBe(true);
+  });
+
+  it('세로 가장자리는 여유(4px) 안쪽부터 이동할 수 있다', () => {
+    const { x, y, w, h } = WORLD.bounds;
+    const midX = x + w / 2;
+    expect(canMove(WORLD, midX, y + 3)).toBe(false);
+    expect(canMove(WORLD, midX, y + h - 1)).toBe(false);
   });
 
   it('어군은 전지구 칸의 중앙에 놓이고 창 안이다', () => {
@@ -133,7 +157,7 @@ describe('대양 좌표계', () => {
 
   it('지도 전체 칸 인덱스는 전지구 격자 안에 있다', () => {
     const last = cellIndex(WORLD_MAP, WORLD_MAP.cols - 1, WORLD_MAP.rows - 1);
-    expect(last).toBe((119 + 231) * 1440 + 660 + 687);
+    expect(last).toBe((0 + WORLD_MAP.rows - 1) * 1440 + (0 + WORLD_MAP.cols - 1));
   });
 });
 

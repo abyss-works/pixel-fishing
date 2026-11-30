@@ -7,8 +7,8 @@ export const USER_TABLES = [
   'saves_current', 'fish_instances', 'records', 'saves', 'profiles', 'events', 'letters', 'mails',
   'bounty_licenses', 'bounty_accepts', 'bounty_clears', 'bounty_progress', 'bounty_tickets', 'blocks',
   'chat_messages', 'chat_reports', 'play_sessions', 'user_active_days', 'guild_members', 'guild_contributions', 'guild_logs',
-  'guild_bonus_donations', 'guild_member_enhancements', 'last_positions', 'guild_join_requests', 'consent_records',
-  'achievement_counters', 'daily_fortunes', 'ranking_weekly_fame',
+  'guild_bonus_donations', 'guild_member_enhancements', 'guild_rejoin_cooldowns', 'guild_invite_keys', 'last_positions', 'guild_join_requests', 'consent_records',
+  'achievement_counters', 'daily_fortunes', 'ranking_weekly_fame', 'ranking_weekly_sell_gold', 'integrity_states', 'integrity_events',
   'coupon_redemptions', 'event_trio_progress', 'event_championship_scores', 'event_draws',
   'widget_auth_codes', 'widget_tokens',
 ] as const;
@@ -95,6 +95,9 @@ export async function seedFullAccount(client: Client, spec: AccountSpec & { nick
   await client.query(`insert into public.guild_logs (guild_id, user_id, kind) values ($1, $2, 'join')`, [guild.id, uid]);
   await client.query(`insert into public.guild_bonus_donations (guild_id, user_id, bonus, gold) values ($1, $2, 'sell', 100)`, [guild.id, uid]);
   await client.query(`insert into public.guild_member_enhancements (guild_id, user_id, bonus, rank) values ($1, $2, 'sell', 1)`, [guild.id, uid]);
+  const inviteHash = `${guild.id.replaceAll('-', '')}${'0'.repeat(64)}`.slice(0, 64);
+  await client.query('insert into public.guild_invite_keys (guild_id, user_id, key_hash) values ($1, $2, $3)', [guild.id, uid, inviteHash]);
+  await client.query(`insert into public.guild_rejoin_cooldowns (user_id, left_at) values ($1, now())`, [uid]);
   await client.query(`insert into public.guild_join_requests (user_id, guild_id) values ($1, $2)`, [uid, guild.id]);
   await client.query(`insert into public.play_sessions (user_id, started_at, ended_at, duration_sec) values ($1, now(), now(), 0)`, [uid]);
   await client.query(`insert into public.user_active_days (user_id, day) values ($1, current_date)`, [uid]);
@@ -102,6 +105,9 @@ export async function seedFullAccount(client: Client, spec: AccountSpec & { nick
   await client.query(`insert into public.consent_records (user_id, document, version, age_confirmed, channel) values ($1, 'terms', '2030-01-01', true, 'google-link')`, [uid]);
   await client.query(`insert into public.achievement_counters (user_id, key, value) values ($1, 'sell.gold', 0)`, [uid]);
   await client.query(`insert into public.daily_fortunes (user_id, day, kind, index) values ($1, '2030-01-01', 'fish', 3)`, [uid]);
+  await client.query(`insert into public.integrity_states (user_id, pressure, stage, samples) values ($1, 1, 1, '[]')`, [uid]);
+  await client.query(`insert into public.integrity_events (user_id, detector, signal, pressure_before, pressure_after, stage_before, stage_after)
+    values ($1, 'input-window', '{}', 0, 1, 0, 1)`, [uid]);
   await client.query(`insert into public.coupons (code, gold, description, active) values ('ACCOUNT-FIXTURE', 100, '계정 삭제 테스트', true) on conflict do nothing`);
   await client.query(`insert into public.coupon_redemptions (code, user_id) values ('ACCOUNT-FIXTURE', $1)`, [uid]);
   await client.query(`insert into public.live_events (id, kind, title, starts_at, ends_at) values ('account-fixture-evt', 'trio', '테스트', '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z') on conflict do nothing`);
@@ -109,6 +115,7 @@ export async function seedFullAccount(client: Client, spec: AccountSpec & { nick
   await client.query(`insert into public.event_championship_scores (event_id, user_id) values ('account-fixture-evt', $1)`, [uid]);
   await client.query(`insert into public.event_draws (event_id, user_id, reward_kind) values ('account-fixture-evt', $1, 'none')`, [uid]);
   await client.query(`insert into public.ranking_weekly_fame (week_start, user_id, fame_gained) values ('2030-01-07', $1, 10)`, [uid]);
+  await client.query(`insert into public.ranking_weekly_sell_gold (week_start, user_id, gold_earned) values ('2030-01-07', $1, 500)`, [uid]);
   await client.query(
     `insert into public.widget_auth_codes (code_hash, user_id, code_challenge, redirect_uri, expires_at)
      values ($1, $2, 'challenge-fixture', 'http://127.0.0.1:4100/callback', '2099-01-01T00:00:00Z')`,

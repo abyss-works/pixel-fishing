@@ -97,7 +97,7 @@ describe('selectOwnedArtifacts', () => {
 describe('selectBagArtifacts', () => {
   it('전체 유물을 레지스트리 순서로 내고 보유 여부와 구역명을 함께 돌려준다', () => {
     const entries = selectBagArtifacts(seed({ artifacts: ['varuna-scale'] }));
-    expect(entries).toHaveLength(8);
+    expect(entries).toHaveLength(10);
     expect(entries[0]).toMatchObject({
       owned: false,
       zoneName: '태평양',

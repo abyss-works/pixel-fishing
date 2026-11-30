@@ -1,7 +1,9 @@
 // 가방 아이템 섹션 - 먹기(쓰기)가 eat 액션으로 이어지는지, 효과가 든 슬롯은 확인 창을 거치는지, 해금 전과 게스트는 잠금인지 고정한다.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { COOKING_UNLOCK_BOAT, ENERGY_ITEM_IDS } from '../../../../../game/content/cooking';
+import { ARTIFACTS } from '../../../../../game/content/artifacts';
+import { COOKING_UNLOCK_BOAT, ENERGY_DESCRIPTIONS, ENERGY_ITEM_IDS } from '../../../../../game/content/cooking';
+import { zoneById } from '../../../../../game/content/zones';
 import { newState } from '../../../../../game/rules/logic';
 import type { GameState } from '../../../../../game/rules/logic';
 
@@ -33,9 +35,9 @@ describe('아이템 섹션 목록', () => {
 
   it('기운 네 칸의 수와 도시락, 미끼 행을 보인다', () => {
     show(game({ items: own }));
-    expect(screen.getByRole('group', { name: '생명의 기운(일반) 38개' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: '생명의 기운(희귀) 0개' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: '생명의 기운(전설) 1개' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '생명의 기운(일반) 38개 상세 보기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '생명의 기운(희귀) 0개 상세 보기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '생명의 기운(전설) 1개 상세 보기' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '가루디야(일반) 사용' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '롱페퍼 미끼(희귀) 사용' })).toBeInTheDocument();
     expect(document.querySelectorAll('canvas').length).toBeGreaterThanOrEqual(6);
@@ -64,16 +66,18 @@ describe('아이템 섹션 목록', () => {
 
   it('기운 칸은 소수 첫째 자리가 0이면 정수로, 아니면 소수로, 천 단위는 쉼표로 쓴다(접근성 이름 포함)', () => {
     show(game({ items: { [ENERGY_ITEM_IDS.common]: 12345, [ENERGY_ITEM_IDS.rare]: 15, [ENERGY_ITEM_IDS.epic]: 5 } }));
-    expect(screen.getByRole('group', { name: '생명의 기운(일반) 1,234.5개' })).toHaveTextContent('1,234.5');
-    expect(screen.getByRole('group', { name: '생명의 기운(희귀) 1.5개' })).toHaveTextContent('1.5');
-    expect(screen.getByRole('group', { name: '생명의 기운(영웅) 0.5개' })).toHaveTextContent('0.5');
+    expect(screen.getByRole('button', { name: '생명의 기운(일반) 1,234.5개 상세 보기' })).toHaveTextContent('1,234.5');
+    expect(screen.getByRole('button', { name: '생명의 기운(희귀) 1.5개 상세 보기' })).toHaveTextContent('1.5');
+    expect(screen.getByRole('button', { name: '생명의 기운(영웅) 0.5개 상세 보기' })).toHaveTextContent('0.5');
   });
 
-  it('부엌 해금 후에는 보유 중만 보기 기본 꺼짐으로 도시락 6종·미끼 6종·기운 4종 전체를 보이고, 미보유 카드는 비활성이다', () => {
+  it('부엌 해금 후에는 보유 중만 보기 기본 꺼짐으로 도시락 6종·미끼 6종·기운 4종·교환 재료 8종 전체를 보이고, 미보유 카드는 비활성이다', () => {
     const { dispatch } = show(game());
     expect(screen.getByRole('button', { name: '보유 중만 보기' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('group', { name: '생명의 기운(일반) 0개' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: '생명의 기운(전설) 0개' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '생명의 기운(일반) 0개 상세 보기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '생명의 기운(전설) 0개 상세 보기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '돌이 된 이빨 상세 보기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '젖은 모자반 밧줄 상세 보기' })).toBeInTheDocument();
     const lunchBtn = screen.getByRole('button', { name: '가루디야(일반) 사용' });
     expect(lunchBtn).toBeDisabled();
     fireEvent.click(lunchBtn);
@@ -87,7 +91,7 @@ describe('아이템 섹션 목록', () => {
 
   it('보유 중만 보기 토글을 켜면 보유하거나 적용 중인 항목만 남기고, 없으면 빈 안내를 보인다', () => {
     show(game({
-      items: { 'cook-lunch-rare': 2, [ENERGY_ITEM_IDS.epic]: 10 },
+      items: { 'cook-lunch-rare': 2, [ENERGY_ITEM_IDS.epic]: 10, 'mat-abyss-lantern': 3 },
       slots: { lunch: { id: 'cook-lunch-bite', endsAt: at(HOUR) }, bait: null },
     }));
     const toggle = screen.getByRole('button', { name: '보유 중만 보기' });
@@ -98,8 +102,10 @@ describe('아이템 섹션 목록', () => {
     expect(screen.getByRole('button', { name: '민 몰리(희귀) 사용' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: '생선 비리야니(영웅) 사용' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /미끼.*사용$/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('group', { name: '생명의 기운(영웅) 1개' })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: '생명의 기운(일반) 0개' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '생명의 기운(영웅) 1개 상세 보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '생명의 기운(일반) 0개 상세 보기' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '돌이 된 이빨 상세 보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '이끼 낀 나침반 상세 보기' })).not.toBeInTheDocument();
 
     cleanup();
     show(game());
@@ -219,17 +225,54 @@ describe('묶음 순서 및 기운 격자', () => {
   const order = (container: HTMLElement): string[] =>
     [...container.querySelectorAll('h5')].map(el => el.textContent?.trim() ?? '').filter(Boolean);
 
-  it('해금 전 잠금 자리와 해금 뒤 섹션은 생명의 기운, 도시락, 미끼, 비약 순서로 같다', () => {
+  it('해금 전 잠금 자리와 해금 뒤 섹션은 생명의 기운, 도시락, 미끼, 비약, 교환 재료 순서로 같다', () => {
     const own = { 'cook-lunch-bite': 1, 'cook-bait-rare': 1, [ENERGY_ITEM_IDS.common]: 1 };
     const opened = render(<ItemSection game={game({ items: own })} accountState="account" dispatch={vi.fn()} setToast={vi.fn()} />);
     const openedOrder = order(opened.container);
-    const energyCell = screen.getByRole('group', { name: /생명의 기운\(일반\)/ });
-    expect(energyCell.parentElement?.className).toContain('grid-cols-4');
+    expect(screen.getByRole('button', { name: /생명의 기운\(일반\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /생명의 기운\(전설\)/ })).toBeInTheDocument();
     cleanup();
     const locked = render(<ItemSection game={game({ boat: COOKING_UNLOCK_BOAT - 1 })} accountState="account" dispatch={vi.fn()} setToast={vi.fn()} />);
     const lockedOrder = order(locked.container);
-    expect(lockedOrder).toEqual(['생명의 기운', '도시락', '미끼', '비약']);
-    expect(openedOrder).toEqual(['생명의 기운', '도시락', '미끼', '비약']);
+    expect(lockedOrder).toEqual(['생명의 기운', '도시락', '미끼', '비약', '교환 재료']);
+    expect(openedOrder).toEqual(['생명의 기운', '도시락', '미끼', '비약', '교환 재료']);
+  });
+
+  it('생명의 기운 카드는 부엌 해금 전후 모두 눌러 항목 상세 창을 열고, 교환 재료 8종 카드도 눌러 상세 창을 연다', () => {
+    show(game({
+      boat: COOKING_UNLOCK_BOAT - 1,
+      items: { [ENERGY_ITEM_IDS.epic]: 25, 'mat-abyss-lantern': 2, 'mat-clouded-mirror': 1 },
+    }));
+
+    // 부엌 잠금 상태에서도 생명의 기운 카드를 누르면 상세 창이 열린다
+    fireEvent.click(screen.getByRole('button', { name: '생명의 기운(영웅) 2.5개 상세 보기' }));
+    let dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(ENERGY_DESCRIPTIONS.epic)).toBeInTheDocument();
+    expect(within(dialog).getByText('2.5개')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // 교환 재료 8종 카드는 등급 괄호 없는 이름과 출처 구역, 수량만 보이고 연결 유물 이름은 상세 창에서만 보인다
+    for (const a of ARTIFACTS) {
+      const cardBtn = screen.getByRole('button', { name: `${a.materialName} 상세 보기` });
+      expect(cardBtn).toBeInTheDocument();
+      expect(cardBtn.querySelector('canvas')).toHaveAttribute('width', '32');
+      expect(within(cardBtn).getByText(a.materialName)).toBeInTheDocument();
+      expect(within(cardBtn).getByText(zoneById(a.zone)?.shortName ?? a.zone)).toBeInTheDocument();
+      expect(within(cardBtn).queryByText(a.name)).toBeNull();
+      expect(screen.queryByRole('button', { name: `${a.materialName} 사용` })).toBeNull();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '돌이 된 이빨 상세 보기' }));
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(ARTIFACTS[0].materialDescription)).toBeInTheDocument();
+    expect(within(dialog).getByText('해구의 이빨')).toBeInTheDocument();
+    expect(within(dialog).getByText('메갈로돈')).toBeInTheDocument();
+    expect(within(dialog).getByText('2개')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

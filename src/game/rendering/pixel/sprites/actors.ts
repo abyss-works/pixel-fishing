@@ -1,7 +1,12 @@
 // 배우 스프라이트 — 플레이어(도보)/배(항해). 자기 좌표계만 알고 상태를 모른다 (계층: 단위 스프라이트)
 import { label, R, UI } from '../common.js';
 import type { Ctx } from '../common.js';
-import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, isAchievementHat, isEventHat } from '../../../content/wardrobe.js';
+import { drawSprite } from '../sprite.js';
+import { fieldBoatHand, fieldBoatLayout, nameplateLayout } from './fieldBoat.js';
+import { BOAT_PALETTE } from '../../../content/sprites/boatSprites.generated.js';
+import { FIELD_BOAT_LOWER_SPRITES, FIELD_BOAT_UPPER_SPRITES } from '../../../content/sprites/fieldBoatSprites.js';
+import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, isAchievementHat, isEventHat, outfitById } from '../../../content/wardrobe.js';
+import { SNOWMAN_PALETTE } from './scenery.js';
 import type { Hat, Look } from '../../../content/wardrobe.js';
 
 function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
@@ -347,6 +352,10 @@ export function drawHat(ctx: Ctx, x: number, y: number, hat: Hat) {
 
 /** 머리 — (x, y)는 머리 아래 가운데다. 모자를 함께 그리고, 모자가 없으면 머리카락을 그린다 */
 export function drawHead(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
+  if (look.costume !== null) {
+    drawCostume(ctx, x, y, look.costume, 'head');
+    return;
+  }
   R(ctx, x - 3, y - 6, 6, 6, '#ffcc99');
   const hat = hatById(look.hat);
   if (hat) {
@@ -357,20 +366,129 @@ export function drawHead(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LO
   }
 }
 
-/** 사람 — (x, y)는 발 아래 가운데다. 모자가 없으면 머리카락을 그린다 */
-export function drawPerson(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
-  drawHead(ctx, x, y - 10, look);
-  R(ctx, x - 3, y - 10, 6, 7, SHIRT_COLORS[look.shirt]);
-  R(ctx, x - 2, y - 3, 4, 3, PANTS_COLORS[look.pants]);
+/** 의상 하나의 몸통·다리 — (x, y)는 발 아래 가운데다.
+ *  기본 의상은 고른 팔레트 색 그대로, 골드·이벤트 의상은 몸통·다리에 고른 색을 쓰고 고정 장식만 정해진 색을 쓴다.
+ *  눈사람 몸은 색을 고르지 않고 고정 팔레트를 쓴다. */
+export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
+  const outfit = outfitById(look.outfit)?.id ?? DEFAULT_LOOK.outfit;
+  const body = SHIRT_COLORS[look.shirt] ?? SHIRT_COLORS[DEFAULT_LOOK.shirt];
+  const legs = PANTS_COLORS[look.pants] ?? PANTS_COLORS[DEFAULT_LOOK.pants];
+  switch (outfit) {
+    case 'raincoat':
+      // 어깨 덮개와 후드가 있는 긴 우비, 장화 — 몸통·장화는 고른 색, 단추와 어깨선은 고정 색
+      R(ctx, x - 4, y - 10, 8, 2, body);
+      R(ctx, x - 3, y - 8, 6, 6, body);
+      R(ctx, x - 3, y - 9, 6, 1, '#2f3b49');
+      R(ctx, x - 1, y - 7, 1, 1, '#e8c06a');
+      R(ctx, x - 1, y - 5, 1, 1, '#e8c06a');
+      R(ctx, x - 2, y - 2, 4, 2, legs);
+      R(ctx, x - 2, y - 2, 4, 1, '#2f3b49');
+      return;
+    case 'vest':
+      // 소매 없는 조끼와 분홍 띠, 팔레트 셔츠 소매
+      R(ctx, x - 3, y - 10, 6, 7, body);
+      R(ctx, x - 3, y - 7, 6, 1, '#f06292');
+      R(ctx, x - 4, y - 9, 1, 3, body);
+      R(ctx, x + 3, y - 9, 1, 3, body);
+      R(ctx, x - 2, y - 3, 4, 3, legs);
+      return;
+    case 'uniform':
+      // 흰 깃과 단추 두 줄, 어깨 장식이 있는 제복
+      R(ctx, x - 3, y - 10, 6, 7, body);
+      R(ctx, x - 3, y - 10, 2, 1, '#eceff1');
+      R(ctx, x + 1, y - 10, 2, 1, '#eceff1');
+      R(ctx, x - 1, y - 8, 1, 1, '#eceff1');
+      R(ctx, x - 1, y - 6, 1, 1, '#eceff1');
+      R(ctx, x - 3, y - 9, 1, 1, '#d4af37');
+      R(ctx, x + 2, y - 9, 1, 1, '#d4af37');
+      R(ctx, x - 2, y - 3, 4, 3, legs);
+      return;
+    case 'coat':
+      // 긴 코트와 허리띠, 갈색 장식
+      R(ctx, x - 4, y - 10, 8, 8, body);
+      R(ctx, x - 4, y - 5, 8, 1, '#5d4037');
+      R(ctx, x - 1, y - 9, 1, 3, '#5d4037');
+      R(ctx, x - 2, y - 2, 4, 2, legs);
+      return;
+    case 'hood':
+      // 머리를 덮는 두건과 별 장식 — 목 둘레는 고정 색
+      R(ctx, x - 3, y - 10, 6, 7, body);
+      R(ctx, x - 4, y - 11, 8, 2, '#1c2b45');
+      R(ctx, x - 2, y - 9, 1, 1, '#ffd54f');
+      R(ctx, x + 1, y - 7, 1, 1, '#ffd54f');
+      R(ctx, x - 2, y - 3, 4, 3, legs);
+      return;
+    default:
+      R(ctx, x - 3, y - 10, 6, 7, body);
+      R(ctx, x - 2, y - 3, 4, 3, legs);
+  }
 }
 
-// 필드의 배는 단계와 무관한 작은 쪽배다 — 단계별 배 스프라이트는 조선소 화면에서만 쓴다.
-export function drawBoat(ctx: Ctx, x: number, y: number, t: number, look: Look = DEFAULT_LOOK) {
-  const rock = Math.sin(t * 2.2) * 1;
-  R(ctx, x - 9, y - 2 + rock, 18, 5, '#8d6e63');
-  R(ctx, x - 7, y + 3 + rock, 14, 2, '#6d4c41');
-  R(ctx, x - 9, y - 3 + rock, 18, 1, '#a1887f');
-  drawPerson(ctx, x, y - 1 + rock, look);
+/** 전신 코스튬 — (x, y)는 사람의 발 아래 가운데다. `full`은 머리·몸·팔을 한 번에,
+ *  `head`는 `drawHead`와 같은 머리 아래 가운데 좌표에 머리만 그린다. 사람 16×22 캔버스 안에 들어간다 */
+export function drawCostume(ctx: Ctx, x: number, y: number, id: string, part: 'full' | 'head') {
+  if (id !== 'snowman') return;
+  const p = SNOWMAN_PALETTE;
+  if (part === 'head') {
+    // 머리만 — 양동이, 숯눈 둘, 옆으로 뻗은 당근 코
+    R(ctx, x - 4, y - 6, 8, 6, p.snow);
+    R(ctx, x - 4, y - 1, 8, 1, p.shade);
+    R(ctx, x + 3, y - 5, 1, 4, p.shade);
+    R(ctx, x - 3, y - 10, 6, 3, p.bucket);
+    R(ctx, x - 5, y - 7, 10, 1, p.bucket);
+    R(ctx, x - 2, y - 4, 1, 1, p.coal);
+    R(ctx, x + 1, y - 4, 1, 1, p.coal);
+    R(ctx, x + 2, y - 3, 2, 1, p.carrot);
+    return;
+  }
+  // 두 덩이 — 아래 뚱뚱한 12×8 몸, 위 8×6 머리. 세 덩이로 만들지 않는다
+  R(ctx, x - 6, y - 8, 12, 8, p.snow);
+  R(ctx, x - 5, y - 2, 10, 1, p.shade);
+  R(ctx, x - 6, y - 1, 12, 1, p.shade);
+  // 나뭇가지 팔과 세 갈래 손
+  R(ctx, x - 7, y - 7, 2, 1, p.branch);
+  R(ctx, x - 7, y - 8, 1, 1, p.branch);
+  R(ctx, x - 7, y - 6, 1, 1, p.branch);
+  R(ctx, x + 5, y - 7, 2, 1, p.branch);
+  R(ctx, x + 6, y - 8, 1, 1, p.branch);
+  R(ctx, x + 6, y - 6, 1, 1, p.branch);
+  // 빨간 목도리와 자락
+  R(ctx, x - 5, y - 10, 10, 2, p.scarf);
+  R(ctx, x + 3, y - 8, 2, 2, p.scarf);
+  // 숯 단추 둘
+  R(ctx, x, y - 6, 1, 1, p.coal);
+  R(ctx, x, y - 3, 1, 1, p.coal);
+  // 머리 — 8×6
+  R(ctx, x - 4, y - 16, 8, 6, p.snow);
+  R(ctx, x - 4, y - 11, 8, 1, p.shade);
+  R(ctx, x + 3, y - 15, 1, 4, p.shade);
+  // 양동이 — 깃 10×1, 몸 6×3
+  R(ctx, x - 3, y - 20, 6, 3, p.bucket);
+  R(ctx, x - 5, y - 17, 10, 1, p.bucket);
+  // 숯눈 둘과 당근 코
+  R(ctx, x - 2, y - 14, 1, 1, p.coal);
+  R(ctx, x + 1, y - 14, 1, 1, p.coal);
+  R(ctx, x + 2, y - 13, 3, 1, p.carrot);
+}
+
+/** 사람 — (x, y)는 발 아래 가운데다. 코스튬을 입었으면 코스튬만 그리고, 아니면 의상이 몸통·다리를,
+ *  모자가 없으면 머리카락을 그린다 */
+export function drawPerson(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
+  if (look.costume !== null) {
+    drawCostume(ctx, x, y, look.costume, 'full');
+    return;
+  }
+  drawHead(ctx, x, y - 10, look);
+  drawOutfit(ctx, x, y, look);
+}
+
+/** 필드의 배 — 그 단계의 필드용 배 그림 위에 사람이 선다. (x, y)는 수면 위 배 가운데이고, 흔들림은 배와 사람이 함께 따른다.
+ *  상부(돛·선실) → 사람 → 하부(선체) 순서로 그려 사람은 돛보다 앞에 서고 발은 선체에 가려진다. 배에는 외곽선을 두르지 않는다 */
+export function drawBoat(ctx: Ctx, x: number, y: number, t: number, look: Look = DEFAULT_LOOK, tier: number) {
+  const l = fieldBoatLayout(tier, x, y, t);
+  drawSprite(ctx, FIELD_BOAT_UPPER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
+  drawPerson(ctx, l.footX, l.footY, look);
+  drawSprite(ctx, FIELD_BOAT_LOWER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
 }
 
 /** 머리 위 말풍선 — 최근 채팅 글, 입력 중이면 'typing', 없으면 null */
@@ -379,6 +497,10 @@ export type Speech = string | 'typing' | null;
 /** 다른 플레이어의 배 — 내 배와 구분되게 반투명으로 그리고, 이름과 드리운 낚싯줄을 함께 그린다 */
 export interface OtherShipView {
   x: number; y: number; nick: string; line: boolean; stale: boolean;
+  /** 배 단계 — 없으면 1단계 */
+  boat?: number;
+  /** 길드 이름 — 없거나 비어 있으면 길드 줄을 그리지 않는다 */
+  guild?: string | null;
   /** 찌가 떠 있는 자리 — 보낸 사람의 실제 어군 위치. 없으면(이전 클라이언트) 배 옆에 그린다 */
   bob?: { x: number; y: number } | null;
   bubble?: Speech;
@@ -405,24 +527,29 @@ function drawBubble(ctx: Ctx, x: number, y: number, text: string) {
 export function drawOtherShip(ctx: Ctx, o: OtherShipView, t: number) {
   ctx.save();
   ctx.globalAlpha = o.stale ? 0.25 : 0.6;
-  drawBoat(ctx, o.x, o.y, t, o.look);
+  const tier = o.boat ?? 1;
+  drawBoat(ctx, o.x, o.y, t, o.look, tier);
   if (o.line) {
     // 내 찌(drawFishingGear)와 같은 모양 — 낚싯대 끝에서 어군 위의 찌까지 줄을 긋는다
     const wave = Math.sin(t * 2);
+    const l = fieldBoatLayout(tier, o.x, o.y, t);
     const bx = o.bob ? o.bob.x : o.x + 16, by = (o.bob ? o.bob.y : o.y + 4) + wave;
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(o.x, o.y - 14);
+    const hand = fieldBoatHand(l);
+    ctx.moveTo(hand.x, hand.y);
     ctx.lineTo(bx, by - 2);
     ctx.stroke();
     R(ctx, bx - 2, by - 2, 4, 4, '#e53935');
     R(ctx, bx - 2, by - 4, 4, 2, '#fff');
   }
   ctx.restore();
-  label(ctx, o.nick, o.x, o.y - 24, 'rgba(255,255,255,0.75)', 8);
-  drawSpeech(ctx, o.x, o.y - 34, o.bubble ?? null);
-  drawIdle(ctx, o.x, o.y - 34, o.idle ?? null);
+  const plate = nameplateLayout(fieldBoatLayout(tier, o.x, o.y, t).nameY, !!o.guild);
+  label(ctx, o.nick, o.x, plate.nickY, 'rgba(255,255,255,0.75)', 8);
+  if (o.guild && plate.guildY !== null) label(ctx, o.guild, o.x, plate.guildY, UI.guild, 7);
+  drawSpeech(ctx, o.x, plate.bubbleY, o.bubble ?? null);
+  drawIdle(ctx, o.x, plate.bubbleY, o.idle ?? null);
 }
 
 /** 도보 구역 다른 플레이어 — 설원 위 가독성을 위해 발 그림자와 어두운 이름표 알약 배경을 함께 그린다 */

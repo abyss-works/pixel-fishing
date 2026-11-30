@@ -8,8 +8,10 @@ import {
   NIGHT_PEAK_MIN, NIGHT_HALF_STEPS, NIGHT_TOTAL_STEPS,
   cycleStep, cycleMinute, isNight, dayPhase, gameHour, formatGameClock,
   nightDepthOfStep, nightDepth, darkness,
+  GAME_DAY_RESET_HOUR_KST, GAME_DAY_RESET_TEXT,
   gameDayOf, gameDayStartISO,
   gameWeekStartDay, gameWeekStartISO, nextGameWeekResetISO,
+  isValidGameWeekStartDay, weekStartDayToRangeISO, listGameWeekStartDays,
 } from './time';
 
 const iso = (min: number, sec = 0): string => {
@@ -135,16 +137,20 @@ describe('UI 파생 — 게임 시각·nightDepth·어둠 강도', () => {
   });
 });
 
-describe('gameDayOf — KST 04:00 경계의 게임 날짜', () => {
-  it('KST 04:00 이전은 전날로 센다', () => {
-    // 2026-10-19 03:59:59.999 KST = 2026-10-18T18:59:59.999Z
-    expect(gameDayOf('2026-10-18T18:59:59.999Z')).toBe('2026-10-18');
+describe('gameDayOf — KST 06:00 경계의 게임 날짜', () => {
+  it('경계 상수는 KST 06시이고 안내 문구가 이를 따른다', () => {
+    expect(GAME_DAY_RESET_HOUR_KST).toBe(6);
+    expect(GAME_DAY_RESET_TEXT).toBe('새벽 6시');
+  });
+  it('KST 06:00 이전은 전날로 센다', () => {
+    // 2026-10-19 05:59:59.999 KST = 2026-10-18T20:59:59.999Z
+    expect(gameDayOf('2026-10-18T20:59:59.999Z')).toBe('2026-10-18');
     // 2026-10-19 00:00 KST(자정 직후)도 아직 전날이다
     expect(gameDayOf('2026-10-18T15:00:00.000Z')).toBe('2026-10-18');
   });
-  it('KST 04:00 정각부터 당일이다', () => {
-    // 2026-10-19 04:00:00 KST = 2026-10-18T19:00:00Z
-    expect(gameDayOf('2026-10-18T19:00:00.000Z')).toBe('2026-10-19');
+  it('KST 06:00 정각부터 당일이다', () => {
+    // 2026-10-19 06:00:00 KST = 2026-10-18T21:00:00Z
+    expect(gameDayOf('2026-10-18T21:00:00.000Z')).toBe('2026-10-19');
     // 2026-10-19 12:00 KST
     expect(gameDayOf('2026-10-19T03:00:00.000Z')).toBe('2026-10-19');
   });
@@ -153,20 +159,20 @@ describe('gameDayOf — KST 04:00 경계의 게임 날짜', () => {
   });
 });
 
-describe('gameDayStartISO — 게임 날짜가 시작된 순간(그날의 KST 04:00)', () => {
-  it('04:00 직전은 전날의 04:00을 돌려준다', () => {
-    // 2026-10-19 03:59:59.999 KST → 시작은 2026-10-18 04:00 KST = 2026-10-17T19:00:00Z
-    expect(gameDayStartISO('2026-10-18T18:59:59.999Z')).toBe('2026-10-17T19:00:00.000Z');
+describe('gameDayStartISO — 게임 날짜가 시작된 순간(그날의 KST 06:00)', () => {
+  it('06:00 직전은 전날의 06:00을 돌려준다', () => {
+    // 2026-10-19 05:59:59.999 KST → 시작은 2026-10-18 06:00 KST = 2026-10-17T21:00:00Z
+    expect(gameDayStartISO('2026-10-18T20:59:59.999Z')).toBe('2026-10-17T21:00:00.000Z');
   });
-  it('04:00 정각은 그날의 04:00, 곧 자기 자신이다', () => {
-    expect(gameDayStartISO('2026-10-18T19:00:00.000Z')).toBe('2026-10-18T19:00:00.000Z');
+  it('06:00 정각은 그날의 06:00, 곧 자기 자신이다', () => {
+    expect(gameDayStartISO('2026-10-18T21:00:00.000Z')).toBe('2026-10-18T21:00:00.000Z');
   });
-  it('낮 시각은 같은 날의 04:00을 돌려준다', () => {
+  it('낮 시각은 같은 날의 06:00을 돌려준다', () => {
     // 2026-10-19 12:00 KST
-    expect(gameDayStartISO('2026-10-19T03:00:00.000Z')).toBe('2026-10-18T19:00:00.000Z');
+    expect(gameDayStartISO('2026-10-19T03:00:00.000Z')).toBe('2026-10-18T21:00:00.000Z');
   });
   it('시작 순간은 게임 날짜가 바뀌는 지점과 정확히 일치한다', () => {
-    for (const now of ['2026-10-18T18:59:59.999Z', '2026-10-18T19:00:00.000Z', '2026-10-19T03:00:00.000Z', '2026-10-19T18:59:59.999Z']) {
+    for (const now of ['2026-10-18T20:59:59.999Z', '2026-10-18T21:00:00.000Z', '2026-10-19T03:00:00.000Z', '2026-10-19T20:59:59.999Z']) {
       const start = gameDayStartISO(now);
       expect(gameDayOf(start)).toBe(gameDayOf(now));
       expect(gameDayOf(new Date(Date.parse(start) - 1).toISOString())).not.toBe(gameDayOf(now));
@@ -174,61 +180,61 @@ describe('gameDayStartISO — 게임 날짜가 시작된 순간(그날의 KST 04
   });
 });
 
-describe('gameWeekStartDay / gameWeekStartISO / nextGameWeekResetISO — 월요일 KST 04:00 주간 경계', () => {
-  it('월요일 KST 03:59:59(일요일 18:59:59Z)는 직전 주간에 속한다', () => {
-    const prevWeekEnd = '2026-10-18T18:59:59.000Z';
+describe('gameWeekStartDay / gameWeekStartISO / nextGameWeekResetISO — 월요일 KST 06:00 주간 경계', () => {
+  it('월요일 KST 05:59:59(일요일 20:59:59Z)는 직전 주간에 속한다', () => {
+    const prevWeekEnd = '2026-10-18T20:59:59.000Z';
     expect(gameWeekStartDay(prevWeekEnd)).toBe('2026-10-12');
-    expect(gameWeekStartISO(prevWeekEnd)).toBe('2026-10-11T19:00:00.000Z');
-    expect(nextGameWeekResetISO(prevWeekEnd)).toBe('2026-10-18T19:00:00.000Z');
+    expect(gameWeekStartISO(prevWeekEnd)).toBe('2026-10-11T21:00:00.000Z');
+    expect(nextGameWeekResetISO(prevWeekEnd)).toBe('2026-10-18T21:00:00.000Z');
 
-    const prevWeekLastMs = '2026-10-18T18:59:59.999Z';
+    const prevWeekLastMs = '2026-10-18T20:59:59.999Z';
     expect(gameWeekStartDay(prevWeekLastMs)).toBe('2026-10-12');
-    expect(gameWeekStartISO(prevWeekLastMs)).toBe('2026-10-11T19:00:00.000Z');
-    expect(nextGameWeekResetISO(prevWeekLastMs)).toBe('2026-10-18T19:00:00.000Z');
+    expect(gameWeekStartISO(prevWeekLastMs)).toBe('2026-10-11T21:00:00.000Z');
+    expect(nextGameWeekResetISO(prevWeekLastMs)).toBe('2026-10-18T21:00:00.000Z');
   });
 
-  it('월요일 KST 04:00:00(일요일 19:00:00Z)부터 새 주간이 시작된다', () => {
-    const weekStart = '2026-10-18T19:00:00.000Z';
+  it('월요일 KST 06:00:00(일요일 21:00:00Z)부터 새 주간이 시작된다', () => {
+    const weekStart = '2026-10-18T21:00:00.000Z';
     expect(gameWeekStartDay(weekStart)).toBe('2026-10-19');
-    expect(gameWeekStartISO(weekStart)).toBe('2026-10-18T19:00:00.000Z');
-    expect(nextGameWeekResetISO(weekStart)).toBe('2026-10-25T19:00:00.000Z');
+    expect(gameWeekStartISO(weekStart)).toBe('2026-10-18T21:00:00.000Z');
+    expect(nextGameWeekResetISO(weekStart)).toBe('2026-10-25T21:00:00.000Z');
   });
 
-  it('일요일 KST 23:59:59(일요일 14:59:59Z)는 직전 월요일 KST 04:00과 같은 주간이다', () => {
+  it('일요일 KST 23:59:59(일요일 14:59:59Z)는 직전 월요일 KST 06:00과 같은 주간이다', () => {
     const sundayNightKst = '2026-10-25T14:59:59.000Z';
     expect(gameWeekStartDay(sundayNightKst)).toBe('2026-10-19');
-    expect(gameWeekStartISO(sundayNightKst)).toBe('2026-10-18T19:00:00.000Z');
-    expect(nextGameWeekResetISO(sundayNightKst)).toBe('2026-10-25T19:00:00.000Z');
+    expect(gameWeekStartISO(sundayNightKst)).toBe('2026-10-18T21:00:00.000Z');
+    expect(nextGameWeekResetISO(sundayNightKst)).toBe('2026-10-25T21:00:00.000Z');
   });
 
   it('연도 경계(2025→2026)와 윤년 경계(2024-02-29)를 넘어도 주간 경계가 정확하다', () => {
-    // 2026-01-01(목) 12:00 KST → 주 시작은 2025-12-29(월) 04:00 KST, 다음 리셋은 2026-01-05(월) 04:00 KST
+    // 2026-01-01(목) 12:00 KST → 주 시작은 2025-12-29(월) 06:00 KST, 다음 리셋은 2026-01-05(월) 06:00 KST
     const newYearDay = '2026-01-01T03:00:00.000Z';
     expect(gameWeekStartDay(newYearDay)).toBe('2025-12-29');
-    expect(gameWeekStartISO(newYearDay)).toBe('2025-12-28T19:00:00.000Z');
-    expect(nextGameWeekResetISO(newYearDay)).toBe('2026-01-04T19:00:00.000Z');
+    expect(gameWeekStartISO(newYearDay)).toBe('2025-12-28T21:00:00.000Z');
+    expect(nextGameWeekResetISO(newYearDay)).toBe('2026-01-04T21:00:00.000Z');
 
-    // 2024-02-29(목, 윤일) 12:00 KST → 주 시작은 2024-02-26(월) 04:00 KST, 다음 리셋은 2024-03-04(월) 04:00 KST
+    // 2024-02-29(목, 윤일) 12:00 KST → 주 시작은 2024-02-26(월) 06:00 KST, 다음 리셋은 2024-03-04(월) 06:00 KST
     const leapDay = '2024-02-29T03:00:00.000Z';
     expect(gameWeekStartDay(leapDay)).toBe('2024-02-26');
-    expect(gameWeekStartISO(leapDay)).toBe('2024-02-25T19:00:00.000Z');
-    expect(nextGameWeekResetISO(leapDay)).toBe('2024-03-03T19:00:00.000Z');
+    expect(gameWeekStartISO(leapDay)).toBe('2024-02-25T21:00:00.000Z');
+    expect(nextGameWeekResetISO(leapDay)).toBe('2024-03-03T21:00:00.000Z');
 
     // 평년 2월 말(2026-03-01 일요일 23:59:59 KST) → 2026-02-23(월) ~ 2026-03-02(월)
     const nonLeapEnd = '2026-03-01T14:59:59.000Z';
     expect(gameWeekStartDay(nonLeapEnd)).toBe('2026-02-23');
-    expect(gameWeekStartISO(nonLeapEnd)).toBe('2026-02-22T19:00:00.000Z');
-    expect(nextGameWeekResetISO(nonLeapEnd)).toBe('2026-03-01T19:00:00.000Z');
+    expect(gameWeekStartISO(nonLeapEnd)).toBe('2026-02-22T21:00:00.000Z');
+    expect(nextGameWeekResetISO(nonLeapEnd)).toBe('2026-03-01T21:00:00.000Z');
   });
 
   it('주간 시작/다음 리셋 불변식을 만족한다', () => {
     const samples = [
-      '2025-12-28T18:59:59.999Z',
-      '2025-12-28T19:00:00.000Z',
+      '2025-12-28T20:59:59.999Z',
+      '2025-12-28T21:00:00.000Z',
       '2026-01-01T03:00:00.000Z',
       '2024-02-29T03:00:00.000Z',
-      '2026-10-18T18:59:59.999Z',
-      '2026-10-18T19:00:00.000Z',
+      '2026-10-18T20:59:59.999Z',
+      '2026-10-18T21:00:00.000Z',
       '2026-10-21T12:34:56.789Z',
       '2026-10-25T14:59:59.000Z',
     ];
@@ -243,5 +249,30 @@ describe('gameWeekStartDay / gameWeekStartISO / nextGameWeekResetISO — 월요�
       expect(gameWeekStartISO(nextIso)).toBe(nextIso);
       expect(Date.parse(nextIso) - Date.parse(startIso)).toBe(7 * 86_400_000);
     }
+  });
+});
+
+describe('isValidGameWeekStartDay / weekStartDayToRangeISO / listGameWeekStartDays', () => {
+  it('유효한 월요일 YYYY-MM-DD만 참이고 잘못된 날짜나 다른 요일은 거짓이다', () => {
+    expect(isValidGameWeekStartDay('2026-10-19')).toBe(true);
+    expect(isValidGameWeekStartDay('2026-10-20')).toBe(false);
+    expect(isValidGameWeekStartDay('2026-02-30')).toBe(false);
+    expect(isValidGameWeekStartDay('20261019')).toBe(false);
+  });
+
+  it('주간 시작일을 UTC 범위 [startISO, nextStartISO)로 변환한다', () => {
+    expect(weekStartDayToRangeISO('2026-10-19')).toEqual({
+      startISO: '2026-10-18T21:00:00.000Z',
+      nextStartISO: '2026-10-25T21:00:00.000Z',
+    });
+  });
+
+  it('최신순 연속 월요일 목록을 만든다', () => {
+    expect(listGameWeekStartDays('2026-10-05', '2026-10-19')).toEqual([
+      '2026-10-19',
+      '2026-10-12',
+      '2026-10-05',
+    ]);
+    expect(listGameWeekStartDays('2026-10-26', '2026-10-19')).toEqual(['2026-10-19']);
   });
 });

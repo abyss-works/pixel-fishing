@@ -26,13 +26,17 @@ const CONFIRMED_PRICE: Record<string, number> = {
   // 코모로 심해 (comorodeep)
   darkmegamouth: 220000, megamouth: 110000, goblinshark: 19000, frilledshark: 17000, abyssglass: 39000, upperlantern: 5400, glassoctopus: 2700, deepeel: 31, lanternfish: 29,
   // 남대서양 용승대 (benguela)
-  kalunga: 600000, kianda: 300000, nighthake: 15000, snoek: 7500, orangeroughy: 49000, kingfish: 45000, capehake: 113, capejack: 101, capeanchovy: 90,
+  kalunga: 440000, kianda: 220000, nighthake: 11000, snoek: 5500, orangeroughy: 36000, kingfish: 33000, capehake: 83, capejack: 74, capeanchovy: 66,
   // 세인트헬레나 (sthelena)
-  bigeye: 1100000, galapagosshark: 560000, wahoo: 94000, eolgedom: 190000, ascensionangel: 23000, apollodamsel: 135, sthpuffer: 128, sthwrasse: 120,
+  bigeye: 830000, galapagosshark: 420000, wahoo: 71000, eolgedom: 140000, ascensionangel: 17000, apollodamsel: 102, sthpuffer: 97, sthwrasse: 91,
   // 아조레스 해령 (azores)
-  sunkenecho: 3300000, unreturning: 1700000, oceanmola: 300000, atlanticblueshark: 280000, nightalfonsino: 95000, johndory: 47000, europeanconger: 429, atlanticbonito: 396, bluejack: 363,
+  sunkenecho: 2100000, unreturning: 1100000, oceanmola: 200000, atlanticblueshark: 180000, nightalfonsino: 62000, johndory: 31000, europeanconger: 279, atlanticbonito: 258, bluejack: 236,
   // 버뮤다 삼각지대 (bermuda)
-  vanishingpoint: 7000000, unraveledknot: 3500000, nightporcupine: 1200000, atlantictarpon: 600000, spottedeagleray: 120000, cobia: 790, americaneel: 750, sargassumfish: 710,
+  vanishingpoint: 4600000, unraveledknot: 2300000, nightporcupine: 790000, atlantictarpon: 390000, spottedeagleray: 79000, cobia: 519, americaneel: 493, sargassumfish: 466,
+  // 스발바르 폴리냐 (svalbard)
+  ran: 17000000, hafgufa: 8500000, aegir: 8500000, nighthalibut: 3000000, greenlandshark: 1500000, starwolffish: 400000, greenlandhalibut: 200000, polarcod: 2962, atlanticherring: 2962,
+  // 그린란드 피오르 (greenlandfjord)
+  draugr: 42000000, stallo: 21000000, tupilaq: 21000000, nightsalmon: 7600000, arcticchar: 3800000, nightsquid: 980000, greenlandcod: 490000, arcticflounder: 7352, capelin: 7352,
 };
 
 // 반올림 규칙 밖에 두기로 확정한 가격(앞 세 자리가 유효한 값)
@@ -47,6 +51,20 @@ function followsRoundingRule(price: number): boolean {
 }
 
 describe('어종 가격', () => {
+  it('1-4 → 1-5 → 1-6 → 북극 순서로 등급·낮밤별 최저가가 앞 해역 최고가보다 높다', () => {
+    const order = ['mozstrait', 'benguela', 'sthelena', 'azores', 'bermuda', 'svalbard', 'greenlandfjord'];
+    const key = (f: typeof FISH[number]) => `${f.rarity}:${f.night ? 'night' : 'day'}`;
+    for (let i = 1; i < order.length; i++) {
+      const prev = FISH.filter(f => f.spot === order[i - 1]);
+      const cur = FISH.filter(f => f.spot === order[i]);
+      for (const k of new Set(cur.map(key))) {
+        const prevSame = prev.filter(f => key(f) === k);
+        if (prevSame.length === 0) continue;
+        expect(Math.min(...cur.filter(f => key(f) === k).map(f => f.price)), `${order[i]} ${k}`).toBeGreaterThan(Math.max(...prevSame.map(f => f.price)));
+      }
+    }
+  });
+
   it('모든 어종의 가격이 확정 가격표와 같고 표에 없는 어종이 없다', () => {
     expect(FISH).toHaveLength(Object.keys(CONFIRMED_PRICE).length);
     for (const f of FISH) expect(f.price, f.id).toBe(CONFIRMED_PRICE[f.id]);

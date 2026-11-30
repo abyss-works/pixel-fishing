@@ -306,10 +306,10 @@ describe('일일 운세 이력 기록 및 조회', () => {
     });
   });
 
-  it('KST 04:00 게임 날짜 경계에 맞춰 currentDay와 월별 기본 조회를 계산한다', async () => {
+  it('KST 06:00 게임 날짜 경계에 맞춰 currentDay와 월별 기본 조회를 계산한다', async () => {
     const uid = await seed({ state: {} });
-    // KST 2030-03-05 03:59:59 → 게임 날짜 2030-03-04
-    vi.setSystemTime(new Date('2030-03-04T18:59:59.000Z'));
+    // KST 2030-03-05 05:59:59 → 게임 날짜 2030-03-04
+    vi.setSystemTime(new Date('2030-03-04T20:59:59.000Z'));
     await callAction(userToken(uid), { type: 'boot' });
     const day4 = await callHistory(userToken(uid));
     expect(day4.status).toBe(200);
@@ -319,9 +319,9 @@ describe('일일 운세 이력 기록 및 조회', () => {
       today: { day: '2030-03-04' },
     });
 
-    // KST 2030-03-05 04:00:00 → 게임 날짜 2030-03-05
+    // KST 2030-03-05 06:00:00 → 게임 날짜 2030-03-05
     await rewind(uid);
-    vi.setSystemTime(new Date('2030-03-04T19:00:00.000Z'));
+    vi.setSystemTime(new Date('2030-03-04T21:00:00.000Z'));
     await callAction(userToken(uid), { type: 'boot' });
     const day5 = await callHistory(userToken(uid));
     expect(day5.status).toBe(200);

@@ -6,8 +6,9 @@ import type { ServerMessage } from '../../../game/rules/live';
 import {
   DEFAULT_GUILD_PITCH, GUILD_BONUS_IDS, GUILD_BONUS_MAX_RANK, GUILD_ENHANCE_MAX_RANK, GUILD_ENHANCE_MIN_LEVEL,
   GUILD_ENHANCE_RESET_COSTS, GUILD_JOIN_REQUEST_TTL_MS, GUILD_MAX_MEMBERS, GUILD_PITCH_MAX, GUILD_RENAME_COST,
-  bonusEffect, guildDailyContributionCaps, guildEnhanceResetCost, guildLinkPath, handoverOutcome, joinOutcome,
-  joinRequestDaysLeft, maxEnhancePoints, normalizeGuildCode, removalOutcome, renameBlock,
+  bonusEffect, formatGuildCooldownRemaining, guildDailyContributionCaps, guildEnhanceResetCost, guildInviteLinkPath,
+  guildLinkPath, guildRejoinRemainingMs, handoverOutcome, joinOutcome, joinRequestDaysLeft, maxEnhancePoints, normalizeGuildCode,
+  removalOutcome, renameBlock,
 } from '../../../game/rules/guild';
 import type { GuildBonusId, GuildJoinMode, GuildJoinVia, PublicGuildSort } from '../../../game/rules/guild';
 import type { ArtifactHolder } from '../../../game/rules/artifactLevel';
@@ -99,8 +100,9 @@ export const GUILD_JOIN_MODE_TEXT: Record<GuildJoinMode, { name: string; desc: s
   closed: { name: '닫힘', desc: '새 길드원을 받지 않아요.' },
 };
 
-/** 초대 링크 — 서비스 주소에 길드 코드 경로를 붙인다 */
-export const guildLinkUrl = (origin: string, code: string): string => `${origin}${guildLinkPath(code)}`;
+/** 초대 링크 — 서비스 주소에 길드 코드 경로를 붙이고, 초대 키가 있으면 조각으로 덧붙인다 */
+export const guildLinkUrl = (origin: string, code: string, key?: string): string =>
+  `${origin}${key ? guildInviteLinkPath(code, key) : guildLinkPath(code)}`;
 
 /** 링크 복사로 넣는 글: 권유 문구(비었으면 기본 문구) 다음 줄에 링크 */
 export const inviteShareText = (pitch: string | null, url: string): string => `${pitch ?? DEFAULT_GUILD_PITCH}\n${url}`;
@@ -123,18 +125,21 @@ export const GUILD_REQUEST_RULE = `신청은 ${GUILD_JOIN_REQUEST_TTL_MS / 86_40
 
 /** 초대 확인 창의 상태, 안내 문장, 확정 버튼(없으면 확정할 수 없다) */
 export interface InviteDialogView {
-  state: 'bad' | 'guest' | 'member' | 'closed' | 'full' | 'open' | 'approval';
+  state: 'bad' | 'guest' | 'member' | 'closed' | 'full' | 'cooldown' | 'expired' | 'open' | 'approval';
   text: string;
   action: { label: string } | null;
 }
 
 /**
  * 초대 확인 창이 보일 것. preview가 null이면 없는 코드다.
- * @param viewer account는 계정 유저인지, guild는 지금 속한 길드 이름(없으면 null)
- * @param via 초대 링크로 열었는가(link), 코드를 직접 넣어 찾았는가(code). 링크로 오면 승인 가입도 바로 들어간다
+ * @param viewer account는 계정 유저인지, guild는 지금 속한 길드 이름(없으면 null), cooldownRemaining은 재가입 대기 남은 시간 문구
+ * @param via 초대 링크로 열었는가(link), 코드를 직접 넣어 찾았는가(code). 링크는 미리보기가 실은 키가 유효할 때만 가입 버튼을 보인다
  */
-export function inviteDialogView(preview: GuildInvitePreview | null, viewer: { account: boolean; guild: string | null },
-  via: GuildJoinVia): InviteDialogView {
+export function inviteDialogView(
+  preview: GuildInvitePreview | null,
+  viewer: { account: boolean; guild: string | null; cooldownRemaining?: string | null },
+  via: GuildJoinVia,
+): InviteDialogView {
   if (!preview) return { state: 'bad', text: '초대 코드를 찾지 못했어요.\n링크가 맞는지 확인해 주세요.', action: null };
   if (!viewer.account) {
     return { state: 'guest', text: '길드는 태평양 항로가 열리면 들어갈 수 있어요.\n계정을 연결하거나 로그인해 항로를 열면 이 창이 다시 떠요.', action: null };
@@ -144,11 +149,24 @@ export function inviteDialogView(preview: GuildInvitePreview | null, viewer: { a
       ? `이미 ${preview.name} 길드에 있어요.`
       : `이미 다른 길드(${viewer.guild})에 있어요.\n지금 길드를 떠난 뒤에 들어갈 수 있어요.` };
   }
-  const outcome = joinOutcome(preview.joinMode, preview.members, via);
+  const keyValid = via === 'link' && preview.key === 'valid';
+  const outcome = joinOutcome(preview.joinMode, preview.members, via, keyValid);
   if (outcome === 'closed') return { state: 'closed', text: '이 길드는 지금 새 길드원을 받지 않아요.', action: null };
   if (outcome === 'guild-full') return { state: 'full', text: '길드 인원이 가득 찼어요.', action: null };
+  if (via === 'link' && !keyValid) {
+    return { state: 'expired', text: '링크 기간이 지났어요.\n길드원에게 새 링크를 받아 주세요.', action: null };
+  }
+  if (viewer.cooldownRemaining) {
+    return { state: 'cooldown', text: `재가입 대기 중이라 ${viewer.cooldownRemaining} 뒤에 가입할 수 있어요.`, action: null };
+  }
   return outcome === 'join'
-    ? { state: 'open', text: '들어가면 길드 채팅과 길드 스킬을 바로 함께 써요.', action: { label: '들어가기' } }
+    ? {
+        state: 'open',
+        text: preview.joinMode === 'approval'
+          ? '초대 링크로 들어오면 승인 없이 바로 길드에 들어가요.'
+          : '들어가면 길드 채팅과 길드 스킬을 바로 함께 써요.',
+        action: { label: '들어가기' },
+      }
     : { state: 'approval', text: `길드장이 승인하면 들어가요.\n신청은 ${GUILD_JOIN_REQUEST_TTL_MS / 86_400_000}일 동안 남아요.`, action: { label: '가입 신청' } };
 }
 
@@ -189,7 +207,42 @@ export const GUILD_ERROR_TEXT: Record<string, string> = {
   'not-found': '길드를 찾지 못했어요. 목록을 새로고침해 주세요.',
   'bad-guild': '길드 정보가 올바르지 않아요.',
   'bad-sort': '목록 정렬 기준이 올바르지 않아요.',
+  'rejoin-cooldown': '재가입 대기 중이라 지금은 가입하거나 새 길드를 만들 수 없어요.',
+  'invite-limit': '링크가 가득 차서 더 만들 수 없어요. 하나가 만료되거나 폐기되면 새 링크를 만들 수 있어요.',
+  'invite-expired': '초대 링크가 만료됐어요. 길드원에게 새 링크를 받아 주세요.',
+  'no-invite': '이미 없어진 링크예요. 목록을 다시 확인해 주세요.',
+  'bad-invite': '폐기할 링크를 찾지 못했어요. 목록을 다시 확인해 주세요.',
 };
+
+export interface GuildCooldownInfo {
+  active: boolean;
+  remainingMs: number;
+  remainingText: string | null;
+}
+
+/** 재가입 대기 종료 시각(ISO 또는 null)과 현재 시각(ms)으로 남은 대기 시간과 표시 문자열을 계산한다 */
+export function guildCooldownInfo(cooldownUntil: string | null, nowMs: number): GuildCooldownInfo {
+  if (!cooldownUntil) return { active: false, remainingMs: 0, remainingText: null };
+  const untilMs = Date.parse(cooldownUntil);
+  if (!Number.isFinite(untilMs)) return { active: false, remainingMs: 0, remainingText: null };
+  const remainingMs = guildRejoinRemainingMs(untilMs, nowMs);
+  if (remainingMs <= 0) return { active: false, remainingMs: 0, remainingText: null };
+  return {
+    active: true,
+    remainingMs,
+    remainingText: formatGuildCooldownRemaining(remainingMs),
+  };
+}
+
+/** 요청 실패 코드를 상황에 맞는 안내 문장으로 바꾼다 */
+export function guildErrorText(error: string, op?: GuildOp['op'], cooldownRemaining?: string | null): string {
+  if (error === 'rejoin-cooldown') {
+    if (op === 'approve') return '신청한 플레이어가 재가입 대기 중이라 승인할 수 없어요.';
+    if (cooldownRemaining) return `재가입 대기 중이라 ${cooldownRemaining} 뒤에 가입하거나 새 길드를 만들 수 있어요.`;
+    return GUILD_ERROR_TEXT['rejoin-cooldown'];
+  }
+  return GUILD_ERROR_TEXT[error] ?? '요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요.';
+}
 
 // ── 공개 길드 목록과 바로 가입 ──────────────────────────────────────────
 
@@ -218,21 +271,127 @@ export function guildActivityText(lastActivityAtISO: string, nowMs: number): str
 }
 
 export interface PublicJoinConfirm {
+  mode: 'open' | 'approval';
   title: string;
   label: string;
   guild: PublicGuildItem;
+  pendingWarnTitle: string | null;
   pendingCancelWarn: string | null;
 }
 
-/** 공개 길드 바로 가입 확인 창 데이터 — 승인 대기 중인 다른 길드 신청이 있으면 자동 취소 경고를 붙인다 */
+/** 공개 길드 가입·신청 확인 창 데이터 — 승인 대기 중인 다른 길드 신청이 있으면 자동 취소·변경 경고를 붙인다 */
 export function publicJoinConfirm(guild: PublicGuildItem, pendingRequest: GuildMyRequest | null): PublicJoinConfirm {
+  const mode = (guild.joinMode ?? 'open') === 'approval' ? 'approval' : 'open';
+  if (mode === 'approval') {
+    return {
+      mode,
+      title: '길드 가입 신청',
+      label: '가입 신청',
+      guild,
+      pendingWarnTitle: pendingRequest ? '기존 가입 신청 변경' : null,
+      pendingCancelWarn: pendingRequest
+        ? `${pendingRequest.name} 길드에 보낸 승인 대기 신청이 사라지고 이 길드로 신청이 바뀌어요.`
+        : null,
+    };
+  }
   return {
+    mode,
     title: '길드 가입 확인',
     label: '확인',
     guild,
+    pendingWarnTitle: pendingRequest ? '기존 가입 신청 자동 취소' : null,
     pendingCancelWarn: pendingRequest
       ? `${pendingRequest.name} 길드에 보낸 승인 대기 신청은 바로 가입하면 자동으로 취소돼요.`
       : null,
+  };
+}
+
+export type PublicGuildBadgeTone = 'gold' | 'gold-plain' | 'accent' | 'danger' | 'dim';
+
+export interface PublicGuildRowAction {
+  label: string;
+  disabled: boolean;
+  primary: boolean;
+  reason: string | null;
+  reasonDanger: boolean;
+  tooltip: string | null;
+}
+
+export interface PublicGuildRowState {
+  isOwnGuild: boolean;
+  badge: { label: string; tone: PublicGuildBadgeTone };
+  action: PublicGuildRowAction | null;
+}
+
+/** 전체 길드 목록 한 줄의 배지, 가입·신청 버튼, 비활성 사유와 툴팁을 계산한다 */
+export function publicGuildRowState(
+  guild: PublicGuildItem,
+  opts: { myGuildId?: string | null; cooldownTooltip?: string | null },
+): PublicGuildRowState {
+  const myGuildId = opts.myGuildId ?? null;
+  const isMember = myGuildId !== null;
+  const isOwnGuild = isMember && guild.guildId === myGuildId;
+  const isFull = guild.members >= guild.cap;
+  const joinMode = guild.joinMode ?? 'open';
+
+  const badge: PublicGuildRowState['badge'] = isOwnGuild
+    ? { label: '소속 중', tone: 'gold' }
+    : isFull
+      ? { label: '만석', tone: 'danger' }
+      : joinMode === 'open'
+        ? { label: '자유 가입', tone: 'gold-plain' }
+        : joinMode === 'approval'
+          ? { label: '승인 가입', tone: 'accent' }
+          : { label: '닫힘', tone: 'dim' };
+
+  if (isOwnGuild) {
+    return { isOwnGuild: true, badge, action: null };
+  }
+
+  const label = isFull
+    ? '만석'
+    : joinMode === 'closed'
+      ? '가입 불가'
+      : joinMode === 'approval'
+        ? '가입 신청'
+        : '가입';
+  const reason = isFull
+    ? `정원 ${guild.members}/${guild.cap}`
+    : joinMode === 'closed'
+      ? '모집 닫힘'
+      : null;
+  const reasonDanger = isFull;
+
+  if (isMember) {
+    return {
+      isOwnGuild: false,
+      badge,
+      action: {
+        label,
+        disabled: true,
+        primary: false,
+        reason,
+        reasonDanger,
+        tooltip: '이미 길드에 소속되어 있어요.',
+      },
+    };
+  }
+
+  const blockedByStatus = isFull || joinMode === 'closed';
+  const cooldownTooltip = opts.cooldownTooltip ?? null;
+  const blockedByCooldown = !blockedByStatus && Boolean(cooldownTooltip);
+
+  return {
+    isOwnGuild: false,
+    badge,
+    action: {
+      label,
+      disabled: blockedByStatus || blockedByCooldown,
+      primary: !blockedByStatus && joinMode === 'open',
+      reason,
+      reasonDanger,
+      tooltip: blockedByCooldown ? cooldownTooltip : null,
+    },
   };
 }
 
@@ -283,7 +442,7 @@ export function dailyContributionRows(holder: ArtifactHolder): { label: string; 
 
 /** 길드 스킬의 화면 이름 */
 export const GUILD_BONUS_NAME: Record<GuildBonusId, string> = {
-  sell: '판매가 보너스', bag: '가방 용량 증가', named: '네임드 조우 확률', rare: '희귀 어종 확률', mutation: '돌연변이 확률',
+  sell: '판매가 보너스', bag: '가방 용량 증가', named: '네임드 조우 확률', rare: '희귀 어종 출현 비중', mutation: '돌연변이 출현 비중',
 };
 
 /** 길드 스킬이 하는 일 */

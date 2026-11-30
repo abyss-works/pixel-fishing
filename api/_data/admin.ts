@@ -15,12 +15,14 @@ import { FISH, fishById } from '../../src/game/content/fish.js';
 import { NAMED } from '../../src/game/content/named.js';
 import { spotById } from '../../src/game/content/spots.js';
 import type { SpotId } from '../../src/game/content/spots.js';
-import { HATS, hatById } from '../../src/game/content/wardrobe.js';
+import { COSTUMES, HATS, costumeById, hatById } from '../../src/game/content/wardrobe.js';
 import { ZONES, zoneById } from '../../src/game/content/zones.js';
 import type { ZoneId } from '../../src/game/content/zones.js';
+import { boatFameGateOf, canEnterZone } from '../../src/game/rules/rules.js';
 import type { LiveOnline } from '../_server/live.js';
 import { deriveAchievements } from './achievements.js';
 import { uuidArray } from './json.js';
+import { isCatchEventSql } from './telemetry.js';
 
 const FISH_IDS = new Set(FISH.map(f => f.id));
 const NAMED_IDS = new Set(NAMED.map(n => n.id));
@@ -114,54 +116,30 @@ function lastDays(db: Executor, days: number, body: SQL): Promise<unknown[]> {
     where v.day >= (now() at time zone 'Asia/Seoul')::date - ${days - 1}::int`, sql`t.day desc`);
 }
 
-interface MaintainerUserSourceRow {
-  user_id: string;
-  nickname: string | null;
-  boat: number | null;
-  restricted: boolean | null;
-}
-
-function projectMaintainerUser(row: MaintainerUserSourceRow) {
-  const handle = opHandle(row.user_id);
-  return {
-    user_id: handle,
-    opHandle: handle,
-    email: null,
-    nickname: row.nickname,
-    is_anonymous: null,
-    signed_up_at: null,
-    last_sign_in_at: null,
-    gold: null,
-    fame: null,
-    boat: row.boat,
-    rod: null,
-    location_kind: null,
-    location_id: null,
-    visited: null,
-    restricted: row.restricted,
-    save_version: null,
-    last_action_at: null,
-    last_session_at: null,
-    total_session_sec: 0,
-  };
-}
-
 /**
  * 사용자 명부. 인증 계정과 닉네임, 현재 저장 상태를 잇고(마지막 로그인은 세션의 마지막 사용 시각이다), 최근 행동순으로 정렬하며 행동이 없는 계정은 뒤에 둔다.
  * 마지막 세션(last_session_at)은 접속 세션이 가장 늦게 끝난 시각, 누적 세션(total_session_sec)은 접속 세션 길이의 합(초)이다.
- * maintainer 역할에는 이메일·원본 uid·가입/로그인 시각·재화 등 개인정보를 조회·노출하지 않는 비식별 투영을 돌려준다.
+ * maintainer 역할에는 이메일·가입/로그인 시각만 조회·노출하지 않으며, 원본 user_id(UUID)와 게임 내 필드는 그대로 반환한다.
  */
 export async function users(db: Executor, role: AdminRole = 'admin'): Promise<unknown[]> {
   if (role === 'maintainer') {
-    const rows = await jsonRows(db, sql`select u.id::text as user_id,
+    return jsonRows(db, sql`select u.id as user_id,
+        null as email,
+        u.is_anonymous,
+        null as signed_up_at,
+        null as last_sign_in_at,
         p.nickname,
-        c.boat,
-        c.restricted,
-        c.updated_at as last_action_at
+        c.gold, c.fame, c.boat, c.rod,
+        c.data -> 'location' ->> 'kind' as location_kind,
+        c.data -> 'location' ->> 'id' as location_id,
+        c.data -> 'visited' as visited,
+        c.restricted, c.version as save_version, c.updated_at as last_action_at,
+        ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
       from auth.users u
+      left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
+        from public.play_sessions group by user_id) ps on ps.user_id = u.id
       left join public.profiles p on p.user_id = u.id
-      left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`) as MaintainerUserSourceRow[];
-    return rows.map(projectMaintainerUser);
+      left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`);
   }
   return jsonRows(db, sql`select u.id as user_id, case when u.is_anonymous then null else u.email end as email, u.is_anonymous,
       p.nickname,
@@ -174,10 +152,69 @@ export async function users(db: Executor, role: AdminRole = 'admin'): Promise<un
       c.restricted, c.version as save_version, c.updated_at as last_action_at,
       ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
     from auth.users u
-    left join (select user_id, max(ended_at) as last_session_at, sum(duration_sec)::bigint as total_session_sec
+    left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
       from public.play_sessions group by user_id) ps on ps.user_id = u.id
     left join public.profiles p on p.user_id = u.id
     left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`);
+}
+
+/**
+ * 서버 측 사용자 검색.
+ * admin은 닉네임(ILIKE)·이메일(ILIKE)·user_id(접두사)를 검색하고,
+ * maintainer는 닉네임(ILIKE)·user_id(접두사)만 검색하며 이메일을 조회·일치시키지 않는다.
+ */
+export async function userSearch(
+  db: Executor,
+  term: string,
+  limit: number | null,
+  role: AdminRole = 'admin',
+): Promise<unknown[]> {
+  const escaped = term.replace(/[\\%_]/g, ch => `\\${ch}`);
+  const likePattern = `%${escaped}%`;
+  const prefixPattern = `${escaped}%`;
+  if (role === 'maintainer') {
+    return jsonRows(db, sql`select u.id as user_id,
+        null as email,
+        u.is_anonymous,
+        null as signed_up_at,
+        null as last_sign_in_at,
+        p.nickname,
+        c.gold, c.fame, c.boat, c.rod,
+        c.data -> 'location' ->> 'kind' as location_kind,
+        c.data -> 'location' ->> 'id' as location_id,
+        c.data -> 'visited' as visited,
+        c.restricted, c.version as save_version, c.updated_at as last_action_at,
+        ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
+      from auth.users u
+      left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
+        from public.play_sessions group by user_id) ps on ps.user_id = u.id
+      left join public.profiles p on p.user_id = u.id
+      left join public.saves_current c on c.user_id = u.id
+      where p.nickname ilike ${likePattern} escape '\\'
+         or u.id::text ilike ${prefixPattern} escape '\\'
+      order by c.updated_at desc nulls last, u.id
+      limit least(greatest(coalesce(${limit}::int, 25), 1), 50)`, sql`t.last_action_at desc nulls last, t.user_id`);
+  }
+  return jsonRows(db, sql`select u.id as user_id, case when u.is_anonymous then null else u.email end as email, u.is_anonymous,
+      p.nickname,
+      u.created_at as signed_up_at,
+      (select max(s.updated_at) from auth.sessions s where s.user_id = u.id) as last_sign_in_at,
+      c.gold, c.fame, c.boat, c.rod,
+      c.data -> 'location' ->> 'kind' as location_kind,
+      c.data -> 'location' ->> 'id' as location_id,
+      c.data -> 'visited' as visited,
+      c.restricted, c.version as save_version, c.updated_at as last_action_at,
+      ps.last_session_at, coalesce(ps.total_session_sec, 0) as total_session_sec
+    from auth.users u
+    left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
+      from public.play_sessions group by user_id) ps on ps.user_id = u.id
+    left join public.profiles p on p.user_id = u.id
+    left join public.saves_current c on c.user_id = u.id
+    where p.nickname ilike ${likePattern} escape '\\'
+       or (not u.is_anonymous and u.email ilike ${likePattern} escape '\\')
+       or u.id::text ilike ${prefixPattern} escape '\\'
+    order by c.updated_at desc nulls last, u.id
+    limit least(greatest(coalesce(${limit}::int, 25), 1), 50)`, sql`t.last_action_at desc nulls last, t.user_id`);
 }
 
 /** 계정 식별 정보. 닉네임과 이메일이고, 게스트의 임시 이메일은 null이다. 인증 계정이 없는 uid는 결과에 없다 */
@@ -198,7 +235,7 @@ async function nicknames(db: Executor, uids: readonly string[]): Promise<Map<str
   return new Map(rows.map(row => [row.user_id, row.nickname]));
 }
 
-/** 실시간 접속 목록을 역할에 맞춰 투영한다(maintainer는 이메일 생략·opHandle 치환) */
+/** 실시간 접속 목록을 역할에 맞춰 투영한다(maintainer는 이메일 미조회·null 고정, 원본 uid는 유지) */
 export async function liveSnapshot(
   db: Executor,
   online: readonly LiveOnline[],
@@ -208,19 +245,16 @@ export async function liveSnapshot(
     const nickMap = online.length > 0 ? await nicknames(db, online.map(entry => entry.uid)) : new Map<string, string | null>();
     return {
       count: online.length,
-      online: online.map(entry => {
-        const handle = opHandle(entry.uid);
-        return {
-          uid: handle,
-          opHandle: handle,
-          nick: entry.nick,
-          nickname: nickMap.get(entry.uid) ?? null,
-          region: entry.region,
-          zone: entry.zone,
-          connectedAt: entry.connectedAt,
-          guest: entry.guest,
-        };
-      }),
+      online: online.map(entry => ({
+        uid: entry.uid,
+        nick: entry.nick,
+        nickname: nickMap.get(entry.uid) ?? null,
+        email: null,
+        region: entry.region,
+        zone: entry.zone,
+        connectedAt: entry.connectedAt,
+        guest: entry.guest,
+      })),
     };
   }
   const known = online.length > 0 ? await identities(db, online.map(entry => entry.uid)) : new Map();
@@ -241,9 +275,9 @@ export function economy(db: Executor, days: number): Promise<unknown[]> {
            coalesce(sum((payload->>'gold')::numeric) filter (where type in ('claimAchievement', 'claimAllAchievements')), 0) as achievement_gold,
            coalesce(sum((payload->>'cost')::numeric) filter (where type = 'upgradeRod'), 0) as rod_cost,
            coalesce(sum((payload->>'cost')::numeric) filter (where type = 'buyBoat'), 0) as boat_cost,
-           coalesce(sum((payload->>'cost')::numeric) filter (where type = 'buyHat'), 0) as hat_cost
+           coalesce(sum((payload->>'cost')::numeric) filter (where type in ('buyHat', 'buyOutfit')), 0) as hat_cost
     from public.events
-    where type in ('sell', 'coupon', 'claimMail', 'deliverBounty', 'claimAchievement', 'claimAllAchievements', 'upgradeRod', 'buyBoat', 'buyHat')
+    where type in ('sell', 'coupon', 'claimMail', 'deliverBounty', 'claimAchievement', 'claimAllAchievements', 'upgradeRod', 'buyBoat', 'buyHat', 'buyOutfit')
     group by day`);
 }
 
@@ -350,9 +384,16 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
     const hat = hatById(id);
     return hat ? [{ id: hat.id, name: hat.name, source: hat.source }] : [];
   });
+  const rawCostumes = Array.isArray(data.costumes) ? data.costumes.filter((x): x is string => typeof x === 'string') : [];
+  const ownedCostumeItems = [...new Set(rawCostumes)].flatMap(id => {
+    const costume = costumeById(id);
+    return costume ? [{ id: costume.id, name: costume.name, source: costume.source }] : [];
+  });
   const rawLook = asRecord(data.look);
   const equippedHatDef = typeof rawLook.hat === 'string' ? hatById(rawLook.hat) : undefined;
   const equippedHat = equippedHatDef ? { id: equippedHatDef.id, name: equippedHatDef.name } : null;
+  const equippedCostumeDef = typeof rawLook.costume === 'string' ? costumeById(rawLook.costume) : undefined;
+  const equippedCostume = equippedCostumeDef ? { id: equippedCostumeDef.id, name: equippedCostumeDef.name } : null;
 
   const evaluatedAchievements = deriveAchievements({
     data,
@@ -462,6 +503,12 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
       items: ownedHatItems,
       equipped: equippedHat,
     },
+    costumes: {
+      owned: ownedCostumeItems.length,
+      total: COSTUMES.length,
+      items: ownedCostumeItems,
+      equipped: equippedCostume,
+    },
     achievements: {
       claimed,
       claimable,
@@ -495,12 +542,12 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
 }
 
 /** 연타·판정 플래그. 최근 7일 사용자별 캐치 수, 간격 2초 미만 캐치 수, PERFECT 비율과 30일 전체 평균 */
-export async function spamFlags(db: Executor, role: AdminRole = 'admin'): Promise<unknown[]> {
-  const rows = await jsonRows(db, sql`with c as (
+export async function spamFlags(db: Executor, _role: AdminRole = 'admin'): Promise<unknown[]> {
+  return jsonRows(db, sql`with c as (
       select id, user_id, created_at, payload,
              lag(created_at) over (partition by user_id order by id) as prev_at
       from public.events
-      where type = 'catch'
+      where ${isCatchEventSql(sql`type`)}
     ),
     per_user as (
       select user_id,
@@ -519,47 +566,15 @@ export async function spamFlags(db: Executor, role: AdminRole = 'admin'): Promis
       where created_at > now() - interval '30 day'
     )
     select p.user_id, p.catches_7d, p.fast_gap_7d, p.perfect_pct, g.perfect_pct_global
-    from per_user p cross join glob g`, sql`t.user_id`) as {
-    user_id: string;
-    catches_7d: number;
-    fast_gap_7d: number;
-    perfect_pct: number | null;
-    perfect_pct_global: number | null;
-  }[];
-  if (role !== 'maintainer') return rows;
-  return rows.map(row => {
-    const handle = opHandle(row.user_id);
-    return { ...row, user_id: handle, opHandle: handle };
-  });
-}
-
-function sanitizeEventPayloadForMaintainer(type: string, payload: unknown): Record<string, unknown> {
-  if (type === 'letter') return {};
-  const obj = asRecord(payload);
-  if (typeof obj.adminId === 'string') {
-    return { ...obj, adminId: opHandle(obj.adminId) };
-  }
-  return obj;
+    from per_user p cross join glob g`, sql`t.user_id`);
 }
 
 /** 최근 이벤트 피드. 최신 80행, id 내림차순 */
-export async function recentEvents(db: Executor, role: AdminRole = 'admin'): Promise<unknown[]> {
-  const rows = await jsonRows(db, sql`select id, user_id, type, payload, created_at
+export async function recentEvents(db: Executor, _role: AdminRole = 'admin'): Promise<unknown[]> {
+  return jsonRows(db, sql`select id, user_id, type, payload, created_at
     from public.events
     order by id desc
-    limit 80`, sql`t.id desc`) as {
-    id: number;
-    user_id: string;
-    type: string;
-    payload: unknown;
-    created_at: string;
-  }[];
-  if (role !== 'maintainer') return rows;
-  return rows.map(row => ({
-    ...row,
-    user_id: opHandle(row.user_id),
-    payload: sanitizeEventPayloadForMaintainer(row.type, row.payload),
-  }));
+    limit 80`, sql`t.id desc`);
 }
 
 /** 사용자 한 명의 최신 이벤트 limit건을 id 오름차순으로 읽는다. 건수는 1~2000으로 맞추고 없으면 500이다 */
@@ -578,10 +593,9 @@ export function letters(db: Executor): Promise<unknown[]> {
 }
 
 /** 변경 기록. 최신 버전부터, 버전 안에서는 순번 순서다. 철회된 항목도 withdrawnAt을 달아 함께 준다 */
-export function changelog(db: Executor, role: AdminRole = 'admin'): Promise<unknown[]> {
-  const filter = role === 'maintainer' ? sql`where c.tier = 'public'` : sql``;
+export function changelog(db: Executor, _role: AdminRole = 'admin'): Promise<unknown[]> {
   return jsonRows(db, sql`select c.id, c.version, c.date, c.seq, c.tier, c.tag, c.text, c.withdrawn_at as "withdrawnAt"
-    from public.changelog_entries c ${filter}`, sql`string_to_array(t.version, '.')::int[] desc, t.seq, t.id`);
+    from public.changelog_entries c`, sql`string_to_array(t.version, '.')::int[] desc, t.seq, t.id`);
 }
 
 /** 채팅 신고 목록. 최근 신고 200건, 최신순. lines는 신고한 메시지와 앞뒤 대화의 복사본이다 */
@@ -598,21 +612,10 @@ export async function chatReports(db: Executor, role: AdminRole = 'admin'): Prom
     created_at: string;
   }[];
   if (role !== 'maintainer') return rows;
-  return rows.map(row => {
-    const targetHandle = opHandle(row.target_id);
-    return {
-      ...row,
-      user_id: '',
-      target_id: targetHandle,
-      opHandle: targetHandle,
-      lines: Array.isArray(row.lines)
-        ? row.lines.map(line => ({
-            ...line,
-            uid: typeof line.uid === 'string' ? opHandle(line.uid) : '',
-          }))
-        : [],
-    };
-  });
+  return rows.map(row => ({
+    ...row,
+    user_id: '',
+  }));
 }
 
 /** 일별 집계 행을 from부터 to까지(KST 날짜, 양끝 포함) 날짜 오름차순으로 준다. 집계되지 않은 날은 행이 없다 */
@@ -625,7 +628,7 @@ export function dailyStats(db: Executor, from: string, to: string): Promise<unkn
 }
 
 /**
- * 가입일 리텐션. 최근 60일(오늘 포함)의 KST 가입일 코호트별 크기와, 가입 1·7·30일 뒤에 활동일이 있는 비율(0~1, 소수 넷째 자리)이다.
+ * 가입일 리텐션. 최근 60일(오늘 포함)의 KST 가입일 코호트별 크기와, 가입 1·7·14·30일 뒤에 활동일이 있는 비율(0~1, 소수 넷째 자리)이다.
  * 그 날이 아직 오지 않았으면 null이다. 최신 코호트부터 준다.
  */
 export function signupRetention(db: Executor): Promise<unknown[]> {
@@ -639,9 +642,30 @@ export function signupRetention(db: Executor): Promise<unknown[]> {
       from auth.users u, today t
       where u.created_at >= (t.d - 59)::timestamp at time zone 'Asia/Seoul'
     )
-    select c.day, count(*)::int as size, ${ratio(1)} as d1, ${ratio(7)} as d7, ${ratio(30)} as d30
+    select c.day, count(*)::int as size, ${ratio(1)} as d1, ${ratio(7)} as d7, ${ratio(14)} as d14, ${ratio(30)} as d30
     from cohort c cross join today t
     group by c.day, t.d`, sql`t.day desc`);
+}
+
+/** 게스트가 아닌 전체 계정 기준 길드·친구 가입률 스냅샷 */
+export async function socialAdoption(db: Executor): Promise<{ accounts: number; guildMembers: number; friendUsers: number }> {
+  const { rows } = await db.execute<{ accounts: number; guild_members: number; friend_users: number }>(sql`select
+      (select count(*)::int from auth.users u where not u.is_anonymous) as accounts,
+      (select count(distinct g.user_id)::int
+        from public.guild_members g join auth.users u on u.id = g.user_id
+        where g.left_at is null and not u.is_anonymous) as guild_members,
+      (select count(distinct f.user_id)::int
+        from (
+          select requester_id as user_id from public.friends where accepted_at is not null
+          union
+          select addressee_id as user_id from public.friends where accepted_at is not null
+        ) f join auth.users u on u.id = f.user_id
+        where not u.is_anonymous) as friend_users`);
+  return {
+    accounts: Number(rows[0]?.accounts ?? 0),
+    guildMembers: Number(rows[0]?.guild_members ?? 0),
+    friendUsers: Number(rows[0]?.friend_users ?? 0),
+  };
 }
 
 /** 접속 세션 목록. 시작이 늦은 순으로 limit건(1~500, 기본 100)이고, 사용자를 주면 그 사람의 세션만 준다 */
@@ -649,28 +673,16 @@ export async function sessions(
   db: Executor,
   userId: string | null,
   limit: number | null,
-  role: AdminRole = 'admin',
+  _role: AdminRole = 'admin',
 ): Promise<unknown[]> {
-  const effectiveUserId = role === 'maintainer' ? null : userId;
-  const rows = await jsonRows(db, sql`select s.id, s.user_id as "userId", p.nickname as nick,
-      s.started_at as "startedAt", s.ended_at as "endedAt", s.duration_sec as "durationSec"
+  return jsonRows(db, sql`select s.id, s.user_id as "userId", p.nickname as nick,
+      s.started_at as "startedAt", s.ended_at as "endedAt",
+      coalesce(s.duration_sec, extract(epoch from s.last_seen_at - s.started_at))::int as "durationSec"
     from public.play_sessions s
     left join public.profiles p on p.user_id = s.user_id
-    where ${effectiveUserId}::uuid is null or s.user_id = ${effectiveUserId}::uuid
+    where ${userId}::uuid is null or s.user_id = ${userId}::uuid
     order by s.started_at desc, s.id desc
-    limit least(greatest(coalesce(${limit}::int, 100), 1), 500)`, sql`t."startedAt" desc, t.id desc`) as {
-    id: number;
-    userId: string;
-    nick: string | null;
-    startedAt: string;
-    endedAt: string;
-    durationSec: number;
-  }[];
-  if (role !== 'maintainer') return rows;
-  return rows.map(row => {
-    const handle = opHandle(row.userId);
-    return { ...row, userId: handle, opHandle: handle };
-  });
+    limit least(greatest(coalesce(${limit}::int, 100), 1), 500)`, sql`t."startedAt" desc, t.id desc`);
 }
 
 const AGGREGATE_DAY_MS = 86_400_000;
@@ -792,18 +804,15 @@ export function computeUserAggregates(
     }
 
     for (const zone of OPEN_WORLD_ZONE_UNLOCKS) {
-      if (boatTier >= zone.entryBoat) {
+      if (canEnterZone(boatTier, zone.id)) {
         zoneCounts.set(zone.id, (zoneCounts.get(zone.id) ?? 0) + 1);
       }
     }
 
-    const nextBoat = BOATS.find(boat => boat.tier === boatTier + 1);
-    if (nextBoat) {
-      const fame = numOrNaN(row.fame);
-      if (fame < nextBoat.fameReq) {
-        stalledTotal++;
-        stalledCounts.set(nextBoat.tier, (stalledCounts.get(nextBoat.tier) ?? 0) + 1);
-      }
+    const gate = boatFameGateOf(boatTier, numOrNaN(row.fame));
+    if (gate) {
+      stalledTotal++;
+      stalledCounts.set(gate.next.tier, (stalledCounts.get(gate.next.tier) ?? 0) + 1);
     }
   }
 
@@ -852,22 +861,31 @@ async function overviewUsers(
       userAggregates: computeUserAggregates(rawRows, nowMs),
     };
   }
-  const rawRows = await jsonRows(db, sql`select u.id::text as user_id,
+  const rawRows = await jsonRows(db, sql`select u.id as user_id,
       p.nickname,
       u.is_anonymous,
       u.created_at as signed_up_at,
       c.gold, c.fame, c.boat, c.rod,
+      c.data -> 'location' ->> 'kind' as location_kind,
+      c.data -> 'location' ->> 'id' as location_id,
       c.data -> 'visited' as visited,
       c.restricted,
+      c.version as save_version,
       c.updated_at as last_action_at,
-      ps.last_session_at
+      ps.last_session_at,
+      coalesce(ps.total_session_sec, 0) as total_session_sec
     from auth.users u
-    left join (select user_id, max(ended_at) as last_session_at
+    left join (select user_id, max(coalesce(ended_at, last_seen_at)) as last_session_at, sum(coalesce(duration_sec, extract(epoch from last_seen_at - started_at)))::bigint as total_session_sec
       from public.play_sessions group by user_id) ps on ps.user_id = u.id
     left join public.profiles p on p.user_id = u.id
-    left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`) as (AggregateUserRow & MaintainerUserSourceRow)[];
+    left join public.saves_current c on c.user_id = u.id`, sql`t.last_action_at desc nulls last, t.user_id`) as AggregateUserRow[];
   return {
-    userRows: rawRows.map(projectMaintainerUser),
+    userRows: rawRows.map(row => ({
+      ...row,
+      email: null,
+      signed_up_at: null,
+      last_sign_in_at: null,
+    })),
     userAggregates: computeUserAggregates(rawRows, nowMs),
   };
 }

@@ -110,10 +110,10 @@ describe('BagTab - 유물 섹션 전체 목록·미보유·보유 중만 보기'
     expect(penaltyLine.querySelector('.text-epic')).toBeNull();
   });
 
-  it('기본 꺼짐 상태에서는 유물 8종 전체를 보이고 보유·미보유가 같은 틀에 이름(등급)·구역을 보이며 미보유도 눌러 상세 창을 연다', () => {
+  it('기본 꺼짐 상태에서는 유물 10종 전체를 보이고 보유·미보유가 같은 틀에 이름(등급)·구역을 보이며 미보유도 눌러 상세 창을 연다', () => {
     setBagSection('artifacts');
     show(game({ artifacts: ['varuna-scale'] }));
-    expect(screen.getByRole('heading', { level: 3, name: /유물 1\/8/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: /유물 1\/10/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '보유 중만 보기' })).toHaveAttribute('aria-pressed', 'false');
 
     // 보유 유물은 버튼(PressRow)으로 상세 창을 열고 32px 스프라이트·흰색 이름(등급색 괄호)·Lv.를 왼쪽에, 구역만 오른쪽에 보이며 바깥 행에는 로어가 보이지 않는다
@@ -263,7 +263,11 @@ describe('BagTab - 3서브탭, 보기 전환 아이콘, 하단 버튼', () => {
     );
     expect(screen.getByText(carp.variant.name)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: new RegExp(`^${carp.name} `) })).toBeNull();
-    expect(screen.getByRole('button', { name: `${carp.variant.name} 개체 펼치기` })).toBeInTheDocument();
+    const expandBtn = screen.getByRole('button', { name: `${carp.variant.name} 개체 펼치기` });
+    expect(expandBtn).toBeInTheDocument();
+    fireEvent.click(expandBtn);
+    expect(screen.getByRole('button', { name: `20.0cm 돌연변이 ${carp.variant.name} 잠금` })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `20.0cm 돌연변이 ${carp.name} 잠금` })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '카드 보기' }));
     expect(screen.getByText(carp.variant.name)).toBeInTheDocument();

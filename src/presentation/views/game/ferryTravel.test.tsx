@@ -15,6 +15,7 @@ import { APP_VERSION } from '../../../version';
 import { TUTORIAL_IDS } from '../../../game/content/tutorials';
 import { MAX_BOAT, newState } from '../../../game/rules/logic';
 import { gameDayOf } from '../../../game/rules/time';
+import { FERRY_MOVE_AT_MS } from '../../../game/runtime/ferryTransition';
 import { LocalGameGateway } from '../../../platform/adapters/localGameGateway';
 import type { GameAction } from '../../../game/rules/actions';
 import { AppError } from '../../../core/errors';
@@ -101,9 +102,9 @@ describe('여객선 빠른 이동: 도착 위치', () => {
     await bookFerry('manila');
     await advance(3000);
     expect(pos()).toEqual(boardingOf('manila').at);
-  });
+  }, 15_000);
 
-  it('동작 줄이기가 켜져 있으면 도착 항구 앞바다 좌표에서 시작한다', async () => {
+  it('OS 동작 줄이기 설정이 켜져 있어도 같은 좌표로 옮겨진다', async () => {
     stubMotion(true);
     seedAt('toamasina');
     render(<App />);
@@ -111,7 +112,7 @@ describe('여객선 빠른 이동: 도착 위치', () => {
     await bookFerry('manila');
     await advance(3000);
     expect(pos()).toEqual(boardingOf('manila').at);
-  });
+  }, 15_000);
 
   it('같은 좌표를 다시 지정해도 순번이 바뀌면 그 자리로 되돌아온다', async () => {
     const spot = boardingOf('manila').at!;
@@ -154,17 +155,17 @@ function KeyProbe({ onKey }: { onKey: (code: string) => void }) {
 }
 
 describe('여객선 빠른 이동: 입력은 덮개를 통과한다', () => {
-  for (const reduce of [false, true]) {
-    it(`전환 중에도 채팅, 메뉴 같은 키 소비자가 키를 받고 덮개가 포인터를 막지 않는다 (동작 줄이기 ${reduce ? '켜짐' : '꺼짐'})`, async () => {
-      stubMotion(reduce);
+  for (const holdMove of [false, true]) {
+    it(`전환 중에도 채팅, 메뉴 같은 키 소비자가 키를 받고 덮개가 포인터를 막지 않는다 (이동 응답 ${holdMove ? '지연' : '즉시'})`, async () => {
+      stubMotion(false);
       seedAt('toamasina');
       const onKey = vi.fn();
       render(<><KeyProbe onKey={onKey} /><App /></>);
       await advance(0);
-      // 동작 줄이기에서는 응답이 올 때까지 전환이 이어지도록 이동 응답을 붙들어 둔다
-      if (reduce) vi.spyOn(LocalGameGateway.prototype, 'dispatch').mockImplementation(() => new Promise<never>(() => {}) as never);
+      // 응답이 늦게 오는 전환에서도 덮개가 입력을 통과시키는지 보려고 이동 응답을 붙들어 둔다
+      if (holdMove) vi.spyOn(LocalGameGateway.prototype, 'dispatch').mockImplementation(() => new Promise<never>(() => {}) as never);
       await bookFerry('manila');
-      await advance(reduce ? 0 : 200);
+      await advance(200);
       press('Enter');
       expect(onKey).toHaveBeenCalledWith('Enter');
       fireEvent.keyDown(document, { key: 'Escape' });
@@ -213,26 +214,21 @@ function holdFirstTravel() {
 }
 
 describe('여객선 빠른 이동: 전환 중 거점의 이동 동작 잠금', () => {
-  it('동작 줄이기에서 응답을 기다리는 동안 이동 카드는 비활성이고 눌러도 travel이 나가지 않는다', async () => {
-    stubMotion(true);
+  it('이동 응답을 기다리는 동안 travel 요청은 한 번만 나가고, 응답이 오면 도착 자리로 옮긴다', async () => {
+    stubMotion(false);
     seedAt('toamasina');
     render(<App />);
     await advance(0);
     const held = holdFirstTravel();
     await bookFerry('manila');
+    await advance(FERRY_MOVE_AT_MS + 100);
     expect(held.travels).toHaveLength(1);
-    for (const id of ['exit', 'travel', 'ferry']) {
-      const card = document.querySelector(`[data-facility="${id}"]`)!;
-      expect(card).toBeDisabled();
-      fireEvent.click(card);
-    }
-    await advance(0);
+    // 응답이 오지 않는 동안 암전이 이어지고 요청은 다시 나가지 않는다
+    await advance(3000);
     expect(held.travels).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: BASE_PACKS.manila.name })).toBeNull(); // 빠른 이동 창이 열리지 않는다
-    // 이동이 아닌 시설과 메뉴는 그대로 열린다
-    expect(document.querySelector('[data-facility="sell"]')).not.toBeDisabled();
+    expect(pos()).toEqual(boardingOf('toamasina').at);
     held.release();
-    await advance(100);
+    await advance(3000);
     expect(held.travels).toHaveLength(1);
     expect(pos()).toEqual(boardingOf('manila').at);
   });

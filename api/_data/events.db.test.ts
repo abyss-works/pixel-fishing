@@ -46,7 +46,7 @@ beforeEach(() => {
   };
 });
 
-const seedMember = (nickname: string, look = { shirt: 1, pants: 2, hat: null as string | null }) =>
+const seedMember = (nickname: string, look = { shirt: 0, pants: 0, outfit: 'base', hat: null as string | null, costume: null as string | null }) =>
   seedUser(env.client, {
     uid: testUid(nextUid++),
     email: `events-data-${nextUid}@example.test`,
@@ -159,8 +159,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
   });
 
   it('챔피언십 순위(동점 선도달 우선)·look·정산 불변성과 행운왕 동점(총점→출석일→도달시각)을 검증한다', async () => {
-    const lookA = { shirt: 3, pants: 4, hat: 'cap-red' };
-    const lookB = { shirt: 5, pants: 6, hat: null };
+    const lookA = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null };
+    const lookB = { shirt: 4, pants: 2, outfit: 'coat', hat: null, costume: null };
     const a = await seedMember('선수A', lookA);
     const b = await seedMember('선수B', lookB);
 
@@ -179,8 +179,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       kind: 'draw',
       title: '천하제일 행운왕',
       description: '운세왕',
-      startsAt: '2030-03-04T19:00:00.000Z', // KST 2030-03-05 04:00 (gameDay 2030-03-05)
-      endsAt: '2030-03-06T19:00:00.000Z',   // KST 2030-03-07 04:00 (gameDay 2030-03-05..06)
+      startsAt: '2030-03-04T21:00:00.000Z', // KST 2030-03-05 06:00 (gameDay 2030-03-05)
+      endsAt: '2030-03-06T21:00:00.000Z',   // KST 2030-03-07 06:00 (gameDay 2030-03-05..06)
       active: true,
       config: {},
     });
@@ -223,8 +223,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       rank: 2,
     });
     expect(snapA.championship?.top.map(r => ({ nickname: r.nickname, rank: r.rank, look: r.look }))).toEqual([
-      { nickname: '선수B', rank: 1, look: { shirt: 5, pants: 6, hat: null } },
-      { nickname: '선수A', rank: 2, look: { shirt: 3, pants: 4, hat: 'cap-red' } },
+      { nickname: '선수B', rank: 1, look: lookB },
+      { nickname: '선수A', rank: 2, look: lookA },
     ]);
 
     const legacyScoreB = fortuneScoreOf({ day: '2030-03-05', kind: 'fish', index: 3 });
@@ -256,8 +256,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       kind: 'draw',
       title: '행운왕 동점 티어 테스트',
       description: '티어별 추첨',
-      startsAt: '2030-03-07T19:00:00.000Z',
-      endsAt: '2030-03-09T19:00:00.000Z',
+      startsAt: '2030-03-07T21:00:00.000Z',
+      endsAt: '2030-03-09T21:00:00.000Z',
       active: true,
       config: {},
     });
@@ -313,6 +313,62 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
         expect(r.drawn_by).toBe(admin);
       }
     }
+  });
+
+  it('행운왕 점괘판 날짜별 보드는 그날 순위 상위 10명과 10명 밖 내 줄·예정일을 나눠 담는다', async () => {
+    const boardNow = '2030-05-01T05:00:00.000Z'; // KST 2030-05-01 14:00 (gameDay 2030-05-01)
+    const members: string[] = [];
+    for (let i = 0; i < 11; i++) members.push(await seedMember(`보드${i + 1}`));
+    const absent = await seedMember('보드미출석');
+
+    await createAdminEvent(database.db, {
+      id: 'luck-board-1',
+      kind: 'draw',
+      title: '점괘판 보드',
+      description: '날짜별 순위',
+      startsAt: '2030-04-29T21:00:00.000Z', // gameDay 2030-04-30
+      endsAt: '2030-05-04T21:00:00.000Z',   // gameDay 2030-04-30..05-04
+      active: true,
+      config: {},
+    });
+
+    // 04-30 한 날에 11명이 100..90점으로 기록하고, 보드미출석은 기록이 없다
+    const values = members
+      .map((_, i) => `($${i + 1}, '2030-04-30', 'fish', 3, ${100 - i}, '2030-04-30T05:00:00Z')`)
+      .join(',');
+    await env.client.query(
+      `insert into public.daily_fortunes (user_id, day, kind, index, score, created_at) values ${values}`,
+      members,
+    );
+
+    const firstSnap = await loadEventsSnapshot(database.db, members[0], false, boardNow);
+    const boards = firstSnap.draw!.dayBoards;
+    expect(boards.map(b => b.day)).toEqual(['2030-04-30', '2030-05-01', '2030-05-02', '2030-05-03', '2030-05-04']);
+
+    const board = boards[0];
+    expect(board.attendedCount).toBe(11);
+    expect(board.upcoming).toBe(false);
+    expect(board.rows).toHaveLength(10);
+    expect(board.rows[0]).toMatchObject({ rank: 1, userId: members[0], nickname: '보드1', score: 100, me: true, kind: 'fish', index: 3 });
+    expect(board.rows[0].look).toMatchObject({ shirt: 0, pants: 0, outfit: 'base', hat: null });
+    expect(board.rows.some(r => r.userId === members[10])).toBe(false);
+    expect(board.my).toBeNull();
+
+    const lastSnap = await loadEventsSnapshot(database.db, members[10], false, boardNow);
+    const lastBoard = lastSnap.draw!.dayBoards[0];
+    expect(lastBoard.rows).toHaveLength(10);
+    expect(lastBoard.rows.some(r => r.me)).toBe(false);
+    expect(lastBoard.my).toEqual({ rank: 11, nickname: '보드11', score: 90, kind: 'fish', index: 3 });
+
+    const absentSnap = await loadEventsSnapshot(database.db, absent, false, boardNow);
+    const absentBoard = absentSnap.draw!.dayBoards[0];
+    expect(absentBoard.my).toBeNull();
+    expect(absentBoard.rows.some(r => r.userId === absent)).toBe(false);
+    expect(absentBoard.attendedCount).toBe(11);
+
+    // 예정일은 순위도 기록 인원도 없고, 오늘(05-01)은 기록이 없을 뿐 예정은 아니다
+    expect(absentSnap.draw!.dayBoards[2]).toMatchObject({ upcoming: true, attendedCount: 0, rows: [], my: null });
+    expect(absentSnap.draw!.dayBoards[1]).toMatchObject({ upcoming: false, attendedCount: 0, rows: [], my: null });
   });
 
   it('listVisibleLiveEvents는 예정·종료 이벤트의 active를 false로 내리고, trio claimedAt은 당첨 우편 수령/열람 여부를 반영한다', async () => {
@@ -428,8 +484,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       kind: 'draw',
       title: '행운왕 출석일 우선순위 테스트',
       description: '총점 동점 시 출석일수 티어 분리',
-      startsAt: '2030-03-09T19:00:00.000Z', // KST 2030-03-10 04:00
-      endsAt: '2030-03-15T19:00:00.000Z',   // KST 2030-03-16 04:00 (2030-03-10..15)
+      startsAt: '2030-03-09T21:00:00.000Z', // KST 2030-03-10 06:00
+      endsAt: '2030-03-15T21:00:00.000Z',   // KST 2030-03-16 06:00 (2030-03-10..15)
       active: true,
       config: {},
     });

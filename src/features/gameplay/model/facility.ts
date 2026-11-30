@@ -5,16 +5,19 @@ import type { Spot } from '../../../game/content/spots';
 import { MAX_BOAT, canBuyBoat, canUpgradeRod, capOfBoat, rodStats } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
 import { upgradeCost } from '../../../game/rules/balance';
-import { powerOfLevel } from '../../../game/rules/stats';
+import { fameRodBonusOf, powerOfLevel } from '../../../game/rules/stats';
 
 /** 낚싯대 강화 전후 수치와 구매 가능 판정을 계산한다. */
 export function selectRodUpgradePreview(game: GameState) {
+  const currentBonus = fameRodBonusOf(game);
   return {
     cost: upgradeCost(game.rod),
     current: rodStats(game.rod),
     next: rodStats(game.rod + 1),
     /** 파워 — 해역 요구 파워와 견주는 값. 강화마다 오르는 축이라 바 시간(레벨 무관 고정) 대신 보인다 */
-    power: { current: powerOfLevel(game.rod), next: powerOfLevel(game.rod + 1) },
+    power: { current: currentBonus.value, next: powerOfLevel(game.rod + 1) + currentBonus.bonus },
+    /** 표시 분리 — 기본(레벨)과 가산(명성). 합계는 power와 같다 */
+    powerBreakdown: { base: currentBonus.base, bonus: currentBonus.bonus },
     canUpgrade: canUpgradeRod(game),
   };
 }
@@ -84,10 +87,11 @@ const ROD_LADDER_ROWS = 7;
 /** 낚싯대 단계 목록 — 현재 레벨 앞 두 단계부터 일곱 행. 1레벨 아래로는 내려가지 않고 그만큼 뒤를 더 보인다 */
 export function selectRodLadder(game: GameState): RodLadderRow[] {
   const first = Math.max(1, game.rod - ROD_LADDER_BEFORE);
+  const bonus = fameRodBonusOf(game).bonus;
   return Array.from({ length: ROD_LADDER_ROWS }, (_, i) => {
     const level = first + i;
     return {
-      level, stats: rodStats(level), power: powerOfLevel(level), cost: level > 1 ? upgradeCost(level - 1) : 0,
+      level, stats: rodStats(level), power: powerOfLevel(level) + bonus, cost: level > 1 ? upgradeCost(level - 1) : 0,
       state: level < game.rod ? 'done' : level === game.rod ? 'current' : level === game.rod + 1 ? 'next' : 'locked',
     };
   });

@@ -9,7 +9,8 @@ import { AUTO_ENERGY_BOAT, ENERGY_ITEM_IDS, ENERGY_UNIT } from '../content/cooki
 import { BOATS, COUPONS, FISH, ITEM_CAP, WALK_BAG_CAP, newState } from './logic';
 import { REJECT_TEXT } from './rules';
 import { gameDayOf } from './time';
-import { rodAxes } from './stats';
+import { powerZones, rodAxes } from './stats';
+import { redZoneCenter } from './timing';
 import type { FishInstance, FormId, GameState } from './logic';
 
 // newUid는 결정적 목 — 개체 uid가 매 실행 달라지면 재현성 검증이 불가능하다
@@ -109,14 +110,14 @@ describe('catch', () => {
   });
 
   it('파워 게이트 — 빨간 존 없는 수역의 PERFECT 주장은 GOOD으로 강등된다', () => {
-    // 마을 연못(요구 -10) Lv1: 초과 11 → 빨간 존 미개방, 노란 존은 있다
-    const out = applyAction(seed(), { type: 'catch', spot: 'pond', judgment: 'perfect' }, deps());
+    // 마을 연못(요구 10) Lv2(P15): 초과 5 → 빨간 존 미개방, 노란 존 20은 있다
+    const out = applyAction(seed({ rod: 2 }), { type: 'catch', spot: 'pond', judgment: 'perfect' }, deps());
     if (!out.ok) throw new Error(out.error);
     expect(out.state.bag[0].judgment).toBe('good');
   });
 
   it('파워 게이트 — 초과 30 이상이면 PERFECT가 살아남는다', () => {
-    // 연못 10 + Lv10(P55): 초과 45 → 빨강 15 → PERFECT 유지
+    // 연못 10 + Lv10(P55): 초과 45 → 빨강 20 → PERFECT 유지
     const out = applyAction(seed({ rod: 10 }), { type: 'catch', spot: 'pond', judgment: 'perfect' }, deps());
     if (!out.ok) throw new Error(out.error);
     expect(out.state.bag[0].judgment).toBe('perfect');
@@ -124,7 +125,7 @@ describe('catch', () => {
   });
 
   it('파워 게이트 — 요구 이상 수역은 PERFECT가 그대로 살아남는다', () => {
-    // 연못 10 + Lv10(P55) => 초과 45 → 빨강 15 → PERFECT 유지
+    // 연못 10 + Lv10(P55) => 초과 45 → 빨강 20 → PERFECT 유지
     const out = applyAction(seed({ rod: 10 }), { type: 'catch', spot: 'pond', judgment: 'perfect' }, deps());
     if (!out.ok) throw new Error(out.error);
     expect(out.state.bag[0].judgment).toBe('perfect');
@@ -157,6 +158,84 @@ describe('catch', () => {
     );
     if (!out.ok) throw new Error(out.error);
     expect(out.events[0].payload).not.toHaveProperty('pos');
+  });
+
+  it('수동 캐치에 redZoneSeed가 주어지면 redPos와 redWidth를 catch 이벤트에 싣는다', () => {
+    const state = seed({ rod: 10 });
+    const redZoneSeed = 'user-1:7';
+    const pz = powerZones(state, 'pond');
+    const out = applyAction(
+      state,
+      { type: 'catch', spot: 'pond', judgment: 'perfect', biteElapsed: 700 },
+      deps({ redZoneSeed }),
+    );
+    if (!out.ok) throw new Error(out.error);
+    const payload = out.events[0].payload as { redPos?: number; redWidth?: number };
+    expect(payload.redPos).toBe(redZoneCenter(redZoneSeed, pz.yellow / 100, pz.red / 100));
+    expect(payload.redWidth).toBe(pz.red / 100);
+    expect(out.result).not.toHaveProperty('redPos');
+    expect(out.result).not.toHaveProperty('redWidth');
+  });
+
+  it('auto 캐치에는 redZoneSeed가 주어져도 redPos와 redWidth를 싣지 않는다', () => {
+    const out = applyAction(
+      seed({ rod: 10 }),
+      { type: 'catch', spot: 'pond', judgment: 'auto' },
+      deps({ redZoneSeed: 'user-1:7' }),
+    );
+    if (!out.ok) throw new Error(out.error);
+    expect(out.events[0].payload).not.toHaveProperty('redPos');
+    expect(out.events[0].payload).not.toHaveProperty('redWidth');
+    expect(out.events[0].payload).not.toHaveProperty('claimCheck');
+  });
+
+  it('수동 캐치 시 catch 이벤트 payload에만 claimCheck를 기록하고 판정과 응답은 바꾸지 않는다', () => {
+    const state = seed({ rod: 10 });
+    const redZoneSeed = 'user-1:7';
+    const pz = powerZones(state, 'pond');
+    const sweepMs = rodAxes(state).sweep.value * 1000;
+    const redPos = redZoneCenter(redZoneSeed, pz.yellow / 100, pz.red / 100);
+
+    const okOut = applyAction(
+      state,
+      { type: 'catch', spot: 'pond', judgment: 'perfect', biteElapsed: redPos * sweepMs },
+      deps({ redZoneSeed }),
+    );
+    if (!okOut.ok) throw new Error(okOut.error);
+    expect(okOut.events[0].payload).toMatchObject({ claimCheck: 'ok', judgment: 'perfect' });
+    expect(okOut.result).not.toHaveProperty('claimCheck');
+
+    // 위치가 어긋나도 claimCheck만 mismatch로 기록되고 판정/보상은 유지된다
+    const mismatchOut = applyAction(
+      state,
+      { type: 'catch', spot: 'pond', judgment: 'perfect', biteElapsed: 0 },
+      deps({ redZoneSeed }),
+    );
+    if (!mismatchOut.ok) throw new Error(mismatchOut.error);
+    expect(mismatchOut.events[0].payload).toMatchObject({ claimCheck: 'mismatch', judgment: 'perfect' });
+    expect(mismatchOut.state.bag[0].judgment).toBe('perfect');
+    expect(mismatchOut.result).not.toHaveProperty('claimCheck');
+
+    // 커서 위치가 없으면 missing-pos
+    const missingOut = applyAction(
+      state,
+      { type: 'catch', spot: 'pond', judgment: 'good' },
+      deps({ redZoneSeed }),
+    );
+    if (!missingOut.ok) throw new Error(missingOut.error);
+    expect(missingOut.events[0].payload).toMatchObject({ claimCheck: 'missing-pos', judgment: 'good' });
+    expect(missingOut.result).not.toHaveProperty('claimCheck');
+  });
+
+  it('redZoneSeed가 없으면 수동 캐치에도 redPos와 redWidth를 싣지 않는다', () => {
+    const out = applyAction(
+      seed({ rod: 10 }),
+      { type: 'catch', spot: 'pond', judgment: 'normal' },
+      deps(),
+    );
+    if (!out.ok) throw new Error(out.error);
+    expect(out.events[0].payload).not.toHaveProperty('redPos');
+    expect(out.events[0].payload).not.toHaveProperty('redWidth');
   });
 
   it('NEW 판정은 폼별 — 일반을 잡았어도 변이 첫 캐치는 신규 (v0.3.3)', () => {
@@ -417,26 +496,26 @@ describe('sell / upgradeRod / buyBoat / toggleLock', () => {
     const fixed = { day: '2026-08-22', kind: 'shadow' as const, index: 3 as const };
     const s = seed({ gold: 42, fortune: fixed });
     const out = applyAction(s, { type: 'boot' }, deps({
-      now: '2026-08-22T18:59:59.000Z', // KST 2026-08-23 03:59:59 (아직 2026-08-22 게임 날짜)
+      now: '2026-08-22T20:59:59.000Z', // KST 2026-08-23 05:59:59 (아직 2026-08-22 게임 날짜)
       rng: () => { throw new Error('같은 날 재접속 rng 호출 금지'); },
     }));
     if (!out.ok) throw new Error(out.error);
     expect(out.state).toEqual(s);
   });
 
-  it('boot — 게임 날짜(KST 04:00 경계)가 지나면 새 운세를 굴려 고정한다', () => {
+  it('boot — 게임 날짜(KST 06:00 경계)가 지나면 새 운세를 굴려 고정한다', () => {
     const prev = { day: '2026-08-21', kind: 'fish' as const, index: 3 as const };
     const s = seed({ fortune: prev });
-    // 2026-08-22 03:59:59 KST → 전날 게임 날짜(2026-08-21)라 기존 운세 유지
+    // 2026-08-22 05:59:59 KST → 전날 게임 날짜(2026-08-21)라 기존 운세 유지
     const before = applyAction(s, { type: 'boot' }, deps({
-      now: '2026-08-21T18:59:59.000Z',
+      now: '2026-08-21T20:59:59.000Z',
       rng: () => { throw new Error('경계 전 rng 호출 금지'); },
     }));
     if (!before.ok) throw new Error(before.error);
     expect(before.state.fortune).toEqual(prev);
-    // 2026-08-22 04:00:00 KST → 새 게임 날짜(2026-08-22)라 새 운세 고정
+    // 2026-08-22 06:00:00 KST → 새 게임 날짜(2026-08-22)라 새 운세 고정
     const after = applyAction(s, { type: 'boot' }, deps({
-      now: '2026-08-21T19:00:00.000Z',
+      now: '2026-08-21T21:00:00.000Z',
       rng: () => 0.9,
     }));
     if (!after.ok) throw new Error(after.error);
@@ -464,13 +543,13 @@ describe('sell / upgradeRod / buyBoat / toggleLock', () => {
     }
   });
 
-  it('boot — 어군 배치 날짜는 deps.now의 KST 04:00 경계로 정한다 (서버 시계가 정본)', () => {
-    // 2026-08-22 03:30 KST = 전날 배치
-    const early = applyAction(seed(), { type: 'boot' }, deps({ now: '2026-08-21T18:30:00.000Z' }));
+  it('boot — 어군 배치 날짜는 deps.now의 KST 06:00 경계로 정한다 (서버 시계가 정본)', () => {
+    // 2026-08-22 05:30 KST = 전날 배치
+    const early = applyAction(seed(), { type: 'boot' }, deps({ now: '2026-08-21T20:30:00.000Z' }));
     if (!early.ok) throw new Error(early.error);
     expect(early.result).toEqual({ type: 'boot', schoolDay: '2026-08-21' });
-    // 2026-08-22 04:00 KST = 당일 배치
-    const reset = applyAction(seed(), { type: 'boot' }, deps({ now: '2026-08-21T19:00:00.000Z' }));
+    // 2026-08-22 06:00 KST = 당일 배치
+    const reset = applyAction(seed(), { type: 'boot' }, deps({ now: '2026-08-21T21:00:00.000Z' }));
     if (!reset.ok) throw new Error(reset.error);
     expect(reset.result).toEqual({ type: 'boot', schoolDay: '2026-08-22' });
   });
@@ -735,12 +814,43 @@ describe('claimMail — 우편 골드 받기', () => {
     expect(again.result).toEqual({ type: 'mail', gold: 0 });
     expect(again.events).toEqual([{ type: 'claimMail', payload: { mailId: 12, gold: 0 } }]);
   });
+
+  it('코스튬 첨부 우편은 보유 목록에 한 번 더하고 결과·사건에 싣는다', () => {
+    const out = applyAction(
+      seed(),
+      { type: 'claimMail', id: 13 },
+      deps({ mail: { id: 13, gold: 0, costumes: ['snowman', 'snowman', 'nope'] } }),
+    );
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.costumes).toEqual(['snowman']);
+    expect(out.state.look.costume).toBeNull();
+    expect(out.result).toEqual({ type: 'mail', gold: 0, costumes: ['snowman'] });
+    expect(out.events).toEqual([{ type: 'claimMail', payload: { mailId: 13, gold: 0, costumes: ['snowman'] } }]);
+
+    const again = applyAction(out.state, { type: 'claimMail', id: 14 }, deps({ mail: { id: 14, gold: 0, costumes: ['snowman'] } }));
+    if (!again.ok) throw new Error(again.error);
+    expect(again.state.costumes).toEqual(['snowman']);
+    expect(again.result).toEqual({ type: 'mail', gold: 0 });
+  });
+
+  it('은퇴한 눈사람 머리·몸 첨부는 snowman 코스튬으로 매핑해 받는다', () => {
+    const out = applyAction(
+      seed(),
+      { type: 'claimMail', id: 15 },
+      deps({ mail: { id: 15, gold: 0, hats: ['snowman-head'], outfits: ['snowman-body'] } }),
+    );
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.hats).toEqual([]);
+    expect(out.state.outfits).toEqual([]);
+    expect(out.state.costumes).toEqual(['snowman']);
+    expect(out.result).toEqual({ type: 'mail', gold: 0, costumes: ['snowman'] });
+  });
 });
 
 describe('usePotion — 비약 사용', () => {
   const now = '2026-08-22T03:00:00.000Z';
   const day = gameDayOf(now);
-  const nextNow = '2026-08-22T19:00:00.000Z'; // KST 다음날 04:00
+  const nextNow = '2026-08-22T21:00:00.000Z'; // KST 다음날 06:00
   const nextDay = gameDayOf(nextNow);
 
   it('모르는 id, 미보유, 오늘 이미 적용 중이면 거부한다', () => {
@@ -786,7 +896,7 @@ describe('usePotion — 비약 사용', () => {
     expect(out.result).toEqual({ type: 'none' });
     expect(out.events).toEqual([{ type: 'usePotion', payload: { id: 'luck-small', day } }]);
 
-    // 마지막 1개를 쓰고, KST 04:00 이후 다음 게임 날짜에는 다시 사용할 수 있다
+    // 마지막 1개를 쓰고, KST 06:00 이후 다음 게임 날짜에는 다시 사용할 수 있다
     const nextDayOut = applyAction(
       out.state,
       { type: 'usePotion', id: 'luck-small' },
@@ -930,17 +1040,109 @@ describe('seeTutorial', () => {
 });
 
 describe('옷장 액션', () => {
-  it('changeClothes: 웃옷·바지 번호만 바꾸고 모자는 유지한다', () => {
-    const before = seed({ hats: ['cap-red'], look: { shirt: 0, pants: 0, hat: 'cap-red' } });
-    const out = applyAction(before, { type: 'changeClothes', shirt: 6, pants: 1 }, deps());
+  it('wearOutfit: 의상만 바꾸고 색·모자·코스튬은 유지한다', () => {
+    const before = seed({ hats: ['cap-red'], outfits: ['vest'], look: { shirt: 2, pants: 7, outfit: 'base', hat: 'cap-red', costume: null } });
+    const out = applyAction(before, { type: 'wearOutfit', outfit: 'vest' }, deps());
     if (!out.ok) throw new Error(out.error);
-    expect(out.state.look).toEqual({ shirt: 6, pants: 1, hat: 'cap-red' });
+    expect(out.state.look).toEqual({ shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null });
     expect(out.state.gold).toBe(before.gold);
   });
 
-  it('changeClothes: 범위 밖 번호는 거부하고 상태를 바꾸지 않는다', () => {
-    expect(applyAction(seed(), { type: 'changeClothes', shirt: 12, pants: 0 }, deps())).toEqual({ ok: false, error: 'bad-request' });
-    expect(applyAction(seed(), { type: 'changeClothes', shirt: 0, pants: 'x' }, deps())).toEqual({ ok: false, error: 'bad-request' });
+  it('wearOutfit: 기본 의상은 언제나 입고, 미보유 의상은 거부한다', () => {
+    expect(applyAction(seed(), { type: 'wearOutfit', outfit: 'base' }, deps()).ok).toBe(true);
+    expect(applyAction(seed(), { type: 'wearOutfit', outfit: 'nope' }, deps())).toEqual({ ok: false, error: 'bad-request' });
+    expect(applyAction(seed(), { type: 'wearOutfit', outfit: 3 }, deps())).toEqual({ ok: false, error: 'bad-request' });
+    expect(applyAction(seed(), { type: 'wearOutfit', outfit: 'snowman-body' }, deps())).toEqual({ ok: false, error: 'bad-request' });
+    expect(applyAction(seed({ gold: 500_000 }), { type: 'wearOutfit', outfit: 'raincoat' }, deps())).toEqual({ ok: false, error: 'bad-request' });
+    const owned = applyAction(seed({ outfits: ['raincoat'] }), { type: 'wearOutfit', outfit: 'raincoat' }, deps());
+    if (!owned.ok) throw new Error(owned.error);
+    expect(owned.state.look.outfit).toBe('raincoat');
+  });
+
+  it('wearCostume: 코스튬만 바꾸고 색·모자·의상은 유지한다', () => {
+    const before = seed({
+      costumes: ['snowman'],
+      hats: ['cap-red'], outfits: ['coat'],
+      look: { shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: null },
+    });
+    const out = applyAction(before, { type: 'wearCostume', costume: 'snowman' }, deps());
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.look).toEqual({ shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: 'snowman' });
+    expect(out.events).toEqual([{ type: 'wearCostume', payload: { costume: 'snowman' } }]);
+  });
+
+  it('wearCostume: null로 벗으면 저장해 둔 밑모습이 그대로 돌아온다', () => {
+    const before = seed({
+      costumes: ['snowman'],
+      look: { shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: 'snowman' },
+    });
+    const out = applyAction(before, { type: 'wearCostume', costume: null }, deps());
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: null });
+    expect(out.events).toEqual([{ type: 'wearCostume', payload: { costume: null } }]);
+  });
+
+  it('wearCostume: 같은 코스튬 재착용은 상태 변경과 사건이 없다', () => {
+    const before = seed({ costumes: ['snowman'], look: { ...newState().look, costume: 'snowman' } });
+    const out = applyAction(before, { type: 'wearCostume', costume: 'snowman' }, deps());
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state).toBe(before);
+    expect(out.events).toEqual([]);
+  });
+
+  it('wearCostume: 모르는 id는 bad-request, 미보유 코스튬은 costume-not-owned다', () => {
+    expect(applyAction(seed(), { type: 'wearCostume', costume: 'nope' }, deps())).toEqual({ ok: false, error: 'bad-request' });
+    expect(applyAction(seed(), { type: 'wearCostume', costume: 3 }, deps())).toEqual({ ok: false, error: 'bad-request' });
+    expect(applyAction(seed(), { type: 'wearCostume', costume: 'snowman' }, deps())).toEqual({ ok: false, error: 'costume-not-owned' });
+    expect(applyAction(seed({ costumes: ['snowman'] }), { type: 'wearCostume', costume: 'snowman' }, deps()).ok).toBe(true);
+  });
+
+  it('코스튬을 입은 동안 옷·색·모자 변경은 밑값만 바꾼다', () => {
+    const before = seed({ costumes: ['snowman'], hats: ['cap-red'], outfits: ['vest'], look: { ...newState().look, costume: 'snowman' } });
+    const changed = applyAction(before, { type: 'changeClothes', shirt: 6, pants: 1 }, deps());
+    if (!changed.ok) throw new Error(changed.error);
+    expect(changed.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: 'snowman' });
+    const outfitted = applyAction(changed.state, { type: 'wearOutfit', outfit: 'vest' }, deps());
+    if (!outfitted.ok) throw new Error(outfitted.error);
+    const hatted = applyAction(outfitted.state, { type: 'wearHat', hat: 'cap-red' }, deps());
+    if (!hatted.ok) throw new Error(hatted.error);
+    expect(hatted.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'vest', hat: 'cap-red', costume: 'snowman' });
+  });
+
+  it('buyOutfit: 골드를 가격만큼 빼고 보유 의상에 더한다 (입지는 않는다)', () => {
+    const out = applyAction(seed({ gold: 120_000 }), { type: 'buyOutfit', outfit: 'vest' }, deps());
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.gold).toBe(20_000);
+    expect(out.state.outfits).toEqual(['vest']);
+    expect(out.state.look.outfit).toBe('base');
+    expect(out.events).toEqual([{ type: 'buyOutfit', payload: { outfit: 'vest', cost: 100_000 } }]);
+  });
+
+  it('buyOutfit: 골드 부족·이미 보유·이벤트 의상·없는 의상은 거부한다', () => {
+    expect(applyAction(seed({ gold: 49_999 }), { type: 'buyOutfit', outfit: 'raincoat' }, deps()))
+      .toEqual({ ok: false, error: 'not-enough-gold' });
+    expect(applyAction(seed({ gold: 1e9, outfits: ['raincoat'] }), { type: 'buyOutfit', outfit: 'raincoat' }, deps()))
+      .toEqual({ ok: false, error: 'outfit-owned' });
+    expect(applyAction(seed({ gold: 1e9 }), { type: 'buyOutfit', outfit: 'snowman' }, deps()))
+      .toEqual({ ok: false, error: 'bad-request' });
+    expect(applyAction(seed({ gold: 1e9 }), { type: 'buyOutfit', outfit: 'base' }, deps()))
+      .toEqual({ ok: false, error: 'outfit-event-only' });
+    expect(applyAction(seed({ gold: 1e9 }), { type: 'buyOutfit', outfit: 'x' }, deps()))
+      .toEqual({ ok: false, error: 'bad-request' });
+  });
+
+  it('changeClothes: 팔레트 번호를 바꾸고 의상·모자는 유지한다', () => {
+    const before = seed({ hats: ['cap-red'], outfits: ['coat'], look: { shirt: 0, pants: 0, outfit: 'coat', hat: 'cap-red', costume: null } });
+    const out = applyAction(before, { type: 'changeClothes', shirt: 6, pants: 1 }, deps());
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: null });
+    expect(out.events).toEqual([]);
+  });
+
+  it('changeClothes: 팔레트 범위 밖이거나 정수가 아니면 거부한다', () => {
+    for (const [shirt, pants] of [[12, 0], [0, 12], [-1, 0], [0, 1.5], ['1', 0]] as const) {
+      expect(applyAction(seed(), { type: 'changeClothes', shirt, pants }, deps())).toEqual({ ok: false, error: 'bad-request' });
+    }
   });
 
   it('buyHat: 골드를 가격만큼 빼고 가진 모자에 더한다 (쓰지는 않는다)', () => {
@@ -1123,11 +1325,79 @@ describe('라이브 이벤트 구역 전환 및 정산 액션', () => {
     );
     if (!entered.ok) throw new Error(entered.error);
     expect(entered.state.location).toEqual({ kind: 'region', id: 'championship' });
+    expect(entered.state.eventReturn).toEqual({ kind: 'region', id: 'village' });
     expect(entered.events).toEqual([{ type: 'enterEventZone', payload: { eventId: 'evt-2' } }]);
 
     const left = applyAction(entered.state, { type: 'leaveEventZone' }, deps());
     if (!left.ok) throw new Error(left.error);
-    expect(left.state.location).toEqual({ kind: 'base', id: 'home' });
+    expect(left.state.location).toEqual({ kind: 'region', id: 'village' });
+    expect(left.state.eventReturn).toBeNull();
+  });
+
+  it('이벤트 구역 입장 전 장소를 기억했다가 퇴장 시 그 장소로 돌아가고 기억을 비운다', () => {
+    const entered = applyAction(
+      seed({ boat: 3, location: { kind: 'region', id: 'world' } }),
+      { type: 'enterEventZone' },
+      deps({ event: { championshipActive: true } }),
+    );
+    if (!entered.ok) throw new Error(entered.error);
+    expect(entered.state.eventReturn).toEqual({ kind: 'region', id: 'world' });
+
+    // 이미 이벤트 구역이면 다시 눌러도 입장 전 장소를 덮어쓰지 않는다
+    const again = applyAction(
+      entered.state,
+      { type: 'enterEventZone' },
+      deps({ event: { championshipActive: true } }),
+    );
+    if (!again.ok) throw new Error(again.error);
+    expect(again.state.eventReturn).toEqual({ kind: 'region', id: 'world' });
+
+    const left = applyAction(again.state, { type: 'leaveEventZone' }, deps());
+    if (!left.ok) throw new Error(left.error);
+    expect(left.state.location).toEqual({ kind: 'region', id: 'world' });
+    expect(left.state.eventReturn).toBeNull();
+    expect(left.events).toEqual([{ type: 'leaveEventZone', payload: { to: 'world' } }]);
+  });
+
+  it('거점에서 들어갔으면 그 거점으로 돌아온다', () => {
+    const entered = applyAction(
+      seed({ boat: 3, location: { kind: 'base', id: 'manila' } }),
+      { type: 'enterEventZone' },
+      deps({ event: { championshipActive: true } }),
+    );
+    if (!entered.ok) throw new Error(entered.error);
+    const left = applyAction(entered.state, { type: 'leaveEventZone' }, deps());
+    if (!left.ok) throw new Error(left.error);
+    expect(left.state.location).toEqual({ kind: 'base', id: 'manila' });
+    expect(left.state.eventReturn).toBeNull();
+  });
+
+  it('기억한 장소가 없거나 쓸 수 없으면 배 단계에 따라 고향 항구·집으로 돌아간다', () => {
+    const harbor = applyAction(
+      seed({ boat: 1, location: { kind: 'region', id: 'championship' } }),
+      { type: 'leaveEventZone' }, deps(),
+    );
+    if (!harbor.ok) throw new Error(harbor.error);
+    expect(harbor.state.location).toEqual({ kind: 'base', id: 'harbor' });
+
+    const home = applyAction(
+      seed({ boat: 0, location: { kind: 'region', id: 'championship' } }),
+      { type: 'leaveEventZone' }, deps(),
+    );
+    if (!home.ok) throw new Error(home.error);
+    expect(home.state.location).toEqual({ kind: 'base', id: 'home' });
+
+    const bad = applyAction(
+      seed({
+        boat: 1,
+        location: { kind: 'region', id: 'championship' },
+        eventReturn: { kind: 'region', id: 'championship' },
+      }),
+      { type: 'leaveEventZone' }, deps(),
+    );
+    if (!bad.ok) throw new Error(bad.error);
+    expect(bad.state.location).toEqual({ kind: 'base', id: 'harbor' });
+    expect(bad.state.eventReturn).toBeNull();
   });
 
   it('settleEventReward는 미정산 보상이 없으면 거부하고, 주입된 골드·명성을 더한다', () => {

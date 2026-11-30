@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { REJECT_TEXT } from '../../../../../game/rules/logic';
 import type { GameState } from '../../../../../game/rules/logic';
 import type { GameAction } from '../../../../../game/rules/actions';
@@ -15,7 +15,7 @@ import {
   potionUseNoticeText,
   selectItemSection,
 } from '../../../../../features/kitchen/model/bagItems';
-import type { EnergyCell, ItemRow, PotionRow, SwapConfirm } from '../../../../../features/kitchen/model/bagItems';
+import type { EnergyCell, ItemRow, MaterialRow, PotionRow, SwapConfirm } from '../../../../../features/kitchen/model/bagItems';
 import { slotPollIntervalMs } from '../../../../../features/kitchen/model/slots';
 import { formatEnergy } from '../../../../../game/content/cooking';
 import { fmtEffectDuration } from '../../../../../shared/lib/effectDuration';
@@ -25,18 +25,18 @@ import Badge from '../../../../ui/Badge';
 import Button from '../../../../ui/Button';
 import { cx } from '../../../../ui/cx';
 import { GradeName, RarityText } from '../../../../ui/fish/RarityTag';
-import { fmtMinutes, josa } from '../../../../ui/format';
+import { fmtMinutes, fmtNum, josa } from '../../../../ui/format';
 import RecipeEffectTip from '../../../../ui/RecipeEffectTip';
 import Inset from '../../../../ui/Inset';
 import ItemSprite from '../../../../ui/ItemSprite';
-import Locked from '../../../../ui/Locked';
+import Locked, { LockReason, LockTip } from '../../../../ui/Locked';
 import Note from '../../../../ui/Note';
 import PageTitle from '../../../../ui/PageTitle';
 import PixelIcon from '../../../../ui/PixelIcon';
 import PressRow from '../../../../ui/PressRow';
 import SlotCell from '../../../../ui/SlotCell';
 import Subheading from '../../../../ui/Subheading';
-import Tip, { TipBullets } from '../../../../ui/Tip';
+import Tip, { TipBullets, TipCard } from '../../../../ui/Tip';
 import { splitTipLines } from '../../../../ui/tipText';
 import ToggleChip from '../../../../ui/ToggleChip';
 import type { Notify } from '../../../../ui/hud/messageFeed';
@@ -185,26 +185,39 @@ function ItemCards({ title, hint, rows, busy, selectedId, onSelect, onEat }: {
   );
 }
 
-/** 생명의 기운 1×4 컴팩트 한 줄 격자 — 부엌 잠금 상태에서도 플레이스홀더를 보이고 묶음에 잠금 툴팁을 건다 */
-function EnergyCards({ energy, lockLines }: {
+/** 생명의 기운 1×4 컴팩트 한 줄 격자 — 각 카드를 눌러 항목 상세 창을 열 수 있고, 부엌 잠금 상태에서는 흐린 표면과 잠금 툴팁을 함께 둔다 */
+function EnergyCards({ energy, lockLines, selectedId, onSelect }: {
   energy: readonly EnergyCell[];
   lockLines?: readonly string[] | null;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
 }) {
+  const reasonId = useId();
   if (energy.length === 0) return null;
   const locked = Boolean(lockLines);
   const grid = (
     <div className="grid grid-cols-4 gap-1.5">
       {energy.map(cell => {
         const unowned = locked || cell.stored === 0;
+        const selected = selectedId === cell.id;
         return (
-          <Inset key={cell.grade} tone={unowned ? 'deep' : 'base'}
-                 role="group" aria-label={`${cell.label} ${formatEnergy(cell.stored)}개`}
-                 className={cx('flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 min-w-0 text-center', unowned && 'text-text-dim')}>
-            <div className="flex items-center justify-center gap-1 min-w-0" aria-hidden="true">
-              <ItemSprite kind="energy" id={cell.id} preset="row" className="shrink-0" />
-              <span className="text-2xs leading-none"><RarityText rarity={cell.grade} /></span>
-            </div>
-            <span className="pf-accent text-xs leading-tight truncate max-w-full" aria-hidden="true">{formatEnergy(cell.stored)}</span>
+          <Inset
+            key={cell.grade}
+            tone={unowned ? 'deep' : 'base'}
+            border={selected ? 'gold' : 'line'}
+            className={cx('min-w-0', unowned && 'text-text-dim')}
+          >
+            <PressRow
+              ariaLabel={`${cell.label} ${formatEnergy(cell.stored)}개 상세 보기`}
+              onPress={() => onSelect(cell.id)}
+              className="flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 min-w-0 text-center"
+            >
+              <span className="flex items-center justify-center gap-1 min-w-0" aria-hidden="true">
+                <ItemSprite kind="energy" id={cell.id} preset="row" className="shrink-0" />
+                <span className="text-2xs leading-none"><RarityText rarity={cell.grade} /></span>
+              </span>
+              <span className="pf-accent text-xs leading-tight truncate max-w-full" aria-hidden="true">{formatEnergy(cell.stored)}</span>
+            </PressRow>
           </Inset>
         );
       })}
@@ -213,19 +226,44 @@ function EnergyCards({ energy, lockLines }: {
   return (
     <div className="mb-2">
       <Subheading>
-        <Tip text={<TipBullets items={splitTipLines(ITEM_GROUP_HINT.energy)} />}>{ITEM_GROUPS[0].title}</Tip>
+        {lockLines ? (
+          <LockTip
+            title={ITEM_GROUPS[0].title}
+            description={<TipBullets items={splitTipLines(ITEM_GROUP_HINT.energy)} />}
+            lines={lockLines}
+          >
+            {ITEM_GROUPS[0].title}
+          </LockTip>
+        ) : (
+          <Tip text={<TipBullets items={splitTipLines(ITEM_GROUP_HINT.energy)} />}>{ITEM_GROUPS[0].title}</Tip>
+        )}
       </Subheading>
       {lockLines ? (
-        <Locked badge={false} lines={lockLines} title={ITEM_GROUPS[0].title} label="생명의 기운 잠김">
-          {grid}
-        </Locked>
+        <Tip
+          wraps
+          hoverOnly
+          className="block"
+          text={(
+            <TipCard
+              title={ITEM_GROUPS[0].title}
+              badge={<Badge tone="dim-plain" size="2xs">잠김</Badge>}
+              status={{ tone: 'lock', lines: lockLines }}
+            />
+          )}
+        >
+          <div role="group" aria-label="생명의 기운 잠김" aria-describedby={reasonId} className="min-w-0">
+            {grid}
+            <LockReason id={reasonId} lines={lockLines} />
+          </div>
+        </Tip>
       ) : grid}
     </div>
   );
 }
 
 /** 비약 카드 격자 — 보유한 비약은 게스트 여부와 배 단계에 관계없이 쓸 수 있고, 미보유는 수량 0 비활성 카드로 둔다 */
-function PotionCards({ rows, busy, selectedId, onSelect, onUse }: {
+function PotionCards({ title, rows, busy, selectedId, onSelect, onUse }: {
+  title: string;
   rows: readonly PotionRow[];
   busy: boolean;
   selectedId: string | null;
@@ -235,7 +273,7 @@ function PotionCards({ rows, busy, selectedId, onSelect, onUse }: {
   if (rows.length === 0) return null;
   return (
     <div className="mb-2">
-      <Subheading><Tip text={ITEM_GROUP_HINT.potion}>비약</Tip></Subheading>
+      <Subheading><Tip text={ITEM_GROUP_HINT.potion}>{title}</Tip></Subheading>
       <div className="grid grid-cols-2 gap-2">
         {rows.map(row => {
           const dimmed = !row.usable && !row.active;
@@ -292,10 +330,60 @@ function PotionCards({ rows, busy, selectedId, onSelect, onUse }: {
   );
 }
 
+/** 교환 재료 2열 카드 격자 — 등급 괄호 없는 재료명, 출처 구역, 보유 수량을 보이고 누르면 항목 상세 창을 연다 */
+function MaterialCards({ title, hint, rows, selectedId, onSelect }: {
+  title: string;
+  hint: string;
+  rows: readonly MaterialRow[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  if (rows.length === 0) return null;
+  const hintLines = splitTipLines(hint);
+  return (
+    <div className="mb-2">
+      <Subheading>
+        <Tip text={hintLines.length > 1 ? <TipBullets items={hintLines} /> : hint}>{title}</Tip>
+      </Subheading>
+      <div className="grid grid-cols-2 gap-2">
+        {rows.map(row => {
+          const unowned = row.count === 0;
+          const selected = selectedId === row.id;
+          return (
+            <Inset
+              key={row.id}
+              tone={unowned ? 'deep' : 'base'}
+              border={selected ? 'gold' : 'line'}
+              className={cx('flex flex-col min-w-0', unowned && 'text-text-dim')}
+            >
+              <PressRow
+                ariaLabel={`${row.name} 상세 보기`}
+                onPress={() => onSelect(row.id)}
+                className="flex-1 p-2 flex flex-col gap-1.5 min-w-0"
+              >
+                <span className="flex items-start gap-2 min-w-0">
+                  <ItemSprite kind="material" id={row.id} preset="list" className="shrink-0" />
+                  <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <span className="text-xs leading-snug break-keep">{row.name}</span>
+                  </span>
+                </span>
+                <span className="mt-auto pt-1.5 border-t border-line-dim flex items-center justify-between gap-1">
+                  <span className="pf-accent text-xs text-text-dim whitespace-nowrap">×{fmtNum(row.count)}</span>
+                  <span className="text-2xs text-text-dim truncate">{row.zoneName}</span>
+                </span>
+              </PressRow>
+            </Inset>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /**
  * 아이템 섹션 - 생명의 기운 4장 카드, 도시락과 미끼 카드 격자, 물약 카드 격자. 먹기(쓰기)와 물약 사용은 어디서나 한다.
  * 이미 효과가 든 슬롯에 넣으려면(같은 것도 같다) 교체 확인 창을 거친다. 요리를 쓸 수 없는 동안(해금 전, 게스트)은
- * 세 묶음 자리를 잠금으로 보이고 빈 상태 안내를 둔다. 판정과 문안은 기능 모델이 정한다.
+ * 다섯 묶음 중 잠긴 자리를 잠금으로 보이고 빈 상태 안내를 둔다. 판정과 문안은 기능 모델이 정한다.
  */
 export default function ItemSection({ game, accountState, dispatch, setToast }: {
   game: GameState;
@@ -353,17 +441,27 @@ export default function ItemSection({ game, accountState, dispatch, setToast }: 
 
   const kitchenLock = view.state === 'locked' ? view.lines : null;
   const shown = filterItemSection(view, ownedOnly);
-  const detailRecipe = detailId
+  const detailEnergy = detailId
+    ? view.energy.find(e => e.id === detailId) ?? null
+    : null;
+  const detailRecipe = detailId && !detailEnergy
     ? view.lunch.find(r => r.recipe.id === detailId) ?? view.bait.find(r => r.recipe.id === detailId) ?? null
     : null;
-  const detailPotion = detailId && !detailRecipe
+  const detailPotion = detailId && !detailEnergy && !detailRecipe
     ? view.potions.find(p => p.potion.id === detailId) ?? null
     : null;
-  const detailTarget: ItemDetailTarget | null = detailRecipe
-    ? { kind: 'recipe', row: detailRecipe, lockLines: detailRecipe.lockLines, onUse: press }
-    : detailPotion
-      ? { kind: 'potion', row: detailPotion, lockLines: null, onUse: usePotion }
-      : null;
+  const detailMaterial = detailId && !detailEnergy && !detailRecipe && !detailPotion
+    ? view.materials.find(m => m.id === detailId) ?? null
+    : null;
+  const detailTarget: ItemDetailTarget | null = detailEnergy
+    ? { kind: 'energy', cell: detailEnergy }
+    : detailRecipe
+      ? { kind: 'recipe', row: detailRecipe, lockLines: detailRecipe.lockLines, onUse: press }
+      : detailPotion
+        ? { kind: 'potion', row: detailPotion, lockLines: null, onUse: usePotion }
+        : detailMaterial
+          ? { kind: 'material', row: detailMaterial }
+          : null;
 
   return (
     <div className="flex flex-col gap-1">
@@ -390,13 +488,15 @@ export default function ItemSection({ game, accountState, dispatch, setToast }: 
       )}
       {!shown.empty && (
         <>
-          <EnergyCards energy={shown.energy} lockLines={kitchenLock} />
+          <EnergyCards energy={shown.energy} lockLines={kitchenLock} selectedId={detailId} onSelect={setDetailId} />
           <ItemCards title={ITEM_GROUPS[1].title} hint={ITEM_GROUP_HINT.lunch} rows={shown.lunch}
                      busy={busy} selectedId={detailId} onSelect={setDetailId} onEat={press} />
           <ItemCards title={ITEM_GROUPS[2].title} hint={ITEM_GROUP_HINT.bait} rows={shown.bait}
                      busy={busy} selectedId={detailId} onSelect={setDetailId} onEat={press} />
-          <PotionCards rows={shown.potions} busy={busy}
+          <PotionCards title={ITEM_GROUPS[3].title} rows={shown.potions} busy={busy}
                        selectedId={detailId} onSelect={setDetailId} onUse={usePotion} />
+          <MaterialCards title={ITEM_GROUPS[4].title} hint={ITEM_GROUP_HINT.material} rows={shown.materials}
+                         selectedId={detailId} onSelect={setDetailId} />
         </>
       )}
       {detailTarget && (

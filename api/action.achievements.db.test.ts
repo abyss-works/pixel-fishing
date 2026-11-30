@@ -325,7 +325,7 @@ describe('빠른 캐치 경로 업적 누적 보너스 연동', () => {
     vi.setSystemTime(new Date(dayNow));
     const fortune = { day: gameDayOf(dayNow), kind: 'gold' as const, index: 3 as const };
     const rolls = () => {
-      const seq = [0.738, 0.1, 0.5, 0.5];
+      const seq = [0.9479, 0.1, 0.5, 0.5];
       let i = 0;
       vi.spyOn(Math, 'random').mockImplementation(() => seq[i++] ?? 0.5);
     };
@@ -356,7 +356,7 @@ describe('빠른 캐치 경로 업적 누적 보너스 연동', () => {
     vi.setSystemTime(new Date(nightPeak));
     const fortune = { day: gameDayOf(nightPeak), kind: 'gold' as const, index: 3 as const };
     const rolls = () => {
-      const seq = [0.995, 0.331, 0.5, 0.5];
+      const seq = [0.999, 0.331, 0.5, 0.5];
       let i = 0;
       vi.spyOn(Math, 'random').mockImplementation(() => seq[i++] ?? 0.5);
     };

@@ -11,6 +11,7 @@ const gw = vi.hoisted(() => ({
   bootResolve: null as null | (() => void),
   sessionReply: 'uid-1' as string | null,
   sessionError: null as unknown,
+  sessionCalls: 0,
   actions: [] as string[],
   loads: 0,
   loadGold: 0,
@@ -69,6 +70,7 @@ vi.mock('../../../platform/api', async () => {
       auth: {
         isConfigured: true,
         ensureSession: async () => {
+          gw.sessionCalls++;
           if (gw.sessionError) throw gw.sessionError;
           return gw.sessionReply;
         },
@@ -111,6 +113,7 @@ import { clearFailureNotice, currentFailureNotice } from './failureNotice';
 import { readFortuneModal, resetFortuneModalSession } from '../../fortune/service/fortuneModal';
 import { registerNoticeSink } from '../../display/model/toastPolicy';
 import type { NoticeSink, SystemNoticeInput } from '../../display/model/toastPolicy';
+import { getSchoolDay, resetSchoolDay, setSchoolDay } from './schoolDay';
 import * as liveService from '../../live/service/useLive';
 import * as soundEvents from '../../sound/service/soundEvents';
 import { eventsKey } from '../../events/service/useEvents';
@@ -126,9 +129,18 @@ function setup(setToast: (m: string, tone?: 'info' | 'gold' | 'warn') => void = 
   return setupWithClient(setToast, reactStrictMode).hook;
 }
 
+function setPrerendering(value: boolean | undefined) {
+  if (value === undefined) {
+    Reflect.deleteProperty(document, 'prerendering');
+    return;
+  }
+  Object.defineProperty(document, 'prerendering', { configurable: true, value });
+}
+
 afterEach(() => {
-  cleanup(); clearFailureNotice(); resetFortuneModalSession(); resetConsentGate();
-  gw.bootResolve = null; gw.sessionReply = 'uid-1'; gw.sessionError = null; gw.actions = []; gw.loads = 0; gw.loadGold = 0;
+  cleanup(); clearFailureNotice(); resetFortuneModalSession(); resetConsentGate(); resetSchoolDay();
+  setPrerendering(undefined);
+  gw.bootResolve = null; gw.sessionReply = 'uid-1'; gw.sessionError = null; gw.sessionCalls = 0; gw.actions = []; gw.loads = 0; gw.loadGold = 0;
   gw.legacy = false; gw.legacyFame = 0; gw.cloudEmpty = false; gw.importError = null; gw.loadError = null; gw.loadErrors = []; gw.bootErrors = []; gw.loadDex = {}; gw.dispatchDex = {}; gw.devTools = false;
   gw.profileReplies = []; gw.profileCalls = 0;
   gw.loadAchievements = {}; gw.dispatchAchievements = {}; gw.loadFortune = null; gw.dispatchFortune = null; gw.loadLocation = null;
@@ -204,8 +216,8 @@ describe('개발 도구 판정', () => {
 });
 
 describe('게스트 진행 판정과 읽기 실패', () => {
-  // 안내 창 없이 끝나는 실패 종류(제재, 오류)도 판정이 끝나야 한다
-  it.each(['restricted', 'bug'] as const)('저장 읽기가 %s로 끝나도 불러오기는 끝나고 진행이 있는 것으로 판정한다', async kind => {
+  // 안내 창 없이 끝나는 실패 종류(권한 없음, 오류)도 판정이 끝나야 한다
+  it.each(['forbidden', 'bug'] as const)('저장 읽기가 %s로 끝나도 불러오기는 끝나고 진행이 있는 것으로 판정한다', async kind => {
     gw.loadError = new AppError(kind, 'read failed');
     const hook = setup();
     await waitFor(() => expect(hook.result.current.loading).toBe(false));
@@ -222,9 +234,9 @@ describe('게스트 진행 판정과 읽기 실패', () => {
 });
 
 describe('레거시 로컬 세이브 브리지', () => {
-  it('서버가 import를 거부(restricted)해도 세션은 정상 시작하고 로컬 저장은 지우지 않는다', async () => {
+  it('서버가 import를 거부(forbidden)해도 세션은 정상 시작하고 로컬 저장은 지우지 않는다', async () => {
     gw.legacy = true; gw.cloudEmpty = true;
-    gw.importError = new AppError('restricted', 'forbidden (import-disabled)', { action: 'import' });
+    gw.importError = new AppError('forbidden', 'forbidden (import-disabled)', { action: 'import' });
     const hook = setup();
     await waitFor(() => expect(gw.bootResolve).not.toBeNull());
     await act(async () => { gw.bootResolve!(); });
@@ -233,7 +245,7 @@ describe('레거시 로컬 세이브 브리지', () => {
     expect(gw.actions).toEqual(['import', 'boot']);
   });
 
-  it('restricted가 아닌 실패는 삼키지 않는다', async () => {
+  it('forbidden이 아닌 실패는 삼키지 않는다', async () => {
     gw.legacy = true; gw.cloudEmpty = true;
     gw.importError = new AppError('server', 'boom');
     const hook = setup();
@@ -388,7 +400,7 @@ describe('실패 안내', () => {
     return { hook, toasts };
   }
 
-  it.each(['restricted', 'rate-limited', 'bug'] as const)('%s 실패는 정책 문구를 메시지 창에 알리고 오류 자리에도 남긴다', async kind => {
+  it.each(['forbidden', 'rate-limited', 'bug'] as const)('%s 실패는 정책 문구를 메시지 창에 알리고 오류 자리에도 남긴다', async kind => {
     const { toasts } = await ready();
     const message = POLICY[kind].message;
     act(() => { fail(new AppError(kind, 'x')); });
@@ -513,6 +525,7 @@ describe('요청 속도 초과(429) 재시도', () => {
       { err: new AppError('unauthorized', 'expired', { status: 401 }), blocker: 'unsaved' },
       { err: new AppError('replaced', 'another tab', { status: 423 }), blocker: 'replaced' },
       { err: new AppError('outdated', 'old build', { status: 426 }), blocker: 'update' },
+      { err: new AppError('restricted', 'account restricted', { status: 403 }), blocker: 'restricted' },
     ] as const;
 
     for (const c of cases) {
@@ -523,6 +536,40 @@ describe('요청 속도 초과(429) 재시도', () => {
       expect(hook.result.current.blocker).toBe(c.blocker);
       expect(hook.result.current.sync).not.toBe('on');
       expect(gw.actions).toEqual(['boot']);
+      cleanup();
+    }
+  });
+
+  it('계정 교체(adoptAccount)의 boot 실패(423·426·5xx·401·network)도 삼키지 않고 전파·표시하며 sync를 on으로 남기지 않는다', async () => {
+    const cases = [
+      { err: new AppError('replaced', 'another tab', { status: 423 }), blocker: 'replaced' },
+      { err: new AppError('outdated', 'old build', { status: 426 }), blocker: 'update' },
+      { err: new AppError('restricted', 'account restricted', { status: 403 }), blocker: 'restricted' },
+      { err: new AppError('server', 'boom', { status: 500 }), blocker: 'unsaved' },
+      { err: new AppError('unauthorized', 'expired', { status: 401 }), blocker: 'unsaved' },
+      { err: new AppError('network', 'offline'), blocker: 'unsaved' },
+    ] as const;
+
+    for (const c of cases) {
+      gw.bootResolve = null;
+      gw.bootErrors = [];
+      gw.actions = [];
+      const hook = setup();
+      await waitFor(() => expect(gw.bootResolve).not.toBeNull());
+      await act(async () => { gw.bootResolve!(); });
+      expect(hook.result.current.sync).toBe('on');
+
+      gw.bootResolve = null;
+      gw.bootErrors = [c.err];
+      let caught: unknown;
+      await act(async () => {
+        await hook.result.current.adoptAccount().catch(e => { caught = e; });
+      });
+      expect(caught).toBe(c.err);
+      expect(hook.result.current.loading).toBe(false);
+      expect(hook.result.current.blocker).toBe(c.blocker);
+      expect(hook.result.current.sync).not.toBe('on');
+      expect(gw.actions).toEqual(['boot', 'boot']);
       cleanup();
     }
   });
@@ -578,6 +625,49 @@ describe('요청 속도 초과(429) 재시도', () => {
     await act(async () => { gw.bootResolve!(); });
     expect(hook.result.current.loading).toBe(false);
     expect(hook.result.current.blocker).toBeNull();
+  });
+
+  it('프리렌더 중에는 부트스트랩의 세션 발급과 boot를 시작하지 않고 prerenderingchange 이후에 진행한다', async () => {
+    setPrerendering(true);
+    const hook = setup();
+    await act(async () => { await Promise.resolve(); });
+
+    expect(gw.sessionCalls).toBe(0);
+    expect(gw.loads).toBe(0);
+    expect(gw.actions).toEqual([]);
+    expect(hook.result.current.loading).toBe(true);
+
+    act(() => {
+      setPrerendering(false);
+      document.dispatchEvent(new Event('prerenderingchange'));
+    });
+
+    await waitFor(() => expect(gw.bootResolve).not.toBeNull());
+    expect(gw.sessionCalls).toBe(1);
+    expect(gw.loads).toBe(1);
+    expect(gw.actions).toEqual(['boot']);
+
+    await act(async () => { gw.bootResolve!(); });
+    expect(hook.result.current.loading).toBe(false);
+    expect(hook.result.current.sync).toBe('on');
+  });
+
+  it('프리렌더 중 언마운트하면 활성화되어도 세션 발급이나 boot를 실행하지 않는다', async () => {
+    setPrerendering(true);
+    const hook = setup();
+    await act(async () => { await Promise.resolve(); });
+    expect(gw.sessionCalls).toBe(0);
+
+    hook.unmount();
+
+    act(() => {
+      setPrerendering(false);
+      document.dispatchEvent(new Event('prerenderingchange'));
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(gw.sessionCalls).toBe(0);
+    expect(gw.loads).toBe(0);
+    expect(gw.actions).toEqual([]);
   });
 });
 
@@ -981,7 +1071,7 @@ describe('이용약관 수락 게이트', () => {
 
     gw.consentQueue = [{ required: true, version: '2026-11-25', effectiveAt: '2026-11-25T00:00:00.000Z' }];
     act(() => {
-      fail(new AppError('restricted', 'forbidden (consent-required)', { code: 'consent-required' }));
+      fail(new AppError('forbidden', 'forbidden (consent-required)', { code: 'consent-required' }));
     });
     expect(hook.result.current.blocker).toBe('consent');
     expect(getConsentGate()).toBe('blocked');
@@ -1020,6 +1110,28 @@ describe('이용약관 수락 게이트', () => {
     await act(async () => { gw.bootResolve!(); });
     expect(gw.loads).toBe(2);
     expect(gw.actions).toEqual(['boot', 'boot']);
+  });
+
+  it('openConsentGate 재조회 결과 !latest.required이면 게이트를 해제하고 session 외 Query 캐시를 무효화한다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const hook = renderHook(() => useGame({ setToast: () => {} }), { wrapper });
+    await waitFor(() => expect(gw.bootResolve).not.toBeNull());
+    await act(async () => { gw.bootResolve!(); });
+    spy.mockClear();
+
+    gw.consentQueue = [{ required: false, version: '2026-11-25', effectiveAt: '2026-11-25T00:00:00.000Z' }];
+    act(() => { for (const fn of gw.consentListeners) fn(); });
+
+    await waitFor(() => expect(hook.result.current.blocker).toBeNull());
+    expect(getConsentGate()).toBe('ready');
+    const predicateCall = spy.mock.calls.find(([arg]) => typeof arg === 'object' && arg !== null && 'predicate' in arg);
+    expect(predicateCall).toBeDefined();
+    const predicate = (predicateCall![0] as { predicate: (q: { queryKey: readonly unknown[] }) => boolean }).predicate;
+    expect(predicate({ queryKey: ['session'] })).toBe(false);
+    expect(predicate({ queryKey: ['mailbox'] })).toBe(true);
   });
 });
 
@@ -1114,6 +1226,24 @@ describe('게스트 부트스트랩 429 한도 초과 구분', () => {
     expect(hook.result.current.blocker).toBe('unsaved');
     expect(gw.loads).toBe(0);
     expect(gw.actions).toEqual([]);
+  });
+});
+
+describe('어군 날짜 변경 안내', () => {
+  it('세션 중 어군 날짜가 바뀌면 새 자리 안내를 남기고, 접속 boot의 초기 설정은 알리지 않는다', async () => {
+    const events: SystemNoticeInput[] = [];
+    const sink: NoticeSink = registerNoticeSink(vi.fn(), e => events.push(e));
+    setup(sink);
+
+    await waitFor(() => expect(gw.bootResolve).not.toBeNull());
+    await act(async () => { gw.bootResolve!(); });
+    expect(getSchoolDay()).toBe('2026-11-05');
+    expect(events.some(e => e.kind === 'school.dayChanged')).toBe(false);
+
+    act(() => { setSchoolDay('2026-11-06'); });
+    const notices = events.filter(e => e.kind === 'school.dayChanged');
+    expect(notices).toHaveLength(1);
+    expect(notices[0].text).toBe('날이 밝아 어군이 새 자리로 옮겼어요. 하던 낚시는 멈췄으니 새 자리에서 찌를 다시 던져 주세요.');
   });
 });
 

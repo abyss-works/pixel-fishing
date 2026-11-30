@@ -1,33 +1,50 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_LOOK, FORCED_REGION_HAT, HATS, LOOK_PRESETS, PANTS_COLORS, SHIRT_COLORS,
-  effectiveLookForRegion, forcedHatForRegion, hatById, isAchievementHat, isEventHat, safeLook,
+  COSTUMES, DEFAULT_LOOK, HATS, LEGACY_SNOWMAN_ITEMS, OUTFITS,
+  costumeById, hatById, isAchievementHat, isEventHat, isStarterOutfit,
+  outfitById, safeCostumes, safeLook, safeOutfits,
 } from './wardrobe';
 
 const HEX = /^#[0-9a-f]{6}$/;
 
 describe('옷장 콘텐츠', () => {
-  it('팔레트는 웃옷 12색, 바지 12색이며 모두 6자리 색 코드다', () => {
-    expect(SHIRT_COLORS).toHaveLength(12);
-    expect(PANTS_COLORS).toHaveLength(12);
-    for (const c of [...SHIRT_COLORS, ...PANTS_COLORS]) expect(c).toMatch(HEX);
-    expect(new Set(SHIRT_COLORS).size).toBe(12);
-    expect(new Set(PANTS_COLORS).size).toBe(12);
+  it('의상은 기본 1종과 골드 5종이고 id가 겹치지 않는다', () => {
+    expect(OUTFITS).toHaveLength(6);
+    expect(new Set(OUTFITS.map(o => o.id)).size).toBe(6);
+    expect(OUTFITS.filter(o => o.source === 'starter').map(o => o.id)).toEqual(['base']);
+    expect(OUTFITS.filter(o => o.source === 'gold').map(o => ({ id: o.id, price: o.price }))).toEqual([
+      { id: 'raincoat', price: 50_000 },
+      { id: 'vest', price: 100_000 },
+      { id: 'uniform', price: 200_000 },
+      { id: 'coat', price: 300_000 },
+      { id: 'hood', price: 500_000 },
+    ]);
+    expect(OUTFITS[0].price).toBe(0);
+    expect(outfitById('snowman-body')).toBeUndefined();
+    for (const o of OUTFITS) expect(o.name.length).toBeGreaterThan(0);
   });
 
-  it('기본 외형은 이전에 모두가 쓰던 웃옷과 바지 색이고 모자가 없다', () => {
-    expect(DEFAULT_LOOK).toEqual({ shirt: 0, pants: 0, hat: null });
-    expect(SHIRT_COLORS[0]).toBe('#3f6d4e');
-    expect(PANTS_COLORS[0]).toBe('#31427a');
+  it('코스튬은 이벤트 1종이고 카탈로그에서 은퇴한 눈사람 세트 id를 매핑한다', () => {
+    expect(COSTUMES).toEqual([{ id: 'snowman', name: '눈사람', source: 'event' }]);
+    expect(costumeById('snowman')?.name).toBe('눈사람');
+    expect(costumeById('nope')).toBeUndefined();
+    expect(LEGACY_SNOWMAN_ITEMS).toEqual({
+      'snowman-head': { name: '눈사람 머리', costume: 'snowman' },
+      'snowman-body': { name: '눈사람 몸', costume: 'snowman' },
+    });
   });
 
-  it('프리셋 여섯 개의 번호는 모두 팔레트 안이다', () => {
-    expect(LOOK_PRESETS.map(p => p.name)).toEqual(['기본', '어부', '노을', '해군', '숲', '밤바다']);
-    expect(LOOK_PRESETS[0]).toMatchObject({ shirt: 0, pants: 0 });
-    for (const p of LOOK_PRESETS) {
-      expect(p.shirt).toBeLessThan(SHIRT_COLORS.length);
-      expect(p.pants).toBeLessThan(PANTS_COLORS.length);
-    }
+  it('기본 외형은 기본 의상이고 모자와 코스튬이 없다', () => {
+    expect(DEFAULT_LOOK).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
+    expect(isStarterOutfit('base')).toBe(true);
+    expect(isStarterOutfit('snowman-body')).toBe(false);
+  });
+
+  it('outfitById는 있는 id만 돌려준다', () => {
+    expect(outfitById('raincoat')?.name).toBe('우비');
+    expect(outfitById('nope')).toBeUndefined();
+    expect(outfitById(null)).toBeUndefined();
+    expect(outfitById(3)).toBeUndefined();
   });
 
   it('모자는 골드 5종, 업적 52종, 이벤트 3종으로 총 60종이고 id가 겹치지 않는다', () => {
@@ -93,6 +110,7 @@ describe('옷장 콘텐츠', () => {
       price: 0,
       source: 'event',
     });
+    expect(hatById('snowman-head')).toBeUndefined();
   });
 
   it('hatById는 있는 id만 돌려준다', () => {
@@ -104,50 +122,54 @@ describe('옷장 콘텐츠', () => {
 });
 
 describe('safeLook', () => {
-  it('올바른 외형은 그대로 돌려준다', () => {
-    expect(safeLook({ shirt: 11, pants: 5, hat: 'cap-green' })).toEqual({ shirt: 11, pants: 5, hat: 'cap-green' });
-    expect(safeLook({ shirt: 0, pants: 0, hat: null })).toEqual(DEFAULT_LOOK);
+  it('새 셰이프는 팔레트 번호와 의상, 코스튬을 그대로 돌려준다', () => {
+    expect(safeLook({ shirt: 2, pants: 7, outfit: 'uniform', hat: 'cap-green', costume: 'snowman' }))
+      .toEqual({ shirt: 2, pants: 7, outfit: 'uniform', hat: 'cap-green', costume: 'snowman' });
+    expect(safeLook(DEFAULT_LOOK)).toEqual(DEFAULT_LOOK);
   });
 
-  it('모자 필드가 없으면 모자 없음으로 읽는다', () => {
-    expect(safeLook({ shirt: 2, pants: 3 })).toEqual({ shirt: 2, pants: 3, hat: null });
+  it('옛 웃옷·바지 번호 셰이프는 색을 보존하고 기본 의상으로 읽는다', () => {
+    expect(safeLook({ ['sh' + 'irt']: 6, ['pa' + 'nts']: 1 })).toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null });
+    expect(safeLook({ ['sh' + 'irt']: 2, ['pa' + 'nts']: 7 })).toEqual({ shirt: 2, pants: 7, outfit: 'base', hat: null, costume: null });
+    expect(safeLook({ ['sh' + 'irt']: 99, ['pa' + 'nts']: 1 })).toEqual({ shirt: 0, pants: 1, outfit: 'base', hat: null, costume: null });
   });
 
-  it('없거나 형식이 틀리거나 범위를 벗어나면 기본 외형이다', () => {
-    for (const raw of [
-      undefined, null, 5, 'x', [], {},
-      { shirt: 12, pants: 0, hat: null },
-      { shirt: 0, pants: 12, hat: null },
-      { shirt: -1, pants: 0, hat: null },
-      { shirt: 1.5, pants: 0, hat: null },
-      { shirt: '1', pants: 0, hat: null },
-      { shirt: 0, pants: 0, hat: 'cap-purple' },
-      { shirt: 0, pants: 0, hat: 7 },
-    ]) expect(safeLook(raw), JSON.stringify(raw)).toEqual(DEFAULT_LOOK);
+  it('지금 배포된 외형 id 셰이프는 프리셋 색을 채우고 기본 의상으로 읽는다', () => {
+    expect(safeLook({ outfit: 'default', hat: null })).toEqual(DEFAULT_LOOK);
+    expect(safeLook({ outfit: 'fisher' })).toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null });
+    expect(safeLook({ outfit: 'sunset', hat: 'cap-red' })).toEqual({ shirt: 2, pants: 7, outfit: 'base', hat: 'cap-red', costume: null });
+    expect(safeLook({ outfit: 'navy' })).toEqual({ shirt: 10, pants: 5, outfit: 'base', hat: null, costume: null });
+    expect(safeLook({ outfit: 'forest' })).toEqual({ shirt: 4, pants: 2, outfit: 'base', hat: null, costume: null });
+    expect(safeLook({ outfit: 'nightsea' })).toEqual({ shirt: 7, pants: 3, outfit: 'base', hat: null, costume: null });
+    expect(safeLook({ outfit: 'snowman-body' })).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
+  });
+
+  it('없거나 형식이 틀리면 기본 외형이고, 모르는 모자·코스튬 id는 없음이다', () => {
+    for (const raw of [undefined, null, 5, 'x', []]) {
+      expect(safeLook(raw), JSON.stringify(raw)).toEqual(DEFAULT_LOOK);
+    }
+    expect(safeLook({ outfit: 'nope', hat: 'nope', costume: 'nope' })).toEqual(DEFAULT_LOOK);
+    expect(safeLook({ shirt: 0, pants: 0, outfit: 'hood', hat: 'cap-purple', costume: 'snowman' }))
+      .toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: 'snowman' });
   });
 
   it('필요한 필드만 남긴다', () => {
-    expect(safeLook({ shirt: 1, pants: 2, hat: null, extra: 1 })).toEqual({ shirt: 1, pants: 2, hat: null });
+    expect(safeLook({ shirt: 0, pants: 0, outfit: 'hood', hat: null, extra: 1 }))
+      .toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: null });
   });
 });
 
-describe('구역 강제 모자 도우미', () => {
-  it('FORCED_REGION_HAT과 forcedHatForRegion은 championship에만 santa-hat을 돌려준다', () => {
-    expect(FORCED_REGION_HAT).toEqual({ championship: 'santa-hat' });
-    expect(forcedHatForRegion('championship')).toBe('santa-hat');
-    expect(forcedHatForRegion('world')).toBeNull();
-    expect(forcedHatForRegion('village')).toBeNull();
+describe('보유 목록 위생', () => {
+  it('safeOutfits는 현행 카탈로그의 골드 의상만 중복 없이 남긴다', () => {
+    expect(safeOutfits(['raincoat', 'raincoat', 'base', 'default', 'snowman-body', 'nope', 3]))
+      .toEqual(['raincoat']);
+    expect(safeOutfits(null)).toEqual([]);
+    expect(safeOutfits('raincoat')).toEqual([]);
   });
 
-  it('effectiveLookForRegion은 원본 look을 바꾸지 않고 강제 구역에서만 모자를 덮어쓴다', () => {
-    const base = { shirt: 3, pants: 4, hat: 'cap-red' };
-    const overridden = effectiveLookForRegion(base, 'championship');
-    expect(overridden).toEqual({ shirt: 3, pants: 4, hat: 'santa-hat' });
-    expect(overridden).not.toBe(base);
-    expect(base).toEqual({ shirt: 3, pants: 4, hat: 'cap-red' });
-
-    const already = { shirt: 1, pants: 2, hat: 'santa-hat' };
-    expect(effectiveLookForRegion(already, 'championship')).toBe(already);
-    expect(effectiveLookForRegion(base, 'world')).toBe(base);
+  it('safeCostumes는 현행 카탈로그의 코스튬만 중복 없이 남긴다', () => {
+    expect(safeCostumes(['snowman', 'snowman', 'nope', 3])).toEqual(['snowman']);
+    expect(safeCostumes(null)).toEqual([]);
+    expect(safeCostumes('snowman')).toEqual([]);
   });
 });

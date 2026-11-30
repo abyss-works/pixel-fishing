@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,8 @@ import { addPerSpot, designReport, judgeReversal, parseAnchor, parseGrade, parse
 import type { DesignInput, DesignReport } from './design';
 import { runCli } from './report';
 import { transitionReport } from './transitions';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const empty = { all: null, by: {} } as const;
 const base = (o: Partial<DesignInput> = {}): DesignInput => ({
@@ -118,7 +120,8 @@ describe('design 계산', () => {
       });
       expect(r.rows[LAST].entryBoost).toBe(rodSpec(SPOTS[LAST].id, r.rows[LAST].level).idleBoost);
     } finally { undo(); }
-    expect(r.reversals.some(x => x.evNoBoost < x.ev)).toBe(true);
+    // 방치 배수가 모든 레벨에서 1이라 레벨 차 이득이 없고, 제외 EV는 EV와 같다
+    expect(r.reversals.every(x => Math.abs(x.evNoBoost - x.ev) < 1e-9)).toBe(true);
   });
 
   it('역전 판정은 경계에서 정상, 허용, 역전을 가른다', () => {
@@ -155,8 +158,8 @@ describe('design 계산', () => {
   }, 60_000);
 
   describe('표 행 단위 출력', () => {
-    const GAPS = ['pond=2', 'river=3', 'sea=4', 'deep=3', 'dragonhole=3', 'coron=3', 'barrierreef=5', 'indian=5', 'southindian=5', 'mozstrait=5', 'comorodeep=6', 'benguela=6', 'sthelena=5', 'azores=6'];
-    const PAYBACKS = ['pond=0.016667', 'river=0.016667', 'sea=0.05', 'deep=0.1', 'dragonhole=0.166667', 'coron=0.233333', 'barrierreef=0.3', 'indian=0.5', 'southindian=0.7', 'mozstrait=1.25', 'comorodeep=1.666667', 'benguela=2.5', 'sthelena=3.5', 'azores=5'];
+    const GAPS = ['pond=2', 'river=3', 'sea=4', 'deep=3', 'dragonhole=3', 'coron=3', 'barrierreef=5', 'indian=5', 'southindian=5', 'mozstrait=5', 'comorodeep=6', 'benguela=6', 'sthelena=5', 'azores=6', 'bermuda=6', 'svalbard=5'];
+    const PAYBACKS = ['pond=0.016667', 'river=0.016667', 'sea=0.05', 'deep=0.1', 'dragonhole=0.166667', 'coron=0.233333', 'barrierreef=0.3', 'indian=0.5', 'southindian=0.7', 'mozstrait=1.25', 'comorodeep=1.666667', 'benguela=2.5', 'sthelena=3.5', 'azores=5', 'bermuda=6', 'svalbard=6'];
     const args = ['design', '--start', '100', '--growth', '0.25', '--max-days', '2', ...GAPS.flatMap(g => ['--gap', g]), ...PAYBACKS.flatMap(g => ['--payback', g])];
     const run = (tol: number) => {
       const a = tol > 0 ? [...args, '--reversal-tolerance', String(tol)] : args;
@@ -188,11 +191,12 @@ describe('design 계산', () => {
         seen.add(`판정 ${c[4]}`); seen.add(`제외 ${c[7]}`);
       });
       if (tol === 0) { expect(seen.has('판정 허용') || seen.has('제외 허용')).toBe(false); return; }
-      expect(seen.has('판정 허용')).toBe(true);
       expect(seen.has('판정 정상')).toBe(true);
       expect(seen.has('제외 정상')).toBe(true);
+      // 허용과 역전은 현재 이 설정에서 각각 다른 허용폭에서만 나온다(역전 0.2, 허용 0.7)
+      if (tol === 0.2) expect(seen.has('판정 역전')).toBe(true);
       if (tol === 0.7) {
-        expect(seen.has('판정 역전')).toBe(true);
+        expect(seen.has('판정 허용')).toBe(true);
         expect(seen.has('제외 허용')).toBe(true);
       }
     }, 120_000);
@@ -201,9 +205,9 @@ describe('design 계산', () => {
       expect(run(0.035).text).toContain('1 초과 1.035 이하이면 허용');
     }, 120_000);
 
-    it('방치 이득 제외 칸은 허용폭과 관계없이 방치 이득이 든 칸과 다르다', () => {
+    it('방치 이득 제외 칸은 방치 배수가 모든 레벨에서 1이라 방치 이득이 든 칸과 같다', () => {
       const { json } = run(0);
-      expect(json.reversals.some(x => x.evNoBoost < x.ev)).toBe(true);
+      expect(json.reversals.every(x => Math.abs(x.evNoBoost - x.ev) < 1e-9)).toBe(true);
     }, 60_000);
 
     it('표 1의 진입 레벨 방치 배수 칸은 해역 행의 값이다', () => {
@@ -246,7 +250,7 @@ describe('design 계산', () => {
 
     it('연못 h를 생략하면 기준점 EV를 맞추도록 풀고 기준점 오차가 0이다', () => {
       const probe = designReport(hbase());
-      const anchor = { spot: 'bermuda' as const, ev: probe.rows[LAST].requiredEv * 1.7 };
+      const anchor = { spot: SPOTS[LAST].id as never, ev: probe.rows[LAST].requiredEv * 1.7 };
       const r = designReport(hbase({ hFormula: { ...f, start: null }, anchors: [anchor] }));
       expect(r.rows[LAST].requiredEv).toBeCloseTo(anchor.ev, 6);
       expect(r.anchors[0].error).toBeCloseTo(0, 9);
@@ -277,9 +281,9 @@ describe('design 계산', () => {
       expect(() => designReport(hbase({ hFormula: { ...f, scale: 0 } }))).toThrow(/h-scale/);
       expect(() => designReport(hbase({ payback: { base: 0.5, growth: 0, by: {} } }))).toThrow(/함께/);
       expect(() => designReport(hbase({ payback: { base: null, growth: 0.1, by: {} } }))).toThrow(/payback-growth/);
-      const anchor = { spot: 'bermuda' as const, ev: 1_000_000 };
-      expect(() => designReport(hbase({ hFormula: { ...f, start: null }, anchors: [anchor], payback: { base: null, growth: 0, by: { bermuda: 5 } } }))).toThrow(/기준점/);
-      expect(designReport(hbase({ anchors: [anchor], payback: { base: null, growth: 0, by: { bermuda: 5 } } })).rows[LAST].payback).toBe(5);
+      const anchor = { spot: SPOTS[LAST].id as never, ev: 1_000_000 };
+      expect(() => designReport(hbase({ hFormula: { ...f, start: null }, anchors: [anchor], payback: { base: null, growth: 0, by: { [SPOTS[LAST].id]: 5 } } }))).toThrow(/기준점/);
+      expect(designReport(hbase({ anchors: [anchor], payback: { base: null, growth: 0, by: { [SPOTS[LAST].id]: 5 } } })).rows[LAST].payback).toBe(5);
       expect(() => designReport(hbase({ hFormula: { ...f, factors: { normalEntry: 1.5 } } }))).toThrow(/--h-factor normal-in/);
       expect(() => designReport(hbase({ hFormula: { ...f, factors: { ...f.factors, specialIn: 0 }, special: ['seasia'] } }))).toThrow(/special-in/);
     });
@@ -364,8 +368,9 @@ describe('design 등급 가격 비율', () => {
 
   it('현재 가격의 등급 계수 예가 마지막 해역 비율을 재현한다', () => {
     const rare = plain.example.find(x => x.grade === 'rare')!;
-    const commonMax = Math.max(...FISH.filter(f => f.spot === 'bermuda' && f.rarity === 'common').map(f => f.price));
-    const top = (rarity: string, night: boolean) => Math.max(...FISH.filter(f => f.spot === 'bermuda' && f.rarity === rarity && !!f.night === night).map(f => f.price));
+    const lastSpot = SPOTS[LAST].id;
+    const commonMax = Math.max(...FISH.filter(f => f.spot === lastSpot && f.rarity === 'common').map(f => f.price));
+    const top = (rarity: string, night: boolean) => Math.max(...FISH.filter(f => f.spot === lastSpot && f.rarity === rarity && !!f.night === night).map(f => f.price));
     expect(rare.base * rare.step ** LAST).toBeCloseTo(top('rare', false) / commonMax, 9);
     expect(plain.example.find(x => x.grade === 'epic')!.night).toBeCloseTo(top('epic', true) / top('epic', false), 9);
     expect(plain.example.find(x => x.grade === 'legendary')!.night).toBeCloseTo(top('legendary', true) / top('legendary', false), 9);
@@ -460,14 +465,14 @@ describe('design 기준점 풀이(회수 시간 방식)', () => {
 
 describe('design 시간 목표 방식의 마지막 해역', () => {
   it('기준점이 있으면 마지막 해역의 필요 EV는 기준점 EV이고 기준점 오차 표에는 넣지 않는다', () => {
-    const r = designReport(base({ boatShare: 0.2, anchors: [{ spot: 'bermuda', ev: 942379 }] }));
+    const r = designReport(base({ boatShare: 0.2, anchors: [{ spot: SPOTS[LAST].id, ev: 942379 }] }));
     expect(r.rows[LAST].requiredEv).toBe(942379);
     expect(r.anchors).toEqual([]);
   }, 60_000);
 
   it('구간이 없는 마지막 해역의 간격과 시간은 받지 않는다', () => {
-    expect(() => designReport(base({ hours: { all: 3, by: { bermuda: 2 } } }))).toThrow(/마지막 해역/);
-    expect(() => designReport(base({ gap: { all: 5, by: { bermuda: 2 } } }))).toThrow(/마지막 해역/);
+    expect(() => designReport(base({ hours: { all: 3, by: { [SPOTS[LAST].id]: 2 } } }))).toThrow(/마지막 해역/);
+    expect(() => designReport(base({ gap: { all: 5, by: { [SPOTS[LAST].id]: 2 } } }))).toThrow(/마지막 해역/);
   });
 });
 
@@ -535,14 +540,13 @@ describe('design 출력 문구', () => {
   }, 60_000);
 
   it('목표값으로 주어진 마지막 해역은 앞 해역 대비 열에 목표값 기준이라고 적는다', () => {
-    const rows = runCli(args).stdout.split('\n').filter(l => l.startsWith('| 버뮤다 삼각지대 | 71'));
-    expect(rows[0]).toContain('(목표값 기준)');
-    const pbRows = runCli(['design', '--start', '25', '--growth', '0.15', '--gap', '5', '--payback', '0.5']).stdout.split('\n').filter(l => l.startsWith('| 버뮤다 삼각지대 | 71'));
-    expect(pbRows[0]).not.toContain('(목표값 기준)');
+    const lastRow = (stdout: string) => stdout.split('\n').filter(l => l.startsWith(`| ${SPOTS[LAST].name} |`));
+    expect(lastRow(runCli(args).stdout)[0]).toContain('(목표값 기준)');
+    expect(lastRow(runCli(['design', '--start', '25', '--growth', '0.15', '--gap', '5', '--payback', '0.5']).stdout)[0]).not.toContain('(목표값 기준)');
   }, 60_000);
 
   it('전체 기본 회수 시간을 생략하면 기준점에서 풀고 해역별 값은 덮어쓴다', () => {
-    const gaps = ['pond=2', 'river=4', 'sea=4', 'deep=5', 'dragonhole=4', 'coron=4', 'barrierreef=5', 'indian=4', 'southindian=5', 'mozstrait=4', 'comorodeep=5', 'benguela=4', 'sthelena=5', 'azores=6']
+    const gaps = ['pond=2', 'river=4', 'sea=4', 'deep=5', 'dragonhole=4', 'coron=4', 'barrierreef=5', 'indian=4', 'southindian=5', 'mozstrait=4', 'comorodeep=5', 'benguela=4', 'sthelena=5', 'azores=6', 'bermuda=5', 'svalbard=5']
       .flatMap(g => ['--gap', g]);
     const out = runCli(['design', '--start', '100', '--growth', '0.25', ...gaps, '--payback-growth', '0.06', '--payback', 'sea=1', '--json']);
     expect(out.stderr).toBe('');
@@ -571,13 +575,13 @@ describe('design 명령줄', () => {
     expect(d.anchors).toEqual([]);
   }, 60_000);
 
-  it('기준점을 생략하면 버뮤다 삼각지대의 현재 진입 EV를 쓰고 다른 명령에서는 design 옵션을 받지 않는다', () => {
+  it('기준점을 생략하면 마지막 해역의 현재 진입 EV를 쓰고 다른 명령에서는 design 옵션을 받지 않는다', () => {
     const out = runCli(['design', '--start', '25', '--growth', '0.15', '--gap', '5', '--payback', '0.5', '--json']);
     const d = (JSON.parse(out.stdout) as { design: DesignReport }).design;
-    expect(d.anchors.map(a => a.spot)).toEqual(['bermuda']);
+    expect(d.anchors.map(a => a.spot)).toEqual([SPOTS[LAST].id]);
     const hoursRun = JSON.parse(runCli(['design', '--start', '25', '--growth', '0.15', '--gap', '5', '--hours', '3', '--json']).stdout) as { design: DesignReport };
     expect(hoursRun.design.rows.at(-1)!.requiredEv).toBeCloseTo(d.anchors[0].anchorEv, 6);
-    expect(d.anchors[0].anchorEv).toBeCloseTo(rates('bermuda', entryLevel('bermuda'), 'idle').goldPerHour, 6);
+    expect(d.anchors[0].anchorEv).toBeCloseTo(rates(SPOTS[LAST].id, entryLevel(SPOTS[LAST].id), 'idle').goldPerHour, 6);
     expect(runCli(['transition', '--start', '25']).stderr).toMatch(/design/);
     expect(runCli(['ev', '--growth']).exitCode).toBe(0);
     expect(runCli(['ev', '--growth', '0.15']).stderr).toMatch(/ev/);

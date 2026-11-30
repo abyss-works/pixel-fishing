@@ -38,13 +38,13 @@ export const ONBOARDING_BASIS_LABELS: Record<AdminOnboardingStepBasis, string> =
 
 /** 0~1 비율을 소수 첫째 자리 퍼센트 문자열로 포맷한다 */
 export function formatRatioPct(rate: number | null): string {
-  if (rate === null || !Number.isFinite(rate)) return '—';
+  if (rate === null || !Number.isFinite(rate)) return '--';
   return fmtPct(rate * 100);
 }
 
-/** 분 단위 소요 시간을 읽기 쉬운 한국어 단위(분·시간·일)로 포맷한다 */
+/** 분 단위 소요 시간을 읽기 쉬운 한국어 단위(분, 시간, 일)로 포맷한다 */
 export function formatDurationMinutes(minutes: number | null): string {
-  if (minutes === null || !Number.isFinite(minutes)) return '—';
+  if (minutes === null || !Number.isFinite(minutes)) return '--';
   if (minutes < 60) return `${Math.round(minutes)}분`;
   if (minutes < 1440) return `${(minutes / 60).toFixed(1).replace(/\.0$/, '')}시간`;
   return `${(minutes / 1440).toFixed(1).replace(/\.0$/, '')}일`;
@@ -96,9 +96,9 @@ export function selectOnboardingFunnelView(data: AdminOnboardingFunnel | null): 
         totalUsers: null,
         guestUsers: null,
         googleLinkedUsers: null,
-        conversionRateText: '—',
-        medianText: '—',
-        p90Text: '—',
+        conversionRateText: '--',
+        medianText: '--',
+        p90Text: '--',
         buckets: [],
       },
       tutorials: {

@@ -288,6 +288,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       fetchImpl: fetchSpy as unknown as typeof fetch,
       now: () => nowMs,
       isHidden: () => hidden,
+      hasFocus: () => true,
       initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
   });
@@ -346,6 +347,64 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(contexts[0].decodeCalls).toBe(1);
     expect(contexts[0].bufferSources).toHaveLength(2);
+  });
+
+  it('구역 배경음으로 전환하면 이벤트 음원을 지연 로드해 짧게 교차페이드하고 기본 음원 캐시를 재사용한다', async () => {
+    engine.syncSettings({ bgmEnabled: true, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 });
+    await flushMicrotasks();
+
+    const ctx = contexts[0];
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenLastCalledWith('/audio/bgm-pixel-voyage.mp3');
+    expect(ctx.bufferSources).toHaveLength(1);
+
+    engine.setBgmTrack('christmas');
+    await flushMicrotasks();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenLastCalledWith('/audio/bgm-little-lantern-loop-parade.mp3');
+    expect(ctx.bufferSources).toHaveLength(2);
+    expect(ctx.bufferSources[1].startedOffset).toBe(0);
+    expect(ctx.gains[4].gain.calls.some(c => c.method === 'linearRampToValueAtTime' && c.args[0] === 0)).toBe(true);
+    expect(ctx.gains[5].gain.calls.some(c => c.method === 'linearRampToValueAtTime' && c.args[0] === 1)).toBe(true);
+
+    engine.setBgmTrack('voyage');
+    await flushMicrotasks();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(ctx.bufferSources.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('배경음이 아직 재생되기 전에 구역을 바꾸면 바뀐 구역의 음원만 처음 재생한다', async () => {
+    engine.setBgmTrack('christmas');
+    engine.syncSettings({ bgmEnabled: true, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 });
+    await flushMicrotasks();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith('/audio/bgm-little-lantern-loop-parade.mp3');
+    expect(contexts[0].bufferSources).toHaveLength(1);
+  });
+
+  it('새 구역 음원 로딩 중 백그라운드로 가면 이전 트랙 재생 위치를 새 트랙에 이어 쓰지 않는다', async () => {
+    engine.syncSettings({ bgmEnabled: true, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 });
+    await flushMicrotasks();
+
+    const ctx = contexts[0];
+    expect(ctx.bufferSources).toHaveLength(1);
+    engine.setBgmTrack('christmas');
+    ctx.currentTime = 22;
+
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushMicrotasks();
+
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushMicrotasks();
+
+    const latest = ctx.bufferSources[ctx.bufferSources.length - 1];
+    expect(fetchSpy).toHaveBeenLastCalledWith('/audio/bgm-little-lantern-loop-parade.mp3');
+    expect(latest.startedOffset).toBe(0);
   });
 
   it('visibilitychange hidden / pagehide 시 즉시 전면 음소거하고 SFX 큐·쿨다운을 폐기한다', async () => {
@@ -411,6 +470,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       fetchImpl: fetchSpy as unknown as typeof fetch,
       now: () => nowMs,
       isHidden: () => false,
+      hasFocus: () => true,
       initialSettings: { bgmEnabled: true, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
 
@@ -451,6 +511,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       fetchImpl: fetchSpy as unknown as typeof fetch,
       now: () => nowMs,
       isHidden: () => false,
+      hasFocus: () => true,
       initialSettings: { bgmEnabled: false, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
 
@@ -491,6 +552,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       fetchImpl: fetchSpy as unknown as typeof fetch,
       now: () => nowMs,
       isHidden: () => false,
+      hasFocus: () => true,
       initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
 
@@ -618,5 +680,94 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
     expect(engine.getState()).toBe('closed');
 
     removeSpy.mockRestore();
+  });
+
+  it('초기 비포커스(hasFocus: false) 상태에서는 음소거로 시작하고 focus 복귀 시 재생을 재개한다', async () => {
+    const blurredContexts: FakeAudioContext[] = [];
+    const blurredEngine = new SoundEngine({
+      createAudioContext: () => {
+        const ctx = new FakeAudioContext();
+        blurredContexts.push(ctx);
+        return ctx as unknown as AudioContext;
+      },
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+      now: () => nowMs,
+      isHidden: () => false,
+      hasFocus: () => false,
+      initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
+    });
+
+    blurredEngine.syncSettings({ bgmEnabled: true, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 });
+    await flushMicrotasks();
+
+    expect(blurredEngine.getState()).toBe('uninitialized');
+    expect(blurredContexts).toHaveLength(0);
+    expect(blurredEngine.playSfx('cast')).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event('focus'));
+    await flushMicrotasks();
+
+    expect(blurredEngine.getState()).toBe('running');
+    expect(blurredContexts).toHaveLength(1);
+    expect(blurredContexts[0].bufferSources).toHaveLength(1);
+    expect(fetchSpy).toHaveBeenCalledWith(BGM_ASSET_PATH);
+    expect(blurredEngine.playSfx('cast')).toBe(true);
+    blurredEngine.dispose();
+  });
+
+  it('초기 숨김 탭에서도 표시 복귀 시 배경음을 시작한다', async () => {
+    let hidden = true;
+    const hiddenContexts: FakeAudioContext[] = [];
+    const hiddenEngine = new SoundEngine({
+      createAudioContext: () => {
+        const ctx = new FakeAudioContext();
+        hiddenContexts.push(ctx);
+        return ctx as unknown as AudioContext;
+      },
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+      now: () => nowMs,
+      isHidden: () => hidden,
+      hasFocus: () => true,
+      initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
+    });
+
+    hiddenEngine.syncSettings({ bgmEnabled: true, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 });
+    await flushMicrotasks();
+    expect(hiddenEngine.getState()).toBe('uninitialized');
+    expect(hiddenContexts).toHaveLength(0);
+
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushMicrotasks();
+
+    expect(hiddenEngine.getState()).toBe('running');
+    expect(hiddenContexts).toHaveLength(1);
+    expect(hiddenContexts[0].bufferSources).toHaveLength(1);
+    hiddenEngine.dispose();
+  });
+
+  it('초기 포커스(hasFocus: true) 상태에서는 즉시 running으로 BGM과 SFX가 동작한다', async () => {
+    const focusedContexts: FakeAudioContext[] = [];
+    const focusedEngine = new SoundEngine({
+      createAudioContext: () => {
+        const ctx = new FakeAudioContext();
+        focusedContexts.push(ctx);
+        return ctx as unknown as AudioContext;
+      },
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+      now: () => nowMs,
+      isHidden: () => false,
+      hasFocus: () => true,
+      initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
+    });
+
+    focusedEngine.syncSettings({ bgmEnabled: true, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 });
+    await flushMicrotasks();
+
+    expect(focusedEngine.getState()).toBe('running');
+    expect(focusedContexts[0].bufferSources).toHaveLength(1);
+    expect(focusedEngine.playSfx('cast')).toBe(true);
+    focusedEngine.dispose();
   });
 });

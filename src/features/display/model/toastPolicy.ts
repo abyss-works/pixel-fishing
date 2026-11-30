@@ -25,6 +25,7 @@ export type SystemEventKind =
   | 'mail.unreadOnLogin'
   | 'system.criticalError'
   | 'account.authMilestone'
+  | 'school.dayChanged'
   // Tier B (조건부·묶음 노출)
   | 'catch.epicOrRecord'
   | 'catch.lineCut'
@@ -40,12 +41,14 @@ export type SystemEventKind =
   | 'facility.energyExtracted'
   | 'kitchen.cookAndBuff'
   | 'wardrobe.hatBought'
+  | 'wardrobe.outfitBought'
   | 'guild.modalAction'
   | 'social.modalAction'
   | 'system.modalRejected'
   | 'system.modalConfirmUtility'
   // Tier C (시스템 로그 전용)
   | 'catch.routine'
+  | 'catch.variant'
   | 'catch.cast'
   | 'catch.movementCancelled'
   | 'facility.fishSold'
@@ -58,6 +61,17 @@ export type SystemEventKind =
   // 비정형 호출 하위 호환
   | 'legacy.untyped';
 
+/** 효과 강도. none은 효과 없음, small은 짧고 작은 반응(장식 없음), large는 한 번 눈에 띄게 꾸밈, largest는 드문 순간의 가장 큰 효과 */
+export type FxIntensity = 'none' | 'small' | 'large' | 'largest';
+
+/** 사건별 효과 강도. 규칙이 없는 사건은 효과 없음이다 */
+export interface FxRule {
+  /** 사용자가 직접 한 행동일 때 */
+  direct: FxIntensity;
+  /** 방치 루프, 다른 플레이어, 시스템이 일으켰을 때 */
+  indirect: FxIntensity;
+}
+
 export interface ToastRule {
   tier: ToastTier;
   defaultTone: ToastTone;
@@ -69,6 +83,7 @@ export interface ToastRule {
   replaceKey?: string;
   batchKey?: string;
   batchWindowMs?: number;
+  fx?: FxRule;
 }
 
 export const TTL_BY_PRIORITY: Record<ToastPriority, number> = {
@@ -84,7 +99,10 @@ export const MAX_TOAST_MOBILE = 2;
 
 export const TOAST_POLICY: Record<SystemEventKind, ToastRule> = {
   // Tier A
-  'catch.legendaryOrFirstVariant': { tier: 'A', defaultTone: 'gold', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
+  'catch.legendaryOrFirstVariant': {
+    tier: 'A', defaultTone: 'gold', priority: 1, ttlMs: TTL_BY_PRIORITY[1],
+    fx: { direct: 'largest', indirect: 'largest' },
+  },
   'catch.encounterTicket': { tier: 'A', defaultTone: 'named', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
   'catch.rejected': { tier: 'A', defaultTone: 'danger', priority: 0, ttlMs: TTL_BY_PRIORITY[0] },
   'dex.spotCompleted': { tier: 'A', defaultTone: 'gold', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
@@ -104,9 +122,13 @@ export const TOAST_POLICY: Record<SystemEventKind, ToastRule> = {
   'mail.unreadOnLogin': { tier: 'A', defaultTone: 'gold', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
   'system.criticalError': { tier: 'A', defaultTone: 'danger', priority: 0, ttlMs: TTL_BY_PRIORITY[0] },
   'account.authMilestone': { tier: 'A', defaultTone: 'accent', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
+  'school.dayChanged': { tier: 'A', defaultTone: 'accent', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
 
   // Tier B
-  'catch.epicOrRecord': { tier: 'B', defaultTone: 'epic', priority: 2, ttlMs: TTL_BY_PRIORITY[2], cooldownMs: 15_000 },
+  'catch.epicOrRecord': {
+    tier: 'B', defaultTone: 'epic', priority: 2, ttlMs: TTL_BY_PRIORITY[2], cooldownMs: 15_000,
+    fx: { direct: 'large', indirect: 'large' },
+  },
   'catch.lineCut': { tier: 'B', defaultTone: 'danger', priority: 0, ttlMs: TTL_BY_PRIORITY[0], cooldownMs: 60_000 },
   'catch.bagOverflow': {
     tier: 'B', defaultTone: 'danger', priority: 0, ttlMs: TTL_BY_PRIORITY[0],
@@ -135,6 +157,7 @@ export const TOAST_POLICY: Record<SystemEventKind, ToastRule> = {
   },
   'kitchen.cookAndBuff': { tier: 'B', defaultTone: 'accent', priority: 2, ttlMs: TTL_BY_PRIORITY[2] },
   'wardrobe.hatBought': { tier: 'B', defaultTone: 'gold', priority: 2, ttlMs: TTL_BY_PRIORITY[2], requireOpenWindow: true },
+  'wardrobe.outfitBought': { tier: 'B', defaultTone: 'gold', priority: 2, ttlMs: TTL_BY_PRIORITY[2], requireOpenWindow: true },
   'guild.modalAction': { tier: 'B', defaultTone: 'guild', priority: 2, ttlMs: TTL_BY_PRIORITY[2], requireOpenWindow: true },
   'social.modalAction': { tier: 'B', defaultTone: 'accent', priority: 2, ttlMs: TTL_BY_PRIORITY[2], requireOpenWindow: true },
   'system.modalRejected': {
@@ -147,7 +170,14 @@ export const TOAST_POLICY: Record<SystemEventKind, ToastRule> = {
   },
 
   // Tier C (시스템 로그 전용)
-  'catch.routine': { tier: 'C', defaultTone: 'neutral', priority: 3, ttlMs: 0 },
+  'catch.routine': {
+    tier: 'C', defaultTone: 'neutral', priority: 3, ttlMs: 0,
+    fx: { direct: 'small', indirect: 'small' },
+  },
+  'catch.variant': {
+    tier: 'C', defaultTone: 'neutral', priority: 3, ttlMs: 0,
+    fx: { direct: 'large', indirect: 'large' },
+  },
   'catch.cast': { tier: 'C', defaultTone: 'neutral', priority: 3, ttlMs: 0 },
   'catch.movementCancelled': { tier: 'C', defaultTone: 'neutral', priority: 3, ttlMs: 0 },
   'facility.fishSold': { tier: 'C', defaultTone: 'neutral', priority: 3, ttlMs: 0 },
@@ -161,6 +191,14 @@ export const TOAST_POLICY: Record<SystemEventKind, ToastRule> = {
   // 하위 호환
   'legacy.untyped': { tier: 'B', defaultTone: 'accent', priority: 2, ttlMs: TTL_BY_PRIORITY[1], requireOpenWindow: true },
 };
+
+/** 알림(시스템 로그)이 없는 효과 사건. 모든 사건은 로그에 먼저 기록한다는 원칙 때문에 사건 종류 표 밖에 둔다 */
+export type FxOnlyKind = 'live.peerCatch' | 'catch.judgment';
+export const FX_ONLY_RULES: Record<FxOnlyKind, FxRule> = {
+  'live.peerCatch': { direct: 'large', indirect: 'large' },
+  'catch.judgment': { direct: 'small', indirect: 'none' },
+};
+export type FxEventKind = SystemEventKind | FxOnlyKind;
 
 export interface NoticeTipRow {
   label: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ARTIFACTS } from './artifacts';
-import { ENERGY_ITEM_IDS, ENERGY_UNIT, RECIPES } from './cooking';
+import { ENERGY_DESCRIPTIONS, ENERGY_ITEM_IDS, ENERGY_UNIT, RECIPES } from './cooking';
 import { POTIONS } from './potions';
 import { RARITY_ORDER } from './rarity';
 import {
@@ -14,7 +14,7 @@ import {
 } from './itemCatalog';
 
 describe('공용 스택 아이템 카탈로그', () => {
-  it('비약·생명의 기운 4종·레시피 12종·유물 재료 8종을 빠짐없이 통합한다', () => {
+  it('비약·생명의 기운 4종·레시피 12종·유물 재료 10종을 빠짐없이 통합한다', () => {
     const ids = STACKABLE_ITEMS.map(item => item.id);
     expect(new Set(ids).size).toBe(ids.length);
 
@@ -65,5 +65,27 @@ describe('공용 스택 아이템 카탈로그', () => {
     expect(isAttachableItemId('nope')).toBe(false);
     expect(itemStorageAmount('nope', 1)).toBe(0);
     expect(itemDisplayQty('nope', 10)).toBe(0);
+  });
+
+  it('카탈로그 27종 모두 비어 있지 않은 로어 설명을 가지며 금지 문자와 아라비아 숫자가 없다', () => {
+    expect(STACKABLE_ITEMS).toHaveLength(27);
+    for (const item of STACKABLE_ITEMS) {
+      expect(item.description?.trim().length ?? 0, item.id).toBeGreaterThan(0);
+      expect(item.description, item.id).not.toMatch(/[·—–]/);
+      expect(item.description, item.id).not.toMatch(/\d/);
+    }
+    for (const r of RARITY_ORDER) {
+      expect(findStackableItem(ENERGY_ITEM_IDS[r])?.description, r).toBe(ENERGY_DESCRIPTIONS[r]);
+    }
+  });
+
+  it('교환 재료 10종은 등급이 없고 연결 유물 로어와 다른 전용 설명을 쓴다', () => {
+    for (const a of ARTIFACTS) {
+      const item = findStackableItem(a.materialId);
+      expect(item, a.materialId).toBeDefined();
+      expect(item!.grade, a.materialId).toBeUndefined();
+      expect(item!.description, a.materialId).toBe(a.materialDescription);
+      expect(item!.description, a.materialId).not.toBe(a.lore);
+    }
   });
 });

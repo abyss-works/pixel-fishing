@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newState, rodStats, redZoneCenter } from '../rules/logic';
 import { powerZones, rodAxes } from '../rules/stats';
 import { catchTooSoon } from '../rules/pacing';
+import { CAST_RANGE } from '../rules/balance';
 import { HARBORS, WORLD, WORLD_LEGEND, WORLD_SPAWN } from '../world/regions/world';
 import { V_PORT } from '../world/regions/village';
 import { REGION_PACKS } from '../world';
@@ -9,7 +10,8 @@ import type { RegionPack } from '../world';
 import { compileMap, mapBounds } from '../world/mask';
 import { CLOSED_SEA_MSG } from '../content/zones';
 import { renderRegion } from '../rendering/canvas/scenes/region.js';
-import { JUMP_S } from '../rendering/pixel/sprites/schoolView.js';
+import type { JumpFx } from '../rendering/pixel/sprites/overlays.js';
+import { fieldBoatHand, fieldBoatLayout } from '../rendering/pixel/sprites/fieldBoat.js';
 import { GameFieldEngine } from './fieldEngine';
 import type { FieldEvent } from './fieldEngine';
 
@@ -222,6 +224,71 @@ describe('GameFieldEngine 위치 재설정', () => {
     expect(onScene).toHaveBeenCalledTimes(2);
   });
 
+  it('leaveEventZone 트리거 진입 시 onLeaveEventZone을 1회 호출하고 루프를 유지하며 래치 해제 후 재진입 시 다시 발화한다', () => {
+    const onLeaveEventZone = vi.fn();
+    const game = { ...newState(), boat: 0, rod: 1 };
+    const engine = new GameFieldEngine('championship', game, [], { x: 232, y: 86 });
+    engine.updateContext(game, false, {
+      dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+      onEvent: noop,
+      onScene: noop,
+      onLeaveEventZone,
+    });
+    const frame = (now: number, last: number) =>
+      (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, now, last);
+
+    // 북쪽 오두막 문(y: 76..84)으로 위로 이동 진입
+    engine.handleKeyDown('ArrowUp', noop);
+    let t = 1000;
+    let keepLoop = true;
+    for (let i = 0; i < 20 && onLeaveEventZone.mock.calls.length === 0; i++) {
+      keepLoop = frame(t + 50, t);
+      t += 50;
+    }
+    expect(onLeaveEventZone).toHaveBeenCalledTimes(1);
+    expect(keepLoop).toBe(true);
+
+    // 키를 유지한 채 이후 프레임에 연속 발화하지 않는다
+    for (let i = 0; i < 10; i++) {
+      expect(frame(t + 50, t)).toBe(true);
+      t += 50;
+    }
+    expect(onLeaveEventZone).toHaveBeenCalledTimes(1);
+
+    // 키를 떼지 않고 오른쪽으로 BLOCK_RENEW_DISTANCE 이상 벗어났다가 돌아와 재진입하면 다시 발화한다
+    engine.handleKeyDown('ArrowRight', noop);
+    engine.releaseKey('ArrowUp');
+    for (let i = 0; i < 20; i++) {
+      expect(frame(t + 50, t)).toBe(true);
+      t += 50;
+    }
+    engine.handleKeyDown('ArrowLeft', noop);
+    engine.releaseKey('ArrowRight');
+    for (let i = 0; i < 20; i++) {
+      expect(frame(t + 50, t)).toBe(true);
+      t += 50;
+    }
+    engine.handleKeyDown('ArrowUp', noop);
+    engine.releaseKey('ArrowLeft');
+    for (let i = 0; i < 20 && onLeaveEventZone.mock.calls.length < 2; i++) {
+      expect(frame(t + 50, t)).toBe(true);
+      t += 50;
+    }
+    expect(onLeaveEventZone).toHaveBeenCalledTimes(2);
+
+    // 입력을 해제했다가 다시 눌러 재진입해도 다시 발화한다
+    engine.releaseKey('ArrowUp');
+    expect(frame(t + 50, t)).toBe(true);
+    t += 50;
+    engine.handleKeyDown('ArrowUp', noop);
+    for (let i = 0; i < 20 && onLeaveEventZone.mock.calls.length < 3; i++) {
+      expect(frame(t + 50, t)).toBe(true);
+      t += 50;
+    }
+    expect(onLeaveEventZone).toHaveBeenCalledTimes(3);
+    engine.dispose();
+  });
+
   it('낚시 중이면 줄을 거두고 대기 상태로 돌아간다', () => {
     const { engine } = setup();
     engine.updateContext(newState(), false, {
@@ -232,6 +299,55 @@ describe('GameFieldEngine 위치 재설정', () => {
     (engine as unknown as { transition(p: string): void }).transition('wait');
     engine.placePlayer({ x: WORLD_SPAWN.x + 5, y: WORLD_SPAWN.y });
     expect(engine.getSnapshot().phase).toBe('idle');
+    engine.dispose();
+  });
+});
+
+describe('GameFieldEngine 어군 교체', () => {
+  const game = () => ({ ...newState(), boat: 5, rod: 10 });
+  const near = { id: 's', spot: 'pond' as const, x: WORLD_SPAWN.x, y: WORLD_SPAWN.y };
+  const far = { id: 't', spot: 'pond' as const, x: WORLD_SPAWN.x + CAST_RANGE + 100, y: WORLD_SPAWN.y };
+
+  function cast(engine: GameFieldEngine, onIdleStop = vi.fn()) {
+    const events: FieldEvent[] = [];
+    engine.updateContext(game(), false, {
+      dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+      onEvent: event => { events.push(event); },
+      onScene: noop,
+      onIdleStop,
+    });
+    engine.action();
+    return { events, onIdleStop };
+  }
+
+  it('새 어군 배열에 현재 어군이 없으면 진행 중 낚시를 접고 찌를 지운다', () => {
+    const engine = new GameFieldEngine('world', game(), [near], WORLD_SPAWN);
+    const { onIdleStop } = cast(engine);
+    expect(engine.getSnapshot().phase).toBe('wait');
+    expect(engine.getBobber()).toEqual({ x: near.x, y: near.y });
+    engine.setSchools([far]);
+    expect(engine.getSnapshot().phase).toBe('idle');
+    expect(engine.getBobber()).toBeNull();
+    expect(onIdleStop).toHaveBeenCalledTimes(1);
+    engine.dispose();
+  });
+
+  it('새 어군 배열에 현재 어군이 남아 있으면 낚시를 이어 간다', () => {
+    const engine = new GameFieldEngine('world', game(), [near], WORLD_SPAWN);
+    const { onIdleStop } = cast(engine);
+    engine.setSchools([near, far]);
+    expect(engine.getSnapshot().phase).toBe('wait');
+    expect(engine.getBobber()).toEqual({ x: near.x, y: near.y });
+    expect(onIdleStop).not.toHaveBeenCalled();
+    engine.dispose();
+  });
+
+  it('어군 교체 뒤에는 옛 좌표로 캐스팅하지 않는다', () => {
+    const engine = new GameFieldEngine('world', game(), [near], WORLD_SPAWN);
+    engine.setSchools([far]);
+    const { events } = cast(engine);
+    expect(engine.getSnapshot().phase).toBe('idle');
+    expect(events).toEqual([{ type: 'cast-denied', reason: 'range' }]);
     engine.dispose();
   });
 });
@@ -719,6 +835,19 @@ describe('GameFieldEngine 이전 던짐의 응답', () => {
     engine.dispose();
   });
 
+  it('다른 포획이 진행 중일 때 늦게 온 응답은 잡기 홀드를 잡지 않는다', async () => {
+    const { engine, events, resolvers } = twoHooks();
+    resolvers[0](caught('old'));
+    await Promise.resolve();
+    resolvers[1](caught('new'));
+    await Promise.resolve();
+    const holds = events.flatMap(event => event.type === 'catch' ? [[event.result.fishId, event.holdEndsAt] as const] : []);
+    expect(holds.map(([id]) => id)).toEqual(['old', 'new']);
+    expect(holds[0][1]).toBeLessThanOrEqual(Date.now());
+    expect(holds[1][1]).toBeGreaterThan(Date.now());
+    engine.dispose();
+  });
+
   it('이전 요청의 거절은 새 챔질을 취소하지 않고 알리지도 않는다', async () => {
     const { engine, events, resolvers } = twoHooks();
     resolvers[0]({ status: 'rejected', error: 'too-fast' });
@@ -935,6 +1064,9 @@ describe('GameFieldEngine 이벤트 2 표준 스펙 및 사운드 훅', () => {
       rarity: 'legendary',
       variant: true,
       named: false,
+      // 점프 좌표는 어군 위치와 배 머리 위, 홀드 종료는 결과 도착 시각에 등급별 홀드 길이를 더한 값이다
+      jump: { from: { x: 152, y: 140 }, to: { x: 152, y: 114 } },
+      holdEndsAt: t0 + 2290 + 10 + 700 + 2700,
     });
     // 전설 이벤트 어종(글라키)은 전설 획득 홀드 시간(2700ms) 동안 catch 상태를 유지한다
     vi.advanceTimersByTime(2600);
@@ -1049,8 +1181,9 @@ describe('GameFieldEngine 빨간 존 위치와 챔질 경과', () => {
     engine.dispose();
   });
 
-  it('renderFrame은 현재 구역에 맞는 effectiveLookForRegion 결과를 renderRegion에 넘긴다', () => {
-    const game = { ...newState(), look: { shirt: 2, pants: 3, hat: 'cap-red' } };
+  it('renderFrame은 분지 호수에서도 저장 외형을 그대로 renderRegion에 넘기고 모자를 바꾸지 않는다', () => {
+    const look = { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null };
+    const game = { ...newState(), look };
     const engine = new GameFieldEngine('world', game, [], WORLD_SPAWN);
     (engine as unknown as { def: RegionPack }).def = { ...WORLD, id: 'championship' as never };
     (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, 1000, 950);
@@ -1058,88 +1191,253 @@ describe('GameFieldEngine 빨간 존 위치와 챔질 경과', () => {
     expect(renderRegion).toHaveBeenCalledWith(
       ctx,
       expect.objectContaining({ id: 'championship' }),
-      expect.objectContaining({ look: { shirt: 2, pants: 3, hat: 'santa-hat' } }),
+      expect.objectContaining({ look }),
     );
-    expect(game.look.hat).toBe('cap-red');
+    // 입장·퇴장 어느 쪽도 세이브 외형을 바꾸지 않는다
+    expect(game.look).toEqual(look);
     engine.dispose();
   });
 });
 
-describe('GameFieldEngine 로컬·피어 점프 연출', () => {
+describe('GameFieldEngine 효과 출처 주입', () => {
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
-  it('포획이 확정되면 localJumps 1건을 만들고, 바로 이동해도 0.9초 동안 유지한 뒤 만료한다', async () => {
+  const jump = (over: Partial<JumpFx> = {}): JumpFx =>
+    ({ x: 300, y: 400, fishId: 'goldcarp', form: 'variant', t: 0.25, intensity: 'large', ...over });
+  const frame = (engine: GameFieldEngine, now: number, last: number) =>
+    (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, now, last);
+
+  it('효과 출처가 없으면 렌더 입력의 점프 목록은 비어 있다', () => {
+    const engine = new GameFieldEngine('world', newState(), [], WORLD_SPAWN);
+    const renderMock = vi.mocked(renderRegion);
+    renderMock.mockClear();
+    frame(engine, 1000, 950);
+    expect(renderMock.mock.calls[0][2].localJumps).toEqual([]);
+    expect(renderMock.mock.calls[0][2].peerJumps).toEqual([]);
+    engine.dispose();
+  });
+
+  it('효과 출처가 프레임마다 벽시계 시각으로 불려 내 점프와 피어 점프를 렌더 입력에 넘긴다', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-11-26T00:00:00.000Z'));
+    const engine = new GameFieldEngine('world', newState(), [], WORLD_SPAWN);
+    const local = [jump({ x: 1, y: 2 })];
+    const peer = [jump({ x: 3, y: 4 })];
+    const source = vi.fn(() => ({ reducedMotion: true, localJumps: local, peerJumps: peer, judgment: null }));
+    engine.setFxSource(source);
+    const renderMock = vi.mocked(renderRegion);
+    renderMock.mockClear();
+    frame(engine, 1000, 950);
+    expect(source).toHaveBeenCalledWith(Date.now());
+    expect(renderMock.mock.calls[0][2].localJumps).toBe(local);
+    expect(renderMock.mock.calls[0][2].peerJumps).toBe(peer);
+    engine.setFxSource(null);
+    renderMock.mockClear();
+    frame(engine, 1100, 1050);
+    expect(renderMock.mock.calls[0][2].localJumps).toEqual([]);
+    engine.dispose();
+  });
+
+  it('포획이 확정돼도 엔진은 점프를 직접 쥐지 않고 사건에 좌표만 싣는다', async () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
     vi.setSystemTime(Date.parse('2026-11-26T00:00:00.000Z'));
-
     const game = { ...newState(), boat: 5, rod: 10 };
     const school = { id: 's1', spot: 'pond' as const, x: WORLD_SPAWN.x + 12, y: WORLD_SPAWN.y - 8 };
     const engine = new GameFieldEngine('world', game, [school], WORLD_SPAWN);
-    let resolveCatch: ((v: unknown) => void) | null = null;
+    const events: FieldEvent[] = [];
     engine.updateContext(game, false, {
-      dispatch: () => new Promise(resolve => { resolveCatch = resolve as (v: unknown) => void; }) as never,
-      onEvent: noop,
+      dispatch: () => ({
+        status: 'ok',
+        result: { type: 'catch', fishId: 'goldfish', uid: 'u-1', info: { form: 'variant' }, released: [] },
+      }) as never,
+      onEvent: event => { events.push(event); },
       onScene: noop,
     });
-    engine.setLiveSource(() => ({
-      others: [],
-      bubble: null,
-      idle: null,
-      peerJumps: [{ x: 300, y: 400, fishId: 'goldcarp', form: 'variant', t: 0.25 }],
-    }));
-
-    const frame = (now: number, last: number) =>
-      (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, now, last);
-
     engine.action();
     let g = 0;
     while (engine.getSnapshot().phase !== 'bite' && g++ < 2000) vi.advanceTimersByTime(10);
-    expect(engine.getSnapshot().phase).toBe('bite');
-
-    // 챔질 직후(응답 도착 전)에는 localJumps가 아직 생기지 않는다
     engine.action();
-    const renderMock = vi.mocked(renderRegion);
-    renderMock.mockClear();
-    frame(1000, 950);
-    expect(renderMock.mock.calls[0][2].localJumps).toEqual([]);
-    expect(renderMock.mock.calls[0][2].peerJumps).toEqual([
-      { x: 300, y: 400, fishId: 'goldcarp', form: 'variant', t: 0.25 },
-    ]);
-
-    // 서버 응답 도착 시 1건의 localJumps 생성
-    resolveCatch!({
-      status: 'ok',
-      result: { type: 'catch', fishId: 'goldfish', uid: 'u-1', info: { form: 'variant' }, released: [] },
-    });
     await Promise.resolve();
-
-    // 곧바로 이동해 낚시를 취소해도 0.9초 동안은 유지된다
-    vi.advanceTimersByTime(200);
-    engine.handleKeyDown('ArrowLeft', noop);
-    engine.releaseKey('ArrowLeft');
-    expect(engine.getSnapshot().phase).toBe('idle');
-
-    renderMock.mockClear();
-    frame(1200, 1150);
-    const active = renderMock.mock.calls[0][2].localJumps;
-    expect(active).toHaveLength(1);
-    expect(active![0]).toMatchObject({
-      x: school.x,
-      y: school.y,
-      toX: WORLD_SPAWN.x,
-      toY: WORLD_SPAWN.y - 6,
-      fishId: 'goldfish',
-      form: 'variant',
+    expect(events.find(e => e.type === 'catch')).toMatchObject({
+      // 바다에서는 배 단계별로 사람이 서는 자리의 손이 목표다
+      jump: { from: { x: school.x, y: school.y }, to: fieldBoatHand(fieldBoatLayout(5, WORLD_SPAWN.x, WORLD_SPAWN.y, 0)) },
     });
-    expect(active![0].t).toBeCloseTo(0.2, 3);
+    engine.dispose();
+  });
+});
 
-    // JUMP_S(0.9초) 경과 후 만료
-    vi.advanceTimersByTime(Math.round(JUMP_S * 1000));
-    renderMock.mockClear();
-    frame(2100, 2050);
-    expect(renderMock.mock.calls[0][2].localJumps).toEqual([]);
+describe('GameFieldEngine 프레임 경과 콜백(onFrame)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function setupRaf(initialNow = 100) {
+    vi.spyOn(performance, 'now').mockReturnValue(initialNow);
+    const queue: FrameRequestCallback[] = [];
+    let nextId = 1;
+    const raf = vi.fn((cb: FrameRequestCallback) => {
+      queue.push(cb);
+      return nextId++;
+    });
+    const caf = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', raf);
+    vi.stubGlobal('cancelAnimationFrame', caf);
+    const canvas = { getContext: () => ctx } as unknown as HTMLCanvasElement;
+    return { queue, raf, caf, canvas };
+  }
+
+  it('rAF 프레임마다 이전 프레임과의 경과 시간(now - last)을 onFrame에 전달한다', () => {
+    const { queue, raf, canvas } = setupRaf(100);
+    const onFrame = vi.fn();
+    const engine = new GameFieldEngine('world', newState(), [], WORLD_SPAWN);
+    engine.updateContext(newState(), false, {
+      dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+      onEvent: noop,
+      onScene: noop,
+      onFrame,
+    });
+
+    engine.attachCanvas(canvas);
+    expect(raf).toHaveBeenCalledTimes(1);
+
+    queue.shift()!(116.5);
+    expect(onFrame).toHaveBeenNthCalledWith(1, 16.5);
+    expect(raf).toHaveBeenCalledTimes(2);
+
+    queue.shift()!(149.75);
+    expect(onFrame).toHaveBeenNthCalledWith(2, 33.25);
+    expect(raf).toHaveBeenCalledTimes(3);
 
     engine.dispose();
+  });
+
+  it('onFrame이 예외를 던져도 다음 프레임 예약과 루프가 멈추지 않는다', () => {
+    const { queue, raf, canvas } = setupRaf(100);
+    const onFrame = vi.fn((_elapsedMs: number) => {
+      if (onFrame.mock.calls.length === 1) throw new Error('observer error');
+    });
+    const engine = new GameFieldEngine('world', newState(), [], WORLD_SPAWN);
+    engine.updateContext(newState(), false, {
+      dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+      onEvent: noop,
+      onScene: noop,
+      onFrame,
+    });
+
+    engine.attachCanvas(canvas);
+    expect(() => queue.shift()!(116)).not.toThrow();
+    expect(raf).toHaveBeenCalledTimes(2);
+
+    expect(() => queue.shift()!(136)).not.toThrow();
+    expect(onFrame).toHaveBeenNthCalledWith(1, 16);
+    expect(onFrame).toHaveBeenNthCalledWith(2, 20);
+    expect(raf).toHaveBeenCalledTimes(3);
+
+    engine.dispose();
+  });
+
+  it('onFrame 안에서 dispose되면 다음 프레임을 예약하지 않는다', () => {
+    const { queue, raf, canvas } = setupRaf(100);
+    const engine = new GameFieldEngine('world', newState(), [], WORLD_SPAWN);
+    const onFrame = vi.fn(() => { engine.dispose(); });
+    engine.updateContext(newState(), false, {
+      dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+      onEvent: noop,
+      onScene: noop,
+      onFrame,
+    });
+
+    engine.attachCanvas(canvas);
+    expect(raf).toHaveBeenCalledTimes(1);
+
+    queue.shift()!(116);
+    expect(onFrame).toHaveBeenCalledWith(16);
+    expect(raf).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GameFieldEngine 동서 원통 위치 정규화', () => {
+  it('world 팩에서 범위를 넘는 x를 정본 범위 [0, W)로 접는다', () => {
+    const { engine } = setup();
+    const W = WORLD.bounds.w;
+    engine.placePlayer({ x: W + 5, y: WORLD_SPAWN.y });
+    expect(engine.getPosition().x).toBe(5);
+    engine.placePlayer({ x: -5, y: WORLD_SPAWN.y });
+    expect(engine.getPosition().x).toBe(W - 5);
+    engine.dispose();
+  });
+});
+
+describe('GameFieldEngine 생성자 정규화', () => {
+  it('world 팩은 initialPos의 x를 처음부터 정본 범위 [0, W)로 접는다', () => {
+    const W = WORLD.bounds.w;
+    expect(new GameFieldEngine('world', newState(), [], { x: W + 50, y: WORLD_SPAWN.y }).getPosition().x).toBe(50);
+    expect(new GameFieldEngine('world', newState(), [], { x: -5, y: WORLD_SPAWN.y }).getPosition().x).toBe(W - 5);
+  });
+});
+
+describe('GameFieldEngine 경계 래치 거리', () => {
+  const W = WORLD.bounds.w;
+
+  const withPack = (key: string, trigger: RegionPack['triggers'][number], run: (id: keyof typeof REGION_PACKS) => void) => {
+    const id = key as unknown as keyof typeof REGION_PACKS;
+    REGION_PACKS[id] = { ...WORLD, id, triggers: [trigger] };
+    try { run(id); } finally { delete (REGION_PACKS as Record<string, RegionPack>)[id]; }
+  };
+
+  const engineAt = (id: keyof typeof REGION_PACKS, x: number, callbacks: { onScene: () => void; onLeaveEventZone: () => void }) => {
+    const game = newState();
+    // y=1500(북위 약 38°)은 어느 구역에도 속하지 않는 열린 물이다 — 북극 q가 전 경도를 덮어도
+    // 구역 게이트와 무관하게 경계 래치만 검증한다.
+    const engine = new GameFieldEngine(id, game, [], { x, y: 1500 });
+    engine.updateContext(game, false, {
+      dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+      onEvent: noop,
+      onScene: callbacks.onScene,
+      onLeaveEventZone: callbacks.onLeaveEventZone,
+    });
+    const frame = (now: number, last: number) =>
+      (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, now, last);
+    return { engine, frame };
+  };
+
+  it('거점 래치는 경계를 넘은 24px 안 이탈을 해제로 보지 않는다', () => {
+    withPack('__cyl_latch_base__', { rect: { x: W - 10, y: 1490, w: 5, h: 20 }, action: 'base', base: 'harbor', msg: 't' }, id => {
+      const onScene = vi.fn();
+      const { engine, frame } = engineAt(id, W - 11, { onScene, onLeaveEventZone: noop });
+      engine.handleKeyDown('ArrowRight', noop);
+      let t = 1000;
+      for (let i = 0; i < 10 && onScene.mock.calls.length === 0; i++) { frame(t + 50, t); t += 50; }
+      expect(onScene).toHaveBeenCalledTimes(1);
+
+      // 입력을 유지한 채 래치 기준점(W-11)에서 wrap 16px 떨어진 5로 — 원통에서는 24px 안
+      engine.placePlayer({ x: 5, y: 1500 });
+      frame(t + 50, t); t += 50;
+      // 트리거 안(W-8)에서 이동 없이(dt=0) 판정 — 래치가 살아 있으면 재발화하지 않는다
+      engine.placePlayer({ x: W - 8, y: 1500 });
+      frame(t, t);
+      expect(onScene).toHaveBeenCalledTimes(1);
+      engine.dispose();
+    });
+  });
+
+  it('이벤트 구역 퇴장 래치도 경계를 넘은 24px 안 이탈을 해제로 보지 않는다', () => {
+    withPack('__cyl_latch_leave__', { rect: { x: W - 10, y: 1490, w: 5, h: 20 }, action: 'leaveEventZone' }, id => {
+      const onLeaveEventZone = vi.fn();
+      const { engine, frame } = engineAt(id, W - 11, { onScene: noop, onLeaveEventZone });
+      engine.handleKeyDown('ArrowRight', noop);
+      let t = 1000;
+      for (let i = 0; i < 10 && onLeaveEventZone.mock.calls.length === 0; i++) { frame(t + 50, t); t += 50; }
+      expect(onLeaveEventZone).toHaveBeenCalledTimes(1);
+
+      engine.placePlayer({ x: 5, y: 1500 });
+      frame(t + 50, t); t += 50;
+      engine.placePlayer({ x: W - 8, y: 1500 });
+      frame(t, t);
+      expect(onLeaveEventZone).toHaveBeenCalledTimes(1);
+      engine.dispose();
+    });
   });
 });

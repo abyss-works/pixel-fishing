@@ -40,6 +40,8 @@ export function artifactEffectsAt(art: Artifact, level: number): ArtifactEffects
   if (e.duelSpeedupCut !== undefined) out.duelSpeedupCut = clean(e.duelSpeedupCut * k);
   if (e.biteWaitCut !== undefined) out.biteWaitCut = clean(e.biteWaitCut * k);
   if (e.commonWeightCut !== undefined) out.commonWeightCut = clean(e.commonWeightCut * k);
+  if (e.rareWeight !== undefined) out.rareWeight = clean(e.rareWeight * k);
+  if (e.epicWeight !== undefined) out.epicWeight = clean(e.epicWeight * k);
   if (e.bagCap !== undefined) out.bagCap = clean(e.bagCap * k);
   if (e.mutationWeight !== undefined) {
     const boost = e.mutationWeight.variant / MUTATION_WEIGHTS.variant - 1;
@@ -77,6 +79,16 @@ export function sumArtifactEffect(state: ArtifactHolder, pick: (e: ArtifactEffec
 /** 돌연변이 가중치 증가율 — 보유한 골판의 현재 레벨 기준 증가율의 합. 없으면 0 */
 export function variantBoostOf(state: ArtifactHolder): number {
   return sumArtifactEffect(state, e => e.mutationWeight && e.mutationWeight.variant / MUTATION_WEIGHTS.variant - 1);
+}
+
+/** 희귀 이상 등급 가중치 증가율 합 — 보유 유물의 증가율 합에 유물 배율(1 + artifactBoost)을 곱한다 */
+export function rareWeightOf(state: ArtifactHolder, artifactBoost = 0): number {
+  return clean(sumArtifactEffect(state, e => e.rareWeight) * (1 + artifactBoost));
+}
+
+/** 영웅 이상 등급 가중치 증가율 합 — 보유 유물의 증가율 합에 유물 배율(1 + artifactBoost)을 곱한다 */
+export function epicWeightOf(state: ArtifactHolder, artifactBoost = 0): number {
+  return clean(sumArtifactEffect(state, e => e.epicWeight) * (1 + artifactBoost));
 }
 
 /** 일반 등급 가중치 감소율 합 — 보유 유물의 감소율 합에 유물 배율(1 + artifactBoost)을 곱한다 */

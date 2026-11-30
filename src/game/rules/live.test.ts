@@ -1,9 +1,9 @@
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import {
-  CHAT_DUPLICATE_WINDOW_MS, CHAT_MAX_LENGTH, CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS,
+  CHAT_MAX_LENGTH, CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS,
   GLOBAL_CHAT_COOLDOWN_MS, LIVE_MAX_LENGTH, LIVE_MOVE_MS, MAX_NOTICES, NOTICE_BODY_MAX, NOTICE_TITLE_MAX,
   chatRate, chatText, formatIdle, glidePosition, globalChatCooldown, idleSinceOf,
-  isDuplicateChat, isNoticeActive, isNoticeEnded, nextGlide, normalizeNoticeDraft, parseClientMessage,
+  isNoticeActive, isNoticeEnded, nextGlide, normalizeNoticeDraft, parseClientMessage,
   type ChatLine, type ChatRoom, type ClientMessage, type NoticeItem, type Presence, type ServerMessage,
 } from './live';
 
@@ -18,12 +18,14 @@ describe('parseClientMessage', () => {
 
   it('move의 외형은 검사해서 싣고, 잘못된 값은 기본 외형으로 바꾼다', () => {
     const base = '"t":"move","region":"sea","x":1,"y":2,"dir":1,"line":false';
-    expect(parseClientMessage(`{${base},"look":{"shirt":3,"pants":4,"hat":"cap-red","x":1}}`))
-      .toEqual({ t: 'move', region: 'sea', x: 1, y: 2, dir: 1, line: false, look: { shirt: 3, pants: 4, hat: 'cap-red' } });
-    for (const look of ['{"shirt":12,"pants":0,"hat":null}', '{"shirt":0,"pants":0,"hat":"cap-x"}', '"bad"', '5', 'null']) {
+    expect(parseClientMessage(`{${base},"look":{"shirt":10,"pants":5,"outfit":"uniform","hat":"cap-red","costume":"snowman","x":1}}`))
+      .toEqual({ t: 'move', region: 'sea', x: 1, y: 2, dir: 1, line: false, look: { shirt: 10, pants: 5, outfit: 'uniform', hat: 'cap-red', costume: 'snowman' } });
+    for (const look of ['{"outfit":"nope","hat":null}', '{}', '"bad"', '5', 'null']) {
       expect(parseClientMessage(`{${base},"look":${look}}`), look)
-        .toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, hat: null } });
+        .toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null } });
     }
+    expect(parseClientMessage(`{${base},"look":{"outfit":"fisher","hat":"cap-x"}}`))
+      .toMatchObject({ t: 'move', look: { shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null } });
     expect(parseClientMessage(`{${base}}`)).not.toHaveProperty('look');
   });
 
@@ -237,6 +239,23 @@ describe('ServerMessage friend', () => {
   });
 });
 
+describe('ServerMessage schoolDay', () => {
+  it('hello는 현재 어군 날짜를 선택 필드로 싣고, schoolDay 메시지는 새 날짜를 전달한다', () => {
+    type HelloMessage = Extract<ServerMessage, { t: 'hello' }>;
+    expectTypeOf<HelloMessage['schoolDay']>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<Extract<ServerMessage, { t: 'schoolDay' }>>()
+      .toEqualTypeOf<{ t: 'schoolDay'; day: string }>();
+
+    const hello: ServerMessage = {
+      t: 'hello', you: 'u-1', others: [], recentChat: [], schoolDay: '2026-11-29',
+    };
+    expect(JSON.parse(JSON.stringify(hello))).toMatchObject({ t: 'hello', schoolDay: '2026-11-29' });
+
+    const msg: ServerMessage = { t: 'schoolDay', day: '2026-11-30' };
+    expect(JSON.parse(JSON.stringify(msg))).toEqual({ t: 'schoolDay', day: '2026-11-30' });
+  });
+});
+
 describe('globalChatCooldown', () => {
   it('직전 전체 채팅 시각이 없거나 10초 이상 지나면 허용한다', () => {
     expect(GLOBAL_CHAT_COOLDOWN_MS).toBe(10_000);
@@ -251,23 +270,6 @@ describe('globalChatCooldown', () => {
     expect(globalChatCooldown(0, 4000)).toEqual({ ok: false, retryAfterMs: 6000 });
     expect(globalChatCooldown(1000, 1000 + GLOBAL_CHAT_COOLDOWN_MS - 1)).toEqual({ ok: false, retryAfterMs: 1 });
     expect(globalChatCooldown(1000, 1000 + GLOBAL_CHAT_COOLDOWN_MS - 0.3)).toEqual({ ok: false, retryAfterMs: 1 });
-  });
-});
-
-describe('isDuplicateChat', () => {
-  it('10초 이내에 트림 기준 같은 비어 있지 않은 문구면 중복으로 판정한다', () => {
-    expect(CHAT_DUPLICATE_WINDOW_MS).toBe(10_000);
-    expect(isDuplicateChat(null, '안녕', 5000)).toBe(false);
-    expect(isDuplicateChat(undefined, '안녕', 5000)).toBe(false);
-    expect(isDuplicateChat({ text: '안녕', at: 1000 }, '  안녕  ', 1000 + CHAT_DUPLICATE_WINDOW_MS - 1)).toBe(true);
-    expect(isDuplicateChat({ text: '  안녕 ', at: 1000 }, '안녕', 5000)).toBe(true);
-    expect(isDuplicateChat({ text: '안녕', at: 1000 }, '다른 말', 5000)).toBe(false);
-    expect(isDuplicateChat({ text: '안녕', at: 1000 }, '안녕', 1000 + CHAT_DUPLICATE_WINDOW_MS)).toBe(false);
-  });
-
-  it('빈 문자열이나 공백만 있는 입력은 중복으로 판정하지 않는다', () => {
-    expect(isDuplicateChat({ text: '', at: 1000 }, '', 2000)).toBe(false);
-    expect(isDuplicateChat({ text: '   ', at: 1000 }, '  ', 2000)).toBe(false);
   });
 });
 
@@ -398,6 +400,22 @@ describe('채팅 3채널·공지 프로토콜 타입 계약', () => {
     type HelloMsg = Extract<ServerMessage, { t: 'hello' }>;
     expectTypeOf<HelloMsg['recentLocalChat']>().toEqualTypeOf<ChatLine[] | undefined>();
     expectTypeOf<HelloMsg['notices']>().toEqualTypeOf<NoticeItem[] | undefined>();
+    expectTypeOf<HelloMsg['globalCooldownExempt']>().toEqualTypeOf<boolean | undefined>();
+
+    const helloExempt: ServerMessage = {
+      t: 'hello',
+      you: 'u-1',
+      others: [],
+      recentChat: [],
+      globalCooldownExempt: true,
+    };
+    expect(JSON.parse(JSON.stringify(helloExempt))).toEqual({
+      t: 'hello',
+      you: 'u-1',
+      others: [],
+      recentChat: [],
+      globalCooldownExempt: true,
+    });
 
     expectTypeOf<Extract<ServerMessage, { t: 'localHistory' }>>()
       .toEqualTypeOf<{ t: 'localHistory'; region: string; lines: ChatLine[] }>();
@@ -407,7 +425,7 @@ describe('채팅 3채널·공지 프로토콜 타입 계약', () => {
       .toEqualTypeOf<{ t: 'chat'; line: ChatLine; room?: ChatRoom }>();
     expectTypeOf<Extract<ServerMessage, { t: 'error' }>>().toEqualTypeOf<{
       t: 'error';
-      code: 'chat-guest' | 'chat-rate' | 'chat-length' | 'chat-restricted' | 'chat-no-guild' | 'chat-global-cooldown' | 'chat-duplicate';
+      code: 'chat-guest' | 'chat-rate' | 'chat-length' | 'chat-restricted' | 'chat-no-guild' | 'chat-global-cooldown';
       retryAfterMs?: number;
     }>();
   });
@@ -427,8 +445,9 @@ describe('Presence fame 필드 계약', () => {
       dir: 0 | 1 | 2 | 3;
       line: boolean;
       bob?: { x: number; y: number };
-      look?: { shirt: number; pants: number; hat: string | null };
+      look?: { shirt: number; pants: number; hat: string | null; outfit: string; costume: string | null };
       idleMs?: number;
+      guild?: string | null;
     }>();
 
     const presence: Presence = {
@@ -481,5 +500,53 @@ describe('ChatLine staffBadge 필드 계약', () => {
     expect(JSON.parse(JSON.stringify(maintainer))).toEqual({
       id: 3, uid: 'u-1', nick: '어부', text: '안녕', at: '2026-11-27T00:00:00.000Z', staffBadge: 'maintainer',
     });
+  });
+});
+
+describe('glide 경계(동서 원통)', () => {
+  const W = 11520;
+
+  it('경계를 넘는 좌표는 최단 경로로 잇고, 11,520px 미끄러지거나 스냅하지 않는다', () => {
+    // x=11510에서 x=10으로 넘어가는 배 — 직선이면 11,500px 차이라 SNAP 대상이다
+    const g = nextGlide(nextGlide(null, { x: 11510, y: 100 }, 0), { x: 10, y: 100 }, 1000, W);
+    expect(g.to).toEqual({ x: 11530, y: 100 });
+    expect(glidePosition(g, 1000)).toEqual({ x: 11510, y: 100 });
+    expect(glidePosition(g, 1000 + LIVE_MOVE_MS / 2)).toEqual({ x: 11520, y: 100 });
+    expect(glidePosition(g, 1000 + LIVE_MOVE_MS)).toEqual({ x: 11530, y: 100 });
+  });
+
+  it('반대 방향(동→서)도 최단 경로다', () => {
+    const g = nextGlide(nextGlide(null, { x: 5, y: 0 }, 0), { x: 11515, y: 0 }, 0, W);
+    expect(g.to.x).toBe(-5);
+    expect(glidePosition(g, LIVE_MOVE_MS)).toEqual({ x: -5, y: 0 });
+  });
+
+  it('주기가 없으면 직선 좌표계 그대로다 — 먼 목표는 바로 옮긴다', () => {
+    const g = nextGlide(nextGlide(null, { x: 5, y: 0 }, 0), { x: 11515, y: 0 }, 0);
+    expect(g).toEqual({ from: { x: 11515, y: 0 }, to: { x: 11515, y: 0 }, at: 0 });
+  });
+
+  it('두 클라이언트 시뮬레이션: 경계를 넘는 배의 화면 위치는 프레임마다 송신 간격만큼만 움직인다', () => {
+    // B가 10Hz로 보낸다: 11500 → 11508 → 4 → 12 (경계 통과). A는 60fps로 그린다.
+    const sends: { at: number; x: number }[] = [
+      { at: 0, x: 11500 }, { at: 100, x: 11508 }, { at: 200, x: 4 }, { at: 300, x: 12 },
+    ];
+    let glide = nextGlide(null, { x: sends[0].x, y: 50 }, sends[0].at, W);
+    let send = 1;
+    let prev = glidePosition(glide, 0).x;
+    for (let frame = 1; frame <= 24; frame++) {
+      const at = frame * 16;
+      while (send < sends.length && sends[send].at <= at) {
+        glide = nextGlide(glide, { x: sends[send].x, y: 50 }, sends[send].at, W);
+        send++;
+      }
+      const x = glidePosition(glide, at).x;
+      // 한 프레임(16ms)에 이동하는 최대 거리는 10Hz 간격의 8px를 넘지 않는다
+      expect(Math.abs(x - prev), `frame ${frame}`).toBeLessThanOrEqual(8);
+      prev = x;
+    }
+    // 경계를 넘어도 좌표는 연속이다 — 11520을 지나 11532 근처에서 끝난다(화면 사본이 12로 감싼다)
+    expect(prev).toBeGreaterThan(W);
+    expect(prev - W).toBeLessThanOrEqual(12);
   });
 });

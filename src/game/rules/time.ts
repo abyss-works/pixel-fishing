@@ -74,14 +74,13 @@ export function formatGameClock(nowIso: string): string {
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
-// ---------- 게임 날짜 — 벽시계 날짜 주기(KST 04:00 경계) ----------
+// ---------- 게임 날짜 — 벽시계 날짜 주기(KST 06:00 경계) ----------
 // 낮/밤(1시간 주기)과 별개로, 실제 하루에 한 번 바뀌는 것은 모두 같은 경계를 쓴다 — 대양 어군 배치,
-// 바운티 헌팅의 의뢰 만료·하루 클리어 횟수·일일 의뢰. 00:00~04:00 정산 구간 뒤에 리셋한다는
-// 운영 관례를 따라 경계는 KST 04:00이고, 그 전은 전날로 센다. 시각은 서버가 정하므로 모든
-// 사용자가 같은 날짜를 본다.
+// 바운티 헌팅의 의뢰 만료·하루 클리어 횟수·일일 의뢰, 운세·비약, 길드 기여·이름 변경.
+// 경계는 KST 06:00이고, 그 전은 전날로 센다. 시각은 서버가 정하므로 모든 사용자가 같은 날짜를 본다.
 
 /** 게임 날짜가 바뀌는 KST 시각 */
-export const GAME_DAY_RESET_HOUR_KST = 4;
+export const GAME_DAY_RESET_HOUR_KST = 6;
 /** 안내 문장에 쓰는 일일 기준 시각 */
 export const GAME_DAY_RESET_TEXT = `새벽 ${GAME_DAY_RESET_HOUR_KST}시`;
 const KST_OFFSET_MS = 9 * 3600_000;
@@ -100,12 +99,12 @@ function gameWeekStartShiftedMs(nowIso: string): number {
   return dayStartMs - daysSinceMonday * DAY_MS;
 }
 
-/** 게임 날짜(YYYY-MM-DD) — KST 04:00 경계. 04:00 이전은 전날이다 */
+/** 게임 날짜(YYYY-MM-DD) — KST 06:00 경계. 06:00 이전은 전날이다 */
 export function gameDayOf(nowIso: string): string {
   return new Date(Date.parse(nowIso) + GAME_DAY_SHIFT_MS).toISOString().slice(0, 10);
 }
 
-/** 그 시각이 속한 게임 날짜가 시작된 순간(UTC ISO) — 그날의 KST 04:00. 하루 단위 집계와 만료의 경계다 */
+/** 그 시각이 속한 게임 날짜가 시작된 순간(UTC ISO) — 그날의 KST 06:00. 하루 단위 집계와 만료의 경계다 */
 export function gameDayStartISO(nowIso: string): string {
   return new Date(gameDayStartShiftedMs(nowIso) - GAME_DAY_SHIFT_MS).toISOString();
 }
@@ -115,19 +114,53 @@ export function previousGameDayISO(nowIso: string): string {
   return new Date(Date.parse(gameDayStartISO(nowIso)) - 60_000).toISOString();
 }
 
-/** 게임 주간 시작일(월요일 YYYY-MM-DD) — 월요일 KST 04:00 경계. 04:00 이전은 지난주로 센다 */
+/** 게임 주간 시작일(월요일 YYYY-MM-DD) — 월요일 KST 06:00 경계. 06:00 이전은 지난주로 센다 */
 export function gameWeekStartDay(nowIso: string): string {
   return new Date(gameWeekStartShiftedMs(nowIso)).toISOString().slice(0, 10);
 }
 
-/** 그 시각이 속한 게임 주간이 시작된 순간(UTC ISO) — 해당 주 월요일 KST 04:00(일요일 19:00 UTC) */
+/** 그 시각이 속한 게임 주간이 시작된 순간(UTC ISO) — 해당 주 월요일 KST 06:00(일요일 21:00 UTC) */
 export function gameWeekStartISO(nowIso: string): string {
   return new Date(gameWeekStartShiftedMs(nowIso) - GAME_DAY_SHIFT_MS).toISOString();
 }
 
-/** 다음 게임 주간이 시작되는 순간(UTC ISO) — 다음 주 월요일 KST 04:00(일요일 19:00 UTC) */
+/** 다음 게임 주간이 시작되는 순간(UTC ISO) — 다음 주 월요일 KST 06:00(일요일 21:00 UTC) */
 export function nextGameWeekResetISO(nowIso: string): string {
   return new Date(gameWeekStartShiftedMs(nowIso) + WEEK_MS - GAME_DAY_SHIFT_MS).toISOString();
+}
+
+const WEEK_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_WEEK_LIST_COUNT = 52;
+
+/** YYYY-MM-DD 형식의 실제 달력 날짜이며 월요일인지 검사한다 */
+export function isValidGameWeekStartDay(day: string): boolean {
+  if (!WEEK_DAY_PATTERN.test(day)) return false;
+  const ms = Date.parse(`${day}T00:00:00.000Z`);
+  if (Number.isNaN(ms)) return false;
+  const d = new Date(ms);
+  return d.toISOString().slice(0, 10) === day && d.getUTCDay() === 1;
+}
+
+/** 주간 시작일(월요일 YYYY-MM-DD)을 해당 주간 [startISO, nextStartISO) UTC 경계로 변환한다 */
+export function weekStartDayToRangeISO(weekStart: string): { startISO: string; nextStartISO: string } {
+  const startMs = Date.parse(`${weekStart}T00:00:00.000Z`) - GAME_DAY_SHIFT_MS;
+  return {
+    startISO: new Date(startMs).toISOString(),
+    nextStartISO: new Date(startMs + WEEK_MS).toISOString(),
+  };
+}
+
+/** earliestDay..latestDay 범위의 연속 월요일 YYYY-MM-DD 목록을 최신순으로 돌려준다 */
+export function listGameWeekStartDays(earliestDay: string, latestDay: string): string[] {
+  if (!isValidGameWeekStartDay(latestDay)) return [];
+  if (!isValidGameWeekStartDay(earliestDay) || earliestDay > latestDay) return [latestDay];
+  const latestMs = Date.parse(`${latestDay}T00:00:00.000Z`);
+  const earliestMs = Date.parse(`${earliestDay}T00:00:00.000Z`);
+  const weeks: string[] = [];
+  for (let ms = latestMs; ms >= earliestMs && weeks.length < MAX_WEEK_LIST_COUNT; ms -= WEEK_MS) {
+    weeks.push(new Date(ms).toISOString().slice(0, 10));
+  }
+  return weeks;
 }
 
 /** 밤 구간 내 스텝(0~47)의 밤 깊이(0~1). 24스텝(02:00)이 정점 1이고, 범위 밖은 0~1로 안전 처리한다 */

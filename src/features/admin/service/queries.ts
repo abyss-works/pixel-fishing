@@ -1,5 +1,5 @@
 import { api } from '../../../platform/api';
-import type { AdminMailRequest, AdminNoticeRequest } from '../../../platform/api';
+import type { AdminCouponRequest, AdminMailRequest, AdminNoticeRequest } from '../../../platform/api';
 import { lastNDays } from '../model/metrics';
 
 /** 관리자 로그인이 필요한 클라우드 구현인가. 로컬 모드는 판정 없이 골격을 보인다 */
@@ -9,6 +9,7 @@ export const signInAdmin = () => api.admin.signIn();
 export const takeAdminSignInReturn = () => api.admin.takeSignInReturn();
 export const signOutAdmin = () => api.admin.signOut();
 export const readAdminUsers = () => api.admin.users();
+export const searchAdminUsers = (term: string, limit = 25) => api.admin.searchAdminUsers(term, limit);
 export const readAdminSpamFlags = () => api.admin.spamFlags();
 export const readAdminRecentEvents = () => api.admin.recentEvents();
 export const readAdminDeployHost = () => api.admin.deployHost();
@@ -26,6 +27,9 @@ export const readAdminDailyStats = (days: number) => {
 
 export const readAdminRetention = () => api.admin.retention();
 
+/** 게스트 제외 전체 계정 기준 길드·친구 가입률 스냅샷 */
+export const readAdminSocialAdoption = () => api.admin.socialAdoption();
+
 /** 끝난 접속 세션(최근 순). userId를 주면 그 사람의 기록만 */
 export const readAdminSessions = (userId: string | undefined, limit: number) => api.admin.sessions(userId, limit);
 
@@ -38,6 +42,12 @@ export const readAdminNotices = () => api.admin.notices();
 
 /** 기간제 상시 공지 작성·수정·즉시 마감·삭제 */
 export const writeAdminNotice = (request: AdminNoticeRequest) => api.admin.writeNotice(request);
+
+/** 동적 쿠폰 목록(최신 생성순) */
+export const readAdminCoupons = () => api.admin.coupons();
+
+/** 동적 쿠폰 생성·수정·삭제 */
+export const writeAdminCoupon = (request: AdminCouponRequest) => api.admin.writeCoupon(request);
 
 /** 변경 기록(최신 버전부터, 철회된 항목 포함) */
 export const readAdminChangelog = () => api.admin.changelog();
@@ -74,5 +84,16 @@ export const readAdminOnboardingFunnel = () => api.admin.onboardingFunnel();
 /** 앱 서버 HTTP 오류율·429 지표 */
 export const readAdminHttpMetrics = (days = 30) => api.admin.httpMetrics(days);
 
+/** 클라이언트 체감 성능, RTT, 프레임, 소켓 재연결 지표 */
+export const readAdminClientMetrics = (days = 7) => api.admin.clientMetrics(days);
+
+/** 서버 런타임, 소켓, DB 상태 및 임계 경보 */
+export const readAdminOpsHealth = (days = 7) => api.admin.opsHealth(days);
+
 /** 밸런스 라이브 지표. 이벤트 지표는 보관 기간(7일) 안의 범위만 의미가 있다 */
 export const readAdminBalanceLive = (days?: number) => api.admin.balanceLive(days);
+
+export const readAdminIntegrityStages = () => api.admin.readIntegrityStages();
+export const readAdminIntegrityEvents = (userId?: string, limit?: number) => api.admin.readIntegrityEvents(userId, limit);
+export const readAdminIntegrityMetrics = (days?: number) => api.admin.readIntegrityMetrics(days);
+export const releaseAdminIntegrityStage = (userId: string) => api.admin.releaseIntegrityStage(userId);

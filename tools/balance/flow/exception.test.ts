@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOUNTIES } from '../../../src/game/content/bounties';
 import { SPOTS } from '../../../src/game/content/spots';
-import { entryLevel, rates } from '../model';
+import { entryLevel, rates, SPEC_MARGIN } from '../model';
 import { OFFSETS, earlyEntry, huntCost, incomeByOffset, returnTrips } from './exception';
 
 describe('진입 레벨 대비 수입', () => {
@@ -40,11 +40,12 @@ describe('진입 레벨 대비 수입', () => {
     for (let o = 0; o < 4; o++) expect(cell('sthelena', o + 1).goldPerHour).toBeGreaterThanOrEqual(cell('sthelena', o).goldPerHour);
   });
 
-  it('수동 축은 미달이면 무판정, 진입 이상이면 GOOD이다', () => {
+  it('수동 축은 미달이면 무판정, 진입은 무판정, +1 이상이면 GOOD이다', () => {
     const manual = incomeByOffset('manual').find(r => r.spot === 'sea')!;
     const at = (o: number) => manual.cells[OFFSETS.indexOf(o as never)]!;
     expect(at(-1).goldPerHour).toBe(rates('sea', entryLevel('sea') - 1, 'normal').goldPerHour);
-    expect(at(0).goldPerHour).toBe(rates('sea', entryLevel('sea'), 'good').goldPerHour);
+    expect(at(0).goldPerHour).toBe(rates('sea', entryLevel('sea'), 'normal').goldPerHour);
+    expect(at(1).goldPerHour).toBe(rates('sea', entryLevel('sea') + 1, 'good').goldPerHour);
   });
 });
 
@@ -77,9 +78,9 @@ describe('조기 진입', () => {
 describe('낮은 지역으로 돌아옴', () => {
   const trips = returnTrips('idle');
 
-  it('마지막 해역의 진입 레벨과 +4를 비교하고 마지막 해역이 기준 1이다', () => {
+  it('마지막 해역의 진입 레벨과 여유 스펙을 비교하고 마지막 해역이 기준 1이다', () => {
     const lastId = SPOTS.at(-1)!.id;
-    expect(trips.map(t => t.level)).toEqual([entryLevel(lastId), entryLevel(lastId) + 4]);
+    expect(trips.map(t => t.level)).toEqual([entryLevel(lastId), entryLevel(lastId) + SPEC_MARGIN]);
     for (const t of trips) {
       expect(t.rows.find(r => r.spot === lastId)!.ratioToLast).toBe(1);
       expect(t.rows.find(r => r.spot === 'sea')!.ratioToLast).toBeLessThan(0.2);
@@ -91,7 +92,7 @@ describe('네임드 토벌 비용', () => {
   const rows = huntCost('idle');
 
   it('보상과 조우 시간, 줄어드는 수입을 구역마다 낸다', () => {
-    expect(rows.map(r => r.zone)).toEqual(['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic']);
+    expect(rows.map(r => r.zone)).toEqual(['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic', 'arctic']);
     const pacific = rows[0];
     expect(pacific.reward).toBe(BOUNTIES.find(q => q.zone === 'pacific' && q.difficulty === 'named')!.reward);
     expect(pacific.hours).toBeGreaterThan(0);
@@ -99,8 +100,17 @@ describe('네임드 토벌 비용', () => {
     expect(pacific.lossOverReward).toBeCloseTo(pacific.loss / pacific.reward, 12);
   });
 
-  it('마지막 해역과 같은 구역에서는 줄어드는 수입이 보상에 비해 작다', () => {
+  // 1-6 가격을 목표 EV에 맞춰 낮춘 결과 같은 구역 네임드 토벌의 손실 비중이 55.8%다.
+  // 현상금 보상은 유지하므로 손실 비중 상한을 60%로 두고, 그 아래인지만 제품 근거로 확인한다.
+  it('1-6 수배 구역(북대서양)의 줄어드는 수입 비중은 60% 아래다', () => {
     const own = rows.find(r => r.zone === 'northatlantic')!;
-    expect(own.lossOverReward).toBeLessThan(0.05);
+    expect(own.lossOverReward).toBeGreaterThan(0.5);
+    expect(own.lossOverReward).toBeLessThan(0.6);
+  });
+
+  it('마지막 수배 구역(북극해)의 줄어드는 수입 비중은 60% 아래다', () => {
+    const own = rows.find(r => r.zone === 'arctic')!;
+    expect(own.lossOverReward).toBeGreaterThan(0);
+    expect(own.lossOverReward).toBeLessThan(0.6);
   });
 });

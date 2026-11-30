@@ -13,7 +13,7 @@ import { CHANNEL_LABEL, MESSAGE_VISIBLE_LINES, channelsOf, isAtBottom } from './
 import type { MessageChannel, Msg } from './messageFeed';
 
 // 메시지 창 — 하단 HUD 흐름 컨테이너(HudLayout) 안의 마지막 자식이다. PC 한 행 단계에서는 왼쪽에 폭 400px(좁은 스테이지에서는 58%)으로 놓인다.
-// 모바일 레이아웃과 PC 쌓기 단계(스테이지 폭 464 미만, stackTier)에서는 폭 전체를 쓰고(쌓기 단계는 5줄), 채팅은 스테이지 위 층이라 펼치거나 입력해도 스테이지를 밀어내지 않는다.
+// 모바일 레이아웃과 PC 쌓기 단계(stackTier 기준 미만)에서는 폭 전체를 쓰고(쌓기 단계는 5줄), 채팅은 스테이지 위 층이라 펼치거나 입력해도 스테이지를 밀어내지 않는다.
 // 높이는 기록 수와 무관하게 항상 정해진 줄 수만큼이다. 보관된 기록 전체를 담고, 휠로 이전 메시지를 거슬러 본다.
 // 기록이 창보다 적으면 글줄을 창 아래쪽에 붙인다.
 // 사용자가 위로 올려 읽는 중이 아니면 언제나 맨 아래(최신)를 보인다. 기록이 앞쪽에 끼어들어도(접속 직후 받은
@@ -98,12 +98,12 @@ function LineText({ m }: { m: Msg }) {
 }
 
 function Line({ m, mine, onPick }: { m: Msg; mine: boolean; onPick?: (m: Msg) => void }) {
-  const nameCls = cx('font-bold', mine ? 'text-gold' : 'text-accent');
   const badgeGlyph = m.staffBadge === 'admin'
     ? 'staffStarLarge'
     : m.staffBadge === 'maintainer'
       ? 'staffStarSmall'
       : null;
+  const nameCls = cx('font-bold', badgeGlyph !== null ? 'text-staff' : mine ? 'text-gold' : 'text-accent');
   return (
     <div className={cx('flex items-start gap-1.5 leading-[1.45] text-shadow-hud', m.channel === 'guild' ? 'text-guild' : TONE_CLS[m.tone])}>
       <span className={cx('w-0.5 shrink-0 self-stretch my-0.5', CHANNEL_BAR_CLS[m.channel])} aria-hidden="true" />
@@ -212,7 +212,7 @@ export default function MessageLog({ log, onPick, topSlot, footer, you, filter =
       {!folded && <div ref={listRef} onScroll={onScroll} role="log" aria-label="메시지 기록"
            className={cx('pointer-events-auto pf-scroll-hud pf-notch border border-transparent px-2 py-1 text-sm',
              'flex flex-col [&>:first-child]:mt-auto pf-vscroll select-text',
-             'transition-[background-color,border-color] duration-150', GLASS_ON, GLASS_ALWAYS)}
+             'transition-[background-color,border-color] duration-(--duration-short)', GLASS_ON, GLASS_ALWAYS)}
            style={{ height: `calc(var(--log-lines, ${lines}) * ${LINE_EM}em + 0.5rem + 2px)` }}>
         {shown.map(m => (
           <Line key={`${m.channel}-${m.id}`} m={m} mine={you != null && m.from?.uid === you} onPick={onPick} />

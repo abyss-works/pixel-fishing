@@ -14,17 +14,19 @@
 import type { SQL } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { afterResponse } from './_server/afterResponse.js';
-import { broadcastCatchFx, notifyGuild, setFame, setNick } from './_server/livePresence.js';
+import { advanceIdleQueue, clearIdleQueue, readIdleQueue, startIdleQueue, touchIdleQueueCatch } from './_server/idleQueue.js';
+import { markRateLimitReason } from './_server/httpMetrics.js';
+import { broadcastCatchFx, notifyGuild, setBoat, setFame, setNick } from './_server/livePresence.js';
+import { isPrerenderRequest } from './_server/prerender.js';
 import { widgetHub } from './_server/widgetHub.js';
 // 확장자(.js) 필수 — Node 순수 ESM 로더가 src 모듈을 그대로 import한다
 import { migrate, newState } from '../src/game/rules/logic.js';
 import type { FishInstance, FormId, FormRecord, GameState, Judgment } from '../src/game/rules/logic.js';
 import {
   autoLockKey, buildCatchInfo, canFish, catchFameOf, decideCatchAutoLock, FISH, fishPool, formName, instanceFish,
-  evictionPriceRows, makeInstance, nextDexRec, pickEvict, priceOf, pruneAutoLockedIds, RARITY_ORDER, timingPos,
-  matchBountyCatch, rollCatchExtras,
+  evictionPriceRows, makeInstance, nextDexRec, pickEvict, priceOf, pruneAutoLockedIds, RARITY_ORDER,
+  rodStats, timingPos, matchBountyCatch, rollCatchExtras,
 } from '../src/game/rules/logic.js';
-import type { Fish } from '../src/game/rules/logic.js';
 import {
   buildWidgetBagSummary,
   buildWidgetCatchItem,
@@ -35,6 +37,8 @@ import {
 } from '../src/game/rules/widget.js';
 import type { WidgetBagSummary, WidgetCatchValue } from '../src/game/rules/widget.js';
 import { fishById } from '../src/game/content/fish.js';
+import { catalogFishById } from '../src/game/content/catalog.js';
+import { demoteJudgment, evaluateCatchTiming, isEventCatchPayload } from '../src/game/rules/catchPipeline.js';
 import { appliedSlots, applyEnergyGain, planOverflow } from '../src/game/rules/cooking.js';
 import { isFirstCatchSpot, needsLegacyFirstCatchMigration } from '../src/game/rules/firstCatch.js';
 import { drawNamedEncounter, speciesPityCandidates } from '../src/game/rules/pity.js';
@@ -43,12 +47,14 @@ import type { DailyFortune, FortuneKind } from '../src/game/rules/fortune.js';
 import { bountyById, isQuestOffered } from '../src/game/content/bounties.js';
 import type { BountyKind, BountyQuest } from '../src/game/content/bounties.js';
 import type { SpotId } from '../src/game/content/spots.js';
-import { EVENT_FISH, EVENT2_SETTLEMENT_RATES, EVENT2_STANDARD_SPEC, EVENT_HAT_IDS } from '../src/game/content/eventFish.js';
-import type { EventFish } from '../src/game/content/eventFish.js';
+import { EVENT_FISH, EVENT2_SETTLEMENT_RATES, EVENT2_STANDARD_SPEC, EVENT2_ZONE, EVENT_HAT_IDS } from '../src/game/content/eventFish.js';
 import type { Coupon } from '../src/game/content/coupons.js';
 import { COUPONS } from '../src/game/content/coupons.js';
-import { applyAction, commonWeightMultiplier, drawCatch, namedWeightBonus, pickScalars, prepareCatchDraw } from '../src/game/rules/actions.js';
+import { applyAction, drawCatch, namedWeightBonus, pickScalars, prepareCatchDraw } from '../src/game/rules/actions.js';
 import type { ActionDeps, ApplyOutcome, DebugStepInput, GameAction, GameEvent, ReleasedFish, StatePatch, StateWrites } from '../src/game/rules/actions.js';
+import { AWAY_SETTLE_EVENT_TYPE } from '../src/game/rules/away.js';
+import { DEFAULT_MAX_IDLE_WINDOW_MS, settleIdleWindow } from '../src/game/rules/awaySettle.js';
+import type { IdleSettleResult } from '../src/game/rules/awaySettle.js';
 import { achievementBonusesOf, counterIncrementsForEvents, evaluateAchievements } from '../src/game/rules/achievements.js';
 import { bagCapacityOf, createPlayerContext } from '../src/game/rules/effects.js';
 import type { AchievementCounters } from '../src/game/content/achievements.js';
@@ -61,13 +67,16 @@ import {
 } from '../src/game/rules/debug.js';
 import { guestActionVerdict, guestCouponVerdict } from '../src/game/rules/guest.js';
 import type { DebugTableCommand } from '../src/game/rules/debug.js';
+import { event2CommonWeightOf } from '../src/game/rules/events.js';
 import { expiredTicketIssuedAt } from '../src/game/rules/challenge.js';
 import { clearsOf, splitQuestRows } from '../src/game/rules/bountyRows.js';
 import type { QuestRow } from '../src/game/rules/bountyRows.js';
 import { gameDayOf, gameDayStartISO, previousGameDayISO } from '../src/game/rules/time.js';
 import type { DayPhase } from '../src/game/rules/time.js';
+import { aggregateIntegrityEvaluations, parseIntegrityConfig, processIntegrityInput } from '../src/game/rules/integrity.js';
+import type { IntegrityEvaluation, IntegrityInput, IntegrityState } from '../src/game/rules/integrity.js';
 import { checkNickname, pickGuestName } from '../src/game/rules/nickname.js';
-import { powerZones, rodAxes, rodPower, zonesFor } from '../src/game/rules/stats.js';
+import { powerZones, rodPower } from '../src/game/rules/stats.js';
 import { MIN_ACTION_GAP_MS, SNAPSHOT_EVERY } from '../src/game/rules/balance.js';
 import { catchWaitMs } from '../src/game/rules/pacing.js';
 import { APP_VERSION } from '../src/version.js';
@@ -79,11 +88,11 @@ import {
   abandonFragments, abandonGate, acceptFragments, bountyRestoreFragments, challengeFragments, clearFragment,
   consumeDeliveryFragment, debugFragment, deliveryGate, expiredCleanup, isQuestProgressComplete,
   namedClearDeleteFragment, namedClearInsertFragment, namedClearReplaceFragments, readSnapshotBounty,
-  runAdvanceProgress, ticketFragment,
+  runAdvanceProgress, runAdvanceProgressDeltas, ticketFragment, ticketRowsFragment,
 } from './_data/bounty.js';
 import { consumeCoupon, consumeRelief, findCouponForUser, findRelief } from './_data/codes.js';
 import type { DynamicCouponForUser } from './_data/codes.js';
-import { claimMailFragment, claimableMail, sendIdempotentMail } from './_data/mailbox.js';
+import { claimMailFragment, claimableMail, sendIdempotentMail, snowmanGiftMailFragment } from './_data/mailbox.js';
 import { COMMIT_GUARD, commitAction, commitConsumingCode, commitGated, runFollowUps } from './_data/commit.js';
 import {
   counterClearFragment, counterRestoreFragments, counterSetFragment, counterUpsertFragment,
@@ -99,11 +108,12 @@ import { recordDailyFortuneFragment, upsertDailyFortuneFragment } from './_data/
 import {
   activeEventOfKind, activeEventsOfKind, championshipSettleGate, findSettleableChampionshipRow,
   readChampionshipRow, settleChampionshipFragment, trioTargetsOf, upsertChampionshipCatchFragment,
-  upsertTrioProgressFragment,
+  upsertTrioProgressBatchFragment, upsertTrioProgressFragment,
 } from './_data/events.js';
 import { guildTotalOf, recordGuildActivity } from './_data/guilds.js';
+import { integrityEventFragment, integrityStateFragment, readIntegrityState } from './_data/integrity.js';
 import { loadWidgetSummary } from './_data/widget.js';
-import { weeklyFameFragment } from './_data/rank.js';
+import { weeklyFameFragment, weeklySellGoldFragment } from './_data/rank.js';
 import {
   GUILD_LEVEL_FLOORS, GUILD_MAX_LEVEL, NO_GUILD_EFFECTS, contributionFor, guildEffectsOf, guildLevelOf,
 } from '../src/game/rules/guild.js';
@@ -126,12 +136,28 @@ export function isSantaHatGiftActive(nowIso: string): boolean {
 
 // 창 식별자 형식 — 클라이언트는 crypto.randomUUID()를 쓴다
 const CLIENT_ID_PATTERN = /^[0-9a-f-]{36}$/;
+/** 창 인계 기준(ms) — 마지막으로 상태를 저장한 창이 이 시간 안에 조작했으면 다른 창의 액션은 423이고,
+ *  지나면 이 액션이 창을 넘겨받는다 */
+export const ACTIVE_CLIENT_HOLD_MS = 2 * 60_000;
 
 /** 저장 행의 스칼라와 blob만으로 조립한 상태 — 개체·도감은 비어 있다. 낚싯대·유물 판정에만 쓴다 */
 function scalarState(row: StateRow, counters: Record<string, number> = {}, clearedNamed: string[] = []): GameState {
   return migrate({ ...blobInput(row.data), gold: Number(row.gold),
     fame: Number(row.fame), boat: row.boat, rod: row.rod, bag: [], exhibit: [], dex: {},
     achievementCounters: counters, clearedNamed });
+}
+
+/** 추첨 가중치 입력 — 수동 캐치의 위치만 sample이고 auto·위치 없음·다른 게임 조작은 연속을 끊는다.
+ *  boot와 읽기 전용 스냅샷은 플레이 조작이 아니라 연속에 영향을 주지 않는다. */
+function integrityInputOf(action: GameAction, row: StateRow, atMs: number): IntegrityInput | null {
+  if (action.type === 'boot' || action.type === 'debugSnapshot'
+    || action.type === 'startIdle' || action.type === 'stopIdle' || action.type === 'settleIdle') return null;
+  if (action.type !== 'catch') return { kind: 'action-break', at: atMs };
+  const rodLevel = action.spot === 'championship' ? EVENT2_STANDARD_SPEC.rodLevel : row.rod;
+  const pos = timingPos(action.biteElapsed, rodStats(rodLevel).sweep);
+  return action.judgment !== 'auto' && pos !== null
+    ? { kind: 'sample', pos, at: atMs }
+    : { kind: 'catch-break', at: atMs };
 }
 import { reportServerIssue } from './observability.js';
 import { ApiError, toApiError } from './errors.js';
@@ -169,7 +195,7 @@ export function debugTablePlan(
 }
 
 // 첫 조우일은 유저 체감 날짜 — 서버는 UTC라 KST(UTC+9)로 고정 계산 (친구 그룹 전원 한국).
-// 달력 날짜다. 바운티 헌팅의 하루(의뢰 배정·만료·클리어 한도)는 04:00 경계의 게임 날짜를 쓴다(gameDayOf).
+// 달력 날짜다. 바운티 헌팅의 하루(의뢰 배정·만료·클리어 한도)는 06:00 경계의 게임 날짜를 쓴다(gameDayOf).
 const todayKST = (): string => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
 /** 도감 기록 행 → GameState['dex'] 변환 */
@@ -235,7 +261,7 @@ export function expiredQuests(rows: BountyRows, dayStartISO: string): { id: stri
 }
 
 /** 개체·도감 스킵 — 이 액션들의 리듀서는 스칼라/blob만 건드린다(가방·도감 무접촉 검증됨):
- * sendLetter/setNickname(상태불변) · boot(그날 첫 접속이면 운세 스칼라만 고정) · upgradeRod/buyBoat/travel(스칼라만) · redeemCoupon/seeTutorial/changeClothes/buyHat/wearHat(골드·blob만).
+ * sendLetter/setNickname(상태불변) · boot(그날 첫 접속이면 운세 스칼라만 고정) · upgradeRod/buyBoat/travel(스칼라만) · redeemCoupon/seeTutorial/wearOutfit/buyOutfit/changeClothes/buyHat/wearHat(골드·blob만).
  * debug는 도감 명령(dex.completeZone)이 있어 스킵하지 않는다.
  * deliverBounty·abandonQuest는 서버 주입 완료 여부만 보니 스킵 유지.
  * exchangeArtifact·levelUpArtifact는 재료(items)와 유물·레벨 맵이 모두 blob이라 스킵한다.
@@ -247,19 +273,20 @@ export function expiredQuests(rows: BountyRows, dayStartISO: string): { id: stri
 export const SKIP_DETAIL = new Set([
   'boot', 'sendLetter', 'upgradeRod', 'buyBoat', 'travel', 'redeemCoupon', 'catch',
   'setNickname', 'deliverBounty', 'abandonQuest', 'exchangeArtifact', 'levelUpArtifact', 'claimMail', 'seeTutorial',
-  'changeClothes', 'buyHat', 'wearHat',
+  'wearOutfit', 'buyOutfit', 'changeClothes', 'buyHat', 'wearHat',
   'cook', 'cancelCook', 'eat', 'transmuteEnergy', 'usePotion', 'setEnergyTarget', 'resetEnergyTargets', 'dismissBaitRefund', 'setAutoLockOnCatch',
   'enterEventZone', 'leaveEventZone', 'settleEventReward',
+  'startIdle',
   'debugSnapshot',
 ]);
 
 /** 수배 진실이 필요한 액션 — 라이선스·일일 카운트·진행도·도전권은 전용 표에 있다 */
-const BOUNTY_ACTIONS = new Set(['acceptQuest', 'deliverBounty', 'abandonQuest', 'resolveChallenge', 'catch']);
+const BOUNTY_ACTIONS = new Set(['acceptQuest', 'deliverBounty', 'abandonQuest', 'resolveChallenge', 'catch', 'stopIdle', 'settleIdle']);
 
 /** 길드가 필요한 액션 — 보너스 효과를 쓰거나(캐치, 판매, 전시대 회수의 가방 상한) 기여를 쌓는다(명성을 얻는 캐치·지원 코드,
  *  의뢰 클리어). 이사 코드와 개발 도구는 플레이로 얻은 명성이 아니라 기여로 세지 않는다.
  *  네임드 결투 성공(resolveChallenge)은 명성을 주지 않고 납품을 열 뿐이라, 토벌 기여와 항해일지는 뒤이은 납품(deliverBounty)이 한 번만 쓴다 */
-const GUILD_ACTIONS = new Set(['catch', 'sell', 'exhibit', 'deliverBounty', 'claimRelief']);
+const GUILD_ACTIONS = new Set(['catch', 'sell', 'exhibit', 'deliverBounty', 'claimRelief', 'stopIdle', 'settleIdle']);
 
 /** 주간 명성 집계 제외 액션 — 비게임플레이 주입(이사·개발 명령·지원 코드)은 주간 순위에 넣지 않는다 */
 const WEEKLY_FAME_EXCLUDED = new Set(['import', 'debug', 'debugBatch', 'claimRelief']);
@@ -430,6 +457,7 @@ async function route(req: Req, res: Res): Promise<void> {
   // 에러로 찍히지 않는다 (405를 주면 캐스팅마다 콘솔 노이즈).
   if (req.method === 'GET') { res.status(204).end(); return; }
   if (req.method !== 'POST') throw new ApiError(405, 'method-not-allowed');
+  if (isPrerenderRequest(req.headers)) throw new ApiError(403, 'prerender-blocked');
 
   // 낡은 탭 차단 — 운영은 릴리즈 버전(APP_VERSION)으로, 그 밖의 배포는 커밋 단위 배포 식별자로 판정한다.
   // 운영 배포는 릴리즈마다 버전이 오르므로 같은 버전의 재배포는 열린 탭을 끊지 않는다.
@@ -448,8 +476,10 @@ async function route(req: Req, res: Res): Promise<void> {
   if (!user) throw new ApiError(401, 'unauthorized');
   const uid = user.id;
   // 창 식별자 — 클라이언트가 창(탭)마다 만들어 보낸다. 형식이 맞지 않으면 없는 것으로 본다.
+  // 인계 요청은 423 안내의 새로고침 뒤 접속(boot)에 한 번 실린다. 창 식별자가 없으면 인계로 치지 않는다.
   const rawClient = req.headers['x-client-id'];
   const clientId = typeof rawClient === 'string' && CLIENT_ID_PATTERN.test(rawClient) ? rawClient : null;
+  const claimWindow = req.headers['x-claim-window'] === '1';
 
   // 프로필 보장 — 행이 없으면 게스트명을 지어 넣는다 (첫 액션 1회).
   // 표시용 읽기는 클라이언트가 /api/me로 가져간다.
@@ -487,7 +517,7 @@ async function route(req: Req, res: Res): Promise<void> {
     && (action.type === 'catch' ? action.spot !== 'championship' : typeof (action as { questId?: unknown }).questId === 'string');
   const wantsGuild = GUILD_ACTIONS.has(action.type)
     && !(action.type === 'catch' && action.spot === 'championship');
-  // 하루의 경계 — 의뢰 배정·만료·클리어 한도가 모두 이 게임 날짜(KST 04:00)를 쓴다. 한 요청 안에서는 한 시각으로 정한다
+  // 하루의 경계 — 의뢰 배정·만료·클리어 한도가 모두 이 게임 날짜(KST 06:00)를 쓴다. 한 요청 안에서는 한 시각으로 정한다
   const requestISO = new Date().toISOString();
   const dayStart = gameDayStartISO(requestISO);
   const loaded = await step('db-read', { uid, action: action.type }, () => loadContext(db, uid, {
@@ -589,10 +619,17 @@ async function route(req: Req, res: Res): Promise<void> {
   // 시딩 직후의 새 행은 default false라 여기서 걸리는 건 운영자가 명시적으로 표시한 계정뿐.
   if (row.restricted) throw new ApiError(403, 'restricted');
 
-  // 활성 창 검사 — 계정당 게임 창은 하나다. 접속(boot)한 창이 활성 창이 되고, 다른 창의 액션은 423으로 거부한다.
-  // 창을 여러 개 띄워 낚시를 겹치는 것을 막는다. 활성 창 기록이 없으면(이 검사 도입 전 상태) 검사하지 않는다.
-  if (action.type !== 'boot' && row.active_client && clientId !== row.active_client) {
-    throw new ApiError(423, 'session-replaced');
+  // 창 검사 — 다른 창이 최근에 상태를 저장했다면 이 창의 액션은 423이다.
+  // 마지막 저장 시각이 인계 기준을 지났으면 이 액션이 저장되며 창을 넘겨받는다.
+  // 인계 요청이 없는 접속(boot)은 창을 바꾸지 않고, 창 식별자가 없으면 활성 창 기록이 있는 동안 거부한다.
+  if (action.type !== 'boot') {
+    if (clientId === null) {
+      if (row.active_client) throw new ApiError(423, 'session-replaced');
+    } else if (row.active_client && row.active_client !== clientId) {
+      const heldSinceMs = row.active_client_at ? Date.parse(row.active_client_at) : Number.NaN;
+      const stillHeld = Number.isFinite(heldSinceMs) && Date.now() - heldSinceMs < ACTIVE_CLIENT_HOLD_MS;
+      if (stillHeld) throw new ApiError(423, 'session-replaced');
+    }
   }
 
   // 액션별 독립 페이싱 검사 — sendLetter는 최근 편지 발송 시각만 보고, catch는 last_catch_at 기반 낚시 한 사이클만 본다.
@@ -609,6 +646,7 @@ async function route(req: Req, res: Res): Promise<void> {
       const elapsedMs = Date.now() - lastSentMs;
       if (Number.isFinite(lastSentMs) && elapsedMs < MIN_ACTION_GAP_MS) {
         const retryAfter = String(Math.max(1, Math.ceil((MIN_ACTION_GAP_MS - elapsedMs) / 1000)));
+        markRateLimitReason(res, 'letter-gap');
         throw new ApiError(429, 'too-fast', { retryAfter });
       }
     }
@@ -625,8 +663,23 @@ async function route(req: Req, res: Res): Promise<void> {
         new Date().toISOString(),
       );
       if (waitMs > 0) {
+        markRateLimitReason(res, 'catch-too-soon');
         throw new ApiError(429, 'too-fast', { retryAfter: String(Math.max(1, Math.ceil(waitMs / 1000))) });
       }
+    }
+  }
+
+  // 계정별 추첨 가중치 평가는 액션 확정 전에 하되,
+  // 상태·이력 기록은 아래 확정 문장에 조각으로만 들어가 규칙 거부나 낙관 락 경합 때는 남지 않는다.
+  const integrityConfig = parseIntegrityConfig(process.env.DRAW_WEIGHTING_CONFIG);
+  let integrityEval: IntegrityEvaluation | null = null;
+  let integrityPrior: IntegrityState | null = null;
+  if (integrityConfig) {
+    const input = integrityInputOf(action, row, Date.now());
+    const settlesIdle = action.type === 'stopIdle' || action.type === 'settleIdle';
+    if (input || settlesIdle) {
+      integrityPrior = await step('db-read', { uid, action: action.type }, () => readIntegrityState(db, uid));
+      if (input) integrityEval = processIntegrityInput(integrityPrior, input, integrityConfig);
     }
   }
 
@@ -649,7 +702,9 @@ async function route(req: Req, res: Res): Promise<void> {
   let dynamicCoupon: Coupon | null = null;
   let dynamicCouponMeta: DynamicCouponForUser | null = null;
   let consumeCode: ((tx: Executor) => Promise<boolean>) | null = null;
-  let consumeUnavailableReason: 'relief-invalid' | 'coupon-used' | 'coupon-invalid' = 'relief-invalid';
+  const consumeUnavailable: {
+    reason: 'relief-invalid' | 'coupon-used' | 'coupon-invalid' | 'account-only';
+  } = { reason: 'relief-invalid' };
 
   if (action.type === 'redeemCoupon' && typeof action.code === 'string') {
     const code = action.code.trim();
@@ -666,9 +721,10 @@ async function route(req: Req, res: Res): Promise<void> {
         dynamicCoupon = { gold: found.gold, items: found.items, desc: found.desc };
         dynamicCouponMeta = found;
         consumeCode = async tx => {
-          const verdict = await consumeCoupon(tx, code, uid, requestISO);
-          if (verdict === 'used') { consumeUnavailableReason = 'coupon-used'; return false; }
-          if (verdict === 'invalid') { consumeUnavailableReason = 'coupon-invalid'; return false; }
+          const verdict = await consumeCoupon(tx, code, uid, requestISO, user.email === null);
+          if (verdict === 'account-only') { consumeUnavailable.reason = 'account-only'; return false; }
+          if (verdict === 'used') { consumeUnavailable.reason = 'coupon-used'; return false; }
+          if (verdict === 'invalid') { consumeUnavailable.reason = 'coupon-invalid'; return false; }
           return true;
         };
       }
@@ -689,14 +745,14 @@ async function route(req: Req, res: Res): Promise<void> {
     }
   }
 
-  // 우편 보상 — 본인의 받지 않은 우편이면 골드·첨부 아이템·첨부 모자를 주입한다. 받은 기록은 아래 확정 문장에서 함께 쓰므로
+  // 우편 보상 — 본인의 받지 않은 우편이면 골드·첨부 아이템·첨부 모자·첨부 의상·첨부 코스튬을 주입한다. 받은 기록은 아래 확정 문장에서 함께 쓰므로
   // 낙관 락을 통과한 요청 하나만 받고, 그 뒤의 요청은 여기서 받을 수 있는 보상이 없어 거부된다.
   let mail: ActionDeps['mail'] = null;
   if (action.type === 'claimMail') {
     const mailId = action.id;
     const claimable = await step('db-read', { uid, action: action.type }, () => claimableMail(db, uid, mailId));
     if (claimable !== null) {
-      mail = { id: mailId, gold: claimable.gold, items: claimable.items, hats: claimable.hats };
+      mail = { id: mailId, gold: claimable.gold, items: claimable.items, hats: claimable.hats, outfits: claimable.outfits, costumes: claimable.costumes };
     }
   }
 
@@ -768,17 +824,106 @@ async function route(req: Req, res: Res): Promise<void> {
   let catchBagSummary: WidgetBagSummary | null = null;
   let prevFortune: GameState['fortune'] = null;
   let champCatchCommit: ChampionshipCatchCommit | null = null;
-  if (action.type === 'catch' && action.spot === 'championship') {
+  let idleSettled: {
+    result: IdleSettleResult;
+    spotId: SpotId;
+    startedAtMs: number;
+    keepActive: boolean;
+  } | null = null;
+  if (action.type === 'startIdle') {
+    const startState = scalarState(row, loaded.counters, loaded.clearedNamed);
+    const startCheck = applyAction(startState, action, {
+      rng: Math.random, today, now, newUid: () => crypto.randomUUID(),
+    });
+    if (!startCheck.ok) throw new ApiError(422, startCheck.error);
+    await startIdleQueue(uid, action.spot, Date.parse(now));
+    const readVer = Number(row.version);
+    const patch: StatePatch = {
+      version: readVer,
+      baseVersion: readVer,
+      scalars: pickScalars(startState),
+      writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
+    };
+    res.status(200).json({ patch, result: { type: 'none' } });
+    return;
+  }
+  if (action.type === 'stopIdle' || action.type === 'settleIdle') {
+    const state = assemble(row, instances, records, loaded.counters, loaded.clearedNamed);
+    const keepActive = action.type === 'settleIdle' && action.keepActive === true;
+    const idleState = await readIdleQueue(uid);
+    const nowMs = Date.parse(now);
+    const lastCatchMs = row.last_catch_at ? Date.parse(row.last_catch_at) : 0;
+    const fromMs = idleState
+      ? Math.max(idleState.lastProcessedAtMs, Number.isFinite(lastCatchMs) ? lastCatchMs : 0)
+      : nowMs;
+    const toMs = idleState
+      ? Math.min(nowMs, idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS)
+      : nowMs;
+    const settled = idleState && idleState.spotId !== 'championship' && toMs > fromMs
+      ? settleIdleWindow({
+        state,
+        spotId: idleState.spotId,
+        fromMs,
+        toMs,
+        seed: `${uid}:${Number(row.version)}:${fromMs}:${toMs}`,
+        maxWindowMs: DEFAULT_MAX_IDLE_WINDOW_MS,
+        guild: guildEffects,
+        bounty,
+        guest: user.email === null,
+        integrityModifier: integrityEval?.modifier,
+        ...(integrityConfig && integrityPrior ? { integrity: { state: integrityPrior, config: integrityConfig } } : {}),
+        newUid: () => crypto.randomUUID(),
+      })
+      : null;
+    if (!settled || settled.catches === 0) {
+      if (idleState) {
+        if (keepActive && toMs < idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS) {
+          await advanceIdleQueue(uid, { ...idleState, updatedAtMs: nowMs });
+        } else {
+          await clearIdleQueue(uid);
+        }
+      }
+      const readVer = Number(row.version);
+      const patch: StatePatch = {
+        version: readVer,
+        baseVersion: readVer,
+        scalars: pickScalars(state),
+        writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
+      };
+      res.status(200).json({ patch, result: { type: 'idleSettled', catches: 0, settledMs: 0 } });
+      return;
+    }
+    idleSettled = {
+      result: settled,
+      spotId: idleState!.spotId,
+      startedAtMs: idleState!.startedAtMs,
+      keepActive: keepActive && settled.settledAtMs < idleState!.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS,
+    };
+    prevFortune = state.fortune;
+    out = {
+      ok: true,
+      state: settled.nextState,
+      result: {
+        type: 'idleSettled',
+        catches: settled.catches,
+        settledMs: settled.settledMs,
+        summary: settled.summary,
+      },
+      events: [{ type: AWAY_SETTLE_EVENT_TYPE, payload: settled.compactEvent as unknown as Record<string, unknown> }],
+      writes: settled.writes,
+    };
+  } else if (action.type === 'catch' && action.spot === 'championship') {
     const champStateBase = skipDetail
       ? scalarState(row, loaded.counters, loaded.clearedNamed)
       : assemble(row, instances, records, loaded.counters, loaded.clearedNamed);
-    const champRes = await championshipCatch(db, uid, row, champStateBase, action.judgment, now);
+    const champRes = await championshipCatch(db, uid, row, champStateBase, action.judgment, now, integrityEval?.modifier ?? 1, action.biteElapsed);
     out = champRes.outcome;
     champCatchCommit = champRes.commit;
     if (out.ok) prevFortune = champStateBase.fortune;
   } else if (action.type === 'catch' && skipDetail) {
     out = await fastCatch(db, uid, row, action.spot, action.judgment, now, guildEffects, user.email === null,
-      loaded.counters, loaded.clearedNamed, action.forcePhase, action.biteElapsed, bag => { catchBagSummary = bag; });
+      loaded.counters, loaded.clearedNamed, action.forcePhase, action.biteElapsed, bag => { catchBagSummary = bag; },
+      integrityEval?.modifier ?? 1);
     if (out.ok) {
       catchBase = scalarState(row, loaded.counters, loaded.clearedNamed);
       prevFortune = catchBase.fortune;
@@ -802,6 +947,8 @@ async function route(req: Req, res: Res): Promise<void> {
       guild: guildEffects,
       event: eventDeps,
       guest: user.email === null,
+      redZoneSeed: `${uid}:${Number(row.version)}`,
+      ...(integrityEval ? { integrityModifier: integrityEval.modifier } : {}),
     };
     const actionState = action.type === 'redeemCoupon' && dynamicCouponMeta && dynamicCouponMeta.perAccountLimit > 1
       && dynamicCouponMeta.userRedemptions < dynamicCouponMeta.perAccountLimit
@@ -825,7 +972,7 @@ async function route(req: Req, res: Res): Promise<void> {
     const named = drawNamedEncounter(catchBase.namedPity, encounterQuests(bounty), action.spot, now,
       Math.random, action.forceEncounter === true,
       namedWeightBonus(catchBase, action.judgment, now, guildEffects, achievementBonusesOf(catchBase)),
-      totalLuckMultOf(out.state, now, 'named'));
+      totalLuckMultOf(out.state, now, 'named') * (integrityEval?.modifier ?? 1));
     out = { ...out, state: { ...out.state, namedPity: named.pity } };
     if (named.quest) {
       out.events.push({ type: 'ticket', payload: { questId: named.quest.id, ...(named.byCeiling ? { pity: true } : {}) } });
@@ -841,6 +988,22 @@ async function route(req: Req, res: Res): Promise<void> {
   const eventNow = nowISO;
   const guard = COMMIT_GUARD;
   const fragments: (SQL | null)[] = [...writeFragments(guard, uid, out.writes, nowISO)];
+  const integrityEvaluations = idleSettled?.result.integrityEvaluations?.length
+    ? idleSettled.result.integrityEvaluations
+    : (integrityEval ? [integrityEval] : []);
+  const integrityCommitEval = aggregateIntegrityEvaluations(integrityEvaluations);
+  if (integrityCommitEval?.stateChanged) fragments.push(integrityStateFragment(guard, uid, integrityCommitEval, nowISO));
+  if (integrityCommitEval) {
+    for (const evaluation of integrityEvaluations) {
+      fragments.push(integrityEventFragment(
+        guard,
+        uid,
+        evaluation,
+        new Date(evaluation.inputAt).toISOString(),
+        integrityCommitEval.stateBefore,
+      ));
+    }
+  }
   if (action.type === 'acceptQuest' && typeof action.questId === 'string' && typeof action.port === 'string') {
     const quest = bountyById(action.questId);
     if (quest) fragments.push(...acceptFragments(guard, uid, quest, action.port, nowISO, dayStart));
@@ -850,13 +1013,17 @@ async function route(req: Req, res: Res): Promise<void> {
   if (clearQuest) fragments.push(clearFragment(guard, uid, clearQuest, nowISO));
   if (deliveryRow) fragments.push(consumeDeliveryFragment(guard, uid, deliveryRow.questId));
   if (abandonRow) fragments.push(...abandonFragments(guard, uid, abandonRow.questId));
-  // 도전권 발급 — catch의 ticket 이벤트를 행으로 확정한다.
-  const ticketQuests = out.events.flatMap(e => {
-    if (e.type !== 'ticket') return [];
-    const questId = (e.payload as { questId?: unknown }).questId;
-    return typeof questId === 'string' && bountyById(questId) ? [questId] : [];
-  });
-  fragments.push(ticketFragment(guard, uid, ticketQuests, nowISO));
+  // 도전권 발급 — catch의 ticket 이벤트 또는 방치 일괄 소모의 추정 포획 시각별 도전권을 행으로 확정한다.
+  if (idleSettled) {
+    fragments.push(ticketRowsFragment(guard, uid, idleSettled.result.commitData.ticketQuests));
+  } else {
+    const ticketQuests = out.events.flatMap(e => {
+      if (e.type !== 'ticket') return [];
+      const questId = (e.payload as { questId?: unknown }).questId;
+      return typeof questId === 'string' && bountyById(questId) ? [questId] : [];
+    });
+    fragments.push(ticketFragment(guard, uid, ticketQuests, nowISO));
+  }
   // 챌린지 결과 확정 — 리듀서가 티켓 유효·수주 활성·주장 정합성을 이미 검증했다.
   if (action.type === 'resolveChallenge' && typeof action.questId === 'string' && bountyById(action.questId)) {
     fragments.push(...challengeFragments(guard, uid, action.questId, action.success === true, nowISO));
@@ -954,13 +1121,28 @@ async function route(req: Req, res: Res): Promise<void> {
   fragments.push(letterFragment(guard, uid, out.events, eventNow));
   if (pendingNickname !== null) fragments.push(setNicknameFragment(guard, uid, pendingNickname, nowISO));
   if (action.type === 'claimMail' && mail) fragments.push(claimMailFragment(guard, uid, mail.id, nowISO));
+  if (
+    action.type === 'enterEventZone' && out.ok
+    && out.state.location.kind === 'region' && out.state.location.id === 'championship'
+    && user.email !== null
+  ) {
+    fragments.push(snowmanGiftMailFragment(guard, uid, nowISO));
+  }
   if (champCatchCommit) {
     fragments.push(upsertChampionshipCatchFragment(guard, uid, champCatchCommit.eventId, champCatchCommit.catchData, nowISO));
   }
   if (championshipSettleTarget) {
     fragments.push(settleChampionshipFragment(guard, uid, championshipSettleTarget.eventId, nowISO));
   }
-  if (action.type === 'catch' && action.spot !== 'championship' && user.email !== null && out.ok) {
+  if (idleSettled && user.email !== null && idleSettled.result.commitData.trioCatches.length > 0) {
+    const trioEvents = await step('db-read', { uid, action: action.type }, () => activeEventsOfKind(db, 'trio', now));
+    for (const ev of trioEvents) {
+      const frag = upsertTrioProgressBatchFragment(
+        guard, uid, ev.id, trioTargetsOf(ev.config), idleSettled.result.commitData.trioCatches, nowISO,
+      );
+      if (frag) fragments.push(frag);
+    }
+  } else if (action.type === 'catch' && action.spot !== 'championship' && user.email !== null && out.ok) {
     const catchEvent = out.events.find(e => e.type === 'catch');
     const caughtFishId = (catchEvent?.payload as { fishId?: unknown } | undefined)?.fishId;
     const caughtForm = (catchEvent?.payload as { form?: unknown } | undefined)?.form;
@@ -973,17 +1155,28 @@ async function route(req: Req, res: Res): Promise<void> {
     }
   }
   // 업적 카운터 — 확정 문장 안에서 상태 변경과 같은 원자 단위로 오른다. 클라이언트 주장으로 올리지 않는다.
-  fragments.push(counterUpsertFragment(guard, uid, counterIncrementsForEvents(out.events)));
-  // 일일 운세 이력 — 로그인 계정의 첫 접속(boot)과 당일 운세 확정(catch·sell·extractEnergy 백스톱 포함)만 멱등 기록한다. 게스트는 저장하지 않는다.
+  const counterInc = idleSettled
+    ? idleSettled.result.commitData.achievementDeltas
+    : counterIncrementsForEvents(out.events);
+  fragments.push(counterUpsertFragment(guard, uid, counterInc));
+  // 일일 운세 이력 — 로그인 계정의 첫 접속(boot)과 당일 운세 확정(catch·sell·extractEnergy·방치 일괄 소모)만 멱등 기록한다. 게스트는 저장하지 않는다.
   // 응답 직후의 운세 조회가 오늘 운세를 보도록 확정 문장 안에서 쓴다
-  if (user.email !== null && out.state.fortune
+  if (idleSettled && user.email !== null) {
+    for (const f of idleSettled.result.commitData.fortunes) {
+      fragments.push(recordDailyFortuneFragment(guard, uid, f));
+    }
+  } else if (user.email !== null && out.state.fortune
       && (action.type === 'boot' || ((action.type === 'catch' && action.spot !== 'championship' || action.type === 'sell' || action.type === 'extractEnergy') && prevFortune?.day !== out.state.fortune.day))) {
     fragments.push(recordDailyFortuneFragment(guard, uid, out.state.fortune));
   }
-  // 주간 명성 집계 — 빠른 캐치와 일반 확정 경로 모두에서 플레이로 얻은 명성 증가분을 원자적으로 누적한다.
+  // 주간 명성·판매골드 집계 — 빠른 캐치와 일반 확정 경로 모두에서 플레이로 얻은 증가분을 원자적으로 누적한다.
   const fameDelta = out.state.fame - Number(row.fame);
   if (!WEEKLY_FAME_EXCLUDED.has(action.type) && fameDelta > 0) {
     fragments.push(weeklyFameFragment(guard, uid, fameDelta, nowISO));
+  }
+  const sellGoldDelta = counterInc['sell.gold'] ?? 0;
+  if (!WEEKLY_FAME_EXCLUDED.has(action.type) && sellGoldDelta > 0) {
+    fragments.push(weeklySellGoldFragment(guard, uid, sellGoldDelta, nowISO));
   }
 
   const readVersion = Number(row.version);
@@ -993,18 +1186,27 @@ async function route(req: Req, res: Res): Promise<void> {
     : championshipSettleTarget
       ? { gate: championshipSettleTarget.gate, unavailable: 'event-nothing-to-settle' as const }
       : null;
+  // 이 저장이 어떤 창의 것이 되는지 — 게임 액션은 자기 창을, 인계 요청을 실은 접속만 요청한 창을 남긴다
+  const windowMark = clientId !== null && (action.type !== 'boot' || claimWindow)
+    ? { activeClient: clientId, activeClientAt: nowISO }
+    : null;
   // 유저 입장에서는 "행동이 저장되지 않음" — 가장 아픈 실패. 500이라 자동 보고된다
   const versionWrite = versionUpdate(uid, out.state, readVersion, nowISO, {
     ...(action.type === 'catch'
       ? { lastCatchAt: nowISO, ...(action.spot !== 'championship' ? { lastSpot: action.spot } : {}) }
       : {}),
-    ...(action.type === 'boot' ? { activeClient: clientId } : {}),
+    ...(idleSettled
+      ? { lastCatchAt: new Date(idleSettled.result.settledAtMs).toISOString(), lastSpot: idleSettled.spotId }
+      : {}),
+    ...(windowMark ?? {}),
   }, gated?.gate ?? abandonRow?.gate ?? null);
   if (consumeCode) {
     const consuming = consumeCode;
     const result = await step('db-write', { uid, action: action.type },
       () => commitConsumingCode(withTransaction, consuming, versionWrite, fragments));
-    if (result === 'unavailable') throw new ApiError(422, consumeUnavailableReason);
+    if (result === 'unavailable') {
+      throw new ApiError(consumeUnavailable.reason === 'account-only' ? 403 : 422, consumeUnavailable.reason);
+    }
     if (result === 'conflict') throw new ApiError(409, 'version-conflict');
   } else if (gated) {
     const { gate, unavailable } = gated;
@@ -1050,8 +1252,37 @@ async function route(req: Req, res: Res): Promise<void> {
     }
   }
 
+  // 방치 일괄 소모가 DB에 확정된 뒤 Valkey 큐를 전진 또는 해제한다
+  if (idleSettled) {
+    if (idleSettled.keepActive) {
+      await advanceIdleQueue(uid, {
+        spotId: idleSettled.spotId,
+        startedAtMs: idleSettled.startedAtMs,
+        lastProcessedAtMs: idleSettled.result.settledAtMs,
+        accumulatedSummary: idleSettled.result.summary,
+        updatedAtMs: Date.parse(nowISO),
+      });
+    } else {
+      await clearIdleQueue(uid);
+    }
+  } else if (action.type === 'catch' && action.spot !== 'championship') {
+    afterResponse(touchIdleQueueCatch(uid, action.spot, Date.parse(nowISO)).catch(() => {}));
+  } else if (action.type === 'travel' || action.type === 'enterEventZone') {
+    afterResponse(clearIdleQueue(uid).catch(() => {}));
+  }
+
   // 캐치의 일반 의뢰 진행도는 증분이라 자가 치유가 없다. 응답 전에 반영하되, 실패가 확정된 캐치를 되돌리지는 않게 보고만 한다.
-  if (action.type === 'catch' && bounty) {
+  if (idleSettled && bounty) {
+    const deltas = idleSettled.result.commitData.bountyMatches;
+    if (Object.keys(deltas).length > 0) {
+      try {
+        const rowCount = await runAdvanceProgressDeltas(db, uid, deltas, nowISO);
+        if (rowCount > 0 && out.result.type === 'idleSettled') out.result.bountyProgressed = true;
+      } catch (e) {
+        await reportServerIssue('후속 쓰기 실패 — 방치 의뢰 진행도 반영 실패', e, { uid, action: action.type, version: nextVersion });
+      }
+    }
+  } else if (action.type === 'catch' && bounty) {
     const questIds = catchProgressQuests(out.events, bounty.active);
     if (questIds.length > 0) {
       try {
@@ -1069,12 +1300,16 @@ async function route(req: Req, res: Res): Promise<void> {
     const prevTotal = loaded.guild.total;
     const prevLevel = guildLevelOf(prevTotal);
     const cleared = action.type === 'deliverBounty' ? bountyById(action.questId) ?? null : null;
-    const add = contributionFor(out.state.fame - Number(row.fame), cleared);
-    const logEntries = guildLogsOf(out.events);
+    const add = idleSettled
+      ? { fame: idleSettled.result.commitData.guildFameDelta, clears: 0 }
+      : contributionFor(out.state.fame - Number(row.fame), cleared);
+    const logEntries = idleSettled
+      ? idleSettled.result.commitData.guildLogs.map(({ kind, detail }) => ({ kind, detail }))
+      : guildLogsOf(out.events);
     try {
       if (await recordGuildActivity(db, guildId, uid, nowISO, add, logEntries) > 0) {
         const r = out.result;
-        if (r.type === 'catch' || r.type === 'sell' || r.type === 'none') r.guildUpdated = true;
+        if (r.type === 'catch' || r.type === 'sell' || r.type === 'none' || r.type === 'idleSettled') r.guildUpdated = true;
         const mayLevelUp = prevLevel < GUILD_MAX_LEVEL
           && prevTotal + add.fame + add.clears >= GUILD_LEVEL_FLOORS[prevLevel];
         const leveledUp = mayLevelUp && guildLevelOf(await guildTotalOf(db, guildId)) > prevLevel;
@@ -1088,6 +1323,7 @@ async function route(req: Req, res: Res): Promise<void> {
   }
   if (pendingNickname !== null) setNick(uid, pendingNickname);
   if (out.state.fame !== Number(row.fame)) setFame(uid, out.state.fame);
+  if (out.state.boat !== row.boat && user.email !== null) setBoat(uid, out.state.boat);
   if (user.email !== null && action.type === 'catch' && out.result.type === 'catch') {
     broadcastCatchFx(uid, { fishId: out.result.fishId, form: out.result.info.form });
   }
@@ -1097,7 +1333,8 @@ async function route(req: Req, res: Res): Promise<void> {
   // 만료 정리는 읽을 때 이미 판정이 끝나 있어 늦거나 유실돼도 판정은 같다. 다음 수배 액션이 다시 정리한다.
   // 활동일은 DAU·리텐션의 장기 정본이다. 이 쓰기가 유실되면 예약 작업이 남아 있는 events로 다시 채운다
   const followUps: (SQL | null)[] = [
-    eventsInsert(uid, out.events, eventNow, Object.keys(counterIncrementsForEvents(out.events)).length > 0),
+    eventsInsert(uid, out.events, eventNow, Object.keys(counterInc).length > 0,
+      action.type === 'catch' ? integrityEval?.modifier ?? null : null),
     activeDayUpsert(uid, eventNow),
   ];
   if (nextVersion % SNAPSHOT_EVERY === 0) followUps.push(snapshotInsert(uid, out.state, nowISO));
@@ -1123,7 +1360,7 @@ async function route(req: Req, res: Res): Promise<void> {
           priceText?: unknown;
           priceGold?: unknown;
         } | undefined;
-        const isEventCatch = catchEvt?.type === 'eventCatch';
+        const isEventCatch = catchEvt ? isEventCatchPayload(catchEvt.type, catchEvt.payload) : false;
         const regularFish = isEventCatch ? undefined : fishById(p?.fishId);
         const fishDef = regularFish ?? widgetFishById(p?.fishId);
         if (!fishDef) return;
@@ -1188,8 +1425,7 @@ async function route(req: Req, res: Res): Promise<void> {
         return;
       }
 
-      if ((action.type === 'travel' && action.to.kind === 'base')
-          || (action.type === 'leaveEventZone' && out.state.location.kind === 'base')) {
+      if ((action.type === 'travel' && action.to.kind === 'base') || action.type === 'leaveEventZone') {
         hub.publishStatusChanged(uid, 'idle', serverTimeMs);
         return;
       }
@@ -1304,6 +1540,7 @@ export function clearQuestForAction(action: GameAction): BountyQuest | null {
 }
 
 /** 액션 이벤트가 길드 항해일지에 남기는 줄 — 전설 등급 캐치(돌연변이는 |variant 구분)와 네임드 토벌 납품 */
+
 export function guildLogsOf(events: readonly GameEvent[]): { kind: GuildLogKind; detail: string }[] {
   return events.flatMap((e): { kind: GuildLogKind; detail: string }[] => {
     const p = e.payload as { fishId?: unknown; form?: unknown; questId?: unknown };
@@ -1338,7 +1575,8 @@ export function catchProgressQuests(events: readonly GameEvent[], activeIds: rea
  */
 export async function fastCatch(db: Executor, uid: string, row: StateRow, spot: SpotId, judgmentIn: Judgment, now: string,
   guild: GuildEffects, guest: boolean, counters: Record<string, number>, clearedNamed: string[],
-  forcePhase?: DayPhase, biteElapsed?: number, onBagSummary?: (bag: WidgetBagSummary) => void): Promise<ApplyOutcome> {
+  forcePhase?: DayPhase, biteElapsed?: number, onBagSummary?: (bag: WidgetBagSummary) => void,
+  integrityModifier = 1): Promise<ApplyOutcome> {
   const initialBase = migrate({ ...blobInput(row.data), gold: Number(row.gold),
     fame: Number(row.fame), boat: row.boat, rod: row.rod, bag: [], exhibit: [], dex: {},
     achievementCounters: counters, clearedNamed });
@@ -1371,10 +1609,10 @@ export async function fastCatch(db: Executor, uid: string, row: StateRow, spot: 
     base, spot, judgment, rodPower(base), pz.mult, Math.random,
     {
       ...phaseOpts,
-      rarityLuck: totalLuckMultOf(base, now, 'rarity'),
-      legendaryLuck: totalLuckMultOf(base, now, 'legendary'),
+      rarityLuck: totalLuckMultOf(base, now, 'rarity') * integrityModifier,
+      legendaryLuck: totalLuckMultOf(base, now, 'legendary') * integrityModifier,
       nightLuck: totalLuckMultOf(base, now, 'night'),
-      mutationLuck: totalLuckMultOf(base, now, 'mutation'),
+      mutationLuck: totalLuckMultOf(base, now, 'mutation') * integrityModifier,
     },
     id => owned.has(id), guild, cook, achBonuses,
   );
@@ -1389,7 +1627,7 @@ export async function fastCatch(db: Executor, uid: string, row: StateRow, spot: 
     ? { count: Number(d.count), maxSize: d.max_size, first: d.first_caught?.slice(0, 10) ?? null }
     : undefined;
   const isNew = (prev?.count ?? 0) === 0;
-  const info = buildCatchInfo(fish, extras, isNew, totalLuckMultOf(base, now, 'bigCatch'));
+  const info = buildCatchInfo(fish, extras, isNew, totalLuckMultOf(base, now, 'bigCatch') * integrityModifier);
   const rawInst = makeInstance(fish, extras, { uid: crypto.randomUUID(), now, spot, judgment });
   const prevAutoInst: FishInstance | null = prevAuto
     ? {
@@ -1456,12 +1694,22 @@ export async function fastCatch(db: Executor, uid: string, row: StateRow, spot: 
   const takenFish = view(plan.gain.uids);
   const released = goneFish.map(toReleased);
   const extracted = takenFish.map(toReleased);
-  const pos = timingPos(biteElapsed, rodAxes(base).sweep.value);
+  const { pos, redPos, redWidth, claimCheck } = evaluateCatchTiming({
+    claimedJudgment: judgmentIn,
+    biteElapsed,
+    rodLevel: base.rod,
+    pz,
+    redZoneSeed: `${uid}:${Number(row.version)}`,
+  });
+  const isPersonalBest = prev !== undefined && prev.maxSize !== null && inst.size !== null && inst.size > prev.maxSize;
   const events: GameEvent[] = [{ type: 'catch', payload: {
+    mode: 'regular',
     uid: inst.uid, fishId: fish.id, judgment, spot,
     size: info.size, form: info.form, isNew: info.isNew, isBig: info.isBig, fame: gainedFame,
     ...(drawn.byCeiling ? { pity: true } : {}),
     ...(pos !== null ? { pos } : {}),
+    ...(redPos !== null ? { redPos, redWidth } : {}),
+    ...(claimCheck !== null ? { claimCheck } : {}),
     ...appliedSlots(base, now, judgmentIn),
   } }];
   if (goneFish.length > 0) {
@@ -1503,8 +1751,16 @@ export async function fastCatch(db: Executor, uid: string, row: StateRow, spot: 
   return {
     ok: true,
     state: nextState,
-    result: { type: 'catch', fishId: fish.id, uid: inst.uid, info, released,
-      ...(takenFish.length > 0 ? { extracted, energy: plan.gain.byGrade } : {}) },
+    result: {
+      type: 'catch',
+      fishId: fish.id,
+      uid: inst.uid,
+      info,
+      released,
+      value: { kind: 'gold', amount: priceOf(fish, inst.form) },
+      ...(isPersonalBest ? { isPersonalBest: true } : {}),
+      ...(takenFish.length > 0 ? { extracted, energy: plan.gain.byGrade } : {}),
+    },
     events: [...events, ...claimableEvents],
     writes: {
       instancesAdded: added, instancesRemoved: removed,
@@ -1538,20 +1794,6 @@ function pickWeightedEvent<T>(entries: readonly (readonly [T, number])[], rng: (
   return entries[entries.length - 1][0];
 }
 
-function toEventFishLike(ef: EventFish): Fish {
-  return {
-    id: ef.id,
-    name: ef.name,
-    spot: 'championship',
-    rarity: ef.rarity,
-    price: ef.score,
-    color: ef.color,
-    shape: ef.shape,
-    lore: ef.lore,
-    variant: { name: ef.variant.name, color: ef.variant.color, lore: ef.variant.lore },
-  };
-}
-
 async function championshipCatch(
   db: Executor,
   uid: string,
@@ -1559,6 +1801,8 @@ async function championshipCatch(
   baseState: GameState,
   claimedJudgment: Judgment,
   nowISO: string,
+  integrityModifier = 1,
+  biteElapsed?: number,
 ): Promise<{ outcome: ApplyOutcome; commit: ChampionshipCatchCommit | null }> {
   const activeChamp = await step('db-read', { uid, action: 'catch' }, () => activeEventOfKind(db, 'championship', nowISO));
   if (!activeChamp) {
@@ -1566,28 +1810,34 @@ async function championshipCatch(
   }
   const prev = await step('db-read', { uid, action: 'catch' }, () => readChampionshipRow(db, uid, activeChamp.id));
 
-  const pz = zonesFor(EVENT2_STANDARD_SPEC.power, EVENT2_STANDARD_SPEC.powerReq);
-  let judgment: Judgment = claimedJudgment;
-  if (judgment === 'perfect' && pz.red <= 0) judgment = pz.yellow > 0 ? 'good' : 'normal';
-  else if (judgment === 'good' && pz.yellow <= 0) judgment = 'normal';
+  const pz = EVENT2_ZONE;
+  const judgment = demoteJudgment(claimedJudgment, pz);
+  const { pos, redPos, redWidth, claimCheck } = evaluateCatchTiming({
+    claimedJudgment,
+    biteElapsed,
+    rodLevel: EVENT2_STANDARD_SPEC.rodLevel,
+    pz,
+    redZoneSeed: `${uid}:${Number(row.version)}`,
+  });
 
-  const m = commonWeightMultiplier(judgment, EVENT2_STANDARD_SPEC.power, 'championship', pz.mult);
+  const commonMult = event2CommonWeightOf(judgment);
   const [wCommon, wRare, wEpic, wLegendary] = EVENT2_STANDARD_SPEC.weights;
   const rarity = pickWeightedEvent([
-    ['common', wCommon * m.total],
-    ['rare', wRare],
-    ['epic', wEpic],
-    ['legendary', wLegendary],
+    ['common', wCommon * commonMult],
+    ['rare', wRare * integrityModifier],
+    ['epic', wEpic * integrityModifier],
+    ['legendary', wLegendary * integrityModifier * integrityModifier],
   ] as const, Math.random);
 
   const pool = EVENT_FISH.filter(f => f.rarity === rarity);
   const ef = pool[Math.min(pool.length - 1, Math.floor(Math.random() * pool.length))] ?? EVENT_FISH[0];
-  const fishLike = toEventFishLike(ef);
-  const extras = rollCatchExtras(fishLike, Math.random, { normal: 75, variant: 25 });
+  const catalogEntry = catalogFishById(ef.id)!;
+  const fishLike = catalogEntry.sprite;
+  const extras = rollCatchExtras(fishLike, Math.random, { normal: 75, variant: 25 * integrityModifier });
   const prevDex = prev?.dex ?? {};
   const prevFormCount = prevDex[ef.id]?.[extras.form] ?? 0;
   const isNew = prevFormCount === 0;
-  const info = buildCatchInfo(fishLike, extras, isNew, 1);
+  const info = buildCatchInfo(fishLike, extras, isNew, integrityModifier);
 
   const catchScore = extras.form === 'variant' ? ef.variant.score : ef.score;
   const boatIdx = Math.max(0, Math.min(EVENT2_SETTLEMENT_RATES.idle.length - 1, row.boat));
@@ -1597,6 +1847,8 @@ async function championshipCatch(
   const pendingGold = Math.floor((catchScore * goldRate) / 10);
   const pendingFame = Math.floor((catchScore * EVENT2_SETTLEMENT_RATES.fame) / 10);
 
+  const prevNormalComplete = EVENT_FISH.every(f => (prevDex[f.id]?.normal ?? 0) > 0);
+  const prevVariantComplete = EVENT_FISH.every(f => (prevDex[f.id]?.variant ?? 0) > 0);
   const nextDex: Record<string, { normal: number; variant: number }> = { ...prevDex };
   const prevEntry = nextDex[ef.id] ?? { normal: 0, variant: 0 };
   nextDex[ef.id] = {
@@ -1606,6 +1858,10 @@ async function championshipCatch(
 
   const normalComplete = EVENT_FISH.every(f => (nextDex[f.id]?.normal ?? 0) > 0);
   const variantComplete = EVENT_FISH.every(f => (nextDex[f.id]?.variant ?? 0) > 0);
+  const eventDexCompleted: ('normal' | 'variant')[] = [];
+  if (!prevNormalComplete && normalComplete) eventDexCompleted.push('normal');
+  if (!prevVariantComplete && variantComplete) eventDexCompleted.push('variant');
+
   const prevGranted = new Set(prev?.hatsGranted ?? []);
   const hatsToGrant: string[] = [];
   const nextHats = [...baseState.hats];
@@ -1624,10 +1880,21 @@ async function championshipCatch(
     outcome: {
       ok: true,
       state: nextState,
-      result: { type: 'catch', fishId: ef.id, uid: catchUid, info, released: [] },
+      result: {
+        type: 'catch',
+        fishId: ef.id,
+        uid: catchUid,
+        info,
+        released: [],
+        value: catalogEntry.valueOf(extras.form),
+        ...(info.isBig ? { isPersonalBest: true } : {}),
+        ...(hatsToGrant.length > 0 ? { hatsGranted: hatsToGrant } : {}),
+        ...(eventDexCompleted.length > 0 ? { eventDexCompleted } : {}),
+      },
       events: [{
-        type: 'eventCatch',
+        type: 'catch',
         payload: {
+          mode: 'event',
           uid: catchUid,
           eventId: activeChamp.id,
           spot: 'championship',
@@ -1639,6 +1906,9 @@ async function championshipCatch(
           judgment,
           pendingGold,
           pendingFame,
+          ...(pos !== null ? { pos } : {}),
+          ...(redPos !== null ? { redPos, redWidth } : {}),
+          ...(claimCheck !== null ? { claimCheck } : {}),
           ...(hatsToGrant.length > 0 ? { hatsGranted: hatsToGrant } : {}),
         },
       }],

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { describe, expect, it, vi } from 'vitest';
 import { BOATS } from '../../src/game/content/boats';
 import { BOUNTY_ZONES } from '../../src/game/content/bounties';
 import { RARITY_ORDER } from '../../src/game/content/rarity';
@@ -9,6 +10,8 @@ import {
   growthMetrics, idleMetrics, incomeMetrics, journeyMetrics, manualAxis,
   monotonicMetrics, moveMetrics, perfectMetrics, playAxis, rodCum, rodSpecMetrics,
 } from './reportMetrics';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('누적 강화비와 축 선택', () => {
   it('rodCum은 1 이하에서 0이고 레벨이 오르면 엄격히 단조 증가한다', () => {
@@ -163,7 +166,7 @@ describe('명성 문턱·단조성·경제·수집·도전', () => {
       }
     }
     expect(() => dexMetrics(0, 123)).toThrow();
-  });
+  }, 60_000);
 
   it('bountyMetrics는 바운티 구역별 네임드 조우 시간과 의뢰 보상을 낸다', () => {
     const rows = bountyMetrics();
@@ -174,4 +177,16 @@ describe('명성 문턱·단조성·경제·수집·도전', () => {
       expect(r.quests.length).toBeGreaterThan(0);
     }
   });
+
+  it('balance-report --json은 선택 섹션을 혼합 출력 없이 단일 JSON 객체로 낸다', () => {
+    const out = execFileSync('npx', ['tsx', 'tools/balance-report.ts', 'ev', 'rod', '--json'], { encoding: 'utf-8' });
+    const parsed = JSON.parse(out) as { ev?: unknown; rod?: unknown; income?: unknown };
+    expect(parsed.ev).toBeDefined();
+    expect(parsed.rod).toBeDefined();
+    expect(parsed.income).toBeUndefined();
+
+    const textOut = execFileSync('npx', ['tsx', 'tools/balance-report.ts', 'ev', 'rod'], { encoding: 'utf-8' });
+    expect(textOut).toContain('## 기대값');
+    expect(textOut).toContain('## 낚싯대 스펙');
+  }, 15_000);
 });

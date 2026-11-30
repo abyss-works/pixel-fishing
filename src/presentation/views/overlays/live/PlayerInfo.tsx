@@ -10,10 +10,11 @@ import type { ChatActionError } from '../../../../features/live/service/useChatM
 import { usePlayerProfile } from '../../../../features/live/service/usePlayerProfile';
 import { selectProfileView } from '../../../../features/live/model/profile';
 import type { ProfileView } from '../../../../features/live/model/profile';
+import type { ProfileAchievementGroup } from '../../../../features/live/model/profile';
 import Badge from '../../../ui/Badge';
 import BoatSprite from '../../../ui/BoatSprite';
 import Button from '../../../ui/Button';
-import EmptyState from '../../../ui/EmptyState';
+import { CumulativeBonusCard } from '../achievements/AchievementCard';
 import { RarityText } from '../../../ui/fish/RarityTag';
 import type { Notify } from '../../../ui/hud/messageFeed';
 import Inset from '../../../ui/Inset';
@@ -47,13 +48,6 @@ export interface PlayerTarget {
 }
 
 type ProfileSubtab = 'achievements' | 'collectibles' | 'dex';
-type AchievementFilter = 'all' | 'progress' | 'cosmetic';
-
-const ACHIEVEMENT_CATEGORIES: readonly { key: AchievementFilter; label: string }[] = [
-  { key: 'all', label: '전체' },
-  { key: 'progress', label: '진행' },
-  { key: 'cosmetic', label: '치장' },
-];
 
 const BLOCK_ERROR_TEXT: Record<ChatActionError, string> = {
   guest: GUEST_LOCK_TEXT,
@@ -77,7 +71,10 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
   const friends = useFriends(member);
   const moderation = useChatModeration(member);
   const [busy, setBusy] = useState(false);
-  const [reported, setReported] = useState(false);
+  const [reportedKey, setReportedKey] = useState<string | null>(null);
+  const reportKey = `${target.uid}:${target.chatId ?? ''}`;
+  const reported = reportedKey === reportKey;
+  const [subtab, setSubtab] = useState<ProfileSubtab>('achievements');
 
   if (loading) {
     return (
@@ -136,7 +133,7 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
   const report = (chatId: number) => run(async () => {
     const error = await moderation.report(chatId);
     if (error) return BLOCK_ERROR_TEXT[error];
-    setReported(true);
+    setReportedKey(reportKey);
     sendNotice(setToast, {
       kind: 'social.modalAction',
       text: '신고했어요. 운영자가 확인할게요.',
@@ -190,7 +187,7 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
     </div>
   );
 
-  return <ProfileDetail name={name} view={selectProfileView(profile)} actions={actions} />;
+  return <ProfileDetail name={name} view={selectProfileView(profile)} actions={actions} subtab={subtab} onSubtabChange={setSubtab} />;
 }
 
 // 등급색 — 가진 유물 칸의 테두리와 이름
@@ -205,15 +202,13 @@ const GRADE_STYLE: Record<NonNullable<ProfileView['collectibles']['artifacts']['
 };
 
 /** 상단 기본 정보 + 3개 서브탭(업적·수집품·도감 진척도) */
-function ProfileDetail({ name, view, actions }: {
+function ProfileDetail({ name, view, actions, subtab, onSubtabChange }: {
   name: string;
   view: ProfileView;
   actions: ReactNode;
+  subtab: ProfileSubtab;
+  onSubtabChange: (next: ProfileSubtab) => void;
 }) {
-  const [subtab, setSubtab] = useState<ProfileSubtab>('achievements');
-  const [achCategory, setAchCategory] = useState<AchievementFilter>('all');
-  const [claimedOnly, setClaimedOnly] = useState(false);
-
   const { online, placeLabel, look, boat, rod, achievements, collectibles } = view;
   const { hats, artifacts } = collectibles;
   const placeText = placeLabel ?? '위치 미상';
@@ -261,62 +256,40 @@ function ProfileDetail({ name, view, actions }: {
           { key: 'dex', label: '도감 진척도' },
         ]}
         activeKey={subtab}
-        onSelect={setSubtab}
+        onSelect={onSubtabChange}
       />
 
-      {subtab === 'achievements' && (
-        <AchievementSubtab
-          achievements={achievements}
-          category={achCategory}
-          onCategoryChange={setAchCategory}
-          claimedOnly={claimedOnly}
-          onToggleClaimedOnly={() => setClaimedOnly(v => !v)}
-        />
-      )}
+      {subtab === 'achievements' && <AchievementSubtab achievements={achievements} />}
       {subtab === 'collectibles' && <CollectiblesSubtab collectibles={collectibles} />}
       {subtab === 'dex' && <DexSubtab dex={view.dex} />}
     </div>
   );
 }
 
+// 남의 업적 서브탭 — 내 업적 창과 같은 4묶음을 읽기 전용으로 보인다. 받기 버튼과 미완료만 보기 토글은 두지 않는다
 function AchievementSubtab({
   achievements,
-  category,
-  onCategoryChange,
-  claimedOnly,
-  onToggleClaimedOnly,
 }: {
   achievements: ProfileView['achievements'];
-  category: AchievementFilter;
-  onCategoryChange: (next: AchievementFilter) => void;
-  claimedOnly: boolean;
-  onToggleClaimedOnly: () => void;
 }) {
-  const filtered = achievements.items.filter(item =>
-    (category === 'all' || item.tab === category) && (!claimedOnly || item.claimed));
+  const [group, setGroup] = useState<ProfileAchievementGroup>('progress');
+  const zoneCards = achievements.bonus.zoneArtifact.filter(c => c.series.scope === 'zone');
+  const artifactCards = achievements.bonus.zoneArtifact.filter(c => c.series.scope === 'artifact');
 
   return (
     <div className="flex flex-col gap-2 flex-1 min-h-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex flex-wrap gap-1">
-          {ACHIEVEMENT_CATEGORIES.map(c => {
-            const active = category === c.key;
-            return (
-              <ToggleChip
-                key={c.key}
-                size="sm"
-                pressed={active}
-                emphasis={active}
-                onClick={() => onCategoryChange(c.key)}
-              >
-                {c.label}
-              </ToggleChip>
-            );
-          })}
-        </div>
-        <ToggleChip size="sm" pressed={claimedOnly} emphasis={claimedOnly} onClick={onToggleClaimedOnly}>
-          달성만 보기
-        </ToggleChip>
+      <div className="flex flex-wrap gap-1 shrink-0">
+        {achievements.tabs.map(t => (
+          <ToggleChip
+            key={t.tab}
+            size="sm"
+            pressed={group === t.tab}
+            emphasis={group === t.tab}
+            onClick={() => setGroup(t.tab)}
+          >
+            {t.label}
+          </ToggleChip>
+        ))}
       </div>
 
       <Inset tone="deep" className="flex-1 min-h-0 p-2.5 flex flex-col gap-2">
@@ -340,11 +313,9 @@ function AchievementSubtab({
         </div>
 
         <div className={`${SCROLL_Y} flex-1 min-h-0`}>
-          {filtered.length === 0 ? (
-            <EmptyState message="달성한 업적이 없어요." />
-          ) : (
+          {(group === 'progress' || group === 'cosmetic') && (
             <ul className="grid grid-cols-3 gap-1.5 mobile:grid-cols-2">
-              {filtered.map(item => (
+              {achievements.items.filter(item => (group === 'progress' ? item.tab === 'progress' : item.tab === 'cosmetic')).map(item => (
                 <Inset
                   as="li"
                   key={item.id}
@@ -374,6 +345,51 @@ function AchievementSubtab({
                 </Inset>
               ))}
             </ul>
+          )}
+
+          {group === 'global' && (
+            <div className="grid grid-cols-2 gap-1.5 mobile:grid-cols-1">
+              {achievements.bonus.global.map(card => (
+                <CumulativeBonusCard key={card.series.id} card={card} />
+              ))}
+            </div>
+          )}
+
+          {group === 'zoneArtifact' && (
+            <div className="flex flex-col gap-3">
+              <section className="flex flex-col gap-1.5">
+                <Subheading className="flex items-center justify-between mb-0">
+                  <span>구역별 누적 보너스</span>
+                  <ProgressCount
+                    current={zoneCards.filter(c => c.allDone).length}
+                    target={zoneCards.length}
+                    tight
+                    className="text-2xs"
+                  />
+                </Subheading>
+                <div className="grid grid-cols-2 gap-1.5 mobile:grid-cols-1">
+                  {zoneCards.map(card => (
+                    <CumulativeBonusCard key={card.series.id} card={card} />
+                  ))}
+                </div>
+              </section>
+              <section className="flex flex-col gap-1.5">
+                <Subheading className="flex items-center justify-between mb-0">
+                  <span>유물 누적 보너스</span>
+                  <ProgressCount
+                    current={artifactCards.filter(c => c.allDone).length}
+                    target={artifactCards.length}
+                    tight
+                    className="text-2xs"
+                  />
+                </Subheading>
+                <div className="grid grid-cols-2 gap-1.5 mobile:grid-cols-1">
+                  {artifactCards.map(card => (
+                    <CumulativeBonusCard key={card.series.id} card={card} />
+                  ))}
+                </div>
+              </section>
+            </div>
           )}
         </div>
       </Inset>

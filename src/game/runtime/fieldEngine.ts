@@ -1,6 +1,6 @@
 import { FISH, canFishSpot, judgeTiming, redZoneCenter } from '../rules/logic';
-import type { CatchInfo, FormId, GameState, Judgment, RarityId } from '../rules/logic';
-import { EVENT2_STANDARD_SPEC, eventFishById } from '../content/eventFish';
+import type { CatchInfo, GameState, Judgment, RarityId } from '../rules/logic';
+import { EVENT2_STANDARD_SPEC, EVENT2_ZONE, eventFishById } from '../content/eventFish';
 import type { SpotId } from '../content/spots';
 import { zoneOfSpot, topZoneOf } from '../content/zones';
 import type { ZoneId } from '../content/zones';
@@ -8,7 +8,7 @@ import type { ActionResult, GameAction } from '../rules/actions';
 import type { RejectReason } from '../rules/rules';
 import { nextPhase, phaseDurationMs, resultAtOf } from '../rules/fishing';
 import type { FishingPhase } from '../rules/fishing';
-import { rodAxes, powerZones, zonesFor, POWER_RULES } from '../rules/stats';
+import { rodAxes, powerZones, POWER_RULES } from '../rules/stats';
 import { achievementBonusesOf } from '../rules/achievements';
 import { biteWaitOf, createPlayerContext, moveSpeedOf } from '../rules/effects';
 import { NO_GUILD_EFFECTS } from '../rules/guild';
@@ -20,19 +20,18 @@ import { when } from '../../shared/lib/when';
 import { setCurrentSpot, setPlayerPos, setZone } from '../world/currentSpot.js';
 import {
   REGION_PACKS, ZoneTracker, entryPoint, inTrigger, movePlayer,
-  nearestSchoolInRange, zoneOf, closedSeaBlock,
+  nearestSchoolInRange, zoneOf, closedSeaBlock, wrapX, wrappedDx,
 } from '../world';
 import type { BaseId, Point, RegionId, SceneRef, School } from '../world';
 import type { RegionPack } from '../world/types';
 import { FIELD_VIEW } from '../world/fieldView.js';
 import type { ViewSize } from '../world/fieldView.js';
 import { renderRegion } from '../rendering/canvas/scenes/region.js';
+import { fieldBoatHand, fieldBoatLayout } from '../rendering/pixel/sprites/fieldBoat.js';
 import type { OtherShipView, Speech } from '../rendering/pixel/sprites/actors.js';
-import type { JumpFx } from '../rendering/pixel/sprites/overlays.js';
-import { JUMP_S } from '../rendering/pixel/sprites/schoolView.js';
+import type { JudgmentFx, JumpFx } from '../rendering/pixel/sprites/overlays.js';
 import { DEFAULT_FISH_ART_STYLE } from '../rendering/pixel/fishArt/index.js';
 import type { FishArtStyle } from '../rendering/pixel/fishArt/index.js';
-import { effectiveLookForRegion } from '../content/wardrobe.js';
 import type { MaybePromise } from '../../shared/lib/when';
 
 type CatchAction = Extract<GameAction, { type: 'catch' }>;
@@ -42,22 +41,20 @@ export type FieldDispatchResult =
   | { status: 'ok'; result: ActionResult }
   | { status: 'rejected'; error: RejectReason };
 
-/** 실시간 채널이 프레임마다 넘기는 것 — 같은 바다의 다른 플레이어, 내 머리 위 말풍선, 피어 점프 연출 */
+/** 실시간 채널이 프레임마다 넘기는 것 — 같은 바다의 다른 플레이어와 내 머리 위 말풍선 */
 export interface LiveFrame {
   others: OtherShipView[];
   bubble: Speech;
   idle: string | null;
-  peerJumps?: readonly JumpFx[];
 }
 
-interface LocalJump {
-  x: number;
-  y: number;
-  toX: number;
-  toY: number;
-  fishId: string;
-  form: FormId;
-  startAt: number;
+/** 효과 출처가 프레임마다 넘기는 것 — 엔진은 효과 상태를 쥐지 않고 이 값을 그대로 그린다 */
+export interface FieldFxFrame {
+  /** OS 동작 축소 판정. 그리기 반영은 렌더러가 따른다 */
+  reducedMotion: boolean;
+  localJumps: readonly JumpFx[];
+  peerJumps: readonly JumpFx[];
+  judgment: JudgmentFx | null;
 }
 
 export interface FieldSnapshot {
@@ -82,6 +79,10 @@ export type FieldEvent =
     rarity?: RarityId;
     variant: boolean;
     named: boolean;
+    /** 수면 점프의 출발(어군)과 도착(배 머리 위) */
+    jump: { from: Point; to: Point };
+    /** 잡기 홀드가 끝나는 벽시계 시각(ms) */
+    holdEndsAt: number;
   }
   | { type: 'zone-blocked'; message: string }
   | { type: 'zone-entered'; zone: ZoneId }
@@ -103,6 +104,14 @@ export interface FieldCallbacks {
   guest?: boolean;
   /** 캐스트 시드의 현재 값 — 없으면 클라이언트가 그 캐스트의 시드를 고른다 */
   seedContext?: () => { uid: string; saveVersion: number } | null;
+  /** 프레임 갱신 후 이전 프레임과의 경과 시간(ms)을 알린다 */
+  onFrame?: (elapsedMs: number) => void;
+  /** 이벤트 구역 도보 퇴장 트리거에 닿았을 때 알린다 */
+  onLeaveEventZone?: () => void;
+  /** 일반 해역에 낚싯줄을 던졌을 때 서버 방치 큐 등록을 알린다 */
+  onIdleStart?: (spot: SpotId) => void;
+  /** 일반 해역에서 줄을 거두거나 이동으로 낚시를 멈췄을 때 서버 방치 큐 해제를 알린다 */
+  onIdleStop?: () => void;
 }
 
 /**
@@ -141,6 +150,9 @@ export class GameFieldEngine {
   private readonly guestNotice = new BlockNotice();
   /** 거점 진입 트리거가 발동된 뒤 이동 입력을 떼거나 충분히 떨어질 때까지 같은 거점 재진입을 막는 래치 */
   private latchedBase: { id: BaseId; anchor: Point } | null = null;
+  /** 이벤트 구역 퇴장 트리거가 발동된 뒤 이동 입력을 떼거나 충분히 떨어질 때까지 재발화를 막는 래치 */
+  private latchedLeaveEventZone: Point | null = null;
+  /** 눈사람 선물 트리거가 발동된 뒤 그 사각형을 벗어날 때까지 재발화를 막는 래치 */
   private readonly keys = new Set<string>();
   /** 모바일 원 패드의 이동 방향(길이 1). 패드가 없으면 null */
   private padDir: Point | null = null;
@@ -167,10 +179,6 @@ export class GameFieldEngine {
   private lastCatchAt: number | null = null;
   /** 현재 대기 단계에서 굴린 입질 대기 길이(ms). 대기 중 뒤늦은 캐치 응답이 오면 타이머를 재정렬할 때 쓴다 */
   private waitBiteMs: number | null = null;
-  /** catch 전이 시각 — 훅 점프 연출의 기준 */
-  private catchStart = 0;
-  /** 확정된 내 포획의 수면 점프 연출 목록 — 이동 직후에도 0.9초를 채워 그린다 */
-  private readonly localJumps: LocalJump[] = [];
   /** 도감에 있는 어종 id — 어군 스프라이트의 색/실루엣 판정. game이 바뀔 때만 다시 만든다 */
   private phaseTimer: ReturnType<typeof setTimeout> | null = null;
   private lineCutTimer: ReturnType<typeof setTimeout> | null = null;
@@ -181,6 +189,7 @@ export class GameFieldEngine {
   private schools: School[];
   /** 같은 바다의 다른 플레이어와 내 말풍선 — 실시간 채널이 프레임마다 보간한 위치와 함께 돌려준다 */
   private liveSource: ((now: number) => LiveFrame) | null = null;
+  private fxSource: ((wallMs: number) => FieldFxFrame) | null = null;
   /** 카메라 시야 크기 — 모바일은 스테이지 비율로 호스트가 정해 준다 */
   private view: ViewSize = FIELD_VIEW;
 
@@ -188,7 +197,10 @@ export class GameFieldEngine {
     this.def = REGION_PACKS[region];
     this.game = game;
     this.schools = schools;
-    this.pos = { ...(initialPos ?? this.def.spawn) };
+    // world 팩은 최초 마운트부터 정본 x를 유지한다 — 비정본 x가 들어오면 낚싯줄이
+    // 경계 반대편까지 이어져 화면을 가로지른다.
+    const start = initialPos ?? this.def.spawn;
+    this.pos = { x: this.def.wrapX ? wrapX(start.x, this.def.bounds) : start.x, y: start.y };
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -235,10 +247,16 @@ export class GameFieldEngine {
     this.liveSource = source;
   }
 
-  /** 어군 교체 — 배치 날짜가 서버 값으로 바뀌면 사거리 내 어군을 다시 판정한다 */
+  /** 점프 같은 시각 효과의 출처를 정한다. null이면 그리지 않는다 */
+  setFxSource(source: ((wallMs: number) => FieldFxFrame) | null): void {
+    this.fxSource = source;
+  }
+
+  /** 어군 교체 — 현재 어군이 새 배열에 없으면 옛 좌표를 버리고 진행 중 낚시를 접는다. 사거리 내 어군도 다시 판정한다 */
   setSchools(schools: School[]): void {
     if (this.schools === schools) return;
     this.schools = schools;
+    if (this.school && !schools.includes(this.school)) this.cancelFishing();
     this.refreshNearby();
   }
 
@@ -254,8 +272,14 @@ export class GameFieldEngine {
     const frame = (now: number) => {
       this.frameId = null;
       if (this.ctx !== ctx) return;
+      const elapsedMs = now - last;
       const shouldContinue = this.updateFrame(ctx, now, last);
       last = now;
+      try {
+        this.callbacks?.onFrame?.(elapsedMs);
+      } catch {
+        // 관측 콜백 오류가 프레임 루프를 멈추지 않게 무시한다
+      }
       if (shouldContinue && this.ctx === ctx) this.frameId = requestAnimationFrame(frame);
     };
     this.frameId = requestAnimationFrame(frame);
@@ -271,6 +295,7 @@ export class GameFieldEngine {
     this.keys.clear();
     this.padDir = null;
     this.latchedBase = null;
+    this.latchedLeaveEventZone = null;
   }
 
   /**
@@ -279,7 +304,8 @@ export class GameFieldEngine {
    */
   placePlayer(pos: Point): void {
     if (this.snapshot.phase !== 'idle') this.cancelFishing();
-    this.pos.x = pos.x;
+    // world 팩은 동서 원통 — 저장·복원 좌표의 x를 정본 범위로 접는다
+    this.pos.x = this.def.wrapX ? wrapX(pos.x, this.def.bounds) : pos.x;
     this.pos.y = pos.y;
     this.initializePositionState();
   }
@@ -324,15 +350,20 @@ export class GameFieldEngine {
     this.zoneNotice.release();
     this.triggerNotice.release();
     this.guestNotice.release();
-    if (this.keys.size === 0 && !this.padDir) this.latchedBase = null;
+    if (this.keys.size === 0 && !this.padDir) {
+      this.latchedBase = null;
+      this.latchedLeaveEventZone = null;
+    }
   }
 
   cancelFishing(): void {
+    const hadIdleSpot = this.school && !this.isEvent2(this.school.spot);
     this.hookSeq += 1;
     this.school = null;
     this.lastJudgment = null;
     this.redCenter = 0.5;
     this.transition('idle', null, null);
+    if (hadIdleSpot) this.callbacks.onIdleStop?.();
   }
 
   /** 일시적 429로 대기 중인 챔질 요청이 실패했을 때 낚시를 접지 않고 대기 단계로 복구한다 */
@@ -352,9 +383,7 @@ export class GameFieldEngine {
       const biteElapsed = Date.now() - this.biteStart;
       const sweep = rodAxes(isEvent2 ? { ...this.game, rod: EVENT2_STANDARD_SPEC.rodLevel } : this.game).sweep.value;
       const elapsed = biteElapsed / 1000 / sweep;
-      const zones = isEvent2
-        ? zonesFor(EVENT2_STANDARD_SPEC.power, EVENT2_STANDARD_SPEC.powerReq)
-        : powerZones(this.game, school.spot);
+      const zones = isEvent2 ? EVENT2_ZONE : powerZones(this.game, school.spot);
       if (zones.yellow === 0) this.callbacks.onEvent({ type: 'line-cut' });
       this.hookFish(judgeTiming(elapsed, zones.yellow / 100, zones.red / 100, this.redCenter), biteElapsed);
       return;
@@ -370,10 +399,10 @@ export class GameFieldEngine {
     this.stopFrame();
     this.clearPhaseTimers();
     this.waitBiteMs = null;
-    this.localJumps.length = 0;
     this.keys.clear();
     this.padDir = null;
     this.latchedBase = null;
+    this.latchedLeaveEventZone = null;
     this.listeners.clear();
   }
 
@@ -388,7 +417,8 @@ export class GameFieldEngine {
 
   /** 현재 자리에서 사거리 내 어군을 다시 구해 스토어에 반영한다 (스토어가 같은 값은 거른다) */
   private refreshNearby(): void {
-    const nearby = nearestSchoolInRange(this.schools, this.pos.x, this.pos.y, CAST_RANGE);
+    const nearby = nearestSchoolInRange(
+      this.schools, this.pos.x, this.pos.y, CAST_RANGE, this.def.wrapX ? this.def.bounds.w : undefined);
     this.lastSpot = nearby?.spot ?? null;
     setCurrentSpot(this.lastSpot);
   }
@@ -444,7 +474,7 @@ export class GameFieldEngine {
     // 입력이 끊겼다 다시 시작되거나 막힌 자리에서 충분히 떨어졌다 다시 닿을 때 다시 알린다.
     if (!dx && !dy && !pad) this.releaseNotices();
     const blockedMessage = closedMessage ?? (step.revert ? step.blocked : null);
-    if (this.zoneNotice.step(blockedMessage !== null, this.pos) && blockedMessage) {
+    if (this.zoneNotice.step(blockedMessage !== null, this.pos, this.def.wrapX ? this.def.bounds.w : undefined) && blockedMessage) {
       this.callbacks.onEvent({ type: 'zone-blocked', message: blockedMessage });
     }
 
@@ -454,8 +484,9 @@ export class GameFieldEngine {
     let guestBlocked = false;
     let triggerBlocked: string | null = null;
     let latchedBaseHit = false;
+    let latchedLeaveHit = false;
     for (const trigger of this.def.triggers) {
-      if (!inTrigger(this.pos, trigger.rect)) continue;
+      if (!inTrigger(this.pos, trigger.rect, this.def.wrapX ? this.def.bounds : undefined)) continue;
       if (trigger.action === 'base') {
         const baseId = trigger.base ?? this.def.base;
         if (this.latchedBase?.id === baseId) {
@@ -473,6 +504,28 @@ export class GameFieldEngine {
         }
         this.callbacks.onScene({ kind: 'base', id: baseId }, trigger.msg, undefined, movedFrom ?? undefined);
         return false;
+      }
+      if (trigger.action === 'leaveEventZone') {
+        if (this.latchedLeaveEventZone) {
+          if (movedFrom) {
+            this.pos.x = movedFrom.x;
+            this.pos.y = movedFrom.y;
+            setPlayerPos({ x: this.pos.x, y: this.pos.y });
+          }
+          this.latchedLeaveEventZone = { x: this.pos.x, y: this.pos.y };
+          latchedLeaveHit = true;
+          continue;
+        }
+        if (movedFrom) {
+          this.pos.x = movedFrom.x;
+          this.pos.y = movedFrom.y;
+          setPlayerPos({ x: this.pos.x, y: this.pos.y });
+        }
+        if (this.keys.size > 0 || this.padDir) {
+          this.latchedLeaveEventZone = movedFrom ? { ...movedFrom } : { x: this.pos.x, y: this.pos.y };
+        }
+        this.callbacks.onLeaveEventZone?.();
+        continue;
       }
       if (trigger.action === 'travel') {
         if (this.game.boat >= trigger.requiredBoat) {
@@ -498,12 +551,24 @@ export class GameFieldEngine {
     }
     if (
       !latchedBaseHit && this.latchedBase
-      && Math.hypot(this.pos.x - this.latchedBase.anchor.x, this.pos.y - this.latchedBase.anchor.y) >= BLOCK_RENEW_DISTANCE
+      && Math.hypot(
+        this.def.wrapX ? wrappedDx(this.pos.x, this.latchedBase.anchor.x, this.def.bounds.w) : this.pos.x - this.latchedBase.anchor.x,
+        this.pos.y - this.latchedBase.anchor.y,
+      ) >= BLOCK_RENEW_DISTANCE
     ) {
       this.latchedBase = null;
     }
-    if (this.guestNotice.step(guestBlocked, this.pos)) this.callbacks.onEvent({ type: 'guest-blocked' });
-    if (this.triggerNotice.step(triggerBlocked !== null, this.pos) && triggerBlocked !== null) {
+    if (
+      !latchedLeaveHit && this.latchedLeaveEventZone
+      && Math.hypot(
+        this.def.wrapX ? wrappedDx(this.pos.x, this.latchedLeaveEventZone.x, this.def.bounds.w) : this.pos.x - this.latchedLeaveEventZone.x,
+        this.pos.y - this.latchedLeaveEventZone.y,
+      ) >= BLOCK_RENEW_DISTANCE
+    ) {
+      this.latchedLeaveEventZone = null;
+    }
+    if (this.guestNotice.step(guestBlocked, this.pos, this.def.wrapX ? this.def.bounds.w : undefined)) this.callbacks.onEvent({ type: 'guest-blocked' });
+    if (this.triggerNotice.step(triggerBlocked !== null, this.pos, this.def.wrapX ? this.def.bounds.w : undefined) && triggerBlocked !== null) {
       this.callbacks.onEvent({ type: 'trigger-blocked', message: triggerBlocked });
     }
 
@@ -515,9 +580,7 @@ export class GameFieldEngine {
     const isEvent2 = this.isEvent2();
     const axes = rodAxes(isEvent2 ? { ...this.game, rod: EVENT2_STANDARD_SPEC.rodLevel } : this.game);
     const zones = this.school
-      ? (isEvent2
-        ? zonesFor(EVENT2_STANDARD_SPEC.power, EVENT2_STANDARD_SPEC.powerReq)
-        : powerZones(this.game, this.school.spot))
+      ? (isEvent2 ? EVENT2_ZONE : powerZones(this.game, this.school.spot))
       : null;
     renderRegion(ctx, this.def, {
       player: this.pos,
@@ -525,17 +588,14 @@ export class GameFieldEngine {
       phase: this.snapshot.phase,
       school: this.school,
       boat: this.game.boat,
-      look: effectiveLookForRegion(this.game.look, this.def.id),
+      look: this.game.look,
       biteT: this.snapshot.phase === 'bite'
         ? (wallNow - this.biteStart) / 1000 / axes.sweep.value : null,
       zone: zones ? zones.yellow / 100 : 0,
       red: zones ? zones.red / 100 : 0,
       redCenter: this.redCenter,
       t: now / 1000,
-      catchT: this.snapshot.phase === 'catch' ? (wallNow - this.catchStart) / 1000 : null,
-      catchFish: this.snapshot.fishId
-        ? { id: this.snapshot.fishId, form: this.snapshot.catchInfo?.form ?? 'normal' } : null,
-      localJumps: this.activeLocalJumps(wallNow),
+      ...(this.fxSource?.(wallNow) ?? { reducedMotion: false, localJumps: [], peerJumps: [], judgment: null }),
       fishArt: this.fishArt,
       view: this.view,
       ...(this.liveSource?.(now) ?? { others: [], bubble: null, idle: null }),
@@ -544,7 +604,8 @@ export class GameFieldEngine {
   }
 
   private tryCast(silent: boolean): void {
-    const nearby = nearestSchoolInRange(this.schools, this.pos.x, this.pos.y, CAST_RANGE);
+    const nearby = nearestSchoolInRange(
+      this.schools, this.pos.x, this.pos.y, CAST_RANGE, this.def.wrapX ? this.def.bounds.w : undefined);
     if (!nearby) {
       if (!silent) this.callbacks.onEvent({ type: 'cast-denied', reason: 'range' });
       return;
@@ -557,6 +618,7 @@ export class GameFieldEngine {
     this.school = nearby;
     this.lastJudgment = null;
     this.transition('wait', null, null);
+    if (!this.isEvent2(nearby.spot)) this.callbacks.onIdleStart?.(nearby.spot);
     if (!silent) this.callbacks.onEvent({ type: 'cast', spot: nearby.spot });
   }
 
@@ -574,8 +636,7 @@ export class GameFieldEngine {
       if (seq !== this.hookSeq) {
         if (result.status === 'ok' && result.result.type === 'catch') {
           this.recordConfirmedCatch();
-          this.pushLocalJump(school, result.result);
-          this.emitCatch(judgment, result.result);
+          this.emitCatch(judgment, result.result, school, this.snapshot.phase === 'catch');
         }
         return;
       }
@@ -586,13 +647,19 @@ export class GameFieldEngine {
       }
       if (result.result.type !== 'catch') return;
       this.recordConfirmedCatch();
-      this.pushLocalJump(school, result.result);
       this.transition('catch', result.result.fishId, result.result.info);
-      this.emitCatch(judgment, result.result);
+      this.emitCatch(judgment, result.result, school);
     });
   }
 
-  private emitCatch(judgment: Judgment, result: CatchResult): void {
+  /** 튀어오른 물고기가 닿는 자리 — 바다에서는 배 단계별로 사람이 서는 자리의 손, 육지에서는 머리 위 */
+  private catchTarget(): Point {
+    if (this.def.movement !== 'sail') return { x: this.pos.x, y: this.pos.y - 6 };
+    return fieldBoatHand(fieldBoatLayout(this.game.boat, this.pos.x, this.pos.y, 0));
+  }
+
+  /** late는 다른 포획이 진행 중일 때 뒤늦게 온 응답이다. 진행 중 홀드를 덮지 않도록 홀드를 잡지 않는다 */
+  private emitCatch(judgment: Judgment, result: CatchResult, school: School, late = false): void {
     const fish = findAnyFish(result.fishId);
     this.callbacks.onEvent({
       type: 'catch',
@@ -602,42 +669,15 @@ export class GameFieldEngine {
       rarity: fish?.rarity,
       variant: result.info.form === 'variant',
       named: Boolean(result.ticket),
+      jump: { from: { x: school.x, y: school.y }, to: this.catchTarget() },
+      holdEndsAt: late ? Date.now() : Date.now() + this.phaseMs('catch', fish?.rarity, school.spot),
     });
   }
 
-  private pushLocalJump(school: School, result: CatchResult): void {
-    this.localJumps.push({
-      x: school.x,
-      y: school.y,
-      toX: this.pos.x,
-      toY: this.pos.y - 6,
-      fishId: result.fishId,
-      form: result.info.form,
-      startAt: Date.now(),
-    });
-  }
-
-  private activeLocalJumps(nowMs: number): JumpFx[] {
-    const out: JumpFx[] = [];
-    let write = 0;
-    for (let i = 0; i < this.localJumps.length; i++) {
-      const entry = this.localJumps[i];
-      const t = (nowMs - entry.startAt) / 1000;
-      if (t >= 0 && t < JUMP_S) {
-        this.localJumps[write++] = entry;
-        out.push({
-          x: entry.x,
-          y: entry.y,
-          toX: entry.toX,
-          toY: entry.toY,
-          fishId: entry.fishId,
-          form: entry.form,
-          t,
-        });
-      }
-    }
-    this.localJumps.length = write;
-    return out;
+  /** 단계 지속 시간(ms). 이벤트 구역은 표준 낚싯대 기준이다 */
+  private phaseMs(phase: Parameters<typeof phaseDurationMs>[0], rarity?: RarityId, spot?: SpotId): number {
+    const rodLevel = this.isEvent2(spot) ? EVENT2_STANDARD_SPEC.rodLevel : this.game.rod;
+    return phaseDurationMs(phase, rodLevel, undefined, rarity);
   }
 
   private recordConfirmedCatch(): void {
@@ -652,7 +692,6 @@ export class GameFieldEngine {
     fishId: string | null = this.snapshot.fishId,
     catchInfo: CatchInfo | null = this.snapshot.catchInfo,
   ): void {
-    if (phase === 'catch') this.catchStart = Date.now();
     const resultArrived = phase === 'catch' && this.snapshot.fishId === null && fishId !== null;
     if (resultArrived) {
       // 획득 카운트다운은 서버 결과가 도착한 시각부터 센다
@@ -718,8 +757,7 @@ export class GameFieldEngine {
 
     this.waitBiteMs = null;
     const fish = this.snapshot.fishId ? findAnyFish(this.snapshot.fishId) : undefined;
-    const rodLevel = this.isEvent2() ? EVENT2_STANDARD_SPEC.rodLevel : this.game.rod;
-    const ms = phaseDurationMs(phase, rodLevel, undefined, fish?.rarity);
+    const ms = this.phaseMs(phase, fish?.rarity);
     this.armPhaseTimer(this.phaseStartAt + ms, phase);
   }
 

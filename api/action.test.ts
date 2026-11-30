@@ -44,6 +44,31 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
     expect(res.body).toEqual({ error: 'method-not-allowed' });
   });
 
+  it('프리렌더·프리페치 POST 요청은 403 prerender-blocked로 거부하고 GET 워밍 핑은 허용한다', async () => {
+    const postRes = mkRes();
+    await handler({
+      method: 'POST',
+      headers: { 'x-build-id': 'dev', 'sec-purpose': 'prefetch;prerender' },
+    } as never, postRes as never);
+    expect(postRes.statusCode).toBe(403);
+    expect(postRes.body).toEqual({ error: 'prerender-blocked' });
+
+    const postPurpose = mkRes();
+    await handler({
+      method: 'POST',
+      headers: { purpose: 'prefetch' },
+    } as never, postPurpose as never);
+    expect(postPurpose.statusCode).toBe(403);
+    expect(postPurpose.body).toEqual({ error: 'prerender-blocked' });
+
+    const getRes = mkRes();
+    await handler({
+      method: 'GET',
+      headers: { 'sec-purpose': 'prefetch;prerender' },
+    } as never, getRes as never);
+    expect(getRes.statusCode).toBe(204);
+  });
+
   it('배포 식별자 불일치(또는 부재)면 426 — 낡은 탭 차단', async () => {
     const res = mkRes();
     await handler({ method: 'POST', headers: {} } as never, res as never);
@@ -109,12 +134,13 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
     expect(SKIP_DETAIL.has('levelUpArtifact')).toBe(true); // 레벨 맵과 재료도 blob이라 같은 기준
     expect(SKIP_DETAIL.has('boot')).toBe(true);
     // 옷장·쿠폰 액션은 골드와 blob(외형·가진 모자·사용 쿠폰·아이템)만 바꾼다
-    for (const t of ['redeemCoupon', 'changeClothes', 'buyHat', 'wearHat']) expect(SKIP_DETAIL.has(t), t).toBe(true);
+    for (const t of ['redeemCoupon', 'wearOutfit', 'buyOutfit', 'changeClothes', 'buyHat', 'wearHat']) expect(SKIP_DETAIL.has(t), t).toBe(true);
     // 요리와 기운 설정·기운 변환·물약 사용은 가방 개체를 쓰지 않아 스킵하고, 기운 얻기는 개체를 소비하므로 스킵하지 않는다
     for (const t of ['cook', 'cancelCook', 'eat', 'transmuteEnergy', 'usePotion', 'setEnergyTarget', 'resetEnergyTargets', 'dismissBaitRefund', 'setAutoLockOnCatch']) expect(SKIP_DETAIL.has(t), t).toBe(true);
     expect(SKIP_DETAIL.has('extractEnergy')).toBe(false);
   });
 });
+
 
 describe('guildLogsOf', () => {
   it('일반 전설 또는 form이 생략된 전설 캐치는 fishId만 기록한다', () => {
@@ -223,7 +249,7 @@ describe('fastCatch 지역 누적 보너스 도감 로드', () => {
     const row = makeStateRow(now);
 
     const empty = makeDb([]);
-    mockRolls([0.738, 0.1, 0.5, 0.5]);
+    mockRolls([0.9479, 0.1, 0.5, 0.5]);
     const plain = await fastCatch(empty.db, 'u1', row, 'sea', 'normal', now, NO_GUILD_EFFECTS, false, {}, []);
     expect(plain.ok && plain.result.type === 'catch' && plain.result.fishId).toBe('mackerel');
     expect(empty.execute).toHaveBeenCalledTimes(2);
@@ -231,7 +257,7 @@ describe('fastCatch 지역 누적 보너스 도감 로드', () => {
     const filled = makeDb([
       { fish_id: 'shark', form: 'normal', count: 20, max_size: 200, first_caught: '2026-01-01' },
     ]);
-    mockRolls([0.738, 0.1, 0.5, 0.5]);
+    mockRolls([0.9479, 0.1, 0.5, 0.5]);
     const boosted = await fastCatch(filled.db, 'u1', row, 'sea', 'normal', now, NO_GUILD_EFFECTS, false, {}, []);
     expect(boosted.ok && boosted.result.type === 'catch' && boosted.result.fishId).toBe('seabream');
     expect(filled.execute).toHaveBeenCalledTimes(2);
@@ -242,14 +268,14 @@ describe('fastCatch 지역 누적 보너스 도감 로드', () => {
     const row = makeStateRow(now);
 
     const empty = makeDb([]);
-    mockRolls([0.995, 0.331, 0.5, 0.5]);
+    mockRolls([0.999, 0.331, 0.5, 0.5]);
     const plain = await fastCatch(empty.db, 'u1', row, 'sea', 'normal', now, NO_GUILD_EFFECTS, false, {}, []);
     expect(plain.ok && plain.result.type === 'catch' && plain.result.fishId).toBe('shark');
 
     const filled = makeDb([
       { fish_id: 'moonveil', form: 'normal', count: 10, max_size: 100, first_caught: '2026-01-01' },
     ]);
-    mockRolls([0.995, 0.331, 0.5, 0.5]);
+    mockRolls([0.999, 0.331, 0.5, 0.5]);
     const boosted = await fastCatch(filled.db, 'u1', row, 'sea', 'normal', now, NO_GUILD_EFFECTS, false, {}, []);
     expect(boosted.ok && boosted.result.type === 'catch' && boosted.result.fishId).toBe('moonveil');
     expect(filled.execute).toHaveBeenCalledTimes(2);

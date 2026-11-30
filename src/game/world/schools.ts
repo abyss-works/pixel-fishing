@@ -16,11 +16,17 @@ import { canMove } from './engine';
 export const GENERAL_SCHOOLS = { min: 7, max: 8 } as const;
 export const SPECIAL_SCHOOLS = { min: 1, max: 2 } as const;
 
-/** 어군 사이 최소 간격(px) = 캐스팅 판정 반경(CAST_RANGE 40)의 2.5배.
+/** 어군 사이 최소 간격(px) = 캐스팅 판정 반경(CAST_RANGE 48)의 2.5배.
  *  두 어군이 한 캐스팅 반경에 함께 들어오지 않고(2배 초과), 마커 24px가 겹쳐 보이지 않는다.
  *  밸런스 상수를 여기서 import하면 층서(rules → world)가 뒤집히므로 값을 두고 테스트가 대조한다.
  *  항구 앞(스폰·접안 트리거) 여유로도 같은 값을 쓴다 — 접안 직후 바로 캐스팅되지 않게. */
-export const SCHOOL_MIN_GAP = 100;
+export const SCHOOL_MIN_GAP = 120;
+
+/** 날짜변경선(동서 원통의 이음새) 양쪽 각 120px — 경도 3.75°.
+ *  낚시 사거리(CAST_RANGE 48px)의 2.5배라, 경계에 플레이어가 있어도 반대편 어군과의 최단
+ *  거리가 120px 이상이다. 즉 경계를 걸친 낚싯줄·점프 쌍이 아예 생기지 않는다.
+ *  SCHOOL_MIN_GAP과 같은 값이라 경계 밖 첫 어군의 간격 규칙과도 일관된다. */
+export const SEAM_SCHOOL_DEAD_ZONE = 120;
 
 /** 일반 해역 첫 어군의 대응 항구 출항점 기준 근접 반경(px) */
 export const HARBOR_NEARBY_RANGE = { min: SCHOOL_MIN_GAP, max: 220 } as const;
@@ -29,6 +35,8 @@ const NEARBY_HARBOR: Partial<Record<SpotId, Point>> = {
   sea: HARBORS.harbor.departure,
   indian: HARBORS.colombo.departure,
   mozstrait: HARBORS.toamasina.departure,
+  // 특수 해역에도 근접 링을 적용한다 — 넓은 폴리냐에서 니올레순항 앞 첫 어군을 찾기 쉽게
+  svalbard: HARBORS.nyalesund.departure,
 };
 
 export function schoolsOf(region: RegionId, day: string): School[] {
@@ -117,7 +125,10 @@ function candidatesByZone(): Map<ZoneId, number[]> {
       if (!def?.water || !def.zone || !reachable[local] || nearLand(c, r)) continue;
       const idx = cellIndex(map, c, r);
       const { x, y } = indexCenter(map, idx);
-      if (nearHarbor(x, y) || !canMove(WORLD, x, y)) continue; // 창 가장자리 여유(동단 열)는 통행 불가
+      // 날짜변경선 양쪽 데드존 — 경계를 걸친 낚시 쌍을 없애려 여기서 후보를 빼 두면
+      // 날짜 시드 배치·항구 앞 우선 배치·미니맵 점이 모두 자동으로 이 규칙을 따른다.
+      if (x < SEAM_SCHOOL_DEAD_ZONE || x >= WORLD.bounds.w - SEAM_SCHOOL_DEAD_ZONE) continue;
+      if (nearHarbor(x, y) || !canMove(WORLD, x, y)) continue; // 항구 앞·건물·통행 불가 칸 제외
       let list = out.get(def.zone);
       if (!list) out.set(def.zone, list = []);
       list.push(idx);
@@ -125,6 +136,12 @@ function candidatesByZone(): Map<ZoneId, number[]> {
   }
   candidateCache = out;
   return out;
+}
+
+/** 존의 어군 후보 칸(전지구 격자 인덱스) — 후보 수를 직접 확인하는 조회 뷰.
+ *  배치 규칙(그 존 물·스폰에서 닿음·8방향 육지 없음·항구 여유·데스존·통행)을 그대로 쓴 캐시를 읽는다. */
+export function candidateCellsOf(zone: ZoneId): readonly number[] {
+  return candidatesByZone().get(zone) ?? [];
 }
 
 // ---------- 생성 ----------
@@ -155,7 +172,7 @@ export function generateWorldSchools(day: string): School[] {
       !placed.some(s => Math.hypot(s.x - x, s.y - y) < SCHOOL_MIN_GAP);
     let n = 0;
 
-    // 일반 해역은 대응 항구 출항점 근접 링에서 자기 존 유효 후보 중 첫 어군 1개를 우선 고른다
+    // 대응 항구가 있는 해역은 그 출항점 근접 링에서 자기 존 유효 후보 중 첫 어군 1개를 우선 고른다
     const departure = NEARBY_HARBOR[spot];
     if (departure && count > 0) {
       const nearPool = pool.filter(idx => {

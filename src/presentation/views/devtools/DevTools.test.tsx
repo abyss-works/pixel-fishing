@@ -185,7 +185,7 @@ describe('6개 묶음과 기능 UI', () => {
   it('이사 코드 대화상자는 개발 도구 패널 밖 devtools 층에 열리고 토스트는 해요체를 쓴다', async () => {
     const setToast = vi.fn();
     const writeText = vi.fn().mockRejectedValueOnce(new Error('blocked')).mockResolvedValueOnce(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const { dispatch } = show('local', { setToast });
     fireEvent.click(screen.getByRole('button', { name: '계정·스냅샷' }));
 

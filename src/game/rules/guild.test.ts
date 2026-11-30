@@ -12,6 +12,7 @@ import {
   guildEnhanceResetCost, maxEnhancePoints, remainingEnhancePoints, usedEnhancePoints,
   GUILD_RENAME_COST, parseJoinVia, renameBlock, renameOutcome,
   PUBLIC_GUILD_SORTS, parsePublicGuildSort,
+  GUILD_REJOIN_COOLDOWN_MS, guildRejoinCooldownUntil, guildRejoinRemainingMs, formatGuildCooldownRemaining,
 } from './guild';
 
 describe('길드 이름', () => {
@@ -62,11 +63,12 @@ describe('가입 방식', () => {
     expect(joinOutcome('closed', 3)).toBe('closed');
   });
 
-  it('초대 링크로 오면 승인 가입도 바로 들어온다. 닫힘과 인원 가득은 링크로 와도 받지 않는다', () => {
-    expect(joinOutcome('approval', 3, 'link')).toBe('join');
+  it('유효한 초대 키로 오면 승인 가입도 바로 들어온다. 닫힘과 인원 가득은 키가 있어도 받지 않는다', () => {
+    expect(joinOutcome('approval', 3, 'link', true)).toBe('join');
+    expect(joinOutcome('approval', 3, 'link')).toBe('request');
     expect(joinOutcome('open', 3, 'link')).toBe('join');
-    expect(joinOutcome('closed', 3, 'link')).toBe('closed');
-    expect(joinOutcome('approval', GUILD_MAX_MEMBERS, 'link')).toBe('guild-full');
+    expect(joinOutcome('closed', 3, 'link', true)).toBe('closed');
+    expect(joinOutcome('approval', GUILD_MAX_MEMBERS, 'link', true)).toBe('guild-full');
     expect(joinOutcome('approval', 3, 'code')).toBe('request');
   });
 
@@ -297,9 +299,9 @@ describe('길드 성장 — 기여', () => {
     expect(contributionFor(5_000, named)).toEqual({ fame: 2_500, clears: 1_000 });
   });
 
-  it('기여의 하루는 게임 날짜다(한국 시간 새벽 4시 경계)', () => {
-    expect(contributionDayOf('2026-11-05T18:59:59Z')).toBe('2026-11-05'); // KST 03:59
-    expect(contributionDayOf('2026-11-05T19:00:00Z')).toBe('2026-11-06'); // KST 04:00
+  it('기여의 하루는 게임 날짜다(한국 시간 새벽 6시 경계)', () => {
+    expect(contributionDayOf('2026-11-05T20:59:59Z')).toBe('2026-11-05'); // KST 05:59
+    expect(contributionDayOf('2026-11-05T21:00:00Z')).toBe('2026-11-06'); // KST 06:00
   });
 });
 
@@ -386,12 +388,12 @@ describe('길드 이름 바꾸기', () => {
     expect(renameOutcome(leader, { ...base, taken: true })).toEqual({ ok: false, error: 'name-taken' });
   });
 
-  it('같은 게임 날짜(한국 시간 새벽 4시 경계)에 이미 바꿨으면 거절한다', () => {
-    // 11월 6일 04:00 KST = 11월 5일 19:00Z
-    const nowISO = '2026-11-06T18:59:00.000Z';
-    expect(renameOutcome(leader, { ...base, nowISO, lastRenamedAt: '2026-11-05T19:00:00.000Z' }))
+  it('같은 게임 날짜(한국 시간 새벽 6시 경계)에 이미 바꿨으면 거절한다', () => {
+    // 11월 6일 06:00 KST = 11월 5일 21:00Z
+    const nowISO = '2026-11-06T20:59:00.000Z';
+    expect(renameOutcome(leader, { ...base, nowISO, lastRenamedAt: '2026-11-05T21:00:00.000Z' }))
       .toEqual({ ok: false, error: 'renamed-today' });
-    expect(renameOutcome(leader, { ...base, nowISO: '2026-11-06T19:00:00.000Z', lastRenamedAt: '2026-11-06T18:59:00.000Z' }))
+    expect(renameOutcome(leader, { ...base, nowISO: '2026-11-06T21:00:00.000Z', lastRenamedAt: '2026-11-06T20:59:00.000Z' }))
       .toEqual({ ok: true });
   });
 
@@ -417,5 +419,34 @@ describe('공개 길드 목록 정렬', () => {
     expect(parsePublicGuildSort('unknown')).toBeNull();
     expect(parsePublicGuildSort('')).toBeNull();
     expect(parsePublicGuildSort(null)).toBeNull();
+  });
+});
+
+describe('길드 재가입 대기', () => {
+  it('재가입 대기 기간은 20시간이고 종료 시각을 계산한다', () => {
+    expect(GUILD_REJOIN_COOLDOWN_MS).toBe(20 * 3_600_000);
+    const leftAtMs = Date.parse('2026-11-27T00:00:00.000Z');
+    expect(guildRejoinCooldownUntil(leftAtMs)).toBe(leftAtMs + 20 * 3_600_000);
+  });
+
+  it('남은 대기 시간은 종료 시각이 없거나 지났으면 0이고, 아직 남았으면 차이를 돌려준다', () => {
+    const untilMs = 1_000_000;
+    expect(guildRejoinRemainingMs(null, 500_000)).toBe(0);
+    expect(guildRejoinRemainingMs(untilMs, untilMs)).toBe(0);
+    expect(guildRejoinRemainingMs(untilMs, untilMs + 1)).toBe(0);
+    expect(guildRejoinRemainingMs(untilMs, untilMs - 1)).toBe(1);
+    expect(guildRejoinRemainingMs(untilMs, 400_000)).toBe(600_000);
+  });
+
+  it('남은 대기 시간 표시는 분 올림(최소 1분)으로 시간과 분을 반환한다', () => {
+    expect(formatGuildCooldownRemaining(0)).toBe('1분');
+    expect(formatGuildCooldownRemaining(-5_000)).toBe('1분');
+    expect(formatGuildCooldownRemaining(1)).toBe('1분');
+    expect(formatGuildCooldownRemaining(60_000)).toBe('1분');
+    expect(formatGuildCooldownRemaining(59 * 60_000)).toBe('59분');
+    expect(formatGuildCooldownRemaining(59 * 60_000 + 1_000)).toBe('1시간');
+    expect(formatGuildCooldownRemaining(60 * 60_000)).toBe('1시간');
+    expect(formatGuildCooldownRemaining(19 * 3_600_000 + 42 * 60_000)).toBe('19시간 42분');
+    expect(formatGuildCooldownRemaining(20 * 3_600_000)).toBe('20시간');
   });
 });

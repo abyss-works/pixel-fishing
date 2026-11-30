@@ -3,6 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   todayKST, lastNDays, fmtNum, fmtPct, fmtDT,
+  toLocalInputValue, isoToLocalInput,
   fillSeries, percentile, sumLast, eventSummary, EVENT_LABELS,
 } from './metrics';
 
@@ -29,15 +30,23 @@ describe('포맷', () => {
     expect(fmtNum(12_340)).toBe('1.2만');
     expect(fmtNum(100_000_000)).toBe('1억');
     expect(fmtNum(234_500_000)).toBe('2.3억');
-    expect(fmtNum(NaN)).toBe('—');
+    expect(fmtNum(NaN)).toBe('--');
   });
 
   it('fmtPct / fmtDT', () => {
     expect(fmtPct(33.333)).toBe('33.3%');
-    expect(fmtPct(null)).toBe('—');
-    expect(fmtDT(null)).toBe('—');
-    expect(fmtDT('not-a-date')).toBe('—');
+    expect(fmtPct(null)).toBe('--');
+    expect(fmtDT(null)).toBe('--');
+    expect(fmtDT('not-a-date')).toBe('--');
     expect(fmtDT('2026-08-27T15:30:00.000Z')).toMatch(/^08-28 00:30$/); // KST 변환
+  });
+
+  it('toLocalInputValue / isoToLocalInput', () => {
+    const sample = new Date(2026, 10, 27, 9, 5, 0, 0);
+    expect(toLocalInputValue(sample.getTime())).toBe('2026-11-27T09:05');
+    expect(isoToLocalInput(sample.toISOString())).toBe('2026-11-27T09:05');
+    expect(isoToLocalInput(null)).toBe('');
+    expect(isoToLocalInput('invalid-date')).toBe('');
   });
 });
 
@@ -70,23 +79,34 @@ describe('eventSummary — 리듀서 payload를 사람 문장으로', () => {
     expect(eventSummary('catch', {
       fishId: 'carp', form: 'variant', judgment: 'perfect',
       size: 21.5, spot: 'pond', bait: 'bait-rare', isNew: true,
-    })).toBe('carp(돌연변이) · PERFECT · 21.5cm · @pond · 미끼:bait-rare · NEW');
+    })).toBe('carp(돌연변이)\nPERFECT\n21.5cm\n@pond\n미끼:bait-rare\nNEW');
   });
 
   it('경제 액션 — 유입은 +, 지출은 −로 읽힌다', () => {
+    expect(EVENT_LABELS.buyHat).toBe('모자 구매');
     expect(eventSummary('sell', { gold: 1200, count: 3 })).toBe('3마리 +1,200G');
     expect(eventSummary('upgradeRod', { toLevel: 5, cost: 850 })).toBe('Lv5 −850G');
+    expect(eventSummary('buyHat', { hat: 'cap-red', cost: 1200 })).toBe('cap-red −1,200G');
+    expect(eventSummary('buyHat', { cost: 1200 })).toBe('? −1,200G');
     expect(eventSummary('buyBait', { bait: 'bait-rare', count: 10, cost: 500 }))
       .toBe('bait-rare ×10 −500G');
     expect(eventSummary('import', { gold: 2_340_000_000, fame: 100_000_000 }))
-      .toBe('골드 23.4억 · 명성 1억');
+      .toBe('골드 23.4억\n명성 1억');
+  });
+
+  it('코스튬 입기·벗기와 우편 코스튬 첨부를 이름으로 읽는다', () => {
+    expect(EVENT_LABELS.wearCostume).toBe('코스튬 입기');
+    expect(eventSummary('wearCostume', { costume: 'snowman' })).toBe('눈사람 입기');
+    expect(eventSummary('wearCostume', { costume: null })).toBe('코스튬 벗기');
+    expect(eventSummary('claimMail', { mailId: 3, gold: 0, costumes: ['snowman'] }))
+      .toBe('우편 3 +0G 코스튬 눈사람');
   });
 
   it('catch — 걸린 도시락 슬롯은 미끼 슬롯 앞에 보인다', () => {
     expect(eventSummary('catch', { fishId: 'carp', judgment: 'auto', spot: 'pond', lunch: 'cook-lunch-bite' }))
-      .toBe('carp · AUTO · @pond · 도시락:cook-lunch-bite');
+      .toBe('carp\nAUTO\n@pond\n도시락:cook-lunch-bite');
     expect(eventSummary('catch', { fishId: 'carp', judgment: 'good', spot: 'pond', lunch: 'cook-lunch-bite', bait: 'cook-bait-rare' }))
-      .toBe('carp · GOOD · @pond · 도시락:cook-lunch-bite · 미끼:cook-bait-rare');
+      .toBe('carp\nGOOD\n@pond\n도시락:cook-lunch-bite\n미끼:cook-bait-rare');
   });
 
   it('요리 액션 — 기운 얻기, 조리, 아이템 사용은 이름표와 한 줄 요약이 있다', () => {
@@ -115,7 +135,7 @@ describe('eventSummary — 리듀서 payload를 사람 문장으로', () => {
     expect(eventSummary('adminRestrict', { adminId })).toBe('관리자 abcdef01');
     expect(eventSummary('adminUnrestrict', { adminId })).toBe('관리자 abcdef01');
     expect(eventSummary('adminResetLink', { adminId, expiresAt: '2026-11-05T01:00:00.000Z' }))
-      .toBe('관리자 abcdef01 · 11-05 10:00까지');
+      .toBe('관리자 abcdef01\n11-05 10:00까지');
     expect(EVENT_LABELS.adminRestrict).toBe('관리자 제재');
     expect(EVENT_LABELS.levelUpArtifact).toBe('유물 강화');
     expect(eventSummary('levelUpArtifact', { artifact: 'wreck-compass', level: 3 })).toBe('wreck-compass Lv.3');

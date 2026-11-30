@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { GameState } from '../../../game/rules/logic';
 import type { GameAction } from '../../../game/rules/actions';
@@ -10,7 +10,7 @@ import { useBountyAlerts } from '../../../features/bounty/service/useBountyAlert
 import { sendNotice } from '../../../features/display/model/toastPolicy';
 import { useSlotExpiryAlerts } from '../../../features/kitchen/service/useSlotExpiryAlerts';
 import type { DispatchResult, MaybePromise } from '../../../features/gameplay/service/types';
-import { BASE_PACKS, REGION_PACKS, boardingOf } from '../../../game/world';
+import { BASE_PACKS, REGION_PACKS, boardingOf, resumePoint } from '../../../game/world';
 import type { FurnitureId, Point, SceneRef } from '../../../game/world';
 import type { BaseId, RegionId } from '../../../game/content/places';
 import { zoneById } from '../../../game/content/zones';
@@ -49,6 +49,7 @@ import MobileEventHudButton from '../overlays/events/MobileEventHudButton';
 import EventsModal from '../overlays/events/EventsModal';
 import { hasActiveEvents, hasEventsAlert } from '../../../features/events/model/events';
 import { useEvents } from '../../../features/events/service/useEvents';
+import { clearEventReturn, readEventReturn, rememberEventReturn } from '../../../features/events/service/eventReturnSpot';
 import MailboxModal from '../overlays/mailbox/MailboxModal';
 import FriendsModal from '../overlays/friends/FriendsModal';
 import GuildModal from '../overlays/guild/GuildModal';
@@ -82,10 +83,12 @@ import { useLiveNickSync } from '../../../features/live/service/useLiveNickSync'
 import { useNotices } from '../../../features/live/service/useNotices';
 import { useSpotState } from '../../../features/travel/service/useSpotState';
 import TraceCard from '../overlays/bounty/TraceCard';
-import AwayCard from '../overlays/away/AwayCard';
+import RewardCard from '../overlays/rewards/RewardCard';
+import type { RewardWindow } from '../../../features/display/model/rewardsDue';
+import AwayNotice from '../overlays/away/AwayNotice';
 import AwayReportModal from '../overlays/away/AwayReportModal';
 import { awayLineText } from '../overlays/away/awayText';
-import { useAwayReport } from '../../../features/away/service/useAwayReport';
+import { serverIdleAvailable, useAwayReport } from '../../../features/away/service/useAwayReport';
 import PresenceChip from '../overlays/live/PresenceChip';
 import ChatBar from '../overlays/live/ChatBar';
 import NoticeModal from '../overlays/live/NoticeModal';
@@ -108,6 +111,9 @@ import { useBlockZoom } from '../../layouts/useBlockZoom';
 import { keyboardStyle, useVisibleBox } from '../../layouts/visibleBox';
 import { HOTKEY_TIER, hasModifier, useKeyScope } from '../../ui/hotkeys';
 import { windowHostRef } from '../../ui/windowLayer';
+import { usePipMonitor } from '../../../features/pip/service/usePipMonitor';
+import PipMonitorPortal, { PipHudButton } from '../../ui/pip/PipMonitorPortal';
+import pipMonitorCss from '../../ui/pip/pipMonitor.css?inline';
 
 interface GameViewProps {
   game: GameState;
@@ -225,6 +231,7 @@ export default function GameView(props: GameViewProps) {
   // 길드 보너스는 서버가 적용한다. 화면은 서버가 알려 준 레벨과 효과를 보이기만 한다(스탯 창 보너스 탭, 가방 칸)
   const guildBonus = guild ? { level: guild.growth.level, effects: guild.effects, bonuses: guild.bonuses } : null;
   const bagBonus = guildBonus?.effects.bag ?? 0;
+  const pip = usePipMonitor({ game, scene, bagBonus, pipCss: pipMonitorCss });
   useBagFullAlert(selectBagStatus(game, bagBonus).full);
   useFriendAlerts(props.account !== null, props.setToast);
   useGuildAlerts(props.account !== null, props.setToast, guild);
@@ -237,13 +244,22 @@ export default function GameView(props: GameViewProps) {
   const [accountSailIntent, setAccountSailIntent] = useState(false);
   const [manageAccountOpen, setManageAccountOpen] = useState(false);
   const inviteReady = invite.code !== null && props.syncState === 'on' && !accountOpen && props.blocker == null;
-  // 방치 결과 보고 — 돌아오면 메시지 창에 한 줄, 오래 비웠으면 알림 카드. 카드의 자세히가 결과 창을 연다
+  // 방치 결과 보고 — 돌아오거나 재접속하면 서버 방치 큐를 소모한 뒤 메시지 창에 한 줄, 알림 카드를 띄운다
+  const settleIdle = useCallback(async (keepActive: boolean) => {
+    try {
+      const res = await props.dispatch({ type: 'settleIdle', keepActive });
+      if (res.status === 'ok' && res.result.type === 'idleSettled' && res.result.summary) {
+        return res.result.summary as import('../../../game/rules/away').AwaySummary;
+      }
+    } catch { /* 정산 실패는 다음 복귀에서 재시도 */ }
+    return null;
+  }, [props.dispatch]);
   const away = useAwayReport((s, hasCard) => sendNotice(props.setToast, {
     kind: 'away.summary',
     text: awayLineText(s),
     toastText: `귀환 정산 ${fmtNum(s.catches)}마리 포획`,
     suppressIfAwayCardVisible: hasCard,
-  }));
+  }), { settleIdle, ready: saveReady && serverIdleAvailable });
   const [awayOpen, setAwayOpen] = useState(false);
   const closeAway = () => { setAwayOpen(false); away.dismiss(); };
   const log = chat.enabled
@@ -410,6 +426,11 @@ export default function GameView(props: GameViewProps) {
     setStatsOpen(open => !open);
   };
   const openQuests = () => setQuestsOpen(open => !open);
+  const openRewardWindow = (target: RewardWindow) => {
+    if (target === 'quests') setQuestsOpen(true);
+    else if (target === 'achievements') setAchievementsOpen(true);
+    else setMailboxOpen(true);
+  };
   // 승부 결과 확정 — 서버가 도감·진행도·도전권을 바꾼다. 실패는 감사만 남아 창을 그대로 둔다
   const resolveEncounter = (r: EncounterResult) => {
     if (!encounter) return;
@@ -433,6 +454,8 @@ export default function GameView(props: GameViewProps) {
   };
   const isEventZone = scene.kind === 'region' && scene.id === 'championship';
   const onOpenMap = () => setWorldMapOpen(true);
+  /** 이벤트 구역 입장 전 자리 — 엔진 프레임이 채우는 현재 좌표를 입장 순간에 읽는다 */
+  const playerPosRef = useRef<Point | null>(null);
 
   const enterEventZone = (eventId: string) => {
     if (trip || eventTrip || eventBusy) return;
@@ -453,6 +476,8 @@ export default function GameView(props: GameViewProps) {
     if (eventTrip.mode === 'enter') {
       const settled = await settleAction(() => props.dispatch({ type: 'enterEventZone', eventId: eventTrip.eventId }));
       if (settled.ok) {
+        const pos = playerPosRef.current ?? props.entryPos;
+        if (pos) rememberEventReturn(props.uid, props.scene, pos);
         resetPanels();
         props.onPlace({ kind: 'region', id: 'championship' }, REGION_PACKS.championship.spawn);
         sendNotice(props.setToast, {
@@ -482,7 +507,13 @@ export default function GameView(props: GameViewProps) {
         ? ({ kind: 'region', id: 'village' } as const)
         : ({ kind: 'base', id: 'harbor' } as const);
       const dest = nextLocation ?? fallbackDest;
-      props.onPlace(dest);
+      const remembered = dest.kind === 'region' ? readEventReturn(props.uid) : null;
+      const entry = remembered && remembered.scene.kind === 'region' && remembered.scene.id === dest.id
+        ? resumePoint(dest.id, { region: dest.id, x: remembered.x, y: remembered.y })
+        : null;
+      clearEventReturn(props.uid);
+      if (entry) props.onPlace(dest, entry);
+      else props.onPlace(dest);
       const destName = dest.kind === 'base'
         ? BASE_PACKS[dest.id].name
         : REGION_PACKS[dest.id].info.shortName;
@@ -554,8 +585,8 @@ export default function GameView(props: GameViewProps) {
           <BaseMenu key={scene.id} base={scene.id} game={game} onFacility={onFacility} locked={transitionLocked} accountState={accountState} />
         ) : (
           <Field key={scene.id} region={scene.id} game={game} dispatch={props.dispatch} setToast={props.setToast}
-                 onScene={go} guest={isConfirmedGuest(props.account, props.accountChecked)} onGuestBlocked={onGuestBlocked} paused={encounter !== null || props.blocker != null}
-                 initialPos={props.entryPos ?? undefined} placeSeq={props.placeSeq}
+                 onScene={go} onLeaveEventZone={leaveEventZone} guest={isConfirmedGuest(props.account, props.accountChecked)} onGuestBlocked={onGuestBlocked} paused={encounter !== null || props.blocker != null}
+                 initialPos={props.entryPos ?? undefined} playerPosRef={playerPosRef} placeSeq={props.placeSeq}
                  locked={transitionLocked} statusSlot={statusSlot} catchSlot={catchSlot} uid={props.uid} saveVersion={props.saveVersion} />
         )}
 
@@ -578,16 +609,20 @@ export default function GameView(props: GameViewProps) {
                    channels={chat.enabled ? FILTER_CHANNELS : undefined}
                    disabledChannels={guild === null ? GUILD_OFF : undefined}
                    onOpenStats={openStats} onOpenEffects={() => setEffectsOpen(open => !open)} onOpenMap={isEventZone ? undefined : onOpenMap}
-                   notice={atSea || (away.report && !awayOpen) ? (
-                     <div className="flex flex-col gap-2">
+                   notice={(
+                     <>
                        {away.report && !awayOpen && (
-                         <AwayCard report={away.report} onClose={away.dismiss} onDetail={() => setAwayOpen(true)} />
+                         <AwayNotice atSea={atSea} report={away.report} onClose={away.dismiss} onDetail={() => setAwayOpen(true)} />
                        )}
+                       <RewardCard game={game} accountState={accountState} onOpen={openRewardWindow} />
                        {atSea && <TraceCard onTrack={setTracking} />}
-                     </div>
-                   ) : null}
-                   chips={showPresence ? <PresenceChip region={region} onOpen={() => setPlayersOpen(true)} /> : null}
+                     </>
+                   )}
+                   presenceChip={showPresence ? <PresenceChip region={region} onOpen={() => setPlayersOpen(true)} /> : null}
                    badge={props.badge} accountState={accountState}
+                   pipButton={!mobile && pip.supported ? (
+                     <PipHudButton open={pip.isOpen} onToggle={() => void pip.togglePip()} />
+                   ) : undefined}
                    eventButton={activeEvents ? (
                      mobile ? (
                        <MobileEventHudButton
@@ -607,6 +642,7 @@ export default function GameView(props: GameViewProps) {
                      <GameMenu game={game} account={props.account} accountState={accountState} setToast={props.setToast} onQuests={openQuests}
                                onAchievements={() => setAchievementsOpen(true)}
                                onFortune={() => setFortuneOpen(true)}
+                               onRanking={() => setRankingOpen(true)}
                                onGuild={() => setGuildOpen(true)} onFriends={() => setFriendsOpen(true)}
                                onMailbox={() => setMailboxOpen(true)} />
                    )} />
@@ -669,7 +705,7 @@ export default function GameView(props: GameViewProps) {
         {friendsOpen && <FriendsModal setToast={props.setToast} onClose={() => setFriendsOpen(false)} />}
         {guildOpen && <GuildModal gold={game.gold} artifacts={game} setToast={props.setToast} onGoldChanged={props.onResync} onClose={() => setGuildOpen(false)} />}
         {inviteReady && invite.code && (
-          <GuildInviteDialog code={invite.code} account={props.account} setToast={props.setToast}
+          <GuildInviteDialog code={invite.code} inviteKey={invite.key} account={props.account} setToast={props.setToast}
                              onAccount={() => openAccount(false)} onClose={invite.clear} />
         )}
         <GoogleReturn setToast={props.setToast} progress={progress}
@@ -735,6 +771,7 @@ export default function GameView(props: GameViewProps) {
 
       <GameTabs
         region={region}
+        eventDex={eventsSnap?.eventDex}
         activeTab={activeTab} setActiveTab={setActiveTab}
         sheetOpen={sheetOpen} onSheetOpenChange={setSheetOpen}
         manageAccountOpen={manageAccountOpen} onManageAccountOpenChange={setManageAccountOpen}
@@ -743,6 +780,34 @@ export default function GameView(props: GameViewProps) {
         account={props.account} accountChecked={props.accountChecked} accountFailed={props.accountFailed} uid={props.uid} onAuthChanged={props.onAuthChanged}
         nickname={props.nickname} profileStatus={props.profileStatus} onRename={props.onRename}
       />
+
+      {pip.isOpen && pip.pipWindow && (
+        <PipMonitorPortal
+          pipWindow={pip.pipWindow}
+          gameTabActive={pip.gameTabActive}
+          spotInfo={pip.spotInfo}
+          look={pip.avatarLook}
+          fishingActive={pip.fishingActive}
+          bagCount={pip.bag.count}
+          bagCap={pip.bag.cap}
+          bagPercent={pip.bag.percent}
+          bagFull={pip.bag.full}
+          bagTone={pip.bagTone}
+          clockText={pip.clockText}
+          daytime={pip.daytime}
+          displayGameHour={pip.displayGameHour}
+          getLiveGameHour={pip.getLiveGameHour}
+          fishArtStyle={pip.fishArtStyle}
+          recentCatches={pip.recentCatches}
+          leapTrigger={pip.leapTrigger}
+          catchFxSeq={pip.catchFxSeq}
+          exitingLogItem={pip.exitingLogItem}
+          scalePreset={pip.scalePreset}
+          zoom={pip.zoom}
+          onCycleScale={pip.cycleScale}
+          onFocusGameTab={pip.focusGameTab}
+        />
+      )}
 
       {props.blocker}
     </div>

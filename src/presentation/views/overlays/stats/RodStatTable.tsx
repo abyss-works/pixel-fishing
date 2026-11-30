@@ -10,7 +10,7 @@ import type { TipRow } from '../../../ui/Tip';
 import { splitTipLines } from '../../../ui/tipText';
 import { FIT_LABEL, FIT_TONE, goodText, idleRows, idleText } from './statsText';
 
-// 낚싯대 수치: 고른 해역 기준의 유효 스탯을 두 열 목록으로 보인다. 입질 대기와 방치 페널티는 해역 대비 상대치이고,
+// 낚싯대 수치: 고른 해역 기준의 유효 스탯을 두 열 목록으로 보인다. 입질 대기와 방치 배수는 해역 대비 상대치이고,
 // 보정이 있으면 값의 툴팁으로 내역을 본다. 바 시간(sweep)만 레벨과 파워에 무관한 절대치다.
 // 값은 스탯 선택자에서 오고 여기서 규칙을 재계산하지 않는다.
 
@@ -51,7 +51,7 @@ export function FitText({ fit, className }: { fit: SpotFit; className?: string }
 }
 
 const perfectText = (row: StatsSpotRow): string =>
-  row.data.powerZones.red > 0 ? `${Math.round(row.data.powerZones.red)}%` : row.data.powerZones.yellow > 0 ? '-' : '파워 부족';
+  row.data.underpowered ? '파워 부족' : row.data.powerZones.red > 0 ? `${Math.round(row.data.powerZones.red)}%` : '-';
 
 /** 한 줄: 이름은 왼쪽(보조색), 값은 오른쪽 */
 function RodStatLine({ label, children }: { label: ReactNode; children: ReactNode }) {
@@ -72,11 +72,11 @@ export default function RodStatTable({ row }: { row: StatsSpotRow }) {
         </RodStatLine>
       </ul>
       <ul className="flex flex-col">
-        <RodStatLine label={<Tip text={<TipCard title="PERFECT 영역" bullets={['가운데에 열리는 빨간 영역이에요.', `파워가 기준 파워보다 ${POWER_RULES.redMinExcess} 넘게 높으면 생겨요.`]} />}>PERFECT 영역</Tip>}>
+        <RodStatLine label={<Tip text={<TipCard title="PERFECT 영역" bullets={['가운데에 열리는 빨간 영역이에요.', `파워가 기준 파워보다 ${POWER_RULES.perfectFromLevel}레벨 높으면 생겨요.`]} />}>PERFECT 영역</Tip>}>
           {perfectText(row)}
         </RodStatLine>
-        <RodStatLine label={<Tip text={<TipCard title="방치 효율" bullets={splitTipLines(autoPenaltyHelpText())} />}>방치 효율</Tip>}>
-          {idleDetail ? <Tip text={<TipCard title="방치 보정" rows={idleDetail} />}>{idleText(idle)}</Tip> : <span>{idleText(idle)}</span>}
+        <RodStatLine label={<Tip text={<TipCard title="방치 배수" bullets={splitTipLines(autoPenaltyHelpText())} />}>방치 배수</Tip>}>
+          {idleDetail ? <Tip text={<TipCard title="방치 배수 내역" rows={idleDetail} />}>{idleText(idle)}</Tip> : <span>{idleText(idle)}</span>}
         </RodStatLine>
       </ul>
     </div>

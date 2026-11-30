@@ -14,11 +14,14 @@ const NATIVE = [32, 16];
 // 원화 PNG가 아직 없어 몸 형태 기본 격자로 그려지는 어종
 // 원화 PNG 없이 손 수정 격자로만 두는 어종·네임드
 const HAND_MADE = new Set([
-  'jasconius', 'gloucester-serpent', 'guabancex',
+  'jasconius', 'gloucester-serpent', 'guabancex', 'kalupiruk', 'aupallovik',
   'bluejack', 'atlanticbonito', 'europeanconger', 'johndory', 'atlanticblueshark', 'oceanmola', 'unreturning',
   'nightalfonsino', 'sunkenecho',
   'sargassumfish', 'americaneel', 'cobia', 'spottedeagleray', 'atlantictarpon', 'unraveledknot',
   'nightporcupine', 'vanishingpoint',
+  'atlanticherring', 'polarcod', 'greenlandhalibut', 'starwolffish', 'greenlandshark', 'nighthalibut',
+  'hafgufa', 'aegir', 'ran', 'capelin', 'arcticflounder', 'greenlandcod', 'nightsquid', 'arcticchar',
+  'nightsalmon', 'stallo', 'tupilaq', 'draugr',
 ]);
 const SHAPE_ONLY = new Set(['orangeroughy', 'kianda', 'kalunga']);
 

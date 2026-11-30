@@ -46,14 +46,15 @@ describe('데이터 무결성', () => {
     for (const s of SPOTS) {
       expect(FISH.some(f => f.spot === s.id), s.name).toBe(true);
     }
-    expect(SPOTS.map(s => s.boatTier)).toEqual([0, 0, 1, 2, 3, 3, 3, 5, 6, 7, 7, 8, 8, 9, 9]);
-    expect(BOATS.map(b => b.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(MAX_BOAT).toBe(9);
+    expect(SPOTS.map(s => s.boatTier)).toEqual([0, 0, 1, 2, 3, 3, 3, 5, 6, 7, 7, 8, 8, 9, 9, 10, 10]);
+    expect(BOATS.map(b => b.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(MAX_BOAT).toBe(10);
   });
 
-  it('남대서양·북대서양: 각 13종(7+6), 전체 어종 120종(낮 92·밤 28)', () => {
-    expect(FISH).toHaveLength(120);
-    expect(FISH.filter(f => !f.night)).toHaveLength(92);
+  it('1-5·1-6·1-7 해역 구성: 전체 어종 138종(낮 104·밤 34)', () => {
+    expect(FISH).toHaveLength(138);
+    expect(FISH.filter(f => !f.night)).toHaveLength(104);
+    expect(FISH.filter(f => f.night === true)).toHaveLength(34);
     const dayOf = (spot: string) => FISH.filter(f => f.spot === spot && !f.night).map(f => f.rarity).sort();
     expect(dayOf('benguela')).toEqual(['common', 'common', 'common', 'epic', 'epic', 'legendary', 'rare']);
     expect(dayOf('sthelena')).toEqual(['common', 'common', 'common', 'epic', 'legendary', 'rare']);
@@ -78,9 +79,9 @@ describe('R11: 추첨', () => {
 });
 
 describe('밤 전용 어종 — 시간대 풀 (game/time.ts)', () => {
-  it('밤 어종 28종 (night 플래그)', () => {
+  it('밤 어종 34종 (night 플래그)', () => {
     const nights = FISH.filter(f => f.night);
-    expect(nights.length).toBe(28);
+    expect(nights.length).toBe(34);
     // 구성: 태평양2=전설1 · 동남아3=영웅/희귀+전설 · 인도양2=희귀/영웅/전설 · 마다가스카르2=희귀/영웅/전설 · 남대서양2=용승대 희귀/전설, 세인트헬레나 영웅/전설 · 북대서양2=아조레스 희귀/전설, 버뮤다 영웅/전설
     const bySpot = (spot: string) => nights.filter(f => f.spot === spot).map(f => f.rarity).sort();
     expect(bySpot('azores')).toEqual(['legendary', 'rare']);
@@ -96,6 +97,8 @@ describe('밤 전용 어종 — 시간대 풀 (game/time.ts)', () => {
     expect(bySpot('comorodeep')).toEqual(['epic', 'legendary', 'rare']);
     expect(bySpot('benguela')).toEqual(['legendary', 'rare']);
     expect(bySpot('sthelena')).toEqual(['epic', 'legendary']);
+    expect(bySpot('svalbard')).toEqual(['epic', 'legendary', 'rare']);
+    expect(bySpot('greenlandfjord')).toEqual(['epic', 'legendary', 'rare']);
   });
 
   it('낮 풀 = night 어종 제외 — 밤 추가가 낮 분포를 안 흔든다', () => {
@@ -180,22 +183,22 @@ describe('밤 전용 어종 — 시간대 풀 (game/time.ts)', () => {
 
 describe('2단 추첨 — 등급 축·개체 축 분리 (v0.6.6)', () => {
   it('등급 실질확률은 개체 수와 무관하게 설계 가중치 비율이다', () => {
-    // 배리어 리프(밸런스 값): 일반74 · 희귀23 · 영웅0 · 전설3
-    const T = 74 + 23 + 3; // 영웅 부재 재균등 + 수역 오버라이드 (100)
+    // 배리어 리프(밸런스 값): 일반47400 · 희귀2300 · 영웅0 · 전설300
+    const T = 47400 + 2300 + 300; // 영웅 부재 재균등 + 수역 오버라이드 (50000)
     const rows = drawRows('barrierreef');
     const sumFishPct = (r: RarityId) => rows.filter(x => x.fish.rarity === r)
       .reduce((s, x) => s + x.fishPct, 0);
     // 행의 gradePct는 "그 등급의 총 확률"이라 모든 개체 행에서 같은 값을 담는다
     for (const x of rows.filter(x => x.fish.rarity === 'common')) {
-      expect(x.gradePct).toBeCloseTo(74 / T * 100, 5);
+      expect(x.gradePct).toBeCloseTo(47400 / T * 100, 5);
     }
     for (const x of rows.filter(x => x.fish.rarity === 'legendary')) {
-      expect(x.gradePct).toBeCloseTo(3 / T * 100, 5); // 오버라이드 3
+      expect(x.gradePct).toBeCloseTo(300 / T * 100, 5); // 오버라이드 300
     }
-    expect(sumFishPct('common')).toBeCloseTo(74 / T * 100, 5);
-    expect(sumFishPct('rare')).toBeCloseTo(23 / T * 100, 5);
+    expect(sumFishPct('common')).toBeCloseTo(47400 / T * 100, 5);
+    expect(sumFishPct('rare')).toBeCloseTo(2300 / T * 100, 5);
     expect(sumFishPct('epic')).toBe(0);
-    expect(sumFishPct('legendary')).toBeCloseTo(3 / T * 100, 5);
+    expect(sumFishPct('legendary')).toBeCloseTo(300 / T * 100, 5);
   });
 
   it('goldEV — drawRows 확률 × 가격과 동치이고, 수역 오버라이드·다이얼을 반영한다', () => {
@@ -203,15 +206,15 @@ describe('2단 추첨 — 등급 축·개체 축 분리 (v0.6.6)', () => {
       .reduce((s, x) => s + x.fishPct / 100 * x.fish.price, 0);
     expect(goldEV('barrierreef')).toBeCloseTo(manual, 6);
     // 회귀 앵커: 중립, GOOD, 방치 대표값
-    expect(goldEV('pond')).toBeCloseTo(35.0, 0);
-    expect(goldEV('barrierreef', { rareMult: 1.6 })).toBeCloseTo(376.8, 0);
-    expect(goldEV('pond', { commonMult: 10 })).toBeCloseTo(7.5, 0);
+    expect(goldEV('pond')).toBeCloseTo(9.7, 0);
+    expect(goldEV('barrierreef', { rareMult: 1.1 })).toBeCloseTo(65.5, 0);
+    expect(goldEV('pond', { commonMult: 10 })).toBeCloseTo(4.0, 0);
   });
 
   it('같은 등급 내 개체는 균등 배분 — 연못 일반 3종 각 74/3%', () => {
     const commons = drawRows('pond').filter(x => x.fish.rarity === 'common');
     expect(commons).toHaveLength(3);
-    for (const x of commons) expect(x.fishPct).toBeCloseTo(7400 / 3 / 10000 * 100, 5);
+    for (const x of commons) expect(x.fishPct).toBeCloseTo(47400 / 3 / 50000 * 100, 5);
     // 개체 가중치는 기본 1 (고도화 예약 축)
     for (const x of drawRows('pond')) expect(x.individualWeight).toBe(1);
   });
@@ -227,8 +230,8 @@ describe('2단 추첨 — 등급 축·개체 축 분리 (v0.6.6)', () => {
       if (f.rarity !== 'common') nonCommon++;
       if (f.rarity === 'legendary') byId.set(f.id, (byId.get(f.id) ?? 0) + 1);
     }
-    expect(nonCommon / N).toBeGreaterThan(0.22);   // 설계 26% ((23+3)/100) ± 여유
-    expect(nonCommon / N).toBeLessThan(0.30);
+    expect(nonCommon / N).toBeGreaterThan(0.04);   // 설계 5.2% ((2300+300)/50000) ± 여유
+    expect(nonCommon / N).toBeLessThan(0.07);
     const [a = 0, b = 0] = [...byId.values()];
     expect(Math.abs(a - b) / Math.max(a, b, 1)).toBeLessThan(0.25); // 두 종 균등
   });
@@ -243,10 +246,10 @@ describe('R14: 판정 배수 (수동 어드밴티지)', () => {
     return rare / n;
   }
   it('PERFECT가 일반보다 희귀 이상 확률이 높다 (통계적)', () => {
-    expect(rareRate(JUDGMENT_MULT.perfect)).toBeGreaterThan(rareRate(JUDGMENT_MULT.normal) + 0.02);
+    expect(rareRate(JUDGMENT_MULT.perfect)).toBeGreaterThan(rareRate(JUDGMENT_MULT.normal) + 0.01);
   });
 
-  it('commonMult(방치 페널티): 일반 가중치를 키우면 희귀 이상 확률이 크게 줄어든다', () => {
+  it('commonMult(파워 미달): 일반 가중치를 키우면 희귀 이상 확률이 크게 줄어든다', () => {
     const rate = (commonMult: number, n = 20000) => {
       let rare = 0;
       for (let i = 0; i < n; i++) {
@@ -257,7 +260,7 @@ describe('R14: 판정 배수 (수동 어드밴티지)', () => {
     const normal = rate(1);   // ≈ 26%
     const idle = rate(10);    // ≈ 3.4% — 수동의 1/10 수준
     expect(idle).toBeLessThan(normal / 5);
-    expect(idle).toBeGreaterThan(0.005); // 그래도 0은 아님 — 방치로도 희귀가 뜬다
+    expect(idle).toBeGreaterThan(0.001); // 그래도 0은 아님 — 방치로도 희귀가 뜬다
   });
 });
 
@@ -311,11 +314,11 @@ describe('R15: 강화/구매 비용', () => {
     }
   });
   it('배 가방: 정크선 500, 범선에서 두 배로 늘어난다', () => {
-    expect(BOATS.map(b => b.bagCap)).toEqual([140, 300, 500, 1000, 1500, 2000, 3000, 4000, 5000]);
+    expect(BOATS.map(b => b.bagCap)).toEqual([140, 300, 500, 1000, 1500, 2000, 3000, 4000, 5000, 6000]);
   });
   it('배 가격과 명성 하한은 확정 값이다', () => {
-    expect(BOATS.map(b => b.price)).toEqual([125, 200, 1250, 2600, 12500, 32000, 125000, 1250000, 12500000]);
-    expect(BOATS.map(b => b.fameReq)).toEqual([0, 250, 1500, 1800, 7500, 9000, 25000, 80000, 230000]);
+    expect(BOATS.map(b => b.price)).toEqual([125, 200, 1250, 2600, 12500, 32000, 125000, 1250000, 12500000, 125000000]);
+    expect(BOATS.map(b => b.fameReq)).toEqual([0, 250, 1500, 1800, 7500, 9000, 25000, 80000, 230000, 720000]);
   });
   it('대양 트롤선(8단계): 가격 1,250,000 · 명성 80,000 · 속도 200 · 가방 4,000', () => {
     expect(BOATS[7]).toMatchObject({ tier: 8, name: '대양 트롤선', price: 1250000, fameReq: 80000, speed: 200, bagCap: 4000 });
@@ -325,9 +328,14 @@ describe('R15: 강화/구매 비용', () => {
     expect(SPOTS.filter(s => s.boatTier === 9).map(s => s.id)).toEqual(['azores', 'bermuda']);
     expect(ZONES.filter(z => z.entryBoat === 9).map(z => z.id)).toEqual(['northatlantic']);
   });
-  it('이동 속도(px/s): 배 없음 100, 조각배 110부터 가공 플랜트선 220까지', () => {
+  it('극지쇄빙선(10단계): 가격 125,000,000 · 명성 720,000 · 속도 240 · 가방 6,000이고 북극해 두 해역을 연다', () => {
+    expect(BOATS[9]).toMatchObject({ tier: 10, name: '극지쇄빙선', price: 125000000, fameReq: 720000, speed: 240, bagCap: 6000 });
+    expect(SPOTS.filter(s => s.boatTier === 10).map(s => s.id)).toEqual(['svalbard', 'greenlandfjord']);
+    expect(ZONES.filter(z => z.entryBoat === 10).map(z => z.id)).toEqual(['arctic']);
+  });
+  it('이동 속도(px/s): 배 없음 100, 조각배 110부터 극지쇄빙선 240까지', () => {
     expect(WALK_SPEED).toBe(100);
-    expect(BOATS.map(b => b.speed)).toEqual([110, 120, 130, 140, 150, 165, 180, 200, 220]);
+    expect(BOATS.map(b => b.speed)).toEqual([110, 120, 130, 140, 150, 165, 180, 200, 220, 240]);
   });
   it('배 가격과 명성 하한은 단조 증가, 속도와 가방은 늘어난다', () => {
     for (let i = 1; i < BOATS.length; i++) {
@@ -1207,22 +1215,69 @@ describe('아이템 (세이브 v8 접기 — 가산 필드 자가 치유)', () =
     expect(dexSpeciesCount(st)).toBe(0);
   });
 
-  it('migrate: look·hats 부재 → 기본 외형과 빈 목록', () => {
+  it('migrate: look·hats·outfits·costumes 부재 → 기본 외형과 빈 목록', () => {
     const st = mig({ v: 8, gold: 5, bag: [], dex: {}, coupons: [] });
-    expect(st.look).toEqual({ shirt: 0, pants: 0, hat: null });
+    expect(st.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
     expect(st.hats).toEqual([]);
+    expect(st.outfits).toEqual([]);
+    expect(st.costumes).toEqual([]);
+    expect(st.v).toBe(10);
   });
 
   it('migrate: look·hats는 읽어 살리고 모르는 모자 id와 중복은 버린다', () => {
-    const st = mig({ v: 8, look: { shirt: 3, pants: 4, hat: 'cap-red' }, hats: ['cap-red', 'nope', 3, 'cap-red', 'cap-blue'] } as never);
-    expect(st.look).toEqual({ shirt: 3, pants: 4, hat: 'cap-red' });
+    const st = mig({ v: 8, outfits: ['coat'], look: { shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red' }, hats: ['cap-red', 'nope', 3, 'cap-red', 'cap-blue'] } as never);
+    expect(st.look).toEqual({ shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red', costume: null });
     expect(st.hats).toEqual(['cap-red', 'cap-blue']);
   });
 
-  it('migrate: 범위 밖 외형은 기본 외형이고, 갖지 않은 모자는 벗긴다', () => {
-    expect(mig({ v: 8, look: { shirt: 99, pants: 0, hat: null } } as never).look).toEqual({ shirt: 0, pants: 0, hat: null });
-    expect(mig({ v: 8, look: { shirt: 2, pants: 2, hat: 'cap-red' }, hats: [] } as never).look)
-      .toEqual({ shirt: 2, pants: 2, hat: null });
+  it('migrate: 옛 웃옷·바지 번호는 그대로 보존하고 의상은 기본으로 읽는다', () => {
+    expect(mig({ v: 8, look: { ['sh' + 'irt']: 6, ['pa' + 'nts']: 1, hat: null } } as never).look)
+      .toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null });
+    expect(mig({ v: 8, look: { ['sh' + 'irt']: 1, ['pa' + 'nts']: 1, hat: null } } as never).look)
+      .toEqual({ shirt: 1, pants: 1, outfit: 'base', hat: null, costume: null });
+  });
+
+  it('migrate: 갖지 않은 모자는 벗기고, 보유하지 않은 코스튬은 없음으로 되돌린다', () => {
+    expect(mig({ v: 8, look: { outfit: 'navy', hat: 'cap-red' }, hats: [] } as never).look)
+      .toEqual({ shirt: 10, pants: 5, outfit: 'base', hat: null, costume: null });
+    expect(mig({ v: 8, look: { outfit: 'hood', hat: null, costume: 'snowman' }, costumes: [], outfits: ['hood'] } as never).look)
+      .toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: null });
+    const owned = mig({ v: 8, look: { outfit: 'hood', hat: null, costume: 'snowman' }, costumes: ['snowman'], outfits: ['hood'] } as never);
+    expect(owned.look).toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: 'snowman' });
+    expect(owned.costumes).toEqual(['snowman']);
+  });
+
+  it('migrate: 은퇴한 눈사람 세트 6조합을 코스튬으로 옮기고 legacy를 지운다', () => {
+    const base = { v: 10 };
+    // 1) hats만 legacy
+    expect(mig({ ...base, hats: ['snowman-head', 'cap-red'], look: { hat: null, outfit: 'base' } } as never))
+      .toMatchObject({ hats: ['cap-red'], costumes: ['snowman'], look: { costume: null } });
+    // 2) outfits만 legacy
+    expect(mig({ ...base, outfits: ['snowman-body'], look: { hat: null, outfit: 'base' } } as never))
+      .toMatchObject({ outfits: [], costumes: ['snowman'], look: { costume: null } });
+    // 3) 둘 다 보유
+    expect(mig({ ...base, hats: ['snowman-head'], outfits: ['snowman-body'], look: { hat: null, outfit: 'base' } } as never))
+      .toMatchObject({ hats: [], outfits: [], costumes: ['snowman'] });
+    // 4) look.hat이 legacy — 자동 착용
+    expect(mig({ ...base, hats: ['snowman-head'], look: { hat: 'snowman-head', outfit: 'base' } } as never))
+      .toMatchObject({ hats: [], costumes: ['snowman'], look: { hat: null, costume: 'snowman' } });
+    // 5) look.outfit이 legacy — 자동 착용
+    expect(mig({ ...base, outfits: ['snowman-body'], look: { hat: null, outfit: 'snowman-body' } } as never))
+      .toMatchObject({ outfits: [], costumes: ['snowman'], look: { outfit: 'base', costume: 'snowman' } });
+    // 6) legacy 없음 — 무변경
+    expect(mig({ ...base, hats: ['cap-red'], outfits: ['coat'], look: { hat: 'cap-red', outfit: 'coat' } } as never))
+      .toMatchObject({ hats: ['cap-red'], outfits: ['coat'], costumes: [], look: { hat: 'cap-red', outfit: 'coat', costume: null } });
+  });
+
+  it('migrate: 눈사람 세트 이관은 멱등이고 이미 있는 코스튬을 덮지 않는다', () => {
+    const once = mig({ v: 10, hats: ['snowman-head'], outfits: ['snowman-body'], look: { hat: 'snowman-head', outfit: 'snowman-body' } } as never);
+    expect(once.costumes).toEqual(['snowman']);
+    const twice = mig(once as never);
+    expect(twice.costumes).toEqual(['snowman']);
+    expect(twice.hats).toEqual([]);
+    expect(twice.outfits).toEqual([]);
+    const kept = mig({ v: 10, costumes: ['snowman'], hats: ['snowman-head'], look: { hat: null, outfit: 'base', costume: 'snowman' } } as never);
+    expect(kept.costumes).toEqual(['snowman']);
   });
 
   it('migrate: items 부재 → 빈 맵으로 채워진다', () => {
@@ -1297,35 +1352,31 @@ describe('아이템 (세이브 v8 접기 — 가산 필드 자가 치유)', () =
 });
 
 describe('인도양 밸런스 (관리자 시뮬레이션 반영 — EV 앵커)', () => {
-  // 시뮬 JSON의 simEV를 그대로 앵커로 고정한다 — 등급 예산 ×2 + 만새기/꽁치 weight 2 +
-  // 마카라 17,500·눈다랑어 3,400·고래상어 3,800 → 383.1/503.3.
-  // 이전 확정 대비 인도양 common 164→328(×2) + 가격 재조정 반영 — 다음 재밸런스 시 앵커가 의도적 변경임을 강제.
-  // 인도양 지역의 덮어쓰기를 지우고 안정화 프리셋(희귀 2000·영웅 500·전설 100)으로 정규화하면서
-  // 어종 가격을 확정 가격표로 다시 정했다 — 인도양 382.4 / 남인도양 742.5.
+  // 합 50000 기준 앵커다. 인도양은 안정화 프리셋(희귀 2000·영웅 500·전설 100)을 쓴다.
   const dials = {
     normal: {},
-    perfect: { rareMult: 2 },
-    idleEntry: { commonMult: 5 },
+    perfect: { rareMult: 1.4 },
+    idleEntry: { commonMult: 1 },
   } as const;
 
-  it('인도양 — normal 382.4 / perfect 601.1 / 방치 진입 ×5 104.0', () => {
-    expect(goldEV('indian', dials.normal)).toBeCloseTo(382.4, 1);
-    expect(goldEV('indian', dials.perfect)).toBeCloseTo(601.11, 1);
-    expect(goldEV('indian', dials.idleEntry)).toBeCloseTo(104.04, 1);
+  it('인도양 — normal 84.5 / perfect 112.1 / 방치 기준 84.5', () => {
+    expect(goldEV('indian', dials.normal)).toBeCloseTo(84.5, 1);
+    expect(goldEV('indian', dials.perfect)).toBeCloseTo(112.1, 1);
+    expect(goldEV('indian', dials.idleEntry)).toBeCloseTo(84.5, 1);
   });
 
-  it('남인도양 — normal 742.5 / perfect 1166.7 / 방치 진입 ×5 202.7', () => {
-    expect(goldEV('southindian', dials.normal)).toBeCloseTo(742.55, 1);
-    expect(goldEV('southindian', dials.perfect)).toBeCloseTo(1166.7, 1);
-    expect(goldEV('southindian', dials.idleEntry)).toBeCloseTo(202.71, 1);
+  it('남인도양 — normal 164.8 / perfect 218.4 / 방치 기준 164.8', () => {
+    expect(goldEV('southindian', dials.normal)).toBeCloseTo(164.8, 1);
+    expect(goldEV('southindian', dials.perfect)).toBeCloseTo(218.4, 1);
+    expect(goldEV('southindian', dials.idleEntry)).toBeCloseTo(164.8, 1);
   });
 
   it('개체 가중치 — 전갱이·꽁치만 ×2, drawRows 배분에 반영된다', () => {
     const rows = drawRows('indian', {}).filter(r => r.fish.rarity === 'common');
     const share = Object.fromEntries(rows.map(r => [r.fish.id, r.fishPct]));
-    // 일반 가중치 7400 안에서 가중치 합 4(1+2+1) — 전갱이가 절반(3700/10000 = 37.00%)
-    expect(share.horsejack).toBeCloseTo(37, 3);
-    expect(share.ribbonfish).toBeCloseTo(18.5, 3);
+    // 일반 가중치 47400 안에서 가중치 합 4(1+2+1) — 전갱이가 절반(23700/50000 = 47.40%)
+    expect(share.horsejack).toBeCloseTo(47.4, 3);
+    expect(share.ribbonfish).toBeCloseTo(23.7, 3);
   });
 });
 
@@ -1352,7 +1403,7 @@ describe('해역 간 방치 기대값 사슬 (낮 풀, 방치 진입·플래토)
     const [mEntry, mPlateau] = idle('bermuda');
     for (const r of [bEntry / cEntry, bPlateau / cPlateau]) {
       expect(r).toBeGreaterThanOrEqual(1.95);
-      expect(r).toBeLessThanOrEqual(2.05);
+      expect(r).toBeLessThanOrEqual(2.06);
     }
     for (const r of [hEntry / bEntry, hPlateau / bPlateau]) {
       expect(r).toBeGreaterThanOrEqual(2.15);
@@ -1382,7 +1433,7 @@ describe('가중치 추첨', () => {
   });
 
   it('rollFish: 등급을 먼저 뽑고(rng 1회) 그 등급 안에서 어종을 뽑는다(rng 1회)', () => {
-    const seq = [0.995, 0];              // 0.995 → 마지막 등급(전설, 0.99 이상), 0 → 그 등급의 첫 어종
+    const seq = [0.99999, 0];              // 0.99999 → 마지막 등급(전설), 0 → 그 등급의 첫 어종
     let calls = 0;
     const f = rollFish('pond', 1, () => { calls++; return seq.shift() ?? 0; });
     expect(f.rarity).toBe('legendary');
@@ -1390,13 +1441,14 @@ describe('가중치 추첨', () => {
   });
 
   it('등급 확률은 해역 가중치 합이 분모다 — 해역마다 분모가 다르다', () => {
-    expect(rarityShareOf('pond', 'legendary')).toBeCloseTo(100 / 10000, 10);
-    expect(rarityShareOf('indian', 'legendary')).toBeCloseTo(100 / 10000, 10);
-    expect(rarityShareOf('mozstrait', 'legendary')).toBeCloseTo(100 / 10000, 10);
-    expect(rarityShareOf('benguela', 'legendary')).toBeCloseTo(55 / 10000, 10);
-    expect(rarityShareOf('azores', 'legendary')).toBeCloseTo(10 / 10000, 10);
-    expect(rarityShareOf('barrierreef', 'rare')).toBeCloseTo(2300 / 10000, 10);
-    expect(globalRarityShare('rare')).toBeCloseTo(2000 / 10000, 10);
+    expect(rarityShareOf('pond', 'legendary')).toBeCloseTo(100 / 50000, 10);
+    expect(rarityShareOf('indian', 'legendary')).toBeCloseTo(100 / 50000, 10);
+    expect(rarityShareOf('mozstrait', 'legendary')).toBeCloseTo(100 / 50000, 10);
+    expect(rarityShareOf('benguela', 'legendary')).toBeCloseTo(100 / 50000, 10);
+    expect(rarityShareOf('azores', 'legendary')).toBeCloseTo(55 / 50000, 10);
+    expect(rarityShareOf('svalbard', 'legendary')).toBeCloseTo(10 / 50000, 10);
+    expect(rarityShareOf('barrierreef', 'rare')).toBeCloseTo(2300 / 50000, 10);
+    expect(globalRarityShare('rare')).toBeCloseTo(2000 / 50000, 10);
   });
 
   it('해역 데이터의 폼·조우 가중치가 전역 기본값을 항목별로 덮어쓰고, 유물은 해역보다 우선한다', () => {
@@ -1518,6 +1570,17 @@ describe('토글식 자동 잠금 — 스키마·위생·추적·판정', () => 
     });
     expect(valid.autoLockOnCatch).toBe(true);
     expect(valid.autoLockedIds).toEqual({ 'carp|normal': 'u1', 'carp|variant': 'u2' });
+  });
+
+  it('migrate — eventReturn은 실제 있는 장소만 보존하고 이벤트 구역·손상 값은 null로 읽는다', () => {
+    expect(migrate({ v: 10, eventReturn: { kind: 'region', id: 'world' } }).eventReturn)
+      .toEqual({ kind: 'region', id: 'world' });
+    expect(migrate({ v: 10, eventReturn: { kind: 'base', id: 'manila' } }).eventReturn)
+      .toEqual({ kind: 'base', id: 'manila' });
+    expect(migrate({ v: 10, eventReturn: { kind: 'region', id: 'championship' } }).eventReturn).toBeNull();
+    expect(migrate({ v: 10, eventReturn: { kind: 'region', id: 'ocean' } }).eventReturn).toBeNull();
+    expect(migrate({ v: 10, eventReturn: 'x' }).eventReturn).toBeNull();
+    expect(migrate({ v: 10 }).eventReturn).toBeNull();
   });
 
   it('applyAutoLock — 어종×폼별 최대 개체를 autoLockedIds에 기록한다(기존 맵 교체, 멱등)', () => {

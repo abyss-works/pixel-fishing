@@ -16,6 +16,8 @@ export async function readMails(): Promise<MailItem[] | null> {
     ...m,
     items: Array.isArray(m.items) ? m.items : [],
     hats: Array.isArray(m.hats) ? m.hats : [],
+    outfits: Array.isArray(m.outfits) ? m.outfits : [],
+    costumes: Array.isArray(m.costumes) ? m.costumes : [],
   }));
 }
 

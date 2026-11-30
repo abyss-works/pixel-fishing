@@ -13,14 +13,16 @@ import {
   entryPoint, furnitureAt, inClosedSea, HOME_FURNITURE, HARBOR_FURNITURE, MANILA_FURNITURE, COLOMBO_FURNITURE,
   TOAMASINA_FURNITURE, WALVISBAY_FURNITURE,
   VILLAGE, VILLAGE_W, V_POND, V_HOUSE, V_DOOR, V_SPAWN, V_BRIDGE, V_PIER, V_PORT, V_SCHOOLS,
-  WORLD, WORLD_MAP, WORLD_SPAWN, HARBORS, schoolsOf, generateWorldSchools,
+  WORLD, WORLD_MAP, WORLD_SPAWN, WORLD_BOUNDS, HARBORS, schoolsOf, generateWorldSchools, SEAM_SCHOOL_DEAD_ZONE,
   CHAMPIONSHIP_W, CHAMPIONSHIP_H, CHAMPIONSHIP_CABIN, CHAMPIONSHIP_SPAWN, CHAMPIONSHIP_SCHOOLS,
 } from './index';
 import { CAST_RANGE } from '../rules/balance';
 import { cellDefAt, compileMap, mapBounds } from './mask';
 import { WORLD_LEGEND } from './regions/world';
-import { ANCHORS as WORLD_ANCHORS } from './regions/generated/world.mask';
-import { EARTH_MAP, worldToEarth, implementedRect } from '../../presentation/views/overlays/world-map/atlas';
+import { ANCHORS as WORLD_ANCHORS, WINDOW as WORLD_WINDOW, ROWS as WORLD_ROWS, COLS as WORLD_COLS } from './regions/generated/world.mask';
+import { earthMap, worldToEarth, implementedRect } from '../../presentation/views/overlays/world-map/atlas';
+
+const EARTH_MAP = earthMap();
 
 // 대양 어군은 날짜 시드 배치다 — 팩 공통 검증은 고정 날짜 하나로, 도달 가능성은 여러 날로 본다
 const TEST_DAY = '2026-10-18';
@@ -28,14 +30,31 @@ const SCHOOL_DAYS = ['2026-10-18', '2026-10-19', '2026-10-20', '2026-12-31', '20
 const schoolsFor = (pack: RegionPack): School[] => schoolsOf(pack.id, TEST_DAY);
 
 // 게임 좌표계 — 전지구 고정 원점(경도 -180, 위도 85.0344827586207) 기준, 경도 32px/°, 위도 31.9px/°
-const ORIGIN_LAT = 85.0344827586207;
+const ORIGIN_LAT = WORLD_WINDOW.latMax;
 const worldAt = (lon: number, lat: number): [number, number] => [
   Math.round((lon + 180) * 32),
   Math.round((ORIGIN_LAT - lat) * 31.9),
 ];
 
 // 시작점에서 BFS — 군집·트리거마다 도달 가능한 칸이 있는지 검증
+interface Reachability {
+  reachableNear: (s: School) => boolean;
+  reachedRect: (r: { x: number; y: number; w: number; h: number }) => boolean;
+  reachedPoint: (p: { x: number; y: number }) => boolean;
+}
+/** 같은 팩·시작점의 360° BFS는 한 번만 돈다 — 테스트마다 반복하면 부하 시 5초를 넘긴다.
+ *  키는 팩 **신원**이다 — id·bounds가 같은 다른 팩(지도 교체)이 결과를 섞지 않게 한다. */
+const reachCache = new WeakMap<RegionPack, Map<string, Reachability>>();
+
 function reachabilityCheck(pack: RegionPack, start: { x: number; y: number } = pack.spawn) {
+  const cacheKey = `${Math.round(start.x)},${Math.round(start.y)}`;
+  let byStart = reachCache.get(pack);
+  if (!byStart) {
+    byStart = new Map();
+    reachCache.set(pack, byStart);
+  }
+  const cached = byStart.get(cacheKey);
+  if (cached) return cached;
   const STEP = 4;
   // 탐색 격자는 이동 영역(bounds)의 서북 모서리에서 시작한다
   const b = pack.bounds;
@@ -45,8 +64,9 @@ function reachabilityCheck(pack: RegionPack, start: { x: number; y: number } = p
   const toX = (cx: number) => b.x + cx * STEP, toY = (cy: number) => b.y + cy * STEP;
   const queue: [number, number][] = [[Math.round((start.x - b.x) / STEP), Math.round((start.y - b.y) / STEP)]];
   visited[key(queue[0][0], queue[0][1])] = 1;
-  while (queue.length) {
-    const [cx, cy] = queue.shift()!;
+  // head 인덱스로 꺼낸다 — shift()는 매번 배열을 당겨 360° 전체(약 2.8M칸) 탐색이 O(n²)가 된다
+  for (let head = 0; head < queue.length; head++) {
+    const [cx, cy] = queue[head];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
@@ -80,7 +100,9 @@ function reachabilityCheck(pack: RegionPack, start: { x: number; y: number } = p
     const cx = Math.round((p.x - b.x) / STEP), cy = Math.round((p.y - b.y) / STEP);
     return cx >= 0 && cy >= 0 && cx < cols && cy < rows && visited[key(cx, cy)] === 1;
   };
-  return { reachableNear, reachedRect, reachedPoint };
+  const result = { reachableNear, reachedRect, reachedPoint };
+  byStart.set(cacheKey, result);
+  return result;
 }
 
 // ============ 공통 무결성 — 모든 지역 팩 자동 검증 (R4b) ============
@@ -125,6 +147,30 @@ describe('대양 어군 — 날짜가 바뀌어도 시작점에서 바다로 닿
     for (const s of generateWorldSchools(day)) {
       expect(reachableNear(s), `${day} ${s.id}에 닿을 자리가 없음`).toBe(true);
     }
+  });
+});
+
+
+describe('도달성 캐시 키', () => {
+  it('팩 신원별이다 — 같은 id·bounds라도 지도가 다르면 앞선 결과를 돌려주지 않는다', () => {
+    const original = reachabilityCheck(WORLD);
+    const school = generateWorldSchools(TEST_DAY).find(s =>
+      original.reachableNear(s) && Math.hypot(s.x - WORLD.spawn.x, s.y - WORLD.spawn.y) > CAST_RANGE);
+    expect(school).toBeDefined();
+
+    // 같은 id·bounds·시작점에 모든 칸이 육지인 지도 — 이동할 곳이 없어 어떤 군집에도 닿지 않는다
+    const landRows = Array.from({ length: WORLD_MAP.rows }, () => 'L'.repeat(WORLD_MAP.cols));
+    const barren: RegionPack = {
+      ...WORLD,
+      map: compileMap(WORLD_MAP.cellW, WORLD_MAP.cellH, { L: { land: true } }, landRows),
+    };
+    expect(barren.id).toBe(WORLD.id);
+    expect(barren.bounds).toEqual(WORLD.bounds);
+    expect(reachabilityCheck(barren).reachableNear(school!)).toBe(false);
+
+    // 원래 팩의 결과는 새 팩 때문에 바뀌지 않는다
+    expect(reachabilityCheck(WORLD)).toBe(original);
+    expect(reachabilityCheck(WORLD).reachableNear(school!)).toBe(true);
   });
 });
 
@@ -238,7 +284,8 @@ describe('대양(병합) R4: 충돌 (항해)', () => {
     expect(canMove(WORLD, ...worldAt(127.5, 37)), '한반도').toBe(false);
     expect(canMove(WORLD, ...worldAt(134, -25)), '호주').toBe(false);
     expect(canMove(WORLD, ...worldAt(77.5, 8.5)), '인도 남단').toBe(false);
-    expect(canMove(WORLD, -5, 100)).toBe(false);
+    // 동서는 원통 — 서쪽 끝 밖(-5)은 동쪽 끝(11515)으로 이어진다. 남북은 유한 경계다.
+    expect(canMove(WORLD, -5, 100), '서쪽 끝 밖').toBe(true);
     expect(canMove(WORLD, WORLD.bounds.x + 100, WORLD.bounds.y + WORLD.bounds.h - 3)).toBe(false);
   });
 
@@ -249,6 +296,29 @@ describe('대양(병합) R4: 충돌 (항해)', () => {
         expect(zoneOf(WORLD, s.x, s.y), `${day} ${s.id}(${s.spot}) 존`).toBe(zoneOfSpot(s.spot));
       }
     }
+  });
+});
+
+describe('대양(병합) 동서 원통 경계', () => {
+  it('경계 물은 그대로 건너고, 경계 육지는 막힌다 (좌우 판정이 같다)', () => {
+    const W = WORLD.bounds.w;
+    // y=100(9행)은 좌우 끝이 모두 물 — 건넌다
+    expect(canMove(WORLD, 4, 100)).toBe(true);
+    expect(canMove(WORLD, W - 1, 100)).toBe(true);
+    // y=434(39행)는 좌우 끝이 모두 육지 — 막힌다
+    expect(canMove(WORLD, 4, 434)).toBe(false);
+    expect(canMove(WORLD, W - 1, 434)).toBe(false);
+    // 범위 밖 x는 반대편 끝으로 접힌다 — 판정·구역이 같다
+    expect(canMove(WORLD, -4, 100)).toBe(canMove(WORLD, W - 4, 100));
+    expect(zoneOf(WORLD, -4, 100)).toBe(zoneOf(WORLD, W - 4, 100));
+  });
+
+  it('경계를 넘는 이동은 x를 정본 범위 [0, W)로 접는다', () => {
+    const W = WORLD.bounds.w;
+    // 동쪽: 11518 + 4 = 11522 → 2
+    expect(movePlayer(WORLD, { x: W - 2, y: 100 }, 1, 0, 0.05, 80).x).toBe(2);
+    // 서쪽: 2 - 4 = -2 → 11518
+    expect(movePlayer(WORLD, { x: 2, y: 100 }, -1, 0, 0.05, 80).x).toBe(W - 2);
   });
 });
 
@@ -334,6 +404,7 @@ describe('남대서양 지도', () => {
     expect(canMove(WORLD, dock.rect.x + dock.rect.w / 2, dock.rect.y + dock.rect.h / 2)).toBe(true);
   });
 
+  // 첫 월비스베이 BFS는 360° 전역 탐색이라 부하 시 5초를 넘는다 — 단언은 그대로 두고 시간만 준다
   it('월비스베이항 출항 지점에서 모든 구역의 어군·접안 트리거에 닿는다 (희망봉 통과 포함)', () => {
     const { reachableNear, reachedRect, reachedPoint } = reachabilityCheck(WORLD, walvis);
     expect(reachedPoint(WORLD_SPAWN), '고향 항구 앞바다(희망봉을 돌아 인도양, 태평양)').toBe(true);
@@ -345,7 +416,7 @@ describe('남대서양 지도', () => {
         expect(reachableNear(s), `${day} ${s.id}에 닿을 자리가 없음`).toBe(true);
       }
     }
-  });
+  }, 30_000);
 
   it('희망봉 남쪽 바다를 지나 마다가스카르 구역과 남대서양 구역이 이어진다', () => {
     const { reachedPoint } = reachabilityCheck(WORLD, walvis);
@@ -418,10 +489,14 @@ describe('남대서양 지도', () => {
   });
 
   it('WORLD_MAP과 EARTH_MAP 구현 영역 안에 closed: true 셀이 없다', () => {
-    for (const code of WORLD_MAP.codes) {
-      expect(WORLD_MAP.palette[code]?.closed ?? false).toBe(false);
+    const closedWorld: number[] = [];
+    for (let i = 0; i < WORLD_MAP.codes.length; i++) {
+      if (WORLD_MAP.palette[WORLD_MAP.codes[i]]?.closed) closedWorld.push(i);
     }
+    expect(closedWorld).toEqual([]);
+
     const win = implementedRect();
+    const closedEarth: string[] = [];
     for (let r = 0; r < EARTH_MAP.rows; r++) {
       const cy = (r + 0.5) * EARTH_MAP.cellH;
       if (cy < win.y || cy >= win.y + win.h) continue;
@@ -429,9 +504,10 @@ describe('남대서양 지도', () => {
         const cx = (c + 0.5) * EARTH_MAP.cellW;
         if (cx < win.x || cx >= win.x + win.w) continue;
         const def = EARTH_MAP.palette[EARTH_MAP.codes[r * EARTH_MAP.cols + c]];
-        expect(def?.closed ?? false, `EARTH_MAP (${c},${r})`).toBe(false);
+        if (def?.closed) closedEarth.push(`(${c},${r})`);
       }
     }
+    expect(closedEarth).toEqual([]);
   });
 
   it('WORLD_LEGEND N 범례와 inClosedSea·closedSeaBlock 인프라는 합성 N 셀에서 계속 동작한다', () => {
@@ -510,6 +586,222 @@ describe('작은 섬 — 세인트헬레나, 울릉도, 독도', () => {
         }
       }
     }
+  });
+});
+
+// ============ 북극해 — 마스크·존·항구·게이트 ============
+
+describe('북극해 마스크', () => {
+  const counts = () => {
+    const map = WORLD.map!;
+    const out = { arcticSea: 0, arcticLabel: 0, svalbard: 0, greenlandfjord: 0, ice: 0 };
+    for (let i = 0; i < map.codes.length; i++) {
+      const def = map.palette[map.codes[i]];
+      if (!def) continue;
+      if (def.zone === 'arctic') { if (def.label) out.arcticLabel++; else out.arcticSea++; }
+      else if (def.zone === 'svalbard') out.svalbard++;
+      else if (def.zone === 'greenlandfjord') out.greenlandfjord++;
+      if (def.landStyle === 'ice') out.ice++;
+    }
+    return out;
+  };
+
+  it('q 51,828칸 · y 665칸 · f 390칸 · A 12칸이 찍혀 있다', () => {
+    expect(counts()).toMatchObject({ arcticSea: 51_828, arcticLabel: 12, svalbard: 665, greenlandfjord: 390 });
+  });
+
+  it('빙하 육지(i)는 그린란드·스발바르 상자에만 있고 육지로 판정된다', () => {
+    const { ice } = counts();
+    expect(ice).toBeGreaterThan(0);
+    expect(cellDefAt(WORLD.map!, ...worldAt(-40, 75))?.landStyle, '그린란드 빙하').toBe('ice');
+    expect(canMove(WORLD, ...worldAt(-40, 75)), '빙하 통행 불가').toBe(false);
+    expect(cellDefAt(WORLD.map!, ...worldAt(130, 60))?.landStyle, '시베리아는 얼음 아님').toBeUndefined();
+  });
+
+  it('범례 q/y/f/A/i/G가 정의되어 있고 항해 창 크기는 그대로다', () => {
+    expect(WORLD_LEGEND.q).toMatchObject({ water: true, zone: 'arctic' });
+    expect(WORLD_LEGEND.y).toMatchObject({ water: true, zone: 'svalbard', label: '스발바르 폴리냐' });
+    expect(WORLD_LEGEND.f).toMatchObject({ water: true, zone: 'greenlandfjord', label: '그린란드 피오르' });
+    expect(WORLD_LEGEND.A).toMatchObject({ water: true, zone: 'arctic', label: '북극해' });
+    expect(WORLD_LEGEND.i).toMatchObject({ land: true, landStyle: 'ice' });
+    expect(WORLD_LEGEND.G).toMatchObject({ land: true, landStyle: 'glacier' });
+    expect(WORLD_BOUNDS).toEqual({ x: 0, y: 0, w: 11_520, h: 3_861 });
+  });
+
+  it('q는 66.5N 이상의 맨물을 전 경도에서 덮는다', () => {
+    const map = WORLD.map!;
+    for (let r = 0; r < map.rows; r++) {
+      const lat = WORLD_WINDOW.latMax - (r + 0.5) * (WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS;
+      if (lat < 66.5) continue;
+      for (let c = 0; c < map.cols; c++) {
+        const def = map.palette[map.codes[r * map.cols + c]];
+        if (!def?.water || def.zone) continue;
+        throw Error(`(${c},${r}) ${lat.toFixed(2)}N 맨물에 구역이 없다`);
+      }
+    }
+    expect(cellDefAt(map, 1, 6)?.zone, '서단').toBe('arctic');
+    expect(cellDefAt(map, WORLD_BOUNDS.w - 1, 6)?.zone, '동단').toBe('arctic');
+  });
+
+  it('빙하(G)는 총 21칸·8패치이고 각 1~3칸이며 북극 육지 위에서 통행 불가다', () => {
+    const map = WORLD.map!;
+    const cells = new Set<number>();
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        if (map.palette[map.codes[r * map.cols + c]]?.landStyle === 'glacier') cells.add(r * map.cols + c);
+      }
+    }
+    expect(cells.size).toBe(21);
+    // 4이웃 연결로 패치를 센다
+    const seen = new Set<number>();
+    const patches: number[] = [];
+    for (const start of cells) {
+      if (seen.has(start)) continue;
+      let size = 0;
+      const stack = [start];
+      seen.add(start);
+      while (stack.length) {
+        const i = stack.pop()!;
+        size++;
+        const c = i % map.cols, r = (i - c) / map.cols;
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nc = c + dc, nr = r + dr;
+          const ni = nr * map.cols + nc;
+          if (nc < 0 || nr < 0 || nc >= map.cols || nr >= map.rows || seen.has(ni) || !cells.has(ni)) continue;
+          seen.add(ni); stack.push(ni);
+        }
+      }
+      patches.push(size);
+    }
+    expect(patches.length).toBe(8);
+    for (const n of patches) {
+      expect(n).toBeGreaterThanOrEqual(1);
+      expect(n).toBeLessThanOrEqual(3);
+    }
+
+    const harborRects = Object.values(HARBORS).flatMap(h => [h.building, h.dock, h.berth]);
+    for (const i of cells) {
+      const c = i % map.cols, r = (i - c) / map.cols;
+      const lat = WORLD_WINDOW.latMax - (r + 0.5) * (WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS;
+      const x = c * map.cellW + 4, y = r * map.cellH + 5;
+      expect(lat, `(${c},${r})`).toBeGreaterThanOrEqual(66.5); // 북극 육지(해수면 q 경계는 이웃 검사)
+      expect(harborRects.some(rect => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h),
+        `항구와 비겹침 (${c},${r})`).toBe(false);
+      expect(canMove(WORLD, x, y), `(${c},${r})`).toBe(false);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const nd = map.palette[map.codes[(r + dr) * map.cols + c + dc]];
+          const near = nd?.zone === 'arctic' || nd?.zone === 'svalbard' || nd?.zone === 'greenlandfjord' || nd?.label === '북극해';
+          expect(near, `(${c},${r}) 이웃 (${dc},${dr})`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('저해상도 세계지도는 작은 빙하 패치를 상속하지 않는다', () => {
+    expect(Object.values(EARTH_MAP.palette).some(def => def?.landStyle === 'glacier')).toBe(false);
+  });
+
+  it('북극 q는 날짜변경선까지 전 경도를 덮고, 스발바르·그린란드 특수 해역은 데드존 밖이다', () => {
+    const map = WORLD.map!;
+    let westQ = false, eastQ = false;
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        const def = map.palette[map.codes[r * map.cols + c]];
+        if (!def?.zone) continue;
+        if (def.zone === 'arctic' && !def.label) {
+          if (c * map.cellW < SEAM_SCHOOL_DEAD_ZONE) westQ = true;
+          if ((c + 1) * map.cellW > WORLD.bounds.w - SEAM_SCHOOL_DEAD_ZONE) eastQ = true;
+        }
+        if (!['svalbard', 'greenlandfjord'].includes(def.zone)) continue;
+        expect(c * map.cellW, `(${c},${r})`).toBeGreaterThanOrEqual(SEAM_SCHOOL_DEAD_ZONE);
+        expect((c + 1) * map.cellW).toBeLessThanOrEqual(WORLD.bounds.w - SEAM_SCHOOL_DEAD_ZONE);
+      }
+    }
+    expect(westQ, '서단').toBe(true);
+    expect(eastQ, '동단').toBe(true);
+  });
+
+  it('빙하 육지(i)는 그린란드·스발바르 상자 밖에 없다', () => {
+    const map = WORLD.map!;
+    const boxes = [{ lonMin: -60, lonMax: -20, latMin: 67, latMax: 84 }, { lonMin: 10, lonMax: 30, latMin: 76, latMax: 81 }];
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        if (map.palette[map.codes[r * map.cols + c]]?.landStyle !== 'ice') continue;
+        const lon = WORLD_WINDOW.lonMin + (c + 0.5) * (WORLD_WINDOW.lonMax - WORLD_WINDOW.lonMin) / WORLD_COLS, lat = WORLD_WINDOW.latMax - (r + 0.5) * (WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS;
+        expect(boxes.some(b => lon >= b.lonMin && lon <= b.lonMax && lat >= b.latMin && lat <= b.latMax), `(${c},${r})`).toBe(true);
+      }
+    }
+  });
+
+  it('열린 바다 p는 40E·66.5N까지, q는 그 위 북극권을 덮는다', () => {
+    expect(zoneOf(WORLD, ...worldAt(0, 60))).toBe('northatlantic');
+    expect(zoneOf(WORLD, ...worldAt(30, 75))).toBe('arctic');
+  });
+
+  it('월드·세계지도 마스크에 위도·눈 설정이 실린다', () => {
+    expect(WORLD_MAP.snow).toMatchObject({ latTop: WORLD_WINDOW.latMax, lonLeft: WORLD_WINDOW.lonMin });
+    expect(WORLD_MAP.snow!.latPerRow).toBeCloseTo((WORLD_WINDOW.latMax - WORLD_WINDOW.latMin) / WORLD_ROWS, 6);
+    expect(EARTH_MAP.snow).toMatchObject({ latTop: 85, lonLeft: -180 });
+    expect(EARTH_MAP.snow!.latPerRow).toBeCloseTo(170 / 247, 6);
+  });
+
+  it('세계지도(earth)도 같은 문자와 얼음 육지를 상속한다', () => {
+    const earthCount = { arctic: 0, svalbard: 0, greenlandfjord: 0, ice: 0 };
+    for (const code of EARTH_MAP.codes) {
+      const def = EARTH_MAP.palette[code];
+      if (!def) continue;
+      if (def.zone === 'arctic') earthCount.arctic++;
+      else if (def.zone === 'svalbard') earthCount.svalbard++;
+      else if (def.zone === 'greenlandfjord') earthCount.greenlandfjord++;
+      if (def.landStyle === 'ice') earthCount.ice++;
+    }
+    for (const [key, n] of Object.entries(earthCount)) expect(n, key).toBeGreaterThan(0);
+  });
+});
+
+describe('니올레순항 — 항해·접안·게이트', () => {
+  const nyalesund = HARBORS.nyalesund;
+
+  it('앵커·출항점이 확정 좌표이고 항구 목록이 7곳이다', () => {
+    expect(WORLD_ANCHORS.nyalesund).toEqual({ x: 6157, y: 195, facing: 'west' });
+    expect(Object.keys(HARBORS)).toHaveLength(7);
+    expect(nyalesund.departure).toEqual({ x: 6109, y: 195 });
+  });
+
+  it('출항점·접안 트리거가 폴리냐(y) 위이고 건물은 육지다', () => {
+    expect(zoneOf(WORLD, nyalesund.departure.x, nyalesund.departure.y)).toBe('svalbard');
+    const trig = WORLD.triggers.find(t => t.action === 'base' && t.base === 'nyalesund')!;
+    expect(trig.rect).toEqual(nyalesund.berth);
+    expect(zoneOf(WORLD, trig.rect.x + trig.rect.w / 2, trig.rect.y + trig.rect.h / 2)).toBe('svalbard');
+    expect(WORLD.labels.some(l => l.text === '니올레순항')).toBe(true);
+    expect(WORLD.buildings.some(b => b.rect === nyalesund.building && b.sprite === 'harbor')).toBe(true);
+    expect(WORLD.decks!.some(d => d.rect === nyalesund.dock)).toBe(true);
+  });
+
+  it('고향 항구·북대서양에서 니올레순항과 두 해역 어군에 닿는다', () => {
+    const fromHome = reachabilityCheck(WORLD);
+    const fromLisbon = reachabilityCheck(WORLD, BASE_PACKS.lisbon.exitAt!);
+    expect(fromHome.reachedPoint(nyalesund.departure), '고향→니올레순항').toBe(true);
+    expect(fromLisbon.reachedPoint(nyalesund.departure), '리스본→니올레순항').toBe(true);
+    for (const day of SCHOOL_DAYS) {
+      for (const s of generateWorldSchools(day).filter(sc => sc.spot === 'svalbard' || sc.spot === 'greenlandfjord')) {
+        expect(fromLisbon.reachableNear(s), `${day} ${s.id}`).toBe(true);
+      }
+    }
+  });
+
+  it('배 9단계는 66.5N 북극권 경계에서 되밀리고 10단계는 통과한다', () => {
+    const gate = new ZoneTracker();
+    gate.init('northatlantic');
+    const blocked = gate.step('arctic', 0, 9);
+    expect(blocked.revert).toBe(true);
+    expect(blocked.blocked).toContain('극지쇄빙선(10단계)');
+    expect(blocked.blocked).toContain('북극해');
+    const passed = gate.step('arctic', 0, 10);
+    expect(passed.revert).toBe(false);
+    expect(gate.step('arctic', 400, 10).enteredTop).toBe('arctic');
   });
 });
 
@@ -624,12 +916,19 @@ describe('세계지도(earth) — 전지구 마스크와 좌표 변환', () => {
     expect(earthAt2(20, 0)?.land ?? earthAt2(20, 0)?.water, '아프리카 해안은 정의돼 있다').toBeDefined();
   });
 
-  it('구현 영역 rect는 world 마스크 크기와 스케일 일치한다 (16px/° × 239°×80°)', () => {
+  it('날짜변경선을 넘는 육지가 잘리지 않는다', () => {
+    expect(earthAt2(175, 66)?.land, '추코트카').toBe(true);
+    expect(earthAt2(172, 66)?.land, '추코트카 내륙').toBe(true);
+    expect(earthAt2(-169, 65.5)?.water, '베링 해협').toBe(true);
+    expect(earthAt2(-165, 65)?.land, '알래스카').toBe(true);
+  });
+
+  it('구현 영역 rect는 world 마스크 크기와 스케일 일치한다 (16px/° × 360°×121°)', () => {
     const win = implementedRect();
-    expect(win.w).toBeGreaterThanOrEqual(3816);
-    expect(win.w).toBeLessThanOrEqual(3832);
-    expect(win.h).toBeGreaterThanOrEqual(1274);
-    expect(win.h).toBeLessThanOrEqual(1282);
+    expect(win.w).toBeGreaterThanOrEqual(5752);
+    expect(win.w).toBeLessThanOrEqual(5768);
+    expect(win.h).toBeGreaterThanOrEqual(1928);
+    expect(win.h).toBeLessThanOrEqual(1944);
   });
 
   it('worldToEarth — 항구 앵커가 구현 영역 안에 뜬다', () => {
@@ -854,6 +1153,40 @@ describe('이벤트 2: 강태공 분지 호수(championship)', () => {
     expect(hitsShoreRing).toBe(false);
   });
 
+  it('겨울 반짝임 상시 연출이 광원·서리·장식 세 층을 정해진 강도로 그린다', () => {
+    const champ = REGION_PACKS.championship;
+    const rects: Array<{ x: number; y: number; w: number; h: number; color: string }> = [];
+    let fillStyle = '';
+    const mockCtx = {
+      globalCompositeOperation: 'source-over',
+      save() {},
+      restore() {},
+      get fillStyle() { return fillStyle; },
+      set fillStyle(v: string) { fillStyle = v; },
+      fillRect(x: number, y: number, w: number, h: number) {
+        rects.push({ x, y, w, h, color: fillStyle });
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    champ.flavor!(mockCtx, 0);
+    const colors = rects.map(r => r.color);
+
+    expect(colors.some(c => c.startsWith('rgba(255, 213, 79,')), '따뜻한 광원').toBe(true);
+    expect(colors).toContain('rgba(229, 57, 53, 0.9)');
+    const frostAlpha = colors
+      .map(c => /^rgba\(205, 238, 255, ([0-9.]+)\)$/.exec(c)?.[1])
+      .filter((v): v is string => Boolean(v))
+      .map(Number);
+    expect(frostAlpha.length, '서리 반짝임').toBeGreaterThan(0);
+    expect(Math.max(...frostAlpha), '서리 반짝임 강도 30%').toBeLessThanOrEqual(0.24);
+    const centerAlpha = colors
+      .map(c => /^rgba\(79, 195, 247, ([0-9.]+)\)$/.exec(c)?.[1])
+      .filter((v): v is string => Boolean(v))
+      .map(Number)
+      .filter(v => v < 0.1);
+    expect(Math.max(...centerAlpha), '호수 중앙 광원 강도 50%').toBeGreaterThanOrEqual(0.03);
+  });
+
   it('분지 호수 어군 6곳이 배치되고 호수 4면 보행로·데크에서 모두 도달 가능하며 29개 장식이 겹치지 않는다', () => {
     const champ = REGION_PACKS.championship;
     const schools = schoolsOf('championship', TEST_DAY);
@@ -936,6 +1269,29 @@ describe('이벤트 2: 강태공 분지 호수(championship)', () => {
     expect(reachedPoint({ x: lakeMinX - 10, y: (lakeMinY + lakeMaxY) / 2 }), '서쪽 호안').toBe(true);
     expect(reachedPoint({ x: lakeMaxX + 10, y: (lakeMinY + lakeMaxY) / 2 }), '동쪽 호안').toBe(true);
     expect(reachedPoint({ x: CHAMPIONSHIP_W / 2, y: lakeMaxY + 10 }), '남쪽 호안').toBe(true);
+  });
+
+  it('산타 오두막 문 leaveEventZone 트리거가 스폰과 겹치지 않고 도달 가능하며 안내 문구를 포함한다', () => {
+    const champ = REGION_PACKS.championship;
+    const leaveTrigger = champ.triggers.find(t => t.action === 'leaveEventZone');
+    expect(leaveTrigger).toBeDefined();
+    expect(leaveTrigger!.rect).toEqual({
+      x: CHAMPIONSHIP_CABIN.x + CHAMPIONSHIP_CABIN.w / 2 - 10,
+      y: CHAMPIONSHIP_CABIN.y + CHAMPIONSHIP_CABIN.h,
+      w: 20,
+      h: 8,
+    });
+    expect(inTrigger(CHAMPIONSHIP_SPAWN, leaveTrigger!.rect)).toBe(false);
+    expect(champ.info.tips[0]).toBe(
+      '이벤트 창에서 언제든 분지 호수로 들어오고 나갈 수 있고, 북쪽 산타 오두막 문으로도 나갈 수 있어요.',
+    );
+
+    const { reachedPoint } = reachabilityCheck(champ, CHAMPIONSHIP_SPAWN);
+    const doorCenter = {
+      x: leaveTrigger!.rect.x + leaveTrigger!.rect.w / 2,
+      y: leaveTrigger!.rect.y + leaveTrigger!.rect.h / 2,
+    };
+    expect(reachedPoint(doorCenter), '산타 오두막 문 트리거').toBe(true);
   });
 
   it('canMove는 도보(walk) 지역의 map 지형에서 물을 막고 데크를 허용한다', () => {

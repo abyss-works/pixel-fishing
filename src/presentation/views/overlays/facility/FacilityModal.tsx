@@ -9,7 +9,7 @@ import { when } from '../../../../shared/lib/when';
 import type { DispatchResult, MaybePromise } from '../../../../features/gameplay/service/types';
 import type { BaseId } from '../../../../game/content/places';
 import { isBountyPort } from '../../../../game/content/bounties';
-import { hatById } from '../../../../game/content/wardrobe';
+import { costumeById, hatById, outfitById } from '../../../../game/content/wardrobe';
 import type { ConfirmDialogFn } from '../bounty/abandonQuest';
 import BountyPanel from '../bounty/BountyPanel';
 import Modal from '../../../ui/Modal';
@@ -106,8 +106,19 @@ export default function FacilityModal({ panel, game, dispatch, setToast, confirm
       )}
       {panel === 'wardrobe' && (
         <WardrobePanel game={game} busy={busy} onClose={onClose}
-          onChangeClothes={(shirt, pants) => run({ type: 'changeClothes', shirt, pants }, () => {
+          onWearOutfit={outfit => run({ type: 'wearOutfit', outfit }, () => {
             sendNotice(setToast, { kind: 'wardrobe.lookChanged', text: '옷을 갈아입었어요.' });
+          })}
+          onBuyOutfit={outfitId => run({ type: 'buyOutfit', outfit: outfitId }, () => {
+            const outfitName = outfitById(outfitId)?.name ?? '의상';
+            sendNotice(setToast, {
+              kind: 'wardrobe.outfitBought',
+              text: `${josa(outfitName, '을/를')} 샀어요! 이제 입을 수 있어요.`,
+              toastText: `${outfitName} 구매 완료!`,
+            });
+          })}
+          onChangeClothes={(shirt, pants) => run({ type: 'changeClothes', shirt, pants }, () => {
+            sendNotice(setToast, { kind: 'wardrobe.lookChanged', text: '옷 색을 바꿨어요.' });
           })}
           onBuyHat={hatId => run({ type: 'buyHat', hat: hatId }, () => {
             const hatName = hatById(hatId)?.name ?? '모자';
@@ -121,6 +132,13 @@ export default function FacilityModal({ panel, game, dispatch, setToast, confirm
             sendNotice(setToast, {
               kind: 'wardrobe.lookChanged',
               text: hatId === null ? '모자를 벗었어요.' : `${josa(hatById(hatId)?.name ?? '', '을/를')} 썼어요.`,
+            });
+          })}
+          onWearCostume={costumeId => run({ type: 'wearCostume', costume: costumeId }, () => {
+            const costumeName = costumeId === null ? null : (costumeById(costumeId)?.name ?? '코스튬');
+            sendNotice(setToast, {
+              kind: 'wardrobe.lookChanged',
+              text: costumeName === null ? '코스튬을 벗었어요.' : `${costumeName} 코스튬을 입었어요.`,
             });
           })} />
       )}

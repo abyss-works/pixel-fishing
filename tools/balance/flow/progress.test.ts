@@ -21,16 +21,16 @@ describe('8시간 환산', () => {
 });
 
 describe('기본 상수 회귀', () => {
-  it('스냅샷: 마지막 해역까지 약 83시간 걸린다(밸런스가 바뀌면 갱신)', () => {
+  it('스냅샷: 마지막 해역(그린란드 피오르)까지 약 593.8시간 걸린다(밸런스가 바뀌면 갱신)', () => {
     const hours = last(run().arrivals).hours;
-    expect(hours).toBeGreaterThan(81);
-    expect(hours).toBeLessThan(85);
+    expect(hours).toBeGreaterThan(591);
+    expect(hours).toBeLessThan(596);
   });
 
-  it('스냅샷: 의뢰와 토벌을 수행하면 마지막 해역에 약 57시간에 닿는다(밸런스가 바뀌면 갱신)', () => {
+  it('스냅샷: 의뢰와 토벌을 수행하면 마지막 해역에 약 246.9시간에 닿는다(밸런스가 바뀌면 갱신)', () => {
     const hours = last(run({ bounty: true }).arrivals).hours;
-    expect(hours).toBeGreaterThan(55);
-    expect(hours).toBeLessThan(59);
+    expect(hours).toBeGreaterThan(244);
+    expect(hours).toBeLessThan(249);
   });
 });
 
@@ -85,6 +85,8 @@ describe('진행 시뮬레이션', () => {
   it('의뢰와 토벌을 수행하면 어느 해역에도 5%를 넘겨 늦게 도착하지 않고 마지막은 더 빠르다', () => {
     const off = run(), on = run({ bounty: true });
     expect(on.complete).toBe(true);
+    // 구조적 비단조 허용(5%): 2일차 시작(8h, southindian)에 일일 의뢰가 일시 보상(a.lump) 구조로 1.2313h(9.2313h 완료) 배정되면,
+    // 의뢰 없음 경로가 9.1667h에 먼저 mozstrait 문턱을 넘어 0.0646h(+0.70%) 역전이 발생했다가 이후 구간부터 의뢰 경로가 앞선다.
     for (let i = 0; i < off.arrivals.length; i++) expect(on.arrivals[i].hours, SPOTS[i].id).toBeLessThanOrEqual(off.arrivals[i].hours * 1.05 + 1e-9);
     expect(last(on.arrivals).hours).toBeLessThan(last(off.arrivals).hours);
     expect(on.bountyGold).toBeGreaterThan(0);

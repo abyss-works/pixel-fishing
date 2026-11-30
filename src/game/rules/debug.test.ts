@@ -200,7 +200,7 @@ describe('items.grant / cooking.finish / artifact.set / hat.set', () => {
   it('artifact.set은 보유·레벨(0=회수, 1..5=레벨)을 설정하고 전설 유물은 레벨 맵에 남기지 않는다', () => {
     const all = debug(seed(), 'artifact.set', { artifact: 'all', level: 5 });
     if (!all.ok) throw new Error(all.error);
-    expect(all.state.artifacts).toHaveLength(8);
+    expect(all.state.artifacts).toHaveLength(10);
     expect(all.state.artifactLevels?.['wreck-compass']).toBe(5);
     expect(all.state.artifactLevels?.['mami-wata-mirror']).toBeUndefined();
     expect(artifactLevelOf(all.state, 'mami-wata-mirror')).toBe(ARTIFACT_MAX_LEVEL);
@@ -392,7 +392,7 @@ describe('bounty.grantMaterial', () => {
     if (!out.ok) throw new Error(out.error);
     expect(out.state.gold).toBe(5000);
     expect(out.state.dex.guabancex?.normal?.count).toBe(1);
-    expect(out.state.artifacts).toHaveLength(8);
+    expect(out.state.artifacts).toHaveLength(10);
     expect(out.events.filter(e => e.type === 'debug')).toHaveLength(3);
 
     const failed = applyAction(seed({ gold: 10 }), {

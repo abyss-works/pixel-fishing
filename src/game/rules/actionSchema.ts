@@ -63,6 +63,9 @@ const schemas = {
   eat: z.object({ type: z.literal('eat'), item: z.string(), replaceSlot: z.enum(['bait', 'bait2']).optional() }),
   usePotion: z.object({ type: z.literal('usePotion'), id: z.string() }),
   seeTutorial: z.object({ type: z.literal('seeTutorial'), id: z.string() }),
+  wearCostume: z.object({ type: z.literal('wearCostume'), costume: z.unknown() }),
+  wearOutfit: z.object({ type: z.literal('wearOutfit'), outfit: z.unknown() }),
+  buyOutfit: z.object({ type: z.literal('buyOutfit'), outfit: z.unknown() }),
   changeClothes: z.object({ type: z.literal('changeClothes'), shirt: z.unknown(), pants: z.unknown() }),
   buyHat: z.object({ type: z.literal('buyHat'), hat: z.unknown() }),
   wearHat: z.object({ type: z.literal('wearHat'), hat: z.unknown() }),
@@ -83,6 +86,9 @@ const schemas = {
   enterEventZone: z.object({ type: z.literal('enterEventZone'), eventId: z.string().optional() }),
   leaveEventZone: z.object({ type: z.literal('leaveEventZone') }),
   settleEventReward: z.object({ type: z.literal('settleEventReward'), eventId: z.string().optional() }),
+  startIdle: z.object({ type: z.literal('startIdle'), spot: z.string() }),
+  stopIdle: z.object({ type: z.literal('stopIdle') }),
+  settleIdle: z.object({ type: z.literal('settleIdle'), keepActive: z.boolean().optional() }),
   import: z.object({ type: z.literal('import'), save: z.unknown() }),
 };
 
@@ -98,7 +104,8 @@ const ActionSchema = z.discriminatedUnion('type', [
   schemas.deliverBounty, schemas.abandonQuest, schemas.exchangeArtifact, schemas.levelUpArtifact, schemas.exhibit, schemas.resolveChallenge,
   schemas.claimAchievement, schemas.claimAllAchievements,
   schemas.enterEventZone, schemas.leaveEventZone, schemas.settleEventReward,
-  schemas.import, schemas.seeTutorial, schemas.changeClothes, schemas.buyHat, schemas.wearHat,
+  schemas.startIdle, schemas.stopIdle, schemas.settleIdle,
+  schemas.import, schemas.seeTutorial, schemas.wearCostume, schemas.wearOutfit, schemas.buyOutfit, schemas.changeClothes, schemas.buyHat, schemas.wearHat,
 ]);
 
 /** 미검증 body → GameAction. 실패는 null (호출자가 400 bad-action으로). */

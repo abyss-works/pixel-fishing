@@ -169,7 +169,7 @@ describe('업적 진척 판정 (achievementProgress)', () => {
 });
 
 describe('누적 보너스 계산 (achievementBonusesOf)', () => {
-  it('유물 누적 8종은 희귀·영웅은 레벨당 +0.5%, 전설은 보유 즉시 +2.5%를 준다', () => {
+  it('유물 누적 10종은 희귀·영웅은 레벨당 +0.5%, 전설은 보유 즉시 +2.5%를 준다', () => {
     const levelable = ARTIFACTS.filter(a => artifactHasLevel(a));
     const legendary = ARTIFACTS.filter(a => !artifactHasLevel(a));
     expect(legendary).toHaveLength(2);
@@ -185,7 +185,7 @@ describe('누적 보너스 계산 (achievementBonusesOf)', () => {
       artifacts: ARTIFACTS.map(a => a.id),
       artifactLevels: Object.fromEntries(levelable.map(a => [a.id, ARTIFACT_MAX_LEVEL])),
     });
-    expect(achievementBonusesOf(allMax).artifactBoost).toBe(0.2);
+    expect(achievementBonusesOf(allMax).artifactBoost).toBe(0.25);
   });
 
   it('모든 누적 보너스 단계가 최대일 때 단계별 최대 합산치와 정확히 일치한다', () => {
@@ -241,10 +241,10 @@ describe('누적 보너스 계산 (achievementBonusesOf)', () => {
     expect(b.namedWeight).toBe(0.15);
     expect(b.sellBonus).toBe(0.06);
     expect(b.moveSpeed).toBe(0);
-    expect(b.artifactBoost).toBe(0.2);
+    expect(b.artifactBoost).toBe(0.25);
 
     const contribs = achievementBonusContributions(s);
-    expect(contribs.length).toBe(37);
+    expect(contribs.length).toBe(39);
   });
 
   it('cumulativeBonusProgress는 현재 단계와 다음 단계를 정확히 계산한다', () => {
@@ -577,7 +577,7 @@ describe('업적 규칙과 액션 (rules, actions)', () => {
     expect(REJECT_TEXT['achievement-already-claimed']).toBe('이미 받은 업적이에요.');
     expect(REJECT_TEXT['achievement-not-claimable']).toBe('아직 받을 수 없는 업적이에요.');
     expect(REJECT_TEXT['no-claimable-achievements']).toBe('받을 수 있는 업적이 없어요.');
-    expect(ACHIEVEMENTS).toHaveLength(82);
+    expect(ACHIEVEMENTS).toHaveLength(86);
   });
 
   it('신규 채널(energyYield, bagCap, nightWeight, baitAmplify, lunchAmplify)이 실제 액션에 반영된다', () => {

@@ -4,7 +4,7 @@ import { MUTATION_WEIGHTS } from '../../game/rules/balance';
 import type { ArtifactEffectKey } from '../../features/gameplay/model/stats';
 import { fmtDecimal2 } from './format';
 
-const EFFECT_ORDER: readonly ArtifactEffectKey[] = ['sail', 'duelSpeedupCut', 'mutationWeight', 'biteWaitCut', 'commonWeightCut', 'bagCap', 'extraCookChance'];
+const EFFECT_ORDER: readonly ArtifactEffectKey[] = ['sail', 'duelSpeedupCut', 'mutationWeight', 'biteWaitCut', 'commonWeightCut', 'rareWeight', 'epicWeight', 'bagCap', 'extraCookChance'];
 
 const EFFECT_LABEL: Record<ArtifactEffectKey, string> = {
   sail: '항해 속도',
@@ -12,6 +12,8 @@ const EFFECT_LABEL: Record<ArtifactEffectKey, string> = {
   mutationWeight: '돌연변이 출현 비중',
   biteWaitCut: '입질 대기',
   commonWeightCut: '일반 어종 출현 비중',
+  rareWeight: '희귀 이상 출현 비중',
+  epicWeight: '영웅 이상 출현 비중',
   bagCap: '가방 용량',
   extraCookChance: '요리 추가 완성',
 };
@@ -33,6 +35,8 @@ export function artifactEffectValue(a: Artifact, effect: ArtifactEffectKey, leve
     case 'duelSpeedupCut': return (e.duelSpeedupCut ?? 0) > 0 ? fmtCutPercent(clean(e.duelSpeedupCut! * scale)) : null;
     case 'biteWaitCut': return (e.biteWaitCut ?? 0) > 0 ? fmtCutPercent(clean(e.biteWaitCut! * scale)) : null;
     case 'commonWeightCut': return (e.commonWeightCut ?? 0) > 0 ? fmtCutPercent(clean(e.commonWeightCut! * scale)) : null;
+    case 'rareWeight': return (e.rareWeight ?? 0) > 0 ? `+${fmtDecimal2(clean(e.rareWeight! * scale) * 100)}%` : null;
+    case 'epicWeight': return (e.epicWeight ?? 0) > 0 ? `+${fmtDecimal2(clean(e.epicWeight! * scale) * 100)}%` : null;
     case 'bagCap': return (e.bagCap ?? 0) > 0 ? `+${fmtDecimal2(clean(e.bagCap! * scale) * 100)}%` : null;
     case 'extraCookChance': {
       const chance = artifactExtraCookChanceAt(a, level);

@@ -60,7 +60,7 @@ function ArtifactCatalogCard({ item }: { item: ArtifactCatalogItem }) {
                         ? `강화 ${row.upgradeMaterialCost}개`
                         : '고정'}
                   </td>
-                  <td className="text-gold">{row.summary}</td>
+                  <td className="text-gold whitespace-pre-line">{row.summary}</td>
                 </tr>
               ))}
             </tbody>

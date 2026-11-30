@@ -16,18 +16,22 @@ import {
   BGM_ASSET_PATH,
   BGM_CROSSFADE_SEC,
   BGM_RESUME_FADE_IN_SEC,
+  BGM_TRACK_CROSSFADE_SEC,
+  EVENT_BGM_ASSET_PATH,
   ensureSoundEngineSync,
   resetSoundEngineSync,
   SoundEngine,
   soundEngine,
 } from '../audio/soundEngine';
-import type { SfxKey, SoundEngineState } from '../audio/soundEngine';
+import type { BgmTrackId, SfxKey, SoundEngineState } from '../audio/soundEngine';
 import type { SoundSettings } from './types';
 
 export {
   BGM_ASSET_PATH,
   BGM_CROSSFADE_SEC,
   BGM_RESUME_FADE_IN_SEC,
+  BGM_TRACK_CROSSFADE_SEC,
+  EVENT_BGM_ASSET_PATH,
   DEFAULT_SOUND_SETTINGS,
   SOUND_KEYS,
   SoundEngine,
@@ -39,7 +43,7 @@ export {
   soundEngine,
   subscribeSoundSettings,
 };
-export type { SfxKey, SoundEngineState, SoundSettings };
+export type { BgmTrackId, SfxKey, SoundEngineState, SoundSettings };
 
 export function setBgmEnabled(enabled: boolean): void {
   ensureSoundEngineSync();
@@ -71,6 +75,11 @@ export function resetSoundSettings(): void {
   resetSoundEngineSync();
 }
 
+export function setBgmTrack(track: BgmTrackId): void {
+  soundEngine.setBgmTrack(track);
+  ensureSoundEngineSync();
+}
+
 export function playSfx(key: SfxKey, arg?: number): boolean {
   ensureSoundEngineSync();
   return soundEngine.playSfx(key, arg);
@@ -89,6 +98,7 @@ export const soundApi = {
   updateSettings: updateSoundSettings,
   subscribe: subscribeSoundSettings,
   resetSettings: resetSoundSettings,
+  setBgmTrack,
   playSfx,
   getEngineState: getSoundEngineState,
 } as const;

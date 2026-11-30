@@ -25,7 +25,8 @@ describe('테스트 데이터베이스', () => {
     const names = rows.map(r => r.name);
     for (const t of ['saves_current', 'fish_instances', 'records', 'saves', 'profiles', 'events', 'letters',
       'coupons', 'reliefs', 'bounty_accepts', 'bounty_progress', 'bounty_tickets', 'bounty_licenses',
-      'bounty_clears', 'mails', 'daily_fortunes', 'notices', 'ranking_weekly_fame', 'widget_auth_codes', 'widget_tokens', 'v_bounty_funnel_daily']) {
+      'bounty_clears', 'mails', 'daily_fortunes', 'notices', 'ranking_weekly_fame', 'ranking_weekly_sell_gold', 'widget_auth_codes', 'widget_tokens',
+      'integrity_states', 'integrity_events', 'v_bounty_funnel_daily']) {
       expect(names).toContain(t);
     }
   });
@@ -120,6 +121,36 @@ describe('테스트 데이터베이스', () => {
         `select is_nullable as nullable from information_schema.columns
          where table_schema = 'public' and table_name = 'saves_current' and column_name in ('last_catch_at', 'active_client')`);
       expect(rows.every(r => r.nullable === 'YES')).toBe(true);
+    });
+  });
+
+  describe('활성 창 저장 시각 (0068)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    it('시각 열이 비어 있는 값을 허용하고, 기록이 있는 창의 기존 행은 마지막 저장 시각으로 채운다', async () => {
+      const { rows } = await client.query<{ nullable: string }>(
+        `select is_nullable as nullable from information_schema.columns
+         where table_schema = 'public' and table_name = 'saves_current' and column_name = 'active_client_at'`);
+      expect(rows).toEqual([{ nullable: 'YES' }]);
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(migration('0068_active_client_at.down.sql'));
+        const uid = randomUUID();
+        await other.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, true)`, [uid, `${uid}@anonymous.invalid`]);
+        await other.query(
+          `insert into public.saves_current (user_id, data, updated_at, active_client) values ($1, '{}'::jsonb, '2030-01-02T03:04:05Z', 'client-a')`,
+          [uid]);
+        await other.query(migration('0068_active_client_at.sql'));
+        const { rows: filled } = await other.query<{ active_client_at: Date }>(
+          `select active_client_at from public.saves_current where user_id = $1`, [uid]);
+        expect(filled[0].active_client_at.toISOString()).toBe('2030-01-02T03:04:05.000Z');
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
     });
   });
 
@@ -885,6 +916,83 @@ describe('테스트 데이터베이스', () => {
     });
   });
 
+  describe('ranking_weekly_sell_gold (0063)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+    const hasTable = async (c: Client) => (await c.query<{ r: string | null }>(
+      `select to_regclass('public.ranking_weekly_sell_gold')::text as r`,
+    )).rows[0].r !== null;
+    const hasIndex = async (c: Client, table: string, name: string) => (await c.query(
+      `select 1 from pg_indexes where schemaname = 'public' and tablename = $1 and indexname = $2`,
+      [table, name],
+    )).rows.length === 1;
+
+    it('복합 PK·gold_earned>=0 제약·cascade 삭제·서버 전용 RLS·다운/업 라운드트립을 검증한다', async () => {
+      const uid = randomUUID();
+      await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, false)`, [uid, `${uid}@example.test`]);
+
+      const { rows: [inserted] } = await client.query<{ gold_earned: string; reached_at: Date; updated_at: Date }>(
+        `insert into public.ranking_weekly_sell_gold (week_start, user_id) values ('2030-03-04', $1)
+         returning gold_earned, reached_at, updated_at`,
+        [uid],
+      );
+      expect(Number(inserted.gold_earned)).toBe(0);
+      expect(inserted.reached_at).toBeInstanceOf(Date);
+      expect(inserted.updated_at).toBeInstanceOf(Date);
+
+      // 동일 (week_start, user_id) 중복 거부
+      await expect(client.query(
+        `insert into public.ranking_weekly_sell_gold (week_start, user_id, gold_earned) values ('2030-03-04', $1, 10)`,
+        [uid],
+      )).rejects.toMatchObject({ code: '23505' });
+
+      // 음수 gold_earned 거부
+      await expect(client.query(
+        `insert into public.ranking_weekly_sell_gold (week_start, user_id, gold_earned) values ('2030-03-11', $1, -1)`,
+        [uid],
+      )).rejects.toMatchObject({ code: '23514' });
+
+      // 인증 사용자는 본인 행도 읽거나 쓰지 못한다 — 서버 전용 RLS
+      await client.query('begin');
+      try {
+        await client.query('set local role authenticated');
+        await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]);
+        expect((await client.query('select week_start from public.ranking_weekly_sell_gold')).rows).toEqual([]);
+        await expect(client.query(
+          `insert into public.ranking_weekly_sell_gold (week_start, user_id, gold_earned) values ('2030-03-11', $1, 5)`,
+          [uid],
+        )).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        await client.query('rollback');
+      }
+
+      // auth.users 삭제 시 cascade 삭제
+      await client.query(`delete from auth.users where id = $1`, [uid]);
+      expect((await client.query(`select 1 from public.ranking_weekly_sell_gold where user_id = $1`, [uid])).rows).toHaveLength(0);
+
+      // 다운/업 라운드트립 및 두 인덱스 확인
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        expect(await hasTable(other)).toBe(true);
+        expect(await hasIndex(other, 'ranking_weekly_sell_gold', 'ranking_weekly_sell_gold_board_idx')).toBe(true);
+        expect(await hasIndex(other, 'achievement_counters', 'achievement_counters_sell_gold_board_idx')).toBe(true);
+
+        await other.query(migration('0063_ranking_weekly_sell_gold.down.sql'));
+        expect(await hasTable(other)).toBe(false);
+        expect(await hasIndex(other, 'achievement_counters', 'achievement_counters_sell_gold_board_idx')).toBe(false);
+
+        await other.query(migration('0063_ranking_weekly_sell_gold.sql'));
+        expect(await hasTable(other)).toBe(true);
+        expect(await hasIndex(other, 'ranking_weekly_sell_gold', 'ranking_weekly_sell_gold_board_idx')).toBe(true);
+        expect(await hasIndex(other, 'achievement_counters', 'achievement_counters_sell_gold_board_idx')).toBe(true);
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
   describe('mails.hats (0051)', () => {
     const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
 
@@ -918,6 +1026,96 @@ describe('테스트 데이터베이스', () => {
           `select is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'mails' and column_name = 'hats'`,
         );
         expect(afterUpCol).toEqual([{ is_nullable: 'NO' }]);
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
+  describe('mails.costumes (0070)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+    const user = async (): Promise<string> => {
+      const uid = randomUUID();
+      await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, true)`, [uid, `${uid}@anonymous.invalid`]);
+      return uid;
+    };
+
+    it('기본값은 빈 배열이고, 미수령 legacy 눈사람 첨부만 코스튬으로 옮기며 수령 완료 행은 건드리지 않는다', async () => {
+      const uid = await user();
+      const { rows: [defRow] } = await client.query<{ costumes: unknown }>(
+        `insert into public.mails (user_id, title, body) values ($1, '기본', '본문') returning costumes`,
+        [uid],
+      );
+      expect(defRow.costumes).toEqual([]);
+
+      const { rows: [unclaimed] } = await client.query<{ id: string }>(
+        `insert into public.mails (user_id, idempotency_key, title, body, hats, outfits)
+         values ($1, 'admin-legacy', '관리자 지급', '본문', '["snowman-head","cap-red"]'::jsonb, '["snowman-body","coat"]'::jsonb)
+         returning id`,
+        [uid],
+      );
+      const { rows: [claimed] } = await client.query<{ id: string }>(
+        `insert into public.mails (user_id, title, body, hats, outfits, claimed_at)
+         values ($1, '이미 받음', '본문', '["snowman-head"]'::jsonb, '["snowman-body"]'::jsonb, now())
+         returning id`,
+        [uid],
+      );
+      const { rows: [gift] } = await client.query<{ id: string }>(
+        `insert into public.mails (user_id, idempotency_key, title, body, hats, outfits)
+         values ($1, 'snowman-gift-first-visit', '눈사람 세트 선물', '예전 본문',
+                 '["snowman-head"]'::jsonb, '["snowman-body"]'::jsonb)
+         returning id`,
+        [uid],
+      );
+
+      await client.query(migration('0070_mail_costumes.sql'));
+
+      const { rows } = await client.query<{ id: string; title: string; hats: unknown; outfits: unknown; costumes: unknown }>(
+        'select id, title, hats, outfits, costumes from public.mails where user_id = $1 order by id',
+        [uid],
+      );
+      const byId = new Map(rows.map(r => [String(r.id), r]));
+      expect(byId.get(String(unclaimed.id))).toMatchObject({
+        hats: ['cap-red'], outfits: ['coat'], costumes: ['snowman'],
+      });
+      expect(byId.get(String(claimed.id))).toMatchObject({
+        hats: ['snowman-head'], outfits: ['snowman-body'], costumes: [],
+      });
+      expect(byId.get(String(gift.id))).toMatchObject({
+        title: '눈사람 코스튬 선물', costumes: ['snowman'], hats: [], outfits: [],
+      });
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        // 복제본은 템플릿에서 시작하므로 down 검증용 눈사람 선물 행을 따로 넣는다
+        await other.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, true)`, [uid, `${uid}@anonymous.invalid`]);
+        await other.query(
+          `insert into public.mails (user_id, idempotency_key, title, body, costumes)
+           values ($1, 'snowman-gift-first-visit', '눈사람 코스튬 선물', '본문', '["snowman"]'::jsonb)`,
+          [uid],
+        );
+        await other.query(migration('0070_mail_costumes.down.sql'));
+        const { rows: afterDownCol } = await other.query(
+          `select 1 from information_schema.columns where table_schema = 'public' and table_name = 'mails' and column_name = 'costumes'`,
+        );
+        expect(afterDownCol).toHaveLength(0);
+        // down은 눈사람 선물 미수령 행만 모자·의상 첨부로 되돌린다
+        const { rows: giftRows } = await other.query<{ hats: unknown; outfits: unknown }>(
+          `select hats, outfits from public.mails where user_id = $1 and idempotency_key = 'snowman-gift-first-visit'`,
+          [uid],
+        );
+        expect(giftRows[0]).toMatchObject({ hats: ['snowman-head'], outfits: ['snowman-body'] });
+
+        await other.query(migration('0070_mail_costumes.sql'));
+        const { rows: afterUpCol } = await other.query<{ is_nullable: string; column_default: string }>(
+          `select is_nullable, column_default from information_schema.columns where table_schema = 'public' and table_name = 'mails' and column_name = 'costumes'`,
+        );
+        expect(afterUpCol).toHaveLength(1);
+        expect(afterUpCol[0].is_nullable).toBe('NO');
+        expect(afterUpCol[0].column_default).toContain('[]');
       } finally {
         await other.end();
         await copy.drop();
@@ -1077,6 +1275,276 @@ describe('테스트 데이터베이스', () => {
         expect((await other.query(
           `select column_name from information_schema.columns where table_schema = 'public' and table_name = 'admins' and column_name in ('role', 'show_staff_badge') order by column_name`,
         )).rows.map(r => r.column_name)).toEqual(['role', 'show_staff_badge']);
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
+  describe('서버 관측 지표 확장 (0055)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    it('http_metrics_daily 확장 열·음수 금지·ws_metrics_daily 서버 전용 RLS·다운/업 라운드트립을 검증한다', async () => {
+      const { rows: [httpRow] } = await client.query<{ status_409: string; status_4xx: string; lat_le_50: string; lat_sum_ms: string; rl_other: string }>(
+        `insert into public.http_metrics_daily (day, route_group) values ('2030-03-06', 'action')
+         returning status_409, status_4xx, lat_le_50, lat_sum_ms, rl_other`,
+      );
+      expect(httpRow).toEqual({ status_409: '0', status_4xx: '0', lat_le_50: '0', lat_sum_ms: '0', rl_other: '0' });
+
+      await expect(client.query(
+        `insert into public.http_metrics_daily (day, route_group, lat_le_50) values ('2030-03-06', 'api', -1)`,
+      )).rejects.toMatchObject({ code: '23514' });
+
+      const { rows: [wsRow] } = await client.query<{ upgrades_ok: string; reject_500: string; close_idle_timeout: string }>(
+        `insert into public.ws_metrics_daily (day) values ('2030-03-06')
+         returning upgrades_ok, reject_500, close_idle_timeout`,
+      );
+      expect(wsRow).toEqual({ upgrades_ok: '0', reject_500: '0', close_idle_timeout: '0' });
+
+      await expect(client.query(
+        `insert into public.ws_metrics_daily (day, close_abnormal) values ('2030-03-07', -1)`,
+      )).rejects.toMatchObject({ code: '23514' });
+
+      await client.query('begin');
+      try {
+        await client.query('set local role authenticated');
+        expect((await client.query('select day from public.ws_metrics_daily')).rows).toEqual([]);
+        await expect(client.query(
+          `insert into public.ws_metrics_daily (day, upgrades_ok) values ('2030-03-08', 1)`,
+        )).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        await client.query('rollback');
+      }
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(migration('0055_server_observability.down.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'ws_metrics_daily'`,
+        )).rows).toHaveLength(0);
+        expect((await other.query(
+          `select 1 from information_schema.columns where table_schema = 'public' and table_name = 'http_metrics_daily' and column_name in ('status_409', 'lat_le_50', 'rl_other')`,
+        )).rows).toHaveLength(0);
+
+        await other.query(migration('0055_server_observability.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'ws_metrics_daily'`,
+        )).rows).toHaveLength(1);
+        expect((await other.query(
+          `select column_name from information_schema.columns where table_schema = 'public' and table_name = 'http_metrics_daily' and column_name in ('status_409', 'lat_le_50', 'rl_other') order by column_name`,
+        )).rows.map(r => r.column_name)).toEqual(['lat_le_50', 'rl_other', 'status_409']);
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
+  describe('클라이언트 체감 지표 (0056)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    it('client_metrics_daily 기본값·음수 금지·서버 전용 RLS·다운/업 라운드트립을 검증한다', async () => {
+      const { rows: [row] } = await client.query<{
+        reports: string; lcp_count: string; cls_sum_x1000: string;
+        action_rtt_count: string; me_rtt_count: string; canvas_frames: string; ws_reconnects: string;
+      }>(
+        `insert into public.client_metrics_daily (day) values ('2030-03-06')
+         returning reports, lcp_count, cls_sum_x1000, action_rtt_count, me_rtt_count, canvas_frames, ws_reconnects`,
+      );
+      expect(row).toEqual({
+        reports: '0', lcp_count: '0', cls_sum_x1000: '0',
+        action_rtt_count: '0', me_rtt_count: '0', canvas_frames: '0', ws_reconnects: '0',
+      });
+
+      await expect(client.query(
+        `insert into public.client_metrics_daily (day, canvas_frames) values ('2030-03-07', -1)`,
+      )).rejects.toMatchObject({ code: '23514' });
+
+      await expect(client.query(
+        `insert into public.client_metrics_daily (day, lcp_sum_ms) values ('2030-03-08', -5)`,
+      )).rejects.toMatchObject({ code: '23514' });
+
+      await client.query('begin');
+      try {
+        await client.query('set local role authenticated');
+        expect((await client.query('select day from public.client_metrics_daily')).rows).toEqual([]);
+        await expect(client.query(
+          `insert into public.client_metrics_daily (day, reports) values ('2030-03-09', 1)`,
+        )).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        await client.query('rollback');
+      }
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(migration('0056_client_metrics.down.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'client_metrics_daily'`,
+        )).rows).toHaveLength(0);
+
+        await other.query(migration('0056_client_metrics.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'client_metrics_daily'`,
+        )).rows).toHaveLength(1);
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
+  describe('길드 재가입 대기 (0059)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    it('guild_rejoin_cooldowns 기본값·서버 전용 RLS·auth.users 연쇄 삭제·다운/업 라운드트립을 검증한다', async () => {
+      const uid = randomUUID();
+      await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, false)`, [uid, `${uid}@example.test`]);
+
+      const { rows: [row] } = await client.query<{ left_at: Date }>(
+        `insert into public.guild_rejoin_cooldowns (user_id) values ($1) returning left_at`,
+        [uid],
+      );
+      expect(row.left_at).toBeInstanceOf(Date);
+
+      await client.query('begin');
+      try {
+        await client.query('set local role authenticated');
+        await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]);
+        expect((await client.query('select user_id from public.guild_rejoin_cooldowns')).rows).toEqual([]);
+        await expect(client.query(
+          `insert into public.guild_rejoin_cooldowns (user_id) values ($1)`,
+          [uid],
+        )).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        await client.query('rollback');
+      }
+
+      await client.query(`delete from auth.users where id = $1`, [uid]);
+      expect((await client.query(
+        `select 1 from public.guild_rejoin_cooldowns where user_id = $1`,
+        [uid],
+      )).rows).toHaveLength(0);
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(migration('0059_guild_rejoin_cooldown.down.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'guild_rejoin_cooldowns'`,
+        )).rows).toHaveLength(0);
+
+        await other.query(migration('0059_guild_rejoin_cooldown.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'guild_rejoin_cooldowns'`,
+        )).rows).toHaveLength(1);
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
+  describe('is_admin() 역할 제한 (0060)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    const checkIsAdmin = async (c: Client, uid: string): Promise<boolean> => {
+      await c.query('begin');
+      try {
+        await c.query('set local role authenticated');
+        await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]);
+        const { rows } = await c.query<{ ok: boolean }>(`select public.is_admin() as ok`);
+        return rows[0].ok;
+      } finally {
+        await c.query('rollback');
+      }
+    };
+
+    it('role = admin일 때만 true이고 maintainer와 비관리자는 false이며 다운/업 라운드트립이 동작한다', async () => {
+      const adminUid = randomUUID();
+      const maintainerUid = randomUUID();
+      const plainUid = randomUUID();
+      for (const uid of [adminUid, maintainerUid, plainUid]) {
+        await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, false)`, [uid, `${uid}@example.test`]);
+      }
+      await client.query(`insert into public.admins (user_id, role) values ($1, 'admin'), ($2, 'maintainer')`, [adminUid, maintainerUid]);
+
+      expect(await checkIsAdmin(client, adminUid)).toBe(true);
+      expect(await checkIsAdmin(client, maintainerUid)).toBe(false);
+      expect(await checkIsAdmin(client, plainUid)).toBe(false);
+
+      // 다운/업 라운드트립
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        for (const uid of [adminUid, maintainerUid]) {
+          await other.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, false)`, [uid, `${uid}@example.test`]);
+        }
+        await other.query(`insert into public.admins (user_id, role) values ($1, 'admin'), ($2, 'maintainer')`, [adminUid, maintainerUid]);
+
+        await other.query(migration('0060_is_admin_role_guard.down.sql'));
+        expect(await checkIsAdmin(other, maintainerUid)).toBe(true);
+
+        await other.query(migration('0060_is_admin_role_guard.sql'));
+        expect(await checkIsAdmin(other, adminUid)).toBe(true);
+        expect(await checkIsAdmin(other, maintainerUid)).toBe(false);
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
+  describe('관리자 우편 멱등 키 (0061)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    it('admin_mail_idempotency 열·만료 인덱스·서버 전용 RLS·다운/업 라운드트립을 검증한다', async () => {
+      const key = `mig-key-${randomUUID()}`;
+      const { rows: [inserted] } = await client.query<{ created_at: Date; result: unknown }>(
+        `insert into public.admin_mail_idempotency (key, fingerprint, expires_at)
+         values ($1, 'fp-1', now() + interval '10 minutes')
+         returning created_at, result`,
+        [key],
+      );
+      expect(inserted.created_at).toBeInstanceOf(Date);
+      expect(inserted.result).toBeNull();
+
+      const { rows: idxRows } = await client.query<{ indexname: string }>(
+        `select indexname from pg_indexes
+         where schemaname = 'public' and tablename = 'admin_mail_idempotency' and indexname = 'admin_mail_idempotency_expires_at_idx'`,
+      );
+      expect(idxRows).toHaveLength(1);
+
+      await client.query('begin');
+      try {
+        await client.query('set local role authenticated');
+        expect((await client.query('select key from public.admin_mail_idempotency')).rows).toEqual([]);
+        await expect(client.query(
+          `insert into public.admin_mail_idempotency (key, fingerprint, expires_at) values ('x', 'fp', now())`,
+        )).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        await client.query('rollback');
+      }
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(migration('0061_admin_mail_idempotency.down.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'admin_mail_idempotency'`,
+        )).rows).toHaveLength(0);
+
+        await other.query(migration('0061_admin_mail_idempotency.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'admin_mail_idempotency'`,
+        )).rows).toHaveLength(1);
       } finally {
         await other.end();
         await copy.drop();

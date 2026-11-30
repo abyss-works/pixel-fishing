@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SPOTS } from '../../../src/game/content/spots';
 import type { SpotId } from '../../../src/game/content/spots';
 import { RARITY_ORDER } from '../../../src/game/content/rarity';
@@ -10,6 +10,8 @@ import { addGradeEffect, mutationWeightsOf, namedEncounterCandidates, variantSha
 import { entryLevel, meanCycleSec, rates, rng } from '../model';
 import type { Row } from '../model';
 import { FISH } from '../../../src/game/content/fish';
+
+vi.setConfig({ testTimeout: 120_000 });
 import { axisOf } from './progress';
 import {
   DEFAULT_UNITS, NO_EFFECT, checkEffect, dexRows, dexTimes, earlyRows, effectRates, incomeRows, parseArtifacts, supplyRows, variantShareOf,

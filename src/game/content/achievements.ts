@@ -127,16 +127,18 @@ export type CumulativeBonusKind =
   | 'sellBonus'
   | 'namedWeight'
   | 'moveSpeed'
-  | 'artifactBoost';
+  | 'artifactBoost'
+  | 'rodPower';
 
-/** 누적 보너스 측정 방식 */
+/** 누적 보너스 측정 방식 — fame은 state.fame 현재값을 직접 읽는다(소급 즉시 판정, 새 저장 없음) */
 export type CumulativeBonusMetric =
   | { kind: 'counter'; key: string }
   | { kind: 'legendarySum'; night: boolean }
   | { kind: 'zoneLegendarySum'; zone: ZoneId; night: boolean }
   | { kind: 'dexZoneLegendarySum'; zone: ZoneId; night: boolean }
   | { kind: 'dexZoneVariantSum'; zone: ZoneId }
-  | { kind: 'artifactLevel'; artifactId: string };
+  | { kind: 'artifactLevel'; artifactId: string }
+  | { kind: 'fame' };
 
 /** 누적 보너스 단계 하나 */
 export interface CumulativeBonusStep {
@@ -153,13 +155,13 @@ export interface CumulativeBonusSeries {
   id: string;
   name: string;
   desc: string;
-  scope: 'global' | 'zone' | 'artifact';
+  scope: 'global' | 'zone' | 'artifact' | 'special';
   zone?: ZoneId;
   metric: CumulativeBonusMetric;
   bonusKind: CumulativeBonusKind;
   unit: string;
   steps: readonly CumulativeBonusStep[];
-  /** 누적 보너스 업적 집계 가중치(기본 1계열 = 1건, 총 37종) */
+  /** 누적 보너스 업적 집계 가중치(기본 1계열 = 1건, 총 41종) */
   tierCount: number;
 }
 
@@ -199,7 +201,7 @@ export function selectorTargetCount(selector: AchievementSelector): number {
   return selectorIds(selector).length;
 }
 
-// ── 1. 진행 업적 30종 (15개 낚시 해역 × 기초/숙련, 총 103,451,480G) ──
+// ── 1. 진행 업적 34종 (17개 낚시 해역 × 기초/숙련, 총 483,451,480G) ──
 
 const SPOT_PROGRESS_REWARDS: Record<Exclude<SpotId, 'championship'>, { basic: number; full: number }> = {
   pond: { basic: 140, full: 140 },
@@ -217,6 +219,10 @@ const SPOT_PROGRESS_REWARDS: Record<Exclude<SpotId, 'championship'>, { basic: nu
   sthelena: { basic: 6_000_000, full: 6_000_000 },
   azores: { basic: 10_000_000, full: 12_000_000 },
   bermuda: { basic: 30_000_000, full: 30_000_000 },
+  // 북극해 두 해역 — 시간당 방치 수입 목표(29,160,134 / 67,416,415)의 4시간 기준액 120,000,000 / 260,000,000을 0.5로 나눈 값
+  // 1-5·1-6 보상은 어종 가격 보정과 무관하게 기존 값을 유지한다(이미 지급한 계정의 형평과 보상 상향 방지).
+  svalbard: { basic: 60_000_000, full: 60_000_000 },
+  greenlandfjord: { basic: 130_000_000, full: 130_000_000 },
 };
 
 const SPOT_PROGRESS_RULES: AchievementRule[] = SPOTS.flatMap(spot => {
@@ -630,7 +636,12 @@ export function namedSpoilerPlace(namedId: string): string {
   return zoneById(named.zones[0])?.shortName ?? named.zones[0];
 }
 
-// ── 3. 누적 보너스 업적 37종 (전역 11계열 + 지역 6×3=18계열 + 유물 8계열) ──
+// ── 3. 누적 보너스 업적 41종 (전역 11계열 + 특수 1계열 + 지역 7×3=21계열 + 유물 8계열) ──
+
+/** 명성 낚싯대 파워 단계 — stats.fameRodBonusOf와 같은 값을 본다(단일 정본은 단계 표) */
+export const FAME_ROD_THRESHOLDS = [400_000, 1_000_000, 2_000_000, 4_000_000] as const;
+/** 단계별 파워 증가분 — 4단계 각 +5 (합계 +20). 낚싯대 레벨 1단계분씩이라 파워가 5단위를 유지한다 */
+export const FAME_ROD_DELTAS = [5, 5, 5, 5] as const;
 
 const GLOBAL_BONUS_SERIES: readonly CumulativeBonusSeries[] = [
   {
@@ -820,6 +831,22 @@ const GLOBAL_BONUS_SERIES: readonly CumulativeBonusSeries[] = [
       label: `${threshold.toLocaleString('ko-KR')}개`,
     })),
   },
+  {
+    id: 'bonus-fame-rod',
+    name: '명성 낚싯대',
+    desc: '명성을 쌓으면 낚싯대 파워가 올라가요.',
+    scope: 'special',
+    metric: { kind: 'fame' },
+    bonusKind: 'rodPower',
+    unit: '명성',
+    tierCount: 1,
+    steps: FAME_ROD_THRESHOLDS.map((threshold, idx) => ({
+      id: `bonus-fame-rod-${idx + 1}`,
+      threshold,
+      delta: FAME_ROD_DELTAS[idx],
+      label: `${threshold.toLocaleString('ko-KR')}명성`,
+    })),
+  },
 ];
 
 const ZONE_STEP_COEF = [1, 2, 3, 4, 5, 10] as const;
@@ -900,14 +927,14 @@ const ARTIFACT_BONUS_SERIES: readonly CumulativeBonusSeries[] = ARTIFACTS.map(a 
   })),
 }));
 
-/** 누적 보너스 업적 계열 37개(전역 11 + 지역 18 + 유물 8 = 37종) */
+/** 누적 보너스 업적 계열 41개(전역 11 + 특수 1 + 지역 21 + 유물 8 = 41종) */
 export const CUMULATIVE_BONUS_SERIES: readonly CumulativeBonusSeries[] = [
   ...GLOBAL_BONUS_SERIES,
   ...ZONE_BONUS_SERIES,
   ...ARTIFACT_BONUS_SERIES,
 ];
 
-/** 누적 보너스 업적 총 수 (37) */
+/** 누적 보너스 업적 총 수 (41) */
 export const CUMULATIVE_BONUS_COUNT = CUMULATIVE_BONUS_SERIES.reduce((sum, s) => sum + s.tierCount, 0);
 
 // ── 4. 폐지된 옛 업적 id (재사용·수령·노출 금지) ──

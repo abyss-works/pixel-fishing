@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { School } from '../../../game/world/types';
 import { SPOTS, powerReqOf } from '../../../game/content/spots';
 import { rarityRank } from '../../../game/content/rarity';
-import { MAX_BOAT, newState } from '../../../game/rules/logic';
+import { MAX_BOAT, newState, priceOf } from '../../../game/rules/logic';
 import { powerOfLevel } from '../../../game/rules/stats';
 import { rankNearbySpots, selectFishAtSpot, selectGradeLevel, selectRegionViewData, selectSpotStatus } from './regionView';
 
@@ -43,6 +43,45 @@ describe('지역 탭 파생 데이터', () => {
     const row = selectFishAtSpot(SPOTS[0].id, game).find(r => r.fish.id === target.id);
 
     expect(row).toMatchObject({ discovered: true, name: target.variant.name, shown: { form: 'variant', index: 1 } });
+  });
+
+  it('이벤트 어종은 이벤트 도감의 발견 기록으로 기본형 이름과 점수를 표시한다', () => {
+    const game = newState();
+    const eventDex = {
+      counts: { 'event-boxfish': { normal: 2, variant: 0 }, 'event-gurnard': { normal: 0, variant: 1 } },
+      appearances: {},
+    };
+
+    const rows = selectFishAtSpot('championship', game, eventDex);
+    const normal = rows.find(row => row.fish.id === 'event-boxfish');
+    const variantOnly = rows.find(row => row.fish.id === 'event-gurnard');
+    const missing = rows.find(row => row.fish.id === 'event-glaaki');
+
+    expect(normal).toMatchObject({
+      discovered: true, name: '거북복', price: 10, valueKind: 'score', shown: { form: 'normal', index: 0 },
+    });
+    expect(variantOnly).toMatchObject({
+      discovered: true, name: '성대', price: 30, valueKind: 'score', shown: { form: 'normal', index: 0 },
+    });
+    expect(missing).toMatchObject({ discovered: false, price: 400, valueKind: 'score' });
+    expect(normal?.eventFish?.id).toBe('event-boxfish');
+  });
+
+  it('이벤트 도감이 없으면 이벤트 어종은 전부 미발견으로 보인다', () => {
+    const rows = selectFishAtSpot('championship', newState());
+    expect(rows).toHaveLength(9);
+    expect(rows.every(row => !row.discovered)).toBe(true);
+  });
+
+  it('수역 어종 반환 항목에 표시 폼(일반·변이)에 맞는 가격을 포함한다', () => {
+    const game = newState();
+    const [first, second] = selectFishAtSpot(SPOTS[0].id, game);
+    expect(first.price).toBe(priceOf(first.fish, 'normal'));
+
+    game.dex[second.fish.id] = { variant: { count: 1, maxSize: 20, first: null } };
+    const updated = selectFishAtSpot(SPOTS[0].id, game).find(r => r.fish.id === second.fish.id);
+    expect(updated?.price).toBe(priceOf(second.fish, 'variant'));
+    expect(updated?.price).toBeGreaterThan(priceOf(second.fish, 'normal'));
   });
 
   it('하위 존(특수 해역)에 있으면 그 존을 문맥으로 쓰고 표는 최상위 존을 쓴다', () => {
@@ -97,9 +136,9 @@ describe('지역 탭 파생 데이터', () => {
   });
 
   it('등급 분포는 해역의 등급 확률을 전역 확률과 비교한다 — 가중치 절대치가 아니다', () => {
-    expect(selectGradeLevel('benguela', 'epic')).toBe('low');       // 한 단계 이전 프리셋 4% < 5%
-    expect(selectGradeLevel('benguela', 'legendary')).toBe('low');  // 0.55% < 1%
-    expect(selectGradeLevel('azores', 'legendary')).toBe('low');    // 최신 프리셋 0.1% < 1%
+    expect(selectGradeLevel('benguela', 'epic')).toBe('mid');       // 안정화 프리셋 1% = 1%
+    expect(selectGradeLevel('benguela', 'legendary')).toBe('mid');  // 0.2% = 0.2%
+    expect(selectGradeLevel('azores', 'legendary')).toBe('low');    // 한 단계 이전 프리셋 0.11% < 0.2%
     expect(selectGradeLevel('mozstrait', 'legendary')).toBe('mid'); // 안정화 프리셋 1% = 1%
     expect(selectGradeLevel('indian', 'legendary')).toBe('mid');    // 안정화 프리셋 1% = 1%
     expect(selectGradeLevel('coron', 'epic')).toBe('high');         // 9% > 5%

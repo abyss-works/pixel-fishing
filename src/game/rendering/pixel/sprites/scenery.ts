@@ -73,20 +73,32 @@ export function drawSnowPine(ctx: Ctx, tx: number, ty: number) {
   R(ctx, tx + 9, ty + 9, 4, 1, '#cfe2f5');
 }
 
+/** 눈사람 팔레트 — 이벤트맵 눈사람과 전신 코스튬이 함께 쓴다 */
+export const SNOWMAN_PALETTE = {
+  snow: '#edf5fc',
+  shade: '#cfe2f5',
+  coal: '#182540',
+  bucket: '#263238',
+  carrot: '#ff7043',
+  scarf: '#e53935',
+  branch: '#6d4c41',
+} as const;
+
 export function drawSnowman(ctx: Ctx, tx: number, ty: number) {
-  R(ctx, tx + 1, ty + 10, 10, 7, '#edf5fc');
-  R(ctx, tx + 2, ty + 15, 8, 2, '#cfe2f5');
-  R(ctx, tx + 2, ty + 4, 8, 6, '#edf5fc');
-  R(ctx, tx + 1, ty + 9, 10, 2, '#e53935');
-  R(ctx, tx + 7, ty + 11, 2, 3, '#e53935');
+  const p = SNOWMAN_PALETTE;
+  R(ctx, tx + 1, ty + 10, 10, 7, p.snow);
+  R(ctx, tx + 2, ty + 15, 8, 2, p.shade);
+  R(ctx, tx + 2, ty + 4, 8, 6, p.snow);
+  R(ctx, tx + 1, ty + 9, 10, 2, p.scarf);
+  R(ctx, tx + 7, ty + 11, 2, 3, p.scarf);
   // 모자·눈·당근 코·단추
-  R(ctx, tx + 1, ty + 3, 10, 1, '#182540');
-  R(ctx, tx + 3, ty, 6, 3, '#263238');
-  R(ctx, tx + 4, ty + 6, 1, 1, '#182540');
-  R(ctx, tx + 7, ty + 6, 1, 1, '#182540');
-  R(ctx, tx + 6, ty + 7, 2, 1, '#ff7043');
-  R(ctx, tx + 5, ty + 12, 1, 1, '#182540');
-  R(ctx, tx + 5, ty + 14, 1, 1, '#182540');
+  R(ctx, tx + 1, ty + 3, 10, 1, p.coal);
+  R(ctx, tx + 3, ty, 6, 3, p.bucket);
+  R(ctx, tx + 4, ty + 6, 1, 1, p.coal);
+  R(ctx, tx + 7, ty + 6, 1, 1, p.coal);
+  R(ctx, tx + 6, ty + 7, 2, 1, p.carrot);
+  R(ctx, tx + 5, ty + 12, 1, 1, p.coal);
+  R(ctx, tx + 5, ty + 14, 1, 1, p.coal);
 }
 
 export function drawGiftBox(ctx: Ctx, tx: number, ty: number) {

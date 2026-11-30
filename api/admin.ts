@@ -13,8 +13,11 @@ import { adminSessionUid } from './_auth/session.js';
 import { database } from './_db/client.js';
 import type { Database, Executor } from './_db/client.js';
 import { notifyAll, notifyUser, onlineUsers } from './_server/livePresence.js';
+import { recentHttpSummary, recentPool, recentRuntime, recentWsSnapshot, slowRequests } from './_server/opsRuntime.js';
+import { canAccessResource, canReadQuery, canWriteAction, capabilitiesFor } from './_server/adminPolicy.js';
 import { COUPONS } from '../src/game/content/coupons.js';
 import { normalizeNoticeDraft } from '../src/game/rules/live.js';
+import { integrityModifierOfStage, parseIntegrityConfig } from '../src/game/rules/integrity.js';
 import { accountKind, revokeUserSessions } from './_data/account.js';
 import * as read from './_data/admin.js';
 import { balanceLive } from './_data/adminBalance.js';
@@ -22,17 +25,22 @@ import { onboardingFunnel } from './_data/adminFunnel.js';
 import {
   COUPON_CODE_MAX, createAdminCoupon, deleteAdminCoupon, listAdminCoupons, parseCouponDraft, updateAdminCoupon,
 } from './_data/codes.js';
+import type { AdminCouponRow } from './_data/codes.js';
 import {
   EVENT_ID_PATTERN, createAdminEvent, deleteAdminEvent, drawEventWinners, endAdminEventNow,
   listAdminEvents, listEventDraws, parseEventCreateDraft, parseEventDrawInput, parseEventUpdateDraft, updateAdminEvent,
 } from './_data/events.js';
+import { readClientMetrics } from './_data/clientMetrics.js';
 import { readHttpMetrics } from './_data/httpMetrics.js';
+import {
+  integrityValidationMetrics, listIntegrityEvents, listIntegrityStages, resetIntegrityState,
+} from './_data/integrity.js';
+import { readOpsHealth } from './_data/opsHealth.js';
 import { setLetterHandled } from './_data/mail.js';
 import { deliverMail, DuplicateMailError, parseMailRequest, planMail, recentSentMails } from './_data/mailbox.js';
 import {
   createNotice, deleteNotice, endNoticeNow, listAllAdminNotices, listLiveNotices, updateNotice,
 } from './_data/notices.js';
-import type { AdminNoticeRow } from './_data/notices.js';
 import { setRestricted } from './_data/save.js';
 import { recordAdminAction } from './_data/telemetry.js';
 import { deleteWidgetTokensForUser } from './_data/widget.js';
@@ -54,6 +62,12 @@ const STATS_MAX_DAYS = 180;
 const DAY_MS = 86_400_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** 현재 비밀 설정이 읽힐 때만 구간별 배수를 계산한다. 설정이 없으면 운영 표면에도 추정값을 내지 않는다 */
+function integrityStageModifier(): (stage: number) => number | null {
+  const config = parseIntegrityConfig(process.env.DRAW_WEIGHTING_CONFIG);
+  return stage => config ? integrityModifierOfStage(stage, config) : null;
+}
+
 export default async function handler(req: Req, res: Res): Promise<void> {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
@@ -74,23 +88,22 @@ const WRITES: Record<string, Write> = {
   revokeSessions,
   notices: ({ db }, body, adminId, role) => notices(db, body, adminId, role),
   events: (store, body, adminId) => eventsWrite(store, body, adminId),
-  coupons: ({ db }, body) => couponsWrite(db, body),
+  coupons: couponsWrite,
   staffBadge,
+  integrityRelease,
 };
 
-/** 1계층 관리자(admin) 전용 조회 — maintainer는 403 차단 */
-const ADMIN_ONLY_READ_QUERIES = new Set([
-  'userState', 'userEvents', 'letters', 'mails', 'events', 'eventDraws', 'coupons',
-]);
-
-/** 1계층 관리자(admin) 전용 쓰기 — maintainer는 403 차단 */
-const ADMIN_ONLY_WRITES = new Set([
-  'mail', 'restrict', 'letterHandled', 'revokeSessions', 'events', 'coupons',
+const KNOWN_READ_QUERIES = new Set([
+  'overview', 'users', 'userSearch', 'spamFlags', 'recentEvents', 'letters', 'changelog',
+  'chatReports', 'notices', 'events', 'eventDraws', 'coupons', 'mails',
+  'economy', 'bountyFunnel', 'onboardingFunnel', 'socialAdoption', 'httpMetrics', 'clientMetrics',
+  'opsHealth', 'balanceLive', 'userEvents', 'userState',
+  'integrityStages', 'integrityEvents', 'integrityMetrics',
 ]);
 
 /** 리소스 경로 조회. 요청의 필터와 역할을 검사해 실행할 읽기를 돌려준다. 틀리면 400, 권한 밖이면 403이다 */
 const RESOURCES: Record<string, (req: Req, role: read.AdminRole) => (db: Executor) => Promise<unknown>> = {
-  '/api/admin/live': (_req, role) => db => read.liveSnapshot(db, onlineUsers(), role),
+  '/api/admin/live': (_req, role) => async db => read.liveSnapshot(db, await onlineUsers(), role),
   '/api/admin/stats/daily': req => {
     const { from, to } = rangeOf(req);
     return db => read.dailyStats(db, from, to);
@@ -98,7 +111,6 @@ const RESOURCES: Record<string, (req: Req, role: read.AdminRole) => (db: Executo
   '/api/admin/retention': () => read.signupRetention,
   '/api/admin/sessions': (req, role) => {
     const user = param(req, 'user');
-    if (role === 'maintainer' && user !== undefined) throw new ApiError(403, 'forbidden');
     if (user !== undefined && !UUID.test(user)) throw new ApiError(400, 'bad-user');
     const limit = limitOf(req);
     return db => read.sessions(db, user ?? null, limit, role);
@@ -122,7 +134,7 @@ async function route(req: Req, res: Res): Promise<void> {
     if (!resource) throw new ApiError(404, 'not-found');
     if (req.method !== 'GET') throw new ApiError(405, 'method-not-allowed');
     const { member, store } = await caller(req);
-    if (!member) throw new ApiError(403, 'forbidden');
+    if (!member || !canAccessResource(member.role, path)) throw new ApiError(403, 'forbidden');
     const query = resource(req, member.role);
     res.status(200).json(await dbRead(() => query(store.db)));
     return;
@@ -137,7 +149,13 @@ async function route(req: Req, res: Res): Promise<void> {
   if (name === 'access') {
     res.status(200).json(
       member
-        ? { kind: 'granted', uid, role: member.role, showStaffBadge: member.showStaffBadge }
+        ? {
+            kind: 'granted',
+            uid,
+            role: member.role,
+            showStaffBadge: member.showStaffBadge,
+            capabilities: capabilitiesFor(member.role),
+          }
         : { kind: 'denied', uid },
     );
     return;
@@ -145,38 +163,45 @@ async function route(req: Req, res: Res): Promise<void> {
   if (!member) throw new ApiError(403, 'forbidden');
 
   if (write) {
-    if (member.role === 'maintainer' && q !== undefined && ADMIN_ONLY_WRITES.has(q)) {
+    if (q === undefined || !canWriteAction(member.role, q)) {
       throw new ApiError(403, 'forbidden');
     }
     res.status(200).json(await write(store, req.body, uid, member.role));
     return;
   }
-  if (member.role === 'maintainer' && name !== undefined && ADMIN_ONLY_READ_QUERIES.has(name)) {
+  if (name === undefined || !KNOWN_READ_QUERIES.has(name)) {
+    throw new ApiError(400, 'bad-query');
+  }
+  if (!canReadQuery(member.role, name)) {
     throw new ApiError(403, 'forbidden');
   }
-  const query = parse(name, req, member.role);
+  const query = parse(name, req, member.role, store.pool);
   res.status(200).json(await dbRead(() => query(db)));
 }
 
 /** 조회 이름과 인자를 검사해 실행할 읽기를 돌려준다. 틀리면 400이다 */
-function parse(name: string | undefined, req: Req, role: read.AdminRole): (db: Executor) => Promise<unknown> {
+function parse(name: string | undefined, req: Req, role: read.AdminRole, pool: Database['pool']): (db: Executor) => Promise<unknown> {
   switch (name) {
     case 'overview': {
       const days = optionalDaysOf(req) ?? STATS_DEFAULT_DAYS;
       if (days < 1 || days > STATS_MAX_DAYS) throw new ApiError(400, 'bad-days');
-      const online = onlineUsers();
-      return db => read.overview(db, days, online, role);
+      return async db => read.overview(db, days, await onlineUsers(), role);
     }
     case 'users': return db => read.users(db, role);
+    case 'userSearch': {
+      const rawTerm = param(req, 'term');
+      const term = typeof rawTerm === 'string' ? rawTerm.trim() : '';
+      if (term.length === 0 || term.length > 100) throw new ApiError(400, 'bad-term');
+      const limit = limitOf(req);
+      if (limit !== null && (limit < 1 || limit > 50)) throw new ApiError(400, 'bad-limit');
+      return db => read.userSearch(db, term, limit, role);
+    }
     case 'spamFlags': return db => read.spamFlags(db, role);
     case 'recentEvents': return db => read.recentEvents(db, role);
     case 'letters': return read.letters;
     case 'changelog': return db => read.changelog(db, role);
     case 'chatReports': return db => read.chatReports(db, role);
-    case 'notices': return async db => {
-      const rows = await listAllAdminNotices(db);
-      return role === 'maintainer' ? rows.map(row => projectNotice(row, role)) : rows;
-    };
+    case 'notices': return listAllAdminNotices;
     case 'events': return listAdminEvents;
     case 'eventDraws': {
       const eventId = param(req, 'eventId');
@@ -188,10 +213,39 @@ function parse(name: string | undefined, req: Req, role: read.AdminRole): (db: E
     case 'economy': { const days = daysOf(req); return db => read.economy(db, days); }
     case 'bountyFunnel': { const days = daysOf(req); return db => read.bountyFunnel(db, days); }
     case 'onboardingFunnel': return onboardingFunnel;
+    case 'socialAdoption': return read.socialAdoption;
     case 'httpMetrics': {
       const days = optionalDaysOf(req) ?? STATS_DEFAULT_DAYS;
       if (days < 1 || days > MAX_DAYS) throw new ApiError(400, 'bad-days');
       return db => readHttpMetrics(db, days);
+    }
+    case 'clientMetrics': {
+      const days = optionalDaysOf(req) ?? 7;
+      if (days < 1 || days > MAX_DAYS) throw new ApiError(400, 'bad-days');
+      return db => readClientMetrics(db, days);
+    }
+    case 'opsHealth': {
+      const days = optionalDaysOf(req) ?? 7;
+      if (days < 1 || days > MAX_DAYS) throw new ApiError(400, 'bad-days');
+      return async db => {
+        const [online, slow, recentHttp, recentWs, runtime, remotePool] = await Promise.all([
+          onlineUsers(),
+          slowRequests(),
+          recentHttpSummary(),
+          recentWsSnapshot(),
+          recentRuntime(),
+          recentPool(),
+        ]);
+        return readOpsHealth(db, pool, {
+          days,
+          onlineCount: online.length,
+          slowRequests: slow,
+          recentHttp,
+          recentWs,
+          runtime,
+          pool: remotePool,
+        });
+      };
     }
     case 'balanceLive': { const days = optionalDaysOf(req); return db => balanceLive(db, days); }
     case 'userEvents': {
@@ -204,6 +258,19 @@ function parse(name: string | undefined, req: Req, role: read.AdminRole): (db: E
       const uid = param(req, 'uid');
       if (uid === undefined || !UUID.test(uid)) throw new ApiError(400, 'bad-user');
       return db => read.userState(db, uid);
+    }
+    case 'integrityStages': return db => listIntegrityStages(db, integrityStageModifier());
+    case 'integrityEvents': {
+      const user = param(req, 'user');
+      if (user !== undefined && !UUID.test(user)) throw new ApiError(400, 'bad-user');
+      const limit = limitOf(req) ?? 100;
+      if (limit < 1 || limit > 500) throw new ApiError(400, 'bad-limit');
+      return db => listIntegrityEvents(db, user ?? null, limit);
+    }
+    case 'integrityMetrics': {
+      const days = optionalDaysOf(req) ?? STATS_DEFAULT_DAYS;
+      if (days < 1 || days > MAX_DAYS) throw new ApiError(400, 'bad-days');
+      return db => integrityValidationMetrics(db, days);
     }
     default: throw new ApiError(400, 'bad-query');
   }
@@ -236,7 +303,7 @@ async function mail(db: Executor, raw: unknown, adminId: string, role: read.Admi
         detail: { targetKind: merged.target.kind, sent: result.sent },
       });
       if (merged.target.kind === 'all') {
-        for (const online of onlineUsers()) {
+        for (const online of await onlineUsers()) {
           if (!online.guest) notifyUser(online.uid, { t: 'mail' });
         }
       } else {
@@ -306,6 +373,27 @@ async function revokeSessions({ withTransaction }: Database, raw: unknown, admin
   return { revoked };
 }
 
+/** 추첨 가중치 초기화 — 대상 계정의 압력과 입력 창을 즉시 빈 상태로 되돌리고 감사 로그를 남긴다. 계정이 없으면 404다 */
+async function integrityRelease({ withTransaction }: Database, raw: unknown, adminId: string, role: read.AdminRole): Promise<{ released: true }> {
+  const { userId } = (raw ?? {}) as { userId?: unknown };
+  if (typeof userId !== 'string' || !UUID.test(userId)) throw new ApiError(400, 'bad-user');
+  await dbWrite(() => withTransaction(async tx => {
+    if (await accountKind(tx, userId) === 'missing') return false;
+    await resetIntegrityState(tx, userId, new Date().toISOString());
+    await read.insertAdminAuditLog(tx, {
+      actorId: adminId,
+      actorRole: role,
+      action: 'integrityRelease',
+      targetId: userId,
+      detail: {},
+    });
+    return true;
+  })).then(found => {
+    if (!found) throw new ApiError(404, 'no-user');
+  });
+  return { released: true };
+}
+
 /** 호출자 본인의 채팅 운영진 배지 노출 설정을 바꾸고 감사 로그를 남긴다 */
 async function staffBadge({ withTransaction }: Database, raw: unknown, actorId: string, actorRole: read.AdminRole): Promise<{ showStaffBadge: boolean }> {
   const { show } = (raw !== null && typeof raw === 'object' ? raw : {}) as { show?: unknown };
@@ -324,12 +412,6 @@ async function staffBadge({ withTransaction }: Database, raw: unknown, actorId: 
   if (!updated) throw new ApiError(403, 'forbidden');
   return { showStaffBadge: show };
 }
-
-/** 기간제 상시 공지 작성자 id를 역할에 맞춰 투영한다(maintainer는 불투명 운영 핸들) */
-const projectNotice = (notice: AdminNoticeRow, role: read.AdminRole): AdminNoticeRow =>
-  role === 'maintainer'
-    ? { ...notice, createdBy: notice.createdBy ? read.opHandle(notice.createdBy) : null }
-    : notice;
 
 /** 기간제 상시 공지 작성·수정·즉시 마감·삭제 후 실시간 전체 연결에 마감 전·최근 마감 공지 목록을 즉시 전파한다 */
 async function notices(db: Executor, raw: unknown, adminId: string, role: read.AdminRole): Promise<unknown> {
@@ -359,7 +441,7 @@ async function notices(db: Executor, raw: unknown, adminId: string, role: read.A
         detail: { noticeId: notice.id },
       }));
       await sync();
-      return { notice: projectNotice(notice, role) };
+      return { notice };
     }
     case 'update': {
       const id = parseId();
@@ -376,7 +458,7 @@ async function notices(db: Executor, raw: unknown, adminId: string, role: read.A
         detail: { noticeId: notice.id },
       }));
       await sync();
-      return { notice: projectNotice(notice, role) };
+      return { notice };
     }
     case 'end': {
       const id = parseId();
@@ -389,7 +471,7 @@ async function notices(db: Executor, raw: unknown, adminId: string, role: read.A
         detail: { noticeId: notice.id },
       }));
       await sync();
-      return { notice: projectNotice(notice, role) };
+      return { notice };
     }
     case 'delete': {
       const id = parseId();
@@ -459,29 +541,73 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
   }
 }
 
-/** 동적 쿠폰 생성·수정·삭제 */
-async function couponsWrite(db: Executor, raw: unknown): Promise<unknown> {
+/** 동적 쿠폰 생성·수정·삭제와 불변 감사 로그 기록을 단일 트랜잭션으로 묶어 실행한다 */
+async function couponsWrite({ withTransaction }: Database, raw: unknown, adminId: string, role: read.AdminRole): Promise<unknown> {
   const body = (raw !== null && typeof raw === 'object' ? raw : {}) as { op?: unknown; code?: unknown };
+  const couponDetail = (c: AdminCouponRow) => ({
+    code: c.code,
+    gold: c.gold,
+    itemsCount: c.items.length,
+    active: c.active,
+    maxRedemptions: c.maxRedemptions,
+    perAccountLimit: c.perAccountLimit,
+  });
 
   switch (body.op) {
     case 'create': {
       const draft = parseCouponDraft(body, 'create');
       if (!draft || Object.hasOwn(COUPONS, draft.code)) throw new ApiError(400, 'bad-coupon');
-      const coupon = await dbWrite(() => createAdminCoupon(db, draft));
+      const coupon = await dbWrite(() => withTransaction(async tx => {
+        const created = await createAdminCoupon(tx, draft);
+        if (created === 'duplicate') return 'duplicate' as const;
+        await read.insertAdminAuditLog(tx, {
+          actorId: adminId,
+          actorRole: role,
+          action: 'couponCreate',
+          targetId: null,
+          reason: created.code,
+          detail: couponDetail(created),
+        });
+        return created;
+      }));
       if (coupon === 'duplicate') throw new ApiError(409, 'duplicate-coupon');
       return { coupon };
     }
     case 'update': {
       const draft = parseCouponDraft(body, 'update');
       if (!draft || Object.hasOwn(COUPONS, draft.code)) throw new ApiError(400, 'bad-coupon');
-      const coupon = await dbWrite(() => updateAdminCoupon(db, draft));
+      const coupon = await dbWrite(() => withTransaction(async tx => {
+        const updated = await updateAdminCoupon(tx, draft);
+        if (!updated) return null;
+        await read.insertAdminAuditLog(tx, {
+          actorId: adminId,
+          actorRole: role,
+          action: 'couponUpdate',
+          targetId: null,
+          reason: updated.code,
+          detail: couponDetail(updated),
+        });
+        return updated;
+      }));
       if (!coupon) throw new ApiError(404, 'no-coupon');
       return { coupon };
     }
     case 'delete': {
       const code = typeof body.code === 'string' ? body.code.trim() : '';
       if (code.length === 0 || code.length > COUPON_CODE_MAX) throw new ApiError(400, 'bad-coupon');
-      const deleted = await dbWrite(() => deleteAdminCoupon(db, code));
+      const deleted = await dbWrite(() => withTransaction(async tx => {
+        const removed = await deleteAdminCoupon(tx, code);
+        if (!removed) return false;
+        await read.insertAdminAuditLog(tx, {
+          actorId: adminId,
+          actorRole: role,
+          action: 'couponDelete',
+          targetId: null,
+          reason: code,
+          detail: { code },
+        });
+        return true;
+      }));
       if (!deleted) throw new ApiError(404, 'no-coupon');
       return { deleted: true, code };
     }

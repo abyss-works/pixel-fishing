@@ -292,12 +292,12 @@ describe('events 모델 셀렉터', () => {
     expect(twoView.podium[2].entry).toBeNull();
   });
 
-  it('selectEventDrawView는 KST 04:00 경계로 전체 기간 타일을 생성해 병합하고 status를 부여한다', () => {
+  it('selectEventDrawView는 KST 06:00 경계로 전체 기간 타일을 생성해 병합하고 status를 부여한다', () => {
     const fiveDayEv: LiveEventSummary = {
       ...EV_DRAW,
-      // KST 2026-12-01 04:00 ~ 2026-12-06 04:00 (반열린 구간: 12/1~12/5 5일)
-      startsAt: '2026-11-30T19:00:00.000Z',
-      endsAt: '2026-12-05T19:00:00.000Z',
+      // KST 2026-12-01 06:00 ~ 2026-12-06 06:00 (반열린 구간: 12/1~12/5 5일)
+      startsAt: '2026-11-30T21:00:00.000Z',
+      endsAt: '2026-12-05T21:00:00.000Z',
     };
     const midNow = '2026-12-03T12:00:00.000Z';
     const view = selectEventDrawView(fiveDayEv, {
@@ -326,4 +326,116 @@ describe('events 모델 셀렉터', () => {
     expect(fallbackView.days).toHaveLength(3);
     expect(fallbackView.days[2]).toMatchObject({ label: '12/3', status: 'upcoming', attended: false });
   });
+
+  it('selectEventDrawView는 당일 미출석 칸을 missed로 분류하고 config.days를 우선 반영한다', () => {
+    const fiveDayEv: LiveEventSummary = {
+      ...EV_DRAW,
+      startsAt: '2026-11-30T21:00:00.000Z',
+      endsAt: '2026-12-05T21:00:00.000Z',
+    };
+    const midNow = '2026-12-03T12:00:00.000Z';
+    const todayUnattended = selectEventDrawView(fiveDayEv, {
+      ...SNAP.draw!,
+      days: [{ day: '2026-12-01', kind: 'grand-catch', index: 5, score: 97 }],
+    }, midNow);
+    expect(todayUnattended.days.map(d => [d.day, d.status])).toEqual([
+      ['2026-12-01', 'attended'],
+      ['2026-12-02', 'missed'],
+      ['2026-12-03', 'missed'],
+      ['2026-12-04', 'upcoming'],
+      ['2026-12-05', 'upcoming'],
+    ]);
+
+    const configuredView = selectEventDrawView({
+      ...fiveDayEv,
+      config: { days: ['2026-12-05', '2026-12-01', '2026-12-05', '2026-12-03'] },
+    }, {
+      ...SNAP.draw!,
+      days: [{ day: '2026-12-01', kind: 'grand-catch', index: 5, score: 97 }],
+    }, midNow);
+    expect(configuredView.days.map(d => [d.day, d.status])).toEqual([
+      ['2026-12-01', 'attended'],
+      ['2026-12-03', 'missed'],
+      ['2026-12-05', 'upcoming'],
+    ]);
+
+    const invalidConfigView = selectEventDrawView({
+      ...fiveDayEv,
+      config: { days: ['2026-12-01', 'not-a-date'] },
+    }, SNAP.draw, midNow);
+    expect(invalidConfigView.days).toHaveLength(5);
+  });
+
+  it('selectEventDrawView는 날짜별 보드를 라벨·기록 인원·내 줄까지 매핑한다', () => {
+    const look = { shirt: 2, pants: 7, hat: null, outfit: 'base', costume: null };
+    const top = Array.from({ length: 10 }, (_, i) => ({
+      rank: i + 1,
+      userId: `u${i + 1}`,
+      nickname: `선원${i + 1}`,
+      look,
+      kind: 'fish' as const,
+      index: 3 as const,
+      score: 100 - i,
+      me: i === 2,
+    }));
+    const view = selectEventDrawView(EV_DRAW, {
+      ...SNAP.draw!,
+      dayBoards: [
+        { day: '2026-12-01', attendedCount: 14, upcoming: false, rows: top, my: null },
+        {
+          day: '2026-12-02',
+          attendedCount: 14,
+          upcoming: false,
+          rows: top.map(r => ({ ...r, me: false })),
+          my: { rank: 14, nickname: '나야나', score: 61, kind: 'gold', index: 5 },
+        },
+        { day: '2026-12-03', attendedCount: 0, upcoming: true, rows: [], my: null },
+      ],
+    }, NOW);
+
+    expect(view.dayBoards.map(b => [b.day, b.label, b.attendedCount, b.upcoming])).toEqual([
+      ['2026-12-01', '12/1', 14, false],
+      ['2026-12-02', '12/2', 14, false],
+      ['2026-12-03', '12/3', 0, true],
+    ]);
+    // 상위 10명 안이면 그 줄이 me이고 my는 비어 있다
+    const inside = view.dayBoards[0];
+    expect(inside.rows).toHaveLength(10);
+    expect(inside.rows[2]).toMatchObject({ rank: 3, nickname: '선원3', score: 98, me: true, kind: 'fish', index: 3 });
+    expect(inside.rows[2].look).toEqual(look);
+    expect(inside.my).toBeNull();
+    // 상위 10명 밖이면 목록은 10명 그대로이고 내 줄만 따로 붙는다
+    const outside = view.dayBoards[1];
+    expect(outside.rows).toHaveLength(10);
+    expect(outside.rows.some(r => r.me)).toBe(false);
+    expect(outside.my).toEqual({ rank: 14, nickname: '나야나', score: 61, kind: 'gold', index: 5 });
+    // 예정일은 목록도 내 줄도 없다
+    expect(view.dayBoards[2]).toMatchObject({ attendedCount: 0, upcoming: true, rows: [], my: null });
+  });
+
+  it('selectEventDrawView는 dayBoards가 없으면 빈 배열로 두고 닉네임 없는 줄을 대체한다', () => {
+    expect(selectEventDrawView(EV_DRAW, SNAP.draw, NOW).dayBoards).toEqual([]);
+    const view = selectEventDrawView(EV_DRAW, {
+      ...SNAP.draw!,
+      dayBoards: [{
+        day: '2026-12-01',
+        attendedCount: 1,
+        upcoming: false,
+        rows: [{ rank: 1, userId: 'u1', nickname: null, look: undefined as never, kind: 'fish', index: 3, score: 81, me: false }],
+        my: null,
+      }],
+    }, NOW);
+    expect(view.dayBoards[0].rows[0]).toMatchObject({ nickname: '이름 없음', score: 81 });
+  });
+
+  it('selectEventDrawView는 오늘 게임 날짜를 todayDay로 돌려준다', () => {
+    const fiveDayEv: LiveEventSummary = {
+      ...EV_DRAW,
+      startsAt: '2026-11-30T21:00:00.000Z',
+      endsAt: '2026-12-05T21:00:00.000Z',
+    };
+    expect(selectEventDrawView(fiveDayEv, SNAP.draw, '2026-12-03T12:00:00.000Z').todayDay).toBe('2026-12-03');
+    expect(selectEventDrawView(fiveDayEv, SNAP.draw, NOW).todayDay).toBe('2026-12-01');
+  });
 });
+

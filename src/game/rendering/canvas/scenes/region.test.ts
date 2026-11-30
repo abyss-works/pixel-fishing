@@ -5,6 +5,12 @@ import { drawBoat, drawOtherPerson, drawOtherShip, drawPerson } from '../../pixe
 import type { RegionPack } from '../../../world/types';
 import type { RegionId } from '../../../content/places';
 import { JUMP_S } from '../../pixel/sprites/schoolView';
+import { drawFishJump, drawFishingGear } from '../../pixel/sprites/overlays.js';
+import { CAST_RANGE } from '../../../rules/balance';
+import { drawMaskLabels, drawMaskTerrain } from '../../pixel/sprites/mask.js';
+import { compileMap } from '../../../world/mask';
+
+vi.mock('../../pixel/sprites/mask.js', () => ({ drawMaskTerrain: vi.fn(), drawMaskLabels: vi.fn() }));
 
 vi.mock('../../pixel/sprites/actors.js', () => ({
   drawBoat: vi.fn(),
@@ -14,6 +20,12 @@ vi.mock('../../pixel/sprites/actors.js', () => ({
   drawPerson: vi.fn(),
   drawSpeech: vi.fn(),
 }));
+
+// 실제 그리기를 그대로 부르되 호출 순서만 기록한다
+vi.mock('../../pixel/sprites/overlays.js', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../pixel/sprites/overlays.js')>();
+  return { ...actual, drawFishingGear: vi.fn(actual.drawFishingGear), drawFishJump: vi.fn(actual.drawFishJump) };
+});
 
 const stubCtx = () => ({
   createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
@@ -79,6 +91,10 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
     restore: vi.fn(),
     fillRect: vi.fn(),
     fillStyle: '',
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    stroke: vi.fn(),
     createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
   }) as unknown as CanvasRenderingContext2D;
 
@@ -99,9 +115,9 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
     labels: [],
   });
 
-  it('championship 구역에서는 도보·항해·다른 배의 모자를 santa-hat으로 덮어쓰고 입력 객체를 변이하지 않는다', () => {
-    const myLook = { shirt: 2, pants: 3, hat: 'cap-red' };
-    const peerLook = { shirt: 4, pants: 5, hat: null };
+  it('championship 구역에서도 도보·항해·다른 배의 저장 외형을 그대로 쓰고 입력 객체를 변이하지 않는다', () => {
+    const myLook = { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null };
+    const peerLook = { shirt: 0, pants: 0, outfit: 'forest', hat: null, costume: null };
     const peer = { x: 30, y: 30, nick: 'p', line: false, stale: false, look: peerLook };
 
     renderRegion(renderCtx(), basePack('championship', 'sail'), {
@@ -115,16 +131,14 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       red: 0,
       redCenter: 0.5,
       t: 0,
-      catchT: null,
-      catchFish: null,
       look: myLook,
       others: [peer],
     });
 
-    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, { shirt: 2, pants: 3, hat: 'santa-hat' });
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, myLook, 1);
     expect(drawOtherShip).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ look: { shirt: 4, pants: 5, hat: 'santa-hat' } }),
+      expect.objectContaining({ look: peerLook }),
       0,
     );
     expect(myLook.hat).toBe('cap-red');
@@ -141,21 +155,44 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       red: 0,
       redCenter: 0.5,
       t: 0,
-      catchT: null,
-      catchFish: null,
       look: myLook,
       others: [peer],
     });
-    expect(drawPerson).toHaveBeenCalledWith(expect.anything(), 20, 20, { shirt: 2, pants: 3, hat: 'santa-hat' });
+    expect(drawPerson).toHaveBeenCalledWith(expect.anything(), 20, 20, myLook);
     expect(drawOtherPerson).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ look: { shirt: 4, pants: 5, hat: 'santa-hat' } }),
+      expect.objectContaining({ look: peerLook }),
       0,
     );
   });
 
+  it('동작 축소에서는 내 배와 다른 배를 시간 0으로 그린다', () => {
+    const peer = { x: 30, y: 30, nick: 'p', line: false, stale: false };
+    const view = (reducedMotion: boolean) => ({
+      boat: 1, schools: [], player: { x: 20, y: 20 }, phase: 'idle', school: null, biteT: null,
+      zone: 0, red: 0, redCenter: 0.5, t: 3.7, reducedMotion, others: [peer],
+    });
+    renderRegion(renderCtx(), basePack('world', 'sail'), view(true));
+    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 0, expect.anything(), 1);
+    expect(drawOtherShip).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 0);
+    renderRegion(renderCtx(), basePack('world', 'sail'), view(false));
+    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 3.7, expect.anything(), 1);
+  });
+
+  it('동작 축소에서는 어군이 도는 움직임이 시간에 따라 변하지 않는다', () => {
+    const draw = (t: number) => {
+      const { ctx, calls } = makeRecordingCtx();
+      renderRegion(ctx, basePack('world', 'sail'), {
+        boat: 5, schools: [{ id: 's', spot: 'pond', x: 50, y: 50 }], player: { x: 20, y: 20 }, phase: 'idle',
+        school: null, biteT: null, zone: 0, t, reducedMotion: true,
+      });
+      return calls;
+    };
+    expect(draw(0.4)).toEqual(draw(2.9));
+  });
+
   it('일반 구역에서는 look의 모자를 유지한다', () => {
-    const myLook = { shirt: 1, pants: 1, hat: 'cap-blue' };
+    const myLook = { shirt: 0, pants: 0, outfit: 'navy', hat: 'cap-blue', costume: null };
     renderRegion(renderCtx(), basePack('world', 'sail'), {
       boat: 1,
       schools: [],
@@ -167,11 +204,57 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       red: 0,
       redCenter: 0.5,
       t: 0,
-      catchT: null,
-      catchFish: null,
       look: myLook,
     });
-    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, myLook);
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, myLook, 1);
+  });
+
+  it('내 배는 내 배 단계의 그림으로 그린다', () => {
+    renderRegion(renderCtx(), basePack('world', 'sail'), {
+      boat: 6,
+      schools: [],
+      player: { x: 20, y: 20 },
+      phase: 'idle',
+      school: null,
+      biteT: null,
+      zone: 0,
+      red: 0,
+      redCenter: 0.5,
+      t: 0,
+    });
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, expect.anything(), 6);
+  });
+
+  const sailView = (over: Partial<FieldView> = {}): FieldView => ({
+    boat: 3,
+    schools: [],
+    player: { x: 20, y: 20 },
+    phase: 'wait',
+    school: { id: 's', spot: 'pond', x: 40, y: 30 } as never,
+    biteT: null,
+    zone: 0,
+    red: 0,
+    redCenter: 0.5,
+    t: 0,
+    localJumps: [{ x: 40, y: 30, toX: 20, toY: 10, fishId: 'goldfish', t: JUMP_S / 2, intensity: 'large' }],
+    peerJumps: [],
+    others: [{ x: 60, y: 20, nick: 'a', line: false, stale: false }],
+    ...over,
+  });
+
+  it('바다에서는 배·사람 다음에 낚싯줄, 그 다음에 튀어오르는 물고기 순서로 그린다', () => {
+    renderRegion(renderCtx(), basePack('world', 'sail'), sailView());
+    const at = (f: unknown) => (f as { mock: { invocationCallOrder: number[] } }).mock.invocationCallOrder[0];
+    expect(at(drawOtherShip)).toBeLessThan(at(drawBoat));
+    expect(at(drawBoat)).toBeLessThan(at(drawFishingGear));
+    expect(at(drawFishingGear)).toBeLessThan(at(drawFishJump));
+  });
+
+  it('그림 점을 흐리지 않도록 이미지 보정을 끈다', () => {
+    const ctx = renderCtx() as unknown as { imageSmoothingEnabled: boolean };
+    ctx.imageSmoothingEnabled = true;
+    renderRegion(ctx as unknown as CanvasRenderingContext2D, basePack('world', 'sail'), sailView());
+    expect(ctx.imageSmoothingEnabled).toBe(false);
   });
 });
 
@@ -238,8 +321,8 @@ describe('renderRegion 점프 연출 뷰포트 컬링', () => {
   it('카메라 여백(x ±32, y ±48) 안의 localJumps·peerJumps는 그리고 밖은 컬링한다', () => {
     const inside = makeRecordingCtx();
     renderRegion(inside.ctx, TEST_PACK, baseFieldView({
-      localJumps: [{ x: 244, y: 326, fishId: 'goldcarp', form: 'normal', t: JUMP_S / 2 }],
-      peerJumps: [{ x: 756, y: 674, fishId: 'goldfish', form: 'normal', t: JUMP_S / 2 }],
+      localJumps: [{ x: 244, y: 326, fishId: 'goldcarp', form: 'normal', t: JUMP_S / 2, intensity: 'large' }],
+      peerJumps: [{ x: 756, y: 674, fishId: 'goldfish', form: 'normal', t: JUMP_S / 2, intensity: 'large' }],
     }));
     expect(inside.calls.some(c => c.startsWith('#ffd54f@'))).toBe(true);
     expect(inside.calls.some(c => c.startsWith('#ba68c8@'))).toBe(true);
@@ -247,42 +330,30 @@ describe('renderRegion 점프 연출 뷰포트 컬링', () => {
     // 시작점(x=200)은 밖이지만 목표점(toX=500)이 카메라 안이면 컬링하지 않고 그린다
     const targetInside = makeRecordingCtx();
     renderRegion(targetInside.ctx, TEST_PACK, baseFieldView({
-      localJumps: [{ x: 200, y: 500, toX: 500, toY: 494, fishId: 'goldcarp', form: 'normal', t: JUMP_S / 2 }],
+      localJumps: [{ x: 200, y: 500, toX: 500, toY: 494, fishId: 'goldcarp', form: 'normal', t: JUMP_S / 2, intensity: 'large' }],
     }));
     expect(targetInside.calls.some(c => c.startsWith('#ffd54f@'))).toBe(true);
 
     // 시작점(x=200)과 목표점(toX=800) 모두 밖이라도 현재 포물선 좌표가 카메라 안이면 그린다
     const midInside = makeRecordingCtx();
     renderRegion(midInside.ctx, TEST_PACK, baseFieldView({
-      peerJumps: [{ x: 200, y: 500, toX: 800, toY: 500, fishId: 'goldfish', form: 'normal', t: JUMP_S / 2 }],
+      peerJumps: [{ x: 200, y: 500, toX: 800, toY: 500, fishId: 'goldfish', form: 'normal', t: JUMP_S / 2, intensity: 'large' }],
     }));
     expect(midInside.calls.some(c => c.startsWith('#ba68c8@'))).toBe(true);
 
     const outside = makeRecordingCtx();
     renderRegion(outside.ctx, TEST_PACK, baseFieldView({
       localJumps: [
-        { x: 243, y: 500, fishId: 'goldcarp', form: 'normal', t: JUMP_S / 2 },
-        { x: 757, y: 500, fishId: 'goldcarp', form: 'normal', t: JUMP_S / 2 },
+        { x: 243, y: 500, fishId: 'goldcarp', form: 'normal', t: JUMP_S / 2, intensity: 'large' },
+        { x: 757, y: 500, fishId: 'goldcarp', form: 'normal', t: JUMP_S / 2, intensity: 'large' },
       ],
       peerJumps: [
-        { x: 500, y: 325, fishId: 'goldfish', form: 'normal', t: JUMP_S / 2 },
-        { x: 500, y: 699, fishId: 'goldfish', form: 'normal', t: JUMP_S / 2 },
+        { x: 500, y: 325, fishId: 'goldfish', form: 'normal', t: JUMP_S / 2, intensity: 'large' },
+        { x: 500, y: 699, fishId: 'goldfish', form: 'normal', t: JUMP_S / 2, intensity: 'large' },
       ],
     }));
     expect(outside.calls.some(c => c.startsWith('#ffd54f@'))).toBe(false);
     expect(outside.calls.some(c => c.startsWith('#ba68c8@'))).toBe(false);
-  });
-
-  it('localJumps가 전달되면 catch 단계라도 drawHookJump와 중복해 그리지 않는다', () => {
-    const rec = makeRecordingCtx();
-    renderRegion(rec.ctx, TEST_PACK, baseFieldView({
-      phase: 'catch',
-      school: { id: 's1', spot: 'pond', x: 500, y: 500 },
-      catchT: JUMP_S / 2,
-      catchFish: { id: 'goldfish', form: 'normal' },
-      localJumps: [],
-    }));
-    expect(rec.calls.some(c => c.startsWith('#ba68c8@'))).toBe(false);
   });
 });
 
@@ -332,5 +403,131 @@ describe('renderRegion groundDetail 호출 순서', () => {
     expect(gdIdx).toBeLessThan(order.indexOf('decoration'));
     expect(gdIdx).toBeLessThan(order.indexOf('label'));
     expect(gdIdx).toBeLessThan(order.indexOf('flavor'));
+  });
+});
+
+describe('renderRegion 동서 원통 사본', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  const ctxOf = () => {
+    const translate = vi.fn();
+    const createRadialGradient = vi.fn(() => ({ addColorStop: vi.fn() }));
+    const ctx = {
+      setTransform: vi.fn(), save: vi.fn(), translate, restore: vi.fn(),
+      fillRect: vi.fn(), fillStyle: '', beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      stroke: vi.fn(), createRadialGradient,
+    } as unknown as CanvasRenderingContext2D;
+    return { ctx, translate, createRadialGradient };
+  };
+
+  const wrapPack = (w: number): RegionPack => ({
+    id: 'world' as RegionId,
+    name: '원통',
+    base: 'home',
+    info: { shortName: '원통', tagline: '', lore: '', tips: [], controls: [] },
+    bounds: { x: 0, y: 0, w, h: 400 },
+    movement: 'sail',
+    wrapX: true,
+    ground: { kind: 'grass', color: '#000', dot: '#000', mapColor: '#000' },
+    waveCount: 0,
+    terrain: [],
+    buildings: [],
+    decorations: [],
+    spawn: { x: 0, y: 0 },
+    triggers: [],
+    labels: [],
+  });
+
+  const viewOf = (player: { x: number; y: number }, extra: Partial<FieldView> = {}): FieldView => ({
+    boat: 1, schools: [], player, phase: 'idle', school: null, biteT: null,
+    zone: 0, red: 0, redCenter: 0.5, t: 0, view: { w: 448, h: 200 }, ...extra,
+  });
+
+  it('경계 카메라에서는 지도 사본 2개를, 경계 밖에서는 1개를 그린다', () => {
+    const pack = wrapPack(1000);
+    renderRegion(ctxOf().ctx, pack, viewOf({ x: 5, y: 200 }));
+    expect(drawBoat).toHaveBeenCalledTimes(2);
+    vi.clearAllMocks();
+    renderRegion(ctxOf().ctx, pack, viewOf({ x: 500, y: 200 }));
+    expect(drawBoat).toHaveBeenCalledTimes(1);
+  });
+
+  it('경계 사본 translate는 1px 틈 없이 맞닿고, 비네트는 1회만 만든다', () => {
+    const pack = wrapPack(1000); // camX=781 → 사본 0은 -781, 사본 +1은 +219
+    const { ctx, translate, createRadialGradient } = ctxOf();
+    renderRegion(ctx, pack, viewOf({ x: 5, y: 200 }));
+    // 정적 패스 → 동적 패스 순서로 같은 두 사본을 옮긴다
+    expect(translate.mock.calls.map(([x]) => x)).toEqual([-781, 219, -781, 219, -781, 219]);
+    expect(createRadialGradient).toHaveBeenCalledTimes(1);
+  });
+
+  it('경계에서는 데드존 밖 같은 편의 어군과 사거리 안에서 줄을 그린다', () => {
+    const pack = wrapPack(1000);
+    const school = { id: 's', spot: 'sea' as const, x: 145, y: 200 };
+    renderRegion(ctxOf().ctx, pack, viewOf({ x: 105, y: 200 }, { schools: [school], school, phase: 'wait' }));
+    const calls = vi.mocked(drawFishingGear).mock.calls;
+    expect(calls.length).toBe(2); // 두 사본에서 그리지만 화면에는 한 사본만 보인다
+    for (const [, view] of calls) {
+      const gear = view as { player: { x: number }; school: { x: number } };
+      // 같은 사본 안에서 두 점은 사거리 안 — 세계 폭을 가로지르는 줄이 없다
+      expect(Math.abs(gear.school.x - gear.player.x)).toBeLessThanOrEqual(CAST_RANGE);
+    }
+  });
+
+  it('동쪽 경계(x=W-5)에서도 물결·라벨이 모든 지형 뒤, 동적 그리기 앞이다', () => {
+    const seq: string[] = [];
+    const push = (tag: string) => { seq.push(tag); };
+    let style: unknown = '';
+    const ctx = {
+      setTransform: () => {}, save: () => {}, restore: () => {}, translate: () => {},
+      get fillStyle() { return style; },
+      set fillStyle(v: unknown) { style = v; },
+      fillRect: () => { push(`fill:${String(style)}`); },
+      beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, stroke: () => {},
+      fillText: () => { push('label'); }, measureText: () => ({ width: 20 }),
+      createRadialGradient: () => ({ addColorStop: () => {} }),
+    } as unknown as CanvasRenderingContext2D;
+    vi.mocked(drawMaskTerrain).mockImplementation(() => { push('terrain'); });
+    // 배는 두 사본에서 한 번씩 — mockImplementationOnce로 테스트 뒤 기본 동작으로 돌아간다
+    const boat = () => { push('boat'); };
+    vi.mocked(drawBoat).mockImplementationOnce(boat).mockImplementationOnce(boat);
+    const pack: RegionPack = {
+      ...wrapPack(1000),
+      map: compileMap(8, 11, { '.': { water: true } }, ['..', '..']),
+      waveCount: 3,
+      labels: [{ text: '테스트', x: 500, y: 100 }],
+    };
+    // camX=771, 사본 0이 화면 0..229, 사본 +1이 229..448. 플레이어 x=995는 화면 224, 배 오른쪽은 248.
+    renderRegion(ctx, pack, viewOf({ x: 995, y: 200 }));
+    const lastTerrain = seq.lastIndexOf('terrain');
+    const firstWave = seq.findIndex(tag => tag.startsWith('fill:rgba(255,255,255'));
+    const firstLabel = seq.indexOf('label');
+    const firstBoat = seq.indexOf('boat');
+    expect(lastTerrain).toBeGreaterThan(-1);
+    expect(firstWave).toBeGreaterThan(lastTerrain);
+    expect(firstLabel).toBeGreaterThan(lastTerrain);
+    expect(firstBoat).toBeGreaterThan(firstLabel);
+    expect(seq.slice(firstWave).includes('terrain')).toBe(false);
+    vi.mocked(drawMaskTerrain).mockReset();
+  });
+
+  it('마스크 수역 라벨은 사본 지형이 모두 끝난 뒤 정적 패스에서 한 번씩 그린다', () => {
+    const pack: RegionPack = {
+      ...wrapPack(1000),
+      map: compileMap(8, 11, { '.': { water: true } }, ['..', '..']),
+    };
+    // camX=771 — 사본 0과 +1이 화면을 나눠 갖는 경계 프레임
+    renderRegion(ctxOf().ctx, pack, viewOf({ x: 995, y: 200 }));
+
+    const terrain = vi.mocked(drawMaskTerrain).mock.calls;
+    const labels = vi.mocked(drawMaskLabels).mock.calls;
+    // 지형 패스는 라벨을 그리지 않는다 — 라벨은 정적 오버레이가 맡는다
+    expect(terrain).toHaveLength(2);
+    for (const call of terrain) expect(call[6]).toBe(false);
+    // 사본마다 한 번씩, 모든 지형 뒤에 그린다 (동쪽 사본 지형이 앞 사본 라벨을 덮지 않는다)
+    expect(labels).toHaveLength(2);
+    const terrainOrder = vi.mocked(drawMaskTerrain).mock.invocationCallOrder;
+    const labelOrder = vi.mocked(drawMaskLabels).mock.invocationCallOrder;
+    expect(Math.max(...terrainOrder)).toBeLessThan(Math.min(...labelOrder));
   });
 });

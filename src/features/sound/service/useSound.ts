@@ -11,6 +11,8 @@ import {
   updateSoundSettings,
 } from '../../../platform/api/sound';
 import type { SoundSettings } from '../../../platform/api/sound';
+import { setBgmTrack } from '../../../platform/api/sound';
+import type { RegionId } from '../../../game/content/places';
 
 export type { SoundSettings };
 export {
@@ -40,4 +42,17 @@ export function useSoundSettings() {
     toggleBgm: () => setBgmEnabled(!settings.bgmEnabled),
     toggleSfx: () => setSfxEnabled(!settings.sfxEnabled),
   };
+}
+
+/** 현재 바다 구역에 맞는 배경음 트랙을 엔진에 맡긴다 */
+export function useRegionBgm(region: RegionId): void {
+  useEffect(() => {
+    setBgmTrack(region === 'championship' ? 'christmas' : 'voyage');
+  }, [region]);
+}
+
+/** 게임 장면의 배경음 트랙을 먼저 고른 뒤 기기 소리 설정을 엔진에 연결한다 */
+export function useGameSound(region: RegionId): void {
+  useRegionBgm(region);
+  useSoundSettings();
 }

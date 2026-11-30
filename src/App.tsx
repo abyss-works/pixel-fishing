@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BASE_PACKS, HARBORS, LIVE_REGIONS, V_POND, V_SCHOOLS, boardingOf, resumePoint, schoolsOf } from './game/world';
 import type { Point, SceneRef } from './game/world';
-import type { BaseId, LocationRef } from './game/content/places';
+import type { BaseId, LocationRef, RegionId } from './game/content/places';
 import { spotById } from './game/content/spots';
 import type { SpotId } from './game/content/spots';
 import { boatGateText } from './game/content/boats';
@@ -12,19 +12,23 @@ import { settleAction, useGame } from './features/gameplay/service/useGame';
 import { consumeSailReturn, isSailReturnReady } from './features/account/service/sailReturn';
 import { useAccount } from './features/account/service/useAccount';
 import { useLastPosition } from './features/gameplay/service/useLastPosition';
-import { useSoundSettings } from './features/sound/service/useSound';
+import { useGameSound } from './features/sound/service/useSound';
 import { useMessageLog } from './presentation/layouts/hud/useMessageLog';
 import { sendNotice } from './features/display/model/toastPolicy';
+import { bindFxEnvironment } from './features/display/service/fxPlayback';
+import { hasBlockingWindows } from './presentation/ui/openWindows';
 import GameView from './presentation/views/game/GameView';
 import UpdateModal from './presentation/views/overlays/update/UpdateModal';
 import SessionReplacedModal from './presentation/views/overlays/update/SessionReplacedModal';
 import UnsavedModal from './presentation/views/overlays/update/UnsavedModal';
 import RateLimitModal from './presentation/views/overlays/update/RateLimitModal';
 import ConsentModal from './presentation/views/overlays/account/ConsentModal';
+import RestrictedModal from './presentation/views/overlays/account/RestrictedModal';
 import LoadingOverlay from './presentation/views/overlays/update/LoadingOverlay';
 import { DevEnvContext, devEnvOf } from './presentation/views/devtools/devEnv';
 import { BUILD_LABEL, DEPLOY_ENV } from './buildId';
 import { QueryProvider } from './core/QueryProvider';
+import { initClientMetrics, markWindowClaim } from './platform/api';
 
 // 장소 복원 규칙: 지금 열린 바다 지역이면 그 지역에서, 닫힌·알 수 없는 지역이면 배 1단계 미만은 마을·이상은 고향 항구에서 시작하고,
 // 거점(집·항구)은 그대로 재개한다. 바다 지역 안의 좌표는 마지막 위치(resumePoint)가 정한다.
@@ -48,7 +52,8 @@ const LazyDevTools = DEV_TOOLS_BUILD ? lazy(() => import('./presentation/views/d
 const LazyEnvBadge = DEV_TOOLS_BUILD ? lazy(() => import('./presentation/views/devtools/EnvBadge')) : null;
 
 function AppContent() {
-  useSoundSettings();
+  useEffect(() => initClientMetrics(), []);
+  useEffect(() => bindFxEnvironment({ windowsOpen: hasBlockingWindows }), []);
   const { log, setToast, toasts, dismissToast, setMirrorEnv } = useMessageLog([]);
   const {
     game, dispatch, nickname, profileStatus, devTools, rename, sync, syncLabel,
@@ -63,6 +68,8 @@ function AppContent() {
   });
 
   const [scene, setScene] = useState<SceneRef>(() => sceneOf(game.location, game.boat));
+  const region: RegionId = scene.kind === 'region' ? scene.id : BASE_PACKS[scene.id].region;
+  useGameSound(region);
   const [entryPos, setEntryPos] = useState<Point | null>(null);
   // 장소를 지정할 때마다 늘어나는 순번 — 같은 지역 안에서 같은 좌표로 다시 옮기는 경우도 Field가 알아챈다
   const [placeSeq, setPlaceSeq] = useState(0);
@@ -185,7 +192,9 @@ function AppContent() {
         account={account} accountChecked={accountChecked} accountFailed={accountFailed} uid={uid} nickname={nickname} profileStatus={profileStatus}
         onRename={rename} onAuthChanged={onAuthChanged} onResync={resync} saveVersion={saveVersion}
         blocker={
-          blocker === 'consent' ? (
+          blocker === 'restricted' ? (
+            <RestrictedModal account={account} uid={uid} />
+          ) : blocker === 'consent' ? (
             <ConsentModal
               consent={consentPrompt.consent}
               mismatch={consentPrompt.mismatch}
@@ -195,7 +204,7 @@ function AppContent() {
               onAccept={acceptConsent}
               onRetryLoad={retryLoadConsent}
             />
-          ) : blocker === 'update' ? <UpdateModal /> : blocker === 'replaced' ? <SessionReplacedModal /> : blocker === 'rate-limited' ? <RateLimitModal /> : blocker === 'unsaved' ? <UnsavedModal /> : loading ? <LoadingOverlay /> : null
+          ) : blocker === 'update' ? <UpdateModal /> : blocker === 'replaced' ? <SessionReplacedModal onContinue={() => { markWindowClaim(); window.location.reload(); }} /> : blocker === 'rate-limited' ? <RateLimitModal /> : blocker === 'unsaved' ? <UnsavedModal /> : loading ? <LoadingOverlay /> : null
         }
         badge={DEV_ENV && LazyEnvBadge ? (
           <Suspense fallback={null}>

@@ -6,7 +6,7 @@ import {
   addCatch, buildCatchInfo, catchFameOf, makeInstance, migrate,
   redeemCoupon, rollCatchExtras, sellSelected, setLocked, applyAutoLock, applyCatchAutoLock, tryBuyBoat, tryUpgrade,
   overflowUids, release, instanceFish, formName, travel, applyRelief, moveExhibit,
-  addItem, takeItem, nextDexRec, mutationWeightsOf,
+  addItem, takeItem, nextDexRec, mutationWeightsOf, priceOf,
 } from './logic.js';
 import type { GameState, Judgment, CatchInfo, CatchExtras, DrawOptions, FishInstance, FormRecord, FormId, ReliefGrant, Fish, Coupon, CouponItem } from './logic.js';
 import { FISH } from '../content/fish.js';
@@ -30,15 +30,17 @@ import { itemStorageAmount } from '../content/itemCatalog.js';
 import { potionById } from '../content/potions.js';
 import { RARITY_ORDER } from '../content/rarity.js';
 import type { RarityId } from '../content/rarity.js';
+import { LEGACY_SNOWMAN_ITEMS } from '../content/wardrobe.js';
 import { spotById } from '../content/spots.js';
 import { bountyById } from '../content/bounties.js';
 import { artifactById, artifactLevelCost, artifactOfNamed } from '../content/artifacts.js';
-import { artifactLevelOf, commonWeightCutOf, extraCookChance, namedRewardOf } from './artifactLevel.js';
+import { artifactLevelOf, commonWeightCutOf, epicWeightOf, extraCookChance, namedRewardOf, rareWeightOf } from './artifactLevel.js';
 import { isTutorialId } from '../content/tutorials.js';
 import type { SpotId } from '../content/spots.js';
+import type { CatchValue } from '../content/catalog.js';
 import type { LocationRef } from '../content/places.js';
-import { canBuyBoat, canBuyHat, canChangeClothes, canClaimAchievement, canClaimAllAchievements, canFish, canTravel, canUpgradeRod, canUsePotion, canWearHat, encounterQuests } from './rules.js';
-import { hatById } from '../content/wardrobe.js';
+import { canBuyBoat, canBuyHat, canBuyOutfit, canChangeClothes, canClaimAchievement, canClaimAllAchievements, canFish, canTravel, canUpgradeRod, canUsePotion, canWearCostume, canWearHat, canWearOutfit, encounterQuests } from './rules.js';
+import { costumeById, hatById, outfitById } from '../content/wardrobe.js';
 import { ACHIEVEMENTS, achievementById } from '../content/achievements.js';
 import { achievementBonusesOf, counterIncrementsForEvents, evaluateAchievements } from './achievements.js';
 import { NO_ACHIEVEMENT_BONUSES, bagCapacityOf, createPlayerContext } from './effects.js';
@@ -59,7 +61,7 @@ import type { DayPhase } from './time.js';
 import { NO_GUILD_EFFECTS } from './guild.js';
 import type { GuildEffects } from './guild.js';
 import { ensureFortune, totalLuckMultOf } from './fortune.js';
-import { timingPos } from './timing.js';
+import { redZoneCenter, timingPos, verifyClaimedJudgment } from './timing.js';
 
 export interface DebugStepInput {
   command: string;
@@ -94,7 +96,10 @@ export type GameAction =
   | { type: 'boot'; buildId?: unknown }                      // 접속(부팅) 기록 — DAU 정본. 그날 첫 접속이면 운세를 굴려 고정한다
   | { type: 'setNickname'; nickname: unknown }     // 닉네임 변경 — 형태는 리듀서, 중복은 서버(DB)가 본다
   | { type: 'seeTutorial'; id: unknown }           // 튜토리얼 창을 봤다 — 같은 트리거에서 다시 뜨지 않게 남긴다
-  | { type: 'changeClothes'; shirt: unknown; pants: unknown } // 옷 바꾸기 — 웃옷·바지 팔레트 번호, 비용 없음
+  | { type: 'wearCostume'; costume: unknown }       // 코스튬 입기 — null이면 벗는다, 보유 코스튬만
+  | { type: 'wearOutfit'; outfit: unknown }         // 의상 입기 — 기본 의상 또는 보유 의상, 비용 없음
+  | { type: 'buyOutfit'; outfit: unknown }          // 의상 사기 — 골드 소모, 보유 의상에 더한다
+  | { type: 'changeClothes'; shirt: unknown; pants: unknown } // 옷 색 바꾸기 — 팔레트 번호, 비용 없음
   | { type: 'buyHat'; hat: unknown }               // 모자 사기 — 골드 소모, 가진 모자에 더한다
   | { type: 'wearHat'; hat: unknown }               // 모자 쓰기 — null이면 벗는다
   | { type: 'acceptQuest'; questId: string; port: string } // 의뢰 수주 — 조건은 상태, 하루 한도와 수주 중 여부는 서버 주입 진실로
@@ -109,6 +114,9 @@ export type GameAction =
   | { type: 'enterEventZone'; eventId?: string }
   | { type: 'leaveEventZone' }
   | { type: 'settleEventReward'; eventId?: string }
+  | { type: 'startIdle'; spot: SpotId }
+  | { type: 'stopIdle' }
+  | { type: 'settleIdle'; keepActive?: boolean }
   | { type: 'import'; save: unknown };          // 이사 코드 불러오기 — 검증 없이 수입, 흔적만 남김
 
 // 서버와 공유하는 화이트리스트 — Record가 유니온과의 완전 일치를 강제한다
@@ -120,9 +128,10 @@ const ACTION_TYPE_MAP: Record<GameAction['type'], true> = {
   dismissBaitRefund: true, extractEnergy: true, setEnergyTarget: true, resetEnergyTargets: true, cook: true, cancelCook: true, transmuteEnergy: true, eat: true, usePotion: true,
   boot: true, import: true,
   acceptQuest: true, deliverBounty: true, abandonQuest: true, exchangeArtifact: true, levelUpArtifact: true, exhibit: true, resolveChallenge: true,
-  seeTutorial: true, changeClothes: true, buyHat: true, wearHat: true,
+  seeTutorial: true, wearCostume: true, wearOutfit: true, buyOutfit: true, changeClothes: true, buyHat: true, wearHat: true,
   claimAchievement: true, claimAllAchievements: true,
   enterEventZone: true, leaveEventZone: true, settleEventReward: true,
+  startIdle: true, stopIdle: true, settleIdle: true,
 };
 export const ACTION_TYPES = Object.keys(ACTION_TYPE_MAP) as GameAction['type'][];
 
@@ -145,13 +154,17 @@ export interface ActionDeps {
    *  로컬 dev(LocalGameGateway)엔 항상 없다 — 오프라인 수주·납품 불가가 의도다. */
   bounty?: BountyCtx | null;
   /** 받을 우편 — 서버가 본인의 받지 않은 우편(골드·아이템·모자 첨부)을 조회해 공급한다. 로컬 dev엔 항상 없다 */
-  mail?: { id: number; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[] } | null;
+  mail?: { id: number; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[]; outfits?: readonly string[]; costumes?: readonly string[] } | null;
   /** 길드 보너스 효과 — 서버가 소속 길드의 보너스 단계로 계산해 공급한다. 로컬 dev엔 길드가 없어 항상 없다 */
   guild?: GuildEffects | null;
   /** 라이브 이벤트 활성·정산 진실 — 서버가 DB에서 조회해 공급한다. 로컬 dev엔 없다 */
   event?: { championshipActive: boolean; settle?: EventSettleGrant | null } | null;
   /** 계정을 연결하지 않은 익명 계정인가 - 서버가 공급한다. 게스트는 가방 초과 때 기운을 얻지 않고 놓아준다 */
   guest?: boolean;
+  /** 서버가 계정별로 계산해 공급하는 추첨 보정 최종 배수. 없으면 중립(1)이다 */
+  integrityModifier?: number;
+  /** 수동 캐치 시 빨간 존 중심 계산에 쓰는 시드 — 주어지면 catch 이벤트에 redPos/redWidth를 기록한다 */
+  redZoneSeed?: string;
 }
 
 // 클라 연출용 부가 결과 — HTTP 경계를 넘으므로 직렬화 가능해야 한다 (Fish 객체 대신 id)
@@ -161,22 +174,24 @@ export type ActionResult =
    *  bountyProgressed = 서버에서 일반 의뢰 진행도가 실제로 올랐을 때만 true. 없으면 생략한다
    *  guildUpdated = 서버에서 길드 기여도·항해일지 등 길드 상태가 실제로 갱신됐을 때만 true. 없으면 생략한다 */
   | { type: 'catch'; fishId: string; uid: string; info: CatchInfo; released: ReleasedFish[]; extracted?: ReleasedFish[];
-      energy?: Record<RarityId, number>; ticket?: string; bountyProgressed?: true; guildUpdated?: true }
+      energy?: Record<RarityId, number>; ticket?: string; bountyProgressed?: true; guildUpdated?: true;
+      value?: CatchValue; hatsGranted?: string[]; eventDexCompleted?: ('normal' | 'variant')[]; isPersonalBest?: boolean }
   | { type: 'sell'; gold: number; guildUpdated?: true }
   | { type: 'coupon'; gold: number; items?: readonly CouponItem[]; desc: string }
-  | { type: 'mail'; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[] }
+  | { type: 'mail'; gold: number; items?: readonly { id: string; qty: number }[]; hats?: readonly string[]; outfits?: readonly string[]; costumes?: readonly string[] }
   /** energy = 이번 기운 얻기로 얻은 등급별 기운(저장 단위) */
   | { type: 'extract'; energy: Record<RarityId, number> }
   /** 조리 취소 결과 — 취소된 레시피·수량과 등급별 환급 기운(저장 단위) */
   | { type: 'cancelCook'; recipe: string; count: number; refund: Record<RarityId, number> }
   /** 기운 변환 결과 — 소모·획득 기운(저장 단위) */
   | { type: 'transmuteEnergy'; from: RarityId; to: RarityId; count: number; spent: number; gained: number }
-  /** schoolDay = 이 세션의 대양 어군 배치 날짜(게임 날짜, KST 04:00 경계) — 시계의 정본은 서버다 */
+  /** schoolDay = 현재 대양 어군 배치 날짜(게임 날짜, KST 06:00 경계) — 시계의 정본은 서버다 */
   | { type: 'boot'; schoolDay: string }
   /** claimAllAchievements 확정 — 받은 골드 합계와 모자 id 목록. 클라가 이 값으로 수령 문구를 만든다
    *  (단건 claimAchievement는 로컬 업적 정의(def.reward)로 만들 수 있어 결과를 싣지 않는다) */
   | { type: 'claimAllAchievements'; gold: number; hats: string[] }
   | { type: 'eventSettle'; eventId: string; gold: number; fame: number }
+  | { type: 'idleSettled'; catches: number; settledMs?: number; summary?: unknown; bountyProgressed?: true; guildUpdated?: true }
   | { type: 'debugSnapshot'; bounty: DevBountySnapshot }
   | { type: 'none'; guildUpdated?: true };
 
@@ -302,7 +317,7 @@ function slotIndex(s: GameState): Map<string, { inst: FishInstance; slot: number
 }
 
 /** 전후 비교로 변경분을 뽑는다 — 새 액션이 추가돼도 자동으로 잡힌다 */
-function diffWrites(prev: GameState, next: GameState): StateWrites {
+export function diffWrites(prev: GameState, next: GameState): StateWrites {
   const before = slotIndex(prev), after = slotIndex(next);
   const w: StateWrites = {
     instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [],
@@ -438,7 +453,7 @@ export function namedWeightBonus(
 }
 
 /** 일반 등급 가중치에 걸리는 기본 규칙 배수 — 보너스 효과는 포함하지 않는다.
- *  judgment는 나누는 판정 배수(수동: JUDGMENT_MULT, 방치: 1), idle은 방치 배수(수동: 1), penalty는 파워 미달 페널티,
+ *  judgment는 나누는 판정 배수(수동: JUDGMENT_MULT, 방치: 1), idle은 방치 기준(수동: 1), penalty는 파워 미달 벌점,
  *  total은 실제 곱해지는 값 idle × penalty ÷ judgment다. 표시는 이 값을 읽어 실제 적용값과 맞춘다. */
 export interface CommonWeightMultiplier { judgment: number; idle: number; penalty: number; total: number }
 export function commonWeightMultiplier(
@@ -497,6 +512,18 @@ export function drawCatch(
   if (achievements.legendaryWeight > 0) {
     phaseOpts = addGradeEffect(phaseOpts, 'legendary', achievements.legendaryWeight);
   }
+  const artifactRare = rareWeightOf(state, achievements.artifactBoost);
+  if (artifactRare > 0) {
+    for (const r of ['rare', 'epic', 'legendary'] as const) {
+      phaseOpts = addGradeEffect(phaseOpts, r, artifactRare);
+    }
+  }
+  const artifactEpic = epicWeightOf(state, achievements.artifactBoost);
+  if (artifactEpic > 0) {
+    for (const r of ['epic', 'legendary'] as const) {
+      phaseOpts = addGradeEffect(phaseOpts, r, artifactEpic);
+    }
+  }
   if (achievements.nightWeight > 0) {
     phaseOpts = { ...phaseOpts, nightWeightBonus: (phaseOpts.nightWeightBonus ?? 0) + achievements.nightWeight };
   }
@@ -549,6 +576,9 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       // 네임드 조우 천장도 여기서 센다(drawNamedEncounter) — 진척은 상태에 남는다.
       const guild = deps.guild ?? NO_GUILD_EFFECTS;
       const achBonuses = achievementBonusesOf(state);
+      const integrity = typeof deps.integrityModifier === 'number' && Number.isFinite(deps.integrityModifier) && deps.integrityModifier > 0
+        ? deps.integrityModifier
+        : 1;
       // 파워 게이트(서버 권위 백스톱)·요리 슬롯 효과·시간대 — prepareCatchDraw가 단일 계산한다(rng를 쓰지 않는다).
       const pz = powerZones(state, action.spot);
       const { judgment, phaseOpts, cook } = prepareCatchDraw(
@@ -557,7 +587,7 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       );
       const named = drawNamedEncounter(state.namedPity, encounterQuests(deps.bounty), action.spot, deps.now,
         deps.rng, action.forceEncounter === true, namedWeightBonus(state, action.judgment, deps.now, guild, achBonuses),
-        totalLuckMultOf(state, deps.now, 'named'));
+        totalLuckMultOf(state, deps.now, 'named') * integrity);
       const namedHit = named.quest;
       const ticketEvents: GameEvent[] = namedHit
         ? [{ type: 'ticket', payload: { questId: namedHit.id, ...(named.byCeiling ? { pity: true } : {}) } }]
@@ -568,16 +598,16 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       const drawn = drawCatch(state, action.spot, judgment, rodPower(state), pz.mult, deps.rng,
         {
           ...phaseOpts,
-          rarityLuck: totalLuckMultOf(state, deps.now, 'rarity'),
-          legendaryLuck: totalLuckMultOf(state, deps.now, 'legendary'),
+          rarityLuck: totalLuckMultOf(state, deps.now, 'rarity') * integrity,
+          legendaryLuck: totalLuckMultOf(state, deps.now, 'legendary') * integrity,
           nightLuck: totalLuckMultOf(state, deps.now, 'night'),
-          mutationLuck: totalLuckMultOf(state, deps.now, 'mutation'),
+          mutationLuck: totalLuckMultOf(state, deps.now, 'mutation') * integrity,
         },
         id => (state.dex[id]?.normal?.count ?? 0) > 0, guild, cook, achBonuses);
       const { fish, extras } = drawn;
       // NEW 판정은 폼별 — 변이는 별개 개체 (v0.3.3)
       const isNew = (state.dex[fish.id]?.[extras.form]?.count ?? 0) === 0;
-      const info = buildCatchInfo(fish, extras, isNew, totalLuckMultOf(state, deps.now, 'bigCatch'));
+      const info = buildCatchInfo(fish, extras, isNew, totalLuckMultOf(state, deps.now, 'bigCatch') * integrity);
       const rawInst = makeInstance(fish, extras, {
         uid: deps.newUid(), now: deps.now, spot: action.spot, judgment,
       });
@@ -611,13 +641,24 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       const released: ReleasedFish[] = gone.map(toReleased);
       const extracted: ReleasedFish[] = taken.map(toReleased);
       const pos = timingPos(action.biteElapsed, rodAxes(state).sweep.value);
+      const redWidth = pz.red / 100;
+      const redPos = judgment !== 'auto' && deps.redZoneSeed
+        ? redZoneCenter(deps.redZoneSeed, pz.yellow / 100, redWidth)
+        : null;
+      const claimCheck = redPos !== null
+        ? verifyClaimedJudgment(action.judgment, pos, redPos, pz.yellow / 100, redWidth)
+        : null;
+      const prevRec = state.dex[fish.id]?.[extras.form];
+      const isPersonalBest = prevRec !== undefined && prevRec.maxSize !== null && inst.size !== null && inst.size > prevRec.maxSize;
       const events: GameEvent[] = [{ type: 'catch', payload: {
+        mode: 'regular',
         // uid를 남긴다 — 이벤트 스트림과 가방 개체를 잇는 유일한 연결고리 (감사·집계의 근거)
         // judgment는 강등 확정값 — 감사에서 "PERFECT 주장이 서버에서 살아남았나"를 보려면 이 값이다
         uid: inst.uid, fishId: fish.id, judgment, spot: action.spot,
         size: info.size, form: info.form, isNew: info.isNew, isBig: info.isBig, fame: gainedFame,
         ...(drawn.byCeiling ? { pity: true } : {}),
         ...(pos !== null ? { pos } : {}),
+        ...(redPos !== null ? { redPos, redWidth, claimCheck } : {}),
         // 걸린 슬롯(도시락=방치, 미끼=수동) — 집계가 읽는다. 적용 범위는 appliedSlots가 정한다
         ...appliedSlots(state, deps.now, action.judgment),
       } }];
@@ -635,8 +676,17 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       return {
         ok: true,
         state: next,
-        result: { type: 'catch', fishId: fish.id, uid: inst.uid, info, released,
-          ...(taken.length > 0 ? { extracted, energy: plan.gain.byGrade } : {}), ...ticketResult },
+        result: {
+          type: 'catch',
+          fishId: fish.id,
+          uid: inst.uid,
+          info,
+          released,
+          value: { kind: 'gold', amount: priceOf(fish, inst.form) },
+          ...(isPersonalBest ? { isPersonalBest: true } : {}),
+          ...(taken.length > 0 ? { extracted, energy: plan.gain.byGrade } : {}),
+          ...ticketResult,
+        },
         events: [...events, ...ticketEvents],
       };
     }
@@ -765,17 +815,44 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
         nextHats.push(hat.id);
         claimedHats.push(hat.id);
       }
+      const nextOutfits = [...state.outfits];
+      const claimedOutfits: string[] = [];
+      for (const rawOutfitId of deps.mail.outfits ?? []) {
+        const outfit = outfitById(rawOutfitId);
+        if (!outfit || outfit.source === 'starter' || nextOutfits.includes(outfit.id)) continue;
+        nextOutfits.push(outfit.id);
+        claimedOutfits.push(outfit.id);
+      }
+      const nextCostumes = [...state.costumes];
+      const claimedCostumes: string[] = [];
+      const claimedCostumeIds = [
+        ...(deps.mail.costumes ?? []),
+        // 마이그레이션 전 우편에 남은 은퇴 눈사람 세트 첨부도 코스튬으로 받는다
+        ...(deps.mail.hats ?? []),
+        ...(deps.mail.outfits ?? []),
+      ];
+      for (const rawCostumeId of claimedCostumeIds) {
+        const id = costumeById(rawCostumeId)?.id
+          ?? LEGACY_SNOWMAN_ITEMS[rawCostumeId]?.costume;
+        if (!id || nextCostumes.includes(id)) continue;
+        nextCostumes.push(id);
+        claimedCostumes.push(id);
+      }
       const itemsField = claimedItems.length > 0 ? { items: claimedItems } : {};
       const hatsField = claimedHats.length > 0 ? { hats: claimedHats } : {};
+      const outfitsField = claimedOutfits.length > 0 ? { outfits: claimedOutfits } : {};
+      const costumesField = claimedCostumes.length > 0 ? { costumes: claimedCostumes } : {};
       return {
         ok: true,
         state: {
           ...next,
           gold: next.gold + deps.mail.gold,
           hats: claimedHats.length > 0 ? nextHats : next.hats,
+          outfits: claimedOutfits.length > 0 ? nextOutfits : next.outfits,
+          costumes: claimedCostumes.length > 0 ? nextCostumes : next.costumes,
         },
-        result: { type: 'mail', gold: deps.mail.gold, ...itemsField, ...hatsField },
-        events: [{ type: 'claimMail', payload: { mailId: deps.mail.id, gold: deps.mail.gold, ...itemsField, ...hatsField } }],
+        result: { type: 'mail', gold: deps.mail.gold, ...itemsField, ...hatsField, ...outfitsField, ...costumesField },
+        events: [{ type: 'claimMail', payload: { mailId: deps.mail.id, gold: deps.mail.gold, ...itemsField, ...hatsField, ...outfitsField, ...costumesField } }],
       };
     }
     case 'extractEnergy': {
@@ -1000,11 +1077,47 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       if (state.tutorials.includes(action.id)) return { ok: true, state, result: { type: 'none' }, events: [] };
       return { ok: true, state: { ...state, tutorials: [...state.tutorials, action.id] }, result: { type: 'none' }, events: [] };
     }
-    case 'changeClothes': {
+    case 'wearCostume': {
+      const check = canWearCostume(state, action.costume);
+      if (!check.ok) return { ok: false, error: check.reason };
+      const costume = action.costume as string | null;
+      if (state.look.costume === costume) {
+        return { ok: true, state, result: { type: 'none' }, events: [] };
+      }
+      return {
+        ok: true, state: { ...state, look: { ...state.look, costume } },
+        result: { type: 'none' }, events: [{ type: 'wearCostume', payload: { costume } }],
+      };
+    }
+    case 'wearOutfit': {
       // 옷장은 집에서만 열리는 것을 화면이 보장한다. 업그레이드·배 구매처럼 서버는 위치를 따로 검사하지 않는다.
+      const check = canWearOutfit(state, action.outfit);
+      if (!check.ok) return { ok: false, error: check.reason };
+      const outfit = outfitById(action.outfit)!.id;
+      if (state.look.outfit === outfit) {
+        return { ok: true, state, result: { type: 'none' }, events: [] };
+      }
+      return {
+        ok: true, state: { ...state, look: { ...state.look, outfit } },
+        result: { type: 'none' }, events: [],
+      };
+    }
+    case 'buyOutfit': {
+      const check = canBuyOutfit(state, action.outfit);
+      if (!check.ok) return { ok: false, error: check.reason };
+      const outfit = outfitById(action.outfit)!;
+      return {
+        ok: true,
+        state: { ...state, gold: state.gold - outfit.price, outfits: [...state.outfits, outfit.id] },
+        result: { type: 'none' },
+        events: [{ type: 'buyOutfit', payload: { outfit: outfit.id, cost: outfit.price } }],
+      };
+    }
+    case 'changeClothes': {
       const check = canChangeClothes(action.shirt, action.pants);
       if (!check.ok) return { ok: false, error: check.reason };
-      const shirt = action.shirt as number, pants = action.pants as number;
+      const shirt = action.shirt as number;
+      const pants = action.pants as number;
       if (state.look.shirt === shirt && state.look.pants === pants) {
         return { ok: true, state, result: { type: 'none' }, events: [] };
       }
@@ -1038,8 +1151,9 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       // '행동한 유저'가 아니라 '들어온 유저'의 정본이 된다(새로고침 = 1부팅).
       // buildId를 함께 남겨 어느 배포 시점의 접속인지도 쪼갤 수 있다. 식별자 상한 64자 —
       // 깨진 클라이언트가 이벤트 payload를 무한히 부리지 않게 (LETTER_MAX와 같은 판단).
-      // 결과에는 어군 배치 날짜를 싣는다 — deps.now가 서버 시계라 모든 클라이언트가 같은
-      // 배치를 계산하고, 클라이언트는 이 값을 세션 동안 유지한다(04:00이 지나도 재배치 없음).
+      // 결과에는 현재 어군 배치 날짜를 싣는다 — deps.now가 서버 시계라 모든 클라이언트가
+      // 같은 배치를 계산한다. 세션 중 06:00 경계가 지나면 서버가 실시간 채널로 새 날짜를
+      // 보내고, 클라이언트는 그 날짜로 세션 중에도 배치를 바꾼다.
       // 상태 유일 변경은 운세 — 그 게임 날짜의 첫 접속에서 굴려 고정해, 접속 모달과
       // 판매 미리보기가 첫 판정 전에도 그날의 운세를 안다.
       const buildId = typeof action.buildId === 'string'
@@ -1279,7 +1393,11 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       }
       return {
         ok: true,
-        state: { ...state, location: { kind: 'region', id: 'championship' } },
+        state: {
+          ...state,
+          location: { kind: 'region', id: 'championship' },
+          eventReturn: { ...state.location },
+        },
         result: { type: 'none' },
         events: [{ type: 'enterEventZone', payload: { eventId: action.eventId ?? null } }],
       };
@@ -1288,10 +1406,13 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       if (state.location.kind !== 'region' || state.location.id !== 'championship') {
         return { ok: true, state, result: { type: 'none' }, events: [] };
       }
-      const to = { kind: 'base', id: state.boat >= 1 ? 'harbor' : 'home' } as const;
+      const remembered = state.eventReturn;
+      const to = remembered && isKnownLocation(remembered) && canTravel(state, remembered).ok
+        ? remembered
+        : { kind: 'base', id: state.boat >= 1 ? 'harbor' : 'home' } as const;
       return {
         ok: true,
-        state: { ...state, location: to },
+        state: { ...state, location: to, eventReturn: null },
         result: { type: 'none' },
         events: [{ type: 'leaveEventZone', payload: { to: to.id } }],
       };
@@ -1312,6 +1433,16 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
         result: { type: 'eventSettle', eventId: grant.eventId, gold: grant.gold, fame: grant.fame },
         events: [{ type: 'settleEventReward', payload: { eventId: grant.eventId, gold: grant.gold, fame: grant.fame } }],
       };
+    }
+    case 'startIdle': {
+      if (action.spot === 'championship') return { ok: false, error: 'event-inactive' };
+      const gate = canFish(state, action.spot);
+      if (!gate.ok) return { ok: false, error: gate.reason };
+      return { ok: true, state, result: { type: 'none' }, events: [] };
+    }
+    case 'stopIdle':
+    case 'settleIdle': {
+      return { ok: true, state, result: { type: 'idleSettled', catches: 0, settledMs: 0 }, events: [] };
     }
     default:
       return { ok: false, error: 'bad-request' };

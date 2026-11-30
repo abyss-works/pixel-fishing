@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,8 @@ import { entryLevel, rates } from '../model';
 import { PRODUCT_POWER_PER_LEVEL, powerOfLevel } from '../rodRules';
 import { evReport } from './ev';
 import { HELP, parseArgs, renderText, runCli, runFlow } from './report';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -73,12 +75,12 @@ describe('가상 해역을 넣은 명령', () => {
     const file = writeJson(NEXT);
     const t = runCli(['transition', '--override', file]);
     expect(t.exitCode).toBe(0);
-    expect(t.stdout).toContain('버뮤다 삼각지대 → 다음 지역 첫 해역');
+    expect(t.stdout).toContain('그린란드 피오르 → 다음 지역 첫 해역');
     expect(t.stdout).toContain(`가상 배 ${BOATS.length + 1}(5,000,000 / 400,000)`);
     const e = runCli(['ev', '--growth', '--override', file]);
     expect(e.stdout).toContain('+45.0%');
     const g = runCli(['gates', '--override', file]);
-    expect(g.stdout).toContain('버뮤다 삼각지대 → 다음 지역 첫 해역');
+    expect(g.stdout).toContain('그린란드 피오르 → 다음 지역 첫 해역');
     expect(SPOTS.length).toBe(spots);
     expect(BOATS.length).toBe(boats);
   });
@@ -103,7 +105,7 @@ describe('가상 해역과 분포, 보상, 미지원 명령', () => {
     const file = writeJson(NEXT);
     const r = runFlow(parseArgs(['dist', '--trials', '3', '--override', file, '--reward', '4h', '--reward-split', '0.5']));
     const row = r.dist!.reward!.rows.find(x => x.zone === 'northatlantic' && x.tier === 'basic')!;
-    expect(row.to).toBe('next');
+    expect(row.to).toBe('svalbard');
     expect(row.reward.gold).toBeGreaterThan(0);
   });
 

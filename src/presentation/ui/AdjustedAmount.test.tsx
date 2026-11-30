@@ -36,7 +36,7 @@ describe('AdjustedAmount', () => {
     const amount = { base: 1000, mods: [{ id: 'g', label: '판매가 보너스', delta: 60 }], value: 1060 };
     render(<button type="button">판매 (+<AdjustedAmount amount={amount} inButton />)</button>);
     expect(document.querySelector('[tabindex]')).toBeNull();
-    expect(screen.getByRole('button', { name: /^판매 \(\+기본 금액 1,000G, 판매가 보너스 \+60G, 합계 1,060G\)$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^판매 \(\+\s*기본 금액 1,000G, 판매가 보너스 \+60G, 합계 1,060G\s*\)$/ })).toBeInTheDocument();
     fireEvent.mouseEnter(document.querySelector('button span span')!);
     expect(screen.getByRole('tooltip')).toHaveTextContent('합계1,060G');
   });
@@ -67,5 +67,12 @@ describe('AdjustedAmount', () => {
     const tip = screen.getByRole('tooltip');
     expect(tip).toHaveTextContent('[길드] 판매가 보너스+60G');
     expect(tip).toHaveTextContent('[비약] 작은 바다 영약+53G');
+  });
+
+  it('두 줄로 감싸질 때도 우측 정렬(justify-end)을 유지한다', () => {
+    render(<AdjustedAmount amount={{ base: 1000, mods: [{ id: 'relic', label: '마미 와타의 거울', delta: -300 }], value: 700 }} />);
+    const wrap = screen.getByText('700G').parentElement!;
+    expect(wrap.className).toContain('flex-wrap');
+    expect(wrap.className).toContain('justify-end');
   });
 });

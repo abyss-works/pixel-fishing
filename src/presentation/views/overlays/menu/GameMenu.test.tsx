@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MailItem } from '../../../../platform/api';
 import { NO_GUILD_EFFECTS } from '../../../../game/rules/guild';
 import { newState } from '../../../../game/rules/logic';
-import { BOUNTY_DAILY_CAP, BOUNTY_NAMED_DAILY_CAP } from '../../../../game/rules/balance';
 import type { GuildInfo } from '../../../../features/guild/model/guild';
 import { resetKeyScopes } from '../../../ui/hotkeys';
 
@@ -15,7 +14,7 @@ vi.mock('../../../../platform/api', async importOriginal => {
   return { ...mod, readMails: async () => state.mails };
 });
 
-const bounty = vi.hoisted(() => ({ snap: null as null | { clearsToday: { general: number; named: number } } }));
+const bounty = vi.hoisted(() => ({ snap: null as null | { clearsToday: { general: number; named: number }; progress: { questId: string; progress: number }[] } }));
 vi.mock('../../../../features/bounty/service/useBounty', () => ({
   useBounty: () => ({ snap: bounty.snap, loaded: true, refresh: () => {} }),
 }));
@@ -40,16 +39,19 @@ function wrap(node: ReactNode) {
   return { ...view, again: (next: ReactNode) => view.rerender(<QueryClientProvider client={client}>{next}</QueryClientProvider>) };
 }
 
-const handlers = () => ({ game: newState(), accountState: 'account' as const, onQuests: vi.fn(), onAchievements: vi.fn(), onFortune: vi.fn(), onGuild: vi.fn(), onFriends: vi.fn(), onMailbox: vi.fn(), setToast: vi.fn() });
+const handlers = () => ({ game: newState(), accountState: 'account' as const, onQuests: vi.fn(), onAchievements: vi.fn(), onFortune: vi.fn(), onRanking: vi.fn(), onGuild: vi.fn(), onFriends: vi.fn(), onMailbox: vi.fn(), setToast: vi.fn() });
 
 afterEach(() => { cleanup(); resetKeyScopes(); bounty.snap = null; state.mails = null; layout.mobile = false; guildState.available = false; guildState.guild = null; });
 
 describe('게임 메뉴', () => {
-  it('길드, 소셜, 우편함을 열 수 없어도(로컬 모드, 게스트) 의뢰 때문에 메뉴 버튼은 늘 있다', async () => {
+  it('길드, 친구, 우편함, 랭킹을 열 수 없어도(로컬 모드) 운세·업적·의뢰 때문에 메뉴 버튼은 늘 있다', async () => {
     const h = handlers();
     wrap(<GameMenu account={null} {...h} />);
     fireEvent.click(await screen.findByRole('button', { name: '메뉴 열기' }));
-    await waitFor(() => expect(screen.getAllByRole('menuitem').map(i => i.textContent)).toEqual(['의뢰', '업적', '운세']));
+    await waitFor(() => expect(screen.getAllByRole('menuitem').map(i => i.textContent)).toEqual(['운세', '업적', '의뢰']));
+    expect(screen.getByText('정보')).toBeInTheDocument();
+    expect(screen.getByText('활동')).toBeInTheDocument();
+    expect(screen.queryByText('소통')).not.toBeInTheDocument();
     expect(h.setToast).not.toHaveBeenCalled();
   });
 
@@ -71,15 +73,23 @@ describe('게임 메뉴', () => {
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
   });
 
-  it('펼치면 입구 줄이 라벨과 수를 보이고, 줄을 누르면 그 창을 열며 메뉴를 접는다', async () => {
+  it('펼치면 그룹별 입구 줄이 라벨만 보이고, 랭킹과 우편함을 누르면 해당 창을 열며 메뉴를 접는다', async () => {
     state.mails = [mail({ id: 1, gold: 100 }), mail({ id: 2 })];
     const h = handlers();
     wrap(<GameMenu account={null} {...h} />);
     fireEvent.click(await screen.findByRole('button', { name: '메뉴 열기, 새 알림 있음' }));
     const items = screen.getAllByRole('menuitem');
-    expect(items.map(i => i.textContent)).toEqual(['의뢰', '업적', '운세', '우편함2']);
-    expect(items[3]).toHaveAccessibleName('우편함, 받지 않은 우편 2통');
-    fireEvent.click(items[3]);
+    expect(items.map(i => i.textContent)).toEqual(['운세', '랭킹', '업적', '의뢰', '우편함2']);
+    expect(screen.getByText('정보')).toBeInTheDocument();
+    expect(screen.getByText('활동')).toBeInTheDocument();
+    expect(screen.getByText('소통')).toBeInTheDocument();
+    expect(items[4]).toHaveAccessibleName('우편함, 받지 않은 우편 2통');
+    fireEvent.click(items[1]);
+    expect(h.onRanking).toHaveBeenCalled();
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '메뉴 열기, 새 알림 있음' }));
+    fireEvent.click(screen.getAllByRole('menuitem')[4]);
     expect(h.onMailbox).toHaveBeenCalled();
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
   });
@@ -87,14 +97,14 @@ describe('게임 메뉴', () => {
   it('펼친 상태에서 Esc를 누르면 메뉴가 접히고, 잠금 툴팁이 열려 있으면 툴팁부터 닫힌다', async () => {
     wrap(<GameMenu account={null} {...handlers()} accountState="guest" />);
     fireEvent.click(await screen.findByRole('button', { name: /^메뉴 열기/ }));
-    expect(screen.getAllByRole('menuitem')).toHaveLength(6);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(7);
 
-    fireEvent.mouseEnter(screen.getAllByRole('menuitem')[1].parentElement!);
+    fireEvent.mouseEnter(screen.getAllByRole('menuitem')[2].parentElement!);
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('tooltip')).toBeNull();
-    expect(screen.getAllByRole('menuitem')).toHaveLength(6);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(7);
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
@@ -129,125 +139,125 @@ describe('게임 메뉴', () => {
   });
 
   describe('의뢰 줄', () => {
-    it('맨 위 줄이고 누르면 의뢰 창을 열며 메뉴를 접는다', async () => {
+    it('누르면 의뢰 창을 열며 메뉴를 접는다', async () => {
       state.mails = [mail({ id: 1, gold: 100 })];
       const h = handlers();
       wrap(<GameMenu account={null} {...h} />);
       fireEvent.click(await screen.findByRole('button', { name: /^메뉴 열기/ }));
-      const items = screen.getAllByRole('menuitem');
-      expect(items[0]).toHaveTextContent('의뢰');
-      fireEvent.click(items[0]);
+      const row = screen.getByRole('menuitem', { name: /^의뢰/ });
+      expect(row).toHaveTextContent('의뢰');
+      fireEvent.click(row);
       expect(h.onQuests).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
     });
 
-    // 실제 clearsStatus와 규칙의 하루 상한을 쓴다: 남은 횟수 = 상한 - 오늘 클리어 수
-    const badgesOf = (row: HTMLElement) =>
-      [...row.querySelectorAll('[data-badge]')].map(b => [b.getAttribute('data-badge'), b.textContent]);
     const openRow = async () => {
-      fireEvent.click(await screen.findByRole('button', { name: '메뉴 열기' }));
-      return screen.getAllByRole('menuitem')[0];
+      fireEvent.click(await screen.findByRole('button', { name: /^메뉴 열기/ }));
+      return screen.getByRole('menuitem', { name: /^의뢰/ });
     };
 
-    it('오늘 클리어가 0이면 상한만큼 남아 일반(노랑), 네임드(산호) 순서로 배지가 붙는다', async () => {
-      bounty.snap = { clearsToday: { general: 0, named: 0 } };
+    it('오늘 남은 클리어가 있으면 의뢰 줄에 일반과 네임드 배지가 보이고 깜빡이지 않는다', async () => {
+      bounty.snap = { clearsToday: { general: 0, named: 0 }, progress: [{ questId: 'pacific-easy-epic', progress: 1 }] };
       wrap(<GameMenu account={null} {...handlers()} />);
       const row = await openRow();
-      expect(badgesOf(row)).toEqual([['gold', String(BOUNTY_DAILY_CAP)], ['named', String(BOUNTY_NAMED_DAILY_CAP)]]);
-      expect(row).toHaveAccessibleName(`의뢰, 오늘 남은 클리어 일반 ${BOUNTY_DAILY_CAP} 네임드 ${BOUNTY_NAMED_DAILY_CAP}`);
+      expect(row).toHaveAccessibleName(/^의뢰, 오늘 남은 클리어/);
+      expect(row.querySelectorAll('[data-badge]')).toHaveLength(2);
+      expect(row.querySelector('[data-mark="border"]')).toBeNull();
+      expect(screen.queryByRole('button', { name: /새 알림/ })).not.toBeInTheDocument();
     });
 
-    it('한 종류를 상한까지 클리어하면 그 배지만 사라진다', async () => {
-      bounty.snap = { clearsToday: { general: BOUNTY_DAILY_CAP, named: 0 } };
+    it('목표를 채운 일반 의뢰가 있으면 메뉴 버튼에 금색 점이 켜지고, 의뢰 줄은 배지만 보인다', async () => {
+      bounty.snap = { clearsToday: { general: 0, named: 0 }, progress: [{ questId: 'pacific-easy-epic', progress: 2 }] };
       wrap(<GameMenu account={null} {...handlers()} />);
-      expect(badgesOf(await openRow())).toEqual([['named', String(BOUNTY_NAMED_DAILY_CAP)]]);
+      const button = await screen.findByRole('button', { name: '메뉴 열기, 새 알림 있음' });
+      expect(button.querySelector('[data-mark="gold"]')).not.toBeNull();
+      fireEvent.click(button);
+      const row = screen.getByRole('menuitem', { name: /^의뢰, 오늘 남은 클리어/ });
+      expect(row.querySelectorAll('[data-badge]')).toHaveLength(2);
+      expect(row.querySelector('[data-mark="border"]')).toBeNull();
     });
 
-    it('둘 다 상한까지 클리어하면(상한 1이면 클리어 1) 배지가 없다', async () => {
-      bounty.snap = { clearsToday: { general: BOUNTY_DAILY_CAP, named: BOUNTY_NAMED_DAILY_CAP } };
+    it('토벌을 마친 네임드 의뢰도 같은 버튼 표식을 켜고 의뢰 줄 배지는 그대로다', async () => {
+      bounty.snap = { clearsToday: { general: 0, named: 0 }, progress: [{ questId: 'pacific-named-megalodon', progress: 1 }] };
       wrap(<GameMenu account={null} {...handlers()} />);
-      const row = await openRow();
-      expect(badgesOf(row)).toEqual([]);
-      expect(row).toHaveAccessibleName('의뢰');
+      fireEvent.click(await screen.findByRole('button', { name: '메뉴 열기, 새 알림 있음' }));
+      const row = screen.getByRole('menuitem', { name: /^의뢰, 오늘 남은 클리어/ });
+      expect(row.querySelectorAll('[data-badge]')).toHaveLength(2);
+      expect(row.querySelector('[data-mark="border"]')).toBeNull();
     });
 
-    it('남은 클리어를 모르면 의뢰 줄에 배지가 없다', async () => {
+    it('남은 클리어를 모르면(스냅샷 없음) 의뢰 줄에 배지가 없다', async () => {
       bounty.snap = null;
       wrap(<GameMenu account={null} {...handlers()} />);
-      fireEvent.click(await screen.findByRole('button', { name: '메뉴 열기' }));
-      const row = screen.getAllByRole('menuitem')[0];
-      expect(row.querySelector('[data-badge]')).toBeNull();
+      const row = await openRow();
       expect(row).toHaveAccessibleName('의뢰');
+      expect(row.querySelector('[data-badge]')).toBeNull();
     });
 
-    it('의뢰 배지는 메뉴 버튼의 알림 점을 켜지 않는다 - 점은 소셜, 우편함 같은 새 알림만 따른다', async () => {
-      bounty.snap = { clearsToday: { general: 0, named: 0 } };
+    it('의뢰 배지와 우편 알림이 함께 켜지면 메뉴 버튼은 빨간 점만 보이고, 우편 줄만 깜빡인다', async () => {
+      bounty.snap = { clearsToday: { general: 0, named: 0 }, progress: [{ questId: 'pacific-easy-epic', progress: 2 }] };
+      state.mails = [mail({ id: 1, gold: 100 })];
       wrap(<GameMenu account={null} {...handlers()} />);
-      const button = await screen.findByRole('button', { name: '메뉴 열기' });
-      expect(button.textContent).toBe('메뉴');
-      expect(button.querySelector('.bg-danger')).toBeNull();
-      expect(screen.queryByRole('button', { name: /새 알림/ })).not.toBeInTheDocument();
+      const button = await screen.findByRole('button', { name: '메뉴 열기, 새 알림 있음' });
+      await waitFor(() => expect(button.querySelector('[data-mark="danger"]')).not.toBeNull());
+      expect(button.querySelector('[data-mark="gold"]')).toBeNull();
+      fireEvent.click(button);
+      const quest = screen.getByRole('menuitem', { name: /^의뢰, 오늘 남은 클리어/ });
+      expect(quest.querySelector('[data-badge]')).not.toBeNull();
+      expect(quest.querySelector('[data-mark="border"]')).toBeNull();
+      expect(screen.getByRole('menuitem', { name: '우편함, 받지 않은 우편 1통' }).querySelector('[data-mark="border"]')).not.toBeNull();
     });
   });
 
   describe('업적 줄', () => {
-    it('의뢰 줄 아래 두 번째 줄이고 누르면 업적 창을 열며 메뉴를 접는다', async () => {
+    it('활동 그룹 첫 줄이고 누르면 업적 창을 열며 메뉴를 접는다', async () => {
       const h = handlers();
       wrap(<GameMenu account={null} {...h} />);
       fireEvent.click(await screen.findByRole('button', { name: /^메뉴 열기/ }));
-      const items = screen.getAllByRole('menuitem');
-      expect(items[1]).toHaveTextContent('업적');
-      expect(items[1]).toHaveAccessibleName('업적');
-      fireEvent.click(items[1]);
+      const row = screen.getByRole('menuitem', { name: /^업적/ });
+      expect(row).toHaveTextContent('업적');
+      expect(row).toHaveAccessibleName('업적');
+      fireEvent.click(row);
       expect(h.onAchievements).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
     });
 
-    it('받을 수 있는 업적이 있으면 금색 배지로 수를 보이고 접근성 이름에 싣는다', async () => {
+    it('받을 수 있는 업적이 있으면 업적 줄에 금색 테두리가, 메뉴 버튼에 금색 점이 켜진다', async () => {
       const h = handlers();
       h.game.achievements = { 'big-50': 'claimable', 'named-all': 'claimable' };
       wrap(<GameMenu account={null} {...h} />);
-      fireEvent.click(await screen.findByRole('button', { name: /^메뉴 열기/ }));
-      const row = screen.getAllByRole('menuitem')[1];
-      expect(row).toHaveAccessibleName('업적, 받을 수 있는 업적 2개');
-      const badge = row.querySelector('[data-badge]');
-      expect(badge).not.toBeNull();
-      expect(badge!.textContent).toBe('2');
-      expect(badge!.getAttribute('data-badge')).toBe('gold');
+      const button = await screen.findByRole('button', { name: '메뉴 열기, 새 알림 있음' });
+      expect(button.querySelector('[data-mark="gold"]')).not.toBeNull();
+      fireEvent.click(button);
+      const row = screen.getByRole('menuitem', { name: '업적, 받을 수 있는 업적 2개' });
+      expect(row.querySelector('[data-mark="border"]')).not.toBeNull();
+      expect(row.querySelector('[data-badge="gold"]')).toHaveTextContent('2');
     });
 
-    it('받을 수 있는 업적이 없으면 배지가 없다', async () => {
+    it('받을 수 있는 업적이 없으면 표식이 없다', async () => {
       wrap(<GameMenu account={null} {...handlers()} />);
       fireEvent.click(await screen.findByRole('button', { name: /^메뉴 열기/ }));
-      const row = screen.getAllByRole('menuitem')[1];
-      expect(row.querySelector('[data-badge]')).toBeNull();
+      const row = screen.getByRole('menuitem', { name: /^업적/ });
+      expect(row.querySelector('[data-mark]')).toBeNull();
       expect(row).toHaveAccessibleName('업적');
-    });
-
-    it('받을 수 있는 업적은 메뉴 버튼의 알림 점을 켠다', async () => {
-      const h = handlers();
-      h.game.achievements = { 'big-50': 'claimable' };
-      wrap(<GameMenu account={null} {...h} />);
-      const button = await screen.findByRole('button', { name: '메뉴 열기, 새 알림 있음' });
-      expect(button.querySelector('.bg-danger')).not.toBeNull();
     });
   });
 
   describe('운세 줄', () => {
-    it('업적 줄 아래 세 번째 줄이고 누르면 운세 창을 열며 메뉴를 접는다', async () => {
+    it('상태 그룹 첫 줄이고 누르면 운세 창을 열며 메뉴를 접는다', async () => {
       const h = handlers();
       wrap(<GameMenu account={null} {...h} />);
       fireEvent.click(await screen.findByRole('button', { name: /^메뉴 열기/ }));
       const items = screen.getAllByRole('menuitem');
-      expect(items[2]).toHaveTextContent('운세');
-      expect(items[2]).toHaveAccessibleName('운세');
-      fireEvent.click(items[2]);
+      expect(items[0]).toHaveTextContent('운세');
+      expect(items[0]).toHaveAccessibleName('운세');
+      fireEvent.click(items[0]);
       expect(h.onFortune).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
     });
   });
 
-  // 게임 서버가 있는데 계정을 연결하지 않은 게스트: 의뢰, 업적, 길드, 소셜, 우편함 다섯 줄이 잠기고 운세 줄은 열린다
+  // 게임 서버가 있는데 계정을 연결하지 않은 게스트: 업적, 의뢰, 길드, 친구 줄이 잠기고 운세(·랭킹) 줄은 열린다
   describe('게스트 잠금', () => {
     const guestMenu = async (h = handlers()) => {
       wrap(<GameMenu account={null} {...h} accountState="guest" />);
@@ -255,12 +265,12 @@ describe('게임 메뉴', () => {
       return h;
     };
 
-    it('의뢰, 업적, 길드, 소셜, 우편함은 aria-disabled 잠긴 줄이고 운세 줄만 열려 있다', async () => {
+    it('업적, 의뢰, 길드, 친구, 우편함은 aria-disabled 잠긴 줄이고 운세, 랭킹 줄은 열려 있다', async () => {
       await guestMenu();
       const items = screen.getAllByRole('menuitem');
-      expect(items.map(i => i.getAttribute('aria-label'))).toEqual(['의뢰', '업적', '운세', '길드', '소셜', '우편함']);
+      expect(items.map(i => i.getAttribute('aria-label'))).toEqual(['운세', '랭킹', '업적', '의뢰', '길드', '친구', '우편함']);
       for (const [idx, item] of items.entries()) {
-        if (idx === 2) {
+        if (idx === 0 || idx === 1) {
           expect(item).not.toHaveAttribute('aria-disabled');
           expect(item.querySelector('[data-glyph="lock"]')).toBeNull();
         } else {
@@ -275,42 +285,43 @@ describe('게임 메뉴', () => {
       const h = await guestMenu();
       const items = screen.getAllByRole('menuitem');
       for (const [idx, item] of items.entries()) {
-        if (idx !== 2) fireEvent.click(item);
+        if (idx > 1) fireEvent.click(item);
       }
       expect(h.onQuests).not.toHaveBeenCalled();
       expect(h.onAchievements).not.toHaveBeenCalled();
       expect(h.onGuild).not.toHaveBeenCalled();
       expect(h.onFriends).not.toHaveBeenCalled();
       expect(h.onMailbox).not.toHaveBeenCalled();
-      expect(screen.getAllByRole('menuitem')).toHaveLength(6);
-      fireEvent.mouseEnter(items[1].parentElement!);
+      expect(screen.getAllByRole('menuitem')).toHaveLength(7);
+      fireEvent.mouseEnter(items[2].parentElement!);
       expect(screen.getByRole('tooltip')).toHaveTextContent('태평양 항로가 열리면 쓸 수 있어요.');
       expect(screen.getByRole('tooltip')).toHaveTextContent('태평양 항로는 조각배(1단계)부터 열려요.');
 
-      fireEvent.click(items[2]);
+      fireEvent.click(items[0]);
       expect(h.onFortune).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
     });
 
-    it('확인 실패 상태에서는 다섯 줄이 확인 실패 전용 문안으로 잠기고 운세 줄은 열려 있다', async () => {
+    it('확인 실패 상태에서는 잠금 대상 줄이 확인 실패 전용 문안으로 잠기고 운세, 랭킹 줄은 열려 있다', async () => {
       const h = handlers();
       wrap(<GameMenu account={null} {...h} accountState="unverified" />);
       fireEvent.click(await screen.findByRole('button', { name: /^메뉴 열기/ }));
       const items = screen.getAllByRole('menuitem');
-      expect(items.map(i => i.getAttribute('aria-label'))).toEqual(['의뢰', '업적', '운세', '길드', '소셜', '우편함']);
-      expect(items[2]).not.toHaveAttribute('aria-disabled');
-      fireEvent.mouseEnter(items[0].parentElement!);
+      expect(items.map(i => i.getAttribute('aria-label'))).toEqual(['운세', '랭킹', '업적', '의뢰', '길드', '친구', '우편함']);
+      expect(items[0]).not.toHaveAttribute('aria-disabled');
+      expect(items[1]).not.toHaveAttribute('aria-disabled');
+      fireEvent.mouseEnter(items[2].parentElement!);
       expect(screen.getByRole('tooltip')).toHaveTextContent('계정을 확인하면 쓸 수 있어요.');
     });
 
-    it('잠긴 줄에는 배지와 알림 점이 없고 접속 안내도 띄우지 않는다', async () => {
-      bounty.snap = { clearsToday: { general: 0, named: 0 } };
+    it('잠긴 줄에는 표식이 없고 접속 안내도 띄우지 않는다', async () => {
+      bounty.snap = { clearsToday: { general: 0, named: 0 }, progress: [{ questId: 'pacific-easy-epic', progress: 2 }] };
       state.mails = [mail({ id: 1, gold: 100 })];
       const h = handlers();
       wrap(<GameMenu account={null} {...h} accountState="guest" />);
       const button = await screen.findByRole('button', { name: '메뉴 열기' });
       fireEvent.click(button);
-      expect(document.querySelector('[data-badge]')).toBeNull();
+      expect(document.querySelector('[data-mark]')).toBeNull();
       expect(screen.getByRole('menuitem', { name: '의뢰' })).toBeInTheDocument();
       expect(h.setToast).not.toHaveBeenCalled();
     });
@@ -349,23 +360,21 @@ describe('게임 메뉴', () => {
       logbook: [],
       ...over,
     });
-    const badgesOf = (row: HTMLElement) =>
-      [...row.querySelectorAll('[data-badge]')].map(b => [b.getAttribute('data-badge'), b.textContent]);
-
-    it('길드장에게 대기 가입 신청이 있으면 danger 배지와 메뉴 알림 점을 켠다', async () => {
+    it('길드장에게 대기 가입 신청이 있으면 길드 줄과 메뉴 버튼에 금색 점이 켜진다', async () => {
       guildState.available = true;
       guildState.guild = makeGuild({
         requests: [{ uid: 'r1', nick: '산호', requestedAt: '2026-11-05T00:00:00.000Z' }],
       });
       wrap(<GameMenu account="me@example.com" {...handlers()} />);
       const button = await screen.findByRole('button', { name: '메뉴 열기, 새 알림 있음' });
-      expect(button.querySelector('.bg-danger')).not.toBeNull();
+      expect(button.querySelector('[data-mark="gold"]')).not.toBeNull();
       fireEvent.click(button);
       const row = screen.getByRole('menuitem', { name: '길드, 가입 신청 1건' });
-      expect(badgesOf(row)).toEqual([['danger', '1']]);
+      expect(row.querySelector('[data-mark="border"]')).toHaveAttribute('data-tone', 'danger');
+      expect(row.querySelector('[data-badge="danger"]')).toHaveTextContent('1');
     });
 
-    it('Lv.6 이상에서 남은 개인 강화 포인트가 있으면 guild 배지를 보이고 알림 점은 켜지 않는다', async () => {
+    it('Lv.6 이상에서 남은 개인 강화 포인트가 있으면 길드 줄에만 금색 점이 켜지고 메뉴 버튼은 켜지지 않는다', async () => {
       guildState.available = true;
       guildState.guild = makeGuild({
         role: 'member',
@@ -373,28 +382,11 @@ describe('게임 메뉴', () => {
       });
       wrap(<GameMenu account="me@example.com" {...handlers()} />);
       const button = await screen.findByRole('button', { name: '메뉴 열기' });
-      expect(button.querySelector('.bg-danger')).toBeNull();
+      expect(button.querySelector('[data-mark]')).toBeNull();
       fireEvent.click(button);
-      const row = screen.getByRole('menuitem', { name: '길드, 개인 강화 포인트 2개' });
-      expect(badgesOf(row)).toEqual([['guild', '2']]);
-    });
-
-    it('대기 신청과 남은 개인 강화 포인트가 함께 있으면 danger, guild 순서로 배지를 보인다', async () => {
-      guildState.available = true;
-      guildState.guild = makeGuild({
-        growth: { level: 8, total: 550_000, floor: 550_000, next: 800_000 },
-        requests: [
-          { uid: 'r1', nick: '산호', requestedAt: '2026-11-05T00:00:00.000Z' },
-          { uid: 'r2', nick: '별빛', requestedAt: '2026-11-05T00:00:00.000Z' },
-        ],
-        bonuses: [
-          { id: 'sell', unlock: 1, rank: 5, enhanceRank: 1, totalRank: 6, cap: 5, pool: 0, next: null, effect: 0.12, nextEffect: 0.14, mine: 0 },
-        ],
-      });
-      wrap(<GameMenu account="me@example.com" {...handlers()} />);
-      fireEvent.click(await screen.findByRole('button', { name: '메뉴 열기, 새 알림 있음' }));
-      const row = screen.getByRole('menuitem', { name: '길드, 가입 신청 2건, 개인 강화 포인트 2개' });
-      expect(badgesOf(row)).toEqual([['danger', '2'], ['guild', '2']]);
+      const row = screen.getByRole('menuitem', { name: /^길드, 개인 강화 포인트/ });
+      expect(row.querySelector('[data-mark="border"]')).toBeNull();
+      expect(row.querySelector('[data-badge="guild"]')).not.toBeNull();
     });
   });
 });

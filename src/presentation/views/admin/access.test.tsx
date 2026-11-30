@@ -1,11 +1,11 @@
 // 관리자 가드. 관리자로 확인되기 전에는 대시보드를 그리지 않고 상태별 화면 하나만 보인다. 로컬 모드는 골격을 그대로 보인다.
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../../platform/api';
 import { QueryProvider } from '../../../core/QueryProvider';
 import { AdminAuthCtx, useAdminAuth } from '../../../features/admin/service/accessContext';
 import type { AdminAuth } from '../../../features/admin/service/accessContext';
-import { AdminAuthProvider, AdminGate, AdminStaffBadgeToggle } from './access';
+import { AdminAuthProvider, AdminGate, AdminSignOutButton, AdminStaffBadgeToggle } from './access';
 
 // 테스트 빌드는 로컬 모드라 관리자 로그인이 꺼져 있다. 클라우드 빌드처럼 로그인 복귀 읽기를 켠다
 vi.mock('../../../features/admin/service/queries', async importOriginal => ({
@@ -23,6 +23,7 @@ const UID = '00000000-0000-4000-8000-000000000001';
 function renderGate(partial: Pick<AdminAuth, 'access' | 'uid'> & Partial<AdminAuth>) {
   const auth: AdminAuth = {
     role: 'admin',
+    canViewEmail: (partial.role ?? 'admin') === 'admin',
     showStaffBadge: false,
     setStaffBadge: async () => {},
     ...partial,
@@ -139,6 +140,32 @@ describe('AdminGate', () => {
     expect(screen.queryByLabelText('비밀번호')).not.toBeInTheDocument();
   });
 
+  it('권한 없음 화면의 로그아웃도 확인 창 뒤에 실행한다', async () => {
+    const signOut = vi.spyOn(api.admin, 'signOut').mockResolvedValue(undefined);
+    renderGate({ access: 'denied', uid: UID });
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+    const dialog = await screen.findByRole('dialog', { name: '로그아웃' });
+    expect(signOut).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+  });
+
+  it('대시보드 머리의 로그아웃도 확인 창 뒤에 실행한다', async () => {
+    const signOut = vi.spyOn(api.admin, 'signOut').mockResolvedValue(undefined);
+    render(
+      <QueryProvider>
+        <AdminAuthCtx.Provider value={{ access: 'granted', uid: UID, role: 'admin', canViewEmail: true, showStaffBadge: false, setStaffBadge: async () => {} }}>
+          <AdminSignOutButton />
+        </AdminAuthCtx.Provider>
+      </QueryProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+    const dialog = await screen.findByRole('dialog', { name: '로그아웃' });
+    expect(signOut).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+  });
+
   it('권한을 확인하지 못하면 다시 시도하라고 안내하고 대시보드를 그리지 않는다', () => {
     renderGate({ access: 'denied', uid: null });
     expect(screen.queryByText('대시보드 본문')).not.toBeInTheDocument();
@@ -207,6 +234,9 @@ describe('AdminAuthProvider', () => {
     expect(toggle.querySelector('[data-glyph="staffStarSmall"]')).not.toBeNull();
 
     fireEvent.click(toggle);
+    const badgeDialog = await screen.findByRole('dialog', { name: '채팅 별 표기 켜기' });
+    expect(setBadge).not.toHaveBeenCalled();
+    fireEvent.click(within(badgeDialog).getByRole('button', { name: '켜기' }));
     await waitFor(() => expect(setBadge).toHaveBeenCalledWith(true));
     await waitFor(() => expect(screen.getByTestId('badge')).toHaveTextContent('true'));
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
@@ -216,7 +246,7 @@ describe('AdminAuthProvider', () => {
     const setStaffBadge = vi.fn().mockRejectedValue(new Error('설정 저장 실패'));
     render(
       <QueryProvider>
-        <AdminAuthCtx.Provider value={{ access: 'granted', uid: UID, role: 'admin', showStaffBadge: false, setStaffBadge }}>
+        <AdminAuthCtx.Provider value={{ access: 'granted', uid: UID, role: 'admin', canViewEmail: true, showStaffBadge: false, setStaffBadge }}>
           <AdminStaffBadgeToggle />
         </AdminAuthCtx.Provider>
       </QueryProvider>,
@@ -225,6 +255,8 @@ describe('AdminAuthProvider', () => {
     const toggle = screen.getByRole('button', { name: '채팅 운영진 별 표기' });
     expect(toggle.querySelector('[data-glyph="staffStarLarge"]')).not.toBeNull();
     fireEvent.click(toggle);
+    const dialog = await screen.findByRole('dialog', { name: '채팅 별 표기 켜기' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '켜기' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('설정 저장 실패');
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
   });

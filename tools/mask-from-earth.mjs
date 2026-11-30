@@ -7,9 +7,10 @@
 //
 // 설정 스키마:
 //   id            산출 식별자(헤더/로그용)
-//   extends       (선택) 부모 설정 — zones·openZones·islands를 물려받는다
+//   extends       (선택) 부모 설정 — zones·openZones·islands·iceBoxes·glaciers를 물려받는다
 //                 (부모 먼저 → 자식이 나중 = 자식 스탬프 우선). anchors는 상속하지 않는다 —
 //                 지형 검증은 각 설정의 해상도에서 성립하는 값이라 재사용하면 오탐난다.
+//   replaceGlaciers (선택) true면 부모의 glaciers를 상속하지 않고 자식 것만 쓴다(저해상도 자식용).
 //   geo           벤더 링 배열 JSON 입력
 //   cell          { w, h }  셀 픽셀(비등방 — 종횡비 보정용)
 //   grid          { cols, rows }
@@ -24,6 +25,10 @@
 //                 없으면 창의 서북 모서리가 원점이다(오프셋 0).
 //   islands[]     { name, lon, lat }  벤더 데이터에 칸 단위로 잡히지 않는 작은 섬 — 경위도가 속한 칸 하나를 육지로 찍는다
 //                 (섬은 칸 한 개가 최소 단위다). 특화 수역 스탬프 전에 찍으므로 수역 타원이 섬을 둘러싼다.
+//   iceBoxes[]    { lonMin, lonMax, latMin, latMax }  빙하·만년설 상자 — 상자 안의 기존 육지를 얼음 육지('i')로
+//                 바꾼다. 이동 판정·특화 수역 스탬프·앵커 검증은 'i'를 육지와 같게 본다.
+//   glaciers[]    { lonMin, lonMax, latMin, latMax }  작은 빙하 패치 — 상자 안의 기존 육지(L/i)를 빙하('G')로
+//                 바꾼다. 이동 판정은 육지와 같고 렌더러만 얼음과 다른 팔레트로 찍는다.
 //   anchors{}     이름 → { lon, lat, dx?, dy?, terrain?: 'land'|'water', facing? }
 //                 경위도 → 원점 기준 게임 픽셀 선형 투영 후 dx/dy(px) 오프셋. terrain 검증 실패 시 생성 중단.
 //
@@ -46,12 +51,13 @@ const cfg = src.startsWith('{') ? JSON.parse(src) : readJson(src);
 if (cfg.extends) {
   if (src.startsWith('{')) { console.error('[inline] extends는 파일 설정에서만 지원한다'); process.exit(2); }
   const base = readJson(cfg.extends);
-  for (const key of ['zones', 'openZones', 'islands']) {
+  for (const key of ['zones', 'openZones', 'islands', 'iceBoxes', 'glaciers']) {
+    if (key === 'glaciers' && cfg.replaceGlaciers) continue;
     cfg[key] = [...(base[key] ?? []), ...(cfg[key] ?? [])];
   }
 }
 
-const { id = '(inline)', geo, zones = [], openZones = [], islands = [], anchors = {} } = cfg;
+const { id = '(inline)', geo, zones = [], openZones = [], islands = [], iceBoxes = [], glaciers = [], anchors = {} } = cfg;
 const cellW = cfg.cell?.w ?? 8;
 const cellH = cfg.cell?.h ?? 11;
 const cols = cfg.grid?.cols;
@@ -64,6 +70,10 @@ if (!geo || !cols || !rows || !win ||
 }
 
 const LAND = 'L';
+const ICE = 'i';
+const GLACIER = 'G';
+/** 육지 판정 — 얼음 육지(i)·빙하(G)도 이동 불가 육지와 같다 */
+const isLandCh = (ch) => ch === LAND || ch === ICE || ch === GLACIER;
 const W = cols * cellW, H = rows * cellH;
 const warns = [];
 
@@ -104,6 +114,23 @@ const landData = readJson(geo);
 // 섞여 있다(예: lon -180..180, lat -16.54..-16.49, 4점). 이런 링은 한 행 전체를 육지로
 // 오염시킨다 — 셀 중심이 밴드에 걸리면 바다가 통째로 막혀 지역이 분단된다. 실지형에
 // "경도 90° 이상 × 위도 0.1° 이하" 모양은 없다.
+// 날짜변경선 언랩 — 벤더 육지 링은 베링 해협 같은 곳에서 경도가 -180 ↔ +179로 360도 점프한다.
+// 그대로 두면 레이캐스팅이 그 점프를 지도 전체를 가로지르는 가로 변으로 읽어 위도 한 줄을
+// 육지로 채우고 추코트카 같은 반대편 땅을 물로 뒤집는다. 링 경도를 연속으로 펼쳐 두고,
+// 셀 경도를 링 범위로 ±360 옮겨 판정한다(아래 래스터 루프).
+const unwrapRing = (ring) => {
+  const out = [[ring[0][0], ring[0][1]]];
+  let prev = ring[0][0];
+  for (let i = 1; i < ring.length; i++) {
+    let lo = ring[i][0];
+    const la = ring[i][1];
+    while (lo - prev > 180) lo -= 360;
+    while (lo - prev < -180) lo += 360;
+    out.push([lo, la]);
+    prev = lo;
+  }
+  return out;
+};
 const rings = [];
 for (const ring of landData.rings) {
   let lo0 = Infinity, lo1 = -Infinity, la0 = Infinity, la1 = -Infinity;
@@ -115,7 +142,7 @@ for (const ring of landData.rings) {
     warns.push(`퇴화 링 폐기 — lon ${lo0}..${lo1}, lat ${la0}..${la1} (${ring.length}점)`);
     continue;
   }
-  rings.push(ring);
+  rings.push(unwrapRing(ring));
 }
 const ch = Array.from({ length: rows }, () => Array(cols).fill('.'));
 let landCells = 0;
@@ -136,16 +163,22 @@ for (const ring of rings) {
     if (lo < lo0) lo0 = lo; if (lo > lo1) lo1 = lo;
     if (la < la0) la0 = la; if (la > la1) la1 = la;
   }
-  const c0 = Math.max(0, Math.floor(colOf(lo0)));
-  const c1 = Math.min(cols - 1, Math.ceil(colOf(lo1)));
+  // 언랩한 링이 ±180 밖으로 나가면(날짜변경선을 넘는 대륙) 셀 경도를 ±360 옮겨 판정하므로
+  // 후보 열은 전 경도로 잡는다. 그런 링은 소수라 비용이 작다.
+  const wide = lo0 < -180 || lo1 > 180 || lo1 - lo0 > 360;
+  const c0 = wide ? 0 : Math.max(0, Math.floor(colOf(lo0)));
+  const c1 = wide ? cols - 1 : Math.min(cols - 1, Math.ceil(colOf(lo1)));
   const r0 = Math.max(0, Math.floor(rowOf(la1)));
   const r1 = Math.min(rows - 1, Math.ceil(rowOf(la0)));
   if (c0 > c1 || r0 > r1) continue;
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
       if (ch[r][c] === LAND) continue;
-      const lon = lonAt(c + 0.5);
+      let lon = lonAt(c + 0.5);
       const lat = latAt(r + 0.5);
+      // 언랩된 링 범위 밖이면 셀 경도를 ±360 옮겨 날짜변경선 건너편을 같은 링으로 판정한다
+      if (lon < lo0) lon += 360;
+      else if (lon > lo1) lon -= 360;
       if (pointInRing(lon, lat, ring)) { ch[r][c] = LAND; landCells++; }
     }
   }
@@ -164,6 +197,48 @@ for (const isl of islands) {
   islandCells.push({ name: isl.name ?? '', c, r });
 }
 
+// --- 1.6. 빙하·만년설 스탬프 (상자 안의 기존 육지를 i로) ---
+let iceCells = 0;
+for (const box of iceBoxes) {
+  if (![box.lonMin, box.lonMax, box.latMin, box.latMax].every(v => typeof v === 'number')) {
+    console.error(`[${id}] 잘못된 iceBox: ${JSON.stringify(box)}`);
+    process.exit(2);
+  }
+  let n = 0;
+  const c0 = Math.max(0, Math.ceil(colOf(box.lonMin) - 0.5));
+  const c1 = Math.min(cols - 1, Math.floor(colOf(box.lonMax) - 0.5));
+  const r0 = Math.max(0, Math.ceil(rowOf(box.latMax) - 0.5));
+  const r1 = Math.min(rows - 1, Math.floor(rowOf(box.latMin) - 0.5));
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      if (ch[r][c] !== LAND) continue;
+      ch[r][c] = ICE; n++; iceCells++;
+    }
+  }
+  if (!n) warns.push(`iceBox '${box.lonMin}..${box.lonMax}E, ${box.latMin}..${box.latMax}N' 가 육지를 한 칸도 덮지 않았다`);
+}
+
+// --- 1.7. 빙하 패치 스탬프 (상자 안의 기존 육지 L/i를 G로) ---
+let glacierCells = 0;
+for (const box of glaciers) {
+  if (![box.lonMin, box.lonMax, box.latMin, box.latMax].every(v => typeof v === 'number')) {
+    console.error(`[${id}] 잘못된 glacier: ${JSON.stringify(box)}`);
+    process.exit(2);
+  }
+  let n = 0;
+  const c0 = Math.max(0, Math.ceil(colOf(box.lonMin) - 0.5));
+  const c1 = Math.min(cols - 1, Math.floor(colOf(box.lonMax) - 0.5));
+  const r0 = Math.max(0, Math.ceil(rowOf(box.latMax) - 0.5));
+  const r1 = Math.min(rows - 1, Math.floor(rowOf(box.latMin) - 0.5));
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      if (!isLandCh(ch[r][c])) continue;
+      ch[r][c] = GLACIER; n++; glacierCells++;
+    }
+  }
+  if (!n) warns.push(`glacier '${box.lonMin}..${box.lonMax}E, ${box.latMin}..${box.latMax}N' 가 육지를 한 칸도 덮지 않았다`);
+}
+
 // --- 2. 특화 수역 스탬프 (육지 우선, 나중 항목 우선) ---
 for (const z of zones) {
   if (!z.ch || z.ch === LAND || typeof z.lon !== 'number' || typeof z.lat !== 'number' ||
@@ -179,7 +254,7 @@ for (const z of zones) {
   const zc1 = Math.min(cols - 1, Math.round(colOf(z.lon)) + cc);
   for (let r = zr0; r <= zr1; r++) {
     for (let c = zc0; c <= zc1; c++) {
-      if (ch[r][c] === LAND) continue;
+      if (isLandCh(ch[r][c])) continue;
       const dLo = (lonAt(c + 0.5) - z.lon) / z.rx;
       const dLa = (z.lat - latAt(r + 0.5)) / z.ry;
       if (dLo * dLo + dLa * dLa <= 1) { ch[r][c] = z.ch; n++; }
@@ -191,7 +266,7 @@ for (const z of zones) {
 // --- 2.5. 열린 바다 구역 스탬프 (맨물만 — 육지·특화 수역 보존, 나중 항목 우선) ---
 const OZ = '.'; // 스탬프 대상 = 아무 정의도 안 받은 기본 물
 for (const oz of openZones) {
-  if (!oz.ch || oz.ch === OZ || oz.ch === LAND ||
+  if (!oz.ch || oz.ch === OZ || isLandCh(oz.ch) ||
       ![oz.lonMin, oz.lonMax, oz.latMin, oz.latMax].every(v => typeof v === 'number')) {
     console.error(`[${id}] 잘못된 openZone: ${JSON.stringify(oz)}`);
     process.exit(2);
@@ -231,9 +306,9 @@ for (const [name, a] of Object.entries(anchors)) {
     errors.push(`앵커 ${name}: (${p.x},${p.y}) 가 격자 밖`); continue;
   }
   const cur = ch[rr][cc];
-  if (a.terrain === 'land' && cur !== LAND) {
+  if (a.terrain === 'land' && !isLandCh(cur)) {
     errors.push(`앵커 ${name}: (${p.x},${p.y}) 육지여야 하는데 '${cur}' — lon/lat/dx/dy 조정 필요`);
-  } else if (a.terrain === 'water' && cur === LAND) {
+  } else if (a.terrain === 'water' && isLandCh(cur)) {
     errors.push(`앵커 ${name}: (${p.x},${p.y}) 물이어야 하는데 육지 — lon/lat/dx/dy 조정 필요`);
   }
 }
@@ -245,7 +320,7 @@ const midLat = (win.latMax + win.latMin) / 2;
 const idealRatio = 1 / Math.cos(midLat * Math.PI / 180);
 const ratio = (pxPerDegLat / pxPerDegLon) / idealRatio;
 
-console.error(`[${id}] 격자 ${cols}x${rows}셀(${W}x${H}px) · 창 lon ${win.lonMin}..${win.lonMax} lat ${win.latMin}..${win.latMax} · 육지 ${landCells}칸`);
+console.error(`[${id}] 격자 ${cols}x${rows}셀(${W}x${H}px) · 창 lon ${win.lonMin}..${win.lonMax} lat ${win.latMin}..${win.latMax} · 육지 ${landCells}칸(얼음 ${iceCells}칸, 빙하 ${glacierCells}칸)`);
 console.error(`[${id}] 종횡비 px/°경=${pxPerDegLon.toFixed(1)} px/°위=${pxPerDegLat.toFixed(1)} · 위도 ${midLat}° 기준 이상비 대비 ${(ratio * 100).toFixed(0)}%${Math.abs(ratio - 1) > 0.12 ? '  ⚠ 12% 초과 권장 이탈' : ''}`);
 for (const i of islandCells) {
   console.error(`[${id}] 섬 ${i.name} = 격자 (열 ${i.c}, 행 ${i.r}), 게임 좌표 (${(i.c + offCol) * cellW},${(i.r + offRow) * cellH})`);
@@ -258,6 +333,8 @@ if (!outFile) {
   // 눈 확인 모드는 검증 실패와 무관하게 rows부터 보여준다 (좌표 조정 루프용)
   console.log(ch.map(r => r.join('')).join('\n'));
   warns.forEach(w => console.warn(`⚠ ${w}`));
+  for (const e of errors) console.error(`[${id}] 오류: ${e}`);
+  process.exit(errors.length ? 1 : 0);
 }
 if (errors.length) {
   for (const e of errors) console.error(`[${id}] 오류: ${e}`);

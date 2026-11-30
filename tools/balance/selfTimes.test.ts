@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BOUNTIES } from '../../src/game/content/bounties';
 import { FISH } from '../../src/game/content/fish';
 import { RARITY_ORDER } from '../../src/game/content/rarity';
@@ -6,6 +6,8 @@ import { BIG_CATCH_PERCENTILE } from '../../src/game/rules/balance';
 import { NAMED_PITY_CATCHES } from '../../src/game/rules/pity';
 import { ZONE_ORDER, entryLevel, rates, rng, spotsOfZone } from './model';
 import { bigTotal, catchTimes, namedTimes, selfTimes, stat, statDist, zoneRun } from './selfTimes';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const N = 4;
 
@@ -223,5 +225,5 @@ describe('월척 종수별 p10·중앙값 분포 통계', () => {
       expect(x.bigAll.p10).toBeLessThanOrEqual(x.bigAll.p50);
       expect(x.bigAll.p50).toBeLessThanOrEqual(x.bigAll.p90);
     }
-  });
+  }, 60_000);
 });

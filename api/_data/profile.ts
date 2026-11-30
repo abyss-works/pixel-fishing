@@ -1,7 +1,7 @@
 // 프로필(profiles) 쓰기 소유 모듈 — 첫 액션의 게스트명 보장과 닉네임 변경.
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
-import { achievementById } from '../../src/game/content/achievements.js';
+import { achievementById, isAchievementCounterKey } from '../../src/game/content/achievements.js';
 import { ARTIFACT_MAX_LEVEL, artifactById, artifactHasLevel } from '../../src/game/content/artifacts.js';
 import { isKnownLocation } from '../../src/game/content/places.js';
 import type { LocationRef } from '../../src/game/content/places.js';
@@ -54,20 +54,27 @@ export async function deleteUserProfile(db: Executor, uid: string): Promise<void
   await db.execute(sql`delete from public.profiles where user_id = ${uid}`);
 }
 
-/** 실시간 채널에 보일 이름, 배, 명성. 프로필이 없으면 이름은 null, 저장 상태가 없으면 배·명성은 0이다 */
-export async function liveIdentity(db: Executor, uid: string): Promise<{ nick: string | null; boat: number; fame: number }> {
-  const { rows } = await db.execute<{ nick: string | null; boat: number | null; fame: string | number | null }>(sql`select
-      p.nickname as nick, c.boat, c.fame
+/** 실시간 채널에 보일 이름, 배, 명성, 운영진 여부. 프로필이 없으면 이름은 null, 저장 상태가 없으면 배·명성은 0이다 */
+export async function liveIdentity(db: Executor, uid: string): Promise<{ nick: string | null; boat: number; fame: number; staff: boolean }> {
+  const { rows } = await db.execute<{ nick: string | null; boat: number | null; fame: string | number | null; staff: boolean }>(sql`select
+      p.nickname as nick, c.boat, c.fame,
+      exists (select 1 from public.admins a where a.user_id = ${uid}::uuid and a.role in ('admin', 'maintainer')) as staff
     from (select 1) _
     left join public.profiles p on p.user_id = ${uid}
     left join public.saves_current c on c.user_id = ${uid}`);
-  return { nick: rows[0]?.nick ?? null, boat: rows[0]?.boat ?? 0, fame: Number(rows[0]?.fame ?? 0) };
+  return {
+    nick: rows[0]?.nick ?? null,
+    boat: rows[0]?.boat ?? 0,
+    fame: Number(rows[0]?.fame ?? 0),
+    staff: Boolean(rows[0]?.staff),
+  };
 }
 
 /**
  * 다른 사용자에게 보이는 공개 프로필. dexFish는 일반 폼, dexVariant는 돌연변이 폼으로 한 번이라도 낚은 어종 id,
  * artifacts는 가진 유물 id, achievements는 보상 수령 완료(claimed) id만 담는다.
- * 골드·가방·순위·천장·미수령 업적(claimable)·원시 업적 카운터는 주지 않는다.
+ * achievementCounters는 업적 카운터 표의 새니타이즈한 원시값(누적 보너스 진척 근거)이다.
+ * 골드·가방·순위·천장·미수령 업적(claimable)은 주지 않는다.
  */
 export interface PublicProfile {
   nickname: string | null;
@@ -81,6 +88,7 @@ export interface PublicProfile {
   hats: string[];
   look: Look | null;
   achievements: string[];
+  achievementCounters: Record<string, number>;
   location: LocationRef | null;
   lastPos: { region: string; x: number; y: number } | null;
   account: boolean;
@@ -120,6 +128,18 @@ export function sanitizeClaimedAchievements(raw: unknown): string[] {
     .sort();
 }
 
+/** 공개 프로필에 싣는 업적 카운터 위생 처리 — 알려진 키의 0 이상 정수만 남긴다 */
+export function sanitizeAchievementCounters(raw: unknown): Record<string, number> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isAchievementCounterKey(key)) continue;
+    if (typeof val !== 'number' || !Number.isInteger(val) || val < 0) continue;
+    out[key] = val;
+  }
+  return out;
+}
+
 function sanitizeLocation(raw: unknown): LocationRef | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const loc = raw as Record<string, unknown>;
@@ -142,6 +162,7 @@ export async function publicProfile(db: Executor, uid: string): Promise<PublicPr
     hats: unknown;
     look: unknown;
     achievements: unknown;
+    counters: unknown;
     location: unknown;
     dex_fish: string[];
     dex_variant: string[];
@@ -156,6 +177,8 @@ export async function publicProfile(db: Executor, uid: string): Promise<PublicPr
       c.data->'hats' as hats,
       c.data->'look' as look,
       c.data->'achievements' as achievements,
+      (select coalesce(json_object_agg(key, value), '{}')
+        from public.achievement_counters where user_id = u.id) as counters,
       c.data->'location' as location,
       not u.is_anonymous as account,
       array(select r.fish_id from public.records r
@@ -187,6 +210,7 @@ export async function publicProfile(db: Executor, uid: string): Promise<PublicPr
     hats: sanitizeHats(r.hats),
     look: r.look === null || r.look === undefined ? null : safeLook(r.look),
     achievements: sanitizeClaimedAchievements(r.achievements),
+    achievementCounters: sanitizeAchievementCounters(r.counters),
     location: sanitizeLocation(r.location),
     lastPos,
     account: r.account,

@@ -6,10 +6,11 @@ const TARGET_UID = '00000000-0000-4000-8000-000000000902';
 
 const mocks = vi.hoisted(() => ({
   adminSessionUid: vi.fn(async () => ADMIN_UID),
-  adminMember: vi.fn(async () => ({ role: 'admin' as 'admin' | 'maintainer', showStaffBadge: false })),
+  adminMember: vi.fn(async (): Promise<{ role: 'admin' | 'maintainer'; showStaffBadge: boolean } | null> => ({ role: 'admin', showStaffBadge: false })),
   setAdminStaffBadge: vi.fn(async () => true),
   insertAdminAuditLog: vi.fn(async () => {}),
   userState: vi.fn(async () => ({ hasSave: true })),
+  userSearch: vi.fn(async (): Promise<unknown[]> => []),
   overview: vi.fn(async (): Promise<unknown> => ({
     users: [],
     recentEvents: [],
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     live: { count: 0, online: [] },
   })),
   economy: vi.fn(async () => []),
+  socialAdoption: vi.fn(async (): Promise<unknown> => ({ accounts: 0, guildMembers: 0, friendUsers: 0 })),
   onboardingFunnel: vi.fn(async (): Promise<unknown> => ({
     eventsWindowDays: 7,
     conversion: { totalUsers: 0, guestUsers: 0, googleLinkedUsers: 0, conversionRate: 0, medianMinutes: null, p90Minutes: null, buckets: [] },
@@ -29,10 +31,50 @@ const mocks = vi.hoisted(() => ({
   readHttpMetrics: vi.fn(async (): Promise<unknown> => ({
     days: 30,
     scope: 'app_server',
-    summary: { total: 0, status426: 0, status429: 0, status5xx: 0, rate426: 0, rate429: 0, rate5xx: 0 },
+    summary: {
+      total: 0, status409: 0, status426: 0, status429: 0, status4xx: 0, status5xx: 0,
+      rate409: 0, rate426: 0, rate429: 0, rate4xx: 0, rate5xx: 0,
+      latency: { p50Ms: null, p95Ms: null, p99Ms: null, avgMs: null, samples: 0 },
+      rateLimitReasons: { catchTooSoon: 0, letterGap: 0, other: 0 },
+    },
     daily: [],
     byRoute: [],
     rows: [],
+  })),
+  readClientMetrics: vi.fn(async (): Promise<unknown> => ({
+    days: 7,
+    summary: {
+      reports: 0,
+      lcp: { p50Ms: null, p95Ms: null, avgMs: null, samples: 0 },
+      inp: { p50Ms: null, p95Ms: null, avgMs: null, samples: 0 },
+      ttfb: { p50Ms: null, p95Ms: null, avgMs: null, samples: 0 },
+      clsAvg: null,
+      actionRtt: { p50Ms: null, p95Ms: null, avgMs: null, samples: 0, timeouts: 0, conflicts409: 0 },
+      meRtt: { p50Ms: null, p95Ms: null, avgMs: null, samples: 0, timeouts: 0 },
+      canvasFrames: 0,
+      canvasLongFrames: 0,
+      longFramePct: null,
+      wsReconnects: 0,
+      wsAbnormalCloses: 0,
+    },
+    daily: [],
+  })),
+  readOpsHealth: vi.fn(async (): Promise<unknown> => ({
+    runtime: { uptimeSec: 10, rssMb: 50, heapUsedMb: 20, heapTotalMb: 30 },
+    database: { poolTotal: 2, poolIdle: 2, poolWaiting: 0, poolMax: 10, dbSizeBytes: 1024, activeConnections: 1 },
+    httpSummary: {
+      total: 0, status409: 0, status426: 0, status429: 0, status4xx: 0, status5xx: 0,
+      rate409: 0, rate426: 0, rate429: 0, rate4xx: 0, rate5xx: 0,
+      latency: { p50Ms: null, p95Ms: null, p99Ms: null, avgMs: null, samples: 0 },
+      rateLimitReasons: { catchTooSoon: 0, letterGap: 0, other: 0 },
+    },
+    ws: {
+      onlineCount: 0,
+      summary: { upgradesOk: 0, reject401: 0, reject403: 0, reject500: 0, closeNormal: 0, closeAbnormal: 0, closeIdleTimeout: 0 },
+      daily: [],
+    },
+    slowRequests: [],
+    alerts: [],
   })),
   accountKind: vi.fn(async () => 'member' as const),
   revokeUserSessions: vi.fn(async () => 2),
@@ -60,6 +102,7 @@ const mocks = vi.hoisted(() => ({
   notifyUser: vi.fn(),
   onlineUsers: vi.fn((): { uid: string; guest: boolean }[] => []),
   db: { execute: vi.fn() },
+  pool: { totalCount: 2, idleCount: 2, waitingCount: 0, options: { max: 10 } },
   withTransaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(mocks.db)),
 }));
 
@@ -67,7 +110,7 @@ vi.mock('./_auth/session.js', () => ({
   adminSessionUid: mocks.adminSessionUid,
 }));
 vi.mock('./_db/client.js', () => ({
-  database: () => ({ db: mocks.db, withTransaction: mocks.withTransaction }),
+  database: () => ({ db: mocks.db, pool: mocks.pool, withTransaction: mocks.withTransaction }),
 }));
 vi.mock('./_data/admin.js', async () => {
   const actual = await vi.importActual<typeof import('./_data/admin.js')>('./_data/admin.js');
@@ -77,6 +120,7 @@ vi.mock('./_data/admin.js', async () => {
     setAdminStaffBadge: mocks.setAdminStaffBadge,
     insertAdminAuditLog: mocks.insertAdminAuditLog,
     userState: mocks.userState,
+    userSearch: mocks.userSearch,
     overview: mocks.overview,
     economy: mocks.economy,
   };
@@ -86,6 +130,12 @@ vi.mock('./_data/adminFunnel.js', () => ({
 }));
 vi.mock('./_data/httpMetrics.js', () => ({
   readHttpMetrics: mocks.readHttpMetrics,
+}));
+vi.mock('./_data/clientMetrics.js', () => ({
+  readClientMetrics: mocks.readClientMetrics,
+}));
+vi.mock('./_data/opsHealth.js', () => ({
+  readOpsHealth: mocks.readOpsHealth,
 }));
 vi.mock('./_data/account.js', async () => {
   const actual = await vi.importActual<typeof import('./_data/account.js')>('./_data/account.js');
@@ -229,21 +279,52 @@ describe('api/admin 핸들러 단위 테스트', () => {
       target: { kind: 'users', recipients: [{ userId: TARGET_UID, gold: 100 }] },
     };
     mocks.db.execute
+      .mockResolvedValueOnce({ rows: [{ key }] })            // admin_mail_idempotency insert
       .mockResolvedValueOnce({ rows: [{ id: TARGET_UID }] }) // previewMails
       .mockResolvedValueOnce({ rows: [{ found: false }] })   // hasRecentDuplicateMail
-      .mockResolvedValueOnce({ rows: [{ n: 1 }] });          // sendMails
+      .mockResolvedValueOnce({ rows: [{ n: 1 }] })           // sendMails
+      .mockResolvedValueOnce({ rows: [] });                  // admin_mail_idempotency update
     mocks.notifyUser.mockClear();
     const first = await call('POST', { q: 'mail' }, { op: 'send', request: mailReq, idempotencyKey: key });
     expect(first).toMatchObject({ status: 200, body: { sent: 1, problems: [] } });
     expect(mocks.notifyUser).toHaveBeenCalledTimes(1);
     expect(mocks.notifyUser).toHaveBeenCalledWith(TARGET_UID, { t: 'mail' });
 
+    const replayFingerprint = JSON.stringify({
+      title: '안내',
+      body: '본문',
+      target: {
+        kind: 'users',
+        recipients: [{ userId: TARGET_UID, gold: 100, items: [], hats: [], outfits: [], costumes: [] }],
+      },
+    });
+    mocks.db.execute
+      .mockResolvedValueOnce({ rows: [] })                   // admin_mail_idempotency insert conflict
+      .mockResolvedValueOnce({                               // admin_mail_idempotency select for update
+        rows: [{
+          fingerprint: replayFingerprint,
+          result: {
+            problems: [],
+            preview: {
+              count: 1,
+              recipientCount: 1,
+              totalGold: 100,
+              capExceeded: false,
+              maxTotalGold: MAX_MAIL_BATCH_TOTAL_GOLD,
+              missing: [],
+            },
+            sent: 1,
+          },
+          expires_at: new Date(Date.now() + 60_000),
+        }],
+      });
     const replay = await call('POST', { q: 'mail' }, { op: 'send', request: mailReq, idempotencyKey: key });
     expect(replay).toMatchObject({ status: 200, body: { sent: 0, idempotent: true } });
     expect(mocks.notifyUser).toHaveBeenCalledTimes(1);
 
     // 다른 키로 10분 내 동일 우편 재시도 시 DB 중복 창이 409 duplicate-mail로 차단
     mocks.db.execute
+      .mockResolvedValueOnce({ rows: [{ key: '22222222-2222-4222-8222-222222222222' }] }) // admin_mail_idempotency insert
       .mockResolvedValueOnce({ rows: [{ id: TARGET_UID }] })
       .mockResolvedValueOnce({ rows: [{ found: true }] });
     const dupWindow = await call('POST', { q: 'mail' }, {
@@ -345,6 +426,38 @@ describe('api/admin 핸들러 단위 테스트', () => {
     mocks.readHttpMetrics.mockResolvedValueOnce(sample);
     expect(await call('GET', { q: 'httpMetrics', days: '7' })).toMatchObject({ status: 200, body: sample });
     expect(mocks.readHttpMetrics).toHaveBeenLastCalledWith(mocks.db, 7);
+  });
+
+  it('GET ?q=opsHealth는 admin·maintainer 모두 허용하고 기간 검증·Zero-PII·pool 전달을 수행한다', async () => {
+    for (const bad of ['0', '91', 'abc']) {
+      expect(await call('GET', { q: 'opsHealth', days: bad })).toMatchObject({ status: 400, body: { error: 'bad-days' } });
+    }
+
+    const adminRes = await call('GET', { q: 'opsHealth' });
+    expect(adminRes.status).toBe(200);
+    expect(mocks.readOpsHealth).toHaveBeenCalledWith(mocks.db, mocks.pool, expect.objectContaining({ days: 7, onlineCount: 0 }));
+
+    mocks.adminMember.mockResolvedValueOnce({ role: 'maintainer', showStaffBadge: false });
+    const maintRes = await call('GET', { q: 'opsHealth', days: '14' });
+    expect(maintRes.status).toBe(200);
+    expect(mocks.readOpsHealth).toHaveBeenLastCalledWith(mocks.db, mocks.pool, expect.objectContaining({ days: 14 }));
+    expect(JSON.stringify(maintRes.body)).not.toMatch(/email|nickname|userId|user_id/i);
+  });
+
+  it('GET ?q=clientMetrics는 admin·maintainer 모두 허용하고 기본 7일(1~90일) 검증 및 Zero-PII를 유지한다', async () => {
+    for (const bad of ['0', '91', 'abc']) {
+      expect(await call('GET', { q: 'clientMetrics', days: bad })).toMatchObject({ status: 400, body: { error: 'bad-days' } });
+    }
+
+    const adminRes = await call('GET', { q: 'clientMetrics' });
+    expect(adminRes.status).toBe(200);
+    expect(mocks.readClientMetrics).toHaveBeenCalledWith(mocks.db, 7);
+
+    mocks.adminMember.mockResolvedValueOnce({ role: 'maintainer', showStaffBadge: false });
+    const maintRes = await call('GET', { q: 'clientMetrics', days: '30' });
+    expect(maintRes.status).toBe(200);
+    expect(mocks.readClientMetrics).toHaveBeenLastCalledWith(mocks.db, 30);
+    expect(JSON.stringify(maintRes.body)).not.toMatch(/email|nickname|userId|user_id/i);
   });
 
   it('GET ?q=notices는 공지 전체 목록 조회를 호출한다', async () => {
@@ -468,6 +581,8 @@ describe('api/admin 핸들러 단위 테스트', () => {
       status: 400,
       body: { error: 'bad-coupon' },
     });
+    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
+
     mocks.createAdminCoupon.mockResolvedValueOnce('duplicate');
     expect(await call('POST', { q: 'coupons' }, {
       op: 'create',
@@ -475,31 +590,367 @@ describe('api/admin 핸들러 단위 테스트', () => {
       gold: 100,
       description: '중복',
     })).toMatchObject({ status: 409, body: { error: 'duplicate-coupon' } });
-  });
+    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
 
-  it('access는 role과 showStaffBadge를 함께 돌려주고 maintainer 권한 밖 읽기·쓰기는 403으로 차단한다', async () => {
-    mocks.adminMember.mockResolvedValue({ role: 'maintainer', showStaffBadge: true });
+    mocks.updateAdminCoupon.mockResolvedValueOnce(null);
+    expect(await call('POST', { q: 'coupons' }, {
+      op: 'update',
+      code: 'MISSING-CODE',
+      gold: 100,
+      items: [],
+      description: '미존재',
+      active: true,
+      startsAt: null,
+      endsAt: null,
+      maxRedemptions: null,
+      perAccountLimit: 1,
+    })).toMatchObject({ status: 404, body: { error: 'no-coupon' } });
+    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
 
-    expect(await call('GET', { q: 'access' })).toMatchObject({
-      status: 200,
-      body: { kind: 'granted', uid: ADMIN_UID, role: 'maintainer', showStaffBadge: true },
+    mocks.deleteAdminCoupon.mockResolvedValueOnce(false);
+    expect(await call('POST', { q: 'coupons' }, { op: 'delete', code: 'MISSING-CODE' })).toMatchObject({
+      status: 404,
+      body: { error: 'no-coupon' },
+    });
+    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
+
+    const createdCoupon = {
+      code: 'ADMIN-COUPON',
+      gold: 250,
+      items: [{ id: 'luck-small', qty: 2 }],
+      description: '관리자 쿠폰',
+      active: true,
+      startsAt: null,
+      endsAt: null,
+      maxRedemptions: 100,
+      perAccountLimit: 1,
+      redeemedCount: 0,
+      createdAt: '2030-01-01T00:00:00.000Z',
+    };
+    mocks.createAdminCoupon.mockResolvedValueOnce(createdCoupon);
+    expect(await call('POST', { q: 'coupons' }, {
+      op: 'create',
+      code: 'ADMIN-COUPON',
+      gold: 250,
+      items: [{ id: 'luck-small', qty: 2 }],
+      description: '관리자 쿠폰',
+      maxRedemptions: 100,
+    })).toMatchObject({ status: 200, body: { coupon: createdCoupon } });
+    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(mocks.db, {
+      actorId: ADMIN_UID,
+      actorRole: 'admin',
+      action: 'couponCreate',
+      targetId: null,
+      reason: 'ADMIN-COUPON',
+      detail: {
+        code: 'ADMIN-COUPON',
+        gold: 250,
+        itemsCount: 1,
+        active: true,
+        maxRedemptions: 100,
+        perAccountLimit: 1,
+      },
     });
 
-    for (const [q, extra] of [
-      ['userState', { uid: TARGET_UID }],
-      ['userEvents', { user: TARGET_UID }],
-      ['letters', {}],
-      ['mails', {}],
-      ['events', {}],
-      ['eventDraws', { eventId: 'evt-1' }],
-      ['coupons', {}],
-    ] as const) {
-      expect(await call('GET', { q, ...extra }), `GET ${q}`).toMatchObject({ status: 403, body: { error: 'forbidden' } });
-    }
+    const updatedCoupon = { ...createdCoupon, gold: 300, active: false };
+    mocks.updateAdminCoupon.mockResolvedValueOnce(updatedCoupon);
+    expect(await call('POST', { q: 'coupons' }, {
+      op: 'update',
+      code: 'ADMIN-COUPON',
+      gold: 300,
+      items: [{ id: 'luck-small', qty: 2 }],
+      description: '수정 설명',
+      active: false,
+      startsAt: null,
+      endsAt: null,
+      maxRedemptions: 100,
+      perAccountLimit: 1,
+    })).toMatchObject({ status: 200, body: { coupon: updatedCoupon } });
+    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(mocks.db, {
+      actorId: ADMIN_UID,
+      actorRole: 'admin',
+      action: 'couponUpdate',
+      targetId: null,
+      reason: 'ADMIN-COUPON',
+      detail: {
+        code: 'ADMIN-COUPON',
+        gold: 300,
+        itemsCount: 1,
+        active: false,
+        maxRedemptions: 100,
+        perAccountLimit: 1,
+      },
+    });
 
-    for (const q of ['mail', 'restrict', 'letterHandled', 'revokeSessions', 'events', 'coupons']) {
-      expect(await call('POST', { q }, {})).toMatchObject({ status: 403, body: { error: 'forbidden' } });
+    mocks.deleteAdminCoupon.mockResolvedValueOnce(true);
+    expect(await call('POST', { q: 'coupons' }, { op: 'delete', code: 'ADMIN-COUPON' })).toMatchObject({
+      status: 200,
+      body: { deleted: true, code: 'ADMIN-COUPON' },
+    });
+    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(mocks.db, {
+      actorId: ADMIN_UID,
+      actorRole: 'admin',
+      action: 'couponDelete',
+      targetId: null,
+      reason: 'ADMIN-COUPON',
+      detail: { code: 'ADMIN-COUPON' },
+    });
+  });
+
+  it('POST ?q=coupons는 단일 withTransaction 안에서 DB 쓰기와 감사 로그를 실행하고 실패 시 전파하며 int4 상한 초과를 400으로 막는다', async () => {
+    // maxRedemptions / perAccountLimit int4 상한(2_147_483_647) 초과 차단
+    for (const badField of [
+      { maxRedemptions: 2_147_483_648 },
+      { perAccountLimit: 2_147_483_648 },
+    ]) {
+      expect(await call('POST', { q: 'coupons' }, {
+        op: 'create',
+        code: 'OVER-LIMIT',
+        gold: 100,
+        description: '상한 초과',
+        ...badField,
+      })).toMatchObject({ status: 400, body: { error: 'bad-coupon' } });
+      expect(await call('POST', { q: 'coupons' }, {
+        op: 'update',
+        code: 'OVER-LIMIT',
+        gold: 100,
+        items: [],
+        description: '상한 초과',
+        active: true,
+        startsAt: null,
+        endsAt: null,
+        maxRedemptions: 1,
+        perAccountLimit: 1,
+        ...badField,
+      })).toMatchObject({ status: 400, body: { error: 'bad-coupon' } });
     }
+    expect(mocks.createAdminCoupon).not.toHaveBeenCalled();
+    expect(mocks.updateAdminCoupon).not.toHaveBeenCalled();
+    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
+
+    // create / update / delete 모두 withTransaction의 동일 tx 클라이언트로 DB 쓰기와 감사 로그를 묶는다
+    const txClient = { execute: vi.fn(), tag: 'tx-client' };
+    const couponAtMax = {
+      code: 'TX-COUPON',
+      gold: 100,
+      items: [],
+      description: '트랜잭션 검증',
+      active: true,
+      startsAt: null,
+      endsAt: null,
+      maxRedemptions: 2_147_483_647,
+      perAccountLimit: 2_147_483_647,
+      redeemedCount: 0,
+      createdAt: '2030-01-01T00:00:00.000Z',
+    };
+
+    mocks.withTransaction.mockImplementationOnce(async run => run(txClient));
+    mocks.createAdminCoupon.mockResolvedValueOnce(couponAtMax);
+    expect(await call('POST', { q: 'coupons' }, {
+      op: 'create',
+      code: 'TX-COUPON',
+      gold: 100,
+      description: '트랜잭션 검증',
+      maxRedemptions: 2_147_483_647,
+      perAccountLimit: 2_147_483_647,
+    })).toMatchObject({ status: 200, body: { coupon: couponAtMax } });
+    expect(mocks.createAdminCoupon).toHaveBeenLastCalledWith(txClient, expect.objectContaining({ code: 'TX-COUPON' }));
+    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(txClient, expect.objectContaining({ action: 'couponCreate' }));
+
+    mocks.withTransaction.mockImplementationOnce(async run => run(txClient));
+    mocks.updateAdminCoupon.mockResolvedValueOnce(couponAtMax);
+    expect(await call('POST', { q: 'coupons' }, {
+      op: 'update',
+      code: 'TX-COUPON',
+      gold: 100,
+      items: [],
+      description: '트랜잭션 검증',
+      active: true,
+      startsAt: null,
+      endsAt: null,
+      maxRedemptions: 2_147_483_647,
+      perAccountLimit: 2_147_483_647,
+    })).toMatchObject({ status: 200, body: { coupon: couponAtMax } });
+    expect(mocks.updateAdminCoupon).toHaveBeenLastCalledWith(txClient, expect.objectContaining({ code: 'TX-COUPON' }));
+    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(txClient, expect.objectContaining({ action: 'couponUpdate' }));
+
+    mocks.withTransaction.mockImplementationOnce(async run => run(txClient));
+    mocks.deleteAdminCoupon.mockResolvedValueOnce(true);
+    expect(await call('POST', { q: 'coupons' }, { op: 'delete', code: 'TX-COUPON' })).toMatchObject({
+      status: 200,
+      body: { deleted: true, code: 'TX-COUPON' },
+    });
+    expect(mocks.deleteAdminCoupon).toHaveBeenLastCalledWith(txClient, 'TX-COUPON');
+    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(txClient, expect.objectContaining({ action: 'couponDelete' }));
+
+    // 감사 로그 기록 실패 시 트랜잭션이 실패를 전파해 500 db-write로 롤백된다
+    let rolledBack = false;
+    mocks.withTransaction.mockImplementationOnce(async run => {
+      try {
+        return await run(txClient);
+      } catch (e) {
+        rolledBack = true;
+        throw e;
+      }
+    });
+    mocks.createAdminCoupon.mockResolvedValueOnce(couponAtMax);
+    mocks.insertAdminAuditLog.mockRejectedValueOnce(new Error('audit failure'));
+    expect(await call('POST', { q: 'coupons' }, {
+      op: 'create',
+      code: 'TX-ROLLBACK',
+      gold: 100,
+      description: '롤백 검증',
+    })).toMatchObject({ status: 500, body: { error: 'db-write' } });
+    expect(rolledBack).toBe(true);
+  });
+
+  it('GET ?q=userSearch는 검색어와 limit를 검증하고 role과 함께 userSearch를 호출한다', async () => {
+    expect(await call('GET', { q: 'userSearch' })).toMatchObject({ status: 400, body: { error: 'bad-term' } });
+    expect(await call('GET', { q: 'userSearch', term: '   ' })).toMatchObject({ status: 400, body: { error: 'bad-term' } });
+    expect(await call('GET', { q: 'userSearch', term: 'a', limit: '0' })).toMatchObject({ status: 400, body: { error: 'bad-limit' } });
+    expect(await call('GET', { q: 'userSearch', term: 'a', limit: '51' })).toMatchObject({ status: 400, body: { error: 'bad-limit' } });
+
+    const sampleRows = [{ user_id: TARGET_UID, nickname: '홍길동', email: null }];
+    mocks.userSearch.mockResolvedValueOnce(sampleRows);
+    expect(await call('GET', { q: 'userSearch', term: ' 홍길동 ', limit: '10' })).toMatchObject({
+      status: 200,
+      body: sampleRows,
+    });
+    expect(mocks.userSearch).toHaveBeenCalledWith(mocks.db, '홍길동', 10, 'admin');
+
+    mocks.adminMember.mockResolvedValue({ role: 'maintainer', showStaffBadge: false });
+    mocks.userSearch.mockResolvedValueOnce(sampleRows);
+    expect(await call('GET', { q: 'userSearch', term: '홍길동' })).toMatchObject({
+      status: 200,
+      body: sampleRows,
+    });
+    expect(mocks.userSearch).toHaveBeenLastCalledWith(mocks.db, '홍길동', null, 'maintainer');
+  });
+
+  it('access는 role·showStaffBadge·capabilities를 돌려주고 maintainer도 게임 내 모든 운영 읽기·쓰기를 수행한다', async () => {
+    mocks.adminMember.mockResolvedValue({ role: 'admin', showStaffBadge: false });
+    const adminAccess = await call('GET', { q: 'access' });
+    expect(adminAccess).toMatchObject({
+      status: 200,
+      body: {
+        kind: 'granted',
+        uid: ADMIN_UID,
+        role: 'admin',
+        showStaffBadge: false,
+        capabilities: { canViewEmail: true },
+      },
+    });
+
+    mocks.adminMember.mockResolvedValue({ role: 'maintainer', showStaffBadge: true });
+    expect(await call('GET', { q: 'access' })).toMatchObject({
+      status: 200,
+      body: {
+        kind: 'granted',
+        uid: ADMIN_UID,
+        role: 'maintainer',
+        showStaffBadge: true,
+        capabilities: { canViewEmail: false },
+      },
+    });
+
+    // maintainer도 userState·events·eventDraws 등 게임 내 읽기를 호출할 수 있다
+    mocks.userState.mockResolvedValueOnce({ hasSave: true });
+    expect(await call('GET', { q: 'userState', uid: TARGET_UID })).toMatchObject({ status: 200, body: { hasSave: true } });
+    mocks.listAdminEvents.mockResolvedValueOnce([]);
+    expect(await call('GET', { q: 'events' })).toMatchObject({ status: 200, body: [] });
+    mocks.listEventDraws.mockResolvedValueOnce([]);
+    expect(await call('GET', { q: 'eventDraws', eventId: 'evt-1' })).toMatchObject({ status: 200, body: [] });
+
+    // maintainer도 mail preview 등 게임 내 쓰기를 호출할 수 있다
+    mocks.db.execute.mockResolvedValueOnce({ rows: [{ id: TARGET_UID }] });
+    expect(await call('POST', { q: 'mail' }, {
+      op: 'preview',
+      request: { title: 't', body: 'b', target: { kind: 'users', recipients: [{ userId: TARGET_UID, gold: 10 }] } },
+    })).toMatchObject({ status: 200 });
+
+    // maintainer는 coupons 조회·생성·수정·삭제를 수행할 수 있고 감사 로그가 남는다
+    const maintCoupon = {
+      code: 'MAINT-COUPON',
+      gold: 100,
+      items: [],
+      description: '메인테이너 쿠폰',
+      active: true,
+      startsAt: null,
+      endsAt: null,
+      maxRedemptions: null,
+      perAccountLimit: 1,
+      redeemedCount: 0,
+      createdAt: '2030-01-01T00:00:00.000Z',
+    };
+    mocks.listAdminCoupons.mockResolvedValueOnce([maintCoupon]);
+    expect(await call('GET', { q: 'coupons' })).toMatchObject({ status: 200, body: [maintCoupon] });
+
+    mocks.createAdminCoupon.mockResolvedValueOnce(maintCoupon);
+    expect(await call('POST', { q: 'coupons' }, {
+      op: 'create',
+      code: 'MAINT-COUPON',
+      gold: 100,
+      items: [],
+      description: '메인테이너 쿠폰',
+    })).toMatchObject({ status: 200, body: { coupon: maintCoupon } });
+    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(mocks.db, {
+      actorId: ADMIN_UID,
+      actorRole: 'maintainer',
+      action: 'couponCreate',
+      targetId: null,
+      reason: 'MAINT-COUPON',
+      detail: {
+        code: 'MAINT-COUPON',
+        gold: 100,
+        itemsCount: 0,
+        active: true,
+        maxRedemptions: null,
+        perAccountLimit: 1,
+      },
+    });
+
+    mocks.updateAdminCoupon.mockResolvedValueOnce({ ...maintCoupon, active: false });
+    expect(await call('POST', { q: 'coupons' }, {
+      op: 'update',
+      code: 'MAINT-COUPON',
+      gold: 100,
+      items: [],
+      description: '메인테이너 쿠폰',
+      active: false,
+      startsAt: null,
+      endsAt: null,
+      maxRedemptions: null,
+      perAccountLimit: 1,
+    })).toMatchObject({ status: 200, body: { coupon: { ...maintCoupon, active: false } } });
+    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(mocks.db, {
+      actorId: ADMIN_UID,
+      actorRole: 'maintainer',
+      action: 'couponUpdate',
+      targetId: null,
+      reason: 'MAINT-COUPON',
+      detail: {
+        code: 'MAINT-COUPON',
+        gold: 100,
+        itemsCount: 0,
+        active: false,
+        maxRedemptions: null,
+        perAccountLimit: 1,
+      },
+    });
+
+    mocks.deleteAdminCoupon.mockResolvedValueOnce(true);
+    expect(await call('POST', { q: 'coupons' }, { op: 'delete', code: 'MAINT-COUPON' })).toMatchObject({
+      status: 200,
+      body: { deleted: true, code: 'MAINT-COUPON' },
+    });
+    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(mocks.db, {
+      actorId: ADMIN_UID,
+      actorRole: 'maintainer',
+      action: 'couponDelete',
+      targetId: null,
+      reason: 'MAINT-COUPON',
+      detail: { code: 'MAINT-COUPON' },
+    });
 
     expect(await call('POST', { q: 'staffBadge' }, { show: 'yes' })).toMatchObject({
       status: 400, body: { error: 'bad-staff-badge' },
@@ -517,10 +968,8 @@ describe('api/admin 핸들러 단위 테스트', () => {
     });
   });
 
-  it('maintainer의 GET/POST ?q=notices는 createdBy를 opHandle로 마스킹하고 admin은 원본 UUID를 유지한다', async () => {
+  it('maintainer와 admin 모두 GET/POST ?q=notices에서 작성자 UUID(createdBy)를 그대로 반환한다', async () => {
     const maintUid = '00000000-0000-4000-8000-000000000909';
-    const expectedAdminHandle = opHandle(ADMIN_UID);
-    const expectedMaintHandle = opHandle(maintUid);
     const noticeByAdmin = {
       id: 1, title: '공지1', body: '본문1',
       startsAt: '2030-01-01T00:00:00.000Z', endsAt: '2030-01-02T00:00:00.000Z',
@@ -532,11 +981,7 @@ describe('api/admin 핸들러 단위 테스트', () => {
     mocks.listAllAdminNotices.mockResolvedValueOnce([noticeByAdmin, noticeByNull]);
     const listMaint = await call('GET', { q: 'notices' });
     expect(listMaint.status).toBe(200);
-    expect(listMaint.body).toEqual([
-      { ...noticeByAdmin, createdBy: expectedAdminHandle },
-      noticeByNull,
-    ]);
-    expect(JSON.stringify(listMaint.body)).not.toContain(ADMIN_UID);
+    expect(listMaint.body).toEqual([noticeByAdmin, noticeByNull]);
 
     mocks.listLiveNotices.mockResolvedValue([]);
     mocks.createNotice.mockResolvedValueOnce({ ...noticeByAdmin, id: 11, createdBy: maintUid });
@@ -546,9 +991,8 @@ describe('api/admin 핸들러 단위 테스트', () => {
     });
     expect(createMaint).toMatchObject({
       status: 200,
-      body: { notice: { id: 11, createdBy: expectedMaintHandle } },
+      body: { notice: { id: 11, createdBy: maintUid } },
     });
-    expect(JSON.stringify(createMaint.body)).not.toContain(maintUid);
 
     mocks.updateNotice.mockResolvedValueOnce({ ...noticeByAdmin, id: 1, title: '수정' });
     const updateMaint = await call('POST', { q: 'notices' }, {
@@ -557,32 +1001,14 @@ describe('api/admin 핸들러 단위 테스트', () => {
     });
     expect(updateMaint).toMatchObject({
       status: 200,
-      body: { notice: { id: 1, createdBy: expectedAdminHandle } },
+      body: { notice: { id: 1, createdBy: ADMIN_UID } },
     });
-    expect(JSON.stringify(updateMaint.body)).not.toContain(ADMIN_UID);
 
     mocks.endNoticeNow.mockResolvedValueOnce({ ...noticeByAdmin, id: 1 });
     const endMaint = await call('POST', { q: 'notices' }, { op: 'end', id: 1 });
     expect(endMaint).toMatchObject({
       status: 200,
-      body: { notice: { id: 1, createdBy: expectedAdminHandle } },
-    });
-    expect(JSON.stringify(endMaint.body)).not.toContain(ADMIN_UID);
-
-    // admin은 원본 UUID 유지
-    mocks.adminMember.mockResolvedValue({ role: 'admin', showStaffBadge: false });
-    mocks.listAllAdminNotices.mockResolvedValueOnce([noticeByAdmin]);
-    expect(await call('GET', { q: 'notices' })).toMatchObject({
-      status: 200,
-      body: [{ id: 1, createdBy: ADMIN_UID }],
-    });
-    mocks.createNotice.mockResolvedValueOnce({ ...noticeByAdmin, id: 12 });
-    expect(await call('POST', { q: 'notices' }, {
-      op: 'create', title: '관리자공지', body: '내용',
-      startsAt: '2030-01-01T00:00:00.000Z', endsAt: '2030-01-02T00:00:00.000Z',
-    })).toMatchObject({
-      status: 200,
-      body: { notice: { id: 12, createdBy: ADMIN_UID } },
+      body: { notice: { id: 1, createdBy: ADMIN_UID } },
     });
   });
 
@@ -652,7 +1078,7 @@ describe('api/admin 핸들러 단위 테스트', () => {
     expect(agg.progression.boats).toEqual([
       { tier: 0, count: 1 }, { tier: 1, count: 1 }, { tier: 2, count: 1 },
       { tier: 3, count: 0 }, { tier: 4, count: 0 }, { tier: 5, count: 0 },
-      { tier: 6, count: 0 }, { tier: 7, count: 0 }, { tier: 8, count: 0 }, { tier: 9, count: 0 },
+      { tier: 6, count: 0 }, { tier: 7, count: 0 }, { tier: 8, count: 0 }, { tier: 9, count: 0 }, { tier: 10, count: 0 },
     ]);
     expect(agg.progression.rods).toEqual([
       { level: 2, count: 1 }, { level: 3, count: 1 }, { level: 4, count: 1 },
@@ -667,5 +1093,17 @@ describe('api/admin 핸들러 단위 테스트', () => {
       total: 2,
       byNextTier: [{ nextTier: 2, count: 1 }, { nextTier: 3, count: 1 }],
     });
+  });
+
+  it('STAGE_ALLOWED_EMAILS가 설정되어도 public.admins 명부에 없는 테스터는 /api/admin* 호출 시 403으로 차단된다', async () => {
+    process.env.STAGE_ALLOWED_EMAILS = 'tester@example.test';
+    try {
+      mocks.adminMember.mockResolvedValue(null);
+      expect(await call('GET', { q: 'overview' })).toMatchObject({ status: 403, body: { error: 'forbidden' } });
+      expect(await call('POST', { q: 'mail' }, {})).toMatchObject({ status: 403, body: { error: 'forbidden' } });
+      expect(await call('GET', { q: 'access' })).toMatchObject({ status: 200, body: { kind: 'denied', uid: ADMIN_UID } });
+    } finally {
+      delete process.env.STAGE_ALLOWED_EMAILS;
+    }
   });
 });

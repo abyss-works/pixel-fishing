@@ -10,6 +10,7 @@ const CALLS: [method: string, call: () => Promise<unknown>, url: string][] = [
   ['access', () => admin.access(), '/api/admin?q=access'],
   ['overview', () => admin.overview(30), '/api/admin?q=overview&days=30'],
   ['users', () => admin.users(), '/api/admin?q=users'],
+  ['searchAdminUsers', () => admin.searchAdminUsers('홍길동', 25), '/api/admin?q=userSearch&term=%ED%99%8D%EA%B8%B8%EB%8F%99&limit=25'],
   ['live', () => admin.live(), '/api/admin/live'],
   ['dailyStats', () => admin.dailyStats('2026-10-07', '2026-11-05'), '/api/admin/stats/daily?from=2026-10-07&to=2026-11-05'],
   ['retention', () => admin.retention(), '/api/admin/retention'],
@@ -17,7 +18,10 @@ const CALLS: [method: string, call: () => Promise<unknown>, url: string][] = [
   ['economy', () => admin.economy(90), '/api/admin?q=economy&days=90'],
   ['bountyFunnel', () => admin.bountyFunnel(7), '/api/admin?q=bountyFunnel&days=7'],
   ['onboardingFunnel', () => admin.onboardingFunnel(), '/api/admin?q=onboardingFunnel'],
+  ['socialAdoption', () => admin.socialAdoption(), '/api/admin?q=socialAdoption'],
   ['httpMetrics', () => admin.httpMetrics(30), '/api/admin?q=httpMetrics&days=30'],
+  ['clientMetrics', () => admin.clientMetrics(7), '/api/admin?q=clientMetrics&days=7'],
+  ['opsHealth', () => admin.opsHealth(7), '/api/admin?q=opsHealth&days=7'],
   ['spamFlags', () => admin.spamFlags(), '/api/admin?q=spamFlags'],
   ['recentEvents', () => admin.recentEvents(), '/api/admin?q=recentEvents'],
   ['userEvents', () => admin.userEvents('u-1', 300), '/api/admin?q=userEvents&user=u-1&limit=300'],
@@ -26,8 +30,12 @@ const CALLS: [method: string, call: () => Promise<unknown>, url: string][] = [
   ['changelog', () => admin.changelog(), '/api/admin?q=changelog'],
   ['chatReports', () => admin.chatReports(), '/api/admin?q=chatReports'],
   ['notices', () => admin.notices(), '/api/admin?q=notices'],
+  ['coupons', () => admin.coupons(), '/api/admin?q=coupons'],
   ['balanceLive', () => admin.balanceLive(3), '/api/admin?q=balanceLive&days=3'],
   ['sentMails', () => admin.sentMails(), '/api/admin?q=mails'],
+  ['readIntegrityStages', () => admin.readIntegrityStages(), '/api/admin?q=integrityStages'],
+  ['readIntegrityEvents', () => admin.readIntegrityEvents('u-1', 50), '/api/admin?q=integrityEvents&user=u-1&limit=50'],
+  ['readIntegrityMetrics', () => admin.readIntegrityMetrics(14), '/api/admin?q=integrityMetrics&days=14'],
 ];
 
 describe('HttpAdmin', () => {
@@ -51,8 +59,8 @@ describe('HttpAdmin', () => {
     }
   });
 
-  it('AdminApi의 모든 조회가 위 표에 있다. 서버 조회가 아닌 것은 deployHost, 쓰기(mail·restrict·letterHandled·revokeSessions·writeNotice·setStaffBadge), 관리자 로그인·로그아웃·로그인 복귀뿐이다', () => {
-    const writes = ['constructor', 'deployHost', 'mail', 'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'setStaffBadge', 'signIn', 'signOut', 'takeSignInReturn'];
+  it('AdminApi의 모든 조회가 위 표에 있다. 서버 조회가 아닌 것은 deployHost, 쓰기(mail·restrict·letterHandled·revokeSessions·writeNotice·writeCoupon·setStaffBadge·releaseIntegrityStage), 관리자 로그인·로그아웃·로그인 복귀뿐이다', () => {
+    const writes = ['constructor', 'deployHost', 'mail', 'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeCoupon', 'setStaffBadge', 'releaseIntegrityStage', 'signIn', 'signOut', 'takeSignInReturn'];
     const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(admin))
       .filter(m => !writes.includes(m));
     expect(methods.sort()).toEqual(CALLS.map(([method]) => method).sort());
@@ -119,11 +127,25 @@ describe('HttpAdmin', () => {
     }));
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'bad-window' }), { status: 400 }));
     await expect(admin.writeNotice({ op: 'end', id: 7 })).rejects.toThrow('공지 end 실패: 400 bad-window');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ coupon: { code: 'C1' } }), { status: 200 }));
+    await expect(admin.writeCoupon({
+      op: 'create', code: 'C1', gold: 100, items: [], description: '설명',
+    })).resolves.toEqual({ coupon: { code: 'C1' } });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=coupons', post({
+      op: 'create', code: 'C1', gold: 100, items: [], description: '설명',
+    }));
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'duplicate-coupon' }), { status: 409 }));
+    await expect(admin.writeCoupon({ op: 'delete', code: 'C1' })).rejects.toThrow('쿠폰 delete 실패: 409 duplicate-coupon');
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ showStaffBadge: true }), { status: 200 }));
     await expect(admin.setStaffBadge(true)).resolves.toEqual({ showStaffBadge: true });
     expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=staffBadge', post({ show: true }));
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 }));
     await expect(admin.setStaffBadge(false)).rejects.toThrow('운영진 표시 설정 실패: 403 forbidden');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ released: true }), { status: 200 }));
+    await expect(admin.releaseIntegrityStage('u-1')).resolves.toEqual({ released: true });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=integrityRelease', post({ userId: 'u-1' }));
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'no-user' }), { status: 404 }));
+    await expect(admin.releaseIntegrityStage('u-1')).rejects.toThrow('추첨 가중치 초기화 실패: 404 no-user');
   });
 
   it('sessions는 생략한 인자를 보내지 않는다', async () => {
@@ -151,8 +173,36 @@ describe('HttpAdmin', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/admin?q=httpMetrics');
   });
 
+  it('clientMetrics는 기간을 생략하면 기간 인자 없이 요청해 서버의 기본 기간을 따른다', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }));
+    await admin.clientMetrics();
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/admin?q=clientMetrics');
+  });
+
+  it('readIntegrityEvents는 생략한 인자를 보내지 않는다', async () => {
+    fetchMock.mockImplementation(async () => new Response('[]', { status: 200 }));
+    await admin.readIntegrityEvents(undefined, 200);
+    await admin.readIntegrityEvents();
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
+      '/api/admin?q=integrityEvents&limit=200',
+      '/api/admin?q=integrityEvents',
+    ]);
+  });
+
+  it('readIntegrityMetrics는 기간을 생략하면 기간 인자 없이 요청해 서버의 기본 기간을 따른다', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }));
+    await admin.readIntegrityMetrics();
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/admin?q=integrityMetrics');
+  });
+
+  it('opsHealth는 기간을 생략하면 기간 인자 없이 요청해 서버의 기본 기간을 따른다', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }));
+    await admin.opsHealth();
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/admin?q=opsHealth');
+  });
+
   it('서버 응답 본문을 그대로 돌려준다', async () => {
-    const rows = [{ day: '2026-10-18', size: 3, d1: 0.5, d7: null, d30: null }];
+    const rows = [{ day: '2026-10-18', size: 3, d1: 0.5, d7: null, d14: null, d30: null }];
     fetchMock.mockResolvedValue(new Response(JSON.stringify(rows), { status: 200 }));
     await expect(admin.retention()).resolves.toEqual(rows);
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ kind: 'denied', uid: 'u-1' }), { status: 200 }));
@@ -243,12 +293,8 @@ describe('HttpAdmin', () => {
 
     it('세션 저장소를 쓸 수 없으면 이동하지 않는다', async () => {
       fetchMock.mockResolvedValue(new Response(JSON.stringify({ url: 'https://accounts.example.test/auth' }), { status: 200 }));
-      const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
-      try {
-        await expect(admin.signIn()).resolves.toEqual({ ok: false, msg: '브라우저 저장소를 쓸 수 없어요.' });
-      } finally {
-        set.mockRestore();
-      }
+      vi.stubGlobal('sessionStorage', { setItem: () => { throw new Error('denied'); } });
+      await expect(admin.signIn()).resolves.toEqual({ ok: false, msg: '브라우저 저장소를 쓸 수 없어요.' });
       expect(assign).not.toHaveBeenCalled();
     });
   });
@@ -304,18 +350,15 @@ describe('HttpAdmin', () => {
     });
 
     it('세션 저장소를 읽거나 지우다 예외가 나도 안내 없이 무시한다', () => {
-      const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
-      const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('denied'); });
-      try {
-        land('');
-        expect(admin.takeSignInReturn()).toBeNull();
-        land('?google=sign-in&error=signup_disabled');
-        expect(admin.takeSignInReturn()).toBeNull();
-        expect(window.location.search).toBe('');
-      } finally {
-        get.mockRestore();
-        remove.mockRestore();
-      }
+      vi.stubGlobal('sessionStorage', {
+        getItem: () => { throw new Error('denied'); },
+        removeItem: () => { throw new Error('denied'); },
+      });
+      land('');
+      expect(admin.takeSignInReturn()).toBeNull();
+      land('?google=sign-in&error=signup_disabled');
+      expect(admin.takeSignInReturn()).toBeNull();
+      expect(window.location.search).toBe('');
     });
 
     it('이 탭에서 시작하지 않았으면 질의만 지우고 무시한다', () => {

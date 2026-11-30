@@ -7,6 +7,7 @@ import {
 } from '../content/eventFish';
 import {
   computeEvent2CatchScore,
+  event2CommonWeightOf,
   computeSettlementReward,
   matchTrioSlot,
   nextUnlockedEventHats,
@@ -56,7 +57,7 @@ describe('computeSettlementReward', () => {
       });
     }
     expect(computeSettlementReward(800, 9, true)).toEqual({
-      gold: 80 * 55027,
+      gold: 80 * 59260,
       fame: 80 * 4,
     });
   });
@@ -67,7 +68,7 @@ describe('computeSettlementReward', () => {
     expect(computeSettlementReward(Number.NaN, 3, true)).toEqual({ gold: 0, fame: 0 });
     expect(computeSettlementReward(10, -2, false)).toEqual({ gold: EVENT2_SETTLEMENT_RATES.idle[0], fame: 4 });
     expect(computeSettlementReward(10, 99, true)).toEqual({ gold: EVENT2_SETTLEMENT_RATES.manual[9], fame: 4 });
-    expect(computeSettlementReward(15, 0, false)).toEqual({ gold: 13, fame: 6 });
+    expect(computeSettlementReward(15, 0, false)).toEqual({ gold: 21, fame: 6 });
   });
 });
 
@@ -90,6 +91,15 @@ describe('nextUnlockedEventHats', () => {
     const both = Object.fromEntries(EVENT_FISH.map(f => [f.id, { normal: 1, variant: 1 }]));
     expect(nextUnlockedEventHats(both, [])).toEqual([EVENT_HAT_IDS.normal, EVENT_HAT_IDS.variant]);
     expect(nextUnlockedEventHats(both, [EVENT_HAT_IDS.normal])).toEqual([EVENT_HAT_IDS.variant]);
+  });
+});
+
+describe('event2CommonWeightOf', () => {
+  it('방치는 표준 스펙 ×5, 수동은 GOOD 1.6·PERFECT 2 배수다', () => {
+    expect(event2CommonWeightOf('auto')).toBe(5);
+    expect(event2CommonWeightOf('good')).toBeCloseTo(1 / 1.6, 10);
+    expect(event2CommonWeightOf('perfect')).toBeCloseTo(1 / 2, 10);
+    expect(event2CommonWeightOf('normal')).toBe(1);
   });
 });
 

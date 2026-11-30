@@ -1,4 +1,4 @@
-// 관리자 콘텐츠 카탈로그 탭 — 9개 콘텐츠 축 정본을 오프라인에서도 검색·필터·열람한다.
+// 관리자 콘텐츠 카탈로그 탭, 9개 콘텐츠 축 정본을 오프라인에서도 검색, 필터, 열람한다.
 import { useMemo, useState } from 'react';
 import {
   CATALOG_RARITY_OPTIONS,
@@ -24,7 +24,7 @@ import Note from '../../../ui/Note';
 import PillButton from '../../../ui/PillButton';
 import Select from '../../../ui/Select';
 import TextInput from '../../../ui/TextInput';
-import { TabPage } from '../layout';
+import { AdminCard } from '../layout';
 import AchievementCatalogSection from './content/AchievementCatalogSection';
 import ArtifactCatalogSection from './content/ArtifactCatalogSection';
 import BoatCatalogSection from './content/BoatCatalogSection';
@@ -35,7 +35,7 @@ import NamedCatalogSection from './content/NamedCatalogSection';
 import WardrobeCatalogSection from './content/WardrobeCatalogSection';
 import ZoneCatalogSection from './content/ZoneCatalogSection';
 
-export default function ContentTab() {
+export default function ContentTab({ embedded = false }: { embedded?: boolean } = {}) {
   const [axis, setAxis] = useState<ContentAxisId>('fish');
   const [query, setQuery] = useState('');
   const [zone, setZone] = useState<CatalogFilter['zone']>('all');
@@ -69,11 +69,8 @@ export default function ContentTab() {
   const filteredSpots = useMemo(() => filterSpotCatalog(CONTENT_CATALOG.zones.spots, filter), [filter]);
   const filteredBounties = useMemo(() => filterBountyCatalog(CONTENT_CATALOG.bounties, filter), [filter]);
 
-  return (
-    <TabPage
-      title="콘텐츠 카탈로그"
-      context="어종·네임드·유물·업적·의상·요리·배·구역·의뢰 9개 정본 축을 오프라인에서도 검색·검수해요."
-    >
+  const body = (
+    <>
       <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="콘텐츠 축">
         {CONTENT_AXES.map(ax => (
           <PillButton
@@ -95,7 +92,7 @@ export default function ContentTab() {
           <TextInput
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="이름·로어·구역·재료 검색"
+            placeholder="이름 또는 로어 또는 구역 또는 재료 검색"
             aria-label="콘텐츠 검색"
             className="w-[220px]"
           />
@@ -155,6 +152,14 @@ export default function ContentTab() {
         />
       )}
       {axis === 'bounties' && <BountyCatalogSection items={filteredBounties} />}
-    </TabPage>
+    </>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <AdminCard title="콘텐츠 카탈로그">
+      <div className="flex flex-col gap-3">{body}</div>
+    </AdminCard>
   );
 }

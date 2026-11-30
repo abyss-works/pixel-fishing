@@ -18,7 +18,7 @@ vi.mock('../../../../platform/api', () => ({ api: { admin: { changelog } } }));
 
 const show = (access: AdminAccess, role: AdminRole = 'admin') => render(
   <QueryProvider>
-    <AdminAuthCtx.Provider value={{ access, uid: 'u', role, showStaffBadge: false, setStaffBadge: async () => {} }}><ChangelogSection /></AdminAuthCtx.Provider>
+    <AdminAuthCtx.Provider value={{ access, uid: 'u', role, canViewEmail: role === 'admin', showStaffBadge: false, setStaffBadge: async () => {} }}><ChangelogSection /></AdminAuthCtx.Provider>
   </QueryProvider>,
 );
 
@@ -67,6 +67,6 @@ describe('ChangelogSection', () => {
     cleanup();
 
     show('granted', 'admin');
-    expect(screen.getByText('public은 플레이어에게도 보이는 변경이고, admin은 관리자만 보는 변경이에요.')).toBeInTheDocument();
+    expect(screen.getByText('public은 플레이어에게도 보이는 변경이며 admin은 관리자만 보는 변경이에요.')).toBeInTheDocument();
   });
 });

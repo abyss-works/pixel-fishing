@@ -117,6 +117,8 @@ export interface SeedOptions {
   lastCatchAt?: string;
   /** 활성 창 식별자(saves_current.active_client) */
   activeClient?: string;
+  /** 그 창이 마지막으로 액션을 저장한 시각(saves_current.active_client_at) */
+  activeClientAt?: string;
 }
 
 /** 사용자와 그 저장 상태를 표에 직접 만든다. 저장 형식은 서버의 stateRow·instRow와 같다 */
@@ -135,10 +137,10 @@ export async function seedUser(client: Client, opts: SeedOptions = {}): Promise<
     const state: GameState = { ...newState(), ...opts.state };
     const { bag, exhibit, dex, gold, fame, boat, rod, achievementCounters: _ac, clearedNamed: _cn, ...rest } = state;
     await client.query(
-      `insert into public.saves_current (user_id, data, gold, fame, boat, rod, version, updated_at, restricted, last_catch_at, active_client)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      `insert into public.saves_current (user_id, data, gold, fame, boat, rod, version, updated_at, restricted, last_catch_at, active_client, active_client_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [uid, rest, gold, fame, boat, rod, opts.version ?? 2, opts.updatedAt ?? '2026-01-01T00:00:00.000Z', opts.restricted ?? false,
-        opts.lastCatchAt ?? null, opts.activeClient ?? null]);
+        opts.lastCatchAt ?? null, opts.activeClient ?? null, opts.activeClientAt ?? null]);
     const inst = (i: FishInstance, slot: number | null) => client.query(
       `insert into public.fish_instances (uid, user_id, fish_id, form, size, caught_at, spot, judgment, slot, locked)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
@@ -225,8 +227,10 @@ export async function dumpUser(client: Client, uid: string): Promise<Record<stri
     const { rows } = await client.query(`select * from public.${table} where ${col} = $1`, [uid]);
     out[table] = rows
       .map(r => {
-        // id는 쓰기 순서에 따라, counted는 카운터 기록 시점에 따라 달라지므로 비교에서 뺀다
+        // id는 쓰기 순서에 따라, counted는 카운터 기록 시점에 따라 달라지므로 비교에서 뺀다.
+        // weighting은 값이 있는 행만 비교한다 — 없는 null은 스냅샷 의미가 없다.
         const { id: _id, counted: _c, ...rest } = r as Record<string, unknown>;
+        if (rest.weighting === null) delete rest.weighting;
         return normalize(rest, uid);
       })
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));

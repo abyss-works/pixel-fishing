@@ -240,11 +240,13 @@ describe('POST /api/dev/reset-account', () => {
     expect(targetState.counters).toEqual({});
     expect(targetState.clearedNamed).toEqual([]);
 
-    const saveMeta = (await env.client.query<{ last_catch_at: unknown; active_client: unknown }>(
-      `select last_catch_at, active_client from public.saves_current where user_id = $1`,
+    const saveMeta = (await env.client.query<{
+      last_catch_at: unknown; active_client: unknown; active_client_at: unknown;
+    }>(
+      `select last_catch_at, active_client, active_client_at from public.saves_current where user_id = $1`,
       [target],
     )).rows[0];
-    expect(saveMeta).toEqual({ last_catch_at: null, active_client: null });
+    expect(saveMeta).toEqual({ last_catch_at: null, active_client: null, active_client_at: null });
 
     for (const table of [
       'fish_instances', 'records', 'bounty_clears', 'bounty_progress',
@@ -291,5 +293,29 @@ describe('스테이징 진입 게이트 DB 판정', () => {
       token: userToken(targetGuest),
       adminToken: userToken(maintUid),
     })).toMatchObject({ status: 404, body: { error: 'not-found' } });
+  });
+
+  it('STAGE_ALLOWED_EMAILS 일반 테스터는 verifyStageAdmin·checkStageLiveUpgrade를 통과하지만 devAccount 도구는 403으로 차단된다', async () => {
+    const { verifyStageAdmin, checkStageLiveUpgrade } = await import('./_server/stageGate.js');
+    const testerUid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'stage-tester@example.test' });
+    const otherUid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'stage-other@example.test' });
+    const targetGuest = await seedUser(env.client, { uid: testUid(nextUid++), nickname: '테스터대상게스트' });
+
+    process.env.DEPLOY_ENV = 'preview';
+    process.env.STAGE_ALLOWED_EMAILS = ' Stage-Tester@Example.TEST , qa@example.test ';
+    try {
+      expect(await verifyStageAdmin(adminSessionHeaders(userToken(testerUid)))).toEqual({ ok: true, uid: testerUid });
+      expect(await checkStageLiveUpgrade({ headers: adminSessionHeaders(userToken(testerUid)) } as never)).toBeNull();
+      expect(await verifyStageAdmin(adminSessionHeaders(userToken(otherUid)))).toEqual({ ok: false, status: 403 });
+
+      const testerPromote = await callDev('/api/dev/promote-test', {
+        token: userToken(targetGuest),
+        adminToken: userToken(testerUid),
+      });
+      expect(testerPromote).toMatchObject({ status: 403, body: { error: 'forbidden' } });
+    } finally {
+      delete process.env.STAGE_ALLOWED_EMAILS;
+      delete process.env.DEPLOY_ENV;
+    }
   });
 });

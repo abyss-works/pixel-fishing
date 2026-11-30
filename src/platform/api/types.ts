@@ -1,9 +1,9 @@
 // API 계약 — 화면과 기능은 이 타입을 사용하고 adapters/가 HTTP·로컬 구현을 제공한다.
 import type { GameAction, ActionResult } from '../../game/rules/actions';
 import type { RejectReason } from '../../game/rules/rules';
-import type { GameState } from '../../game/rules/logic';
+import type { GameState, RarityId } from '../../game/rules/logic';
 import type { DailyFortune, FortuneKind } from '../../game/rules/fortune';
-import type { HatSource } from '../../game/content/wardrobe';
+import type { CostumeSource, HatSource } from '../../game/content/wardrobe';
 import type { ChatLine, NoticeItem } from '../../game/rules/live';
 import type { GuildBonusId, GuildEffects, GuildJoinMode, GuildLogKind, GuildRole } from '../../game/rules/guild';
 import type { BountyKind } from '../../game/content/bounties';
@@ -101,6 +101,8 @@ export interface MailItem {
   id: number; title: string; body: string; gold: number;
   items: MailItemAttachment[];
   hats?: string[];
+  outfits?: string[];
+  costumes?: string[];
   createdAt: string; readAt: string | null; claimedAt: string | null;
 }
 
@@ -164,17 +166,30 @@ export interface GuildInfo {
 }
 /** 길드가 없을 때 내가 넣어 둔 가입 신청 */
 export interface GuildMyRequest { code: string; name: string; requestedAt: string }
-/** 내 길드 조회 결과 — 길드가 있으면 request는 null이다 */
-export interface GuildState { guild: GuildInfo | null; request: GuildMyRequest | null }
-/** 초대 링크 미리보기 — 로그인 없이 읽는 길드 요약 */
-export interface GuildInvitePreview { code: string; name: string; level: number; members: number; cap: number; joinMode: GuildJoinMode }
-/** 공개 길드 목록 한 줄 — 자유 가입·비만석 길드 요약(고유 코드 비노출) */
+/** 내 길드 조회 결과 — 길드가 있으면 request는 null이며, 재가입 대기 중이 아니면 cooldownUntil은 null이다 */
+export interface GuildState { guild: GuildInfo | null; request: GuildMyRequest | null; cooldownUntil?: string | null }
+/** 초대 링크 미리보기 — 로그인 없이 읽는 길드 요약. 초대 키 머리글을 보냈을 때만 그 키의 상태를 key에 싣는다 */
+export interface GuildInvitePreview {
+  code: string; name: string; level: number; members: number; cap: number; joinMode: GuildJoinMode;
+  /** 보낸 초대 키가 유효한지(valid) 만료됐는지(expired). 키를 보내지 않았으면 없다 */
+  key?: 'valid' | 'expired';
+}
+/** 유효한 초대 키 한 줄 — 키 값과 해시는 싣지 않는다 */
+export interface GuildInviteKeyView { id: string; uid: string; nick: string | null; createdAt: string; expiresAt: string }
+/** 초대 키 발급 응답 — key 평문은 이 응답에만 있다 */
+export interface GuildInviteKeyCreated { id: string; key: string; createdAt: string; expiresAt: string }
+/** 초대 키 발급 결과 — 동시 유효 상한(invite-limit) 같은 거부는 오류 코드다 */
+export type GuildInviteKeyIssueResult = { ok: true; invite: GuildInviteKeyCreated } | { ok: false; error: string };
+/** 초대 키 폐기 결과 — 실패는 서버 오류 코드(not-leader, not-member, no-invite 등) */
+export type GuildInviteKeyRevokeResult = { ok: true } | { ok: false; error: string };
+/** 공개 길드 목록 한 줄 — 자유·승인·닫힘·만석 길드 요약(고유 코드 비노출). 서버는 joinMode를 항상 채운다 */
 export interface PublicGuildItem {
-  guildId: string; name: string; level: number; members: number; cap: number; pitch: string; lastActivityAt: string;
+  guildId: string; name: string; level: number; members: number; cap: number; joinMode?: GuildJoinMode; pitch: string;
+  lastActivityAt: string;
 }
 export type GuildOp =
   | { op: 'create'; name: string }
-  | { op: 'join'; code: string; via?: 'link' }
+  | { op: 'join'; code: string; key?: string }
   | { op: 'joinPublic'; guildId: string }
   | { op: 'rename'; guildId: string; name: string }
   | { op: 'settings'; guildId: string; joinMode?: GuildJoinMode; pitch?: string | null }
@@ -192,7 +207,7 @@ export type GuildOpResult =
   | { ok: false; error: string };
 
 export type RankingWindow = 'weekly' | 'all';
-export type RankingBoardId = 'fame' | 'dex' | 'variant' | 'named' | 'namedClears' | 'species';
+export type RankingBoardId = 'fame' | 'sellGold' | 'dex' | 'variant' | 'named' | 'namedClears' | 'species';
 export interface RankingRow { rank: number; nickname: string | null; value: number; me: boolean }
 /** species 표는 fishId 어종의 사람별 최대 크기(cm) 순위다 */
 export interface RankingBoard {
@@ -201,6 +216,8 @@ export interface RankingBoard {
   window: RankingWindow;
   periodSupported: boolean;
   resetAt: string | null;
+  weekStart: string | null;
+  availableWeeks: string[];
   top: RankingRow[];
   me: { rank: number; value: number } | null;
 }
@@ -208,7 +225,7 @@ export interface RankingBoard {
 export interface BountyProgressRow { questId: string; progress: number }
 export interface BountyTicketRow { questId: string; issuedAt: string }
 export interface BountySnapshot {
-  /** 오늘(게임 날짜, KST 04:00 경계) 클리어한 횟수 — 수배판에서 보상을 받은 납품·토벌. 갈래별로 센다 */
+  /** 오늘(게임 날짜, KST 06:00 경계) 클리어한 횟수 — 수배판에서 보상을 받은 납품·토벌. 갈래별로 센다 */
   clearsToday: Record<BountyKind, number>;
   /** 수주 중인 의뢰의 진행도 — 날이 바뀌며 만료된 의뢰는 담기지 않는다 */
   progress: BountyProgressRow[];
@@ -285,14 +302,18 @@ export interface AdminDailyStatsRow {
   sessions: number; sessionMinutes: number; medianSessionMinutes: number | null;
   catches: number; goldIn: number; goldOut: number; actions: number;
 }
-/** 가입일 코호트 리텐션. day는 가입일(KST), d1·d7·d30은 0~1 비율이고 아직 그날이 오지 않았으면 null이다 */
+/** 가입일 코호트 리텐션. day는 가입일(KST), d1·d7·d14·d30은 0~1 비율이고 아직 그날이 오지 않았으면 null이다 */
 export interface AdminRetentionRow {
-  day: string; size: number; d1: number | null; d7: number | null; d30: number | null;
+  day: string; size: number; d1: number | null; d7: number | null; d14: number | null; d30: number | null;
+}
+/** 게스트가 아닌 전체 계정 기준 길드·친구 가입률 스냅샷 */
+export interface AdminSocialAdoption {
+  accounts: number; guildMembers: number; friendUsers: number;
 }
 /** 끝난 접속 세션 한 건. 시각은 ISO 문자열이다 */
 export interface AdminSessionRow {
   id: number; userId: string; opHandle?: string; nick: string | null;
-  startedAt: string; endedAt: string; durationSec: number;
+  startedAt: string; endedAt: string | null; durationSec: number;
 }
 export interface AdminEconomyRow {
   day: string; sells: number; sell_gold: number; coupon_gold: number; mail_gold: number;
@@ -389,9 +410,15 @@ export interface BalanceLive {
 
 export type AdminRole = 'admin' | 'maintainer';
 
+export interface AdminCapabilities {
+  canViewEmail: boolean;
+  reads: string[];
+  writes: string[];
+}
+
 /** 관리자 판정 — local은 "클라우드 미설정"(권한 실패 아님), signedOut은 관리자 세션 없음, denied는 DB admins 비등록 */
 export type AdminAccessResult =
-  | { kind: 'granted'; uid: string | null; role?: AdminRole; showStaffBadge?: boolean }
+  | { kind: 'granted'; uid: string | null; role?: AdminRole; showStaffBadge?: boolean; capabilities?: AdminCapabilities }
   | { kind: 'denied' | 'signedOut' | 'local'; uid: string | null };
 
 /** 관리자 — 보낸 우편 한 통(받는 사람 포함) */
@@ -400,15 +427,17 @@ export interface AdminSentMailRow extends MailItem { userId: string }
 export interface AdminMailRequest {
   title: string; body: string;
   target:
-    | { kind: 'users'; recipients: { userId: string; gold?: number; items?: MailItemAttachment[]; hats?: string[] }[] }
-    | { kind: 'all'; gold?: number; items?: MailItemAttachment[]; hats?: string[] };
+    | { kind: 'users'; recipients: { userId: string; gold?: number; items?: MailItemAttachment[]; hats?: string[]; outfits?: string[]; costumes?: string[] }[] }
+    | { kind: 'all'; gold?: number; items?: MailItemAttachment[]; hats?: string[]; outfits?: string[]; costumes?: string[] };
   items?: MailItemAttachment[];
   hats?: string[];
+  outfits?: string[];
+  costumes?: string[];
   idempotencyKey?: string;
 }
 /** 관리자 — 우편 미리보기·보내기 결과. problems가 있으면 미리보기가 없고 보내지 않는다 */
 export interface AdminMailPlan {
-  problems: ('title' | 'body' | 'gold' | 'items' | 'hats' | 'empty' | 'recipients' | 'duplicate' | 'totalGold')[];
+  problems: ('title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'empty' | 'recipients' | 'duplicate' | 'totalGold')[];
   duplicates?: string[];
   preview: {
     count: number;
@@ -444,6 +473,12 @@ export interface AdminUserState {
     owned: number;
     total: number;
     items: { id: string; name: string; source: HatSource }[];
+    equipped: { id: string; name: string } | null;
+  };
+  costumes: {
+    owned: number;
+    total: number;
+    items: { id: string; name: string; source: CostumeSource }[];
     equipped: { id: string; name: string } | null;
   };
   achievements: {
@@ -552,15 +587,49 @@ export interface AdminOverview {
 /** 앱 서버 HTTP 응답 지표 경로 묶음 */
 export type AdminHttpMetricRouteGroup = 'action' | 'auth' | 'admin' | 'api' | 'web';
 
-/** 앱 서버 HTTP 응답 지표 건수·비율(비율은 0~1, total이 0이면 0) */
+/** 앱 서버 HTTP 지연 히스토그램 기반 백분위 추정 요약(ms) */
+export interface AdminHttpLatencySummary {
+  p50Ms: number | null;
+  p95Ms: number | null;
+  p99Ms: number | null;
+  avgMs: number | null;
+  samples: number;
+}
+
+/** 앱 서버 HTTP 지연 히스토그램 원본 버킷 */
+export interface AdminHttpLatencyBuckets {
+  le50: number;
+  le100: number;
+  le250: number;
+  le500: number;
+  le1000: number;
+  le2500: number;
+  gt2500: number;
+  sumMs: number;
+}
+
+/** 429 속도 제한 사유별 건수 */
+export interface AdminHttpRateLimitReasons {
+  catchTooSoon: number;
+  letterGap: number;
+  other: number;
+}
+
+/** 앱 서버 HTTP 응답 지표 건수·비율(비율은 0~1, total이 0이면 0). 확장 필드는 서버가 항상 채워 돌려준다 */
 export interface AdminHttpMetricCounts {
   total: number;
+  status409?: number;
   status426: number;
   status429: number;
+  status4xx?: number;
   status5xx: number;
+  rate409?: number;
   rate426: number;
   rate429: number;
+  rate4xx?: number;
   rate5xx: number;
+  latency?: AdminHttpLatencySummary;
+  rateLimitReasons?: AdminHttpRateLimitReasons;
 }
 
 /** KST 일별 HTTP 지표 합계·비율 */
@@ -578,9 +647,83 @@ export interface AdminHttpMetricRawRow {
   day: string;
   routeGroup: AdminHttpMetricRouteGroup;
   total: number;
+  status409?: number;
   status426: number;
   status429: number;
+  status4xx?: number;
   status5xx: number;
+  latencyBuckets?: AdminHttpLatencyBuckets;
+  rateLimitReasons?: AdminHttpRateLimitReasons;
+}
+
+/** 운영 임계 경보 코드 */
+export type AdminOpsAlertCode =
+  | 'http-5xx-rate'
+  | 'http-p95-high'
+  | 'db-pool-pressure'
+  | 'ws-abnormal-close'
+  | 'ws-upgrade-500';
+
+/** 운영 임계 경보 한 건 */
+export interface AdminOpsAlert {
+  code: AdminOpsAlertCode;
+  severity: 'warn' | 'crit';
+  title: string;
+  detail: string;
+  observed: number;
+  threshold: number;
+}
+
+/** 최근 임계 지연 초과 요청 한 건(경로 비식별화 완료) */
+export interface AdminSlowHttpRequest {
+  at: string;
+  method: string;
+  routeGroup: AdminHttpMetricRouteGroup;
+  path: string;
+  statusCode: number;
+  durationMs: number;
+}
+
+/** WebSocket 업그레이드·종료 건수 요약 */
+export interface AdminWsMetricsCounts {
+  upgradesOk: number;
+  reject401: number;
+  reject403: number;
+  reject500: number;
+  closeNormal: number;
+  closeAbnormal: number;
+  closeIdleTimeout: number;
+}
+
+/** KST 일별 WebSocket 지표 한 행 */
+export interface AdminWsMetricsDayRow extends AdminWsMetricsCounts {
+  day: string;
+}
+
+/** 관리자 — 런타임·DB·HTTP·WebSocket 종합 운영 상태(Zero-PII) */
+export interface AdminOpsHealth {
+  runtime: {
+    uptimeSec: number;
+    rssMb: number;
+    heapUsedMb: number;
+    heapTotalMb: number;
+  };
+  database: {
+    poolTotal: number;
+    poolIdle: number;
+    poolWaiting: number;
+    poolMax: number;
+    dbSizeBytes: number | null;
+    activeConnections: number | null;
+  };
+  httpSummary: AdminHttpMetricCounts;
+  ws: {
+    onlineCount: number;
+    summary: AdminWsMetricsCounts;
+    daily: AdminWsMetricsDayRow[];
+  };
+  slowRequests: AdminSlowHttpRequest[];
+  alerts: AdminOpsAlert[];
 }
 
 /**
@@ -598,6 +741,39 @@ export interface AdminHttpMetrics {
   byRoute: AdminHttpMetricRouteRow[];
   /** KST 날짜 내림차순, 경로 묶음 오름차순 원본 행 */
   rows: AdminHttpMetricRawRow[];
+}
+
+/** 클라이언트 지연 히스토그램 기반 백분위 추정 요약(ms) */
+export interface AdminClientLatencyStat {
+  p50Ms: number | null;
+  p95Ms: number | null;
+  avgMs: number | null;
+  samples: number;
+}
+
+/** KST 일별 클라이언트 체감 성능 지표 한 행 */
+export interface AdminClientMetricsDayRow {
+  day: string;
+  reports: number;
+  lcp: AdminClientLatencyStat;
+  inp: AdminClientLatencyStat;
+  ttfb: AdminClientLatencyStat;
+  clsAvg: number | null;
+  actionRtt: AdminClientLatencyStat & { timeouts: number; conflicts409: number };
+  meRtt: AdminClientLatencyStat & { timeouts: number };
+  canvasFrames: number;
+  canvasLongFrames: number;
+  longFramePct: number | null;
+  wsReconnects: number;
+  wsAbnormalCloses: number;
+}
+
+/** 관리자 — 클라이언트 체감 성능·RTT·프레임·소켓 재연결 지표(Zero-PII) */
+export interface AdminClientMetrics {
+  days: number;
+  summary: Omit<AdminClientMetricsDayRow, 'day'>;
+  /** KST 날짜 오름차순 일별 추이 */
+  daily: AdminClientMetricsDayRow[];
 }
 
 /** 게스트 → 구글 전환 소요 시간 구간 */
@@ -700,20 +876,28 @@ export interface AdminApi {
   /** 개요 탭 통합 조회. days를 생략하면 서버 기본 기간(30일)이다 */
   overview(days?: number): Promise<AdminOverview>;
   users(): Promise<AdminUserRow[]>;
+  /** 서버 측 플레이어 검색(닉네임·UUID·admin 전용 이메일). limit 기본 25, 최대 50 */
+  searchAdminUsers(term: string, limit?: number): Promise<AdminUserRow[]>;
   /** 지금 실시간 채널에 연결된 사람 */
   live(): Promise<AdminLive>;
   /** from~to(KST 날짜, 양끝 포함)의 일별 집계. 집계하지 않은 날은 빠진다 */
   dailyStats(from: string, to: string): Promise<AdminDailyStatsRow[]>;
   /** 가입일 코호트 리텐션 */
   retention(): Promise<AdminRetentionRow[]>;
+  /** 게스트가 아닌 전체 계정 기준 길드·친구 가입률 스냅샷 */
+  socialAdoption(): Promise<AdminSocialAdoption>;
   /** 끝난 접속 세션(최근 순). userId를 주면 그 사람의 기록만 */
   sessions(userId?: string, limit?: number): Promise<AdminSessionRow[]>;
   economy(days: number): Promise<AdminEconomyRow[]>;
   bountyFunnel(days: number): Promise<AdminBountyFunnelRow[]>;
   /** 온보딩 퍼널(게스트→구글 전환·튜토리얼 4단계·초반 6단계 도달률) */
   onboardingFunnel(): Promise<AdminOnboardingFunnel>;
-  /** 앱 서버 HTTP 오류율·429 지표. days(1~90)를 생략하면 서버 기본 기간(30일)이다 */
+  /** 앱 서버 HTTP 오류율·429·지연 지표. days(1~90)를 생략하면 서버 기본 기간(30일)이다 */
   httpMetrics(days?: number): Promise<AdminHttpMetrics>;
+  /** 클라이언트 체감 성능·RTT·프레임·소켓 재연결 지표(Zero-PII). days(1~90)를 생략하면 서버 기본 기간(7일)이다 */
+  clientMetrics(days?: number): Promise<AdminClientMetrics>;
+  /** 런타임·DB 풀·HTTP 지연·WebSocket·경보 종합 상태(Zero-PII). days(1~90) 생략 시 서버 기본(7일) */
+  opsHealth(days?: number): Promise<AdminOpsHealth>;
   spamFlags(): Promise<AdminSpamFlagRow[]>;
   recentEvents(): Promise<AdminEventRow[]>;
   userEvents(userId: string, limit?: number): Promise<AdminEventRow[]>;
@@ -727,6 +911,10 @@ export interface AdminApi {
   notices(): Promise<AdminNoticeRow[]>;
   /** 기간제 상시 공지 작성·수정·즉시 마감·삭제 */
   writeNotice(request: AdminNoticeRequest): Promise<AdminNoticeMutationResult>;
+  /** 동적 쿠폰 목록(최신 생성순) */
+  coupons(): Promise<AdminCouponRow[]>;
+  /** 동적 쿠폰 생성·수정·삭제 */
+  writeCoupon(request: AdminCouponRequest): Promise<AdminCouponMutationResult>;
   /** 최근 보낸 우편 */
   sentMails(): Promise<AdminSentMailRow[]>;
   /** 우편 미리보기(preview, 쓰지 않음) 또는 보내기(send) */
@@ -739,6 +927,14 @@ export interface AdminApi {
   revokeSessions(userId: string): Promise<{ revoked: number }>;
   /** 호출자 본인의 채팅 운영진 배지 노출 설정을 켜거나 끈다 */
   setStaffBadge(show: boolean): Promise<{ showStaffBadge: boolean }>;
+  /** 무결성 구간별 계정 수와 계정별 현재 상태 */
+  readIntegrityStages(): Promise<AdminIntegrityStageSummary[]>;
+  /** 무결성 변화 이력(최신 순). userId를 주면 해당 계정만, limit 생략 시 서버 기본(100) */
+  readIntegrityEvents(userId?: string, limit?: number): Promise<AdminIntegrityEventRow[]>;
+  /** 무결성 검증 지표(적용 배수별 최근 캐치 등급 분포·기대 분포). days 생략 시 서버 기본(30) */
+  readIntegrityMetrics(days?: number): Promise<AdminIntegrityMetrics>;
+  /** 대상 계정의 추첨 가중치 압력과 입력 창을 즉시 빈 상태로 초기화한다 */
+  releaseIntegrityStage(userId: string): Promise<{ released: true }>;
   /** 밸런스 라이브 지표. days는 이벤트 지표의 기간(1~7일)이고, 생략하면 서버 기본값인 7일이다 */
   balanceLive(days?: number): Promise<BalanceLive>;
   /** 이 화면이 붙은 배포 주소의 호스트 — 운영/스테이징 착오 방지 표시값(Ops 탭). 로컬 모드는 null */
@@ -819,7 +1015,7 @@ export interface EventLeaderboardRow {
   nickname: string | null;
   score: number;
   catches?: number;
-  look?: { shirt: number; pants: number; hat: string | null } | null;
+  look?: { shirt: number; pants: number; hat: string | null; outfit: string; costume?: string | null } | null;
   me: boolean;
 }
 
@@ -844,14 +1040,55 @@ export interface EventLuckDayStamp {
   score: number | null;
 }
 
+export interface EventDrawDayBoardRow {
+  rank: number;
+  userId: string;
+  nickname: string | null;
+  look: { shirt: number; pants: number; hat: string | null; outfit: string; costume?: string | null };
+  kind: FortuneKind;
+  index: 3 | 5;
+  score: number;
+  me: boolean;
+}
+
+export interface EventDrawDayBoardMy {
+  rank: number;
+  nickname: string | null;
+  score: number;
+  kind: FortuneKind;
+  index: 3 | 5;
+}
+
+export interface EventDrawDayBoard {
+  day: string;
+  attendedCount: number;
+  upcoming: boolean;
+  rows: readonly EventDrawDayBoardRow[];
+  my: EventDrawDayBoardMy | null;
+}
+
 export interface EventDrawState {
   eventId: string;
   totalScore: number;
   attendedDays: number;
   days: readonly EventLuckDayStamp[];
+  /** 기간 날짜별 순위 보드 — 없으면 빈 배열로 다룬다 */
+  dayBoards?: readonly EventDrawDayBoard[];
   rank: number | null;
   top: readonly EventLeaderboardRow[];
   won: boolean;
+}
+
+export interface EventDexAppearance {
+  eventId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+}
+
+export interface EventDexSnapshot {
+  counts: Record<string, { normal: number; variant: number }>;
+  appearances: Record<string, readonly EventDexAppearance[]>;
 }
 
 export interface EventsSnapshot {
@@ -860,6 +1097,8 @@ export interface EventsSnapshot {
   trio: EventTrioState | null;
   championship: EventChampionshipState | null;
   draw: EventDrawState | null;
+  /** 전 회차 이벤트 어종 누적 도감과 등장 이력 — 서버가 항상 채워 돌려준다 */
+  eventDex?: EventDexSnapshot;
 }
 
 export interface AdminLiveEventRow extends LiveEventSummary {
@@ -949,4 +1188,47 @@ export type AdminCouponRequest =
     perAccountLimit: number;
   }
   | { op: 'delete'; code: string };
+
+export type AdminCouponMutationResult =
+  | { coupon: AdminCouponRow }
+  | { deleted: true; code: string };
+
+export interface AdminIntegrityStageAccount {
+  userId: string;
+  pressure: number;
+  stage: number;
+  modifier: number | null;
+  updatedAt: string;
+}
+
+export interface AdminIntegrityStageSummary {
+  stage: number;
+  count: number;
+  accounts: AdminIntegrityStageAccount[];
+}
+
+export interface AdminIntegrityEventRow {
+  id: number;
+  userId: string;
+  detector: string;
+  signal: unknown;
+  pressureBefore: number;
+  pressureAfter: number;
+  stageBefore: number;
+  stageAfter: number;
+  createdAt: string;
+}
+
+export interface AdminIntegrityMetricsCohort {
+  total: number;
+  counts: Record<RarityId, number>;
+  shares: Record<RarityId, number>;
+  expectedShares: Record<RarityId, number>;
+}
+
+export interface AdminIntegrityMetrics {
+  days: number;
+  clean: AdminIntegrityMetricsCohort;
+  pressured: AdminIntegrityMetricsCohort;
+}
 

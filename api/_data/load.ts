@@ -9,7 +9,7 @@ import { at, jsonParam, textArray } from './json.js';
 export type StateRow = {
   data: unknown; version: number; gold: number; fame: number; boat: number; rod: number;
   restricted?: boolean | null; updated_at?: string | null;
-  last_catch_at?: string | null; active_client?: string | null;
+  last_catch_at?: string | null; active_client?: string | null; active_client_at?: string | null;
 };
 export type InstanceRow = {
   uid: string; fish_id: string; form: string; size: number | null; caught_at: string | null;
@@ -52,7 +52,7 @@ export const recordsJson = (uid: string) =>
   sql`(select coalesce(json_agg(r), '[]') from (select ${RECORD_COLS} from public.records where user_id = ${uid}) r)`;
 export const stateJson = (uid: string) =>
   sql`(select row_to_json(c) from (select data, version, gold, fame, boat, rod, restricted, updated_at,
-       last_catch_at, active_client
+       last_catch_at, active_client, active_client_at
        from public.saves_current where user_id = ${uid}) c)`;
 /** 업적 카운터 누적 — 사용자별, 키별 누적값. 행이 없으면 빈 객체 */
 export const countersJson = (uid: string) =>

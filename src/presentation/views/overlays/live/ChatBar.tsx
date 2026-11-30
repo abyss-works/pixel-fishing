@@ -3,7 +3,7 @@
 // 한글 조합 중의 Enter는 조합을 끝낼 뿐 보내지 않는다.
 // 입력 중에는 전역 키 관문이 텍스트 포커스를 보고 이동·낚시 키를 넘기지 않는다. 창이 떠 있거나 다른 입력에
 // 포커스가 있으면 같은 관문이 Enter를 이 줄에 넘기지 않는다.
-// 신고·차단은 채팅 이름을 눌러 여는 플레이어 정보 창이, 차단 해제는 소셜 창의 차단 탭이 맡는다.
+// 신고·차단은 채팅 이름을 눌러 여는 플레이어 정보 창이, 차단 해제는 친구 창의 차단 탭이 맡는다.
 // 서버가 거부한 이유는 입력 줄 바로 위에 떠 있는 작은 노치 말풍선(오류 자리)으로 보인다. 자리를 차지하지 않고, 다시 입력하면 사라진다.
 // 메시지 창이 접혀 있으면 기록이 보이지 않으므로, 요청 실패 안내(failure notice)도 같은 오류 자리에 잠시 보인다.
 // 입력 줄 앞의 방 버튼이나 입력 중 Tab으로 보낼 곳(전체·지역·길드)을 바꾼다. 길드 미가입 시 전체와 지역 사이만 순환한다.
@@ -50,8 +50,6 @@ function chatErrorText(code: ChatError, retryAfterMs: number | null): string {
       const seconds = Math.max(1, Math.ceil((retryAfterMs ?? GLOBAL_CHAT_COOLDOWN_MS) / 1000));
       return `전체 채팅은 ${seconds}초 뒤에 다시 보낼 수 있어요.`;
     }
-    case 'chat-duplicate':
-      return '방금 보낸 말은 바로 다시 보낼 수 없어요.';
   }
 }
 
@@ -70,11 +68,12 @@ const ROOM_COLOR_CLS: Record<ChatRoom, string> = {
 const ROOM_TIP_GUILD = '누르거나 Tab 키로 전체, 지역, 길드를 오가요.';
 const ROOM_TIP_NO_GUILD = '누르거나 Tab 키로 전체, 지역을 오가요.\n길드에 가입하면 길드 채팅도 쓸 수 있어요.';
 
-function placeholderFor(room: ChatRoom, globalCooldownSec: number): string {
+function placeholderFor(room: ChatRoom, globalCooldownSec: number, globalCooldownExempt = false): string {
   switch (room) {
     case 'local':
       return '지역 채팅을 적어 보세요.';
     case 'global':
+      if (globalCooldownExempt) return '전체는 바로 보낼 수 있어요.';
       return globalCooldownSec > 0
         ? `전체는 ${globalCooldownSec}초 뒤에 보낼 수 있어요.`
         : '전체는 10초마다 보낼 수 있어요.';
@@ -102,7 +101,8 @@ export default function ChatBar({ inGuild = false, accountState = 'account', fol
   const room = chatRoomOf(input, inGuild);
   const lock = guestLock('chat', accountState);
 
-  const cooldownUntil = chat.globalCooldownUntil ?? 0;
+  const globalCooldownExempt = chat.globalCooldownExempt === true;
+  const cooldownUntil = globalCooldownExempt ? 0 : (chat.globalCooldownUntil ?? 0);
   useEffect(() => {
     if (cooldownUntil <= Date.now()) return;
     const timer = setInterval(() => {
@@ -115,7 +115,7 @@ export default function ChatBar({ inGuild = false, accountState = 'account', fol
 
   const remainingMs = cooldownUntil > now ? Math.min(GLOBAL_CHAT_COOLDOWN_MS, cooldownUntil - now) : 0;
   const globalCooldownSec = remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
-  const showGlobalCooldown = room === 'global' && globalCooldownSec > 0;
+  const showGlobalCooldown = room === 'global' && !globalCooldownExempt && globalCooldownSec > 0;
   const showInlineCooldown = showGlobalCooldown && text.length > 0;
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -202,7 +202,7 @@ export default function ChatBar({ inGuild = false, accountState = 'account', fol
           </Tip>
           <div className="relative min-w-0 flex-1 flex items-center">
             <HudInput ref={inputRef} aria-label="채팅 입력"
-                      placeholder={placeholderFor(room, showGlobalCooldown ? globalCooldownSec : 0)}
+                      placeholder={placeholderFor(room, showGlobalCooldown ? globalCooldownSec : 0, globalCooldownExempt)}
                       className={cx('w-full', showInlineCooldown && 'pr-9')}
                       maxLength={CHAT_MAX_LENGTH} value={text} onKeyDown={onKeyDown}
                       onFocus={() => { dispatch({ type: 'open' }); onTyping?.(true); }}
@@ -219,7 +219,7 @@ export default function ChatBar({ inGuild = false, accountState = 'account', fol
             )}
             {showGlobalCooldown && (
               <div aria-hidden="true" data-cooldown-bar="global"
-                   className="pointer-events-none absolute left-0 bottom-0 h-0.5 bg-gold transition-[width] duration-200"
+                   className="pointer-events-none absolute left-0 bottom-0 h-0.5 bg-gold transition-[width] duration-(--duration-short)"
                    style={{ width: `${(globalCooldownSec / GLOBAL_COOLDOWN_SEC_TOTAL) * 100}%` }} />
             )}
           </div>

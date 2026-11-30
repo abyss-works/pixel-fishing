@@ -13,8 +13,8 @@ export const CATCH_MS_BY_RARITY: Partial<Record<RarityId, number>> = {
   legendary: CATCH_MS_LEGENDARY,
 };
 
-// 어군 캐스팅 판정 반경(px) — "어군 위/옆"의 정의 (28 → 40 완화: 던지기가 덜 빡빡하게)
-export const CAST_RANGE = 40;
+// 어군 캐스팅 판정 반경(px) — "어군 위/옆"의 정의. 큰 필드 배에서도 던지기가 빡빡하지 않은 거리
+export const CAST_RANGE = 48;
 
 // 이동 속도(px/s)
 export const WALK_SPEED = 100; // 마을 도보 (배는 data의 배별 speed). 유물 보정은 항해에만 붙는다
@@ -22,8 +22,8 @@ export const WALK_SPEED = 100; // 마을 도보 (배는 data의 배별 speed). �
 // 판정별 배수 — 수동 어드밴티지의 핵심. **일반 가중치를 이 값으로 나눈다**(희귀 데이터 불변,
 // 단일 추첨에서 "희귀 ×배수"와 동치 — rollFish 주석). perfect = 빨간 존, good = 노란 존.
 export const JUDGMENT_MULT = {
-  perfect: 2,
-  good: 1.6,
+  perfect: 1.4,
+  good: 1.1,
   normal: 1,
 } as const;
 
@@ -61,7 +61,7 @@ export const EXHIBIT_SLOTS = 3;
 
 // 바운티 헌팅 일일 클리어 상한 — 수주가 아니라 클리어(수배판에서 보상을 받은 납품·토벌)를 센다.
 // 일반 의뢰는 전 구역 통합, 네임드 토벌은 전역에서 따로 센다. 항구별 상한은 없다.
-// 두 갈래 모두 한 번에 하나만 수주할 수 있다. 하루는 KST 04:00에 바뀐다(게임 날짜) — 서버가 판단한다.
+// 두 갈래 모두 한 번에 하나만 수주할 수 있다. 하루는 KST 06:00에 바뀐다(게임 날짜) — 서버가 판단한다.
 export const BOUNTY_DAILY_CAP = 1; // 일반 의뢰 하루 1회
 export const BOUNTY_NAMED_DAILY_CAP = 1;
 

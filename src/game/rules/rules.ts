@@ -12,15 +12,17 @@
 import { spotById } from '../content/spots.js';
 import type { SpotId } from '../content/spots.js';
 import { BOATS, MAX_BOAT, boatGateText } from '../content/boats.js';
+import type { Boat } from '../content/boats.js';
 import { BOUNTY_PORT_ZONE, bountyById, bountyKindOf, isBountyPort, LICENSE_TIER_OF, zoneOfPort } from '../content/bounties.js';
 import type { BountyKind, BountyPort, BountyZone } from '../content/bounties.js';
 import { ZONES, zoneById } from '../content/zones.js';
+import type { ZoneId } from '../content/zones.js';
 import { COOKING_UNLOCK_BOAT } from '../content/cooking.js';
 import { potionById } from '../content/potions.js';
 import type { BaseId, LocationRef } from '../content/places.js';
 import { ARTIFACT_MAX_LEVEL, artifactById, artifactHasLevel, artifactLevelCost } from '../content/artifacts.js';
 import { artifactLevelOf, dailyClearCap } from './artifactLevel.js';
-import { PANTS_COLORS, SHIRT_COLORS, hatById } from '../content/wardrobe.js';
+import { PANTS_COLORS, SHIRT_COLORS, costumeById, hatById, inPalette, isStarterOutfit, outfitById } from '../content/wardrobe.js';
 import { ACHIEVEMENTS, achievementById } from '../content/achievements.js';
 import {
   upgradeCost, CHALLENGE_MISS_LIMIT,
@@ -59,6 +61,9 @@ export type RejectReason =
   | 'ticket-expired' // 도전권 기간 만료 — 다시 조우하면 받을 수 있다
   | 'hat-owned' // 이미 가진 모자를 다시 사려 했다
   | 'hat-not-owned' // 갖지 않은 모자를 쓰려 했다
+  | 'costume-not-owned' // 갖지 않은 코스튬을 입으려 했다
+  | 'outfit-owned' // 이미 가진 의상을 다시 사려 했다
+  | 'outfit-event-only' // 이벤트로 받는 의상은 골드로 살 수 없다
   | 'achievement-hat-only' // 업적 모자는 골드로 살 수 없다
   | 'achievement-already-claimed' // 이미 받은 업적을 다시 받으려 했다
   | 'achievement-not-claimable' // 아직 받을 수 없는 업적을 받으려 했다
@@ -121,6 +126,9 @@ export const REJECT_TEXT: Record<RejectReason, string> = {
   'ticket-expired': '흔적이 사라졌어요. 다시 조우하면 새로 남아요.',
   'hat-owned': '이미 가진 모자예요.',
   'hat-not-owned': '아직 가지지 않은 모자예요.',
+  'costume-not-owned': '아직 가지지 않은 코스튬이에요.',
+  'outfit-owned': '이미 가진 의상이에요.',
+  'outfit-event-only': '이벤트로 받는 의상이에요. 이벤트맵에 입장하면 우편으로 받을 수 있어요.',
   'achievement-hat-only': '업적 모자는 업적을 달성해야 받을 수 있어요.',
   'achievement-already-claimed': '이미 받은 업적이에요.',
   'achievement-not-claimable': '아직 받을 수 없는 업적이에요.',
@@ -159,10 +167,25 @@ export function canExhibit(state: GameState, uid: string, slot: number | null, b
   return state.exhibit[slot] ? no('slot-taken') : OK;
 }
 
-/** 옷 바꾸기 — 웃옷·바지 번호가 각 팔레트 안의 정수여야 한다 */
+/** 의상 입기 — 있는 의상 id이고 시작 의상이거나 보유 목록에 있어야 한다 */
+export function canWearOutfit(state: GameState, outfit: unknown): RuleCheck {
+  const o = outfitById(outfit);
+  if (!o) return no('bad-request');
+  return isStarterOutfit(o.id) || state.outfits.includes(o.id) ? OK : no('bad-request');
+}
+
+/** 의상 사기 — 있는 의상, 골드로 사는 의상, 아직 없는 의상, 골드가 가격 이상 */
+export function canBuyOutfit(state: GameState, outfit: unknown): RuleCheck {
+  const o = outfitById(outfit);
+  if (!o) return no('bad-request');
+  if (o.source !== 'gold') return no('outfit-event-only');
+  if (state.outfits.includes(o.id)) return no('outfit-owned');
+  return state.gold >= o.price ? OK : no('not-enough-gold');
+}
+
+/** 옷 색 바꾸기 — 웃옷·바지 번호가 각 팔레트 안 */
 export function canChangeClothes(shirt: unknown, pants: unknown): RuleCheck {
-  const inRange = (n: unknown, len: number) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < len;
-  return inRange(shirt, SHIRT_COLORS.length) && inRange(pants, PANTS_COLORS.length) ? OK : no('bad-request');
+  return inPalette(shirt, SHIRT_COLORS) && inPalette(pants, PANTS_COLORS) ? OK : no('bad-request');
 }
 
 /** 모자 사기 — 있는 모자, 골드로 사는 모자, 아직 없는 모자, 골드가 가격 이상 */
@@ -191,6 +214,14 @@ export function canClaimAllAchievements(state: GameState, guest = false): RuleCh
   return ACHIEVEMENTS.some(a => state.achievements[a.id] === 'claimable') ? OK : no('no-claimable-achievements');
 }
 
+/** 코스튬 입기 — null은 벗기이며 언제나 된다. 아니면 카탈로그에 있고 보유한 코스튬이어야 한다 */
+export function canWearCostume(state: GameState, costume: unknown): RuleCheck {
+  if (costume === null) return OK;
+  const c = costumeById(costume);
+  if (!c) return no('bad-request');
+  return state.costumes.includes(c.id) ? OK : no('costume-not-owned');
+}
+
 /** 모자 쓰기 — null은 벗기이며 언제나 된다. 아니면 가진 모자여야 한다 */
 export function canWearHat(state: GameState, hat: unknown): RuleCheck {
   if (hat === null) return OK;
@@ -211,6 +242,24 @@ export function canBuyBoat(state: GameState): RuleCheck {
   if (state.fame < next.fameReq) return no('not-enough-fame');
   if (state.gold < next.price) return no('not-enough-gold');
   return OK;
+}
+
+/** 다음 배 구매 시 명성 조건에 막혔는지와 부족분을 계산한다(관리자·화면 공용 단일 출처) */
+export function boatFameGateOf(boat: number, fame: number): { next: Boat; deficit: number } | null {
+  if (!Number.isFinite(boat) || boat < 0 || boat >= MAX_BOAT) return null;
+  if (!Number.isFinite(fame)) return null;
+  const next = BOATS[Math.floor(boat)];
+  if (!next || !(fame < next.fameReq)) return null;
+  return { next, deficit: next.fameReq - fame };
+}
+
+/** 최상위·하위 구역 진입 해금 판정 — 배 단계가 구역의 진입 요구 단계 이상인가 */
+export function canEnterZone(boat: number, zoneId: ZoneId): boolean {
+  if (!Number.isFinite(boat)) return false;
+  const zone = zoneById(zoneId);
+  if (!zone) return false;
+  const req = zone.entryBoat ?? (zone.id === 'village' ? 0 : 1);
+  return boat >= req;
 }
 
 /** 수역 게이트 — 클라(즉시 안내)와 서버(권위 재검증)가 같은 함수를 부른다 */
@@ -251,7 +300,7 @@ export function fastTravelTargets(state: GameState, from: BaseId): FastTravelTar
 
 /** 서버 주입 수배 진실 — 오늘 클리어 횟수·완료·진행 목록은 DB가 들고 있다.
  *  라이선스 조건(도감)은 상태에서 직접 본다 — 취득 절차가 없어 행이 없다.
- *  하루 경계(KST 04:00) 집계와 의뢰 만료를 서버가 끝낸 값만 들어온다. */
+ *  하루 경계(KST 06:00) 집계와 의뢰 만료를 서버가 끝낸 값만 들어온다. */
 export interface BountyCtx {
   clearsToday: Record<BountyKind, number>; // 오늘 클리어(보상 수령)한 횟수 — 갈래별
   tickets: { questId: string; issuedAt: string }[]; // 유효·만료 가리지 않은 도전권 목록 (만료된 의뢰의 것도 포함 — 결투 확정이 만료로 거부한다)
@@ -323,7 +372,7 @@ export function canResolveChallenge(
   const q = bountyById(questId);
   if (!q || q.difficulty !== 'named') return no('bad-request');
   if (!ctx) return no('no-license');
-  // 만료 판정을 먼저 한다 — 결투 중 KST 04:00을 넘기면 의뢰도 수주 목록에서 빠지므로, 그 경우도 만료로 알린다
+  // 만료 판정을 먼저 한다 — 결투 중 KST 06:00을 넘기면 의뢰도 수주 목록에서 빠지므로, 그 경우도 만료로 알린다
   const ticket = ctx.tickets.find(t => t.questId === questId);
   if (ticket && !(ticketRemainingMs(ticket.issuedAt, Date.parse(nowISO)) > 0)) return no('ticket-expired');
   // 이미 마친 토벌은 보상 수령만 남았다 — 결투를 다시 확정하지 않는다

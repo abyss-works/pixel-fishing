@@ -20,17 +20,36 @@ import { pickScalars } from '../../game/rules/actions';
 import type { StatePatch } from '../../game/rules/actions';
 import { HttpGameGateway } from './httpGameGateway';
 import { isConsentRequiredError, subscribeConsentRequired } from './requestFailure';
+import * as clientMetrics from '../clientMetrics';
 
 afterEach(() => { vi.unstubAllGlobals(); me.value = null; me.fn = null; me.calls = 0; });
 
-describe('HttpGameGateway의 import 거부', () => {
-  it.each(['import-owner-only', 'import-disabled'])('403 %s는 restricted 실패로 던진다', async code => {
+describe('HttpGameGateway의 import 거부 및 403 분류', () => {
+  it.each(['import-owner-only', 'import-disabled'])('403 %s는 forbidden 실패로 던진다', async code => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: code }), {
       status: 403, headers: { 'content-type': 'application/json' },
     }));
     const err = await new HttpGameGateway().dispatch({ type: 'import', save: {} }).catch(e => e);
     expect(err).toBeInstanceOf(AppError);
+    expect((err as AppError).kind).toBe('forbidden');
+  });
+
+  it('403 restricted는 restricted 실패로 던진다', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'restricted' }), {
+      status: 403, headers: { 'content-type': 'application/json' },
+    }));
+    const err = await new HttpGameGateway().dispatch({ type: 'boot' }).catch(e => e);
+    expect(err).toBeInstanceOf(AppError);
     expect((err as AppError).kind).toBe('restricted');
+  });
+
+  it('그 밖의 403 응답은 forbidden 실패로 던진다', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'unknown-403' }), {
+      status: 403, headers: { 'content-type': 'application/json' },
+    }));
+    const err = await new HttpGameGateway().dispatch({ type: 'boot' }).catch(e => e);
+    expect(err).toBeInstanceOf(AppError);
+    expect((err as AppError).kind).toBe('forbidden');
   });
 });
 
@@ -594,5 +613,98 @@ describe('HttpGameGateway의 오류·거부 응답 처리', () => {
     expect(err).toBeInstanceOf(AppError);
     expect((err as AppError).kind).toBe('server');
     expect((err as AppError).context).toMatchObject({ status: 200, action: 'buyBoat' });
+  });
+});
+
+describe('HttpGameGateway의 클라이언트 RTT 계측', () => {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('boot를 포함한 POST 실행 시간과 409 경합·타임아웃을 recordClientApiRtt(action)로 기록한다', async () => {
+    const spy = vi.spyOn(clientMetrics, 'recordClientApiRtt');
+    vi.stubGlobal('fetch', async () => json({ state: newState(), version: 1, result: { ok: true } }, 200));
+    await new HttpGameGateway().dispatch({ type: 'boot' });
+    expect(spy).toHaveBeenCalledWith('action', expect.any(Number), { conflict409: false });
+
+    spy.mockClear();
+    let calls = 0;
+    me.value = { cur: { data: newState(), gold: 0, fame: 0, boat: 0, rod: 1, version: 2 }, instances: [], records: [], counters: {}, clearedNamed: [], legacy: null };
+    vi.stubGlobal('fetch', async () => {
+      calls += 1;
+      if (calls === 1) return json({ error: 'conflict' }, 409);
+      return json({ state: newState(), version: 3, result: { ok: true } }, 200);
+    });
+    await new HttpGameGateway().dispatch({ type: 'buyBoat' });
+    expect(spy).toHaveBeenNthCalledWith(1, 'action', expect.any(Number), { conflict409: true });
+    expect(spy).toHaveBeenNthCalledWith(2, 'action', expect.any(Number), { conflict409: false });
+
+    spy.mockClear();
+    vi.stubGlobal('fetch', async () => {
+      throw new DOMException('timed out', 'TimeoutError');
+    });
+    await expect(new HttpGameGateway().dispatch({ type: 'buyBoat' })).rejects.toThrow();
+    expect(spy).toHaveBeenCalledWith('action', expect.any(Number), { timeout: true });
+  });
+});
+
+describe('HttpGameGateway의 창 식별자와 인계 요청', () => {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  const patch = (): StatePatch => ({
+    version: 5, baseVersion: 4, scalars: pickScalars(newState()),
+    writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
+  });
+  const storage = (): Storage => {
+    const values = new Map<string, string>();
+    return {
+      get length() { return values.size; },
+      clear: () => values.clear(),
+      getItem: (key: string) => values.get(key) ?? null,
+      key: (index: number) => [...values.keys()][index] ?? null,
+      removeItem: (key: string) => { values.delete(key); },
+      setItem: (key: string, value: string) => { values.set(key, value); },
+    };
+  };
+
+  it('저장된 창 식별자를 쓰고, 인계 표시는 다음 접속 요청 하나에만 싣는다', async () => {
+    const fake = storage();
+    fake.setItem('pf:client-id', '11111111-1111-4111-8111-111111111111');
+    vi.stubGlobal('sessionStorage', fake);
+    const { markWindowClaim } = await import('./clientWindow');
+    markWindowClaim();
+    me.value = { cur: { data: newState(), gold: 0, fame: 0, boat: 0, rod: 1, version: 4 }, instances: [], records: [], counters: {}, clearedNamed: [], legacy: null };
+    const sent: Record<string, string>[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent.push(init.headers as Record<string, string>);
+      return json({ patch: patch(), result: { type: 'none' } });
+    });
+
+    await new HttpGameGateway().dispatch({ type: 'boot' });
+    await new HttpGameGateway().dispatch({ type: 'boot' });
+
+    expect(sent[0]['x-client-id']).toBe('11111111-1111-4111-8111-111111111111');
+    expect(sent[0]['x-claim-window']).toBe('1');
+    expect(sent[1]['x-client-id']).toBe('11111111-1111-4111-8111-111111111111');
+    expect(sent[1]['x-claim-window']).toBeUndefined();
+  });
+
+  it('접속이 아닌 요청은 인계 표시를 싣거나 지우지 않는다', async () => {
+    const fake = storage();
+    fake.setItem('pf:client-id', '11111111-1111-4111-8111-111111111111');
+    vi.stubGlobal('sessionStorage', fake);
+    const { markWindowClaim } = await import('./clientWindow');
+    markWindowClaim();
+    me.value = { cur: { data: newState(), gold: 0, fame: 0, boat: 0, rod: 1, version: 4 }, instances: [], records: [], counters: {}, clearedNamed: [], legacy: null };
+    const sent: Record<string, string>[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent.push(init.headers as Record<string, string>);
+      return json({ patch: patch(), result: { type: 'none' } });
+    });
+
+    await new HttpGameGateway().dispatch({ type: 'upgradeRod' });
+    expect(sent[0]['x-claim-window']).toBeUndefined();
+    expect(fake.getItem('pf:claim-window')).toBe('1');
   });
 });

@@ -6,6 +6,7 @@ import {
   type StackableItem,
   type StackableItemKind,
 } from '../../../game/content/itemCatalog';
+import { ARTIFACTS } from '../../../game/content/artifacts';
 import { recipeById } from '../../../game/content/cooking';
 import { POTIONS } from '../../../game/content/potions';
 import type { DisplayGradeId } from '../../../game/content/rarity';
@@ -13,7 +14,7 @@ import { slotDurationMs } from '../../../game/rules/cooking';
 import { ITEM_CAP } from '../../../game/rules/logic';
 import { GAME_DAY_RESET_TEXT } from '../../../game/rules/time';
 import type { ItemSpriteKind } from '../../../game/content/sprites/itemSprites';
-import { potionEffectLines } from '../../kitchen/model/bagItems';
+import { energyDetailNote, materialDetailNote, potionEffectLines } from '../../kitchen/model/bagItems';
 import { recipeEffectLines, recipeEffectNote, type RecipeEffectLine } from '../../kitchen/model/recipes';
 
 export { STACKABLE_ITEMS, findStackableItem, itemStorageAmount, ITEM_CAP };
@@ -24,7 +25,7 @@ export const STACKABLE_ITEM_KIND_LABEL: Record<StackableItemKind, string> = {
   energy: '생명의 기운',
   dish: '도시락',
   bait: '미끼',
-  material: '재료',
+  material: '교환 재료',
 };
 
 const SPRITE_KIND: Record<StackableItemKind, ItemSpriteKind | null> = {
@@ -32,7 +33,7 @@ const SPRITE_KIND: Record<StackableItemKind, ItemSpriteKind | null> = {
   energy: 'energy',
   dish: 'lunch',
   bait: 'bait',
-  material: null,
+  material: 'material',
 };
 
 export interface ItemDisplayInfo {
@@ -95,22 +96,25 @@ export function resolveItemDetail(id: string): ItemDetailInfo | null {
     };
   }
   if (item.kind === 'energy') {
+    if (!item.rarity) return null;
     return {
       ...base,
       grade: item.grade ?? null,
       effects: [],
       durationMinutes: null,
       durationLabel: null,
-      note: '요리나 물약을 만들 때 쓰는 재료예요.',
+      note: energyDetailNote(item.rarity),
     };
   }
+  const artifact = ARTIFACTS.find(a => a.materialId === id);
+  if (!artifact) return null;
   return {
     ...base,
     grade: item.grade ?? null,
     effects: [],
     durationMinutes: null,
     durationLabel: null,
-    note: '네임드 토벌 보상으로 받으며 유물 교환과 강화에 써요.',
+    note: materialDetailNote(artifact),
   };
 }
 

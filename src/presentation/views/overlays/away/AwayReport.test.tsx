@@ -58,6 +58,29 @@ describe('알림 카드', () => {
   });
 });
 
+describe('알림 카드의 흔적 줄', () => {
+  it('흔적이 있을 때만 줄을 두고 쌓기 단계에서 숨기는 생략 줄이다', () => {
+    const { unmount } = render(<AwayCard report={full} onClose={() => {}} onDetail={() => {}} />);
+    expect(within(screen.getByRole('status')).queryByText('흔적 남은 시간')).toBeNull();
+    unmount();
+    render(<AwayCard report={full} trace={{ leftMins: 90 }} onClose={() => {}} onDetail={() => {}} />);
+    const row = within(screen.getByRole('status')).getByText('흔적 남은 시간').closest('li')!;
+    expect(row.hasAttribute('data-omittable')).toBe(true);
+    expect(row.className).toContain(STACK_OMIT_CLASS);
+  });
+
+  it('생략되지 않은 넓은 화면에서도 줄 이름에 마우스를 올리거나 포커스하면 설명이 뜬다', () => {
+    render(<AwayCard report={full} trace={{ leftMins: 90 }} onClose={() => {}} onDetail={() => {}} />);
+    const label = within(screen.getByRole('status')).getByText('흔적 남은 시간');
+    fireEvent.mouseEnter(label);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('흔적이 남아 있어요.');
+    fireEvent.mouseLeave(label);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(label);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('바다로 나가 흔적 카드의 추적을 눌러 보세요.');
+  });
+});
+
 describe('알림 카드의 생략 줄', () => {
   it('새 도감 줄과 가방 안내 줄은 쌓기 단계에서 숨기는 생략 글자로 표시된다', () => {
     render(<AwayCard report={full} onClose={() => {}} onDetail={() => {}} />);
@@ -81,7 +104,7 @@ describe('결과 창', () => {
 
   it('지표 타일·새 도감 카드·등급·가방·다음엔 절을 보인다', () => {
     render(<AwayReportModal report={full} game={game} onClose={() => {}} onOpenBag={() => {}} />);
-    expect(screen.getByText('태평양', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(/태평양 연안/)).toBeInTheDocument();
     expect(screen.getByText('잡은 물고기').parentElement).toHaveTextContent('3');
     const dex = within(screen.getByRole('region', { name: '새로 도감에 오른 물고기' }));
     expect(dex.getByText('참돔').parentElement).toHaveTextContent('48.0cm');

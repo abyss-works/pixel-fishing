@@ -14,6 +14,7 @@ import { spotById, type Spot, type SpotId } from '../../../game/content/spots';
 import { DEFAULT_LOOK, hatById, type Look } from '../../../game/content/wardrobe';
 import { topZoneOfSpot, zoneById } from '../../../game/content/zones';
 import type { GameState } from '../../../game/rules/logic';
+import type { FortuneKind } from '../../../game/rules/fortune';
 import { gameDayOf } from '../../../game/rules/time';
 import type {
   EventChampionshipState,
@@ -161,6 +162,33 @@ export interface EventDrawDayView {
   status: EventDrawDayStatus;
 }
 
+export interface EventDrawDayBoardRowView {
+  rank: number;
+  nickname: string;
+  score: number;
+  look: Look;
+  kind: FortuneKind;
+  index: 3 | 5;
+  me: boolean;
+}
+
+export interface EventDrawDayBoardMyView {
+  rank: number;
+  nickname: string;
+  score: number;
+  kind: FortuneKind;
+  index: 3 | 5;
+}
+
+export interface EventDrawDayBoardView {
+  day: string;
+  label: string;
+  attendedCount: number;
+  upcoming: boolean;
+  rows: readonly EventDrawDayBoardRowView[];
+  my: EventDrawDayBoardMyView | null;
+}
+
 export interface EventDrawView {
   title: string;
   summary: string;
@@ -169,10 +197,13 @@ export interface EventDrawView {
   attendedDays: number;
   rank: number | null;
   won: boolean;
+  /** 게임 날짜(KST 06:00 경계) 기준 오늘 — 기간 밖이면 null */
+  todayDay: string | null;
   podium: readonly EventPodiumSlot[];
   rows: readonly EventRankRowView[];
   myRow: EventRankMeView | null;
   days: readonly EventDrawDayView[];
+  dayBoards: readonly EventDrawDayBoardView[];
 }
 
 export const EVENT2_STANDARD_SPEC_VIEW = {
@@ -200,7 +231,7 @@ export const EVENTS_GATE_COPY = {
 export const EVENT2_UPGRADE_TIP =
   '보상은 현재 배 단계에 따라 결정돼요. 골드가 쌓이는 대로 틈틈이 배를 업그레이드해 주세요.';
 
-function toEventFishSpriteSubject(ef: EventFish): Fish {
+export function toEventFishSpriteSubject(ef: EventFish): Fish {
   return {
     id: ef.id,
     name: ef.name,
@@ -500,7 +531,15 @@ function buildLeaderboardSections(
             place,
             nickname: row.nickname ?? '이름 없음',
             score: row.score,
-            look: row.look ?? DEFAULT_LOOK,
+            look: row.look
+              ? {
+                  shirt: row.look.shirt,
+                  pants: row.look.pants,
+                  hat: row.look.hat,
+                  outfit: row.look.outfit,
+                  costume: row.look.costume ?? null,
+                }
+              : DEFAULT_LOOK,
             me: row.me,
           }
         : null,
@@ -605,6 +644,15 @@ export function selectEventChampionshipView(
 }
 
 const DAY_MS = 86_400_000;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function configEventDays(config?: Record<string, unknown> | null): string[] | null {
+  const rawDays = config?.days;
+  if (Array.isArray(rawDays) && rawDays.length > 0 && rawDays.every(d => typeof d === 'string' && DATE_RE.test(d))) {
+    return [...new Set(rawDays)].sort();
+  }
+  return null;
+}
 
 function enumerateEventDays(startsAt: string, endsAt: string): string[] | null {
   const startMs = Date.parse(startsAt);
@@ -634,7 +682,7 @@ export function selectEventDrawView(
   const stateDays = state?.days ?? [];
   const dayMap = new Map<string, EventLuckDayStamp>();
   for (const d of stateDays) dayMap.set(d.day, d);
-  const enumeratedDays = enumerateEventDays(ev.startsAt, ev.endsAt);
+  const enumeratedDays = configEventDays(ev.config) ?? enumerateEventDays(ev.startsAt, ev.endsAt);
   const mergedDays: readonly EventLuckDayStamp[] = enumeratedDays
     ? enumeratedDays.map(day => dayMap.get(day) ?? { day, kind: null, index: null, score: null })
     : stateDays;
@@ -661,6 +709,32 @@ export function selectEventDrawView(
       status,
     };
   });
+  const dayBoards: EventDrawDayBoardView[] = (state?.dayBoards ?? []).map(b => ({
+    day: b.day,
+    label: formatShortDay(b.day),
+    attendedCount: b.attendedCount,
+    upcoming: b.upcoming,
+    rows: b.rows.map(row => ({
+      rank: row.rank,
+      nickname: row.nickname ?? '이름 없음',
+      score: row.score,
+      look: row.look
+        ? {
+            shirt: row.look.shirt,
+            pants: row.look.pants,
+            hat: row.look.hat,
+            outfit: row.look.outfit,
+            costume: row.look.costume ?? null,
+          }
+        : DEFAULT_LOOK,
+      kind: row.kind,
+      index: row.index,
+      me: row.me,
+    })),
+    my: b.my
+      ? { rank: b.my.rank, nickname: b.my.nickname ?? '나', score: b.my.score, kind: b.my.kind, index: b.my.index }
+      : null,
+  }));
   return {
     title: ev.title,
     summary: ev.description || KIND_DEFAULT_SUMMARY.draw,
@@ -669,9 +743,11 @@ export function selectEventDrawView(
     attendedDays: state?.attendedDays ?? 0,
     rank: board.myRow?.rank ?? null,
     won: Boolean(state?.won),
+    todayDay: currentDay,
     podium: board.podium,
     rows: board.rows,
     myRow: board.myRow,
     days,
+    dayBoards,
   };
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ACHIEVEMENTS } from '../../../game/content/achievements';
+import { ACHIEVEMENTS, CUMULATIVE_BONUS_SERIES, namedSpoilerPlace } from '../../../game/content/achievements';
 import { ARTIFACTS } from '../../../game/content/artifacts';
 import { FISH } from '../../../game/content/fish';
+import { namedById } from '../../../game/content/named';
 import { HATS } from '../../../game/content/wardrobe';
 import { topZoneOfSpot } from '../../../game/content/zones';
 import { MAX_BOAT } from '../../../game/rules/logic';
@@ -118,7 +119,7 @@ describe('플레이어 정보 화면 데이터', () => {
     expect(selectProfileView(profile()).placeLabel).toBeNull();
   });
 
-  it('업적은 카탈로그에 존재하는 수령 완료(claimed) 항목만 세고, 전체 업적 목록과 보상 문구를 만든다', () => {
+  it('업적은 4묶음(진행, 전체 누적, 구역과 유물, 치장)으로 나뉘고 수령 완료(claimed) 항목만 센다', () => {
     const first = ACHIEVEMENTS[0].id;
     const second = ACHIEVEMENTS[1].id;
     const view = selectProfileView(profile({
@@ -126,13 +127,98 @@ describe('플레이어 정보 화면 데이터', () => {
     }));
     expect(view.achievements.claimed).toBe(2);
     expect(view.achievements.total).toBe(ACHIEVEMENTS.length);
-    expect(view.achievements.tabs.reduce((n, t) => n + t.claimed, 0)).toBe(2);
-    expect(view.achievements.tabs.reduce((n, t) => n + t.total, 0)).toBe(ACHIEVEMENTS.length);
+    expect(view.achievements.tabs.map(t => t.label)).toEqual(['진행', '전체 누적', '구역과 유물', '치장']);
+    const tabMap = new Map(view.achievements.tabs.map(t => [t.tab, t]));
+    const progressDefs = ACHIEVEMENTS.filter(a => a.tab === 'progress');
+    const cosmeticDefs = ACHIEVEMENTS.filter(a => a.tab === 'cosmetic');
+    const claimedIds = new Set([first, second]);
+    expect(tabMap.get('progress')).toMatchObject({
+      claimed: progressDefs.filter(a => claimedIds.has(a.id)).length,
+      total: progressDefs.length,
+    });
+    expect(tabMap.get('cosmetic')).toMatchObject({
+      claimed: cosmeticDefs.filter(a => claimedIds.has(a.id)).length,
+      total: cosmeticDefs.length,
+    });
+    const globalSeries = CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'global' || s.scope === 'special');
+    const zoneArtifactSeries = CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'zone' || s.scope === 'artifact');
+    expect(tabMap.get('global')).toMatchObject({ total: globalSeries.length });
+    expect(tabMap.get('zoneArtifact')).toMatchObject({ total: zoneArtifactSeries.length });
+    expect(view.achievements.bonus.global.map(c => c.series.id).sort())
+      .toEqual(globalSeries.map(s => s.id).sort());
+    expect(view.achievements.bonus.zoneArtifact.map(c => c.series.id).sort())
+      .toEqual(zoneArtifactSeries.map(s => s.id).sort());
     expect(view.achievements.items).toHaveLength(ACHIEVEMENTS.length);
     expect(view.achievements.items.filter(item => item.claimed)).toHaveLength(2);
     const firstItem = view.achievements.items.find(item => item.id === first)!;
     expect(firstItem).toMatchObject({ id: first, claimed: true, name: ACHIEVEMENTS[0].name });
     expect(firstItem.rewardText.length).toBeGreaterThan(0);
+  });
+
+  it('전체 누적 묶음은 공개 카운터와 명성에서 순수 함수로 진척을 계산한다', () => {
+    const view = selectProfileView(profile({
+      fame: 1_220_000,
+      achievementCounters: { 'catch.perfect': 60, 'unknown.key': 9, 'catch.auto': -4 },
+    }));
+    const perfect = view.achievements.bonus.global.find(c => c.series.id === 'bonus-catch-perfect')!;
+    expect(perfect.current).toBe(60);
+    expect(perfect.nextThreshold).toBe(100);
+    const fameRod = view.achievements.bonus.global.find(c => c.series.id === 'bonus-fame-rod')!;
+    expect(fameRod.current).toBe(1_220_000);
+    expect(fameRod.nextThreshold).toBe(2_000_000);
+    const auto = view.achievements.bonus.global.find(c => c.series.id === 'bonus-catch-auto')!;
+    expect(auto.current).toBe(0);
+  });
+
+  it('구역과 유물 묶음은 공개 도감과 유물 보유에서 순수 함수로 진척을 계산한다', () => {
+    const pacificDay = FISH.filter(f =>
+      topZoneOfSpot(f.spot) === 'pacific' && f.rarity === 'legendary' && !f.night);
+    expect(pacificDay.length).toBeGreaterThan(1);
+    const view = selectProfileView(profile({
+      dexFish: pacificDay.slice(0, 2).map(f => f.id),
+      dexVariant: [],
+      artifacts: ['abyss-angler'],
+      artifactLevels: {},
+    }));
+    const zone = view.achievements.bonus.zoneArtifact.find(c => c.series.id === 'bonus-zone-day-legendary-pacific')!;
+    expect(zone.current).toBe(2);
+    expect(zone.nextThreshold).toBe(4);
+    const relic = view.achievements.bonus.zoneArtifact.find(c => c.series.id === 'bonus-artifact-abyss-angler')!;
+    expect(relic.current).toBe(1);
+    expect(relic.nextThreshold).toBe(2);
+  });
+
+  it('카운터가 없어도 누적 묶음은 0 진척으로 보인다', () => {
+    const view = selectProfileView(profile({ fame: 0 }));
+    expect(view.achievements.bonus.global.length).toBeGreaterThan(0);
+    expect(view.achievements.bonus.zoneArtifact.length).toBeGreaterThan(0);
+    expect(view.achievements.bonus.global.every(c => c.current === 0)).toBe(true);
+    expect(view.achievements.tabs.map(t => t.total).every(n => n > 0)).toBe(true);
+  });
+
+  it('남의 화면의 네임드 치장 이름표는 네임드 실명 대신 구역 기준으로 보인다', () => {
+    const namedDef = ACHIEVEMENTS.find(a => a.namedId)!;
+    const place = namedSpoilerPlace(namedDef.namedId!);
+    const realName = namedById(namedDef.namedId!)?.name ?? '';
+    expect(place.length).toBeGreaterThan(0);
+    expect(realName.length).toBeGreaterThan(0);
+    const count = Number(namedDef.id.split('-').pop());
+    expect(Number.isInteger(count)).toBe(true);
+    const view = selectProfileView(profile({ achievements: [namedDef.id] }));
+    const item = view.achievements.items.find(i => i.id === namedDef.id)!;
+    expect(item).toMatchObject({ claimed: true });
+    expect(item.name).toBe(`${place} 네임드 토벌 ${count}회`);
+    expect(item.name).not.toContain(realName);
+    expect(item.desc).toBe(`${place}의 숨은 존재를 토벌해요.`);
+    expect(item.desc).not.toContain(realName);
+  });
+
+  it('모자 카드 미리보기는 코스튬을 벗긴 외형이고 프로필 외형은 저장값 그대로다', () => {
+    const look = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: 'snowman' };
+    const view = selectProfileView(profile({ look, hats: ['cap-red'] }));
+    expect(view.look).toEqual(look);
+    expect(view.collectibles.hats.slots.every(h => h.look.costume === null)).toBe(true);
+    expect(view.collectibles.hats.slots.find(h => h.id === 'cap-red')?.look.hat).toBe('cap-red');
   });
 
   it('수집품은 모자(골드·업적·이벤트 분류, 카드 목록)와 유물(희귀·영웅 Lv1~5, 전설 레벨 없음)을 집계한다', () => {

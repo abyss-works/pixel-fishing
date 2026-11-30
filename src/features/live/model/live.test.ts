@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatLine, Presence } from '../../../game/rules/live';
+import type { ChatLine, Presence, ServerMessage } from '../../../game/rules/live';
 import { LIVE_STALE_MS } from '../../../game/rules/live';
 import { DEFAULT_LOOK } from '../../../game/content/wardrobe';
 import { applyLiveMessage, boatTierLabel, BUBBLE_MS, bubbleOf, CHAT_KEEP, EMPTY_LIVE, filterPlayers, GLOBAL_CHAT_COOLDOWN_MS, idleLabel, isStale, matesInRegion, nextPositionMessage, othersInRegion, PLAYER_LIST_SORT_OPTIONS, playerZoneLabel, resolveLiveRegion, selectPlayerList, selectPlayersInRegion, sortPlayers, TYPING_MS, withoutAuthor } from './live';
@@ -20,6 +20,30 @@ describe('applyLiveMessage', () => {
     expect(applyLiveMessage(s, { t: 'move', uid: 'zz', region: 'sea', x: 0, y: 0, dir: 0, line: false }, 4)).toBe(s);
     s = applyLiveMessage(s, { t: 'leave', uid: 'a' }, 5);
     expect(Object.keys(s.others)).toEqual(['b']);
+  });
+
+  it('schoolDay 메시지는 어군 날짜만 알리므로 실시간 상태를 바꾸지 않는다', () => {
+    const s = applyLiveMessage(EMPTY_LIVE, { t: 'hello', you: 'me', others: [p('a', '가')], recentChat: [] }, 0);
+    expect(applyLiveMessage(s, { t: 'schoolDay', day: '2026-11-30' }, 1)).toBe(s);
+  });
+
+  it('boat 알림을 받으면 접속자 목록의 배 단계를 즉시 갱신한다', () => {
+    let s = applyLiveMessage(EMPTY_LIVE, { t: 'hello', you: 'me', others: [p('a', '가'), p('b', '나')], recentChat: [] }, 0);
+    s = applyLiveMessage(s, { t: 'boat', uid: 'a', boat: 5 }, 1);
+    expect(s.others.a.presence.boat).toBe(5);
+    expect(selectPlayersInRegion(s, 'sea').find(o => o.uid === 'a')?.boatTierLabel).toBe('T5');
+    expect(s.others.b.presence.boat).toBe(1);
+    expect(applyLiveMessage(s, { t: 'boat', uid: 'a', boat: 5 }, 2)).toBe(s);
+    expect(applyLiveMessage(s, { t: 'boat', uid: 'zz', boat: 9 }, 2)).toBe(s);
+  });
+
+  it('guildName 알림을 받으면 접속자의 길드 이름을 즉시 바꾼다', () => {
+    let s = applyLiveMessage(EMPTY_LIVE, { t: 'hello', you: 'me', others: [p('a', '가')], recentChat: [] }, 0);
+    s = applyLiveMessage(s, { t: 'guildName', uid: 'a', guild: '파도' }, 1);
+    expect(s.others.a.presence.guild).toBe('파도');
+    expect(applyLiveMessage(s, { t: 'guildName', uid: 'a', guild: '파도' }, 2)).toBe(s);
+    expect(applyLiveMessage(s, { t: 'guildName', uid: 'zz', guild: '파도' }, 2)).toBe(s);
+    expect(applyLiveMessage(s, { t: 'guildName', uid: 'a', guild: null }, 3).others.a.presence.guild).toBeNull();
   });
 
   it('이동 중에 오래 소식이 없을 때만 반투명이다', () => {
@@ -81,7 +105,7 @@ describe('applyLiveMessage', () => {
   });
 
   it('hello와 join의 fame·boat·look을 보존하고 move·stop·nick 뒤에도 유지한다', () => {
-    const look = { shirt: 3, pants: 2, hat: 'cap-red' };
+    const look = { shirt: 10, pants: 5, outfit: 'uniform', hat: 'cap-red', costume: null };
     let s = applyLiveMessage(EMPTY_LIVE, {
       t: 'hello',
       you: 'me',
@@ -150,7 +174,7 @@ describe('접속자 목록 모델(정렬·검색·배 티어)', () => {
   });
 
   it('selectPlayersInRegion은 해당 지역 접속자의 fame·배 티어·외형(기본 외형 폴백)을 파생한다', () => {
-    const customLook = { shirt: 4, pants: 2, hat: 'straw-hat' };
+    const customLook = { shirt: 4, pants: 2, outfit: 'coat', hat: 'straw-hat', costume: null };
     const s = applyLiveMessage(EMPTY_LIVE, {
       t: 'hello',
       you: 'me',
@@ -207,6 +231,21 @@ describe('nextPositionMessage', () => {
     expect(nextPositionMessage(still, { ...at(1, 1), region: 'deep' }).msg).toMatchObject({ t: 'move', region: 'deep' });
   });
 
+  it('경계를 넘는 이동 방향은 최단 동서 차이로 고른다', () => {
+    const world = (x: number) => ({ ...at(x, 10), region: 'world' });
+    // 11515 → 5는 동쪽(1)이다. raw 차이(-11510)로는 서쪽(3)으로 뒤집힌다.
+    let r = nextPositionMessage(null, world(11515));
+    r = nextPositionMessage(r.sent, world(5));
+    expect(r.msg).toMatchObject({ t: 'move', region: 'world', x: 5, dir: 1 });
+    // 반대(5 → 11515)는 서쪽이다
+    let back = nextPositionMessage(null, world(5));
+    back = nextPositionMessage(back.sent, world(11515));
+    expect(back.msg).toMatchObject({ t: 'move', x: 11515, dir: 3 });
+    // 지역이 바뀌면 좌표계가 달라 wrap하지 않고 raw 차이로 방향을 고른다 (x=11515 → 104는 서쪽)
+    const moved = nextPositionMessage(back.sent, { ...at(104, 10), region: 'village' });
+    expect(moved.msg).toMatchObject({ t: 'move', region: 'village', dir: 3 });
+  });
+
   it('찌 위치를 함께 보내고, 같은 자리에서 다른 어군으로 던지면 move를 다시 보낸다', () => {
     const cast = nextPositionMessage(null, at(1, 1, true, { x: 30, y: 8 }));
     expect(cast.msg).toMatchObject({ t: 'move', line: true, bob: { x: 30, y: 8 } });
@@ -217,7 +256,7 @@ describe('nextPositionMessage', () => {
 
 describe('외형 송신과 반영', () => {
   const pos = { region: 'sea', zone: null, x: 1, y: 1, line: false, bob: null };
-  const red = { shirt: 1, pants: 2, hat: 'cap-red' };
+  const red = { shirt: 6, pants: 1, outfit: 'vest', hat: 'cap-red', costume: null };
 
   it('외형이 바뀌면 제자리에서도 move에 새 외형을 싣는다', () => {
     const still = nextPositionMessage(nextPositionMessage(null, { ...pos, look: DEFAULT_LOOK }).sent, { ...pos, look: DEFAULT_LOOK }).sent;
@@ -323,8 +362,8 @@ describe('채팅 상태', () => {
     s = applyLiveMessage(s, { t: 'chat', room: 'guild', line: line(3, 'me') }, 1600);
     expect(s.globalCooldownUntil).toBe(0);
 
-    // 중복·속도·길이·제한 오류는 전체 쿨다운을 걸지 않는다
-    for (const code of ['chat-duplicate', 'chat-rate', 'chat-length', 'chat-restricted'] as const) {
+    // 속도·길이·제한 오류는 전체 쿨다운을 걸지 않는다
+    for (const code of ['chat-rate', 'chat-length', 'chat-restricted'] as const) {
       s = applyLiveMessage(s, { t: 'error', code }, 2000);
       expect(s.globalCooldownUntil).toBe(0);
     }
@@ -332,6 +371,25 @@ describe('채팅 상태', () => {
     // 본인 계정의 전체 채팅이 서버에서 돌아오면 10초 쿨다운이 설정된다
     s = applyLiveMessage(s, { t: 'chat', room: 'global', line: line(4, 'me') }, 3000);
     expect(s.globalCooldownUntil).toBe(3000 + GLOBAL_CHAT_COOLDOWN_MS);
+  });
+
+  it('hello에서 globalCooldownExempt가 true이면 본인 global 채팅 에코 수신 시 쿨다운을 설정하지 않는다', () => {
+    expect(EMPTY_LIVE.globalCooldownExempt).toBe(false);
+    let s = applyLiveMessage(EMPTY_LIVE, {
+      t: 'hello',
+      you: 'me',
+      others: [],
+      recentChat: [],
+      globalCooldownExempt: true,
+    }, 0);
+    expect(s.globalCooldownExempt).toBe(true);
+
+    s = applyLiveMessage(s, { t: 'chat', room: 'global', line: line(1, 'me') }, 3000);
+    expect(s.globalCooldownUntil).toBe(0);
+
+    // 재연결 hello에서 면제 플래그가 없으면 false로 돌아온다
+    s = applyLiveMessage(s, { t: 'hello', you: 'me', others: [], recentChat: [] }, 4000);
+    expect(s.globalCooldownExempt).toBe(false);
   });
 
   it('withoutAuthor는 그 사람의 줄을 세 방에서 모두 지운다', () => {
@@ -433,5 +491,39 @@ describe('nextPositionMessage의 첫 결과 경과', () => {
   it('줄을 거두어 경과가 사라지면 move를 보낸다', () => {
     const counting = nextPositionMessage(null, { ...cast, idleMs: 5 }).sent;
     expect(nextPositionMessage(counting, { ...cast, line: false, bob: null }).msg).not.toHaveProperty('idleMs');
+  });
+});
+
+describe('프로토타입 키 접속자', () => {
+  const HELLO: ServerMessage = {
+    t: 'hello', you: 'me', recentChat: [],
+    others: [{ uid: 'peer', nick: 'peer', boat: 1, fame: 0, region: 'world', x: 0, y: 0, dir: 1, line: false }],
+  };
+
+  it('move·stop·leave·boat·guildName·nick이 유령 접속자를 만들거나 throw하지 않는다', () => {
+    const base = applyLiveMessage(EMPTY_LIVE, HELLO, 0);
+    const messages: ServerMessage[] = [
+      { t: 'move', uid: 'constructor', region: 'world', x: 10, y: 20, dir: 1, line: false },
+      { t: 'stop', uid: 'constructor' },
+      { t: 'boat', uid: 'constructor', boat: 3 },
+      { t: 'guildName', uid: 'constructor', guild: '길드' },
+      { t: 'nick', uid: 'constructor', nick: '유령' },
+      { t: 'leave', uid: 'constructor' },
+    ];
+    for (const msg of messages) {
+      // Object.prototype을 접속자로 읽으면 move는 유령 peer를, nick·boat는 throw를 만든다
+      const next = applyLiveMessage(base, msg, 1);
+      expect(next).toBe(base);
+      expect(Object.hasOwn(next.others, 'constructor')).toBe(false);
+    }
+    expect(Object.keys(base.others)).toEqual(['peer']);
+  });
+
+  it('toString·__proto__ 키도 상태를 바꾸지 않는다', () => {
+    const base = applyLiveMessage(EMPTY_LIVE, HELLO, 0);
+    for (const uid of ['toString', '__proto__']) {
+      expect(applyLiveMessage(base, { t: 'move', uid, region: 'world', x: 1, y: 1, dir: 1, line: false }, 1)).toBe(base);
+      expect(applyLiveMessage(base, { t: 'nick', uid, nick: 'x' }, 1)).toBe(base);
+    }
   });
 });

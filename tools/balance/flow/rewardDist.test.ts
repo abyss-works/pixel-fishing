@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BOUNTY_ZONES } from '../../../src/game/content/bounties';
 import { SPOTS } from '../../../src/game/content/spots';
 import { spotsOfZone, zoneOf } from '../model';
 import { rewardDist, spotRewardDist } from './dist';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 const opts = { trials: 20, seed: 5, axis: 'idle', maxDays: 365, hours: 4, basicShare: 0.5 } as const;
 
@@ -53,11 +55,11 @@ describe('업적 지급 시점 분포', () => {
 
   it('같은 인자는 같은 결과를 낸다', () => {
     expect(rewardDist(opts)).toEqual(d);
-  });
+  }, 15_000);
 
   it('시드가 다르면 결과가 달라진다', () => {
     expect(rewardDist({ ...opts, seed: 6 })).not.toEqual(d);
-  });
+  }, 15_000);
 
   it('시도 횟수가 1 미만이면 거부한다', () => {
     expect(() => rewardDist({ ...opts, trials: 0 })).toThrow();
@@ -71,10 +73,10 @@ describe('업적 지급 시점 분포', () => {
   });
 });
 
-describe('해역 단위(spot) 26종 업적 분포', () => {
+describe('해역 단위(spot) 34종 업적 분포', () => {
   const d = spotRewardDist(opts);
 
-  it('전체 13개 해역 × 기초·숙련 = 26종 행을 순서대로 낸다', () => {
+  it('전체 17개 해역 × 기초·숙련 = 34종 행을 순서대로 낸다', () => {
     expect(d).toHaveLength(SPOTS.length * 2);
     expect(d.map(r => `${r.spot}:${r.tier}`)).toEqual(SPOTS.flatMap(s => [`${s.id}:basic`, `${s.id}:named`]));
     for (const r of d) {
@@ -102,11 +104,12 @@ describe('해역 단위(spot) 26종 업적 분포', () => {
     const mid = d.find(r => r.spot === 'indian' && r.tier === 'basic')!;
     expect(mid.to).toBe('southindian');
     expect(mid.shortened).not.toBeNull();
-    expect(d.find(r => r.spot === 'bermuda')!.to).toBeNull();
+    expect(d.find(r => r.spot === 'bermuda')!.to).toBe('svalbard');
+    expect(d.find(r => r.spot === 'greenlandfjord')!.to).toBeNull();
   });
 
   it('같은 시드와 인자는 같은 결과를 내고 시드가 다르면 달라진다', () => {
     expect(spotRewardDist(opts)).toEqual(d);
     expect(spotRewardDist({ ...opts, seed: 6 })).not.toEqual(d);
-  }, 15_000);
+  }, 60_000);
 });

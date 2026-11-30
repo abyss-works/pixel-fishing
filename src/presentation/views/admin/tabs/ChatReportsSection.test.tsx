@@ -35,6 +35,7 @@ vi.mock('../../../../platform/api', () => ({
         bounty: { namedClears: 0, namedDistinctClears: 0, namedTotal: 8 },
         artifacts: { owned: [], total: 8 },
         hats: { owned: 0, total: 46, items: [], equipped: null },
+  costumes: { owned: 0, total: 1, items: [], equipped: null },
         achievements: { claimed: 0, claimable: 0, total: 71, counters: {} },
         cooking: { energy: { common: 0, rare: 0, epic: 0, legendary: 0 }, cooked: [], inProgress: null, slots: { lunch: null, bait: null } },
         instances: { bag: 0, exhibit: 0, recentBag: [] },
@@ -52,7 +53,7 @@ describe('ChatReportsSection', () => {
   it('granted — 신고한 메시지와 앞뒤 대화, 신고한 사람과 보낸 사람의 계정 식별 표기를 그린다', async () => {
     render(
       <QueryProvider>
-        <AdminAuthCtx.Provider value={{ access: 'granted', uid: 'u', role: 'admin', showStaffBadge: false, setStaffBadge: async () => {} }}>
+        <AdminAuthCtx.Provider value={{ access: 'granted', uid: 'u', role: 'admin', canViewEmail: true, showStaffBadge: false, setStaffBadge: async () => {} }}>
           <ChatReportsSection onCompose={mocks.compose} />
         </AdminAuthCtx.Provider>
       </QueryProvider>,
@@ -61,7 +62,7 @@ describe('ChatReportsSection', () => {
     expect(screen.getByText('안녕하세요')).toBeTruthy();
     expect(screen.getByText('신고자(reporter@example.com)')).toBeTruthy();
     // 명부에 없는 보낸 사람도 같은 표기로 적는다
-    expect(screen.getByText('이름 없음(—)')).toBeTruthy();
+    expect(screen.getByText('이름 없음(--)')).toBeTruthy();
     expect(screen.getByText('bbbbbbbb')).toBeTruthy();
     // 명부에 없으면 제재 버튼은 비활성화되고 상세 보기는 열 수 있다
     expect(screen.getByRole('button', { name: '제재' })).toBeDisabled();
@@ -80,7 +81,7 @@ describe('ChatReportsSection', () => {
 
     render(
       <QueryProvider>
-        <AdminAuthCtx.Provider value={{ access: 'granted', uid: 'u', role: 'admin', showStaffBadge: false, setStaffBadge: async () => {} }}>
+        <AdminAuthCtx.Provider value={{ access: 'granted', uid: 'u', role: 'admin', canViewEmail: true, showStaffBadge: false, setStaffBadge: async () => {} }}>
           <ChatReportsSection onCompose={mocks.compose} />
         </AdminAuthCtx.Provider>
       </QueryProvider>,
@@ -88,6 +89,10 @@ describe('ChatReportsSection', () => {
 
     const row = (await screen.findByText('무례유저(rude@example.com)')).closest('tr')!;
     fireEvent.click(within(row).getByRole('button', { name: '제재' }));
+    const dialog = await screen.findByRole('dialog', { name: '계정 제재' });
+    expect(within(dialog).getByText(/무례유저\(rude@example.com\) 계정의 게임 진행을 막아요/)).toBeInTheDocument();
+    expect(mocks.restrict).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '제재하기' }));
     await waitFor(() => expect(mocks.restrict).toHaveBeenCalledWith(RUDE, true));
     expect(await within(row).findByRole('button', { name: '제재 해제' })).toBeInTheDocument();
 
@@ -95,35 +100,32 @@ describe('ChatReportsSection', () => {
     expect(await screen.findByRole('dialog', { name: '유저 상세: 무례유저(rude@example.com)' })).toBeInTheDocument();
   });
 
-  it('maintainer — 신고자 신원을 숨기고 opHandle로 피신고자를 표시하며 상세 보기·제재 버튼을 숨긴다', async () => {
+  it('maintainer — 이메일 없이 닉네임·UUID를 표시하고 상세 보기·원클릭 제재를 동일하게 실행한다', async () => {
     vi.mocked(api.admin.chatReports).mockResolvedValueOnce([{
-      id: 2, user_id: '', message_id: 21, target_id: 'op-target01', opHandle: 'op-target01', created_at: '2026-11-05T00:00:00Z',
+      id: 2, user_id: REPORTER, message_id: 21, target_id: RUDE, created_at: '2026-11-05T00:00:00Z',
       lines: [
-        { id: 21, uid: 'op-target01', nick: '도배꾼', text: '도배글', at: '2026-11-05T00:00:01.000Z' },
+        { id: 21, uid: RUDE, nick: '도배꾼', text: '도배글', at: '2026-11-05T00:00:01.000Z' },
       ],
     }]);
     vi.mocked(api.admin.users).mockResolvedValueOnce([
-      { user_id: 'op-target01', opHandle: 'op-target01', email: null, nickname: '도배꾼', is_anonymous: false, restricted: false, total_session_sec: 0 } as never,
+      { user_id: REPORTER, email: null, nickname: '신고자', is_anonymous: false, restricted: false, total_session_sec: 0 } as never,
+      { user_id: RUDE, email: null, nickname: '도배꾼', is_anonymous: false, restricted: false, total_session_sec: 0 } as never,
     ]);
 
     render(
       <QueryProvider>
-        <AdminAuthCtx.Provider value={{ access: 'granted', uid: 'm', role: 'maintainer', showStaffBadge: false, setStaffBadge: async () => {} }}>
+        <AdminAuthCtx.Provider value={{ access: 'granted', uid: 'm', role: 'maintainer', canViewEmail: false, showStaffBadge: false, setStaffBadge: async () => {} }}>
           <ChatReportsSection />
         </AdminAuthCtx.Provider>
       </QueryProvider>,
     );
 
     expect(await screen.findByText('도배글')).toBeInTheDocument();
-    expect(screen.getByText('비공개')).toBeInTheDocument();
+    expect(screen.getByText('신고자')).toBeInTheDocument();
     expect(screen.getByText('도배꾼')).toBeInTheDocument();
-    expect(screen.getByText('op-target01')).toBeInTheDocument();
-    expect(screen.queryByText(/—/)).toBeNull();
-    expect(screen.queryByRole('button', { name: '상세 보기' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '제재' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '제재 해제' })).toBeNull();
-    expect(vi.mocked(api.admin.userState)).not.toHaveBeenCalled();
-    expect(vi.mocked(api.admin.userEvents)).not.toHaveBeenCalled();
-    expect(vi.mocked(api.admin.sessions)).not.toHaveBeenCalled();
+    expect(screen.getByText('bbbbbbbb')).toBeInTheDocument();
+    expect(screen.queryByText(/--/)).toBeNull();
+    expect(screen.getByRole('button', { name: '상세 보기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '제재' })).toBeEnabled();
   });
 });

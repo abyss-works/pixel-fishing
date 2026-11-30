@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FISH } from '../../../src/game/content/fish';
 import { SPOTS } from '../../../src/game/content/spots';
 import { BIG_CATCH_PERCENTILE } from '../../../src/game/rules/balance';
@@ -7,6 +7,8 @@ import { bigMarksDist, rewardDist, spotRewardDist, transitionDist } from './dist
 import { DAY_HOURS, simulate } from './progress';
 import { parseArgs, renderText, runCli, runFlow } from './report';
 import { createSampler } from './sample';
+
+vi.setConfig({ testTimeout: 120_000 });
 
 describe('--big-marks 인자 검증', () => {
   it('dist에서 쉼표 구분 정수 목록과 --bounty를 함께 받는다', () => {
@@ -28,7 +30,8 @@ describe('--big-marks 인자 검증', () => {
 
 describe('정상 진행 경로 월척 시뮬레이션 및 후속 순회 규칙', () => {
   it('마지막 해역 도달 후에도 목표 월척 종수에 미달하면 미수집 어종이 남은 해역을 순회해 목표를 채운다', () => {
-    const mark = 90;
+    // 138종 중 130종은 마지막 해역 도달 뒤 남은 해역을 순회해야 채워진다
+    const mark = 130;
     const r = simulate({
       axis: 'idle',
       bounty: false,
@@ -144,5 +147,5 @@ describe('bigMarksDist 분포 및 출력', () => {
     const flowOn = runFlow(parseArgs(['dist', '--bounty', '--reward', '4', '--trials', '3', '--seed', '5']));
     expect(flowOn.dist!.transition.at(-1)!.analyticCumulative!).toBeLessThan(flowOff.dist!.transition.at(-1)!.analyticCumulative!);
     expect(flowOn.dist!.reward!.rows.map(r => r.arrival?.mean)).not.toEqual(flowOff.dist!.reward!.rows.map(r => r.arrival?.mean));
-  }, 15_000);
+  }, 60_000);
 });

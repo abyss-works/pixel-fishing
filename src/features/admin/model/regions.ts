@@ -3,8 +3,8 @@ import { BOUNTY_ZONES } from '../../../game/content/bounties';
 import { ZONES, zoneById } from '../../../game/content/zones';
 import type { ZoneId } from '../../../game/content/zones';
 
-// 관리자 화면의 지역 표기 공용 — 실시간·진행·명부 탭이 함께 쓴다.
-// 단일 근원은 월드 진입점(BASE_PACKS·RegionPack.name)이지만, 그쪽 import는 마스크 데이터
+// 관리자 화면의 지역 표기 공용, 실시간, 진행, 명부 탭이 함께 쓴다.
+// 단일 근원은 월드 진입점(BASE_PACKS, RegionPack.name)이지만, 그쪽 import는 마스크 데이터
 // 수백 KB를 번들로 끌어온다. 관리자 화면을 위해 이름 표기만 콘텐츠({places, zones})와
 // 리터럴 미러로 두고 world.mask는 참조하지 않는다.
 // 'world' = 병합 바다(오픈월드). 구세이브 location 표기를 위해 구 지역명 키는 REGION_NAMES에만 유지하고
@@ -18,14 +18,15 @@ export const REGION_NAMES: Record<string, string> = {
   madagascar: '마다가스카르',
   southatlantic: '남대서양',
   northatlantic: '북대서양',
+  championship: '강태공 분지 호수',
 };
 
-/** 현행 오픈월드 진행 방문 순서(visited 기준) — 폐지된 구 바다 6개는 포함하지 않는다. */
+/** 현행 오픈월드 진행 방문 순서(visited 기준), 폐지된 구 바다 6개는 포함하지 않는다. */
 export const REGION_ORDER = ['village', 'world'] as const;
 
 const BOUNTY_ZONE_SET = new Set<string>(BOUNTY_ZONES);
 
-/** 현행 오픈월드 최상위 존과 수배 해금 기준 — 진행 구역 해금 막대의 단일 출처 */
+/** 현행 오픈월드 최상위 존과 수배 해금 기준, 진행 구역 해금 막대의 단일 출처 */
 export const OPEN_WORLD_ZONE_UNLOCKS = ZONES.filter(z => !z.parent).map(z => ({
   id: z.id,
   name: z.shortName,
@@ -43,14 +44,16 @@ export const BASE_NAMES: Record<BaseId, string> = {
   toamasina: '투아마시나항',
   walvisbay: '월비스베이항',
   lisbon: '리스본항',
+  nyalesund: '니올레순항',
 };
 
 /** 거점 → 소속 지역(state.location.kind==='base'일 때의 표기용) */
 export const BASE_TO_REGION: Record<string, string> = {
   home: 'village', harbor: 'world', manila: 'world', colombo: 'world', toamasina: 'world', walvisbay: 'world', lisbon: 'world',
+  nyalesund: 'world',
 };
 
-/** LocationRef(kind:id) → 지역 id. 미지 값은 undefined — 호출부에서 '—' 처리 */
+/** LocationRef(kind:id) → 지역 id. 미지 값은 undefined, 호출부에서 '--' 처리 */
 export function toRegionId(kind: string | null, id: string | null): string | undefined {
   if (!id) return undefined;
   if (kind === 'base') return BASE_TO_REGION[id];
@@ -61,12 +64,12 @@ export function toRegionId(kind: string | null, id: string | null): string | und
 export function formatAdminLocation(
   raw: string | { kind: string | null; id: string | null } | null | undefined,
 ): string {
-  if (!raw) return '—';
+  if (!raw) return '--';
   let kind: string | null;
   let id: string | null;
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
-    if (!trimmed) return '—';
+    if (!trimmed) return '--';
     const colon = trimmed.indexOf(':');
     if (colon < 0) {
       return BASE_NAMES[trimmed as BaseId] ?? REGION_NAMES[trimmed] ?? zoneById(trimmed as ZoneId)?.name ?? trimmed;
@@ -77,7 +80,7 @@ export function formatAdminLocation(
     kind = raw.kind;
     id = raw.id;
   }
-  if (!kind || !id) return '—';
+  if (!kind || !id) return '--';
   if (kind === 'base') return BASE_NAMES[id as BaseId] ?? id;
   if (kind === 'region') return REGION_NAMES[id] ?? zoneById(id as ZoneId)?.name ?? id;
   if (kind === 'zone') return zoneById(id as ZoneId)?.name ?? REGION_NAMES[id] ?? id;

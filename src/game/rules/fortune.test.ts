@@ -1,4 +1,4 @@
-// 운세 — 하루(게임 날짜, KST 04:00 경계) 하나의 행운 보너스. 페널티는 없다.
+// 운세 — 하루(게임 날짜, KST 06:00 경계) 하나의 행운 보너스. 페널티는 없다.
 // 21종 카탈로그·내부 3등급 다중 추첨·10개 보너스 채널(마지막 독립 곱연산)의 규칙 테스트다.
 import { describe, it, expect } from 'vitest';
 import { applyAction, catchDrawOptions } from './actions';
@@ -33,7 +33,7 @@ import { gameDayOf } from './time';
 
 const NOW = '2026-08-22T03:00:00.000Z';      // KST 12:00 → 게임 날짜 2026-08-22
 const DAY = gameDayOf(NOW);                  // '2026-08-22'
-const NEXT_NOW = '2026-08-22T19:00:00.000Z'; // KST 다음날 04:00 → 게임 날짜 2026-08-23
+const NEXT_NOW = '2026-08-22T21:00:00.000Z'; // KST 다음날 06:00 → 게임 날짜 2026-08-23
 const NEXT_DAY = gameDayOf(NEXT_NOW);
 const NIGHT_NOW = '2026-08-22T17:00:00.000Z'; // KST 02:00 (밤 정점, depth = 1)
 const NIGHT_DAY = gameDayOf(NIGHT_NOW);      // '2026-08-22'
@@ -229,7 +229,7 @@ describe('ensureFortune · fortuneOf — 게임 날짜 키로 고정', () => {
     expect(ensureFortune(st, NOW, () => { throw new Error('rng 호출 금지'); })).toBe(st);
   });
 
-  it('게임 날짜가 바뀌면 새로 굴린다 — 날짜 경계(KST 04:00)를 쓴다', () => {
+  it('게임 날짜가 바뀌면 새로 굴린다 — 날짜 경계(KST 06:00)를 쓴다', () => {
     const st = ensureFortune(
       seed({ fortune: { day: DAY, kind: 'fish', index: 3 } }), NEXT_NOW, rngOf(0.7, 0.0, 0.9),
     );

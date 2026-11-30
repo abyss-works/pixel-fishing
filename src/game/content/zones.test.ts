@@ -25,15 +25,15 @@ describe('zones 데이터 계약', () => {
     for (const s of SPOTS) expect(zoneOfSpot(s.id), s.id).toBeDefined();
   });
 
-  it('ZONE_IDS는 등록 순서(마을→태평양→동남아→인도양→마다가스카르→남대서양→북대서양)의 단일 출처이다', () => {
-    expect(ZONE_IDS).toEqual(['village', 'pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic']);
+  it('ZONE_IDS는 등록 순서(마을→태평양→동남아→인도양→마다가스카르→남대서양→북대서양→북극해)의 단일 출처이다', () => {
+    expect(ZONE_IDS).toEqual(['village', 'pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic', 'arctic']);
     expect(ZONE_IDS.map(id => zoneById(id)!.id)).toEqual(ZONE_IDS);
   });
 
   it('진입 게이트는 바다 구역만 가지고 단조 증가한다 (진입 난이도 = 지리적 흐름)', () => {
     // 마을은 문/포구로만 드나든다 — 구역 게이트 대상이 아니다(Q7 거점=문 원칙).
     expect(zoneById('village')!.entryBoat).toBeUndefined();
-    const sea = (['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic'] as const).map(id => zoneById(id)!.entryBoat ?? 0);
+    const sea = (['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic', 'arctic'] as const).map(id => zoneById(id)!.entryBoat ?? 0);
     expect(sea[0]).toBe(0);                    // 태평양 — 포구 게이트(requiredBoat 1)가 관문
     expect(sea[1]).toBeGreaterThanOrEqual(3);  // 동남아 — 구 O_EXIT(boat 3) 계승
     expect(sea[2]).toBeGreaterThanOrEqual(5);  // 인도양 — 구 말라카 게이트(boat 5) 계승
@@ -41,7 +41,8 @@ describe('zones 데이터 계약', () => {
     expect(sea[3]).toBe(7);                    // 마다가스카르 — 원양어선 한 척이 두 수역을 연다
     expect(sea[4]).toBe(8);                    // 남대서양 — 대양 트롤선 한 척이 두 해역을 연다
     expect(sea[5]).toBe(9);                    // 북대서양 — 가공 플랜트선 한 척이 두 해역을 연다
-    for (const id of ['seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic'] as const) {
+    expect(sea[6]).toBe(10);                   // 북극해 — 극지쇄빙선 한 척이 두 해역을 연다
+    for (const id of ['seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic', 'arctic'] as const) {
       const z = zoneById(id)!;
       expect(z.gateMsg, `${id} 게이트 안내문`).toBeTruthy();
       // 막힌 경계가 보이지 않는 선이라 안내문에 구역 이름이 있어야 어디가 막혔는지 안다 (고도화 A-1)
@@ -53,15 +54,15 @@ describe('zones 데이터 계약', () => {
     for (const f of FISH) expect(zoneOfSpot(f.spot), `${f.id}(${f.spot})`).toBeDefined();
   });
 
-  it('씬 지역 소속 수역 집합 — 마을 2개, 병합 바다 13개', () => {
+  it('씬 지역 소속 수역 집합 — 마을 2개, 병합 바다 15개', () => {
     expect(spotsOfRegion('village').map(s => s.id)).toEqual(['pond', 'river']);
-    expect(spotsOfRegion('world')).toHaveLength(13);
+    expect(spotsOfRegion('world')).toHaveLength(15);
   });
 
-  it('남대서양: 최상위 존에는 스팟이 없고 용승대와 세인트헬레나가 하위 존이다 (배8, 요구 파워 235·260)', () => {
+  it('남대서양: 최상위 존에는 스팟이 없고 용승대와 세인트헬레나가 하위 존이다 (배8, 요구 파워 235·265)', () => {
     expect(zoneById('southatlantic')!.spots).toEqual([]);
     expect(zoneById('southatlantic')!.group).toBe('world');
-    for (const [id, power] of [['benguela', 235], ['sthelena', 260]] as const) {
+    for (const [id, power] of [['benguela', 235], ['sthelena', 265]] as const) {
       const z = zoneById(id)!;
       expect(z.parent, id).toBe('southatlantic');
       expect(z.spots, id).toEqual([id]);
@@ -72,15 +73,33 @@ describe('zones 데이터 계약', () => {
     }
   });
 
-  it('북대서양: 최상위 존에는 스팟이 없고 아조레스 해령과 버뮤다 삼각지대가 하위 존이다 (배9, 요구 파워 285·315)', () => {
+  it('북대서양: 최상위 존에는 스팟이 없고 아조레스 해령과 버뮤다 삼각지대가 하위 존이다 (배9, 요구 파워 295·325)', () => {
     expect(zoneById('northatlantic')!.spots).toEqual([]);
     expect(zoneById('northatlantic')!.group).toBe('world');
-    for (const [id, power] of [['azores', 285], ['bermuda', 315]] as const) {
+    for (const [id, power] of [['azores', 295], ['bermuda', 325]] as const) {
       const z = zoneById(id)!;
       expect(z.parent, id).toBe('northatlantic');
       expect(z.spots, id).toEqual([id]);
       const spot = SPOTS.find(s => s.id === id)!;
       expect(spot.boatTier, id).toBe(9);
+      expect(spot.powerReq, id).toBe(power);
+      expect(spot.rarityWeight, `${id} 등급 가중치 덮어쓰기 없음`).toBeUndefined();
+    }
+  });
+
+  it('북극해: 최상위 존은 스팟이 없고 스발바르 폴리냐·그린란드 피오르가 하위 존이다 (배10, 요구 파워 355·390)', () => {
+    expect(zoneById('arctic')!.spots).toEqual([]);
+    expect(zoneById('arctic')!.group).toBe('world');
+    expect(zoneById('arctic')!.entryBoat).toBe(10);
+    expect(zoneById('arctic')!.gateMsg).toContain('극지쇄빙선(10단계)');
+    expect(zoneById('arctic')!.gateMsg).toContain('북극해');
+    for (const [id, power] of [['svalbard', 355], ['greenlandfjord', 390]] as const) {
+      const z = zoneById(id)!;
+      expect(z.parent, id).toBe('arctic');
+      expect(z.spots, id).toEqual([id]);
+      expect(z.entryBoat, `${id} 하위 존은 진입 게이트 없음`).toBeUndefined();
+      const spot = SPOTS.find(s => s.id === id)!;
+      expect(spot.boatTier, id).toBe(10);
       expect(spot.powerReq, id).toBe(power);
       expect(spot.rarityWeight, `${id} 등급 가중치 덮어쓰기 없음`).toBeUndefined();
     }

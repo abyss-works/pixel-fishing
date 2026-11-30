@@ -24,8 +24,8 @@ describe('개발 도구 명령 목록', () => {
     expect(devZoneOptions()[0].label).toBe('태평양');
   });
 
-  it('거점 7곳, 해역 15곳, 네임드 8종 위치 메타를 콘텐츠 표에서 파생한다', () => {
-    expect(devBaseTargets()).toHaveLength(7);
+  it('거점 8곳, 해역 17곳, 네임드 8종 위치 메타를 콘텐츠 표에서 파생한다', () => {
+    expect(devBaseTargets()).toHaveLength(8);
     expect(devSpotTargets()).toHaveLength(SPOTS.length);
     expect(devNamedLocations()).toHaveLength(NAMED.length);
     expect(devNamedLocations().find(n => n.id === 'adamastor')?.place).toContain('용승대');

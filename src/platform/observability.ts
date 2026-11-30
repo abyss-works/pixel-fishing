@@ -16,10 +16,49 @@
 // - DSN이 없으면 초기화 자체를 건너뛴다 → 로컬 dev·테스트는 완전 무음.
 import * as Sentry from '@sentry/react';
 import { APP_VERSION } from '../version';
+import { GUILD_LINK_PREFIX } from '../game/rules/guild';
 
 const DSN = import.meta.env.VITE_SENTRY_DSN as string | undefined;
 
 export const observabilityEnabled = Boolean(DSN);
+
+const RELATIVE_BASE = 'http://sentry.invalid';
+
+/** `/g/` 초대 주소에서 조각(초대 키)과 쿼리를 지운다. 다른 주소는 그대로 둔다 */
+export function scrubGuildInviteUrl(raw: string): string {
+  let url: URL;
+  try { url = new URL(raw, RELATIVE_BASE); } catch { return raw; }
+  if (!url.pathname.startsWith(GUILD_LINK_PREFIX)) return raw;
+  return /^[a-z][a-z\d+.-]*:/i.test(raw) ? `${url.origin}${url.pathname}` : url.pathname;
+}
+
+type ScrubbableCrumb = { data?: Record<string, unknown> };
+
+/** 브레드크럼에 실린 주소에서 초대 키를 지운다 */
+export function scrubBreadcrumb<T extends ScrubbableCrumb>(crumb: T): T {
+  if (!crumb.data) return crumb;
+  const data: Record<string, unknown> = { ...crumb.data };
+  for (const field of ['url', 'from', 'to']) {
+    const value = data[field];
+    if (typeof value === 'string') data[field] = scrubGuildInviteUrl(value);
+  }
+  return { ...crumb, data };
+}
+
+type ScrubbableEvent = { request?: { url?: string; headers?: Record<string, string> } };
+
+/** 오류 이벤트의 요청 주소와 Referer에서 초대 키를 지운다 */
+export function scrubEvent<T extends ScrubbableEvent>(event: T): T {
+  const request = event.request;
+  if (!request) return event;
+  const next = { ...request };
+  if (typeof next.url === 'string') next.url = scrubGuildInviteUrl(next.url);
+  if (next.headers) {
+    next.headers = Object.fromEntries(Object.entries(next.headers)
+      .map(([name, value]) => [name, name.toLowerCase() === 'referer' ? scrubGuildInviteUrl(value) : value]));
+  }
+  return { ...event, request: next };
+}
 
 export function initObservability(): void {
   if (!DSN) return;
@@ -31,6 +70,9 @@ export function initObservability(): void {
     release: APP_VERSION,
     // 유저 정보 자동 수집 끔 — 식별은 identifyUser()가 uid만 명시적으로 넣는다
     dataCollection: { userInfo: false },
+    // 초대 링크의 키는 조각에 있으므로 주소를 남기기 전에 지운다
+    beforeBreadcrumb: (crumb) => scrubBreadcrumb(crumb),
+    beforeSend: (event) => scrubEvent(event),
   });
 }
 

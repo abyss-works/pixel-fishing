@@ -5,16 +5,17 @@
 // 어군은 고정 앵커가 아니라 날짜 시드로 절차 배치한다(schoolsOf) — 생성 데이터의 school_* 앵커는
 // 더 이상 읽지 않는다.
 //
-// 구역 경계는 셀의 zone 문자로 인코딩된다(1=태평양 2=동남아 열린 바다 3=인도양 m=마다가스카르 a=남대서양 열린 바다 p=북대서양 열린 바다 N=향후 확장용 미개방 바다). 경계 통과
+// 구역 경계는 셀의 zone 문자로 인코딩된다(1=태평양 2=동남아 열린 바다 3=인도양 m=마다가스카르 a=남대서양 열린 바다 p=북대서양 열린 바다 q=북극해 열린 바다 N=향후 확장용 미개방 바다). 경계 통과
 // 게이트는 Field의 구역 전이 판정(zoneOf)이 맡고, 자격 기준은 구역 데이터 entryBoat다(Q5 —
 // 클라 연출 + 서버 하한 검증은 spots.boatTier가 그대로 유지).
-// 4/5/6/7/8/9 = 구역 라벨 전용 문자 — 물(통행 가능)이지만 spot이 없어 낚시 불가, 눈에 보이지 않는다.
+// 4/5/6/7/8/9/A = 구역 라벨 전용 문자 — 물(통행 가능)이지만 spot이 없어 낚시 불가, 눈에 보이지 않는다.
+// i = 빙하·만년설 육지 — 이동 판정은 L과 같고 렌더러만 다른 팔레트로 찍는다.
 import type { BaseId, MapCellDef, Point, RegionPack } from '../types';
 import { placeHarbor } from '../harborPlacement';
 import { isSeaFacing } from '../harborPlacement';
 import type { HarborPlacement } from '../harborPlacement';
-import { compileMap, mapBounds } from '../mask';
-import { CELL_W, CELL_H, MASK_ROWS, ANCHORS, WINDOW, GRID_OFFSET, GLOBAL_COLS } from './generated/world.mask';
+import { compileMap, mapBounds, snowFieldOf } from '../mask';
+import { CELL_W, CELL_H, MASK_ROWS, ANCHORS, WINDOW, GRID_OFFSET, GLOBAL_COLS, ROWS, COLS } from './generated/world.mask';
 
 const A = ANCHORS;
 
@@ -30,6 +31,10 @@ export const WORLD_LEGEND: Record<string, MapCellDef> = {
   m: { water: true, style: 'sea', zone: 'madagascar' },
   a: { water: true, style: 'sea', zone: 'southatlantic' },       // 열린 바다 통행 전용 — 최상위 스팟 없음
   p: { water: true, style: 'sea', zone: 'northatlantic' },       // 열린 바다 통행 전용 — 최상위 스팟 없음
+  q: { water: true, style: 'sea', zone: 'arctic' },              // 북극해 열린 바다 통행 전용 — 최상위 스팟 없음
+  y: { water: true, style: 'deep', zone: 'svalbard', label: '스발바르 폴리냐' },
+  f: { water: true, style: 'deep', zone: 'greenlandfjord', label: '그린란드 피오르' },
+  A: { water: true, style: 'sea', zone: 'arctic', label: '북극해' }, // 라벨 전용 — q 라벨이 지도 밖으로 밀려 따로 둔다
   t: { water: true, style: 'deep', zone: 'deep', label: '마리아나 해구' },
   d: { water: true, style: 'deep', zone: 'dragonhole', label: '드래곤 홀' },
   w: { water: true, style: 'wreck', zone: 'coron', label: '코론 침선 지대' },
@@ -48,15 +53,19 @@ export const WORLD_LEGEND: Record<string, MapCellDef> = {
   '9': { water: true, style: 'sea', zone: 'northatlantic', label: '북대서양' },
   N: { water: true, style: 'sea', closed: true },  // 향후 해역 확장을 위해 유지하는 미개방 바다 범례(현재 구현 창에는 미배치) — 통행 불가
   L: { land: true },
+  i: { land: true, landStyle: 'ice' }, // 그린란드·스발바르 빙하 — 이동 판정은 L과 같다
+  G: { land: true, landStyle: 'glacier' }, // 북극 육지의 작은 빙하 패치 — 이동 판정은 L과 같다
   '.': { water: true, style: 'sea' }, // 구역 밖 잉여 물(내륙해 등) — 통행만, 낚시·구역 아님
 };
 
+// 눈 전이 — 지리 창과 격자에서 공통 식으로 파생한다(58N부터 63N까지 확률·밀도 상승, 그 위는 포화)
 export const WORLD_MAP = compileMap(CELL_W, CELL_H, WORLD_LEGEND, MASK_ROWS,
-  { colOffset: GRID_OFFSET.col, rowOffset: GRID_OFFSET.row, globalCols: GLOBAL_COLS });
+  { colOffset: GRID_OFFSET.col, rowOffset: GRID_OFFSET.row, globalCols: GLOBAL_COLS },
+  snowFieldOf(WINDOW, ROWS, COLS));
 /** 항해 창이 차지하는 게임 좌표 영역 — 이 밖은 이동할 수 없다 */
 export const WORLD_BOUNDS = mapBounds(WORLD_MAP);
 
-// 항구 6곳 — 기준점(경위도 앵커)과 바다 방향만 설정에 있고 나머지는 placeHarbor가 계산한다.
+// 항구 7곳 — 기준점(경위도 앵커)과 바다 방향만 설정에 있고 나머지는 placeHarbor가 계산한다.
 function harborAt(name: string): HarborPlacement {
   const a = A[name];
   if (!a || !isSeaFacing(a.facing)) throw Error(`항구 앵커 ${name}: 위치 또는 바다 방향이 없다`);
@@ -70,10 +79,12 @@ export const HARBORS = {
   toamasina: harborAt('toamasina'), // 투아마시나항(마다가스카르 동해안)
   walvisbay: harborAt('walvisbay'), // 월비스베이항(나미비아 서해안)
   lisbon: harborAt('lisbon'),       // 리스본항(이베리아 서해안)
+  nyalesund: harborAt('nyalesund'), // 니올레순항(스발바르 서해안)
 } satisfies Partial<Record<BaseId, HarborPlacement>>;
 type HarborId = keyof typeof HARBORS;
 const HARBOR_NAMES: Record<HarborId, string> = {
   harbor: '부산항', manila: '마닐라항', colombo: '콜롬보항', toamasina: '투아마시나항', walvisbay: '월비스베이항', lisbon: '리스본항',
+  nyalesund: '니올레순항',
 };
 const HARBOR_IDS = Object.keys(HARBORS) as HarborId[];
 /** 고향 항구의 출항 자리가 새 게임과 되돌림의 기본 위치다 */
@@ -93,6 +104,8 @@ export const WORLD: RegionPack = {
   bounds: WORLD_BOUNDS,
   geoWindow: WINDOW,
   movement: 'sail',
+  // 동서 원통 — 날짜변경선(x=0과 x=W)을 잇는다. 남북은 유한 극경계다.
+  wrapX: true,
   map: WORLD_MAP,
   // 접안 부두 — 시각용 통행판(sail이라 충돌엔 무영향)
   decks: Object.values(HARBORS).map(h => ({ rect: h.dock, style: 'pier' as const })),

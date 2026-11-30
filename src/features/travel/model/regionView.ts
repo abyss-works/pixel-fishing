@@ -1,6 +1,9 @@
-import { canFishSpot, FISH, formName, globalRarityShare, rarityShareOf, speciesDiscovered } from '../../../game/rules/logic';
+import { canFishSpot, catalogFishOfSpot, formName, globalRarityShare, priceOf, rarityShareOf, speciesDiscovered } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
+import { spotRuleProfileOf } from '../../../game/rules/catchPipeline';
+import { eventFishById } from '../../../game/content/eventFish';
 import { shownFormOf } from '../../dex/model/shownForm';
+import type { EventDexSnapshot } from '../../dex/model/eventCatalog';
 import type { Point, School } from '../../../game/world/types';
 import type { RegionId } from '../../../game/world';
 import { BOATS } from '../../../game/content/boats';
@@ -62,8 +65,10 @@ export type SpotStatus =
   | { kind: 'boat'; boatName: string }
   | { kind: 'power'; power: number; req: number };
 
-/** 해역 낚시 상태 — 배 단계가 먼저, 그다음 낚싯대 파워가 요구치에 닿는지 본다. */
+/** 해역 낚시 상태 — 표준 스펙 구역은 항상 적합, 일반 해역은 배 단계와 낚싯대 파워를 본다. */
 export function selectSpotStatus(game: GameState, spot: SpotId): SpotStatus {
+  const profile = spotRuleProfileOf(spot);
+  if (profile.rodSpec.kind === 'standard') return { kind: 'ok' };
   if (!canFishSpot(game, spot)) {
     return { kind: 'boat', boatName: BOATS[spotById(spot)!.boatTier - 1]?.name ?? '' };
   }
@@ -75,7 +80,7 @@ export function selectSpotStatus(game: GameState, spot: SpotId): SpotStatus {
  *  schools = 이 지역의 현재 어군(세션 배치 날짜 기준) — 가까운 어군 거리의 근거. */
 export function selectRegionViewData(
   game: GameState, region: RegionId, schools: readonly School[], storeZone: ZoneId | null,
-  currentSpot: SpotId | null, pos: Point | null,
+  currentSpot: SpotId | null, pos: Point | null, eventDex?: EventDexSnapshot,
 ): RegionViewData {
   const spots = spotsOfRegion(region);
   const focused = currentSpot && spots.some(spot => spot.id === currentSpot)
@@ -94,7 +99,7 @@ export function selectRegionViewData(
   const parentZone = zone.parent ? zoneById(zone.parent) ?? null : null;
   const nearby = rankNearbySpots(spots, schools, pos)
     .map(row => ({ ...row, status: selectSpotStatus(game, row.spot.id) }));
-  const focusedFishes = focused ? selectFishAtSpot(focused.id, game) : [];
+  const focusedFishes = focused ? selectFishAtSpot(focused.id, game, eventDex) : [];
   const focusedStatus = focused ? selectSpotStatus(game, focused.id) : null;
   const focusedDex = focused
     ? { caught: focusedFishes.filter(row => row.discovered).length, total: focusedFishes.length }
@@ -107,12 +112,36 @@ export function selectRegionViewData(
 }
 
 /** 지역 상세 카드에 표시할 수역 어종을 등급 순으로 반환한다. */
-export function selectFishAtSpot(spot: SpotId, game: GameState) {
-  return FISH.filter(fish => fish.spot === spot)
+export function selectFishAtSpot(spot: SpotId, game: GameState, eventDex?: EventDexSnapshot) {
+  return [...catalogFishOfSpot(spot)]
     .sort((a, b) => rarityRank(a.rarity) - rarityRank(b.rarity))
-    .map(fish => {
+    .map(entry => {
+      const fish = entry.sprite;
       const shown = shownFormOf(game, fish.id);
-      return { fish, discovered: speciesDiscovered(game, fish.id), shown, name: formName(fish, shown.form) };
+      if (entry.catalog === 'event') {
+        const counts = eventDex?.counts[fish.id];
+        const discovered = (counts?.normal ?? 0) > 0 || (counts?.variant ?? 0) > 0;
+        const value = entry.valueOf('normal');
+        return {
+          fish,
+          catalog: entry.catalog,
+          eventFish: eventFishById(fish.id) ?? null,
+          discovered,
+          shown: { form: 'normal' as const, index: 0 },
+          name: formName(fish, 'normal'),
+          price: value.amount,
+          valueKind: value.kind,
+        };
+      }
+      return {
+        fish,
+        catalog: entry.catalog,
+        discovered: speciesDiscovered(game, fish.id),
+        shown,
+        name: formName(fish, shown.form),
+        price: priceOf(fish, shown.form),
+        valueKind: 'gold' as const,
+      };
     });
 }
 

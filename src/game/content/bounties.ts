@@ -4,8 +4,9 @@
 // 네임드 8시간어치이며 5나 10 단위로 반올림한다. 값은 밸런스 도구로 산출한다.
 import type { RarityId } from './rarity.js';
 
-export type BountyZone = 'pacific' | 'seasia' | 'indian' | 'madagascar' | 'southatlantic' | 'northatlantic';
-export const BOUNTY_ZONES: readonly BountyZone[] = ['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic'];
+export type BountyZone = 'pacific' | 'seasia' | 'indian' | 'madagascar' | 'southatlantic' | 'northatlantic' | 'arctic';
+/** 수배 의뢰 행이 있는 구역 */
+export const BOUNTY_ZONES: readonly BountyZone[] = ['pacific', 'seasia', 'indian', 'madagascar', 'southatlantic', 'northatlantic', 'arctic'];
 export type BountyDifficulty = 'easy' | 'normal' | 'hard' | 'named';
 
 /** 라이선스 2단 — 난이도 3종과 네임드는 별개 축이다 */
@@ -123,6 +124,20 @@ export const BOUNTIES: readonly BountyQuest[] = [
   Q('northatlantic', 'hard', 'legendary', null, 2, 55000000),
   Q('northatlantic', 'named', null, 'gloucester-serpent', 1, 100000000),
   Q('northatlantic', 'named', null, 'guabancex', 1, 100000000),
+  // 1-7 북극해 — 쉬움 65000000 · 보통 135000000 · 어려움 270000000 · 네임드 550000000
+  Q('arctic', 'easy', 'common', null, 250, 65000000),
+  Q('arctic', 'easy', 'rare', null, 10, 65000000),
+  Q('arctic', 'easy', 'epic', null, 2, 65000000),
+  Q('arctic', 'normal', 'common', null, 500, 135000000),
+  Q('arctic', 'normal', 'rare', null, 20, 135000000),
+  Q('arctic', 'normal', 'epic', null, 5, 135000000),
+  Q('arctic', 'normal', 'legendary', null, 1, 135000000),
+  Q('arctic', 'hard', 'common', null, 1000, 270000000),
+  Q('arctic', 'hard', 'rare', null, 40, 270000000),
+  Q('arctic', 'hard', 'epic', null, 10, 270000000),
+  Q('arctic', 'hard', 'legendary', null, 2, 270000000),
+  Q('arctic', 'named', null, 'kalupiruk', 1, 550000000),
+  Q('arctic', 'named', null, 'aupallovik', 1, 550000000),
 ];
 
 /** 의뢰 → 갈래. 네임드만 따로이고 나머지 난이도는 일반 의뢰다 */
@@ -169,12 +184,19 @@ export const BOUNTY_PORT_ZONE = {
   toamasina: 'madagascar',
   walvisbay: 'southatlantic',
   lisbon: 'northatlantic',
+  nyalesund: 'arctic',
 } as const satisfies Record<string, BountyZone>;
 
 export type BountyPort = keyof typeof BOUNTY_PORT_ZONE;
 
-/** 수배 창구가 있는 항구인가 — 시설 화면과 수주 검증이 같은 표를 본다 */
+/** 빠른 이동·항구 진입 게이트가 아는 항구인가 — 수배판 보유와는 별개다 */
 export const isBountyPort = (port: string): port is BountyPort => port in BOUNTY_PORT_ZONE;
+
+/** 수배판 가구를 두는 항구인가 — 그 구역에 의뢰 행이 있어야 한다 */
+export const hasBountyBoard = (port: string): port is BountyPort => {
+  const zone = zoneOfPort(port);
+  return zone !== undefined && BOUNTIES.some(q => q.zone === zone);
+};
 
 /** 담당 해역 — 수주 항구가 아니면 undefined (고향·필드) */
 export const zoneOfPort = (port: string): BountyZone | undefined =>

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { drawHead, drawOtherPerson, drawPerson } from './actors';
+import { drawBoat, drawCostume, drawHead, drawOtherPerson, drawOtherShip, drawPerson } from './actors';
+import { fieldBoatLayout, nameplateLayout } from './fieldBoat';
+import { UI } from '../common';
 import { HATS } from '../../../content/wardrobe';
 import type { Ctx } from '../common';
 
@@ -24,6 +26,9 @@ function makeFakeCtx(): { ctx: Ctx; rects: RectCall[]; texts: { text: string; x:
     set globalAlpha(v: number) { globalAlpha = v; alphas.push(v); },
     font: '',
     textAlign: 'left',
+    drawImage() {},
+    translate() {},
+    scale() {},
     strokeStyle: '',
     lineWidth: 1,
     save() {},
@@ -42,12 +47,12 @@ function makeFakeCtx(): { ctx: Ctx; rects: RectCall[]; texts: { text: string; x:
 }
 
 describe('drawPerson 모자 픽셀 경계', () => {
-  it('60종 모든 모자의 fillRect 좌표가 person(16x22, 원점 7,21) 경계 안에 들어간다', () => {
+  it('61종 모든 모자의 fillRect 좌표가 person(16x22, 원점 7,21) 경계 안에 들어간다', () => {
     const px = 7;
     const py = 21;
     // drawPerson 호출 시 머리, 몸통, 바지 외에 모자가 그리는 rect만 추출
     const base = makeFakeCtx();
-    drawPerson(base.ctx, px, py, { shirt: 0, pants: 0, hat: null });
+    drawPerson(base.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: null, costume: null });
     // 모자 없을 때는 머리(1), 머리카락(2), 셔츠(1), 바지(1) = 5개
     expect(base.rects.length).toBe(5);
 
@@ -55,7 +60,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
 
     for (const hat of HATS) {
       const { ctx, rects } = makeFakeCtx();
-      drawPerson(ctx, px, py, { shirt: 0, pants: 0, hat: hat.id });
+      drawPerson(ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: hat.id, costume: null });
       // 머리(index 0), 모자(index 1 .. length-3), 셔츠(length-2), 바지(length-1)
       const hatRects = rects.slice(1, -2);
       expect(hatRects.length, `${hat.id} hatRects`).toBeGreaterThan(0);
@@ -64,7 +69,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
         expect(r.x, `${hat.id} x`).toBeGreaterThanOrEqual(px - 6);
         expect(r.x + r.w, `${hat.id} x+w`).toBeLessThanOrEqual(px + 8);
         expect(r.y, `${hat.id} y`).toBeGreaterThanOrEqual(py - 20);
-        expect(r.y + r.h, `${hat.id} y+h`).toBeLessThanOrEqual(py - 13);
+        expect(r.y + r.h, `${hat.id} y+h`).toBeLessThanOrEqual(py - (hat.id === 'snowman-head' ? 10 : 13));
       }
 
       if (hat.source === 'achievement') {
@@ -76,7 +81,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
     expect(achSignatures.size).toBe(52);
 
     const santa = makeFakeCtx();
-    drawPerson(santa.ctx, px, py, { shirt: 0, pants: 0, hat: 'santa-hat' });
+    drawPerson(santa.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: 'santa-hat', costume: null });
     const santaRects = santa.rects.slice(1, -2);
     expect(santaRects.some(r => r.color === '#c62828')).toBe(true);
     expect(santaRects.some(r => r.color === '#eceff1')).toBe(true);
@@ -92,7 +97,7 @@ describe('drawHead 모자 픽셀 경계 (headOnly 12x10)', () => {
 
     for (const hatId of [null, ...HATS.map(hat => hat.id)]) {
       const { ctx, rects } = makeFakeCtx();
-      drawHead(ctx, hx, hy, { shirt: 0, pants: 0, hat: hatId });
+      drawHead(ctx, hx, hy, { shirt: 0, pants: 0, outfit: 'default', hat: hatId, costume: null });
       expect(rects.length, `${hatId ?? 'none'} rects`).toBeGreaterThan(0);
       for (const r of rects) {
         expect(r.x, `${hatId ?? 'none'} x`).toBeGreaterThanOrEqual(0);
@@ -122,5 +127,123 @@ describe('drawOtherPerson 도보 타 플레이어 렌더링', () => {
     }, 1.0);
     expect(stale.alphas[0]).toBeLessThan(0.5);
     expect(stale.rects.some(r => r.color === '#e53935')).toBe(false);
+  });
+});
+
+describe('drawOtherShip 필드 타 플레이어 배', () => {
+  const base = { x: 100, y: 120, nick: '강태공', line: false, stale: false, boat: 5 };
+
+  it('길드가 없으면 닉네임만 이름표 자리에 그린다', () => {
+    const c = makeFakeCtx();
+    drawOtherShip(c.ctx, base, 0);
+    const nameY = fieldBoatLayout(5, 100, 120, 0).nameY;
+    expect(c.texts.filter(t => t.text === '강태공').map(t => t.y)).toContain(nameY);
+    expect(c.texts.length).toBe(2); // 글자와 그림자
+  });
+
+  it('길드가 있으면 닉네임 아래 작은 한 줄로 길드 이름을 길드 채팅 색으로 그린다', () => {
+    const c = makeFakeCtx();
+    const colors: string[] = [];
+    Object.defineProperty(c.ctx, 'fillStyle', {
+      get: () => colors[colors.length - 1],
+      set: (v: string) => { colors.push(v); },
+    });
+    const texts: string[] = [];
+    c.ctx.fillText = ((s: string) => { texts.push(`${s}|${colors[colors.length - 1]}`); }) as typeof c.ctx.fillText;
+    drawOtherShip(c.ctx, { ...base, guild: '등대지기', bubble: '안녕' }, 0);
+    expect(texts).toContain(`등대지기|${UI.guild}`);
+    expect(UI.guild).toBe('#d9b3ff');
+  });
+
+  it('길드 줄은 이름표 자리, 닉네임은 그 위, 말풍선은 길드 줄만큼 더 올라간다', () => {
+    const c = makeFakeCtx();
+    drawOtherShip(c.ctx, { ...base, guild: '등대지기', bubble: '안녕', }, 0);
+    const lay = nameplateLayout(fieldBoatLayout(5, 100, 120, 0).nameY, true);
+    const y = (s: string) => c.texts.filter(t => t.text === s).at(-1)!.y; // 그림자 다음에 본 글자
+    expect(y('강태공')).toBe(lay.nickY);
+    expect(y('등대지기')).toBe(lay.guildY);
+    expect(y('안녕')).toBe(lay.bubbleY - 1);
+  });
+
+  it('길드가 null이거나 빈 문자열이면 길드 줄이 없다', () => {
+    for (const guild of [null, '']) {
+      const c = makeFakeCtx();
+      drawOtherShip(c.ctx, { ...base, guild }, 0);
+      expect(c.texts.length).toBe(2);
+    }
+  });
+
+  it('배 단계가 없으면 1단계로 그린다', () => {
+    const a = makeFakeCtx(), b = makeFakeCtx();
+    drawOtherShip(a.ctx, { x: 10, y: 50, nick: 'a', line: false, stale: false }, 0);
+    drawOtherShip(b.ctx, { x: 10, y: 50, nick: 'a', line: false, stale: false, boat: 1 }, 0);
+    expect(a.rects).toEqual(b.rects);
+  });
+});
+
+describe('drawBoat', () => {
+  it('단계가 주어지면 그 단계의 서는 열 발 자리에 사람을 세운다', () => {
+    const c = makeFakeCtx();
+    drawBoat(c.ctx, 100, 120, 0, undefined, 4);
+    const l = fieldBoatLayout(4, 100, 120, 0);
+    // 셔츠 사각형 왼쪽 위 = (footX - 3, footY - 10)
+    expect(c.rects.some(r => r.x === l.footX - 3 && r.y === l.footY - 10 && r.w === 6 && r.h === 7)).toBe(true);
+  });
+});
+
+
+describe('drawCostume 전신 코스튬', () => {
+  it('전신은 사람 16×22 캔버스(x-7..x+7, y-21..y) 안에 들어간다', () => {
+    const px = 7;
+    const py = 21;
+    const { ctx, rects } = makeFakeCtx();
+    drawCostume(ctx, px, py, 'snowman', 'full');
+    expect(rects.length).toBeGreaterThan(10);
+    for (const r of rects) {
+      expect(r.x).toBeGreaterThanOrEqual(px - 7);
+      expect(r.x + r.w).toBeLessThanOrEqual(px + 7);
+      expect(r.y).toBeGreaterThanOrEqual(py - 21);
+      expect(r.y + r.h).toBeLessThanOrEqual(py);
+    }
+  });
+
+  it('전신은 두 덩이·나뭇가지 팔 세 갈래·목도리·양동이·당근 코·숯눈과 단추를 그린다', () => {
+    const { ctx, rects } = makeFakeCtx();
+    drawCostume(ctx, 20, 20, 'snowman', 'full');
+    // 아래 뚱뚱한 몸 12×8, 위 머리 8×6 — 가운데 눈덩이는 두지 않는다
+    expect(rects.some(r => r.w === 12 && r.h === 8 && r.color === '#edf5fc')).toBe(true);
+    expect(rects.some(r => r.w === 8 && r.h === 6 && r.color === '#edf5fc')).toBe(true);
+    // 목도리, 양동이 깃 10×1과 몸 6×3, 당근 코, 나뭇가지, 숯
+    expect(rects.some(r => r.color === '#e53935')).toBe(true);
+    expect(rects.some(r => r.w === 10 && r.h === 1 && r.color === '#263238')).toBe(true);
+    expect(rects.some(r => r.w === 6 && r.h === 3 && r.color === '#263238')).toBe(true);
+    expect(rects.some(r => r.color === '#ff7043')).toBe(true);
+    expect(rects.some(r => r.color === '#6d4c41')).toBe(true);
+    expect(rects.some(r => r.color === '#182540')).toBe(true);
+    // 두 팔과 양쪽 세 갈래 손 — 나뭇가지 rect 여섯 개
+    expect(rects.filter(r => r.color === '#6d4c41')).toHaveLength(6);
+    // 왼쪽 바깥 열과 오른쪽 바깥 열에 위·가운데·아래 세 갈래가 걸친다
+    expect(rects.filter(r => r.color === '#6d4c41' && r.x <= 13 && r.x + r.w >= 14)).toHaveLength(3);
+    expect(rects.filter(r => r.color === '#6d4c41' && r.x <= 26 && r.x + r.w >= 27)).toHaveLength(3);
+  });
+
+  it('drawPerson은 코스튬이 있으면 shirt·pants·hat·outfit을 읽지 않고 코스튬만 그린다', () => {
+    const a = makeFakeCtx();
+    const b = makeFakeCtx();
+    drawPerson(a.ctx, 20, 20, { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman' });
+    drawPerson(b.ctx, 20, 20, { shirt: 11, pants: 11, outfit: 'coat', hat: 'cap-black', costume: 'snowman' });
+    expect(a.rects).toEqual(b.rects);
+  });
+
+  it('drawHead는 코스튬이 있으면 머리만 그리고 몸이 없다', () => {
+    const { ctx, rects } = makeFakeCtx();
+    drawHead(ctx, 6, 10, { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman' });
+    for (const r of rects) {
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.w).toBeLessThanOrEqual(12);
+      expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.y + r.h).toBeLessThanOrEqual(10);
+    }
+    expect(rects.some(r => r.w === 12 && r.h === 8)).toBe(false);
   });
 });

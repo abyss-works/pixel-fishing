@@ -5,8 +5,8 @@ import {
   GUILD_BONUS_NAME, GUILD_ENHANCE_LOCK_NOTE, GUILD_JOIN_MODE_TEXT, GUILD_LEAVE_COOLDOWN_NOTE, GUILD_LEVEL_HELP,
   PUBLIC_GUILD_SORT_OPTIONS, dailyContributionRows, GUILD_ERROR_TEXT, bonusEffectText, bonusEffectValue,
   bonusRows, donateDisabledReason, enhanceInvestState, enhancePoolSummary, enhanceResetCostRows, enhanceResetState,
-  growthBar, growthTotalText, guildActivityText, guildAlertText, guildLinkUrl, inviteDialogView, inviteShareText, leaveConfirm, leaveOutcome,
-  logbookDays, memberActions, memberConfirm, memberName, memberRows, personalNodes, publicJoinConfirm, renameButtonState, requestRows, splitMembers,
+  growthBar, growthTotalText, guildActivityText, guildAlertText, guildCooldownInfo, guildErrorText, guildLinkUrl, inviteDialogView, inviteShareText, leaveConfirm, leaveOutcome,
+  logbookDays, memberActions, memberConfirm, memberName, memberRows, personalNodes, publicGuildRowState, publicJoinConfirm, renameButtonState, requestRows, splitMembers,
 } from './guild';
 
 const member = (uid: string, role: GuildMemberItem['role'], leftAt: string | null = null): GuildMemberItem =>
@@ -40,9 +40,10 @@ describe('길드 화면 모델', () => {
     expect(GUILD_JOIN_MODE_TEXT.closed).toEqual({ name: '닫힘', desc: '새 길드원을 받지 않아요.' });
   });
 
-  it('초대 링크는 서비스 주소에 /g/코드를 붙이고, 복사 문구는 권유 문구(비었으면 기본 문구) 다음 줄에 링크를 둔다', () => {
+  it('초대 링크는 서비스 주소에 /g/코드를 붙이고, 키를 넣으면 조각으로 덧붙인다. 복사 문구는 권유 문구(비었으면 기본 문구) 다음 줄에 링크를 둔다', () => {
     const url = guildLinkUrl('https://pf.dev', 'K7QX2MAB');
     expect(url).toBe('https://pf.dev/g/K7QX2MAB');
+    expect(guildLinkUrl('https://pf.dev', 'K7QX2MAB', 'InviteKey_0123456789ab')).toBe('https://pf.dev/g/K7QX2MAB#InviteKey_0123456789ab');
     expect(inviteShareText(null, url)).toBe('나랑 같이 낚시하자!\nhttps://pf.dev/g/K7QX2MAB');
     expect(inviteShareText('같이 가요', url)).toBe('같이 가요\nhttps://pf.dev/g/K7QX2MAB');
   });
@@ -97,9 +98,24 @@ describe('길드 화면 모델', () => {
   it('서버 거부 코드마다 안내 문장이 있다', () => {
     for (const code of ['bad-name', 'name-taken', 'already-in-guild', 'bad-code', 'guild-full', 'not-leader', 'handover-first', 'account-only',
       'not-enough-gold', 'bonus-locked', 'rank-maxed', 'bad-amount', 'restricted', 'same-name', 'renamed-today',
-      'enhance-locked', 'no-enhance-points', 'enhance-maxed', 'no-enhance-used']) {
+      'enhance-locked', 'no-enhance-points', 'enhance-maxed', 'no-enhance-used', 'rejoin-cooldown']) {
       expect(GUILD_ERROR_TEXT[code]).toBeTruthy();
     }
+  });
+
+  it('재가입 대기 안내와 오류 문구를 계산한다', () => {
+    const now = Date.parse('2026-11-27T00:00:00.000Z');
+    expect(guildCooldownInfo(null, now)).toEqual({ active: false, remainingMs: 0, remainingText: null });
+    expect(guildCooldownInfo('2026-11-27T00:00:00.000Z', now)).toEqual({ active: false, remainingMs: 0, remainingText: null });
+    expect(guildCooldownInfo('2026-11-27T19:42:00.000Z', now)).toEqual({
+      active: true,
+      remainingMs: 19 * 3_600_000 + 42 * 60_000,
+      remainingText: '19시간 42분',
+    });
+
+    expect(guildErrorText('rejoin-cooldown', 'approve', '19시간 42분')).toBe('신청한 플레이어가 재가입 대기 중이라 승인할 수 없어요.');
+    expect(guildErrorText('rejoin-cooldown', 'create', '19시간 42분')).toBe('재가입 대기 중이라 19시간 42분 뒤에 가입하거나 새 길드를 만들 수 있어요.');
+    expect(guildErrorText('rejoin-cooldown', 'join', null)).toBe('재가입 대기 중이라 지금은 가입하거나 새 길드를 만들 수 없어요.');
   });
 
   it('게스트 거부 안내는 태평양 항로 해금을 알린다', () => {
@@ -187,7 +203,7 @@ describe('항해일지', () => {
       [{ text: '가람', tone: 'nick' }, { text: ' 님이 ' }, { text: '네임드 메갈로돈', tone: 'named' }, { text: '을 토벌했어요!' }],
       [{ text: '가람', tone: 'nick' }, { text: ' 님이 ' }, { text: '판매가 보너스', tone: 'skill' }, { text: '에 ' },
         { text: '150,000G', tone: 'num' }, { text: '를 기부했어요.' }],
-      [{ text: '길드 스킬 ' }, { text: '희귀 어종 확률', tone: 'skill' }, { text: '이 ' }, { text: '2', tone: 'num' }, { text: '단계가 됐어요!' }],
+      [{ text: '길드 스킬 ' }, { text: '희귀 어종 출현 비중', tone: 'skill' }, { text: '이 ' }, { text: '2', tone: 'num' }, { text: '단계가 됐어요!' }],
     ]);
   });
 
@@ -223,7 +239,7 @@ describe('길드 이름 바꾸기 화면 모델', () => {
   it('오늘 이미 바꿨으면 막고 다시 바꿀 수 있는 시각을 알린다', () => {
     const s = renameButtonState(now, now, 5_000_000);
     expect(s.disabled).toBe(true);
-    expect(s.reason).toBe('오늘은 이미 이름을 바꿨어요.\n새벽 4시 이후에 다시 바꿀 수 있어요.');
+    expect(s.reason).toBe('오늘은 이미 이름을 바꿨어요.\n새벽 6시 이후에 다시 바꿀 수 있어요.');
   });
 
   it('골드가 모자라면 막고 필요한 골드를 알린다', () => {
@@ -252,7 +268,7 @@ describe('길드 보너스 화면 모델', () => {
   };
 
   it('길드 스킬 이름', () => {
-    expect(Object.values(GUILD_BONUS_NAME)).toEqual(['판매가 보너스', '가방 용량 증가', '네임드 조우 확률', '희귀 어종 확률', '돌연변이 확률']);
+    expect(Object.values(GUILD_BONUS_NAME)).toEqual(['판매가 보너스', '가방 용량 증가', '네임드 조우 확률', '희귀 어종 출현 비중', '돌연변이 출현 비중']);
   });
 
   it('효과 값 — 모든 보너스는 %, 희귀 어종은 일반 어종을 줄이므로 −', () => {
@@ -349,7 +365,7 @@ describe('길드 보너스 화면 모델', () => {
       { id: 1, kind: 'enhance', uid: 'me', nick: '나', detail: 'rare', value: 3, at },
     ], 'me');
     expect(day.items[0].parts.map(p => p.text).join('')).toBe('가람 님이 길드 스킬 강화를 되돌렸어요.');
-    expect(day.items[1].parts.map(p => p.text).join('')).toBe('나 님이 희귀 어종 확률 스킬을 강화 3단계로 올렸어요.');
+    expect(day.items[1].parts.map(p => p.text).join('')).toBe('나 님이 희귀 어종 출현 비중 스킬을 강화 3단계로 올렸어요.');
   });
 
   it('공통과 개인 트랙 효과, 개인 트리 노드, 초기화 비용 단계표, 잠금 안내 상수를 제공한다', () => {
@@ -393,25 +409,27 @@ describe('길드 보너스 화면 모델', () => {
 describe('초대 확인 창', () => {
   const preview = (over: Partial<GuildInvitePreview> = {}): GuildInvitePreview =>
     ({ code: 'K7QX2MAB', name: '새벽선단', level: 3, members: 6, cap: 10, joinMode: 'open', ...over });
+  const invited = (over: Partial<GuildInvitePreview> = {}): GuildInvitePreview => preview({ key: 'valid', ...over });
   const viewer = { account: true, guild: null as string | null };
+  const EXPIRED = { state: 'expired', action: null, text: '링크 기간이 지났어요.\n길드원에게 새 링크를 받아 주세요.' };
 
   it('없는 코드는 찾지 못했다고 알리고 확인만 둔다', () => {
     expect(inviteDialogView(null, viewer, 'link')).toEqual({ state: 'bad', text: '초대 코드를 찾지 못했어요.\n링크가 맞는지 확인해 주세요.', action: null });
   });
 
   it('게스트는 태평양 항로가 열려야 들어갈 수 있다고 알린다', () => {
-    expect(inviteDialogView(preview(), { account: false, guild: null }, 'link')).toMatchObject({ state: 'guest', action: null,
+    expect(inviteDialogView(invited(), { account: false, guild: null }, 'link')).toMatchObject({ state: 'guest', action: null,
       text: '길드는 태평양 항로가 열리면 들어갈 수 있어요.\n계정을 연결하거나 로그인해 항로를 열면 이 창이 다시 떠요.' });
   });
 
   it('다른 길드에 있으면 떠난 뒤에 들어갈 수 있다고 알리고, 같은 길드면 이미 있다고 알린다', () => {
-    expect(inviteDialogView(preview(), { account: true, guild: '심해조합' }, 'link')).toMatchObject({ state: 'member', action: null,
+    expect(inviteDialogView(invited(), { account: true, guild: '심해조합' }, 'link')).toMatchObject({ state: 'member', action: null,
       text: '이미 다른 길드(심해조합)에 있어요.\n지금 길드를 떠난 뒤에 들어갈 수 있어요.' });
-    expect(inviteDialogView(preview(), { account: true, guild: '새벽선단' }, 'link')).toMatchObject({ state: 'member', action: null,
+    expect(inviteDialogView(invited(), { account: true, guild: '새벽선단' }, 'link')).toMatchObject({ state: 'member', action: null,
       text: '이미 새벽선단 길드에 있어요.' });
   });
 
-  it('가입 방식과 인원에 따라 들어가기, 가입 신청, 받지 않음이다', () => {
+  it('코드로 오면 가입 방식과 인원에 따라 들어가기, 가입 신청, 받지 않음이다', () => {
     expect(inviteDialogView(preview(), viewer, 'code')).toEqual({ state: 'open', action: { label: '들어가기' },
       text: '들어가면 길드 채팅과 길드 스킬을 바로 함께 써요.' });
     expect(inviteDialogView(preview({ joinMode: 'approval' }), viewer, 'code')).toEqual({ state: 'approval', action: { label: '가입 신청' },
@@ -421,11 +439,31 @@ describe('초대 확인 창', () => {
     expect(inviteDialogView(preview({ members: 10 }), viewer, 'code')).toEqual({ state: 'full', action: null, text: '길드 인원이 가득 찼어요.' });
   });
 
-  it('초대 링크로 오면 승인 가입 길드도 들어가기이고, 닫힘과 인원 가득은 그대로 받지 않는다', () => {
-    expect(inviteDialogView(preview({ joinMode: 'approval' }), viewer, 'link')).toEqual({ state: 'open', action: { label: '들어가기' },
+  it('유효한 초대 링크로 오면 승인 가입 길드도 승인 없이 들어가기이고, 닫힘과 인원 가득은 그대로 받지 않는다', () => {
+    expect(inviteDialogView(invited({ joinMode: 'approval' }), viewer, 'link')).toEqual({ state: 'open', action: { label: '들어가기' },
+      text: '초대 링크로 들어오면 승인 없이 바로 길드에 들어가요.' });
+    expect(inviteDialogView(invited(), viewer, 'link')).toEqual({ state: 'open', action: { label: '들어가기' },
       text: '들어가면 길드 채팅과 길드 스킬을 바로 함께 써요.' });
-    expect(inviteDialogView(preview({ joinMode: 'closed' }), viewer, 'link')).toMatchObject({ state: 'closed', action: null });
-    expect(inviteDialogView(preview({ joinMode: 'approval', members: 10 }), viewer, 'link')).toMatchObject({ state: 'full', action: null });
+    expect(inviteDialogView(invited({ joinMode: 'closed' }), viewer, 'link')).toMatchObject({ state: 'closed', action: null });
+    expect(inviteDialogView(invited({ joinMode: 'approval', members: 10 }), viewer, 'link')).toMatchObject({ state: 'full', action: null });
+  });
+
+  it('링크에 키가 없거나 만료됐으면 가입 버튼 없이 만료 안내만 보이고, 닫힘과 만석이 키 판정보다 먼저다', () => {
+    expect(inviteDialogView(preview({ joinMode: 'approval' }), viewer, 'link')).toEqual(EXPIRED);
+    expect(inviteDialogView(preview({ joinMode: 'approval', key: 'expired' }), viewer, 'link')).toEqual(EXPIRED);
+    expect(inviteDialogView(preview({ joinMode: 'closed', key: 'expired' }), viewer, 'link')).toMatchObject({ state: 'closed', action: null });
+    expect(inviteDialogView(preview({ members: 10, key: 'expired' }), viewer, 'link')).toMatchObject({ state: 'full', action: null });
+  });
+
+  it('재가입 대기 중이면 유효한 키의 가입 버튼만 비활성화하고 남은 시간 안내를 보인다', () => {
+    expect(inviteDialogView(invited(), { account: true, guild: null, cooldownRemaining: '19시간 42분' }, 'link')).toEqual({
+      state: 'cooldown',
+      action: null,
+      text: '재가입 대기 중이라 19시간 42분 뒤에 가입할 수 있어요.',
+    });
+    expect(inviteDialogView(invited({ joinMode: 'closed' }), { account: true, guild: null, cooldownRemaining: '19시간 42분' }, 'link'))
+      .toMatchObject({ state: 'closed', action: null });
+    expect(inviteDialogView(preview({ key: 'expired' }), { account: true, guild: null, cooldownRemaining: '19시간 42분' }, 'link')).toEqual(EXPIRED);
   });
 });
 
@@ -446,20 +484,101 @@ describe('공개 길드 목록 화면 모델', () => {
     expect(guildActivityText('2026-11-23T12:00:00.000Z', now)).toBe('3일 전');
   });
 
-  it('바로 가입 확인 창 정보에 기존 대기 신청 자동 취소 경고를 조건부로 붙인다', () => {
-    const item = {
-      guildId: 'g1', name: '파도쉼터', level: 7, members: 8, cap: 10,
+  it('바로 가입·승인 신청 확인 창 정보에 기존 대기 신청 취소·변경 경고를 조건부로 붙인다', () => {
+    const openItem = {
+      guildId: 'g1', name: '파도쉼터', level: 7, members: 8, cap: 10, joinMode: 'open' as const,
       pitch: '다 같이 대어 노려요.', lastActivityAt: '2026-11-26T12:00:00.000Z',
     };
-    expect(publicJoinConfirm(item, null)).toMatchObject({
+    const pending = { code: 'ABCD2345', name: '은빛항구', requestedAt: '2026-11-25T00:00:00.000Z' };
+    expect(publicJoinConfirm(openItem, null)).toMatchObject({
+      mode: 'open',
       title: '길드 가입 확인',
-      guild: item,
+      label: '확인',
+      guild: openItem,
       pendingCancelWarn: null,
     });
-    expect(publicJoinConfirm(item, { code: 'ABCD2345', name: '은빛항구', requestedAt: '2026-11-25T00:00:00.000Z' })).toMatchObject({
+    expect(publicJoinConfirm(openItem, pending)).toMatchObject({
+      mode: 'open',
       title: '길드 가입 확인',
-      guild: item,
+      label: '확인',
+      guild: openItem,
+      pendingWarnTitle: '기존 가입 신청 자동 취소',
       pendingCancelWarn: '은빛항구 길드에 보낸 승인 대기 신청은 바로 가입하면 자동으로 취소돼요.',
+    });
+
+    const approvalItem = { ...openItem, guildId: 'g2', name: '심해탐험', joinMode: 'approval' as const };
+    expect(publicJoinConfirm(approvalItem, null)).toMatchObject({
+      mode: 'approval',
+      title: '길드 가입 신청',
+      label: '가입 신청',
+      guild: approvalItem,
+      pendingCancelWarn: null,
+    });
+    expect(publicJoinConfirm(approvalItem, pending)).toMatchObject({
+      mode: 'approval',
+      title: '길드 가입 신청',
+      label: '가입 신청',
+      guild: approvalItem,
+      pendingWarnTitle: '기존 가입 신청 변경',
+      pendingCancelWarn: '은빛항구 길드에 보낸 승인 대기 신청이 사라지고 이 길드로 신청이 바뀌어요.',
+    });
+  });
+
+  it('전체 길드 목록 행의 배지, 버튼, 사유, 툴팁 상태를 소속 여부·가입 방식·정원·재가입 대기에 따라 계산한다', () => {
+    const base = {
+      guildId: 'g1', name: '백경 원정대', level: 12, members: 8, cap: 10, joinMode: 'open' as const,
+      pitch: '함께해요.', lastActivityAt: '2026-11-26T12:00:00.000Z',
+    };
+
+    // 내 길드
+    expect(publicGuildRowState(base, { myGuildId: 'g1' })).toEqual({
+      isOwnGuild: true,
+      badge: { label: '소속 중', tone: 'gold' },
+      action: null,
+    });
+
+    // 소속 중 — 다른 길드(자유/승인/닫힘/만석)
+    expect(publicGuildRowState({ ...base, guildId: 'g2', joinMode: 'open' }, { myGuildId: 'g1' })).toMatchObject({
+      isOwnGuild: false,
+      badge: { label: '자유 가입', tone: 'gold-plain' },
+      action: { label: '가입', disabled: true, primary: false, reason: null, reasonDanger: false, tooltip: '이미 길드에 소속되어 있어요.' },
+    });
+    expect(publicGuildRowState({ ...base, guildId: 'g3', joinMode: 'approval' }, { myGuildId: 'g1' })).toMatchObject({
+      isOwnGuild: false,
+      badge: { label: '승인 가입', tone: 'accent' },
+      action: { label: '가입 신청', disabled: true, primary: false, reason: null, reasonDanger: false, tooltip: '이미 길드에 소속되어 있어요.' },
+    });
+    expect(publicGuildRowState({ ...base, guildId: 'g4', joinMode: 'closed' }, { myGuildId: 'g1' })).toMatchObject({
+      isOwnGuild: false,
+      badge: { label: '닫힘', tone: 'dim' },
+      action: { label: '가입 불가', disabled: true, primary: false, reason: '모집 닫힘', reasonDanger: false, tooltip: '이미 길드에 소속되어 있어요.' },
+    });
+    expect(publicGuildRowState({ ...base, guildId: 'g5', members: 10, cap: 10 }, { myGuildId: 'g1' })).toMatchObject({
+      isOwnGuild: false,
+      badge: { label: '만석', tone: 'danger' },
+      action: { label: '만석', disabled: true, primary: false, reason: '정원 10/10', reasonDanger: true, tooltip: '이미 길드에 소속되어 있어요.' },
+    });
+
+    // 미소속 — 자유/승인/닫힘/만석 + 재가입 대기
+    expect(publicGuildRowState({ ...base, joinMode: undefined }, {})).toMatchObject({
+      badge: { label: '자유 가입', tone: 'gold-plain' },
+      action: { label: '가입', disabled: false, primary: true, reason: null, tooltip: null },
+    });
+    expect(publicGuildRowState({ ...base, joinMode: 'approval' }, {})).toMatchObject({
+      badge: { label: '승인 가입', tone: 'accent' },
+      action: { label: '가입 신청', disabled: false, primary: false, reason: null, tooltip: null },
+    });
+    expect(publicGuildRowState({ ...base, joinMode: 'closed' }, {})).toMatchObject({
+      badge: { label: '닫힘', tone: 'dim' },
+      action: { label: '가입 불가', disabled: true, primary: false, reason: '모집 닫힘', reasonDanger: false, tooltip: null },
+    });
+    expect(publicGuildRowState({ ...base, members: 10, cap: 10 }, {})).toMatchObject({
+      badge: { label: '만석', tone: 'danger' },
+      action: { label: '만석', disabled: true, primary: false, reason: '정원 10/10', reasonDanger: true, tooltip: null },
+    });
+    expect(publicGuildRowState({ ...base, joinMode: 'approval' }, { cooldownTooltip: '재가입 대기 중이라 1시간 뒤에 이용할 수 있어요.' })).toMatchObject({
+      badge: { label: '승인 가입', tone: 'accent' },
+      action: { label: '가입 신청', disabled: true, primary: false, tooltip: '재가입 대기 중이라 1시간 뒤에 이용할 수 있어요.' },
     });
   });
 });

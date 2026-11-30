@@ -29,7 +29,7 @@ const s = vi.hoisted(() => ({
     artifacts: ['abyss-angler', 'mami-wata-mirror'],
     artifactLevels: { 'abyss-angler': 3 },
     hats: ['cap-red', 'straw-hat'],
-    look: { shirt: 1, pants: 0, hat: 'straw-hat' },
+    look: { shirt: 0, pants: 0, outfit: 'fisher', hat: 'straw-hat', costume: null },
     achievements: ['variant-village', 'spot-basic-pond'],
     location: { kind: 'base', id: 'harbor' },
     lastPos: null,
@@ -100,7 +100,7 @@ describe('PlayerInfo', () => {
       artifacts: ['abyss-angler', 'mami-wata-mirror'],
       artifactLevels: { 'abyss-angler': 3 },
       hats: ['cap-red', 'straw-hat'],
-      look: { shirt: 1, pants: 0, hat: 'straw-hat' },
+      look: { shirt: 0, pants: 0, outfit: 'fisher', hat: 'straw-hat', costume: null },
       achievements: ['variant-village', 'spot-basic-pond'],
       location: { kind: 'base', id: 'harbor' },
       lastPos: null,
@@ -119,13 +119,13 @@ describe('PlayerInfo', () => {
     expect(screen.getByText('12,345')).toBeTruthy();
     expect(screen.getByText('Lv.7')).toBeTruthy();
 
-    // 기본 서브탭: 업적
+    // 기본 묶음: 진행 (치장 항목은 가려진다)
     expect(screen.getByRole('meter', { name: /업적 달성/ }).parentElement).toHaveTextContent(`2 / ${ACHIEVEMENTS.length}`);
     const progressItem = ACHIEVEMENTS.find(a => a.id === 'spot-basic-pond')!;
     const cosmeticItem = ACHIEVEMENTS.find(a => a.id === 'variant-village')!;
     const unachievedItem = ACHIEVEMENTS.find(a => a.id === 'spot-full-pond')!;
     expect(screen.getByText(progressItem.name)).toBeTruthy();
-    expect(screen.getByText(cosmeticItem.name)).toBeTruthy();
+    expect(screen.queryByText(cosmeticItem.name)).toBeNull();
     expect(screen.getByText(unachievedItem.name)).toBeTruthy();
 
     // 업적 상세 툴팁 확인
@@ -136,20 +136,26 @@ describe('PlayerInfo', () => {
     expect(achTip).toHaveTextContent('보상');
     fireEvent.mouseLeave(achTrigger);
 
-    // 업적 카테고리 필터(진행/치장) 및 달성만 보기 토글
-    fireEvent.click(screen.getByRole('button', { name: '진행' }));
-    expect(screen.getByText(progressItem.name)).toBeTruthy();
-    expect(screen.queryByText(cosmeticItem.name)).toBeNull();
-
+    // 업적 묶음 전환(진행·전체 누적·구역과 유물·치장) — 받기 절차와 달성만 보기는 없다
+    expect(screen.queryByRole('button', { name: '전체' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '달성만 보기' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '치장' }));
     expect(screen.queryByText(progressItem.name)).toBeNull();
     expect(screen.getByText(cosmeticItem.name)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '전체' }));
-    fireEvent.click(screen.getByRole('button', { name: '달성만 보기' }));
+    fireEvent.click(screen.getByRole('button', { name: '전체 누적' }));
+    expect(screen.getByText('수동 손맛')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /받기/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '구역과 유물' }));
+    expect(screen.getByText('구역별 누적 보너스')).toBeTruthy();
+    expect(screen.getByText('유물 누적 보너스')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /받기/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '진행' }));
     expect(screen.getByText(progressItem.name)).toBeTruthy();
-    expect(screen.getByText(cosmeticItem.name)).toBeTruthy();
-    expect(screen.queryByText(unachievedItem.name)).toBeNull();
+    expect(screen.queryByText(cosmeticItem.name)).toBeNull();
+    expect(screen.queryByRole('button', { name: /받기/ })).toBeNull();
 
     // 두 번째 서브탭: 수집품 (모자 + 유물)
     const permanentHatCount = HATS.filter(h => h.source !== 'event').length;
@@ -295,6 +301,31 @@ describe('PlayerInfo', () => {
     expect(s.profileRetry).toHaveBeenCalledTimes(1);
   });
 
+  it('다른 플레이어를 고르면 이전 채팅 신고 표시를 지운다', async () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: '이 채팅 신고' }));
+    expect(await screen.findByRole('button', { name: '신고함' })).toBeTruthy();
+
+    cleanup();
+    show({ target: { uid: 'u2', nick: '고등어' } });
+    expect(screen.queryByRole('button', { name: '신고함' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '이 채팅 신고' })).toBeNull();
+  });
+
+  it('다른 플레이어를 고르거나 프로필을 다시 읽어도 선택한 서브탭을 유지한다', () => {
+    const { rerender } = show();
+    fireEvent.click(screen.getByRole('button', { name: '도감 진척도' }));
+    expect(screen.getByRole('heading', { name: '해역별 도감' })).toBeTruthy();
+
+    s.loading = true;
+    rerender(<PlayerInfo target={{ uid: 'u2', nick: '고등어' }} self={false} account="me@example.com" setToast={vi.fn()} />);
+    expect(screen.getByText('정보를 불러오는 중이에요.')).toBeTruthy();
+
+    s.loading = false;
+    rerender(<PlayerInfo target={{ uid: 'u2', nick: '고등어' }} self={false} account="me@example.com" setToast={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: '해역별 도감' })).toBeTruthy();
+  });
+
   it('차단 정보를 읽지 못하면 차단 버튼 자리에 안내와 다시 확인 버튼을 보인다', () => {
     s.blocked = null;
     s.modFailed = true;
@@ -314,11 +345,13 @@ describe('PlayerInfo', () => {
     expect(s.friendsRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('달성한 업적이 없을 때 달성만 보기 토글은 빈 상태 안내를 보인다', () => {
+  it('남의 업적 묶음에는 받기 버튼과 달성만 보기 토글이 없다', () => {
     s.profile = { ...s.profile, achievements: [] };
     show();
-    fireEvent.click(screen.getByRole('button', { name: '달성만 보기' }));
-    expect(screen.getByText('달성한 업적이 없어요.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /받기/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: '달성만 보기' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '전체 누적' }));
+    expect(screen.queryByRole('button', { name: /받기/ })).toBeNull();
   });
 
   it('수집품 모자 툴팁과 카드가 이벤트 모자를 이벤트 한정으로 분류하고 총 보유 수에 포함한다', () => {

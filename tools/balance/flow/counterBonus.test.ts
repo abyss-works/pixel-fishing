@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-import { ARTIFACT_MAX_LEVEL } from '../../../src/game/content/artifacts';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { ARTIFACT_MAX_LEVEL, artifactLevelCost, artifactsOfZone } from '../../../src/game/content/artifacts';
 import { CUMULATIVE_BONUS_SERIES } from '../../../src/game/content/achievements';
 import { FISH } from '../../../src/game/content/fish';
 import { SPOTS } from '../../../src/game/content/spots';
@@ -10,6 +10,8 @@ import { ZONE_IDS } from '../../../src/game/content/zones';
 import { rng } from '../model';
 import { createCounterBonusTracker, isValidCounterKey, loadCounterBonus, parseCounterBonus } from './counterBonus';
 import type { CounterBonusConfig } from './counterBonus';
+
+vi.setConfig({ testTimeout: 120_000 });
 import { RECIPES, effectPlan } from './cooking';
 import { daysReport } from './days';
 import { bigMarksDist, transitionDist } from './dist';
@@ -62,9 +64,9 @@ describe('카운터 보너스 JSON 스키마 검증', () => {
     expect(cfg.artifacts).toEqual({ 'outer-isle-sinker': 5, 'elder-scale': 5 });
   });
 
-  it('바다 6구역 누적 보너스 18종(낮 전설·밤 전설·돌연변이)의 도감 카운터 키를 허용하고 village 및 미등록 구역을 거부한다', () => {
+  it('바다 7구역 누적 보너스 21종(낮 전설·밤 전설·돌연변이)의 도감 카운터 키를 허용하고 village 및 미등록 구역을 거부한다', () => {
     const seaZoneSeries = CUMULATIVE_BONUS_SERIES.filter(s => s.scope === 'zone');
-    expect(seaZoneSeries).toHaveLength(18);
+    expect(seaZoneSeries).toHaveLength(21);
     const rules = seaZoneSeries.map(s => {
       const m = s.metric;
       const counter = m.kind === 'dexZoneLegendarySum'
@@ -80,7 +82,7 @@ describe('카운터 보너스 JSON 스키마 검증', () => {
       };
     });
     const cfg = parseCounterBonus({ rules });
-    expect(cfg.rules).toHaveLength(18);
+    expect(cfg.rules).toHaveLength(21);
 
     for (const zone of ZONE_IDS.filter(z => z !== 'village')) {
       expect(isValidCounterKey(`dex.legendary.day.${zone}`)).toBe(true);
@@ -376,7 +378,7 @@ describe('--counter-bonus CLI 및 보고서 연동', () => {
     const distJson = JSON.parse(runCli(['dist', '--counter-bonus', file, '--big-marks', '20,50', '--trials', '3', '--seed', '7', '--json']).stdout);
     expect(distJson.options.counterBonus).toBeDefined();
     expect(distJson.dist.bigMarks.rows).toHaveLength(2);
-  });
+  }, 15_000);
 
   it('plan과 카운터 보너스 합산 결과가 유효 범위를 벗어나면 오류로 거부한다', () => {
     const overBitePlan = effectPlan({ effect: { ...NO_EFFECT, bite: 0.6 }, fromBoat: 0 });
@@ -407,5 +409,57 @@ describe('--counter-bonus CLI 및 보고서 연동', () => {
       expect(row.hours).toBeNull();
       expect(row.days).toBeNull();
     }
+  });
+
+  it('사전 누적 검증은 sell·move·size 합산이 -100% 이하일 때 거부하고 구역별 artifactBoost를 분리 합산한다', () => {
+    expect(() => parseCounterBonus({
+      rules: [{ counter: 'catch.auto', thresholds: [1, 2], effects: [{ sell: -0.6 }, { sell: -0.5 }] }],
+    })).toThrow(/판매가/);
+    expect(() => parseCounterBonus({
+      rules: [{ counter: 'catch.auto', thresholds: [1, 2], effects: [{ move: -0.6 }, { move: -0.4 }] }],
+    })).toThrow(/이동/);
+    expect(() => parseCounterBonus({
+      rules: [{ counter: 'catch.auto', thresholds: [1, 2], effects: [{ size: -0.7 }, { size: -0.4 }] }],
+    })).toThrow(/크기/);
+
+    // 다른 구역(village)의 artifactBoost가 pacific 해역의 유물 입질 단축 합산에 섞여 100% 이상으로 오판되지 않아야 한다
+    const cfg = parseCounterBonus({
+      artifacts: 'all:5',
+      rules: [
+        { counter: 'catch.auto', thresholds: [1], effects: [{ artifactBoost: 1, zone: 'village' }] },
+        { counter: 'manual.total', thresholds: [1], effects: [{ bite: 0.7, zone: 'pacific' }] },
+      ],
+    });
+    expect(cfg.rules).toHaveLength(2);
+  });
+
+  it('초기 보유 유물 레벨을 반영해 남은 재료만큼만 네임드 토벌 시 maxArtifact에 닿는다', () => {
+    const pacificArt = artifactsOfZone('pacific').find(a => a.grade !== 'legendary')!;
+    const tracker = createCounterBonusTracker(parseCounterBonus({
+      artifacts: { [pacificArt.id]: ARTIFACT_MAX_LEVEL - 1 },
+      rules: [{ counter: 'maxArtifact', thresholds: [1], effects: [{ bite: 0.05 }] }],
+    }));
+    const needed = artifactLevelCost(ARTIFACT_MAX_LEVEL);
+    for (let i = 0; i < needed - 1; i++) {
+      tracker.recordNamedClear('pacific');
+      expect(tracker.evaluate(i + 1, 'sea')).toBe(false);
+    }
+    tracker.recordNamedClear('pacific');
+    expect(tracker.evaluate(needed, 'sea')).toBe(true);
+    expect(tracker.unlocks).toHaveLength(1);
+    expect(tracker.unlocks[0].counter).toBe('maxArtifact');
+  });
+
+  it('named 보너스가 활성화되면 의뢰 시뮬레이션의 네임드 토벌 소요가 줄어든다', () => {
+    const base = simulate({ axis: 'idle', bounty: true, maxDays: 40 });
+    const withNamed = simulate({
+      axis: 'idle',
+      bounty: true,
+      maxDays: 40,
+      counterBonus: parseCounterBonus({
+        rules: [{ counter: 'catch.auto', thresholds: [1], effects: [{ named: 1.0 }] }],
+      }),
+    });
+    expect(withNamed.arrivals.at(-1)!.hours).not.toBe(base.arrivals.at(-1)!.hours);
   });
 });

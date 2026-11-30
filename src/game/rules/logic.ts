@@ -13,7 +13,8 @@ import type { RarityId } from '../content/rarity.js';
 import { spotById } from '../content/spots.js';
 import { rarityWeightOf, stableRarityShare } from '../content/rarityWeights.js';
 import type { SpotId } from '../content/spots.js';
-import type { LocationRef, RegionId } from '../content/places.js';
+import type { BaseId, LocationRef, RegionId } from '../content/places.js';
+import { isKnownLocation } from '../content/places.js';
 import { FISH } from '../content/fish.js';
 import type { Fish, FormId } from '../content/fish.js';
 import { BOATS, MAX_BOAT, WALK_BAG_CAP, boatAt } from '../content/boats.js';
@@ -27,7 +28,7 @@ import type { ArtifactHolder } from './artifactLevel.js';
 import { namedById } from '../content/named.js';
 import { isTutorialId } from '../content/tutorials.js';
 import type { TutorialId } from '../content/tutorials.js';
-import { DEFAULT_LOOK, hatById, safeLook } from '../content/wardrobe.js';
+import { DEFAULT_LOOK, LEGACY_SNOWMAN_ITEMS, PANTS_COLORS, SHIRT_COLORS, hatById, inPalette, isStarterOutfit, safeCostumes, safeLook, safeOutfits } from '../content/wardrobe.js';
 import type { Look } from '../content/wardrobe.js';
 import { isAchievementCounterKey } from '../content/achievements.js';
 import type { AchievementCounters, AchievementMap } from '../content/achievements.js';
@@ -49,6 +50,8 @@ export type { Rarity, RarityId } from '../content/rarity.js';
 export { SPOTS, powerReqOf } from '../content/spots.js';
 export { rarityWeightOf } from '../content/rarityWeights.js';
 export type { Spot, SpotId } from '../content/spots.js';
+export { catalogFishById, catalogFishOfSpot, catalogValueOf } from '../content/catalog.js';
+export type { CatalogFish, CatchValue, FishCatalogKind } from '../content/catalog.js';
 export { FISH } from '../content/fish.js';
 export type { Fish, FormId } from '../content/fish.js';
 export { BOATS, MAX_BOAT, WALK_BAG_CAP, boatNameOf } from '../content/boats.js';
@@ -126,6 +129,8 @@ export interface GameState {
   /** 마지막으로 있던 곳 — 새로고침하면 여기서 재개한다(좌표 없이 지역 spawn에서).
    *  전에는 클라 `useState`였어서 태평양에서 새로고침하면 집으로 돌아갔다. */
   location: LocationRef;
+  /** 이벤트 구역에 들어가기 전 장소 — 퇴장하면 여기로 돌아가고 비운다. 이벤트 구역 밖이면 null */
+  eventReturn: LocationRef | null;
   /** 가 본 지역 — 업적("모든 지역 방문")의 근거. events가 아니라 상태에 두는 이유:
    *  events는 보관주기 정책 대상이라 지워지면 진행도가 증발한다
    *  통계의 수명은 이벤트 스트림의 수명과 분리한다.
@@ -160,10 +165,14 @@ export interface GameState {
   firstCatch: FirstCatch;
   /** 본 튜토리얼 — 트리거마다 한 번만 뜨게 한다. 세이브 v8에 접어서 도입(없으면 빈 목록) */
   tutorials: TutorialId[];
-  /** 캐릭터 외형 — 웃옷·바지 팔레트 번호와 쓴 모자. 세이브 v8에 접어서 도입(없으면 기본 외형) */
+  /** 캐릭터 외형 — 입은 의상과 쓴 모자. 세이브 v8에 접어서 도입(없으면 기본 외형) */
   look: Look;
   /** 가진 모자 id — 쓴 모자(look.hat)는 이 목록에 있다. 없으면 빈 목록 */
   hats: string[];
+  /** 산 골드 의상 id — 시작 의상은 여기 없다. 없으면 빈 목록 */
+  outfits: string[];
+  /** 보유 코스튬 id — 전신 코스튬 보상으로 받는다. 없으면 빈 목록 */
+  costumes: string[];
   /** 업적 상태 — id에서 수령 가능·수령 완료로. 모르는 업적 id도 보존한다 */
   achievements: AchievementMap;
   /** 업적 카운터 — 런타임·패치 전달용 */
@@ -176,7 +185,7 @@ export interface GameState {
   autoLockedIds: Record<string, string>;
   /** 오늘의 운세 — 굴린 게임 날짜에 고정된다. 첫 판정(catch·sell)에서 서버가 굴리고, 그날 안에서는 불변 */
   fortune: DailyFortune | null;
-  /** 사용 중인 비약 — 비약 id → 효과가 지속되는 게임 날짜(YYYY-MM-DD, KST 04:00 경계) */
+  /** 사용 중인 비약 — 비약 id → 효과가 지속되는 게임 날짜(YYYY-MM-DD, KST 06:00 경계) */
   potions: Record<string, string>;
 }
 
@@ -201,15 +210,15 @@ export function rodStats(level: number): RodStats {
 
 // 추첨 — 모든 판정이 가중치 추첨(pickWeighted)이다. 캐치 한 번의 순서:
 //   ① 네임드 조우(namedWeightsOf) → ② 등급(rarityDrawWeights) → ③ 어종(fishDrawWeight) → 크기 → ④ 폼(mutationWeightsOf)
-//   등급 가중치는 해역의 **절대치**다(수역 덮어쓰기, 없으면 지역 단계 프리셋 — 만분율, 일반은 나머지). 분모는 그 해역에
-//   있는 등급 가중치의 합이라 해역마다 다르다. 일반 다이얼(commonMult ÷ rareMult — 판정 배수·방치 부스트·
+//   등급 가중치는 해역의 **절대치**다(수역 덮어쓰기, 없으면 지역 단계 프리셋 — 합 50000, 일반은 나머지). 분모는 그 해역에
+//   있는 등급 가중치의 합이라 해역마다 다르다. 일반 다이얼(commonMult ÷ rareMult — 판정 배수·방치 기준·
 //   해역 게이트)는 일반 등급 가중치에만 곱한다. 어종 가중치는 같은 등급 안의 배분이다(기본 1).
 //   열람용으로 등급×어종을 한 줄로 펼친 값은 drawRows·goldEV가 쓴다.
 
 /** 추첨 시뮬레이션 옵션 — 미지정 필드는 현행 규칙값. 관리자 샌드박스 전용 오버라이드 포함. */
 export interface DrawOptions {
   rareMult?: number;                     // 일반 가중치 ÷rareMult (판정 배수)
-  commonMult?: number;                   // 일반 가중치 ×commonMult (방치 부스트·게이트 페널티)
+  commonMult?: number;                   // 일반 가중치 ×commonMult (파워 게이트·방치 기준)
   /** 등급 예산 오버라이드 — 샌드박스용(저장 안 됨). 미지 등급은 수역 값 */
   budgets?: Partial<Record<RarityId, number>>;
   /** 개체 가중치 오버라이드 — fishId → 가중치(기본 1). 등급 내 배분 비율을 바꾼다 */
@@ -220,7 +229,7 @@ export interface DrawOptions {
   /** 밤 깊이(0~1) — 낮 0, 밤 시작(22:00) 0 → 정점(02:00) 1 → 06:00 0. 미지정 시 1 */
   nightDepth?: number;
   /** 등급 가중치에 걸리는 보너스 효과의 합(미끼 +, 길드 희귀 어종 보너스 −). 등급마다 (1 + 합)을 한 번 곱한다.
-   *  효과는 addGradeEffect로 더하고, 다이얼(판정·방치·페널티)과는 곱한다 */
+   *  효과는 addGradeEffect로 더하고, 다이얼(판정·방치 기준·파워 미달)과는 곱한다 */
   weightEffects?: Partial<Record<RarityId, number>>;
   /** 행운 배수 — 희귀 이상 등급 가중치에 곱하는 최종 배수(풍어운·만선 대길·비약). 다른 보너스를 다 적용한 마지막 곱이다 */
   rarityLuck?: number;
@@ -499,6 +508,7 @@ export function newState(): GameState {
     bag: [], exhibit: [], dex: {},
     coupons: [],
     location: { kind: 'region', id: 'village' },
+    eventReturn: null,
     visited: [],
     artifacts: [],
     items: {},
@@ -513,6 +523,8 @@ export function newState(): GameState {
     tutorials: [],
     look: DEFAULT_LOOK,
     hats: [],
+    outfits: [],
+    costumes: [],
     achievements: {},
     achievementCounters: {},
     clearedNamed: [],
@@ -1102,8 +1114,9 @@ function safeBaitRefund(v: unknown): BaitRefund | null {
   return Object.keys(items).length > 0 ? { gold: r.gold, items } : null;
 }
 
-// 위치 위생 — 모르는 값이면 집으로. 지역 id 목록을 여기서 검사하지 않는 이유:
-// 어느 지역이 존재하는지는 world 소관이고 game은 그걸 보지 않는다(의존 단방향).
+// 위치 위생 — 모르는 값이면 집으로. 지역 id만 존재를 검사하지 않고 통과시킨다:
+// 세이브 위생은 형태의 복구고, 없는 목적지의 이동을 거부하는 행동 검증은
+// travel 액션 처리의 isKnownLocation이 따로 한다.
 // **런타임 문자열 통과** — 구세이브의 구 지역 id(ocean 등)도 형태만 맞으면 그대로 남긴다.
 // 없는 지역이 들어와도 부팅 시 App이 팩을 못 찾으면 고향 항구로 떨어진다(sceneOf).
 function safeLocation(v: unknown): LocationRef {
@@ -1117,6 +1130,16 @@ function safeLocation(v: unknown): LocationRef {
     }
   }
   return { kind: 'base', id: 'home' };
+}
+
+// 이벤트 구역 복귀 장소 위생 — 실제 있는 장소 가운데 이벤트 구역이 아닌 곳만 살린다.
+// 없거나 손상된 값은 null로 두어 퇴장 시 배 단계에 따른 기본 복귀를 쓴다.
+function safeEventReturn(v: unknown): LocationRef | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const l = v as Partial<LocationRef>;
+  if (typeof l.id !== 'string' || !isKnownLocation({ kind: l.kind ?? '', id: l.id })) return null;
+  if (l.kind === 'region') return l.id === 'championship' ? null : { kind: 'region', id: l.id as RegionId };
+  return { kind: 'base', id: l.id as BaseId };
 }
 
 // 개체 위생 — uid/fishId/form이 성립하지 않는 항목은 버린다 (손상 세이브·수입 방어)
@@ -1195,8 +1218,12 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     v++;
   }
   // 최종 위생 처리 — 손상된 필드는 기본값으로
-  const hats = safeHats(s.hats);
-  const look = safeLook(s.look);
+  // 은퇴한 눈사람 세트는 위생 함수가 legacy id를 버리기 전에 먼저 코스튬으로 옮긴다.
+  const retired = retireSnowmanSet(s);
+  const hats = safeHats(retired.hats);
+  const outfits = safeOutfits(retired.outfits);
+  const costumes = safeCostumes(retired.costumes);
+  const look = safeLook(retired.look);
   const dex = safeDex(s.dex);
   const fame = typeof s.fame === 'number' ? s.fame : 0;
   const cooking = safeCooking(s.cooking, uidGen);
@@ -1211,6 +1238,7 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     dex,
     coupons: safeStrings(s.coupons),
     location: safeLocation(s.location),
+    eventReturn: safeEventReturn(s.eventReturn),
     visited: safeStrings(s.visited) as RegionId[],
     artifacts: safeStrings(s.artifacts),
     ...safeArtifactLevels(s.artifactLevels, safeStrings(s.artifacts)),
@@ -1224,8 +1252,10 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     namedPity: safeNamedPity(s.namedPity),
     firstCatch: safeFirstCatch(s.firstCatch, dex, fame),
     tutorials: Array.isArray(s.tutorials) ? s.tutorials.filter(isTutorialId) : [],
-    look: look.hat === null || hats.includes(look.hat) ? look : { ...look, hat: null },
+    look: sanitizeLook(look, hats, outfits, costumes),
     hats,
+    outfits,
+    costumes,
     achievements: safeAchievements(s.achievements),
     achievementCounters: safeAchievementCounters(s.achievementCounters),
     clearedNamed: safeStrings(s.clearedNamed),
@@ -1234,6 +1264,48 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     fortune: safeFortune(s.fortune),
     potions: safePotions(s.potions),
   };
+}
+
+/** 은퇴한 눈사람 세트를 코스튬으로 옮긴다 — 보유·착용 어느 쪽이든 legacy가 있으면 `snowman`을 지급한다.
+ *  legacy id는 목록과 외형에서 지우고, 착용 중이었고 이미 코스튬이 없으면 `snowman`을 입힌다.
+ *  legacy가 없으면 원본을 그대로 돌려준다. 같은 세이브를 다시 이관해도 결과가 같다. */
+function retireSnowmanSet(s: AnySave): AnySave {
+  const hats = Array.isArray(s.hats) ? s.hats : null;
+  const outfits = Array.isArray(s.outfits) ? s.outfits : null;
+  const legacyHatOwned = hats?.some(h => typeof h === 'string' && LEGACY_SNOWMAN_ITEMS[h] !== undefined) ?? false;
+  const legacyOutfitOwned = outfits?.some(o => typeof o === 'string' && LEGACY_SNOWMAN_ITEMS[o] !== undefined) ?? false;
+  const rec = typeof s.look === 'object' && s.look !== null ? s.look as Record<string, unknown> : null;
+  const wearingHat = rec?.hat === 'snowman-head';
+  const wearingOutfit = rec?.outfit === 'snowman-body';
+  if (!legacyHatOwned && !legacyOutfitOwned && !wearingHat && !wearingOutfit) return s;
+
+  const costumes = Array.isArray(s.costumes) ? [...s.costumes] : [];
+  if (!costumes.includes('snowman')) costumes.push('snowman');
+  const look = rec === null ? s.look : {
+    ...rec,
+    ...(wearingHat ? { hat: null } : {}),
+    ...(wearingOutfit ? { outfit: 'base' } : {}),
+    ...((wearingHat || wearingOutfit) && (rec.costume === undefined || rec.costume === null)
+      ? { costume: 'snowman' } : {}),
+  };
+  return {
+    ...s,
+    ...(hats ? { hats: hats.filter(h => !(typeof h === 'string' && LEGACY_SNOWMAN_ITEMS[h] !== undefined)) } : {}),
+    ...(outfits ? { outfits: outfits.filter(o => !(typeof o === 'string' && LEGACY_SNOWMAN_ITEMS[o] !== undefined)) } : {}),
+    costumes,
+    look,
+  };
+}
+
+/** 외형 위생 — 모자는 보유 목록에 있어야 하고, 의상은 시작 의상이거나 보유 목록에 있어야 한다.
+ *  코스튬도 보유 목록에 있어야 한다. 어긋나면 각각 모자 없음·기본 의상·코스튬 없음으로 되돌린다 */
+function sanitizeLook(look: Look, hats: readonly string[], outfits: readonly string[], costumes: readonly string[]): Look {
+  const hat = look.hat === null || hats.includes(look.hat) ? look.hat : null;
+  const outfit = isStarterOutfit(look.outfit) || outfits.includes(look.outfit) ? look.outfit : DEFAULT_LOOK.outfit;
+  const costume = look.costume === null || costumes.includes(look.costume) ? look.costume : null;
+  const shirt = inPalette(look.shirt, SHIRT_COLORS) ? look.shirt : DEFAULT_LOOK.shirt;
+  const pants = inPalette(look.pants, PANTS_COLORS) ? look.pants : DEFAULT_LOOK.pants;
+  return { shirt, pants, hat, outfit, costume };
 }
 
 /** 자동 잠금 추적 맵 위생 — 비어 있지 않은 문자열 키와 문자열 uid만 살린다.

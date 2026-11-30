@@ -171,9 +171,12 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
     // 구역 입장 → championship 이동
     const enterRes = await callAction(userToken(uid), { type: 'enterEventZone', eventId: 'evt-champ-live' });
     expect(enterRes.status).toBe(200);
-    expect((enterRes.body as { patch: { scalars: { location: unknown } } }).patch.scalars.location).toEqual({
+    const enterPatch = (enterRes.body as { patch: { scalars: { location: unknown; eventReturn: unknown } } }).patch;
+    expect(enterPatch.scalars.location).toEqual({
       kind: 'region', id: 'championship',
     });
+    // 입장 전 장소(신규 세이브 기본값인 마을)를 퇴장 복귀 자리로 남긴다
+    expect(enterPatch.scalars.eventReturn).toEqual({ kind: 'region', id: 'village' });
 
     // championship 첫 어획 (수동 good -> perfect 주장해도 Lv20 스펙이라 red=0이므로 good 강등)
     mockRngSeq([0.01, 0.01, 0.5, 0.5, 0.5]); // common 첫 어종(event-boxfish, 10점), normal form
@@ -276,11 +279,142 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
       },
     });
 
-    // 구역 퇴장 → boat>=1 이므로 harbor 이동
+    // 구역 퇴장 → 입장 전 장소인 마을로 복귀하고 복귀 자리를 비운다
     const leaveRes = await callAction(userToken(uid), { type: 'leaveEventZone' });
     expect(leaveRes.status).toBe(200);
-    expect((leaveRes.body as { patch: { scalars: { location: unknown } } }).patch.scalars.location).toEqual({
-      kind: 'base', id: 'harbor',
+    const leavePatch = (leaveRes.body as { patch: { scalars: { location: unknown; eventReturn: unknown } } }).patch;
+    expect(leavePatch.scalars.location).toEqual({ kind: 'region', id: 'village' });
+    expect(leavePatch.scalars.eventReturn).toBeNull();
+  });
+
+  it('eventDex는 종료 7일 경과 과거 회차를 포함해 전 회차 도감을 누적 합산하고 최신순 출현 이력(미래 제외)·게스트 빈 counts를 반환한다', async () => {
+    await createAdminEvent(database.db, {
+      id: 'evt-champ-past-old',
+      kind: 'championship',
+      title: '지난 겨울 대회',
+      description: '종료 7일 경과',
+      startsAt: '2030-02-01T00:00:00.000Z',
+      endsAt: '2030-02-10T00:00:00.000Z',
+      active: false,
+      config: {},
     });
+    await createAdminEvent(database.db, {
+      id: 'evt-champ-future',
+      kind: 'championship',
+      title: '다가올 대회',
+      description: '미래 미시작',
+      startsAt: '2030-03-20T00:00:00.000Z',
+      endsAt: '2030-03-25T00:00:00.000Z',
+      active: true,
+      config: {},
+    });
+
+    const memberUid = await seedMember({ state: { boat: 1, rod: 20 } });
+    const guestUid = await seedGuest({ state: {} });
+
+    await env.client.query(
+      `insert into public.event_championship_scores (event_id, user_id, score, catches, dex)
+       values
+         ('evt-champ-past-old', $1, 100, 3, $2::jsonb),
+         ('evt-champ-live', $1, 50, 2, $3::jsonb)`,
+      [
+        memberUid,
+        JSON.stringify({
+          'event-boxfish': { normal: 2, variant: 1 },
+          'event-glaaki': { normal: 1, variant: 0 },
+        }),
+        JSON.stringify({
+          'event-boxfish': { normal: 1, variant: 2 },
+          'event-snow-smelt': { normal: 3, variant: 0 },
+        }),
+      ],
+    );
+
+    const memberSnap = await callEvents(userToken(memberUid));
+    expect(memberSnap.status).toBe(200);
+    const memberDex = (memberSnap.body as {
+      eventDex: {
+        counts: Record<string, { normal: number; variant: number }>;
+        appearances: Record<string, Array<{ eventId: string; title: string; startsAt: string; endsAt: string }>>;
+      };
+    }).eventDex;
+
+    expect(memberDex.counts).toEqual({
+      'event-boxfish': { normal: 3, variant: 3 },
+      'event-glaaki': { normal: 1, variant: 0 },
+      'event-snow-smelt': { normal: 3, variant: 0 },
+    });
+
+    for (const fish of EVENT_FISH) {
+      const list = memberDex.appearances[fish.id];
+      expect(list.map(a => a.eventId)).toEqual(['evt-champ-live', 'evt-champ-past-old']);
+      expect(list[0]).toEqual({
+        eventId: 'evt-champ-live',
+        title: '강태공 대회',
+        startsAt: '2030-03-05T00:00:00.000Z',
+        endsAt: '2030-03-10T00:00:00.000Z',
+      });
+      expect(list[1]).toEqual({
+        eventId: 'evt-champ-past-old',
+        title: '지난 겨울 대회',
+        startsAt: '2030-02-01T00:00:00.000Z',
+        endsAt: '2030-02-10T00:00:00.000Z',
+      });
+    }
+
+    const guestSnap = await callEvents(userToken(guestUid));
+    expect(guestSnap.status).toBe(200);
+    const guestDex = (guestSnap.body as {
+      eventDex: {
+        counts: Record<string, { normal: number; variant: number }>;
+        appearances: Record<string, Array<{ eventId: string }>>;
+      };
+    }).eventDex;
+    expect(guestDex.counts).toEqual({});
+    expect(guestDex.appearances[EVENT_FISH[0].id].map(a => a.eventId)).toEqual([
+      'evt-champ-live',
+      'evt-champ-past-old',
+    ]);
+  });
+
+  it('분지 호수 첫 입장은 눈사람 코스튬 우편을 같은 트랜잭션에서 계정당 한 번만 보내고, 수령하면 코스튬이 보유 목록에 더해진다', async () => {
+    const uid = await seedMember({ state: { boat: 1 } });
+
+    expect((await callAction(userToken(uid), { type: 'enterEventZone', eventId: 'evt-champ-live' })).status).toBe(200);
+    const firstMails = await env.client.query<{ id: string; idempotency_key: string; hats: unknown; outfits: unknown; costumes: unknown }>(
+      `select id, idempotency_key, hats, outfits, costumes from public.mails where user_id = $1`,
+      [uid],
+    );
+    expect(firstMails.rows).toHaveLength(1);
+    expect(firstMails.rows[0]).toMatchObject({
+      idempotency_key: 'snowman-gift-first-visit',
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+    });
+
+    // 나갔다 다시 들어와도 같은 계정에는 우편을 더 보내지 않는다
+    expect((await callAction(userToken(uid), { type: 'leaveEventZone' })).status).toBe(200);
+    expect((await callAction(userToken(uid), { type: 'enterEventZone', eventId: 'evt-champ-live' })).status).toBe(200);
+    const againMails = await env.client.query<{ n: number }>(
+      'select count(*)::int as n from public.mails where user_id = $1',
+      [uid],
+    );
+    expect(againMails.rows[0].n).toBe(1);
+
+    // 우편 수령 — 코스튬이 보유 목록에 더해진다
+    const mailId = Number(firstMails.rows[0].id);
+    const claim = await callAction(userToken(uid), { type: 'claimMail', id: mailId });
+    expect(claim.status).toBe(200);
+    expect((claim.body as { result: unknown }).result).toEqual({
+      type: 'mail', gold: 0, costumes: ['snowman'],
+    });
+    const saveRow = await env.client.query<{ data: GameState }>(
+      'select data from public.saves_current where user_id = $1',
+      [uid],
+    );
+    expect(saveRow.rows[0].data.costumes).toEqual(['snowman']);
+    expect(saveRow.rows[0].data.hats).toEqual([]);
+    expect(saveRow.rows[0].data.outfits).toEqual([]);
   });
 });

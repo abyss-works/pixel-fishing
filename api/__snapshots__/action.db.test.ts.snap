@@ -49,6 +49,7 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -58,8 +59,10 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -78,7 +81,9 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -88,6 +93,7 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -126,8 +132,10 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -138,7 +146,9 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -148,6 +158,7 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -192,8 +203,10 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -204,7 +217,9 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -214,6 +229,7 @@ exports[`가방 > 잠금은 개체의 잠금 열만 바꾼다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -283,6 +299,7 @@ exports[`가방 > 전시는 개체를 칸으로 옮긴다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -292,8 +309,10 @@ exports[`가방 > 전시는 개체를 칸으로 옮긴다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -312,7 +331,9 @@ exports[`가방 > 전시는 개체를 칸으로 옮긴다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -322,6 +343,7 @@ exports[`가방 > 전시는 개체를 칸으로 옮긴다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -360,8 +382,10 @@ exports[`가방 > 전시는 개체를 칸으로 옮긴다 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -372,7 +396,9 @@ exports[`가방 > 전시는 개체를 칸으로 옮긴다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -382,6 +408,7 @@ exports[`가방 > 전시는 개체를 칸으로 옮긴다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -450,6 +477,7 @@ exports[`개발 명령 > 로컬 환경의 상태 명령은 허용된다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -459,8 +487,10 @@ exports[`개발 명령 > 로컬 환경의 상태 명령은 허용된다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -479,7 +509,9 @@ exports[`개발 명령 > 로컬 환경의 상태 명령은 허용된다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -489,6 +521,7 @@ exports[`개발 명령 > 로컬 환경의 상태 명령은 허용된다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -527,8 +560,10 @@ exports[`개발 명령 > 로컬 환경의 상태 명령은 허용된다 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 1000,
@@ -539,7 +574,9 @@ exports[`개발 명령 > 로컬 환경의 상태 명령은 허용된다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -549,6 +586,7 @@ exports[`개발 명령 > 로컬 환경의 상태 명령은 허용된다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -600,6 +638,7 @@ exports[`개발 명령 > 스테이징에서 소유자가 아니면 거부한다 
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -609,8 +648,10 @@ exports[`개발 명령 > 스테이징에서 소유자가 아니면 거부한다 
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -629,7 +670,9 @@ exports[`개발 명령 > 스테이징에서 소유자가 아니면 거부한다 
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -639,6 +682,7 @@ exports[`개발 명령 > 스테이징에서 소유자가 아니면 거부한다 
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -695,6 +739,7 @@ exports[`개발 명령 > 운영 배포는 거부한다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -704,8 +749,10 @@ exports[`개발 명령 > 운영 배포는 거부한다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -724,7 +771,9 @@ exports[`개발 명령 > 운영 배포는 거부한다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -734,6 +783,7 @@ exports[`개발 명령 > 운영 배포는 거부한다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -825,6 +875,7 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -834,8 +885,10 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -854,7 +907,9 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -864,6 +919,7 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -902,8 +958,10 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -914,7 +972,9 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -924,6 +984,7 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -989,6 +1050,7 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -998,8 +1060,10 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -1018,7 +1082,9 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1028,6 +1094,7 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -1066,8 +1133,10 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -1078,7 +1147,9 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1088,6 +1159,7 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -1127,8 +1199,10 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -1139,7 +1213,9 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1149,6 +1225,7 @@ exports[`개발 명령 > 표 명령은 본인 행만 바꾼다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -1200,6 +1277,7 @@ exports[`낚시 > 잠긴 수역은 거부한다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -1209,8 +1287,10 @@ exports[`낚시 > 잠긴 수역은 거부한다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -1229,7 +1309,9 @@ exports[`낚시 > 잠긴 수역은 거부한다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1239,6 +1321,7 @@ exports[`낚시 > 잠긴 수역은 거부한다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -1295,6 +1378,7 @@ exports[`닉네임 > 다른 사용자가 쓰는 이름은 거부한다(대소문
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -1304,8 +1388,10 @@ exports[`닉네임 > 다른 사용자가 쓰는 이름은 거부한다(대소문
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -1324,7 +1410,9 @@ exports[`닉네임 > 다른 사용자가 쓰는 이름은 거부한다(대소문
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1334,6 +1422,7 @@ exports[`닉네임 > 다른 사용자가 쓰는 이름은 거부한다(대소문
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -1399,6 +1488,7 @@ exports[`닉네임 > 바꾸기 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -1408,8 +1498,10 @@ exports[`닉네임 > 바꾸기 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -1428,7 +1520,9 @@ exports[`닉네임 > 바꾸기 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1438,6 +1532,7 @@ exports[`닉네임 > 바꾸기 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -1476,8 +1571,10 @@ exports[`닉네임 > 바꾸기 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -1488,7 +1585,9 @@ exports[`닉네임 > 바꾸기 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1498,6 +1597,7 @@ exports[`닉네임 > 바꾸기 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -1549,6 +1649,7 @@ exports[`닉네임 > 형식이 틀린 이름은 리듀서가 거부한다 1`] = 
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -1558,8 +1659,10 @@ exports[`닉네임 > 형식이 틀린 이름은 리듀서가 거부한다 1`] = 
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -1578,7 +1681,9 @@ exports[`닉네임 > 형식이 틀린 이름은 리듀서가 거부한다 1`] = 
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1588,6 +1693,7 @@ exports[`닉네임 > 형식이 틀린 이름은 리듀서가 거부한다 1`] = 
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -1644,6 +1750,7 @@ exports[`상점·이동 > 골드가 모자란 강화는 거부한다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -1653,8 +1760,10 @@ exports[`상점·이동 > 골드가 모자란 강화는 거부한다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -1673,7 +1782,9 @@ exports[`상점·이동 > 골드가 모자란 강화는 거부한다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1683,6 +1794,7 @@ exports[`상점·이동 > 골드가 모자란 강화는 거부한다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -1749,6 +1861,7 @@ exports[`상점·이동 > 낚싯대 강화 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -1758,8 +1871,10 @@ exports[`상점·이동 > 낚싯대 강화 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -1778,7 +1893,9 @@ exports[`상점·이동 > 낚싯대 강화 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1788,6 +1905,7 @@ exports[`상점·이동 > 낚싯대 강화 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -1826,8 +1944,10 @@ exports[`상점·이동 > 낚싯대 강화 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 99900,
@@ -1838,7 +1958,9 @@ exports[`상점·이동 > 낚싯대 강화 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1848,6 +1970,7 @@ exports[`상점·이동 > 낚싯대 강화 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 2,
           "slots": {
@@ -1909,6 +2032,7 @@ exports[`상점·이동 > 배 구매 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 1,
         "data": {
           "achievements": {},
@@ -1918,8 +2042,10 @@ exports[`상점·이동 > 배 구매 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -1938,7 +2064,9 @@ exports[`상점·이동 > 배 구매 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -1948,6 +2076,7 @@ exports[`상점·이동 > 배 구매 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -1986,8 +2115,10 @@ exports[`상점·이동 > 배 구매 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 175,
@@ -1998,7 +2129,9 @@ exports[`상점·이동 > 배 구매 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2008,6 +2141,7 @@ exports[`상점·이동 > 배 구매 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -2068,6 +2202,7 @@ exports[`상점·이동 > 첫 방문 이동은 방문 이벤트를 남긴다 1`]
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 1,
         "data": {
           "achievements": {},
@@ -2077,8 +2212,10 @@ exports[`상점·이동 > 첫 방문 이동은 방문 이벤트를 남긴다 1`]
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -2097,7 +2234,9 @@ exports[`상점·이동 > 첫 방문 이동은 방문 이벤트를 남긴다 1`]
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2107,6 +2246,7 @@ exports[`상점·이동 > 첫 방문 이동은 방문 이벤트를 남긴다 1`]
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -2147,8 +2287,10 @@ exports[`상점·이동 > 첫 방문 이동은 방문 이벤트를 남긴다 1`]
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -2159,7 +2301,9 @@ exports[`상점·이동 > 첫 방문 이동은 방문 이벤트를 남긴다 1`]
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2169,6 +2313,7 @@ exports[`상점·이동 > 첫 방문 이동은 방문 이벤트를 남긴다 1`]
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -2222,6 +2367,7 @@ exports[`요청 경계 > 제재 계정은 403이다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -2231,8 +2377,10 @@ exports[`요청 경계 > 제재 계정은 403이다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -2251,7 +2399,9 @@ exports[`요청 경계 > 제재 계정은 403이다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2261,6 +2411,7 @@ exports[`요청 경계 > 제재 계정은 403이다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -2317,6 +2468,7 @@ exports[`요청 경계 > 형식이 틀린 액션은 400이다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -2326,8 +2478,10 @@ exports[`요청 경계 > 형식이 틀린 액션은 400이다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -2346,7 +2500,9 @@ exports[`요청 경계 > 형식이 틀린 액션은 400이다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2356,6 +2512,7 @@ exports[`요청 경계 > 형식이 틀린 액션은 400이다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -2412,6 +2569,7 @@ exports[`이사 코드 가져오기 > 소유자가 아니면 403이다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -2421,8 +2579,10 @@ exports[`이사 코드 가져오기 > 소유자가 아니면 403이다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -2441,7 +2601,9 @@ exports[`이사 코드 가져오기 > 소유자가 아니면 403이다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2451,6 +2613,7 @@ exports[`이사 코드 가져오기 > 소유자가 아니면 403이다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -2540,6 +2703,7 @@ exports[`이사 코드 가져오기 > 소유자는 상태를 통째로 바꾸고
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -2549,8 +2713,10 @@ exports[`이사 코드 가져오기 > 소유자는 상태를 통째로 바꾸고
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -2569,7 +2735,9 @@ exports[`이사 코드 가져오기 > 소유자는 상태를 통째로 바꾸고
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2579,6 +2747,7 @@ exports[`이사 코드 가져오기 > 소유자는 상태를 통째로 바꾸고
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -2630,6 +2799,7 @@ exports[`이사 코드 가져오기 > 소유자는 상태를 통째로 바꾸고
         "clearedNamed": [],
         "cooking": null,
         "cookingQueue": [],
+        "costumes": [],
         "coupons": [],
         "dex": {
           "carp": {
@@ -2641,6 +2811,7 @@ exports[`이사 코드 가져오기 > 소유자는 상태를 통째로 바꾸고
           },
         },
         "energyTargets": {},
+        "eventReturn": null,
         "exhibit": [],
         "fame": 77,
         "firstCatch": {
@@ -2662,7 +2833,9 @@ exports[`이사 코드 가져오기 > 소유자는 상태를 통째로 바꾸고
           "kind": "region",
         },
         "look": {
+          "costume": null,
           "hat": null,
+          "outfit": "base",
           "pants": 0,
           "shirt": 0,
         },
@@ -2672,6 +2845,7 @@ exports[`이사 코드 가져오기 > 소유자는 상태를 통째로 바꾸고
           "misses": 0,
           "wounds": {},
         },
+        "outfits": [],
         "pity": {},
         "potions": {},
         "rod": 1,
@@ -2724,6 +2898,7 @@ exports[`쿠폰·지원 코드·편지 > 동적 쿠폰과 비활성 쿠폰 1`] =
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -2733,10 +2908,12 @@ exports[`쿠폰·지원 코드·편지 > 동적 쿠폰과 비활성 쿠폰 1`] =
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [
             "DYN-ON",
           ],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -2755,7 +2932,9 @@ exports[`쿠폰·지원 코드·편지 > 동적 쿠폰과 비활성 쿠폰 1`] =
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2765,6 +2944,7 @@ exports[`쿠폰·지원 코드·편지 > 동적 쿠폰과 비활성 쿠폰 1`] =
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -2803,10 +2983,12 @@ exports[`쿠폰·지원 코드·편지 > 동적 쿠폰과 비활성 쿠폰 1`] =
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [
             "DYN-ON",
           ],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 777,
@@ -2817,7 +2999,9 @@ exports[`쿠폰·지원 코드·편지 > 동적 쿠폰과 비활성 쿠폰 1`] =
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2827,6 +3011,7 @@ exports[`쿠폰·지원 코드·편지 > 동적 쿠폰과 비활성 쿠폰 1`] =
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -2902,6 +3087,7 @@ exports[`쿠폰·지원 코드·편지 > 정적 쿠폰 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -2911,10 +3097,12 @@ exports[`쿠폰·지원 코드·편지 > 정적 쿠폰 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [
             "출항준비",
           ],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -2935,7 +3123,9 @@ exports[`쿠폰·지원 코드·편지 > 정적 쿠폰 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -2945,6 +3135,7 @@ exports[`쿠폰·지원 코드·편지 > 정적 쿠폰 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -2983,10 +3174,12 @@ exports[`쿠폰·지원 코드·편지 > 정적 쿠폰 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [
             "출항준비",
           ],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 300,
@@ -2999,7 +3192,9 @@ exports[`쿠폰·지원 코드·편지 > 정적 쿠폰 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -3009,6 +3204,7 @@ exports[`쿠폰·지원 코드·편지 > 정적 쿠폰 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -3108,6 +3304,7 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
       "saves_current": [
         {
           "active_client": null,
+          "active_client_at": null,
           "boat": 1,
           "data": {
             "achievements": {},
@@ -3117,8 +3314,10 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
             "baitRefund": null,
             "cooking": null,
             "cookingQueue": [],
+            "costumes": [],
             "coupons": [],
             "energyTargets": {},
+            "eventReturn": null,
             "firstCatch": {
               "pond": {
                 "active": true,
@@ -3137,7 +3336,9 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
               "kind": "region",
             },
             "look": {
+              "costume": null,
               "hat": null,
+              "outfit": "base",
               "pants": 0,
               "shirt": 0,
             },
@@ -3147,6 +3348,7 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
               "misses": 0,
               "wounds": {},
             },
+            "outfits": [],
             "pity": {},
             "potions": {},
             "slots": {
@@ -3185,8 +3387,10 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
             "clearedNamed": [],
             "cooking": null,
             "cookingQueue": [],
+            "costumes": [],
             "coupons": [],
             "energyTargets": {},
+            "eventReturn": null,
             "fame": 100,
             "fortune": null,
             "gold": 5000,
@@ -3197,7 +3401,9 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
               "kind": "region",
             },
             "look": {
+              "costume": null,
               "hat": null,
+              "outfit": "base",
               "pants": 0,
               "shirt": 0,
             },
@@ -3207,6 +3413,7 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
               "misses": 0,
               "wounds": {},
             },
+            "outfits": [],
             "potions": {},
             "rod": 3,
             "slots": {
@@ -3265,6 +3472,7 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
       "saves_current": [
         {
           "active_client": null,
+          "active_client_at": null,
           "boat": 0,
           "data": {
             "achievements": {},
@@ -3274,8 +3482,10 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
             "baitRefund": null,
             "cooking": null,
             "cookingQueue": [],
+            "costumes": [],
             "coupons": [],
             "energyTargets": {},
+            "eventReturn": null,
             "firstCatch": {
               "pond": {
                 "active": true,
@@ -3294,7 +3504,9 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
               "kind": "region",
             },
             "look": {
+              "costume": null,
               "hat": null,
+              "outfit": "base",
               "pants": 0,
               "shirt": 0,
             },
@@ -3304,6 +3516,7 @@ exports[`쿠폰·지원 코드·편지 > 지원 코드는 한 번만 받을 수 
               "misses": 0,
               "wounds": {},
             },
+            "outfits": [],
             "pity": {},
             "potions": {},
             "slots": {
@@ -3377,6 +3590,7 @@ exports[`쿠폰·지원 코드·편지 > 편지는 letters와 events에 같은 �
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -3386,8 +3600,10 @@ exports[`쿠폰·지원 코드·편지 > 편지는 letters와 events에 같은 �
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -3406,7 +3622,9 @@ exports[`쿠폰·지원 코드·편지 > 편지는 letters와 events에 같은 �
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -3416,6 +3634,7 @@ exports[`쿠폰·지원 코드·편지 > 편지는 letters와 events에 같은 �
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -3454,8 +3673,10 @@ exports[`쿠폰·지원 코드·편지 > 편지는 letters와 events에 같은 �
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -3466,7 +3687,9 @@ exports[`쿠폰·지원 코드·편지 > 편지는 letters와 events에 같은 �
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -3476,6 +3699,7 @@ exports[`쿠폰·지원 코드·편지 > 편지는 letters와 events에 같은 �
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -3548,6 +3772,7 @@ exports[`현상금 > 결투 패배는 도전권만 지운다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 1,
         "data": {
           "achievements": {},
@@ -3557,8 +3782,10 @@ exports[`현상금 > 결투 패배는 도전권만 지운다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -3577,7 +3804,9 @@ exports[`현상금 > 결투 패배는 도전권만 지운다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -3589,6 +3818,7 @@ exports[`현상금 > 결투 패배는 도전권만 지운다 1`] = `
               "pacific-named-megalodon": 0,
             },
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -3627,8 +3857,10 @@ exports[`현상금 > 결투 패배는 도전권만 지운다 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -3639,7 +3871,9 @@ exports[`현상금 > 결투 패배는 도전권만 지운다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -3651,6 +3885,7 @@ exports[`현상금 > 결투 패배는 도전권만 지운다 1`] = `
               "pacific-named-megalodon": 0,
             },
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -3717,6 +3952,7 @@ exports[`현상금 > 만료된 도전권은 거부한다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 1,
         "data": {
           "achievements": {},
@@ -3726,8 +3962,10 @@ exports[`현상금 > 만료된 도전권은 거부한다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -3746,7 +3984,9 @@ exports[`현상금 > 만료된 도전권은 거부한다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -3756,6 +3996,7 @@ exports[`현상금 > 만료된 도전권은 거부한다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -3894,6 +4135,7 @@ exports[`현상금 > 배정되지 않은 의뢰 수주는 거부한다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -3903,8 +4145,10 @@ exports[`현상금 > 배정되지 않은 의뢰 수주는 거부한다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -3923,7 +4167,9 @@ exports[`현상금 > 배정되지 않은 의뢰 수주는 거부한다 1`] = `
             "kind": "base",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -3933,6 +4179,7 @@ exports[`현상금 > 배정되지 않은 의뢰 수주는 거부한다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -4078,6 +4325,7 @@ exports[`현상금 > 오늘 이미 클리어했으면 거부한다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -4087,8 +4335,10 @@ exports[`현상금 > 오늘 이미 클리어했으면 거부한다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -4107,7 +4357,9 @@ exports[`현상금 > 오늘 이미 클리어했으면 거부한다 1`] = `
             "kind": "base",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -4117,6 +4369,7 @@ exports[`현상금 > 오늘 이미 클리어했으면 거부한다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -4182,6 +4435,7 @@ exports[`현상금 > 완료하지 않은 의뢰 납품은 거부하고 진행 �
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -4191,8 +4445,10 @@ exports[`현상금 > 완료하지 않은 의뢰 납품은 거부하고 진행 �
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -4211,7 +4467,9 @@ exports[`현상금 > 완료하지 않은 의뢰 납품은 거부하고 진행 �
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -4221,6 +4479,7 @@ exports[`현상금 > 완료하지 않은 의뢰 납품은 거부하고 진행 �
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -4294,6 +4553,7 @@ exports[`현상금 > 완료한 의뢰 납품은 진행 행을 지우고 보상�
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -4303,8 +4563,10 @@ exports[`현상금 > 완료한 의뢰 납품은 진행 행을 지우고 보상�
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -4323,7 +4585,9 @@ exports[`현상금 > 완료한 의뢰 납품은 진행 행을 지우고 보상�
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -4333,6 +4597,7 @@ exports[`현상금 > 완료한 의뢰 납품은 진행 행을 지우고 보상�
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -4371,8 +4636,10 @@ exports[`현상금 > 완료한 의뢰 납품은 진행 행을 지우고 보상�
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 15000,
@@ -4383,7 +4650,9 @@ exports[`현상금 > 완료한 의뢰 납품은 진행 행을 지우고 보상�
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -4393,6 +4662,7 @@ exports[`현상금 > 완료한 의뢰 납품은 진행 행을 지우고 보상�
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {
@@ -4453,6 +4723,7 @@ exports[`현상금 > 재료가 있으면 유물을 교환한다 1`] = `
     "saves_current": [
       {
         "active_client": null,
+        "active_client_at": null,
         "boat": 0,
         "data": {
           "achievements": {},
@@ -4464,8 +4735,10 @@ exports[`현상금 > 재료가 있으면 유물을 교환한다 1`] = `
           "baitRefund": null,
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "firstCatch": {
             "pond": {
               "active": true,
@@ -4484,7 +4757,9 @@ exports[`현상금 > 재료가 있으면 유물을 교환한다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -4494,6 +4769,7 @@ exports[`현상금 > 재료가 있으면 유물을 교환한다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "pity": {},
           "potions": {},
           "slots": {
@@ -4534,8 +4810,10 @@ exports[`현상금 > 재료가 있으면 유물을 교환한다 1`] = `
           "clearedNamed": [],
           "cooking": null,
           "cookingQueue": [],
+          "costumes": [],
           "coupons": [],
           "energyTargets": {},
+          "eventReturn": null,
           "fame": 0,
           "fortune": null,
           "gold": 0,
@@ -4546,7 +4824,9 @@ exports[`현상금 > 재료가 있으면 유물을 교환한다 1`] = `
             "kind": "region",
           },
           "look": {
+            "costume": null,
             "hat": null,
+            "outfit": "base",
             "pants": 0,
             "shirt": 0,
           },
@@ -4556,6 +4836,7 @@ exports[`현상금 > 재료가 있으면 유물을 교환한다 1`] = `
             "misses": 0,
             "wounds": {},
           },
+          "outfits": [],
           "potions": {},
           "rod": 1,
           "slots": {

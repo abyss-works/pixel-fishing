@@ -1,4 +1,4 @@
-// 유저 상세 모달 — 스냅샷, 관리 조치(우편, 제재, 세션 강제 종료), 세션 기록, 게임 상태 상세, 이벤트 타임라인.
+// 유저 상세 모달, 스냅샷, 관리 조치(우편, 제재, 세션 강제 종료), 세션 기록, 게임 상태 상세, 이벤트 타임라인.
 import { useMemo, useState } from 'react';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
@@ -6,11 +6,14 @@ import KeyValueRow from '../../../ui/KeyValueRow';
 import KpiTile from '../../../ui/KpiTile';
 import Modal from '../../../ui/Modal';
 import Note from '../../../ui/Note';
+import SubTabs from '../../../ui/SubTabs';
 import TableBox from '../../../ui/TableBox';
+import { SCROLL_Y_ROWS } from '../../../ui/scrollArea';
 import { cx } from '../../../ui/cx';
 import { useDialogs } from '../../../ui/useDialogs';
 import { adminGradeName, fmtNum, fmtDT, eventSummary, EVENT_LABELS, formatAdminEnergy, RISKY_EVENT_TYPES } from '../../../../features/admin/model/metrics';
 import { adminBoatName, adminNumber, adminUserLabel, selectAdminUserDetail } from '../../../../features/admin/model/adminViews';
+import { restrictConfirmSpec, revokeSessionsConfirmSpec } from '../../../../features/admin/model/userActionConfirm';
 import { fmtDuration } from '../../../../features/admin/model/dashboard';
 import { REGION_NAMES, formatAdminLocation } from '../../../../features/admin/model/regions';
 import { readAdminSpamFlags, readAdminUserEvents, readAdminUserState } from '../../../../features/admin/service/queries';
@@ -35,7 +38,9 @@ export default function UserDetail({ user, onClose, onCompose }: {
   onCompose?: (userId: string) => void;
 }) {
   // 이벤트는 uid별 키, 스팸 플래그는 전역 공유 키를 사용해 중복 풀스캔을 피한다
-  const granted = useAdminAuth().access === 'granted';
+  const { access, canViewEmail } = useAdminAuth();
+  const granted = access === 'granted';
+  const [detailTab, setDetailTab] = useState<'summary' | 'detail'>('summary');
   const eventsQuery = useAdminQuery(
     adminKeys.userEvents(user.user_id),
     () => readAdminUserEvents(user.user_id),
@@ -56,85 +61,99 @@ export default function UserDetail({ user, onClose, onCompose }: {
     () => selectAdminUserDetail(user.user_id, events, flags),
     [user.user_id, events, flags],
   );
-  // 확인 창은 모달의 형제로 그린다 — 모달 상자 안에 두면 상자의 스크롤 영역에 갇힌다
+  // 확인 창은 모달의 형제로 그린다, 모달 상자 안에 두면 상자의 스크롤 영역에 갇힌다
   const { confirm, dialogs } = useDialogs();
 
   return (
     <>
       <Modal layer="app" wide title={`유저 상세: ${adminUserLabel(user)}`} onClose={onClose}>
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-3 gap-2">
-            <KpiTile label="골드" value={fmtNum(adminNumber(user.gold))} />
-            <KpiTile label="명성" value={fmtNum(adminNumber(user.fame))} />
-            <KpiTile label="배" value={adminBoatName(user.boat ?? 0)} hint={`T${user.boat ?? 0}`} />
-            <KpiTile label="낚싯대" value={`Lv${user.rod ?? '없음'}`} />
-            <KpiTile label="7일 PERFECT" value={flag?.perfect_pct != null ? `${flag.perfect_pct}%` : '없음'}
-                     hint={`30일 전체 평균 ${flag?.perfect_pct_global ?? '없음'}%`} />
-            <KpiTile label="제재" value={user.restricted === true ? 'ON' : 'OFF'}
-                     tone={user.restricted === true ? 'danger' : 'dim'} />
+          <div className="max-w-[320px]">
+            <SubTabs
+              items={[{ key: 'summary', label: '요약' }, { key: 'detail', label: '상세' }]}
+              activeKey={detailTab}
+              onSelect={setDetailTab}
+            />
           </div>
 
-          <UserActions user={user} onCompose={onCompose} confirm={confirm} />
-
-          <UserSessions user={user} />
-
-          <Cell title="기본 정보" flush divided>
-            <KeyValueRow label="계정 id" value={<span className="pf-accent text-xs select-text">{user.user_id}</span>} />
-            <KeyValueRow label="위치" value={formatAdminLocation({ kind: user.location_kind, id: user.location_id })} />
-            <KeyValueRow label="가입" value={fmtDT(user.signed_up_at)} />
-            <KeyValueRow label="마지막 로그인" value={fmtDT(user.last_sign_in_at)} />
-            <KeyValueRow label="세이브 버전" value={`v${String(user.save_version ?? '?')}`} />
-            <KeyValueRow label="연타 (간격 2초 미만, 7일)" value={
-              <span className={cx(flag && flag.fast_gap_7d > 0 && 'text-danger')}>{flag?.fast_gap_7d ?? 0}건</span>
-            } />
-          </Cell>
-
-          <UserStateCell state={stateQuery.data} loading={stateQuery.loading} error={stateQuery.error}
-                         onRetry={stateQuery.refresh} />
-
-          <Cell title="액션 유형 요약">
-            <div className="flex flex-wrap gap-1">
-              {byType.map(([type, count]) => (
-                <span key={type}
-                      className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
-                        RISKY_EVENT_TYPES.has(type)
-                          ? 'border-danger/50 text-danger' : 'border-line text-text-dim')}>
-                  {EVENT_LABELS[type] ?? type} ×{count}
-                </span>
-              ))}
-              {byType.length === 0 && <span className="text-2xs text-text-dim">이벤트가 없어요.</span>}
-            </div>
-            <Note size="2xs" className="my-0">최근 {EVENT_WINDOW}건을 기준으로 집계해요.</Note>
-          </Cell>
-
-          <Cell title="최근 이벤트 타임라인" flush>
-            {(loading || error || events.length === 0) && (
-              <div className="px-3 py-2">
-                <TabState loading={loading} error={error} empty={events.length === 0}
-                          emptyText="이벤트가 없어요." />
+          {detailTab === 'summary' ? (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                <KpiTile label="골드" value={fmtNum(adminNumber(user.gold))} />
+                <KpiTile label="명성" value={fmtNum(adminNumber(user.fame))} />
+                <KpiTile label="배" value={adminBoatName(user.boat ?? 0)} hint={`T${user.boat ?? 0}`} />
+                <KpiTile label="낚싯대" value={`Lv${user.rod ?? '없음'}`} />
+                <KpiTile label="7일 PERFECT" value={flag?.perfect_pct != null ? `${flag.perfect_pct}%` : '없음'}
+                         hint={`30일 전체 평균 ${flag?.perfect_pct_global ?? '없음'}%`} />
+                <KpiTile label="제재" value={user.restricted === true ? 'ON' : 'OFF'}
+                         tone={user.restricted === true ? 'danger' : 'dim'} />
               </div>
-            )}
-            {!loading && !error && events.length > 0 && (
-              <ul className="pf-scroll-panel flex max-h-[260px] flex-col divide-y divide-line pf-vscroll select-text">
-                {events.map((e, i) => (
-                  <li key={e.id} className={cx('px-2 py-1 flex items-baseline gap-2 text-xs',
-                                               fastGaps.has(i) && 'bg-danger/10')}>
-                    <span className="text-2xs text-text-dim whitespace-nowrap w-[76px] shrink-0">
-                      {fmtDT(e.created_at)}
+
+              <UserActions user={user} onCompose={onCompose} confirm={confirm} />
+
+              <Cell title="기본 정보" flush divided>
+                <KeyValueRow label="계정 id" value={<span className="pf-accent text-xs select-text">{user.user_id}</span>} />
+                <KeyValueRow label="위치" value={formatAdminLocation({ kind: user.location_kind, id: user.location_id })} />
+                {canViewEmail && <KeyValueRow label="가입" value={fmtDT(user.signed_up_at)} />}
+                {canViewEmail && <KeyValueRow label="마지막 로그인" value={fmtDT(user.last_sign_in_at)} />}
+                <KeyValueRow label="세이브 버전" value={`v${String(user.save_version ?? '?')}`} />
+                <KeyValueRow label="최근 7일 연타 (간격 2초 미만)" value={
+                  <span className={cx(flag && flag.fast_gap_7d > 0 && 'text-danger')}>{flag?.fast_gap_7d ?? 0}건</span>
+                } />
+              </Cell>
+            </>
+          ) : (
+            <>
+              <UserSessions user={user} />
+
+              <UserStateCell state={stateQuery.data} loading={stateQuery.loading} error={stateQuery.error}
+                             onRetry={stateQuery.refresh} />
+
+              <Cell title="액션 유형 요약">
+                <div className="flex flex-wrap gap-1">
+                  {byType.map(([type, count]) => (
+                    <span key={type}
+                          className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
+                            RISKY_EVENT_TYPES.has(type)
+                              ? 'border-danger/50 text-danger' : 'border-line text-text-dim')}>
+                      {EVENT_LABELS[type] ?? type} ×{count}
                     </span>
-                    <span className={cx('pf-accent whitespace-nowrap',
-                                        RISKY_EVENT_TYPES.has(e.type) ? 'text-danger' : 'text-gold')}>
-                      {EVENT_LABELS[e.type] ?? e.type}
-                    </span>
-                    <span className="min-w-0 truncate text-text">
-                      {eventSummary(e.type, e.payload)}
-                    </span>
-                    {fastGaps.has(i) && <span className="ml-auto text-2xs text-danger shrink-0">연타?</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Cell>
+                  ))}
+                  {byType.length === 0 && <span className="text-2xs text-text-dim">이벤트가 없어요.</span>}
+                </div>
+                <Note size="2xs" className="my-0">최근 {EVENT_WINDOW}건을 기준으로 집계해요.</Note>
+              </Cell>
+
+              <Cell title="최근 이벤트 타임라인" flush>
+                {(loading || error || events.length === 0) && (
+                  <div className="px-3 py-2">
+                    <TabState loading={loading} error={error} empty={events.length === 0}
+                              emptyText="이벤트가 없어요." />
+                  </div>
+                )}
+                {!loading && !error && events.length > 0 && (
+                  <ul className={`${SCROLL_Y_ROWS} flex max-h-[260px] flex-col divide-y divide-line select-text`}>
+                    {events.map((e, i) => (
+                      <li key={e.id} className={cx('px-2 py-1 flex items-baseline gap-2 text-xs',
+                                                   fastGaps.has(i) && 'bg-danger/10')}>
+                        <span className="text-2xs text-text-dim whitespace-nowrap w-[76px] shrink-0">
+                          {fmtDT(e.created_at)}
+                        </span>
+                        <span className={cx('pf-accent whitespace-nowrap',
+                                            RISKY_EVENT_TYPES.has(e.type) ? 'text-danger' : 'text-gold')}>
+                          {EVENT_LABELS[e.type] ?? e.type}
+                        </span>
+                        <span className="min-w-0 whitespace-pre-line text-text">
+                          {eventSummary(e.type, e.payload)}
+                        </span>
+                        {fastGaps.has(i) && <span className="ml-auto text-2xs text-danger shrink-0">연타?</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Cell>
+            </>
+          )}
         </div>
       </Modal>
       {dialogs}
@@ -150,6 +169,8 @@ function UserStateCell({ state, loading, error, onRetry }: {
   const counterEntries = state ? Object.entries(state.achievements.counters) : [];
   const hatItems = state?.hats.items ?? [];
   const equippedHatId = state?.hats.equipped?.id ?? null;
+  const costumeItems = state?.costumes.items ?? [];
+  const equippedCostumeId = state?.costumes.equipped?.id ?? null;
   const recentBag = state?.instances.recentBag ?? [];
   const progression = state?.progression;
 
@@ -164,10 +185,9 @@ function UserStateCell({ state, loading, error, onRetry }: {
           {!state.hasSave && (
             <Note size="2xs" className="my-0 px-3 py-2">저장 상태가 아직 없어요.</Note>
           )}
-          <KeyValueRow
-            label="도감 현황"
-            value={`일반 ${state.dex.normal}/${state.dex.normalTotal}, 돌연변이 ${state.dex.variant}/${state.dex.variantTotal}, 네임드 ${state.dex.named}/${state.dex.namedTotal}`}
-          />
+          <KeyValueRow label="도감 일반" value={`${state.dex.normal}/${state.dex.normalTotal}`} />
+          <KeyValueRow label="도감 돌연변이" value={`${state.dex.variant}/${state.dex.variantTotal}`} />
+          <KeyValueRow label="도감 네임드" value={`${state.dex.named}/${state.dex.namedTotal}`} />
           <KeyValueRow
             label="네임드 토벌"
             value={`${fmtNum(state.bounty.namedClears)}회 (${state.bounty.namedDistinctClears}/${state.bounty.namedTotal}종)`}
@@ -180,7 +200,7 @@ function UserStateCell({ state, loading, error, onRetry }: {
                   <span key={a.id} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
                     {a.name}
                     <span className="text-text-dim ml-1">
-                      ({a.id}{a.grade ? `, ${adminGradeName(a.grade)}` : ''}{a.level !== null ? ` Lv.${a.level}` : ''})
+                      ({a.id}{a.grade ? ` 및 ${adminGradeName(a.grade)}` : ''}{a.level !== null ? ` Lv.${a.level}` : ''})
                     </span>
                   </span>
                 ))}
@@ -196,7 +216,23 @@ function UserStateCell({ state, loading, error, onRetry }: {
                     equippedHatId === h.id ? 'border-gold text-gold' : 'border-line')}>
                     {h.name}
                     <span className="text-text-dim ml-1">
-                      ({h.source === 'gold' ? '골드' : h.source === 'event' ? '이벤트' : '업적'}{equippedHatId === h.id ? ', 착용 중' : ''})
+                      ({h.source === 'gold' ? '골드' : h.source === 'event' ? '이벤트' : '업적'}{equippedHatId === h.id ? ' 및 착용 중' : ''})
+                    </span>
+                  </span>
+                ))}
+              </span>
+            )}
+          />
+          <KeyValueRow
+            label={`보유 코스튬 (${state.costumes.owned}/${state.costumes.total})`}
+            value={costumeItems.length === 0 ? '없음' : (
+              <span className="flex flex-wrap justify-end gap-1">
+                {costumeItems.map(c => (
+                  <span key={c.id} className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
+                    equippedCostumeId === c.id ? 'border-gold text-gold' : 'border-line')}>
+                    {c.name}
+                    <span className="text-text-dim ml-1">
+                      ({c.source === 'event' ? '이벤트' : '골드'}{equippedCostumeId === c.id ? ' 및 착용 중' : ''})
                     </span>
                   </span>
                 ))}
@@ -219,36 +255,49 @@ function UserStateCell({ state, loading, error, onRetry }: {
               </span>
             )}
           />
-          <KeyValueRow
-            label="기운 4종"
-            value={`일반 ${formatAdminEnergy(state.cooking.energy.common)}, 희귀 ${formatAdminEnergy(state.cooking.energy.rare)}, 영웅 ${formatAdminEnergy(state.cooking.energy.epic)}, 전설 ${formatAdminEnergy(state.cooking.energy.legendary)}`}
-          />
+          <KeyValueRow label="일반 기운" value={formatAdminEnergy(state.cooking.energy.common)} />
+          <KeyValueRow label="희귀 기운" value={formatAdminEnergy(state.cooking.energy.rare)} />
+          <KeyValueRow label="영웅 기운" value={formatAdminEnergy(state.cooking.energy.epic)} />
+          <KeyValueRow label="전설 기운" value={formatAdminEnergy(state.cooking.energy.legendary)} />
           <KeyValueRow
             label="보유 요리"
-            value={[
-              state.cooking.cooked.length > 0
-                ? state.cooking.cooked.map(c => `${c.name} ×${c.count}`).join(', ')
-                : '없음',
-              state.cooking.inProgress
-                ? `조리 중: ${state.cooking.inProgress.name} ×${state.cooking.inProgress.count}${state.cooking.inProgress.id ? ` (${state.cooking.inProgress.id})` : ''}`
-                : null,
-            ].filter(Boolean).join(', ')}
+            value={state.cooking.cooked.length === 0 && !state.cooking.inProgress ? '없음' : (
+              <span className="flex flex-col items-end gap-0.5">
+                {state.cooking.cooked.map(c => (
+                  <span key={c.id}>{`${c.name} ×${c.count}`}</span>
+                ))}
+                {state.cooking.inProgress && (
+                  <span>
+                    {`조리 중: ${state.cooking.inProgress.name} ×${state.cooking.inProgress.count}${state.cooking.inProgress.id ? ` (${state.cooking.inProgress.id})` : ''}`}
+                  </span>
+                )}
+              </span>
+            )}
           />
           <KeyValueRow
             label={`조리 대기열 (${state.cooking.queue?.length ?? 0})`}
             value={!state.cooking.queue || state.cooking.queue.length === 0 ? '없음' : (
-              state.cooking.queue.map(q => `${q.name} ×${q.count}${q.id ? ` (${q.id})` : ''}`).join(', ')
+              <span className="flex flex-col items-end gap-0.5">
+                {state.cooking.queue.map(q => (
+                  <span key={q.id ?? q.recipe}>{`${q.name} ×${q.count}${q.id ? ` (${q.id})` : ''}`}</span>
+                ))}
+              </span>
             )}
           />
           <KeyValueRow
             label="활성 슬롯"
-            value={[
-              `도시락 ${state.cooking.slots.lunch ? `${state.cooking.slots.lunch.name} (${fmtDT(state.cooking.slots.lunch.endsAt)}까지)` : '비어 있음'}`,
-              `미끼 ${state.cooking.slots.bait ? `${state.cooking.slots.bait.name} (${fmtDT(state.cooking.slots.bait.endsAt)}까지)` : '비어 있음'}`,
-              state.cooking.slots.bait2 ? `미끼2 ${state.cooking.slots.bait2.name} (${fmtDT(state.cooking.slots.bait2.endsAt)}까지)` : null,
-            ].filter(Boolean).join(', ')}
+            value={
+              <span className="flex flex-col items-end gap-0.5">
+                <span>{`도시락 ${state.cooking.slots.lunch ? `${state.cooking.slots.lunch.name} (${fmtDT(state.cooking.slots.lunch.endsAt)}까지)` : '비어 있음'}`}</span>
+                <span>{`미끼 ${state.cooking.slots.bait ? `${state.cooking.slots.bait.name} (${fmtDT(state.cooking.slots.bait.endsAt)}까지)` : '비어 있음'}`}</span>
+                {state.cooking.slots.bait2 && (
+                  <span>{`미끼2 ${state.cooking.slots.bait2.name} (${fmtDT(state.cooking.slots.bait2.endsAt)}까지)`}</span>
+                )}
+              </span>
+            }
           />
-          <KeyValueRow label="가방, 전시 개체" value={`가방 ${fmtNum(state.instances.bag)}마리, 전시 ${fmtNum(state.instances.exhibit)}마리`} />
+          <KeyValueRow label="가방" value={`${fmtNum(state.instances.bag)}마리`} />
+          <KeyValueRow label="전시 개체" value={`${fmtNum(state.instances.exhibit)}마리`} />
           <KeyValueRow
             label={`최근 잡은 가방 어종 (${recentBag.length})`}
             value={recentBag.length === 0 ? '없음' : (
@@ -269,13 +318,23 @@ function UserStateCell({ state, loading, error, onRetry }: {
               <KeyValueRow label="활성 로그인 세션" value={`${fmtNum(progression.activeSessions)}건`} />
               <KeyValueRow
                 label="방문 지역"
-                value={progression.visited.length === 0
-                  ? '없음'
-                  : progression.visited.map(v => REGION_NAMES[v] ?? v).join(', ')}
+                value={progression.visited.length === 0 ? '없음' : (
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {progression.visited.map(v => (
+                      <span key={v} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
+                        {REGION_NAMES[v] ?? v}
+                      </span>
+                    ))}
+                  </span>
+                )}
               />
               <KeyValueRow
                 label={`사용 쿠폰 (${progression.coupons.length})`}
-                value={progression.coupons.length === 0 ? '없음' : progression.coupons.join(', ')}
+                value={progression.coupons.length === 0 ? '없음' : (
+                  <span className="flex flex-col items-end gap-0.5">
+                    {progression.coupons.map(code => <span key={code}>{code}</span>)}
+                  </span>
+                )}
               />
               <KeyValueRow
                 label={`진행 중 수배 (${progression.bountyProgress.length})`}
@@ -291,8 +350,13 @@ function UserStateCell({ state, loading, error, onRetry }: {
               />
               <KeyValueRow
                 label={`활성 도전권 (${progression.bountyTickets.length})`}
-                value={progression.bountyTickets.length === 0 ? '없음'
-                  : progression.bountyTickets.map(t => `${t.questId} (${fmtDT(t.issuedAt)})`).join(', ')}
+                value={progression.bountyTickets.length === 0 ? '없음' : (
+                  <span className="flex flex-col items-end gap-0.5">
+                    {progression.bountyTickets.map(t => (
+                      <span key={`${t.questId}-${t.issuedAt}`}>{`${t.questId} (${fmtDT(t.issuedAt)})`}</span>
+                    ))}
+                  </span>
+                )}
               />
             </>
           )}
@@ -326,7 +390,7 @@ function UserSessions({ user }: { user: AdminUserRow }) {
               {sessions.map(s => (
                 <tr key={s.id}>
                   <td className="whitespace-nowrap text-xs">{fmtDT(s.startedAt)}</td>
-                  <td className="whitespace-nowrap text-xs text-text-dim">{fmtDT(s.endedAt)}</td>
+                  <td className="whitespace-nowrap text-xs text-text-dim">{s.endedAt ? fmtDT(s.endedAt) : '진행 중'}</td>
                   <td className="whitespace-nowrap text-right text-xs">{fmtDuration(s.durationSec)}</td>
                 </tr>
               ))}
@@ -367,21 +431,12 @@ function UserActions({ user, onCompose, confirm }: {
   };
 
   const toggleRestrict = async () => {
-    const ok = await confirm(restricted
-      ? { layer: 'app', title: '제재 해제', confirmLabel: '해제하기',
-          body: `${adminUserLabel(user)} 계정의 제재를 풀어요. 다시 게임을 진행할 수 있어요.` }
-      : { layer: 'app', title: '계정 제재', confirmLabel: '제재하기',
-          body: `${adminUserLabel(user)} 계정의 게임 진행을 막아요. 자산과 기록은 그대로 남고, 나중에 해제할 수 있어요.` });
+    const ok = await confirm({ layer: 'app', ...restrictConfirmSpec(user, restricted) });
     if (ok) await run(() => actions.restrict(user.user_id, !restricted));
   };
 
   const revokeAllSessions = async () => {
-    const ok = await confirm({
-      layer: 'app',
-      title: '세션 강제 종료',
-      confirmLabel: '종료하기',
-      body: `${adminUserLabel(user)} 계정의 활성 로그인 세션을 모두 종료해요. 진행 중인 게임과 관리자 세션이 풀려요.`,
-    });
+    const ok = await confirm({ layer: 'app', ...revokeSessionsConfirmSpec(user) });
     if (ok) {
       await run(async () => {
         const res = await actions.revokeSessions(user.user_id);

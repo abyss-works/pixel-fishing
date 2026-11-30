@@ -64,7 +64,7 @@ describe('획득 카드', () => {
     } as const;
     for (const rarity of RARITY_ORDER) {
       const targetFish = FISH.find(f => f.rarity === rarity)!;
-      const { container } = render(<CatchCard fish={targetFish} info={info({ form: 'variant' })} />);
+      const { container } = render(<CatchCard fish={targetFish} info={info({ form: 'variant' })} fxIntensity="large" />);
       const portrait = container.querySelector('[data-catch-portrait]')!;
       expect(portrait.className).toContain(borderClassByRarity[rarity]);
       expect(portrait.className).not.toContain('border-mutation');
@@ -112,7 +112,7 @@ describe('획득 카드', () => {
       [commonFish, 'variant'],
       [rareFish, 'variant'],
     ] as const) {
-      const { container } = render(<CatchCard fish={targetFish} info={info({ form })} />);
+      const { container } = render(<CatchCard fish={targetFish} info={info({ form })} fxIntensity="large" />);
       expect(container.querySelectorAll('[data-catch-corner]')).toHaveLength(0);
       expect(container.querySelector('[data-portrait-glow]')).toBeNull();
       expect(container.querySelector('.animate-fx-orbit')).toBeNull();
@@ -126,7 +126,7 @@ describe('획득 카드', () => {
     }
 
     for (const targetFish of [epicFish, legendaryFish]) {
-      const { container } = render(<CatchCard fish={targetFish} info={info({ form: 'normal' })} />);
+      const { container } = render(<CatchCard fish={targetFish} info={info({ form: 'normal' })} fxIntensity="largest" />);
       const fx = container.querySelector('[data-catch-fx]')!;
       expect(fx.querySelectorAll('[data-catch-corner]')).toHaveLength(4);
       expect(container.querySelector('[data-portrait-glow]')).not.toBeNull();
@@ -141,7 +141,7 @@ describe('획득 카드', () => {
     const epicFish = FISH.find(f => f.rarity === 'epic')!;
     const rareFish = FISH.find(f => f.rarity === 'rare')!;
 
-    const legRender = render(<CatchCard fish={legendaryFish} info={info({ form: 'normal' })} />);
+    const legRender = render(<CatchCard fish={legendaryFish} info={info({ form: 'normal' })} fxIntensity="largest" />);
     const glowWrapper = legRender.container.querySelector('.animate-glow-legend') as HTMLElement | null;
     expect(glowWrapper).not.toBeNull();
     // pf-notch 클리핑 바깥 래퍼에 걸리고, 그 안에 HudPanel과 sweep 오버레이가 놓인다
@@ -157,7 +157,7 @@ describe('획득 카드', () => {
       [epicFish, 'variant'],
       [rareFish, 'variant'],
     ] as const) {
-      const { container } = render(<CatchCard fish={targetFish} info={info({ form })} />);
+      const { container } = render(<CatchCard fish={targetFish} info={info({ form })} fxIntensity="large" />);
       expect(container.querySelector('.animate-glow-legend')).toBeNull();
       expect(container.querySelector('.catch-card-sweep')).toBeNull();
       if (targetFish === epicFish) {
@@ -172,12 +172,27 @@ describe('획득 카드', () => {
     }
   });
 
-  it('등장 애니메이션 catch-pop은 scale 팝이 아니라 좌측 슬라이드 인(translateX(-24px) → 0, ease-out)이다', () => {
+  it('지시가 없거나 작게 강도면 전설과 돌연변이도 등장 움직임 외의 효과 레이어를 그리지 않는다', () => {
+    const legendaryFish = FISH.find(f => f.rarity === 'legendary')!;
+    for (const fxIntensity of [null, 'small'] as const) {
+      const { container } = render(<CatchCard fish={legendaryFish} info={info({ form: 'variant' })} fxIntensity={fxIntensity} />);
+      expect(container.querySelector('[data-catch-corner]')).toBeNull();
+      expect(container.querySelector('[data-portrait-glow]')).toBeNull();
+      expect(container.querySelector('.animate-glow-legend')).toBeNull();
+      expect(container.querySelector('.catch-card-sweep')).toBeNull();
+      expect(container.querySelector('.animate-fx-wisp')).toBeNull();
+      expect(container.querySelector('.animate-mutated-shimmer')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('등장 애니메이션 catch-pop은 투명도 키프레임과 좌측 슬라이드 인 전환(시작 스타일 translate -24px, 나타남 가감속)이다', () => {
     const css = readFileSync('src/index.css', 'utf-8');
-    expect(css).toMatch(/--animate-catch-pop:\s*catch-pop\s+[\d.]+s\s+ease-out;/);
-    expect(css).toMatch(/@keyframes catch-pop\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateX\(-24px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*translateX\(0\);\s*\}\s*\}/);
+    expect(css).toMatch(/--animate-catch-pop:\s*catch-pop\s+var\(--duration-base\)\s+var\(--ease-enter\);/);
+    expect(css).toMatch(/@keyframes catch-pop\s*\{\s*from\s*\{\s*opacity:\s*0;\s*\}\s*to\s*\{\s*opacity:\s*1;\s*\}\s*\}/);
+    expect(css).not.toContain('catch-pop-shift');
+    expect(css).toMatch(/@starting-style[\s\S]*?\.animate-catch-pop\s*\{\s*translate:\s*-24px 0;/);
     expect(css).toContain('--animate-glow-legend:');
     expect(css).toContain('.catch-card-sweep');
-    expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   });
 });

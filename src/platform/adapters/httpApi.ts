@@ -75,9 +75,10 @@ class HttpAuth implements AuthApi {
 
 import type {
   AdminApi, AdminAccessResult,
-  AdminUserRow, AdminUserState, AdminOverview, AdminRetentionRow, AdminEconomyRow, AdminBountyFunnelRow,
-  AdminOnboardingFunnel, AdminHttpMetrics,
-  AdminLive, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, BalanceLive,
+  AdminUserRow, AdminUserState, AdminOverview, AdminRetentionRow, AdminSocialAdoption, AdminEconomyRow, AdminBountyFunnelRow,
+  AdminOnboardingFunnel, AdminHttpMetrics, AdminClientMetrics, AdminOpsHealth,
+  AdminLive, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult, BalanceLive,
+  AdminIntegrityStageSummary, AdminIntegrityEventRow, AdminIntegrityMetrics,
   AdminSentMailRow, AdminMailRequest, AdminMailPlan,
 } from '../api/types';
 
@@ -266,6 +267,9 @@ class HttpAdmin implements AdminApi {
   users(): Promise<AdminUserRow[]> {
     return readAdmin('users');
   }
+  searchAdminUsers(term: string, limit?: number): Promise<AdminUserRow[]> {
+    return readAdmin('userSearch', limit === undefined ? { term } : { term, limit });
+  }
   live(): Promise<AdminLive> {
     return readAdminPath('live');
   }
@@ -274,6 +278,9 @@ class HttpAdmin implements AdminApi {
   }
   retention(): Promise<AdminRetentionRow[]> {
     return readAdminPath('retention');
+  }
+  socialAdoption(): Promise<AdminSocialAdoption> {
+    return readAdmin('socialAdoption');
   }
   sessions(userId?: string, limit?: number): Promise<AdminSessionRow[]> {
     return readAdminPath('sessions', { user: userId, limit });
@@ -289,6 +296,12 @@ class HttpAdmin implements AdminApi {
   }
   httpMetrics(days?: number): Promise<AdminHttpMetrics> {
     return readAdmin('httpMetrics', days === undefined ? {} : { days });
+  }
+  clientMetrics(days?: number): Promise<AdminClientMetrics> {
+    return readAdmin('clientMetrics', days === undefined ? {} : { days });
+  }
+  opsHealth(days?: number): Promise<AdminOpsHealth> {
+    return readAdmin('opsHealth', days === undefined ? {} : { days });
   }
   spamFlags(): Promise<AdminSpamFlagRow[]> {
     return readAdmin('spamFlags');
@@ -310,6 +323,12 @@ class HttpAdmin implements AdminApi {
   }
   writeNotice(request: AdminNoticeRequest): Promise<AdminNoticeMutationResult> {
     return writeAdmin('notices', request, `공지 ${request.op}`);
+  }
+  coupons(): Promise<AdminCouponRow[]> {
+    return readAdmin('coupons');
+  }
+  writeCoupon(request: AdminCouponRequest): Promise<AdminCouponMutationResult> {
+    return writeAdmin('coupons', request, `쿠폰 ${request.op}`);
   }
   async sentMails(): Promise<AdminSentMailRow[]> {
     const rows = await readAdmin<AdminSentMailRow[]>('mails');
@@ -333,6 +352,21 @@ class HttpAdmin implements AdminApi {
   }
   setStaffBadge(show: boolean): Promise<{ showStaffBadge: boolean }> {
     return writeAdmin('staffBadge', { show }, '운영진 표시 설정');
+  }
+  readIntegrityStages(): Promise<AdminIntegrityStageSummary[]> {
+    return readAdmin('integrityStages');
+  }
+  readIntegrityEvents(userId?: string, limit?: number): Promise<AdminIntegrityEventRow[]> {
+    const params: Record<string, string | number> = {};
+    if (userId !== undefined) params.user = userId;
+    if (limit !== undefined) params.limit = limit;
+    return readAdmin('integrityEvents', params);
+  }
+  readIntegrityMetrics(days?: number): Promise<AdminIntegrityMetrics> {
+    return readAdmin('integrityMetrics', days === undefined ? {} : { days });
+  }
+  releaseIntegrityStage(userId: string): Promise<{ released: true }> {
+    return writeAdmin('integrityRelease', { userId }, '추첨 가중치 초기화');
   }
   userEvents(userId: string, limit = 500): Promise<AdminEventRow[]> {
     return readAdmin('userEvents', { user: userId, limit });

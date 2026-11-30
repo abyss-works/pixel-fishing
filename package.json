@@ -1,14 +1,15 @@
 {
   "name": "pixel-fishing",
   "private": true,
-  "version": "0.21.0",
+  "version": "0.22.0",
   "type": "module",
   "packageManager": "pnpm@11.28.3",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:admin": "vite build -c vite.admin.config.ts",
-    "build:server": "vite build --ssr api/_server/main.ts --outDir dist-ssr",
+    "build:admin:server": "vite build --ssr api/_server/adminMain.ts --outDir dist-ssr-admin",
+    "build:server": "vite build --ssr api/_server/main.ts --outDir dist-ssr && vite build --ssr api/_server/realtimeMain.ts --outDir dist-ssr --emptyOutDir=false && vite build --ssr api/migrate.ts --outDir dist-migrate",
     "start": "node dist-ssr/main.js",
     "lint": "oxlint",
     "preview": "vite preview",
@@ -19,7 +20,8 @@
     "load:accounts": "tsx tools/load/accounts-cli.ts",
     "load:run": "tsx tools/load/run.ts",
     "mail:send": "tsx tools/mail-send.ts",
-    "layout:check": "tsx tools/layout-check.ts"
+    "layout:check": "tsx tools/layout-check.ts",
+    "verify:stage": "node tools/verify-stage.mjs"
   },
   "dependencies": {
     "@sentry/node": "^10.70.0",
@@ -28,6 +30,7 @@
     "better-auth": "1.7.12",
     "drizzle-orm": "0.45.4",
     "express": "5.3.0",
+    "ioredis": "6.1.0",
     "pg": "8.23.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -46,7 +49,7 @@
     "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "^6.0.4",
     "drizzle-kit": "0.31.11",
-    "jsdom": "^30.1.3",
+    "happy-dom": "^21.0.4",
     "oxlint": "^1.75.0",
     "tailwindcss": "^4.3.3",
     "testcontainers": "12.2.1",

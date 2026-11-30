@@ -1,4 +1,4 @@
-import type { PointerEvent } from 'react';
+import type { PointerEvent, RefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { FISH, REJECT_TEXT, SPOTS } from '../../../game/rules/logic';
@@ -9,6 +9,7 @@ import { when } from '../../../shared/lib/when';
 import { subscribeFailure } from '../../../core/errors';
 import { useKeyScope } from '../../ui/hotkeys';
 import { sendNotice } from '../../../features/display/model/toastPolicy';
+import { fieldFxFrame, requestFx, useFxDirective } from '../../../features/display/service/fxPlayback';
 import { eventFishSubjectById, eventSpotById } from '../../../features/events/model/events';
 import { bagOverflowNoticeInput, classifyCatchNotice } from '../../../features/gameplay/model/catchNotice';
 import {
@@ -19,11 +20,13 @@ import {
   emitLineSnapSound,
 } from '../../../features/sound/service/soundEvents';
 import { useGameTime } from '../../../features/gameplay/service/useGameTime';
+import { reportCanvasFrame } from '../../../features/gameplay/service/clientMetrics';
 import { useSchools } from '../../../features/gameplay/service/schoolDay';
 import { useFishArtStyle } from '../../../features/display/service/fishArtStyle';
+import { setPipFishingPhase } from '../../../features/pip/service/pipLiveStore';
 import { alertEncounter } from '../../../features/bounty/service/encounterAlert';
-import { effectiveLookForRegion } from '../../../features/live/model/live';
 import { liveFrame, useLivePosition } from '../../../features/live/service/useLive';
+import { serverIdleAvailable } from '../../../features/away/service/useAwayReport';
 import type { DispatchResult, MaybePromise } from '../../../features/gameplay/service/types';
 import type { FieldCallbacks, FieldEvent } from '../../../game/runtime/fieldEngine';
 import { isTap, movePad, startPad } from '../../../game/runtime/movePad';
@@ -53,11 +56,16 @@ interface Props {
   dispatch: (action: GameAction) => MaybePromise<DispatchResult>;
   setToast: Notify;
   onScene: (scene: SceneRef, message: string, entryPos?: Point, returnPos?: Point) => void;
+  /** 이벤트 구역 도보 퇴장 트리거에 닿았을 때 알린다 */
+  onLeaveEventZone?: () => void;
+  /** 눈사람 선물 트리거에 닿았을 때 알린다 */
   /** 지금 계정이 게스트인가 — 게스트는 마을 밖으로 나가는 트리거에서 장소를 바꾸지 못하고 되밀린다 */
   guest?: boolean;
   /** 게스트가 마을 밖으로 나가려다 되밀렸을 때 */
   onGuestBlocked?: () => void;
   initialPos?: Point;
+  /** 프레임마다 갱신되는 현재 플레이어 좌표 — 이벤트 구역 입장 전 자리를 기억할 때 읽는다 */
+  playerPosRef?: RefObject<Point | null>;
   /** 장소 지정 순번 — 마운트 뒤에 바뀌면 같은 지역 안에서 플레이어를 initialPos(없으면 지역 출발점)로 옮긴다 */
   placeSeq?: number;
   /** 켜면 이동, 접안, 낚시 시작 같은 게임 조작이 멈춘다(여객선 전환 중). 화면 표시는 계속된다 */
@@ -138,7 +146,43 @@ function presentEvent(event: FieldEvent, setToast: Props['setToast'], game: Game
         ?? eventFishSubjectById(event.result.fishId);
       if (caught) {
         const prevDexEntry = game.dex[caught.id]?.[event.result.info.form];
-        sendNotice(setToast, classifyCatchNotice(caught, event.result.info, event.judgment, prevDexEntry));
+        const notice = classifyCatchNotice(caught, event.result.info, event.judgment, prevDexEntry, event.result.isPersonalBest);
+        sendNotice(setToast, notice);
+        if (event.result.eventDexCompleted?.length) {
+          for (const kind of event.result.eventDexCompleted) {
+            const label = kind === 'variant' ? '돌연변이 도감' : '도감';
+            sendNotice(setToast, {
+              kind: 'catch.legendaryOrFirstVariant',
+              text: `강태공 분지 호수 ${label}을 완성했어요!`,
+              toastText: `이벤트 ${label} 완성!`,
+              tone: 'gold',
+            });
+          }
+        }
+        if (event.result.hatsGranted?.length) {
+          sendNotice(setToast, {
+            kind: 'catch.legendaryOrFirstVariant',
+            text: '이벤트 도감 완성 보상으로 한정 모자를 받았어요! 집의 옷장에서 써 보세요.',
+            toastText: '한정 모자 획득!',
+            tone: 'gold',
+          });
+        }
+        requestFx({
+          kind: notice.kind,
+          direct: event.manual,
+          at: Date.now(),
+          subject: {
+            eventId: event.result.uid,
+            region,
+            fishId: caught.id,
+            rarity: caught.rarity,
+            form: event.result.info.form,
+            isNew: event.result.info.isNew,
+            from: event.jump.from,
+            to: event.jump.to,
+            holdEndsAt: event.holdEndsAt,
+          },
+        });
       }
       const overflow = bagOverflowNoticeInput(event.result);
       if (overflow) sendNotice(setToast, overflow);
@@ -162,7 +206,7 @@ function presentEvent(event: FieldEvent, setToast: Props['setToast'], game: Game
 }
 
 export default function Field({
-  region, game, dispatch, setToast, onScene, guest, onGuestBlocked, initialPos, placeSeq, locked, paused, statusSlot, catchSlot, uid, saveVersion,
+  region, game, dispatch, setToast, onScene, onLeaveEventZone, guest, onGuestBlocked, initialPos, playerPosRef, placeSeq, locked, paused, statusSlot, catchSlot, uid, saveVersion,
 }: Props) {
   const mobile = useMobileLayout();
   // 현재 어군 — 세션의 배치 날짜가 정한다. 부트 결과로 날짜가 바뀌면 엔진에 교체해 준다.
@@ -170,6 +214,13 @@ export default function Field({
   const observer = useRef<ResizeObserver | null>(null);
   const [engine] = useState(() => new GameFieldEngine(region, game, schools, initialPos));
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
+  const cardFx = useFxDirective('catch-card');
+  useEffect(() => {
+    setPipFishingPhase(snapshot.phase);
+  }, [snapshot.phase]);
+  useEffect(() => () => {
+    setPipFishingPhase('idle');
+  }, []);
   // 실시간 채널 — 내 위치를 보내고, 같은 바다의 다른 플레이어와 내 말풍선을 엔진이 프레임마다 그린다
   const readPosition = useCallback(() => {
     const pos = engine.getPosition();
@@ -178,7 +229,7 @@ export default function Field({
     return {
       region, zone: getSpotState().zone, x: Math.round(pos.x), y: Math.round(pos.y),
       line: engine.getSnapshot().phase !== 'idle', bob: bob ? { x: Math.round(bob.x), y: Math.round(bob.y) } : null,
-      look: effectiveLookForRegion(game.look, region), ...(resultAt === null ? {} : { idleMs: Date.now() - resultAt }),
+      look: game.look, ...(resultAt === null ? {} : { idleMs: Date.now() - resultAt }),
     };
   }, [engine, region, game.look]);
   useLivePosition(readPosition);
@@ -186,9 +237,17 @@ export default function Field({
     engine.setLiveSource(now => liveFrame(region, now));
     return () => engine.setLiveSource(null);
   }, [engine, region]);
+  useEffect(() => {
+    engine.setFxSource(wallMs => fieldFxFrame(region, wallMs));
+    return () => engine.setFxSource(null);
+  }, [engine, region]);
   const covered = useCanvasCover();
   const { phase: dayPhaseNow } = useGameTime();
   const manualCycleRef = useRef(false);
+  const onLeaveEventZoneRef = useRef(onLeaveEventZone);
+  useEffect(() => {
+    onLeaveEventZoneRef.current = onLeaveEventZone;
+  }, [onLeaveEventZone]);
   const fish: Fish | null = snapshot.fishId
     ? (FISH.find(candidate => candidate.id === snapshot.fishId)
       ?? eventFishSubjectById(snapshot.fishId)
@@ -215,6 +274,9 @@ export default function Field({
         if (action.type === 'catch' && action.judgment !== 'auto') {
           manualCycleRef.current = true;
           emitHitSound(action.judgment);
+          if (action.judgment === 'perfect' || action.judgment === 'good') {
+            requestFx({ kind: 'catch.judgment', direct: true, at: Date.now(), subject: { region, judgment: action.judgment } });
+          }
         }
         return when(dispatch(action), result => result.status === 'ok'
           ? { status: 'ok', result: result.result }
@@ -247,6 +309,13 @@ export default function Field({
         else presentEvent(event, setToast, game, region);
       },
       onScene,
+      onLeaveEventZone: () => onLeaveEventZoneRef.current?.(),
+      onIdleStart: spot => { if (serverIdleAvailable) void dispatch({ type: 'startIdle', spot }); },
+      onIdleStop: () => { if (serverIdleAvailable) void dispatch({ type: 'stopIdle' }); },
+      onFrame: elapsed => {
+        reportCanvasFrame(elapsed);
+        if (playerPosRef) playerPosRef.current = engine.getPosition();
+      },
       guest,
       seedContext: () => {
         const version = saveVersion?.() ?? null;
@@ -254,7 +323,7 @@ export default function Field({
       },
     };
     engine.updateContext(game, dayPhaseNow === 'night', callbacks);
-  }, [engine, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion]);
+  }, [engine, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
 
   useEffect(() => { engine.setSchools(schools); }, [engine, schools]);
 
@@ -360,8 +429,8 @@ export default function Field({
         <div data-phase={snapshot.phase} className="status-overlay contents">
           {snapshot.phase === 'catch' && fish ? (
             catchSlot !== undefined
-              ? (catchSlot != null ? createPortal(<CatchCard fish={fish} info={snapshot.catchInfo} />, catchSlot) : null)
-              : <CatchCard fish={fish} info={snapshot.catchInfo} />
+              ? (catchSlot != null ? createPortal(<CatchCard fish={fish} info={snapshot.catchInfo} fxIntensity={cardFx?.intensity ?? null} fxReducedMotion={cardFx?.reducedMotion ?? false} />, catchSlot) : null)
+              : <CatchCard fish={fish} info={snapshot.catchInfo} fxIntensity={cardFx?.intensity ?? null} fxReducedMotion={cardFx?.reducedMotion ?? false} />
           ) : (
             statusSlot != null && statusBand ? createPortal(statusBand, statusSlot) : null
           )}

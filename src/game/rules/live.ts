@@ -7,6 +7,7 @@ import { safeLook } from '../content/wardrobe.js';
 import type { Look } from '../content/wardrobe.js';
 import type { FormId } from '../content/fish.js';
 import type { RegionId } from '../content/places.js';
+import { wrapDelta } from '../../shared/lib/wrap.js';
 
 export type Dir = 0 | 1 | 2 | 3;
 /** 찌가 떠 있는 자리(어군 위치) — 낚싯줄을 드리웠을 때만 보낸다 */
@@ -22,16 +23,18 @@ export type ClientMessage =
   | { t: 'typing'; on: boolean } // 채팅 입력 중 표시 켜기·끄기
   | { t: 'ping' };
 
-export interface Presence { uid: string; nick: string; boat: number; fame: number; region: string; zone?: string | null; x: number; y: number; dir: Dir; line: boolean; bob?: Bob; look?: Look; idleMs?: number } // idleMs: 낚시 중인 사람의 첫 결과 뒤 지난 시간(서버가 보내는 시점 기준, 선택 필드. 없으면 세지 않는다)
+export interface Presence { uid: string; nick: string; boat: number; fame: number; region: string; zone?: string | null; x: number; y: number; dir: Dir; line: boolean; bob?: Bob; look?: Look; idleMs?: number; guild?: string | null } // idleMs: 낚시 중인 사람의 첫 결과 뒤 지난 시간(서버가 보내는 시점 기준, 선택 필드. 없으면 세지 않는다), guild: 길드 이름(없거나 길드가 없으면 null·생략)
 export interface ChatLine { id: number; uid: string; nick: string; text: string; at: string; staffBadge?: 'admin' | 'maintainer' }
 
 export type ServerMessage =
-  | { t: 'hello'; you: string; others: Presence[]; recentChat: ChatLine[]; recentLocalChat?: ChatLine[]; recentGuildChat?: ChatLine[]; notices?: NoticeItem[] } // recentGuildChat: 길드원일 때만, notices: 마감 전·최근 마감 공지
+  | { t: 'hello'; you: string; others: Presence[]; recentChat: ChatLine[]; recentLocalChat?: ChatLine[]; recentGuildChat?: ChatLine[]; notices?: NoticeItem[]; globalCooldownExempt?: boolean; schoolDay?: string } // recentGuildChat: 길드원일 때만, notices: 마감 전·최근 마감 공지, globalCooldownExempt: 전체 채팅 쿨다운 면제 여부, schoolDay: 현재 어군 날짜(서버가 채운다)
   | { t: 'move'; uid: string; region: string; zone?: string | null; x: number; y: number; dir: Dir; line: boolean; bob?: Bob; look?: Look; idleMs?: number }
   | { t: 'stop'; uid: string }
   | { t: 'join'; presence: Presence }
   | { t: 'leave'; uid: string }
   | { t: 'nick'; uid: string; nick: string } // 닉네임 변경 시 다른 접속자에게 전파
+  | { t: 'boat'; uid: string; boat: number } // 배 단계 변경 시 다른 접속자에게 전파
+  | { t: 'guildName'; uid: string; guild: string | null } // 가입·탈퇴·내보내기·해산·이름 바꾸기로 길드 이름이 달라질 때 접속자에게 전파(null은 길드 없음)
   | { t: 'chat'; line: ChatLine; room?: ChatRoom } // 길드 채팅은 그 길드의 접속한 길드원에게만 간다
   | { t: 'localHistory'; region: string; lines: ChatLine[] } // 지역 이동·동기화 시 해당 지역의 최근 지역 대화
   | { t: 'notices'; notices: NoticeItem[] } // 공지 변경 시 전체 연결에 즉시 동기화
@@ -42,7 +45,8 @@ export type ServerMessage =
   | { t: 'guild'; kind: 'request' | 'approved' | 'rejected' | 'updated'; guild: string; nick: string | null }
   | { t: 'mail' } // 새 우편 도착 알림. 받는 사람에게만 간다
   | { t: 'catchFx'; uid: string; region: RegionId; x: number; y: number; toX?: number; toY?: number; fishId: string; form?: FormId } // 다른 플레이어가 물고기를 낚았을 때 수면 튀어오르기 연출
-  | { t: 'error'; code: 'chat-guest' | 'chat-rate' | 'chat-length' | 'chat-restricted' | 'chat-no-guild' | 'chat-global-cooldown' | 'chat-duplicate'; retryAfterMs?: number };
+  | { t: 'schoolDay'; day: string } // KST 06:00 경계에 연결된 전체 연결에 새 어군 날짜를 보낸다
+  | { t: 'error'; code: 'chat-guest' | 'chat-rate' | 'chat-length' | 'chat-restricted' | 'chat-no-guild' | 'chat-global-cooldown'; retryAfterMs?: number };
 
 /** WebSocket 경로. 게임 서버와 같은 오리진이다 */
 export const LIVE_PATH = '/api/live';
@@ -52,11 +56,13 @@ export const LIVE_PING_MS = 30_000;
 export const LIVE_IDLE_MS = 90_000;
 /** 연결 하나가 1초에 보낼 수 있는 메시지 수. 넘으면 서버가 연결을 끊는다 */
 export const LIVE_MAX_PER_SEC = 15;
+/** 이 파드에서 계정 하나가 동시에 가질 수 있는 실시간 연결 수. 넘으면 이 파드가 가장 오래된 연결을 닫는다 */
+export const LIVE_MAX_CONNECTIONS_PER_ACCOUNT = 4;
 /** 메시지 원문 하나의 최대 길이(문자 수). 채팅 100자를 담고도 남는다 */
 export const LIVE_MAX_LENGTH = 1024;
 /** 서버 재시작으로 닫는 연결의 종료 코드(RFC 6455 1012). 클라이언트는 다시 연결한다 */
 export const LIVE_CLOSE_RESTART = 1012;
-/** 같은 계정의 새 연결이 들어와 이전 연결을 닫는 종료 코드. 닫힌 쪽은 다시 연결하지 않는다 */
+/** 이 파드가 연결 수 상한을 넘겨 가장 오래된 연결을 닫을 때 쓰는 종료 코드. 닫힌 쪽은 다시 연결하지 않는다 */
 export const LIVE_CLOSE_REPLACED = 4000;
 /** 클라이언트 빌드가 서버와 달라 연결을 받지 않고 닫는 종료 코드. 닫힌 쪽은 다시 연결하지 않고 새로고침을 안내한다 */
 export const LIVE_CLOSE_OUTDATED = 4001;
@@ -111,8 +117,6 @@ export const CHAT_RATE_WINDOW_MS = 10_000;
 export const CHAT_RATE_MAX = 25;
 /** 전체 채팅 방 재전송 대기 시간 */
 export const GLOBAL_CHAT_COOLDOWN_MS = 10_000;
-/** 직전과 같은 문구의 채팅 반복 차단 시간 */
-export const CHAT_DUPLICATE_WINDOW_MS = 10_000;
 /** 연결 직후 hello에 싣는 최근 대화 수 */
 export const CHAT_RECENT = 50;
 /** 기간제 공지 제목 최대 길이(코드 포인트 수) */
@@ -151,19 +155,6 @@ export function globalChatCooldown(
   const elapsed = now - lastGlobalAt;
   if (elapsed >= GLOBAL_CHAT_COOLDOWN_MS) return { ok: true, retryAfterMs: 0 };
   return { ok: false, retryAfterMs: Math.max(1, GLOBAL_CHAT_COOLDOWN_MS - elapsed) };
-}
-
-/** 직전 메시지와 10초 이내에 트림 기준 동일한 비어 있지 않은 문구인지 판정한다. */
-export function isDuplicateChat(
-  prev: { text: string; at: number } | null | undefined,
-  text: string,
-  now: number,
-): boolean {
-  if (!prev || !Number.isFinite(prev.at)) return false;
-  if (now - prev.at >= CHAT_DUPLICATE_WINDOW_MS) return false;
-  const trimmed = text.trim();
-  if (!trimmed) return false;
-  return prev.text.trim() === trimmed;
 }
 
 /** 공지가 현재 시각 기준 활성 구간(시작 이상 ~ 종료 미만)에 있는지 판정한다. */
@@ -231,7 +222,9 @@ export const LIVE_STALE_MS = 3000;
 // 이보다 먼 목표는 미끄러지지 않고 바로 옮긴다(지역 이동·재접속)
 const SNAP_DISTANCE = 160;
 
-/** 다른 플레이어의 화면 이동 — at부터 송신 주기 동안 from에서 to로 간다 */
+/** 다른 플레이어의 화면 이동 — at부터 송신 주기 동안 from에서 to로 간다.
+ *  wrap 팩(동서 원통)은 to.x를 from에서 가장 가까운 사본으로 골라 두므로 x가 [0, 주기) 밖일 수 있다 —
+ *  화면 사본 루프가 그대로 감싸 그린다. */
 export interface Glide { from: { x: number; y: number }; to: { x: number; y: number }; at: number }
 
 /** 지금 그릴 위치. 송신 주기가 지나면 목표에 머문다 */
@@ -243,13 +236,17 @@ export function glidePosition(g: Glide, now: number): { x: number; y: number } {
 /**
  * 새 좌표를 받았을 때의 다음 이동. 지금 그리던 위치에서 출발해 일정 속도로 간다.
  * 처음 받았거나 멀리 떨어진 목표는 바로 옮긴다.
+ * @param period 동서 원통 팩의 x 주기(px). 주면 경계를 넘는 이동을 최단 경로로 잇고,
+ *   거리·방향 모두 wrap 기준으로 잰다 — 생략하면 직선 좌표계(마을·챔피언십)다.
  */
-export function nextGlide(prev: Glide | null, to: { x: number; y: number }, now: number): Glide {
+export function nextGlide(prev: Glide | null, to: { x: number; y: number }, now: number, period?: number): Glide {
   const target = { x: to.x, y: to.y };
   if (!prev) return { from: target, to: target, at: now };
   const from = glidePosition(prev, now);
-  if (Math.hypot(target.x - from.x, target.y - from.y) > SNAP_DISTANCE) return { from: target, to: target, at: now };
-  return { from, to: target, at: now };
+  // 경계를 넘는 이동은 11,520px를 미끄러지지 않게 from에서 가장 가까운 to의 사본으로 간다
+  const tx = period ? from.x + wrapDelta(to.x - from.x, period) : to.x;
+  if (Math.hypot(tx - from.x, target.y - from.y) > SNAP_DISTANCE) return { from: target, to: target, at: now };
+  return { from, to: { x: tx, y: target.y }, at: now };
 }
 
 /** 방치 시간 판정에 쓰는 위치 */

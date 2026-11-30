@@ -9,6 +9,7 @@
 // App.sceneOf가 고향 항구로 접는다.
 import type { BaseId, BasePack, Furniture, Point, RegionId, RegionPack } from './types';
 import { canMove, inRect } from './engine';
+import { inRectWrapped, wrapX } from './wrap';
 import { VILLAGE } from './regions/village';
 import { WORLD } from './regions/world';
 import { CHAMPIONSHIP } from './regions/championship';
@@ -19,18 +20,22 @@ import { COLOMBO_BASE } from './bases/colombo';
 import { TOAMASINA_BASE } from './bases/toamasina';
 import { WALVISBAY_BASE } from './bases/walvisbay';
 import { LISBON_BASE } from './bases/lisbon';
+import { NYALESUND_BASE } from './bases/nyalesund';
 
 export * from './types';
 export {
   ZoneTracker, canMove, zoneOf, inClosedSea, closedSeaBlock, movePlayer, inTrigger, nearestSchoolInRange, inRect, entryPoint,
 } from './engine';
+export {
+  wrapX, wrapDelta, wrappedDx, nearestCopyX, inRectWrapped, visibleWorldCopies,
+} from './wrap';
 export { VILLAGE, V_SPAWN, V_POND, V_HOUSE, V_DOOR, V_BRIDGE, V_PIER, V_PORT, V_PORT_FRONT,
   V_SCHOOLS, VILLAGE_W, VILLAGE_H } from './regions/village';
 export { WORLD, WORLD_MAP, WORLD_SPAWN, WORLD_BOUNDS, HARBORS } from './regions/world';
 export {
   CHAMPIONSHIP, CHAMPIONSHIP_W, CHAMPIONSHIP_H, CHAMPIONSHIP_CABIN, CHAMPIONSHIP_SPAWN, CHAMPIONSHIP_SCHOOLS,
 } from './regions/championship';
-export { schoolsOf, generateWorldSchools, SCHOOL_MIN_GAP } from './schools';
+export { schoolsOf, generateWorldSchools, SCHOOL_MIN_GAP, SEAM_SCHOOL_DEAD_ZONE } from './schools';
 
 export const REGION_PACKS: Record<RegionId, RegionPack> = {
   village: VILLAGE,
@@ -53,6 +58,7 @@ export const BASE_PACKS: Record<BaseId, BasePack> = {
   toamasina: TOAMASINA_BASE,
   walvisbay: WALVISBAY_BASE,
   lisbon: LISBON_BASE,
+  nyalesund: NYALESUND_BASE,
 };
 
 // 기존 경로 호환 (app.test 등)
@@ -63,6 +69,7 @@ export const COLOMBO_FURNITURE = COLOMBO_BASE.furniture;
 export const TOAMASINA_FURNITURE = TOAMASINA_BASE.furniture;
 export const WALVISBAY_FURNITURE = WALVISBAY_BASE.furniture;
 export const LISBON_FURNITURE = LISBON_BASE.furniture;
+export const NYALESUND_FURNITURE = NYALESUND_BASE.furniture;
 
 /** 승선 — 거점에서 필드로 나갈 때 나타나는 지역·자리·안내. 승선 시설과 여객선 빠른 이동이 같은 자리를 쓴다 */
 export function boardingOf(base: BaseId): { region: RegionId; at: Point | undefined; msg: string } {
@@ -84,7 +91,12 @@ export function resumePoint(region: RegionId, saved: { region: string; x: number
   const { x, y } = saved;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   const pack = REGION_PACKS[region];
-  if (!canMove(pack, x, y)) return null;
-  if (pack.triggers.some(t => inRect(x, y, t.rect))) return null;
-  return { x, y };
+  // world 팩은 동서 원통 — 복원 좌표도 정본 x로 접고, 경계를 걸친 트리거도 wrap으로 판정한다.
+  const cx = pack.wrapX ? wrapX(x, pack.bounds) : x;
+  if (!canMove(pack, cx, y)) return null;
+  const onTrigger = pack.wrapX
+    ? pack.triggers.some(t => inRectWrapped(cx, y, t.rect, pack.bounds))
+    : pack.triggers.some(t => inRect(cx, y, t.rect));
+  if (onTrigger) return null;
+  return { x: cx, y };
 }

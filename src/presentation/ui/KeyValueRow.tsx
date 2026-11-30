@@ -38,9 +38,9 @@ export default function KeyValueRow({
     );
   }
   return (
-    <Tag className={cx('flex items-center gap-2 px-2 py-1.5 text-sm', className)}>
+    <Tag className={cx('flex gap-2 px-2 py-1.5 text-sm', wrap ? 'items-start' : 'items-center', className)}>
       <span className="text-text-dim shrink-0">{label}</span>
-      <span className={cx('truncate flex-1', valueEnd && 'text-right', valueClassName)}>{value}</span>
+      <span className={cx('min-w-0 flex-1', wrap ? 'whitespace-normal break-keep' : 'truncate', valueEnd && 'text-right', valueClassName)}>{value}</span>
       {action}
     </Tag>
   );

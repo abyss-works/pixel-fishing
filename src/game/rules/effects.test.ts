@@ -69,6 +69,7 @@ describe('NO_ACHIEVEMENT_BONUSES 및 createPlayerContext', () => {
       namedWeight: 0,
       moveSpeed: 0,
       artifactBoost: 0,
+      rodPower: 0,
     });
   });
 
@@ -405,19 +406,19 @@ describe('saleProceedsOf', () => {
       expect(res.mods).toEqual([]);
     }
 
-    // KST 04:00 경계 직전(2026-11-21 18:59:59Z = KST 2026-11-22 03:59:59)에는 2026-11-21 운세가 살아 있고,
-    // 경계 시각(19:00:00Z = KST 04:00:00) 이후에는 만료된다
+    // KST 06:00 경계 직전(2026-11-21 20:59:59Z = KST 2026-11-22 05:59:59)에는 2026-11-21 운세가 살아 있고,
+    // 경계 시각(21:00:00Z = KST 06:00:00) 이후에는 만료된다
     const fortune = { day: '2026-11-21', kind: 'gold' as const, index: 5 as const };
     const active = saleProceedsOf(makeCtx({
       state: { bag, fortune },
-      now: '2026-11-21T18:59:59.000Z',
+      now: '2026-11-21T20:59:59.000Z',
     }), bag);
     expect(active.value).toBe(Math.round(baseSum * 1.10));
     expect(active.mods.map(m => m.id)).toEqual(['fortune-sell']);
 
     const expired = saleProceedsOf(makeCtx({
       state: { bag, fortune },
-      now: '2026-11-21T19:00:00.000Z',
+      now: '2026-11-21T21:00:00.000Z',
     }), bag);
     expect(expired.value).toBe(baseSum);
     expect(expired.mods).toEqual([]);
@@ -460,10 +461,10 @@ describe('saleProceedsOf', () => {
     expect(combined.mods.map(m => m.id)).toEqual(['fortune-sell', 'potion-luck-small']);
     expect(combined.mods.reduce((s, m) => s + m.delta, combined.base)).toBe(combined.value);
 
-    // KST 04:00 경계 이후 만료된 비약은 무시한다
+    // KST 06:00 경계 이후 만료된 비약은 무시한다
     const expired = saleProceedsOf(makeCtx({
       state: { bag, potions },
-      now: '2026-11-21T19:00:00.000Z',
+      now: '2026-11-21T21:00:00.000Z',
     }), bag);
     expect(expired.value).toBe(baseSum);
     expect(expired.mods).toEqual([]);

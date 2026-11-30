@@ -4,25 +4,25 @@ import { describe, expect, it } from 'vitest';
 import { clearsOf, splitQuestRows } from './bountyRows';
 import { gameDayStartISO } from './time';
 
-// 기준 시각 2026-10-19 12:00 KST — 그날의 시작은 04:00 KST = 2026-10-18T19:00:00Z
+// 기준 시각 2026-10-19 12:00 KST — 그날의 시작은 06:00 KST = 2026-10-18T21:00:00Z
 const START = gameDayStartISO('2026-10-19T03:00:00.000Z');
-const BEFORE = '2026-10-18T18:59:59.999Z'; // 03:59:59.999 KST — 전날
+const BEFORE = '2026-10-18T20:59:59.999Z'; // 05:59:59.999 KST — 전날
 const EASY = 'pacific-easy-common'; // 수량 250
 const NAMED = 'pacific-named-megalodon'; // 수량 1
 const row = (questId: string, progress: number, startedAt: string) => ({ questId, progress, startedAt });
 
 describe('splitQuestRows — 날이 바뀌며 마치지 못한 의뢰는 만료된다', () => {
-  it('기준이 되는 하루의 시작은 KST 04:00이다', () => {
-    expect(START).toBe('2026-10-18T19:00:00.000Z');
+  it('기준이 되는 하루의 시작은 KST 06:00이다', () => {
+    expect(START).toBe('2026-10-18T21:00:00.000Z');
   });
 
-  it('04:00 정각 이후에 수주한 의뢰는 진행도와 무관하게 유효하다', () => {
+  it('06:00 정각 이후에 수주한 의뢰는 진행도와 무관하게 유효하다', () => {
     const { live, expired } = splitQuestRows([row(EASY, 0, START), row(NAMED, 0, '2026-10-19T02:00:00.000Z')], START);
     expect(live.map(r => r.questId)).toEqual([EASY, NAMED]);
     expect(expired).toEqual([]);
   });
 
-  it('03:59:59.999에 수주한 의뢰는 전날 것이라 수량 미달이면 만료다 — 04:00 정각과 1ms 차이로 갈린다', () => {
+  it('05:59:59.999에 수주한 의뢰는 전날 것이라 수량 미달이면 만료다 — 06:00 정각과 1ms 차이로 갈린다', () => {
     const { live, expired } = splitQuestRows([row(EASY, 249, BEFORE), row(NAMED, 0, BEFORE)], START);
     expect(live).toEqual([]);
     expect(expired.map(r => r.questId)).toEqual([EASY, NAMED]);
@@ -45,10 +45,10 @@ describe('splitQuestRows — 날이 바뀌며 마치지 못한 의뢰는 만료�
   });
 
   it('시각 표기가 달라도(+00:00과 Z) 같은 순간으로 비교한다', () => {
-    // Postgres JSON 직렬화 형식은 +00:00이다 — 04:00 정각 행이 문자열 비교로 전날 취급되면 안 된다
-    const { live } = splitQuestRows([row(EASY, 0, '2026-10-18T19:00:00+00:00')], START);
+    // Postgres JSON 직렬화 형식은 +00:00이다 — 06:00 정각 행이 문자열 비교로 전날 취급되면 안 된다
+    const { live } = splitQuestRows([row(EASY, 0, '2026-10-18T21:00:00+00:00')], START);
     expect(live).toHaveLength(1);
-    const { expired } = splitQuestRows([row(EASY, 0, '2026-10-18T18:59:59.999+00:00')], START);
+    const { expired } = splitQuestRows([row(EASY, 0, '2026-10-18T20:59:59.999+00:00')], START);
     expect(expired).toHaveLength(1);
   });
 
@@ -61,7 +61,7 @@ describe('splitQuestRows — 날이 바뀌며 마치지 못한 의뢰는 만료�
 describe('clearsOf — 오늘 클리어 횟수를 갈래별로 센다', () => {
   const clear = (kind: string, clearedAt: string) => ({ kind, clearedAt });
 
-  it('경계 이후의 클리어만 센다 — 04:00 정각은 오늘, 1ms 전은 어제다', () => {
+  it('경계 이후의 클리어만 센다 — 06:00 정각은 오늘, 1ms 전은 어제다', () => {
     expect(clearsOf([
       clear('general', START), clear('general', BEFORE), clear('named', '2026-10-19T02:00:00.000Z'),
     ], START)).toEqual({ general: 1, named: 1 });
@@ -78,6 +78,6 @@ describe('clearsOf — 오늘 클리어 횟수를 갈래별로 센다', () => {
   });
 
   it('시각 표기가 달라도 같은 순간으로 비교한다', () => {
-    expect(clearsOf([clear('general', '2026-10-18T19:00:00+00:00')], START)).toEqual({ general: 1, named: 0 });
+    expect(clearsOf([clear('general', '2026-10-18T21:00:00+00:00')], START)).toEqual({ general: 1, named: 0 });
   });
 });

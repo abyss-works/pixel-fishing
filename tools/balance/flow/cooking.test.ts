@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SPOTS } from '../../../src/game/content/spots';
 import { RARITY_ORDER } from '../../../src/game/content/rarity';
 import { entryLevel, rates, rng } from '../model';
@@ -14,6 +14,9 @@ import { canFishSpot, capOfBoat, compareBlandness, newState, priceOf } from '../
 import {
   BAIT_EFFECTS, BAIT_WINDOW_MIN, LUNCH_HOURS, RECIPES, baitEffect, bagSupplyRows, effectOf, effectOfRecipe, evictionOrder, fillBag, materialLossFor, recipeRows, recipesCovered, windowRows,
 } from './cooking';
+
+// 도감 몬테카를로가 무거워 전체 스위트 병렬 실행에서 기본 5초를 넘는다
+vi.setConfig({ testTimeout: 120_000 });
 
 const fx = (e: Partial<Effect>): Effect => ({ ...NO_EFFECT, ...e });
 const last = SPOTS[SPOTS.length - 1].id;
@@ -150,7 +153,7 @@ describe('시간 제한 효과 창', () => {
     const ids = windowRows({ ...opts, margin: -4 }).map(r => r.spot);
     expect(ids).not.toContain('pond');
     expect(ids).toContain(last);
-  });
+  }, 60_000);
 });
 
 describe('레시피 표', () => {
