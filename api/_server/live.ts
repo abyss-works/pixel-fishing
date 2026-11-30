@@ -25,7 +25,7 @@ import { gameDayOf, gameDayStartISO } from '../../src/game/rules/time.js';
 import type { CatchFxPayload } from './livePresence.js';
 import { isPrerenderRequest } from './prerender.js';
 import type { SharedRateLimiter } from './rateLimit.js';
-import type { LiveBus, LiveBusEvent } from './realtimeBus.js';
+import type { BusPresence, LiveBus, LiveBusEvent } from './realtimeBus.js';
 
 /** 연결한 사용자 — 표시 이름·배·명성·운영진 여부는 서버가 DB에서 읽는다. 클라이언트가 보낸 값을 믿지 않는다. guest는 이메일이 없는 계정이다 */
 export interface LiveUser { uid: string; nick: string; boat: number; fame: number; guest: boolean; staff?: boolean; guild?: string | null }
@@ -193,6 +193,10 @@ interface Conn {
   windowCount: number;
 }
 
+/** 다른 파드와 공유할 접속 스냅샷 — 방치 시작 시각을 절대값으로 실어, 늦게 접속한 파드도 경과를 계산하게 한다 */
+const busPresenceOf = (c: Conn): BusPresence =>
+  c.idleSince === null ? c.presence! : { ...c.presence!, idleSince: c.idleSince };
+
 // 움직이는 동안 마지막 위치를 남기는 기본 간격. 서버가 갑자기 내려가도 이 간격 안의 이동만 잃는다
 const POSITION_SAVE_MS = 60_000;
 // 정책 위반 종료 코드(RFC 6455 1008)
@@ -276,7 +280,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       c.user.guild = name;
       if (c.presence) {
         c.presence.guild = name;
-        if (bus) void bus.publishPresence(c.presence, podId);
+        if (bus) void bus.publishPresence(busPresenceOf(c), podId);
         applyLocalSendToAll({ t: 'guildName', uid, guild: name });
       }
     }
@@ -297,7 +301,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       c.user.nick = nick;
       if (c.presence) {
         c.presence.nick = nick;
-        if (!c.user.guest && bus) void bus.publishPresence(c.presence, podId);
+        if (!c.user.guest && bus) void bus.publishPresence(busPresenceOf(c), podId);
       }
       sender = { ws, user: c.user };
     }
@@ -315,7 +319,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       c.user.fame = fame;
       if (c.presence) {
         c.presence.fame = fame;
-        if (!c.user.guest && bus) void bus.publishPresence(c.presence, podId);
+        if (!c.user.guest && bus) void bus.publishPresence(busPresenceOf(c), podId);
       }
     }
   };
@@ -325,7 +329,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       c.user.boat = boat;
       if (c.presence) {
         c.presence.boat = boat;
-        if (!c.user.guest && bus) void bus.publishPresence(c.presence, podId);
+        if (!c.user.guest && bus) void bus.publishPresence(busPresenceOf(c), podId);
       }
     }
     applyLocalSendToAll({ t: 'boat', uid, boat });
@@ -601,7 +605,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
           opts.chat.blocked(user.uid),
           opts.chat.guildOf(user.uid),
           opts.activeNotices ? opts.activeNotices() : Promise.resolve(undefined),
-          bus ? bus.listPresence() : Promise.resolve([] as Presence[]),
+          bus ? bus.listPresence() : Promise.resolve([] as BusPresence[]),
         ]);
         const recentGuildChat = guild === null ? null : await opts.chat.recent(user.uid, CHAT_RECENT, guild);
         if (socket.destroyed || !socket.writable) return;
@@ -662,7 +666,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
               }
               // 게스트의 위치는 마지막 위치와 버스로 내보내지 않는다
               if (!user.guest) {
-                if (bus) void bus.publishPresence(conn.presence, podId);
+                if (bus) void bus.publishPresence(busPresenceOf(conn), podId);
                 conn.positionDirty = true;
                 if (conn.positionSavedAt === null || at - conn.positionSavedAt >= positionSaveMs) savePosition(conn, at);
               }
@@ -717,7 +721,9 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
           const sentAt = Date.now();
           const otherMap = new Map<string, Presence>();
           for (const p of busPresences) {
-            if (p.uid !== user.uid) otherMap.set(p.uid, p);
+            if (p.uid === user.uid) continue;
+            const { idleSince, ...presence } = p;
+            otherMap.set(p.uid, idleSince === undefined ? presence : { ...presence, ...idleField(idleSince, sentAt) });
           }
           for (const c of conns.values()) {
             if (c !== conn && c.user.uid !== user.uid && c.presence && !c.user.guest) {

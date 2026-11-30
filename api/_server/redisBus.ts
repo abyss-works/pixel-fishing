@@ -1,10 +1,10 @@
 // Redis Pub/Sub + Hash + SET NX EX 기반 실시간 버스 구현.
 // 연결 실패·타임아웃 시 예외를 전파하지 않고 InProcessLiveBus로 Fail-open 폴백한다.
-import type { Presence, ServerMessage } from '../../src/game/rules/live.js';
+import type { ServerMessage } from '../../src/game/rules/live.js';
 import type { CatchFxPayload } from './livePresence.js';
 import { InProcessLiveBus } from './realtimeBus.js';
 import type {
-  LiveBus, LiveBusEvent, LiveBusHandler, OnlineEntry, PodMetricsSnapshot, RelayBroadcastPayload,
+  BusPresence, LiveBus, LiveBusEvent, LiveBusHandler, OnlineEntry, PodMetricsSnapshot, RelayBroadcastPayload,
 } from './realtimeBus.js';
 import { createSubscriberClient, getRedisClient, redisUrl, warnRedisOnce } from './redisClient.js';
 
@@ -67,9 +67,9 @@ end
 return 0
 `;
 
-type StoredPresence = Presence & { _podId?: string };
+type StoredPresence = BusPresence & { _podId?: string };
 
-function stripPresencePodId(stored: StoredPresence): Presence {
+function stripPresencePodId(stored: StoredPresence): BusPresence {
   if (!('_podId' in stored)) return stored;
   const { _podId: _ignored, ...presence } = stored;
   return presence;
@@ -216,7 +216,7 @@ export class RedisLiveBus implements LiveBus {
     }
   }
 
-  async publishPresence(presence: Presence, podId?: string): Promise<void> {
+  async publishPresence(presence: BusPresence, podId?: string): Promise<void> {
     if (!this.client) {
       await this.fallback.publishPresence(presence, podId);
       return;
@@ -247,11 +247,11 @@ export class RedisLiveBus implements LiveBus {
     }
   }
 
-  async listPresence(): Promise<Presence[]> {
+  async listPresence(): Promise<BusPresence[]> {
     if (!this.client) return this.fallback.listPresence();
     try {
       const raw = await this.client.hgetall(this.presenceKey);
-      const result: Presence[] = [];
+      const result: BusPresence[] = [];
       for (const value of Object.values(raw)) {
         const parsed = parseJsonObject<StoredPresence>(value);
         if (parsed && typeof parsed.uid === 'string') result.push(stripPresencePodId(parsed));
@@ -263,7 +263,7 @@ export class RedisLiveBus implements LiveBus {
     }
   }
 
-  async presenceOf(uid: string): Promise<Presence | null> {
+  async presenceOf(uid: string): Promise<BusPresence | null> {
     if (!this.client) return this.fallback.presenceOf(uid);
     try {
       const raw = await this.client.hget(this.presenceKey, uid);

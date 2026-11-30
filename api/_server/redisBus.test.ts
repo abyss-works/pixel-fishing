@@ -133,6 +133,17 @@ describe('RedisLiveBus', () => {
     await bus.close();
   });
 
+  it('presence에 실린 방치 시작 시각을 다른 파드 조회에도 보존한다', async () => {
+    const { client, subscriber } = createMockRedisPair();
+    const bus = new RedisLiveBus({ env: 'production', client: client as never, subscriber: subscriber as never });
+    const withIdle = { ...samplePresence, idleSince: 1_700_000_000_000 };
+
+    await bus.publishPresence(withIdle, 'pod-a');
+    expect(await bus.listPresence()).toEqual([withIdle]);
+    expect(await bus.presenceOf('u1')).toEqual(withIdle);
+    await bus.close();
+  });
+
   it('경보 락은 SET NX EX로 상호배제를 보장한다', async () => {
     const { client, subscriber } = createMockRedisPair();
     const bus = new RedisLiveBus({ env: 'production', client: client as never, subscriber: subscriber as never });
