@@ -4,6 +4,9 @@ metadata:
   name: pixel-fishing-valkey
 spec:
   replicas: 1
+  # 단일 인스턴스라 롤링하면 새 파드와 기존 파드가 겹쳐 버스 상태가 갈라진다. 잠깐 비는 쪽을 택한다
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: pixel-fishing-valkey
