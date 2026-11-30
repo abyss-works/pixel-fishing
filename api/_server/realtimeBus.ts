@@ -80,6 +80,8 @@ export interface LiveBus {
   releaseOnline(uid: string, podId: string): Promise<boolean>;
   listOnline(): Promise<OnlineEntry[]>;
   isUserOnline(uid: string): Promise<boolean>;
+  /** 공유 저장소가 연결되거나 재연결될 때 부를 핸들러. 해제 함수를 돌려준다 */
+  onReady(handler: () => void): () => void;
   acquireAlertLock(key: string, ttlSec: number): Promise<boolean>;
   publishPodMetrics(podId: string, metrics: PodMetricsSnapshot): Promise<void>;
   removePodMetrics(podId: string): Promise<void>;
@@ -190,6 +192,10 @@ export class InProcessLiveBus implements LiveBus {
 
   async isUserOnline(uid: string): Promise<boolean> {
     return [...this.onlineEntries.values()].some((entry) => entry.uid === uid);
+  }
+
+  onReady(_handler: () => void): () => void {
+    return () => {};
   }
 
   async acquireAlertLock(key: string, ttlSec: number): Promise<boolean> {

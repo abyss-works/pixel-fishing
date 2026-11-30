@@ -165,8 +165,9 @@ process.on('SIGTERM', () => {
   drain.start();
   clearInterval(podMetricsTimer);
   clearInterval(opsAlertTimer);
-  live.close();
-  const busClose = bus.removePodMetrics(podId).catch(() => {})
+  const busClose = live.close()
+    .catch(() => {})
+    .then(() => bus.removePodMetrics(podId).catch(() => {}))
     .then(() => bus.close().catch(() => {}));
   server.close(() => {
     void settleAfterResponse()

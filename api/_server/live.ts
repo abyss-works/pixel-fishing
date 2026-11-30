@@ -151,8 +151,8 @@ export interface LiveServer {
   sendToGuild(guildId: string, msg: ServerMessage): void;
   /** 게스트를 포함한 모든 열린 연결에 메시지를 보낸다 */
   sendToAll(msg: ServerMessage): void;
-  /** 열린 연결을 세션으로 기록하고 재시작 코드로 닫은 뒤 정리 주기를 멈춘다 */
-  close(): void;
+  /** 열린 연결을 세션으로 기록하고 재시작 코드로 닫은 뒤, 다른 파드에 떠남을 알리고 정리 주기를 멈춘다 */
+  close(): Promise<void>;
 }
 
 /** 방치 시간을 세는 중일 때만 싣는 선택 필드 */
@@ -478,22 +478,29 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     if (conn.positionDirty) savePosition(conn, Date.now());
     opts.recordSession(conn.user.uid, conn.sessionStartedAt, new Date().toISOString());
   };
+  // 떠남을 이 파드의 연결과 다른 파드에 보낸다. 서버를 닫는 동안에도 중계가 끝나기를 기다릴 수 있게 Promise를 돌려준다
+  const sendLeave = (from: WebSocket, sender: LiveUser, uid: string): Promise<void> => {
+    if (sender.guest) return Promise.resolve();
+    const data = JSON.stringify({ t: 'leave', uid });
+    for (const ws of conns.keys()) if (ws !== from && ws.readyState === WebSocket.OPEN) ws.send(data);
+    return bus ? bus.relayBroadcast({ sourcePodId: podId, fromUid: uid, msg: { t: 'leave', uid } }).catch(() => {}) : Promise.resolve();
+  };
   // 그 계정의 연결이 남았는지 확인하고, 마지막이면 떠남을 알리고 명부를 지운다.
   // 이 파드의 온라인 항목을 원자적으로 지운 뒤, 다른 파드가 남아 있으면 명부와 프레즌스를 그대로 둔다
-  const releaseIfLast = (ws: WebSocket, conn: Conn, notifyOffline: boolean, clearBus: boolean) => {
-    const finish = (onlineOnOtherPod: boolean) => {
-      if (onlineOnOtherPod) return;
+  const releaseIfLast = (ws: WebSocket, conn: Conn, notifyOffline: boolean, clearBus: boolean, notifyDisconnect = notifyOffline): Promise<void> => {
+    const finish = (onlineOnOtherPod: boolean): Promise<void> => {
+      if (onlineOnOtherPod || !notifyOffline) return Promise.resolve();
       // 마지막 연결이 위치를 보낸 적이 없어도 남은 프레즌스가 있으면 떠남을 알린다
-      if (notifyOffline) {
-        broadcast(ws, conn.user, { t: 'leave', uid: conn.user.uid });
-        opts.onUserDisconnect?.(conn.user.uid);
-      }
-      if (clearBus && bus) void bus.removePresence(conn.user.uid);
+      return sendLeave(ws, conn.user, conn.user.uid).then(() => {
+        if (notifyDisconnect) opts.onUserDisconnect?.(conn.user.uid);
+        if (clearBus && bus) return bus.removePresence(conn.user.uid).catch(() => {});
+        return undefined;
+      });
     };
-    if (!bus) { finish(false); return; }
+    if (!bus) return finish(false);
     // 같은 파드에 새 연결이 곧 붙는 교체라면 공유 명부를 건드리지 않는다
-    if (!clearBus) return;
-    bus.releaseOnline(conn.user.uid, podId)
+    if (!clearBus) return Promise.resolve();
+    return bus.releaseOnline(conn.user.uid, podId)
       .then((onlineOnOtherPod) => {
         // 기다리는 동안 같은 파드에 새 연결이 붙었으면 그 연결의 명부를 다시 세운다
         const local = [...conns.values()].find(c => c.user.uid === conn.user.uid);
@@ -501,12 +508,12 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
           void bus.publishOnline({ uid: local.user.uid, guest: local.user.guest, podId, updatedAtMs: Date.now() });
           return;
         }
-        finish(onlineOnOtherPod);
+        return finish(onlineOnOtherPod);
       })
       .catch((err: unknown) => {
         console.error('[live] online release failed', err);
         opts.onError?.('live:online-release', err);
-        finish(false);
+        return finish(false);
       });
   };
   // 연결을 목록에서 빼 세션으로 기록한다. 그 계정의 마지막 연결이면 떠남을 알리고 명부를 지운다
@@ -515,7 +522,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     conns.delete(ws);
     recordEnd(conn);
     if ([...conns.values()].some(c => c.user.uid === conn.user.uid)) return;
-    releaseIfLast(ws, conn, notifyOffline, clearBus);
+    void releaseIfLast(ws, conn, notifyOffline, clearBus);
   };
 
   const handleRelayBroadcast = (event: Extract<LiveBusEvent, { t: 'relayBroadcast' }>) => {
@@ -585,6 +592,16 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         break;
     }
   });
+
+  // 저장소가 재연결되면 유지 중인 연결의 온라인·프레즌스를 다시 세운다
+  const unsubBusReady = bus ? bus.onReady(() => {
+    if (!bus) return;
+    for (const c of conns.values()) {
+      if (c.user.guest) continue;
+      void bus.publishOnline({ uid: c.user.uid, guest: c.user.guest, podId, updatedAtMs: Date.now() });
+      if (c.presence) void bus.publishPresence(busPresenceOf(c), podId);
+    }
+  }) : null;
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     if (new URL(req.url ?? '/', 'http://x').pathname !== LIVE_PATH) { socket.destroy(); return; }
@@ -866,19 +883,25 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     },
     close() {
       unsubBus?.();
+      unsubBusReady?.();
       clearInterval(timer);
       clearInterval(sessionTimer);
       if (schoolDayTimer) clearTimeout(schoolDayTimer);
-      // 닫기 응답을 기다리지 않고 지금 기록한다. 모두 함께 닫히므로 떠남은 알리지 않는다
-      for (const [ws, c] of conns) {
-        conns.delete(ws);
+      // 닫기 응답을 기다리지 않고 지금 기록하고, 계정마다 남은 파드에 떠남을 알린 뒤 정리한다
+      const closing = [...conns];
+      conns.clear();
+      for (const [ws, c] of closing) {
         recordEnd(c);
-        if (bus) {
-          void bus.removePresence(c.user.uid, podId);
-          void bus.removeOnline(c.user.uid, podId);
-        }
         ws.close(LIVE_CLOSE_RESTART);
       }
+      const releases: Promise<void>[] = [];
+      const released = new Set<string>();
+      for (const [ws, c] of closing) {
+        if (released.has(c.user.uid)) continue;
+        released.add(c.user.uid);
+        releases.push(releaseIfLast(ws, c, true, true, false));
+      }
+      return Promise.allSettled(releases).then(() => undefined);
     },
   };
 }
