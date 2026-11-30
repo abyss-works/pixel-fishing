@@ -390,9 +390,10 @@ process.on('SIGTERM', () => {
   clearInterval(opsAlertTimer);
   if (podMetricsTimer) clearInterval(podMetricsTimer);
   unsubWidgetDisconnect();
-  live?.close();
+  const liveClose = live?.close().catch(() => {}) ?? Promise.resolve();
   widgetHub().close();
-  const busClose = (!embeddedLive ? bus.removePodMetrics(podId).catch(() => {}) : Promise.resolve())
+  const busClose = liveClose
+    .then(() => (!embeddedLive ? bus.removePodMetrics(podId).catch(() => {}) : Promise.resolve()))
     .then(() => bus.close().catch(() => {}));
   server.close(() => {
     void settleAfterResponse()

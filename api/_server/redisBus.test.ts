@@ -11,6 +11,11 @@ function createMockRedisPair() {
 
   const client = {
     status: 'ready',
+    on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+      const arr = listeners.get(event) ?? [];
+      arr.push(fn);
+      listeners.set(event, arr);
+    }),
     publish: vi.fn(async (channel: string, message: string) => {
       for (const fn of listeners.get('message') ?? []) {
         fn(channel, message);
@@ -280,6 +285,21 @@ describe('RedisLiveBus', () => {
 
     await bus.notifyUser('u1', { t: 'mail' });
     expect(received).toContainEqual({ t: 'notifyUser', uid: 'u1', msg: { t: 'mail' } });
+    await bus.close();
+  });
+
+  it('클라이언트가 ready가 되면 onReady 핸들러를 부르고 해제한다', async () => {
+    const { client, subscriber, listeners } = createMockRedisPair();
+    const bus = new RedisLiveBus({ env: 'preview', client: client as never, subscriber: subscriber as never });
+    const handler = vi.fn();
+    const unsub = bus.onReady(handler);
+
+    for (const fn of listeners.get('ready') ?? []) fn();
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    unsub();
+    for (const fn of listeners.get('ready') ?? []) fn();
+    expect(handler).toHaveBeenCalledTimes(1);
     await bus.close();
   });
 

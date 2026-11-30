@@ -88,7 +88,7 @@ async function start(extra: Partial<LiveOptions> = {}): Promise<{ url: string; u
     ...extra,
   });
   await listen(server);
-  cleanup = async () => { live.close(); server.closeAllConnections(); await new Promise((r) => server.close(r)); };
+  cleanup = async () => { await live.close(); server.closeAllConnections(); await new Promise((r) => server.close(r)); };
   const base = `ws://127.0.0.1:${(server.address() as AddressInfo).port}${LIVE_PATH}`;
   const urlFor = (build: string | null, extraQuery: Record<string, string> = {}) => {
     if (build === null) return base;
@@ -409,7 +409,7 @@ describe('실시간 채널 서버', () => {
     const { url, live } = await start();
     const a = connect(url, 'u1');
     await a.next();
-    live.close();
+    await live.close();
     expect(await a.closed).toBe(LIVE_CLOSE_RESTART);
   });
 });
@@ -490,7 +490,7 @@ describe('실시간 채널 접속 목록과 세션 기록', () => {
     const a = connect(url, 'u1');
     const b = connect(url, 'u2');
     await a.next(); await b.next();
-    live.close();
+    await live.close();
     expect(sessions.map(s => s.uid).sort()).toEqual(['u1', 'u2']);
     expect(live.online()).toEqual([]);
     expect(await a.closed).toBe(LIVE_CLOSE_RESTART);
@@ -1550,7 +1550,7 @@ describe('프리렌더 차단 및 같은 계정의 동시 업그레이드', () =
     const saveCalls: Array<{ room: ChatRoom | undefined; region: string | null | undefined; text: string }> = [];
     const base = await start();
     // start()의 chat.save 호출 기록을 감싸기 위해 새 허브를 연다
-    base.live.close();
+    await base.live.close();
 
     const { url, chat: store } = await start({
       chat: {
@@ -1648,11 +1648,25 @@ describe('멀티 파드 실시간 중계', () => {
       live,
       chat,
       stop: async () => {
-        live.close();
+        await live.close();
         server.closeAllConnections();
         await new Promise((r) => server.close(r));
       },
     };
+  }
+
+  // 재연결 준비를 시험에서 직접 일으키는 버스
+  class ReadyBus extends InProcessLiveBus {
+    private readonly readyHandlers = new Set<() => void>();
+
+    onReady(handler: () => void): () => void {
+      this.readyHandlers.add(handler);
+      return () => { this.readyHandlers.delete(handler); };
+    }
+
+    triggerReady(): void {
+      for (const handler of this.readyHandlers) handler();
+    }
   }
 
   it('파드 A와 B 간 이동·정지·입력중·떠남과 hello.others를 교차 중계한다', async () => {
@@ -1853,6 +1867,50 @@ describe('멀티 파드 실시간 중계', () => {
     await vi.waitFor(async () => expect(await bus.isUserOnline('u1')).toBe(false));
     await vi.waitFor(async () => expect(await bus.presenceOf('u1')).toBeNull());
     await vi.waitFor(() => expect(observer.messages.filter(m => m.t === 'leave' && m.uid === 'u1')).toHaveLength(1));
+  });
+
+  it('실시간 서버를 닫으면 다른 파드에 떠남을 알리고 공유 명부를 지운다', async () => {
+    const bus = new InProcessLiveBus();
+    const podA = await startPod(bus, 'pod-a');
+    const podB = await startPod(bus, 'pod-b');
+    cleanup = async () => { await podB.stop(); await bus.close(); };
+
+    const observer = connect(podB.url, 'watch');
+    await observer.next(); // hello
+    const a = connect(podA.url, 'u1');
+    await a.next();
+    a.ws.send(JSON.stringify({ t: 'move', region: 'village', x: 5, y: 5, dir: 1, line: true }));
+    expect(await observer.next()).toMatchObject({ t: 'join', presence: { uid: 'u1' } });
+    expect(await bus.isUserOnline('u1')).toBe(true);
+    expect(await bus.presenceOf('u1')).not.toBeNull();
+
+    await podA.live.close();
+    await vi.waitFor(async () => expect(await bus.isUserOnline('u1')).toBe(false));
+    await vi.waitFor(async () => expect(await bus.presenceOf('u1')).toBeNull());
+    await vi.waitFor(() => expect(observer.messages.filter(m => m.t === 'leave' && m.uid === 'u1')).toHaveLength(1));
+  });
+
+  it('저장소 재연결 준비가 되면 접속 중인 연결의 온라인·프레즌스를 다시 등록한다', async () => {
+    const bus = new ReadyBus();
+    const pod = await startPod(bus, 'pod-a');
+    cleanup = async () => { await pod.stop(); await bus.close(); };
+
+    const a = connect(pod.url, 'u1');
+    await a.next();
+    a.ws.send(JSON.stringify({ t: 'move', region: 'village', x: 5, y: 5, dir: 1, line: true }));
+    await new Promise(r => setTimeout(r, 20));
+    expect(await bus.isUserOnline('u1')).toBe(true);
+    expect(await bus.presenceOf('u1')).not.toBeNull();
+
+    // 재시작으로 공유 상태가 사라진 뒤 재연결 준비가 온다
+    await bus.removePresence('u1');
+    await bus.removeOnline('u1');
+    expect(await bus.isUserOnline('u1')).toBe(false);
+    expect(await bus.presenceOf('u1')).toBeNull();
+
+    bus.triggerReady();
+    await vi.waitFor(async () => expect(await bus.isUserOnline('u1')).toBe(true));
+    await vi.waitFor(async () => expect(await bus.presenceOf('u1')).not.toBeNull());
   });
 
   it('버스 이벤트(notifyUser/broadcastCatchFx/setBlocked/setNick)를 타 파드 연결에 반영한다', async () => {

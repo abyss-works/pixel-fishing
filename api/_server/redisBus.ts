@@ -10,6 +10,7 @@ import { createSubscriberClient, getRedisClient, redisUrl, warnRedisOnce } from 
 
 export interface RedisCommandLike {
   status?: string;
+  on?(event: string, listener: () => void): unknown;
   publish(channel: string, message: string): Promise<number>;
   hset(key: string, field: string, value: string): Promise<number>;
   hget(key: string, field: string): Promise<string | null>;
@@ -101,9 +102,11 @@ export class RedisLiveBus implements LiveBus {
   private readonly podsKey: string;
   private readonly alertPrefix: string;
   private readonly handlers = new Set<LiveBusHandler>();
+  private readonly readyHandlers = new Set<() => void>();
   private subscribed = false;
   private subscribing: Promise<void> | null = null;
   private listenerAttached = false;
+  private readyAttached = false;
 
   constructor(options: RedisLiveBusOptions = {}) {
     const env = resolveEnvName(options.env);
@@ -442,8 +445,20 @@ export class RedisLiveBus implements LiveBus {
     };
   }
 
+  onReady(handler: () => void): () => void {
+    this.readyHandlers.add(handler);
+    if (!this.readyAttached && this.client && typeof this.client.on === 'function') {
+      this.readyAttached = true;
+      this.client.on('ready', () => {
+        for (const fn of this.readyHandlers) fn();
+      });
+    }
+    return () => { this.readyHandlers.delete(handler); };
+  }
+
   async close(): Promise<void> {
     this.handlers.clear();
+    this.readyHandlers.clear();
     if (this.subscriber) {
       if (this.listenerAttached) {
         this.subscriber.off('message', this.handleMessage);
