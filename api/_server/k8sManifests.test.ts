@@ -339,6 +339,6 @@ describe('k8s manifests invariants', () => {
 
   it('아카이브 CronJob은 파드 롤링으로 요청이 끊겨도 다시 시도한다', () => {
     const archive = readManifest('k8s/prod/cronjob-archive.yaml');
-    expect(archive).toMatch(/backoffLimit:\s*[1-9]/);
+    expect(archive).toMatch(/backoffLimit:\s*2/);
   });
 });

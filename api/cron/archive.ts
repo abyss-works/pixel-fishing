@@ -43,7 +43,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     res.status(200).json(summary);
   } catch (e) {
     logCronFailure('archive', e, 'setup');   // 단계 표시가 없는 실패는 설정과 연결 준비 단계다
-    await reportServerIssue('cold-archive', e);   // 재시도가 없어 Sentry가 유일 알림 (스펙 3절)
+    await reportServerIssue('cold-archive', e);   // 실패를 알리고 CronJob 재시도가 이어진다 (스펙 3절)
     res.status(500).json({ error: 'archive-failed' });
   }
 }
