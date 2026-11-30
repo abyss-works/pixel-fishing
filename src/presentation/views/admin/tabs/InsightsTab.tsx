@@ -5,6 +5,7 @@ import { AdminSubnavExtra } from '../layout';
 import type { InsightsSection } from '../routes';
 import { useAdminViewMode } from '../viewMode';
 import MetricSwitch from '../widgets/MetricSwitch';
+import BalanceDesignSection from './BalanceDesignSection';
 import BalanceLiveSection from './BalanceLiveSection';
 import { DAY_RANGE_OPTIONS } from './dayRange';
 import type { DayRange } from './dayRange';
@@ -45,6 +46,7 @@ export default function InsightsTab({ section }: {
       {section === 'sim' && (
         <>
           <BalanceLiveSection granted={access === 'granted'} mode={viewMode} />
+          <BalanceDesignSection />
           <FishTab mode={viewMode} />
         </>
       )}
