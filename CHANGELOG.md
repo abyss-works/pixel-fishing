@@ -2,6 +2,15 @@
 
 이 파일은 생성된다. 직접 고치지 않는다. 형식은 Keep a Changelog를 따른다.
 
+## [0.22.1] - 2026-11-30
+
+### 수정
+
+- 서버가 액션마다 저장 상태를 위생 처리할 때 거점 위치 허용 목록이 하드코딩되어 니올레순항(nyalesund)이 빠져 있었다. 그 결과 니올레순항에 들어선 플레이어의 위치가 home으로 바뀌고, canAcceptQuest의 위치 검사(state.location.id !== port)가 실패해 수주가 422 bad-request로 거부됐다. safeLocation의 거점 분기를 isKnownLocation(BASE_REGION) 기반으로 바꿔 모든 BaseId 위치를 보존하고, logic.test.ts의 거점 위치 보존 테스트를 BASE_REGION 전체 id 순회로 바꿨다.
+  - 저장 상태 위치 위생의 거점 허용 목록 (src/game/rules/logic.ts safeLocation): 이전 home, harbor, manila, colombo, toamasina, walvisbay, lisbon 하드코딩 — nyalesund가 home으로 대체됨, 이후 BASE_REGION에 정의된 모든 BaseId 보존 — nyalesund 포함
+  - 거점 위치 보존 회귀 테스트 (src/game/rules/logic.test.ts): 이전 6개 거점만 나열해 lisbon·nyalesund 미검증, 이후 BASE_REGION 전체 id 순회로 모든 거점 검증
+  - 커밋: c0eddd70
+
 ## [0.22.0] - 2026-11-30
 
 ### 기능
@@ -2226,6 +2235,7 @@
 - 미확인
   - 커밋: 92257ad
 
+[0.22.1]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.1
 [0.22.0]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.0
 [0.21.5]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.5
 [0.21.4]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.21.4
