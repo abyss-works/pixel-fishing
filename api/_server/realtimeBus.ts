@@ -3,6 +3,9 @@
 import type { Presence, ServerMessage } from '../../src/game/rules/live.js';
 import type { CatchFxPayload } from './livePresence.js';
 
+/** 서버 간에 공유하는 접속 스냅샷. idleSince는 서버 epoch ms 기준 방치 시작 시각이고, 클라이언트로 보낼 때는 idleMs로 바꾼다 */
+export type BusPresence = Presence & { idleSince?: number };
+
 export interface RelayBroadcastPayload {
   sourcePodId: string;
   fromUid: string;
@@ -54,10 +57,10 @@ export interface LiveBus {
   broadcastCatchFx(uid: string, payload: CatchFxPayload): Promise<void>;
   disconnectWidget(uid: string): Promise<void>;
   relayBroadcast(payload: RelayBroadcastPayload): Promise<void>;
-  publishPresence(presence: Presence, podId?: string): Promise<void>;
+  publishPresence(presence: BusPresence, podId?: string): Promise<void>;
   removePresence(uid: string, podId?: string): Promise<void>;
-  listPresence(): Promise<Presence[]>;
-  presenceOf(uid: string): Promise<Presence | null>;
+  listPresence(): Promise<BusPresence[]>;
+  presenceOf(uid: string): Promise<BusPresence | null>;
   publishOnline(entry: OnlineEntry): Promise<void>;
   removeOnline(uid: string, podId?: string): Promise<void>;
   listOnline(): Promise<OnlineEntry[]>;
@@ -128,7 +131,7 @@ export class InProcessLiveBus implements LiveBus {
     this.emit({ t: 'relayBroadcast', ...payload });
   }
 
-  async publishPresence(presence: Presence, podId?: string): Promise<void> {
+  async publishPresence(presence: BusPresence, podId?: string): Promise<void> {
     this.presences.set(presence.uid, { presence, podId });
   }
 
@@ -139,11 +142,11 @@ export class InProcessLiveBus implements LiveBus {
     this.presences.delete(uid);
   }
 
-  async listPresence(): Promise<Presence[]> {
+  async listPresence(): Promise<BusPresence[]> {
     return [...this.presences.values()].map(entry => entry.presence);
   }
 
-  async presenceOf(uid: string): Promise<Presence | null> {
+  async presenceOf(uid: string): Promise<BusPresence | null> {
     return this.presences.get(uid)?.presence ?? null;
   }
 

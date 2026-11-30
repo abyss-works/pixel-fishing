@@ -1688,6 +1688,27 @@ describe('멀티 파드 실시간 중계', () => {
     expect(await b.next()).toEqual({ t: 'leave', uid: 'u1' });
   });
 
+  it('다른 파드에 늦게 접속한 사람도 방치 중인 플레이어의 경과 시간을 hello.others로 받는다', async () => {
+    const bus = new InProcessLiveBus();
+    const podA = await startPod(bus, 'pod-a');
+    const podB = await startPod(bus, 'pod-b');
+    cleanup = async () => { await podA.stop(); await podB.stop(); await bus.close(); };
+
+    const a = connect(podA.url, 'u1');
+    await a.next(); // hello
+    a.ws.send(JSON.stringify({ t: 'move', region: 'world', x: 12, y: 24, dir: 1, line: true, idleMs: 5000 }));
+    await new Promise(r => setTimeout(r, 20));
+
+    const b = connect(podB.url, 'u2');
+    const hello = await b.next();
+    expect(hello.t).toBe('hello');
+    if (hello.t === 'hello') {
+      const u1 = hello.others.find(o => o.uid === 'u1');
+      expect(u1?.idleMs).toBeGreaterThanOrEqual(5000);
+      expect(u1?.idleMs).toBeLessThan(7000);
+    }
+  });
+
   it('파드 A와 B 간 채팅(전체·지역·길드·차단)을 교차 중계한다', async () => {
     const bus = new InProcessLiveBus();
     const sharedChat: ChatFake = {
