@@ -25,16 +25,24 @@ spec:
       containers:
         - name: valkey
           image: valkey/valkey:8-alpine
+          command: ["/bin/sh", "-c"]
           args:
-            - valkey-server
-            - --save
-            - ""
-            - --appendonly
-            - "no"
-            - --maxmemory
-            - 192mb
-            - --maxmemory-policy
-            - allkeys-lru
+            - >-
+              exec valkey-server --requirepass "$VALKEY_PASSWORD" --save "" --appendonly no
+              --maxmemory "$VALKEY_MAXMEMORY" --maxmemory-policy allkeys-lru
+          env:
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pixel-fishing-valkey-auth
+                  key: password
+            - name: VALKEY_MAXMEMORY
+              value: 192mb
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: pixel-fishing-valkey-auth
+                  key: password
           ports:
             - containerPort: 6379
           securityContext:

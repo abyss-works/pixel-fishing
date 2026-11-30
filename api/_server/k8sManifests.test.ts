@@ -317,4 +317,18 @@ describe('k8s manifests invariants', () => {
     expect(scriptSrcMatch).not.toBeNull();
     expect(scriptSrcMatch![1]).toContain(expectedToken);
   });
+
+  it('Valkey는 Secret 비밀번호로 requirepass를 켜고 앱·실시간·관리자는 Secret의 REDIS_URL로 접속한다', () => {
+    const valkey = readManifest('k8s/prod/valkey.yaml');
+    expect(valkey).toContain('--requirepass');
+    expect(valkey).toContain('REDISCLI_AUTH');
+    expect(valkey).toContain('name: pixel-fishing-valkey-auth');
+
+    for (const path of ['k8s/prod/deployment.yaml', 'k8s/prod/realtime.yaml', 'k8s/prod/admin.yaml']) {
+      const yaml = readManifest(path);
+      expect(yaml).not.toMatch(/name: REDIS_URL\s*\n\s+value:/);
+      expect(yaml).toContain('name: pixel-fishing-valkey-auth');
+      expect(yaml).toContain('key: redis-url');
+    }
+  });
 });
