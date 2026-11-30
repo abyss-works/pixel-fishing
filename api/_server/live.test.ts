@@ -1924,6 +1924,76 @@ describe('멀티 파드 실시간 중계', () => {
     await vi.waitFor(async () => expect(await bus.presenceOf('u1')).not.toBeNull());
   });
 
+  it('같은 계정이 두 파드에 있어도 포획 연출을 한 번만 보낸다', async () => {
+    const bus = new InProcessLiveBus();
+    const podA = await startPod(bus, 'pod-a');
+    const podB = await startPod(bus, 'pod-b');
+    cleanup = async () => { await podA.stop(); await podB.stop(); await bus.close(); };
+
+    const observerA = connect(podA.url, 'watch-a');
+    const observerB = connect(podB.url, 'watch-b');
+    await observerA.next();
+    await observerB.next();
+    observerA.ws.send(JSON.stringify({ t: 'move', region: 'village', x: 1, y: 1, dir: 1, line: false }));
+    observerB.ws.send(JSON.stringify({ t: 'move', region: 'village', x: 2, y: 2, dir: 1, line: false }));
+
+    const a = connect(podA.url, 'u1');
+    await a.next();
+    a.ws.send(JSON.stringify({ t: 'move', region: 'village', x: 5, y: 5, dir: 1, line: false }));
+    const b = connect(podB.url, 'u1');
+    await b.next();
+    b.ws.send(JSON.stringify({ t: 'move', region: 'village', x: 15, y: 15, dir: 1, line: false }));
+    await new Promise(r => setTimeout(r, 40));
+
+    await bus.broadcastCatchFx('u1', { fishId: 'carp', form: 'normal' });
+    await new Promise(r => setTimeout(r, 50));
+
+    expect(observerA.messages.filter(m => m.t === 'catchFx' && m.uid === 'u1')).toHaveLength(1);
+    expect(observerB.messages.filter(m => m.t === 'catchFx' && m.uid === 'u1')).toHaveLength(1);
+  });
+
+  it('같은 계정이 두 파드에서 동시에 전체 채팅을 보내도 쿨다운을 한 번만 통과시킨다', async () => {
+    const store = new Map<string, string>();
+    const cooldownClient = {
+      status: 'ready',
+      async get(key: string) { return store.get(key) ?? null; },
+      async psetex(key: string, _ms: number, value: string) { store.set(key, value); return 'OK'; },
+      async set(key: string, value: string, _mode: 'PX', _ttl: number, _nx: 'NX') {
+        if (store.has(key)) return null;
+        store.set(key, value);
+        return 'OK';
+      },
+      async del(key: string) { return store.delete(key) ? 1 : 0; },
+    };
+    const sharedChat: ChatFake = {
+      lines: [], localLines: new Map(), restricted: new Set(), blocks: new Map(), guilds: new Map(), guildLines: new Map(),
+    };
+    const globalCooldownLimiter = createSharedCooldown({
+      prefix: 'ws-global-cd',
+      cooldownMs: 10_000,
+      env: 'preview',
+      client: cooldownClient,
+    });
+    const bus = new InProcessLiveBus();
+    const podA = await startPod(bus, 'pod-a', sharedChat, { globalCooldownLimiter });
+    const podB = await startPod(bus, 'pod-b', sharedChat, { globalCooldownLimiter });
+    cleanup = async () => { await podA.stop(); await podB.stop(); await bus.close(); };
+
+    const a = connect(podA.url, 'u1');
+    const b = connect(podB.url, 'u1');
+    await a.next();
+    await b.next();
+
+    a.ws.send(JSON.stringify({ t: 'chat', text: '동시 가', room: 'global' }));
+    b.ws.send(JSON.stringify({ t: 'chat', text: '동시 나', room: 'global' }));
+    await new Promise(r => setTimeout(r, 80));
+
+    // 한 요청만 저장되고 다른 요청은 전체 채팅 쿨다운으로 거부된다
+    expect(sharedChat.lines).toHaveLength(1);
+    const errors = [...a.messages, ...b.messages].filter(m => m.t === 'error' && m.code === 'chat-global-cooldown');
+    expect(errors.length).toBeGreaterThanOrEqual(1);
+  });
+
   it('버스 이벤트(notifyUser/broadcastCatchFx/setBlocked/setNick)를 타 파드 연결에 반영한다', async () => {
     const bus = new InProcessLiveBus();
     const podA = await startPod(bus, 'pod-a');
@@ -1987,6 +2057,12 @@ describe('멀티 파드 실시간 중계', () => {
         kv.set(key, value);
         return 'OK';
       },
+      async set(key: string, value: string, _mode: 'PX', _ttl: number, _nx: 'NX') {
+        if (kv.has(key)) return null;
+        kv.set(key, value);
+        return 'OK';
+      },
+      async del(key: string) { return kv.delete(key) ? 1 : 0; },
     };
     const makeLimiters = () => ({
       chatLimiter: createSharedSlidingRateLimiter({
@@ -2023,6 +2099,12 @@ describe('멀티 파드 실시간 중계', () => {
       status: 'ready',
       async get(key: string) { return kv.get(key) ?? null; },
       async psetex(key: string, _ms: number, value: string) { kv.set(key, value); return 'OK'; },
+      async set(key: string, value: string, _mode: 'PX', _ttl: number, _nx: 'NX') {
+        if (kv.has(key)) return null;
+        kv.set(key, value);
+        return 'OK';
+      },
+      async del(key: string) { return kv.delete(key) ? 1 : 0; },
     };
     const globalCooldownLimiter = createSharedCooldown({
       prefix: 'ws-global-cd', cooldownMs: GLOBAL_CHAT_COOLDOWN_MS, client: sharedClient,
