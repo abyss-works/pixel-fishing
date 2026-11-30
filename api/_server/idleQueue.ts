@@ -30,8 +30,8 @@ export interface IdleQueueOptions {
 }
 
 function resolveEnvName(explicit?: string): string {
-  const raw = explicit ?? process.env.APP_ENV ?? process.env.NODE_ENV ?? 'dev';
-  return raw.trim().toLowerCase() || 'dev';
+  const raw = explicit ?? process.env.DEPLOY_ENV ?? 'local';
+  return raw.trim().toLowerCase() || 'local';
 }
 
 export function idleQueueKey(uid: string, env?: string): string {

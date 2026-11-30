@@ -29,6 +29,20 @@ function createMemoryRedis(): IdleQueueRedisLike & { store: Map<string, { value:
 }
 
 describe('idleQueue (Valkey 무상태 방치 큐)', () => {
+  it('환경 이름은 다른 공유 상태처럼 DEPLOY_ENV를 쓰고 명시 값이 우선한다', () => {
+    const previous = process.env.DEPLOY_ENV;
+    process.env.DEPLOY_ENV = 'preview';
+    try {
+      expect(idleQueueKey('u1')).toBe('pf:preview:idle:u1');
+      process.env.DEPLOY_ENV = '  ';
+      expect(idleQueueKey('u1')).toBe('pf:local:idle:u1');
+    } finally {
+      if (previous === undefined) delete process.env.DEPLOY_ENV;
+      else process.env.DEPLOY_ENV = previous;
+    }
+    expect(idleQueueKey('u1', 'prod')).toBe('pf:prod:idle:u1');
+  });
+
   it('일반 해역 등록 → 조회 → 포획 시각 갱신 → 해제가 정상 동작한다', async () => {
     const client = createMemoryRedis();
     const opts = { env: 'stage', client };
