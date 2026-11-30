@@ -32,7 +32,7 @@ spec:
           args:
             - >-
               exec valkey-server --requirepass "$VALKEY_PASSWORD" --save "" --appendonly no
-              --maxmemory "$VALKEY_MAXMEMORY" --maxmemory-policy allkeys-lru
+              --maxmemory "$VALKEY_MAXMEMORY" --maxmemory-policy volatile-lru
           env:
             - name: VALKEY_PASSWORD
               valueFrom:

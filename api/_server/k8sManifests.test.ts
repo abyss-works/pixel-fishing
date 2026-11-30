@@ -341,4 +341,10 @@ describe('k8s manifests invariants', () => {
     const archive = readManifest('k8s/prod/cronjob-archive.yaml');
     expect(archive).toMatch(/backoffLimit:\s*2/);
   });
+
+  it('Valkey는 TTL 없는 접속 명부를 보호하도록 TTL 키만 축출한다', () => {
+    const valkey = readManifest('k8s/prod/valkey.yaml');
+    expect(valkey).toContain('--maxmemory-policy volatile-lru');
+    expect(valkey).not.toContain('allkeys-lru');
+  });
 });
