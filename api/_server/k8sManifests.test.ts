@@ -331,4 +331,9 @@ describe('k8s manifests invariants', () => {
       expect(yaml).toContain('key: redis-url');
     }
   });
+
+  it('Valkey는 단일 인스턴스라 롤링 중 겹치지 않게 Recreate로 배포한다', () => {
+    const valkey = readManifest('k8s/prod/valkey.yaml');
+    expect(valkey).toMatch(/strategy:\s*\n\s+type:\s*Recreate/);
+  });
 });
