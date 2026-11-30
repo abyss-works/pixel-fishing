@@ -479,23 +479,33 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     opts.recordSession(conn.user.uid, conn.sessionStartedAt, new Date().toISOString());
   };
   // 그 계정의 연결이 남았는지 확인하고, 마지막이면 떠남을 알리고 명부를 지운다.
-  // 다른 파드가 같은 계정을 온라인으로 들고 있으면 이 파드에서는 지우지 않는다
+  // 이 파드의 온라인 항목을 원자적으로 지운 뒤, 다른 파드가 남아 있으면 명부와 프레즌스를 그대로 둔다
   const releaseIfLast = (ws: WebSocket, conn: Conn, notifyOffline: boolean, clearBus: boolean) => {
     const finish = (onlineOnOtherPod: boolean) => {
       if (onlineOnOtherPod) return;
-      if (conn.presence) broadcast(ws, conn.user, { t: 'leave', uid: conn.user.uid });
-      if (notifyOffline) opts.onUserDisconnect?.(conn.user.uid);
-      if (clearBus && bus) {
-        void bus.removePresence(conn.user.uid, podId);
-        void bus.removeOnline(conn.user.uid, podId);
+      // 마지막 연결이 위치를 보낸 적이 없어도 남은 프레즌스가 있으면 떠남을 알린다
+      if (notifyOffline) {
+        broadcast(ws, conn.user, { t: 'leave', uid: conn.user.uid });
+        opts.onUserDisconnect?.(conn.user.uid);
       }
+      if (clearBus && bus) void bus.removePresence(conn.user.uid);
     };
     if (!bus) { finish(false); return; }
-    bus.listOnline()
-      .then(entries => finish(entries.some(e => e.uid === conn.user.uid && e.podId !== podId)))
+    // 같은 파드에 새 연결이 곧 붙는 교체라면 공유 명부를 건드리지 않는다
+    if (!clearBus) return;
+    bus.releaseOnline(conn.user.uid, podId)
+      .then((onlineOnOtherPod) => {
+        // 기다리는 동안 같은 파드에 새 연결이 붙었으면 그 연결의 명부를 다시 세운다
+        const local = [...conns.values()].find(c => c.user.uid === conn.user.uid);
+        if (local) {
+          void bus.publishOnline({ uid: local.user.uid, guest: local.user.guest, podId, updatedAtMs: Date.now() });
+          return;
+        }
+        finish(onlineOnOtherPod);
+      })
       .catch((err: unknown) => {
-        console.error('[live] online list failed', err);
-        opts.onError?.('live:online-list', err);
+        console.error('[live] online release failed', err);
+        opts.onError?.('live:online-release', err);
         finish(false);
       });
   };

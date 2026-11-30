@@ -144,6 +144,23 @@ describe('RedisLiveBus', () => {
     await bus.close();
   });
 
+  it('온라인 항목을 계정과 파드 단위로 저장하고 이 파드 항목만 지운다', async () => {
+    const { client, subscriber } = createMockRedisPair();
+    const bus = new RedisLiveBus({ env: 'production', client: client as never, subscriber: subscriber as never });
+    const podA = { uid: 'u1', guest: false, podId: 'pod-a', updatedAtMs: 1 };
+    const podB = { ...podA, podId: 'pod-b' };
+
+    await bus.publishOnline(podA);
+    await bus.publishOnline(podB);
+    expect(await bus.listOnline()).toHaveLength(2);
+    expect(await bus.isUserOnline('u1')).toBe(true);
+    expect(await bus.releaseOnline('u1', 'pod-b')).toBe(true);
+    expect(await bus.isUserOnline('u1')).toBe(true);
+    expect(await bus.releaseOnline('u1', 'pod-a')).toBe(false);
+    expect(await bus.isUserOnline('u1')).toBe(false);
+    await bus.close();
+  });
+
   it('경보 락은 SET NX EX로 상호배제를 보장한다', async () => {
     const { client, subscriber } = createMockRedisPair();
     const bus = new RedisLiveBus({ env: 'production', client: client as never, subscriber: subscriber as never });

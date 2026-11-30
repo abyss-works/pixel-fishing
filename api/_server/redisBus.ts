@@ -2,7 +2,7 @@
 // 연결 실패·타임아웃 시 예외를 전파하지 않고 InProcessLiveBus로 Fail-open 폴백한다.
 import type { ServerMessage } from '../../src/game/rules/live.js';
 import type { CatchFxPayload } from './livePresence.js';
-import { InProcessLiveBus } from './realtimeBus.js';
+import { InProcessLiveBus, onlineField } from './realtimeBus.js';
 import type {
   BusPresence, LiveBus, LiveBusEvent, LiveBusHandler, OnlineEntry, PodMetricsSnapshot, RelayBroadcastPayload,
 } from './realtimeBus.js';
@@ -65,6 +65,22 @@ if ok and type(obj) == 'table' and obj[ARGV[2]] == ARGV[3] then
   return redis.call('HDEL', KEYS[1], ARGV[1])
 end
 return 0
+`;
+
+const RELEASE_ONLINE_LUA = `
+local raw = redis.call('HGETALL', KEYS[1])
+local remaining = false
+for i = 1, #raw, 2 do
+  local ok, obj = pcall(cjson.decode, raw[i + 1])
+  if ok and type(obj) == 'table' and obj['uid'] == ARGV[1] then
+    if obj['podId'] == ARGV[2] then
+      redis.call('HDEL', KEYS[1], raw[i])
+    else
+      remaining = true
+    end
+  end
+end
+return remaining and 1 or 0
 `;
 
 type StoredPresence = BusPresence & { _podId?: string };
@@ -282,7 +298,7 @@ export class RedisLiveBus implements LiveBus {
       return;
     }
     try {
-      await this.client.hset(this.onlineKey, entry.uid, JSON.stringify(entry));
+      await this.client.hset(this.onlineKey, onlineField(entry.uid, entry.podId), JSON.stringify(entry));
     } catch (err) {
       warnRedisOnce('bus-online-set', err);
       await this.fallback.publishOnline(entry);
@@ -295,14 +311,38 @@ export class RedisLiveBus implements LiveBus {
       return;
     }
     try {
-      if (podId !== undefined) {
-        await this.removeHashIfOwned(this.onlineKey, uid, 'podId', podId);
-      } else {
-        await this.client.hdel(this.onlineKey, uid);
+      const raw = await this.client.hgetall(this.onlineKey);
+      for (const [field, value] of Object.entries(raw)) {
+        const parsed = parseJsonObject<OnlineEntry>(value);
+        if (!parsed || parsed.uid !== uid) continue;
+        if (podId !== undefined && parsed.podId !== podId) continue;
+        await this.client.hdel(this.onlineKey, field);
       }
     } catch (err) {
       warnRedisOnce('bus-online-del', err);
       await this.fallback.removeOnline(uid, podId);
+    }
+  }
+
+  async releaseOnline(uid: string, podId: string): Promise<boolean> {
+    if (!this.client) return this.fallback.releaseOnline(uid, podId);
+    try {
+      if (typeof this.client.eval === 'function') {
+        const remaining = await this.client.eval(RELEASE_ONLINE_LUA, 1, this.onlineKey, uid, podId);
+        return Number(remaining) > 0;
+      }
+      const raw = await this.client.hgetall(this.onlineKey);
+      let remaining = false;
+      for (const [field, value] of Object.entries(raw)) {
+        const parsed = parseJsonObject<OnlineEntry>(value);
+        if (!parsed || parsed.uid !== uid) continue;
+        if (parsed.podId === podId) await this.client.hdel(this.onlineKey, field);
+        else remaining = true;
+      }
+      return remaining;
+    } catch (err) {
+      warnRedisOnce('bus-online-release', err);
+      return this.fallback.releaseOnline(uid, podId);
     }
   }
 
@@ -325,10 +365,11 @@ export class RedisLiveBus implements LiveBus {
   async isUserOnline(uid: string): Promise<boolean> {
     if (!this.client) return this.fallback.isUserOnline(uid);
     try {
-      const raw = await this.client.hget(this.onlineKey, uid);
-      if (!raw) return false;
-      const parsed = parseJsonObject<OnlineEntry>(raw);
-      return Boolean(parsed && typeof parsed.uid === 'string');
+      const raw = await this.client.hgetall(this.onlineKey);
+      return Object.values(raw).some((value) => {
+        const parsed = parseJsonObject<OnlineEntry>(value);
+        return Boolean(parsed && parsed.uid === uid);
+      });
     } catch (err) {
       warnRedisOnce('bus-online-get', err);
       return this.fallback.isUserOnline(uid);

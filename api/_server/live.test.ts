@@ -1789,6 +1789,72 @@ describe('멀티 파드 실시간 중계', () => {
     await vi.waitFor(async () => expect(await bus.isUserOnline('u1')).toBe(false));
   });
 
+  it('두 파드에 걸친 계정에서 나중에 붙은 파드의 연결이 먼저 끊겨도 온라인이 유지된다', async () => {
+    const bus = new InProcessLiveBus();
+    const podA = await startPod(bus, 'pod-a');
+    const podB = await startPod(bus, 'pod-b');
+    cleanup = async () => { await podA.stop(); await podB.stop(); await bus.close(); };
+
+    const observer = connect(podA.url, 'watch');
+    await observer.next(); // hello
+    const first = connect(podA.url, 'u1');
+    await first.next();
+    first.ws.send(JSON.stringify({ t: 'move', region: 'village', x: 5, y: 5, dir: 1, line: false }));
+    expect(await observer.next()).toMatchObject({ t: 'join', presence: { uid: 'u1' } });
+
+    const second = connect(podB.url, 'u1');
+    await second.next();
+    await new Promise(r => setTimeout(r, 20));
+
+    // 나중에 붙은 파드의 연결만 끊긴다 — 다른 파드 연결이 남아 있으므로 떠남을 알리지 않는다
+    second.ws.close();
+    await second.closed;
+    await new Promise(r => setTimeout(r, 50));
+    expect(await bus.isUserOnline('u1')).toBe(true);
+    expect(observer.messages.some(m => m.t === 'leave' && m.uid === 'u1')).toBe(false);
+
+    // 마지막 연결이 끊기면 한 번 떠남을 알린다
+    first.ws.close();
+    await first.closed;
+    await vi.waitFor(async () => expect(await bus.isUserOnline('u1')).toBe(false));
+    await vi.waitFor(() => expect(observer.messages.filter(m => m.t === 'leave' && m.uid === 'u1')).toHaveLength(1));
+  });
+
+  it('프레즌스를 남긴 파드가 먼저 끊겨도 마지막 연결이 끊기면 떠남을 알리고 프레즌스를 지운다', async () => {
+    const bus = new InProcessLiveBus();
+    const podA = await startPod(bus, 'pod-a');
+    const podB = await startPod(bus, 'pod-b');
+    cleanup = async () => { await podA.stop(); await podB.stop(); await bus.close(); };
+
+    const observer = connect(podB.url, 'watch');
+    await observer.next(); // hello
+    const owner = connect(podA.url, 'u1');
+    await owner.next();
+    owner.ws.send(JSON.stringify({ t: 'move', region: 'village', x: 5, y: 5, dir: 1, line: true }));
+    expect(await observer.next()).toMatchObject({ t: 'join', presence: { uid: 'u1' } });
+
+    // 마지막 연결은 위치를 보낸 적이 없다 — 프레즌스는 앞 파드의 것이 남아 있다
+    const last = connect(podB.url, 'u1');
+    await last.next();
+    await new Promise(r => setTimeout(r, 20));
+    expect(await bus.presenceOf('u1')).not.toBeNull();
+
+    // 프레즌스를 남긴 파드가 먼저 끊겨도 다른 파드가 온라인이므로 프레즌스와 온라인을 유지한다
+    owner.ws.close();
+    await owner.closed;
+    await new Promise(r => setTimeout(r, 50));
+    expect(await bus.isUserOnline('u1')).toBe(true);
+    expect(await bus.presenceOf('u1')).not.toBeNull();
+    expect(observer.messages.some(m => m.t === 'leave' && m.uid === 'u1')).toBe(false);
+
+    // 마지막 연결이 위치를 보낸 적 없어도 떠남을 한 번 알리고 남은 프레즌스를 지운다
+    last.ws.close();
+    await last.closed;
+    await vi.waitFor(async () => expect(await bus.isUserOnline('u1')).toBe(false));
+    await vi.waitFor(async () => expect(await bus.presenceOf('u1')).toBeNull());
+    await vi.waitFor(() => expect(observer.messages.filter(m => m.t === 'leave' && m.uid === 'u1')).toHaveLength(1));
+  });
+
   it('버스 이벤트(notifyUser/broadcastCatchFx/setBlocked/setNick)를 타 파드 연결에 반영한다', async () => {
     const bus = new InProcessLiveBus();
     const podA = await startPod(bus, 'pod-a');
@@ -1911,10 +1977,10 @@ describe('멀티 파드 실시간 중계', () => {
     expect(kv.size).toBe(1);
   });
 
-  it('다른 파드가 같은 계정을 온라인으로 들고 있으면 마지막 연결이 끊겨도 이 파드의 명부를 지우지 않는다', async () => {
+  it('다른 파드가 같은 계정을 온라인으로 들고 있으면 떠남을 알리지 않고, 마지막 연결이 끊기면 프레즌스와 명부를 지운다', async () => {
     const bus = new InProcessLiveBus();
     const removePresenceSpy = vi.spyOn(bus, 'removePresence');
-    const removeOnlineSpy = vi.spyOn(bus, 'removeOnline');
+    const releaseOnlineSpy = vi.spyOn(bus, 'releaseOnline');
     const onDisconnectA = vi.fn();
     const onDisconnectB = vi.fn();
 
@@ -1932,20 +1998,20 @@ describe('멀티 파드 실시간 중계', () => {
     const second = connect(podB.url, 'u1');
     await second.next();
 
-    // 파드 A에 남은 연결이 없어도 파드 B가 같은 계정을 들고 있으므로 떠남 알림과 명부 정리를 하지 않는다
+    // 파드 A에 남은 연결이 없어도 파드 B가 같은 계정을 들고 있으므로 떠남 알림 없이 파드 A 항목만 지운다
     first.ws.close();
     await first.closed;
     await new Promise(r => setTimeout(r, 30));
     expect(onDisconnectA).not.toHaveBeenCalled();
-    expect(removePresenceSpy).not.toHaveBeenCalledWith('u1', 'pod-a');
-    expect(removeOnlineSpy).not.toHaveBeenCalledWith('u1', 'pod-a');
+    expect(releaseOnlineSpy).toHaveBeenCalledWith('u1', 'pod-a');
+    expect(removePresenceSpy).not.toHaveBeenCalled();
     expect(watcher.messages).toEqual([]);
 
-    // 마지막 연결이 끊긴 파드가 명부를 지우고 떠남을 알린다
+    // 마지막 연결이 끊기면 프레즌스와 남은 명부를 지우고 떠남을 알린다
     second.ws.close();
     await second.closed;
     await vi.waitFor(() => expect(onDisconnectB).toHaveBeenCalledWith('u1'));
-    expect(removePresenceSpy).toHaveBeenCalledWith('u1', 'pod-b');
-    expect(removeOnlineSpy).toHaveBeenCalledWith('u1', 'pod-b');
+    expect(releaseOnlineSpy).toHaveBeenCalledWith('u1', 'pod-b');
+    expect(removePresenceSpy).toHaveBeenCalledWith('u1');
   });
 });

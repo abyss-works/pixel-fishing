@@ -37,6 +37,7 @@ import {
   provideSlowRequests,
 } from './opsRuntime.js';
 import { createLiveBus } from './redisBus.js';
+import { uniqueOnline } from './realtimeBus.js';
 import { securityHeaders } from './securityHeaders.js';
 
 type NodeHandler = (req: never, res: never) => Promise<void>;
@@ -51,7 +52,7 @@ provideIsUserOnline(uid => bus.isUserOnline(uid));
 provideOnline(async () => {
   const [entries, presences] = await Promise.all([bus.listOnline(), bus.listPresence()]);
   const presenceByUid = new Map(presences.map(p => [p.uid, p]));
-  return entries.map(entry => {
+  return uniqueOnline(entries).map(entry => {
     const p = presenceByUid.get(entry.uid);
     return {
       uid: entry.uid,

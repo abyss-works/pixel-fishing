@@ -66,6 +66,7 @@ import {
 } from './opsRuntime.js';
 import { PRERENDER_BLOCKED_PATHS, blockPrerender } from './prerender.js';
 import { createLiveBus } from './redisBus.js';
+import { uniqueOnline } from './realtimeBus.js';
 import { securityHeaders } from './securityHeaders.js';
 import { checkStageLiveUpgrade, stageGate } from './stageGate.js';
 import { stageMockups } from './stageMockups.js';
@@ -312,7 +313,7 @@ if (embeddedLive) {
   provideOnline(async () => {
     const [entries, presences] = await Promise.all([bus.listOnline(), bus.listPresence()]);
     const presenceByUid = new Map(presences.map(p => [p.uid, p]));
-    return entries.map(entry => {
+    return uniqueOnline(entries).map(entry => {
       const p = presenceByUid.get(entry.uid);
       return {
         uid: entry.uid,
