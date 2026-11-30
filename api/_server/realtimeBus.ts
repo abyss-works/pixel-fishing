@@ -22,6 +22,19 @@ export interface OnlineEntry {
   updatedAtMs: number;
 }
 
+/** 계정 하나에 한 번 — 같은 계정이 여러 파드에 걸쳐 있어도 첫 항목만 남긴다 */
+export function uniqueOnline(entries: readonly OnlineEntry[]): OnlineEntry[] {
+  const seen = new Set<string>();
+  return entries.filter((e) => {
+    if (seen.has(e.uid)) return false;
+    seen.add(e.uid);
+    return true;
+  });
+}
+
+/** 온라인 명부의 저장 키 — 계정과 파드 조합마다 항목 하나 */
+export const onlineField = (uid: string, podId?: string): string => `${uid}:${podId ?? ''}`;
+
 export type LiveBusEvent =
   | { t: 'notifyUser'; uid: string; msg: ServerMessage; sourcePodId?: string }
   | { t: 'notifyGuild'; guildId: string; msg: ServerMessage; sourcePodId?: string }
@@ -63,6 +76,8 @@ export interface LiveBus {
   presenceOf(uid: string): Promise<BusPresence | null>;
   publishOnline(entry: OnlineEntry): Promise<void>;
   removeOnline(uid: string, podId?: string): Promise<void>;
+  /** 이 파드의 온라인 항목을 지우고, 그 계정이 다른 파드에 남아 있는지 돌려준다 */
+  releaseOnline(uid: string, podId: string): Promise<boolean>;
   listOnline(): Promise<OnlineEntry[]>;
   isUserOnline(uid: string): Promise<boolean>;
   acquireAlertLock(key: string, ttlSec: number): Promise<boolean>;
@@ -151,14 +166,22 @@ export class InProcessLiveBus implements LiveBus {
   }
 
   async publishOnline(entry: OnlineEntry): Promise<void> {
-    this.onlineEntries.set(entry.uid, entry);
+    this.onlineEntries.set(onlineField(entry.uid, entry.podId), entry);
   }
 
   async removeOnline(uid: string, podId?: string): Promise<void> {
-    const existing = this.onlineEntries.get(uid);
-    if (!existing) return;
-    if (podId !== undefined && existing.podId !== podId) return;
-    this.onlineEntries.delete(uid);
+    if (podId !== undefined) {
+      this.onlineEntries.delete(onlineField(uid, podId));
+      return;
+    }
+    for (const [key, entry] of this.onlineEntries) {
+      if (entry.uid === uid) this.onlineEntries.delete(key);
+    }
+  }
+
+  async releaseOnline(uid: string, podId: string): Promise<boolean> {
+    this.onlineEntries.delete(onlineField(uid, podId));
+    return [...this.onlineEntries.values()].some((entry) => entry.uid === uid);
   }
 
   async listOnline(): Promise<OnlineEntry[]> {
@@ -166,7 +189,7 @@ export class InProcessLiveBus implements LiveBus {
   }
 
   async isUserOnline(uid: string): Promise<boolean> {
-    return this.onlineEntries.has(uid);
+    return [...this.onlineEntries.values()].some((entry) => entry.uid === uid);
   }
 
   async acquireAlertLock(key: string, ttlSec: number): Promise<boolean> {
