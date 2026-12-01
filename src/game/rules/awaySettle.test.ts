@@ -35,10 +35,10 @@ function mkBagFish(uid: string, fishId = 'carp', size = 20): FishInstance {
 }
 
 describe('settleIdleWindow', () => {
-  it('0초 및 음수 구간에서는 0건을 정산한다', () => {
+  it('0초 및 음수 구간에서는 0건을 정산한다', async () => {
     const state = newState();
 
-    const zero = settleIdleWindow({
+    const zero = await settleIdleWindow({
       state,
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -52,7 +52,7 @@ describe('settleIdleWindow', () => {
     expect(zero.settledAtMs).toBe(T_DAY_START);
     expect(zero.nextState).toEqual(state);
 
-    const negative = settleIdleWindow({
+    const negative = await settleIdleWindow({
       state,
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -64,9 +64,9 @@ describe('settleIdleWindow', () => {
     expect(negative.settledAtMs).toBe(T_DAY_START);
   });
 
-  it('기본 규칙에서 도시락 없이도 모든 플레이어의 방치를 정산한다', () => {
+  it('기본 규칙에서 도시락 없이도 모든 플레이어의 방치를 정산한다', async () => {
     const noLunch = newState();
-    const res = settleIdleWindow({
+    const res = await settleIdleWindow({
       state: noLunch,
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -82,7 +82,7 @@ describe('settleIdleWindow', () => {
   });
 
 
-  it('방치 정산의 자동 캐치마다 직전 압력 배수를 적용하고 누수를 다음 캐치에 반영한다', () => {
+  it('방치 정산의 자동 캐치마다 직전 압력 배수를 적용하고 누수를 다음 캐치에 반영한다', async () => {
     const config: IntegrityConfig = {
       spanMax: 0.01,
       runLength: 3,
@@ -95,7 +95,7 @@ describe('settleIdleWindow', () => {
       highModifier: 0.4,
     };
     const seen: Array<number | undefined> = [];
-    const res = settleIdleWindow({
+    const res = await settleIdleWindow({
       state: newState(),
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -120,9 +120,9 @@ describe('settleIdleWindow', () => {
     expect(res.integrityEvaluations?.[2].pressureAfter).toBe(0);
   });
 
-  it('강태공 선수권 대회(championship)는 방치 정산에서 제외한다', () => {
+  it('강태공 선수권 대회(championship)는 방치 정산에서 제외한다', async () => {
     const state = { ...newState(), boat: 5, rod: 30 };
-    const res = settleIdleWindow({
+    const res = await settleIdleWindow({
       state,
       spotId: 'championship',
       fromMs: T_DAY_START,
@@ -135,11 +135,11 @@ describe('settleIdleWindow', () => {
     expect(res.nextState).toEqual(state);
   });
 
-  it('rules.requireLunchbox=true 오버라이드 시 도시락 만료 시각까지만 절단한다', () => {
+  it('rules.requireLunchbox=true 오버라이드 시 도시락 만료 시각까지만 절단한다', async () => {
     const lunchEndsAtMs = T_DAY_START + 30_000;
     const state = makeLunchState(lunchEndsAtMs);
 
-    const res = settleIdleWindow({
+    const res = await settleIdleWindow({
       state,
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -154,14 +154,14 @@ describe('settleIdleWindow', () => {
     expect(res.summary.catches).toBe(2);
   });
 
-  it('20시간 상한을 넘는 구간은 20시간까지만 정산한다', () => {
+  it('20시간 상한을 넘는 구간은 20시간까지만 정산한다', async () => {
     const fromMs = T_DAY_START;
     const toMs = fromMs + 48 * HOUR_MS;
     const state = newState();
 
     expect(DEFAULT_MAX_IDLE_WINDOW_MS).toBe(20 * HOUR_MS);
 
-    const res = settleIdleWindow({
+    const res = await settleIdleWindow({
       state,
       spotId: 'pond',
       fromMs,
@@ -175,7 +175,7 @@ describe('settleIdleWindow', () => {
     expect(res.catches).toBe(20);
   });
 
-  it('낮/밤 경계를 교차하면 낮 구간에는 낮 어종만, 밤 구간에는 밤 어종도 함께 나온다', () => {
+  it('낮/밤 경계를 교차하면 낮 구간에는 낮 어종만, 밤 구간에는 밤 어종도 함께 나온다', async () => {
     const nightFishIds = new Set(FISH.filter(f => f.spot === 'barrierreef' && f.night).map(f => f.id));
     expect(nightFishIds.size).toBeGreaterThan(0);
 
@@ -183,7 +183,7 @@ describe('settleIdleWindow', () => {
     const toMs = fromMs + 18 * 60 * 1000;
     const state = { ...newState(), boat: 3, rod: 30 };
 
-    const res = settleIdleWindow({
+    const res = await settleIdleWindow({
       state,
       spotId: 'barrierreef',
       fromMs,
@@ -212,11 +212,11 @@ describe('settleIdleWindow', () => {
     expect(nightCaughtNightSpecies).toBe(true);
   });
 
-  it('가방이 가득 찬 상태에서 일반 배는 자동 방생, 가공 플랜트선은 자동 기운 추출로 분기한다', () => {
+  it('가방이 가득 찬 상태에서 일반 배는 자동 방생, 가공 플랜트선은 자동 기운 추출로 분기한다', async () => {
     const fullBag = Array.from({ length: WALK_BAG_CAP }, (_, i) => mkBagFish(`full-${i}`));
     const releaseState = { ...newState(), bag: fullBag, boat: 0 };
 
-    const releasedRes = settleIdleWindow({
+    const releasedRes = await settleIdleWindow({
       state: releaseState,
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -241,7 +241,7 @@ describe('settleIdleWindow', () => {
       energyTargets: { pond: true },
     };
 
-    const extractedRes = settleIdleWindow({
+    const extractedRes = await settleIdleWindow({
       state: extractState,
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -260,13 +260,13 @@ describe('settleIdleWindow', () => {
     expect(totalEnergy).toBeGreaterThan(0);
   });
 
-  it('토글식 자동 잠금이 켜져 있으면 가방 초과 시에도 자동 잠금 개체를 보호한다', () => {
+  it('토글식 자동 잠금이 켜져 있으면 가방 초과 시에도 자동 잠금 개체를 보호한다', async () => {
     const state: GameState = {
       ...newState(),
       autoLockOnCatch: true,
       bag: Array.from({ length: WALK_BAG_CAP }, (_, i) => mkBagFish(`auto-lock-${i}`, 'carp', 1)),
     };
-    const res = settleIdleWindow({
+    const res = await settleIdleWindow({
       state,
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -279,10 +279,10 @@ describe('settleIdleWindow', () => {
     expect(Object.keys(res.nextState.autoLockedIds).length).toBeGreaterThan(0);
   });
 
-  it('compactEvent 1행을 summarizeAway에 넣으면 원본 이벤트 요약과 동일한 집계를 복원한다', () => {
+  it('compactEvent 1행을 summarizeAway에 넣으면 원본 이벤트 요약과 동일한 집계를 복원한다', async () => {
     const fullBag = Array.from({ length: WALK_BAG_CAP }, (_, i) => mkBagFish(`compact-${i}`));
     const state = { ...newState(), bag: fullBag };
-    const res = settleIdleWindow({
+    const res = await settleIdleWindow({
       state,
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -297,17 +297,17 @@ describe('settleIdleWindow', () => {
     expect(restored).toEqual(res.summary);
   });
 
-  it('동일한 시드로 호출하면 완전히 동일한 결과를 재현한다', () => {
+  it('동일한 시드로 호출하면 완전히 동일한 결과를 재현한다', async () => {
     const state = newState();
 
-    const a = settleIdleWindow({
+    const a = await settleIdleWindow({
       state,
       spotId: 'pond',
       fromMs: T_DAY_START,
       toMs: T_DAY_START + 100_000,
       seed: 'deterministic-seed-42',
     });
-    const b = settleIdleWindow({
+    const b = await settleIdleWindow({
       state,
       spotId: 'pond',
       fromMs: T_DAY_START,
@@ -316,5 +316,28 @@ describe('settleIdleWindow', () => {
     });
 
     expect(a).toEqual(b);
+  });
+
+  it('긴 정산은 이벤트 루프에 양보해 다른 작업을 막지 않는다', async () => {
+    const state = newState();
+    const fromMs = T_DAY_START;
+    const toMs = fromMs + 2 * HOUR_MS;
+    const settling = settleIdleWindow({
+      state,
+      spotId: 'pond',
+      fromMs,
+      toMs,
+      seed: 'yield-check',
+      rules: { cycleMs: 10_000 },
+    });
+
+    const winner = await Promise.race([
+      settling.then(() => 'settle'),
+      new Promise(resolve => setImmediate(() => resolve('tick'))),
+    ]);
+    expect(winner).toBe('tick');
+
+    const res = await settling;
+    expect(res.catches).toBeGreaterThan(16);
   });
 });

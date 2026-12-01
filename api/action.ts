@@ -860,7 +860,7 @@ async function route(req: Req, res: Res): Promise<void> {
       ? Math.min(nowMs, idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS)
       : nowMs;
     const settled = idleState && idleState.spotId !== 'championship' && toMs > fromMs
-      ? settleIdleWindow({
+      ? await settleIdleWindow({
         state,
         spotId: idleState.spotId,
         fromMs,

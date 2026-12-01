@@ -31,6 +31,13 @@ const HOUR_MS = 60 * 60 * 1000;
 /** 기본 최대 정산 구간 상한(20시간) */
 export const DEFAULT_MAX_IDLE_WINDOW_MS = 20 * HOUR_MS;
 
+/** 정산 루프가 서버 이벤트 루프를 오래 점유하지 않도록 이 횟수의 캐치마다 한 번 양보한다. */
+const IDLE_SETTLE_YIELD_EVERY = 16;
+
+function yieldToEventLoop(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
 export interface IdleCycleContext {
   state: GameState;
   spotId: SpotId;
@@ -246,7 +253,7 @@ function defaultRunCatch(state: GameState, spotId: SpotId, deps: ActionDeps): Ap
  * 구간 유효성·강태공 선수권 대회 제외·최대 정산 상한(기본 20시간)을 적용한 뒤,
  * 각 포획 추정 시각의 버프·운세·낮/밤·가방 초과·도전권을 시뮬레이션하고 DB diff 커밋 데이터를 함께 반환한다.
  */
-export function settleIdleWindow(input: SettleIdleWindowInput): IdleSettleResult {
+export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<IdleSettleResult> {
   const { state, spotId, fromMs, toMs, seed, rules } = input;
   if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) {
     return emptyResult(state, spotId, fromMs);
@@ -403,6 +410,7 @@ export function settleIdleWindow(input: SettleIdleWindowInput): IdleSettleResult
 
     cursorMs = catchAtMs;
     catchIndex += 1;
+    if (catchIndex % IDLE_SETTLE_YIELD_EVERY === 0) await yieldToEventLoop();
   }
 
   const settledAtMs = effectiveEndMs;
