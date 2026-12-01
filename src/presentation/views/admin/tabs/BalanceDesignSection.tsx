@@ -14,6 +14,7 @@ import { stageCompare } from '../../../../features/admin/model/balanceDesignStag
 import { defaultPlan } from '../../../../features/admin/model/balanceDesignPlan.js';
 import { AdminCard, AdminTableWrap } from '../layout';
 import DataTable from '../../../ui/DataTable';
+import Field from '../../../ui/Field';
 import Note from '../../../ui/Note';
 import PillButton from '../../../ui/PillButton';
 import Select from '../../../ui/Select';
@@ -79,42 +80,35 @@ export default function BalanceDesignSection() {
       </Note>
 
       <div className="mb-3 flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-2xs text-text-dim">
-          시작 강화비
+        <Field label="시작 강화비">
           <TextInput compact type="number" min={1} step={1} value={plan.rod.start}
                       onChange={(e) => setRod('start', Number(e.target.value))} aria-label="시작 강화비" />
-        </label>
-        <label className="flex flex-col gap-1 text-2xs text-text-dim">
-          강화비 증가율
+        </Field>
+        <Field label="강화비 증가율">
           <TextInput compact type="number" min={1} step={0.01} value={plan.rod.g}
                       onChange={(e) => setRod('g', Number(e.target.value))} aria-label="강화비 증가율" />
-        </label>
-        <label className="flex flex-col gap-1 text-2xs text-text-dim">
-          레벨당 파워
+        </Field>
+        <Field label="레벨당 파워">
           <TextInput compact type="number" min={1} step={1} value={plan.rod.perLevel}
                       onChange={(e) => setRod('perLevel', Number(e.target.value))} aria-label="레벨당 파워" />
-        </label>
-        <label className="flex flex-col gap-1 text-2xs text-text-dim">
-          허용 폭(%)
+        </Field>
+        <Field label="허용 폭(%)">
           <TextInput compact type="number" min={0} step={1} value={Math.round(plan.tolerance * 100)}
                       onChange={(e) => setPlan((p) => ({ ...p, tolerance: Number(e.target.value) / 100 }))} aria-label="역전 허용 폭" />
-        </label>
-        <label className="flex flex-col gap-1 text-2xs text-text-dim">
-          배 가격 비율(%)
+        </Field>
+        <Field label="배 가격 비율(%)">
           <TextInput compact type="number" min={0} step={1} value={Math.round(plan.boat.ratio * 100)}
                       onChange={(e) => setPlan((p) => ({ ...p, boat: { ...p.boat, ratio: Number(e.target.value) / 100 } }))} aria-label="배 가격 비율" />
-        </label>
-        <label className="flex flex-col gap-1 text-2xs text-text-dim">
-          가격 모드
+        </Field>
+        <Field label="가격 모드">
           <Select compact value={plan.grades?.mode ?? 'game'} onChange={(e) => setGrades({ mode: e.target.value as DesignGrades['mode'] })} aria-label="가격 모드">
             {Object.entries(MODE_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </Select>
-        </label>
-        <label className="flex flex-col gap-1 text-2xs text-text-dim">
-          앞 지역 수
+        </Field>
+        <Field label="앞 지역 수">
           <TextInput compact type="number" min={-3} max={3} step={1} value={plan.grades?.stageState?.ahead ?? 0}
                       onChange={(e) => setAhead(Number(e.target.value))} aria-label="등급 단계 이동" />
-        </label>
+        </Field>
       </div>
 
       <AdminTableWrap scroll maxHeight={460}>
