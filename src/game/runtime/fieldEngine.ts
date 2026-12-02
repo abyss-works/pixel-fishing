@@ -8,7 +8,7 @@ import type { ActionResult, GameAction } from '../rules/actions';
 import type { RejectReason } from '../rules/rules';
 import { nextPhase, phaseDurationMs, resultAtOf } from '../rules/fishing';
 import type { FishingPhase } from '../rules/fishing';
-import { rodAxes, powerZones, POWER_RULES } from '../rules/stats';
+import { rodAxes, powerZones } from '../rules/stats';
 import { achievementBonusesOf } from '../rules/achievements';
 import { biteWaitOf, createPlayerContext, moveSpeedOf } from '../rules/effects';
 import { NO_GUILD_EFFECTS } from '../rules/guild';
@@ -61,6 +61,7 @@ export interface FieldSnapshot {
   phase: FishingPhase;
   fishId: string | null;
   catchInfo: CatchInfo | null;
+  underpowered: { power: number; req: number } | null;
 }
 
 export type FieldEvent =
@@ -92,6 +93,11 @@ export type FieldEvent =
 
 const findAnyFish = (id: string) =>
   FISH.find(candidate => candidate.id === id) ?? eventFishById(id);
+
+const sameUnderpowered = (
+  a: FieldSnapshot['underpowered'],
+  b: FieldSnapshot['underpowered'],
+): boolean => a === b || (a !== null && b !== null && a.power === b.power && a.req === b.req);
 
 export interface FieldCallbacks {
   dispatch: (action: CatchAction) => MaybePromise<FieldDispatchResult>;
@@ -136,7 +142,7 @@ export class GameFieldEngine {
     onEvent: () => {},
     onScene: () => {},
   };
-  private snapshot: FieldSnapshot = { phase: 'idle', fishId: null, catchInfo: null };
+  private snapshot: FieldSnapshot = { phase: 'idle', fishId: null, catchInfo: null, underpowered: null };
   private fishArt: FishArtStyle = DEFAULT_FISH_ART_STYLE;
   private readonly listeners = new Set<() => void>();
   private readonly pos: Point;
@@ -181,7 +187,6 @@ export class GameFieldEngine {
   private waitBiteMs: number | null = null;
   /** 도감에 있는 어종 id — 어군 스프라이트의 색/실루엣 판정. game이 바뀔 때만 다시 만든다 */
   private phaseTimer: ReturnType<typeof setTimeout> | null = null;
-  private lineCutTimer: ReturnType<typeof setTimeout> | null = null;
   private frameId: number | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private school: School | null = null;
@@ -214,6 +219,11 @@ export class GameFieldEngine {
     this.game = game;
     this.night = night;
     this.callbacks = callbacks;
+    const nextUnderpowered = this.computeUnderpowered(this.snapshot.phase);
+    if (!sameUnderpowered(this.snapshot.underpowered, nextUnderpowered)) {
+      this.snapshot = { ...this.snapshot, underpowered: nextUnderpowered };
+      this.publish();
+    }
   }
 
   /** 카메라 시야 크기 — 캔버스 크기와 짝이다 */
@@ -384,7 +394,7 @@ export class GameFieldEngine {
       const sweep = rodAxes(isEvent2 ? { ...this.game, rod: EVENT2_STANDARD_SPEC.rodLevel } : this.game).sweep.value;
       const elapsed = biteElapsed / 1000 / sweep;
       const zones = isEvent2 ? EVENT2_ZONE : powerZones(this.game, school.spot);
-      if (zones.yellow === 0) this.callbacks.onEvent({ type: 'line-cut' });
+      if (zones.mult > 1) this.callbacks.onEvent({ type: 'line-cut' });
       this.hookFish(judgeTiming(elapsed, zones.yellow / 100, zones.red / 100, this.redCenter), biteElapsed);
       return;
     }
@@ -619,7 +629,12 @@ export class GameFieldEngine {
     this.lastJudgment = null;
     this.transition('wait', null, null);
     if (!this.isEvent2(nearby.spot)) this.callbacks.onIdleStart?.(nearby.spot);
-    if (!silent) this.callbacks.onEvent({ type: 'cast', spot: nearby.spot });
+    if (!silent) {
+      this.callbacks.onEvent({ type: 'cast', spot: nearby.spot });
+      if (!this.isEvent2(nearby.spot) && powerZones(this.game, nearby.spot).mult > 1) {
+        this.callbacks.onEvent({ type: 'line-cut' });
+      }
+    }
   }
 
   private hookFish(judgment: Judgment, biteElapsed?: number): void {
@@ -701,9 +716,19 @@ export class GameFieldEngine {
     }
     this.chainStartAt = null;
     this.resultAt = resultAtOf(this.resultAt, phase, Date.now());
-    this.snapshot = { phase, fishId, catchInfo };
+    const nextUnderpowered = this.computeUnderpowered(phase);
+    const underpowered = sameUnderpowered(this.snapshot.underpowered, nextUnderpowered)
+      ? this.snapshot.underpowered
+      : nextUnderpowered;
+    this.snapshot = { phase, fishId, catchInfo, underpowered };
     this.publish();
     this.schedulePhaseTimers();
+  }
+
+  private computeUnderpowered(phase: FishingPhase): { power: number; req: number } | null {
+    if (phase === 'idle' || !this.school || this.isEvent2(this.school.spot)) return null;
+    const zones = powerZones(this.game, this.school.spot);
+    return zones.mult > 1 ? { power: zones.power, req: zones.req } : null;
   }
 
   private publish(): void {
@@ -745,13 +770,6 @@ export class GameFieldEngine {
       const biteMs = (bite.min.value + random * (bite.max.value - bite.min.value)) * 1000;
       this.waitBiteMs = biteMs;
       this.scheduleWaitTimer(biteMs);
-
-      if (powerZones(this.game, school.spot).mult > 1) {
-        this.lineCutTimer = setTimeout(() => {
-          this.lineCutTimer = null;
-          this.callbacks.onEvent({ type: 'line-cut' });
-        }, POWER_RULES.lineCutMs);
-      }
       return;
     }
 
@@ -802,9 +820,7 @@ export class GameFieldEngine {
 
   private clearPhaseTimers(): void {
     if (this.phaseTimer !== null) clearTimeout(this.phaseTimer);
-    if (this.lineCutTimer !== null) clearTimeout(this.lineCutTimer);
     this.phaseTimer = null;
-    this.lineCutTimer = null;
   }
 
   private stopFrame(): void {
