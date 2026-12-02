@@ -47,7 +47,7 @@ import GameMenu from '../overlays/menu/GameMenu';
 import EventHudButton from '../overlays/events/EventHudButton';
 import MobileEventHudButton from '../overlays/events/MobileEventHudButton';
 import EventsModal from '../overlays/events/EventsModal';
-import { hasActiveEvents, hasEventsAlert } from '../../../features/events/model/events';
+import { hasEventsAlert } from '../../../features/events/model/events';
 import { useEvents } from '../../../features/events/service/useEvents';
 import { clearEventReturn, readEventReturn, rememberEventReturn } from '../../../features/events/service/eventReturnSpot';
 import MailboxModal from '../overlays/mailbox/MailboxModal';
@@ -225,7 +225,6 @@ export default function GameView(props: GameViewProps) {
   const { guild } = useGuild(props.account !== null);
   const accountState = accountLockState(props.account, props.accountFailed);
   const { snap: eventsSnap } = useEvents({ enabled: true });
-  const activeEvents = hasActiveEvents(eventsSnap ?? null);
   const eventsAlert = hasEventsAlert(eventsSnap, accountState);
   const progress = props.guestProgress;
   // 길드 보너스는 서버가 적용한다. 화면은 서버가 알려 준 레벨과 효과를 보이기만 한다(스탯 창 보너스 탭, 가방 칸)
@@ -623,21 +622,19 @@ export default function GameView(props: GameViewProps) {
                    pipButton={!mobile && pip.supported ? (
                      <PipHudButton open={pip.isOpen} onToggle={() => void pip.togglePip()} />
                    ) : undefined}
-                   eventButton={activeEvents ? (
-                     mobile ? (
-                       <MobileEventHudButton
-                         open={eventsOpen}
-                         alert={eventsAlert}
-                         onClick={() => setEventsOpen(open => !open)}
-                       />
-                     ) : (
-                       <EventHudButton
-                         open={eventsOpen}
-                         alert={eventsAlert}
-                         onClick={() => setEventsOpen(open => !open)}
-                       />
-                     )
-                   ) : null}
+                   eventButton={mobile ? (
+                     <MobileEventHudButton
+                       open={eventsOpen}
+                       alert={eventsAlert}
+                       onClick={() => setEventsOpen(open => !open)}
+                     />
+                   ) : (
+                     <EventHudButton
+                       open={eventsOpen}
+                       alert={eventsAlert}
+                       onClick={() => setEventsOpen(open => !open)}
+                     />
+                   )}
                    menu={(
                      <GameMenu game={game} account={props.account} accountState={accountState} setToast={props.setToast} onQuests={openQuests}
                                onAchievements={() => setAchievementsOpen(true)}
