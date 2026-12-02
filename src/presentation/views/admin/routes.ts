@@ -28,6 +28,7 @@ export const ADMIN_SECTIONS = {
     { key: 'notices', label: '공지' },
     { key: 'coupons', label: '쿠폰' },
     { key: 'letters', label: '편지' },
+    { key: 'events', label: '이벤트' },
   ],
   insights: [
     { key: 'economy', label: '경제 진행' },

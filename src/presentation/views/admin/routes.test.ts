@@ -20,6 +20,7 @@ describe('관리자 해시 경로', () => {
     expect(adminHash(parseAdminHash('#/admin/players/nope'))).toBe('#/admin/players/directory');
     expect(adminHash(parseAdminHash('#/admin/comms'))).toBe('#/admin/comms/mail');
     expect(adminHash(parseAdminHash('#/admin/comms/notices'))).toBe('#/admin/comms/notices');
+    expect(adminHash(parseAdminHash('#/admin/comms/events'))).toBe('#/admin/comms/events');
     expect(adminHash(parseAdminHash('#/admin/insights'))).toBe('#/admin/insights/economy');
     expect(adminHash(parseAdminHash('#/admin/ops'))).toBe('#/admin/ops/server');
   });
@@ -58,9 +59,10 @@ describe('관리자 해시 경로', () => {
 
   it('admin과 maintainer 모두 동일한 5탭·하위 구역을 사용한다', () => {
     expect(sectionsForRole('players', 'maintainer').map(s => s.key)).toEqual(['directory', 'sanctions']);
-    expect(sectionsForRole('comms', 'maintainer').map(s => s.key)).toEqual(['mail', 'notices', 'coupons', 'letters']);
+    expect(sectionsForRole('comms', 'maintainer').map(s => s.key)).toEqual(['mail', 'notices', 'coupons', 'letters', 'events']);
     expect(adminHash(parseAdminHash('#/admin/players/directory', 'maintainer'))).toBe('#/admin/players/directory');
     expect(adminHash(parseAdminHash('#/admin/comms/mail', 'maintainer'))).toBe('#/admin/comms/mail');
     expect(adminHash(parseAdminHash('#/admin/comms/letters', 'maintainer'))).toBe('#/admin/comms/letters');
+    expect(adminHash(parseAdminHash('#/admin/comms/events', 'maintainer'))).toBe('#/admin/comms/events');
   });
 });

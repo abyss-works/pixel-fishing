@@ -1,7 +1,8 @@
-// 소통·지급 탭 — 우편 발송, 공지, 쿠폰, 편지 네 구역을 한 탭에 모은다.
+// 소통·지급 탭 — 우편 발송, 공지, 쿠폰, 편지, 이벤트 다섯 구역을 한 탭에 모은다.
 // admin과 maintainer 모두 동일하게 사용하며, maintainer의 이메일 비노출은 서버 투영이 강제한다.
 import type { CommsSection } from '../routes';
 import CouponsTab from './CouponsTab';
+import EventsTab from './EventsTab';
 import LettersTab from './LettersTab';
 import MailTab from './MailTab';
 import NoticesTab from './NoticesTab';
@@ -20,6 +21,7 @@ export default function CommsTab({ section, mailTo, onCompose }: {
       {section === 'notices' && <NoticesTab />}
       {section === 'coupons' && <CouponsTab />}
       {section === 'letters' && <LettersTab onCompose={onCompose} />}
+      {section === 'events' && <EventsTab />}
     </div>
   );
 }
