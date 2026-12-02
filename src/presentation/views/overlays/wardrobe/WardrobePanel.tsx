@@ -4,8 +4,8 @@ import { DEFAULT_LOOK, HATS, LOOK_PRESETS, PANTS_COLORS, SHIRT_COLORS, hatById }
 import type { Look } from '../../../../game/content/wardrobe';
 import type { GameState } from '../../../../game/rules/logic';
 import {
-  COSTUME_GRID, OUTFIT_GRID, clothesChanged, colorsName, costumeDetail, costumeName, hatCountText, hatDetail,
-  outfitDetail, outfitName, previewLook, visibleHats,
+  COSTUME_GRID, clothesChanged, colorsName, costumeDetail, costumeName, hatCountText, hatDetail,
+  outfitDetail, outfitName, previewLook, visibleHats, visibleOutfits,
 } from '../../../../features/wardrobe/model/wardrobe';
 import Button from '../../../ui/Button';
 import Frame from '../../../ui/Frame';
@@ -57,6 +57,8 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
   onClose: () => void;
 }) {
   const hats = visibleHats(game);
+  const outfits = visibleOutfits(game);
+  const hasEventOutfit = outfits.some(o => o.source !== 'starter' && o.source !== 'gold');
   const [screen, setScreen] = useState<Screen>('clothes');
   const [pick, setPick] = useState<ItemPick>(() => defaultPick(game.look));
   const [colorPick, setColorPick] = useState({ shirt: game.look.shirt, pants: game.look.pants });
@@ -159,11 +161,14 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
             <div>
               <div className="flex items-baseline justify-between gap-2 mb-1">
                 <Subheading className="mb-0">의상</Subheading>
-                <span className="text-2xs text-text-dim">기본 + 유료 5종</span>
+                <span className="text-2xs text-text-dim">
+                  {hasEventOutfit ? '기본 + 유료 5종 (이벤트 보상 포함)' : '기본 + 유료 5종'}
+                </span>
               </div>
               <div className="grid grid-cols-6 gap-2 mobile:grid-cols-3">
-                {OUTFIT_GRID.map(o => {
+                {outfits.map(o => {
                   const d = outfitDetail(game, o.id);
+                  const isEvent = d.source !== 'starter' && d.source !== 'gold';
                   const locked = !d.owned;
                   return (
                     <div key={o.id}
@@ -180,7 +185,7 @@ export default function WardrobePanel({ game, busy, onWearOutfit, onBuyOutfit, o
                         </span>
                         <span className="text-xs truncate max-w-full px-1">{d.name}</span>
                         <span className="text-2xs text-text-dim">
-                          {d.source === 'starter' ? '무료' : locked ? fmtGold(d.price) : '보유'}
+                          {d.source === 'starter' ? '무료' : isEvent ? '이벤트 보상' : locked ? fmtGold(d.price) : '보유'}
                         </span>
                       </Frame>
                     </div>
@@ -289,13 +294,19 @@ function SelectedActionRow({ game, pick, busy, onBuyOutfit, onWearOutfit, onWear
     );
   }
   const d = outfitDetail(game, pick.id);
+  const isEvent = d.source !== 'starter' && d.source !== 'gold';
   const price = fmtGold(d.price);
   return (
     <Inset className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-h-[44px] py-1.5 px-3 shrink-0">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
         <b className="pf-accent text-base text-gold truncate">{d.name}</b>
+        {isEvent && d.eventHint && (
+          <span className="text-xs text-text-dim break-keep">{d.eventHint}</span>
+        )}
         {d.worn ? (
           <span className="text-xs text-text-dim">입는 중</span>
+        ) : isEvent ? (
+          <span className="text-xs text-text-dim">보유</span>
         ) : (
           <span className="text-xs text-text-dim">
             {d.source === 'starter' ? '무료' : d.owned ? '보유' : `가격 ${price}`}

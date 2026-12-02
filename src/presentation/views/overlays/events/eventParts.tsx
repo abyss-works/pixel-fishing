@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { EventPodiumSlot, EventRankMeView, EventRankRowView } from '../../../../features/events/model/events';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
 import Inset from '../../../ui/Inset';
+import Note from '../../../ui/Note';
 import PageTitle from '../../../ui/PageTitle';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
@@ -164,6 +165,46 @@ export function EventRankRows({
         />
       )}
     </div>
+  );
+}
+
+/** 교환권 번호 복사·바코드·유효기간·공유 주의 블록 — 삼총사·행운왕 공용 */
+export function EventRewardPinBlock({
+  rewardPin,
+  expiryText,
+}: {
+  rewardPin: string | null;
+  expiryText: string | null;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    if (!rewardPin) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(rewardPin).then(() => setCopied(true), () => {});
+    } else {
+      setCopied(true);
+    }
+  };
+
+  return (
+    <>
+      <Inset tone="deep" className="w-full px-3 py-2 flex items-center justify-center gap-2 flex-wrap">
+        <span className="pf-accent text-base text-gold tracking-wider select-all">
+          {rewardPin ?? ''}
+        </span>
+        <Button size="sm" onClick={handleCopy}>
+          {copied ? '복사됨' : '번호 복사'}
+        </Button>
+      </Inset>
+      {rewardPin && <EventBarcode code={rewardPin} />}
+      {expiryText && (
+        <span className="text-xs text-text-dim">유효기간 {expiryText}</span>
+      )}
+      <Note tone="warn" size="xs" className="my-0">
+        교환권 번호가 유출되지 않도록 다른 사람에게 공유하지 마세요.
+      </Note>
+    </>
   );
 }
 

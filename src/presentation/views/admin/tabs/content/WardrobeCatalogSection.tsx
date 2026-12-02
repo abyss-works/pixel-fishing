@@ -17,6 +17,7 @@ const EVENT_HAT_ACQUIRED: Readonly<Record<string, string>> = {
   'event-hat-basin-conical': '대회 전용 도감 완성',
   'event-hat-abyss-crown': '대회 전용 도감 완성',
   'santa-hat': '겨울 접속 선물',
+  'event-hat-angler-champion': '강태공 선수권 대회 1위 보상',
 };
 
 const eventHatAcquired = (id: string): string => EVENT_HAT_ACQUIRED[id] ?? '이벤트 한정 모자';
@@ -70,7 +71,10 @@ export default function WardrobeCatalogSection({
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <Subheading>의상 ({wardrobe.outfits.length}종, 시작 {wardrobe.starterOutfitCount} / 골드 {wardrobe.goldOutfitCount})</Subheading>
+          <Subheading>
+            의상 ({wardrobe.outfits.length}종, 기본 {wardrobe.starterOutfitCount} / 골드 {wardrobe.goldOutfitCount}
+            {wardrobe.eventOutfitCount > 0 ? ` / 이벤트 ${wardrobe.eventOutfitCount}` : ''})
+          </Subheading>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {wardrobe.outfits.map(o => (
               <SlotCell key={o.id} ariaLabel={`${o.name} 의상 미리보기`}

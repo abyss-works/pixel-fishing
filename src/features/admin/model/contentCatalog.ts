@@ -297,8 +297,13 @@ export interface WardrobeCatalog {
   outfits: readonly OutfitCatalogItem[];
   starterOutfitCount: number;
   goldOutfitCount: number;
+  eventOutfitCount: number;
   costumes: readonly CostumeCatalogItem[];
   defaultLook: Look;
+}
+
+export function outfitSourceLabel(source: OutfitSource): string {
+  return source === 'starter' ? '기본' : source === 'gold' ? '골드' : '이벤트';
 }
 
 // ── 6. 요리 + 생명의 기운 ──
@@ -853,7 +858,7 @@ export function buildContentCatalog(): ContentCatalog {
     id: o.id,
     name: o.name,
     source: o.source,
-    sourceLabel: o.source === 'starter' ? '시작 의상' : '골드',
+    sourceLabel: outfitSourceLabel(o.source),
     price: o.price,
   }));
 
@@ -1040,6 +1045,7 @@ export function buildContentCatalog(): ContentCatalog {
       outfits: outfitItems,
       starterOutfitCount: outfitItems.filter(o => o.source === 'starter').length,
       goldOutfitCount: outfitItems.filter(o => o.source === 'gold').length,
+      eventOutfitCount: outfitItems.filter(o => o.source !== 'starter' && o.source !== 'gold').length,
       costumes: costumeItems,
       defaultLook: { ...DEFAULT_LOOK },
     },
