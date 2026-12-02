@@ -14,9 +14,9 @@ if [ "$git_dir" = ".git" ] || [ "$git_dir" = "$common_dir" ]; then
   fi
 fi
 
-FORBIDDEN_PATTERN='(PF-[0-9]+|pixel-fishing-mgmt|history/202|draft/202|_outbox/|Option [AB])'
+FORBIDDEN_PATTERN='(file:///|/home/[a-zA-Z0-9_-]+/|/Users/[a-zA-Z0-9_-]+/|BEGIN [A-Z ]*PRIVATE KEY)'
 if matches="$(git diff --cached -U0 -- . ':(exclude).githooks' ':(exclude).github/workflows/ci.yml' | grep -E '^\+' | grep -vE '^\+\+\+ ' | grep -En "$FORBIDDEN_PATTERN" || true)" && [ -n "$matches" ]; then
-  echo "pre-commit: 스테이징된 변경에 공개 금지어(이슈 키·관리 저장소 경로·임시 산출물 등)가 포함되어 있습니다:" >&2
+  echo "pre-commit: 공개 저장소에 로컬 절대경로나 비밀 키를 커밋할 수 없습니다." >&2
   echo "$matches" >&2
   exit 1
 fi
