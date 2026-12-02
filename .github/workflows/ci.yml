@@ -54,6 +54,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec tsc -b
+      - run: pnpm exec tsc -b api/tsconfig.json
       - run: pnpm run lint
       - run: pnpm run build && pnpm run build:admin && pnpm run build:admin:server
       - name: Validate Kustomize manifests
@@ -76,9 +77,39 @@ jobs:
             if (/^\s*rollingUpdate:/m.test(deploy)) throw new Error('Deployment/pixel-fishing must not have rollingUpdate');
           "
 
+  governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check public boundary in commit messages and diff
+        run: |
+          PATTERN='(PF-[0-9]+|pixel-fishing-mgmt|draft/202|history/202)'
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+            HEAD="${{ github.sha }}"
+          fi
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            RANGE="${HEAD}~1..${HEAD}"
+          else
+            RANGE="${BASE}..${HEAD}"
+          fi
+          if git log --format=%B "$RANGE" | grep -E "$PATTERN"; then
+            echo "Error: public boundary violation in commit message" >&2
+            exit 1
+          fi
+          if git diff "$RANGE" -- . ':(exclude).githooks' ':(exclude).github/workflows/ci.yml' | grep -E '^\+' | grep -vE '^\+\+\+ ' | grep -E "$PATTERN"; then
+            echo "Error: public boundary violation in diff" >&2
+            exit 1
+          fi
+
   # main 푸시마다 운영 이미지를 빌드해 올린다. ArgoCD가 k8s/prod의 태그를 보고 배포한다.
   image:
-    needs: [unit, db, static]
+    needs: [unit, db, static, governance]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     permissions:
@@ -112,7 +143,7 @@ jobs:
 
   # main 푸시마다 관리자 대시보드 이미지를 빌드해 올린다. 태그는 게임 이미지와 같은 package.json 버전이다.
   admin-image:
-    needs: [unit, db, static]
+    needs: [unit, db, static, governance]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     permissions:
@@ -205,7 +236,7 @@ jobs:
 
   # 검사 셋과 두 이미지가 모두 통과한 뒤에만 k8s/stage의 두 이미지 태그를 한 커밋으로 갱신한다. ArgoCD가 dev의 k8s/stage를 보고 배포한다.
   stage-tag:
-    needs: [unit, db, static, stage-image, stage-admin-image]
+    needs: [unit, db, static, governance, stage-image, stage-admin-image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     concurrency:
