@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ZERO_OID="0000000000000000000000000000000000000000"
+
+while read -r local_ref local_oid remote_ref remote_oid; do
+  if [ "$local_oid" = "$ZERO_OID" ]; then
+    continue
+  fi
+
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    subj="$(git log -1 --format=%s "$local_oid")"
+    if ! [[ "$subj" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      echo "pre-push: main 푸시 커밋 메시지는 'vX.Y.Z' 형식이어야 합니다 (현재: '${subj}')." >&2
+      exit 1
+    fi
+  elif [ "$remote_ref" = "refs/heads/dev" ]; then
+    parent_count="$(git cat-file -p "$local_oid" | grep -c '^parent ' || true)"
+    subj="$(git log -1 --format=%s "$local_oid")"
+    if [ "$parent_count" -lt 2 ] && ! [[ "$subj" =~ ^(chore\(release\):|ci\(k8s\):) ]]; then
+      echo "pre-push: dev 푸시는 --no-ff 병합 커밋(부모 2개)이거나 chore(release): / ci(k8s): 커밋만 허용됩니다 (현재: '${subj}', 부모=${parent_count})." >&2
+      exit 1
+    fi
+  fi
+done
