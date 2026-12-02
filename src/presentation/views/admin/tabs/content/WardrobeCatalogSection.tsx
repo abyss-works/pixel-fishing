@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { HatCatalogItem, WardrobeCatalog } from '../../../../../features/admin/model/contentCatalog';
 import Badge from '../../../../ui/Badge';
+import BoatSprite from '../../../../ui/BoatSprite';
 import ColorSwatch from '../../../../ui/ColorSwatch';
 import DataTable from '../../../../ui/DataTable';
 import Inset from '../../../../ui/Inset';
@@ -30,10 +31,20 @@ export default function WardrobeCatalogSection({
 }) {
   const [outfitId, setOutfitId] = useState(wardrobe.defaultLook.outfit);
   const [selectedHatId, setSelectedHatId] = useState<string | null>(wardrobe.hats[0]?.id ?? null);
+  const [selectedCostumeId, setSelectedCostumeId] = useState<string | null>(null);
+  const [selectedBoatSkinId, setSelectedBoatSkinId] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState<'all' | 'gold' | 'achievement' | 'event'>('all');
 
-  const previewLook = { ...wardrobe.defaultLook, outfit: outfitId, hat: selectedHatId };
+  const previewLook = {
+    ...wardrobe.defaultLook,
+    outfit: outfitId,
+    hat: selectedHatId,
+    costume: selectedCostumeId,
+    boatSkin: selectedBoatSkinId,
+  };
   const selectedHat = wardrobe.hats.find(h => h.id === selectedHatId) ?? null;
+  const selectedCostume = wardrobe.costumes.find(c => c.id === selectedCostumeId) ?? null;
+  const selectedBoatSkin = wardrobe.boatSkins.find(s => s.id === selectedBoatSkinId) ?? null;
 
   const visibleHats = sourceFilter === 'all'
     ? hats
@@ -48,12 +59,15 @@ export default function WardrobeCatalogSection({
           <PersonSprite look={previewLook} scale={3} headOnly ariaLabel="머리 미리보기" />
           <div className="flex flex-col gap-1 text-xs">
             <span className="pf-accent text-sm text-gold">
-              {selectedHat ? selectedHat.name : '모자 없음'}
+              {selectedCostume ? `${selectedCostume.name} 코스튬` : selectedHat ? selectedHat.name : '모자 없음'}
             </span>
             <span className="text-text-dim">
-              {wardrobe.outfits.find(o => o.id === outfitId)?.name ?? '기본'} 의상
+              {selectedCostume
+                ? '전신 코스튬 미리보기'
+                : `${wardrobe.outfits.find(o => o.id === outfitId)?.name ?? '기본'} 의상`}
+              {selectedBoatSkin ? ` / 배 스킨: ${selectedBoatSkin.name}` : ''}
             </span>
-            {selectedHat && (
+            {!selectedCostume && selectedHat && (
               <span className="text-text-dim">
                 {selectedHat.source === 'gold'
                   ? `상점 구매 ${fmtGold(selectedHat.price)}`
@@ -64,22 +78,29 @@ export default function WardrobeCatalogSection({
             )}
           </div>
         </div>
-        <PillButton type="button" active={selectedHatId === null} onClick={() => setSelectedHatId(null)}>
-          모자 벗기
-        </PillButton>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <PillButton type="button" active={selectedHatId === null && selectedCostumeId === null}
+                      onClick={() => { setSelectedHatId(null); setSelectedCostumeId(null); }}>
+            모자 벗기
+          </PillButton>
+          {selectedBoatSkinId !== null && (
+            <PillButton type="button" active={false} onClick={() => setSelectedBoatSkinId(null)}>
+              원래 배 모습
+            </PillButton>
+          )}
+        </div>
       </Inset>
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <Subheading>
-            의상 ({wardrobe.outfits.length}종, 기본 {wardrobe.starterOutfitCount} / 골드 {wardrobe.goldOutfitCount}
-            {wardrobe.eventOutfitCount > 0 ? ` / 이벤트 ${wardrobe.eventOutfitCount}` : ''})
+            의상 ({wardrobe.outfits.length}종, 기본 {wardrobe.starterOutfitCount} / 골드 {wardrobe.goldOutfitCount})
           </Subheading>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {wardrobe.outfits.map(o => (
               <SlotCell key={o.id} ariaLabel={`${o.name} 의상 미리보기`}
-                        picked={outfitId === o.id}
-                        onSelect={() => setOutfitId(o.id)}
+                        picked={selectedCostumeId === null && outfitId === o.id}
+                        onSelect={() => { setSelectedCostumeId(null); setOutfitId(o.id); }}
                         className="flex flex-col items-center gap-1 py-2">
                 <PersonSprite look={{ ...wardrobe.defaultLook, outfit: o.id, hat: selectedHatId }} scale={3} />
                 <span className="text-xs">{o.name}</span>
@@ -94,12 +115,28 @@ export default function WardrobeCatalogSection({
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {wardrobe.costumes.map(c => (
               <SlotCell key={c.id} ariaLabel={`${c.name} 코스튬 미리보기`}
-                        picked={false}
-                        onSelect={() => undefined}
+                        picked={selectedCostumeId === c.id}
+                        onSelect={() => setSelectedCostumeId(prev => prev === c.id ? null : c.id)}
                         className="flex flex-col items-center gap-1 py-2">
                 <PersonSprite look={{ ...wardrobe.defaultLook, costume: c.id }} scale={3} />
                 <span className="text-xs">{c.name}</span>
                 <span className="text-2xs text-text-dim">{c.sourceLabel}</span>
+              </SlotCell>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <Subheading>배 스킨 ({wardrobe.boatSkins.length}종)</Subheading>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {wardrobe.boatSkins.map(s => (
+              <SlotCell key={s.id} ariaLabel={`${s.name} 배 스킨 미리보기`}
+                        picked={selectedBoatSkinId === s.id}
+                        onSelect={() => setSelectedBoatSkinId(prev => prev === s.id ? null : s.id)}
+                        className="flex flex-col items-center gap-1 py-2">
+                <BoatSprite tier={1} skinId={s.id} preset="row" ariaLabel={s.name} />
+                <span className="text-xs">{s.name}</span>
+                <span className="text-2xs text-text-dim">{s.sourceLabel}</span>
               </SlotCell>
             ))}
           </div>

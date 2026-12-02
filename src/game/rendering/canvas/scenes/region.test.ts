@@ -116,8 +116,8 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
   });
 
   it('championship 구역에서도 도보·항해·다른 배의 저장 외형을 그대로 쓰고 입력 객체를 변이하지 않는다', () => {
-    const myLook = { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null };
-    const peerLook = { shirt: 0, pants: 0, outfit: 'forest', hat: null, costume: null };
+    const myLook = { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null, boatSkin: null };
+    const peerLook = { shirt: 0, pants: 0, outfit: 'forest', hat: null, costume: null, boatSkin: null };
     const peer = { x: 30, y: 30, nick: 'p', line: false, stale: false, look: peerLook };
 
     renderRegion(renderCtx(), basePack('championship', 'sail'), {
@@ -192,7 +192,7 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
   });
 
   it('일반 구역에서는 look의 모자를 유지한다', () => {
-    const myLook = { shirt: 0, pants: 0, outfit: 'navy', hat: 'cap-blue', costume: null };
+    const myLook = { shirt: 0, pants: 0, outfit: 'navy', hat: 'cap-blue', costume: null, boatSkin: null };
     renderRegion(renderCtx(), basePack('world', 'sail'), {
       boat: 1,
       schools: [],
@@ -248,6 +248,15 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
     expect(at(drawOtherShip)).toBeLessThan(at(drawBoat));
     expect(at(drawBoat)).toBeLessThan(at(drawFishingGear));
     expect(at(drawFishingGear)).toBeLessThan(at(drawFishJump));
+  });
+
+  it('배 스킨이 적용된 배는 스킨 서는 열의 손 자리로 낚싯줄을 넘긴다', () => {
+    renderRegion(renderCtx(), basePack('world', 'sail'), sailView({
+      boat: 8,
+      look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: 'angler-raft' },
+    }));
+    const lastHand = vi.mocked(drawFishingGear).mock.calls.at(-1)?.[2];
+    expect(lastHand).toEqual({ x: 20 - 24 + 21, y: 20 - 20 + 18 - 13 });
   });
 
   it('그림 점을 흐리지 않도록 이미지 보정을 끈다', () => {

@@ -1216,36 +1216,66 @@ describe('아이템 (세이브 v8 접기 — 가산 필드 자가 치유)', () =
     expect(dexSpeciesCount(st)).toBe(0);
   });
 
-  it('migrate: look·hats·outfits·costumes 부재 → 기본 외형과 빈 목록', () => {
+  it('migrate: look·hats·outfits·costumes·boatSkins 부재 → 기본 외형과 빈 목록', () => {
     const st = mig({ v: 8, gold: 5, bag: [], dex: {}, coupons: [] });
-    expect(st.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
+    expect(st.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: null });
     expect(st.hats).toEqual([]);
     expect(st.outfits).toEqual([]);
     expect(st.costumes).toEqual([]);
+    expect(st.boatSkins).toEqual([]);
     expect(st.v).toBe(10);
   });
 
   it('migrate: look·hats는 읽어 살리고 모르는 모자 id와 중복은 버린다', () => {
     const st = mig({ v: 8, outfits: ['coat'], look: { shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red' }, hats: ['cap-red', 'nope', 3, 'cap-red', 'cap-blue'] } as never);
-    expect(st.look).toEqual({ shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red', costume: null });
+    expect(st.look).toEqual({ shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: null });
     expect(st.hats).toEqual(['cap-red', 'cap-blue']);
   });
 
   it('migrate: 옛 웃옷·바지 번호는 그대로 보존하고 의상은 기본으로 읽는다', () => {
     expect(mig({ v: 8, look: { ['sh' + 'irt']: 6, ['pa' + 'nts']: 1, hat: null } } as never).look)
-      .toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null });
+      .toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null, boatSkin: null });
     expect(mig({ v: 8, look: { ['sh' + 'irt']: 1, ['pa' + 'nts']: 1, hat: null } } as never).look)
-      .toEqual({ shirt: 1, pants: 1, outfit: 'base', hat: null, costume: null });
+      .toEqual({ shirt: 1, pants: 1, outfit: 'base', hat: null, costume: null, boatSkin: null });
   });
 
-  it('migrate: 갖지 않은 모자는 벗기고, 보유하지 않은 코스튬은 없음으로 되돌린다', () => {
+  it('migrate: 갖지 않은 모자는 벗기고, 보유하지 않은 코스튬·배 스킨과 배 0단계의 배 스킨·은퇴 의상은 치유한다', () => {
     expect(mig({ v: 8, look: { outfit: 'navy', hat: 'cap-red' }, hats: [] } as never).look)
-      .toEqual({ shirt: 10, pants: 5, outfit: 'base', hat: null, costume: null });
+      .toEqual({ shirt: 10, pants: 5, outfit: 'base', hat: null, costume: null, boatSkin: null });
     expect(mig({ v: 8, look: { outfit: 'hood', hat: null, costume: 'snowman' }, costumes: [], outfits: ['hood'] } as never).look)
-      .toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: null });
+      .toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: null, boatSkin: null });
     const owned = mig({ v: 8, look: { outfit: 'hood', hat: null, costume: 'snowman' }, costumes: ['snowman'], outfits: ['hood'] } as never);
-    expect(owned.look).toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: 'snowman' });
+    expect(owned.look).toEqual({ shirt: 0, pants: 0, outfit: 'hood', hat: null, costume: 'snowman', boatSkin: null });
     expect(owned.costumes).toEqual(['snowman']);
+
+    // 은퇴한 강태공복 의상은 기본 의상으로 치유되고 outfits 목록에서도 빠진다
+    const retiredVest = mig({
+      v: 10, outfits: ['angler-champion-vest', 'coat'],
+      look: { shirt: 1, pants: 2, outfit: 'angler-champion-vest', hat: null, costume: null },
+    } as never);
+    expect(retiredVest.outfits).toEqual(['coat']);
+    expect(retiredVest.look.outfit).toBe('base');
+
+    // 배 스킨 위생: 보유 중이고 배 1단계 이상일 때만 착용 유지, 배 0단계나 미보유면 null 치유
+    const noBoat = mig({
+      v: 10, boat: 0, boatSkins: ['angler-raft', 'angler-raft', 'nope'],
+      look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: 'angler-raft' },
+    } as never);
+    expect(noBoat.boatSkins).toEqual(['angler-raft']);
+    expect(noBoat.look.boatSkin).toBeNull();
+
+    const notOwnedSkin = mig({
+      v: 10, boat: 3, boatSkins: [],
+      look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: 'angler-raft' },
+    } as never);
+    expect(notOwnedSkin.look.boatSkin).toBeNull();
+
+    const validSkin = mig({
+      v: 10, boat: 1, boatSkins: ['angler-raft'],
+      look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: 'angler-raft' },
+    } as never);
+    expect(validSkin.boatSkins).toEqual(['angler-raft']);
+    expect(validSkin.look.boatSkin).toBe('angler-raft');
   });
 
   it('migrate: 은퇴한 눈사람 세트 6조합을 코스튬으로 옮기고 legacy를 지운다', () => {

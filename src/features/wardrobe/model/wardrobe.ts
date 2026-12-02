@@ -1,14 +1,17 @@
 import {
-  COSTUMES, DEFAULT_LOOK, HATS, LEGACY_SNOWMAN_ITEMS, LOOK_PRESETS, OUTFITS, costumeById,
-  hatById, isAchievementHat, isEventHat, outfitById,
+  BOAT_SKINS, COSTUMES, DEFAULT_LOOK, HATS, LEGACY_SNOWMAN_ITEMS, LOOK_PRESETS, OUTFITS,
+  boatSkinById, costumeById, hatById, isAchievementHat, isEventHat, outfitById,
 } from '../../../game/content/wardrobe';
-import type { Costume, Hat, HatSource, Look, Outfit } from '../../../game/content/wardrobe';
+import type { BoatSkin, Costume, Hat, HatSource, Look, Outfit } from '../../../game/content/wardrobe';
+import { boatNameOf } from '../../../game/content/boats';
 import { achievementForHatId, namedSpoilerPlace } from '../../../game/content/achievements';
 import { achievementProgress } from '../../../game/rules/achievements';
-import { REJECT_TEXT, canBuyHat, canBuyOutfit } from '../../../game/rules/rules';
+import { REJECT_TEXT, canBuyHat, canBuyOutfit, canWearBoatSkin } from '../../../game/rules/rules';
 import type { GameState } from '../../../game/rules/logic';
 
-// 옷장 창의 파생 모델 — 판정은 게임 규칙(canBuyHat·canBuyOutfit)을 그대로 쓰고, 여기서는 화면이 읽을 값으로 묶는다.
+// 옷장 창의 파생 모델 — 판정은 게임 규칙(canBuyHat·canBuyOutfit·canWearBoatSkin)을 그대로 쓰고, 여기서는 화면이 읽을 값으로 묶는다.
+
+export type Screen = 'clothes' | 'hats' | 'boatSkins';
 
 const EVENT_HAT_UNOWNED_HINT: Readonly<Record<string, string>> = {
   'santa-hat': '겨울 이벤트 기간에 접속하면 우편함으로 받을 수 있어요.',
@@ -18,10 +21,10 @@ const EVENT_HAT_OWNED_HINT: Readonly<Record<string, string>> = {
   'event-hat-angler-champion': '강태공 선수권 대회 1위 보상',
 };
 const DEFAULT_EVENT_HAT_UNOWNED_HINT = '이벤트에서 얻을 수 있는 한정 모자예요.';
-const EVENT_OUTFIT_OWNED_HINT: Readonly<Record<string, string>> = {
-  'angler-champion-vest': '강태공 선수권 대회 1위 보상',
+const BOAT_SKIN_DESCRIPTION: Readonly<Record<string, string>> = {
+  'angler-raft': '강태공 선수권 대회 1위 맞춤 보상',
 };
-const DEFAULT_EVENT_OUTFIT_OWNED_HINT = '강태공 선수권 대회 1위 보상';
+const DEFAULT_BOAT_SKIN_DESCRIPTION = '이벤트에서 받은 배 스킨이에요.';
 
 export interface HatDisplayInfo {
   id: string;
@@ -59,14 +62,6 @@ export function outfitName(id: string): string {
 /** 옷 탭 의상 격자 — 기본과 유료 5종, 6칸 */
 export const OUTFIT_GRID: readonly Outfit[] = OUTFITS;
 
-/** 옷장 의상 목록에 보이는 의상 — 보유하지 않은 이벤트 한정 의상은 목록에서 뺀다 */
-export function visibleOutfits(
-  game: Pick<GameState, 'outfits'>,
-  outfits: readonly Outfit[] = OUTFITS,
-): readonly Outfit[] {
-  return outfits.filter(o => o.source === 'starter' || o.source === 'gold' || game.outfits.includes(o.id));
-}
-
 export type OutfitActionKind = 'wear' | 'buy';
 
 export interface OutfitDetail {
@@ -80,8 +75,6 @@ export interface OutfitDetail {
   action: OutfitActionKind;
   /** 사기를 막는 이유 문구. 살 수 있거나 사기 버튼이 아니면 null */
   buyBlock: string | null;
-  /** 이벤트 의상의 획득 출처 안내. 기본·골드 의상이면 null */
-  eventHint: string | null;
 }
 
 /** 의상 카드의 이름·가격·버튼 판정 */
@@ -91,22 +84,17 @@ export function outfitDetail(
   outfits: readonly Outfit[] = OUTFITS,
 ): OutfitDetail {
   const outfit = (outfits === OUTFITS ? outfitById(id) : outfits.find(o => o.id === id)) ?? outfits[0] ?? OUTFITS[0];
-  const isEventOutfit = outfit.source !== 'starter' && outfit.source !== 'gold';
   const owned = outfit.source === 'starter' || game.outfits.includes(outfit.id);
   const worn = game.look.outfit === outfit.id;
-  const eventHint = isEventOutfit
-    ? (EVENT_OUTFIT_OWNED_HINT[outfit.id] ?? DEFAULT_EVENT_OUTFIT_OWNED_HINT)
-    : null;
   if (owned) {
     return {
       name: outfit.name,
       source: outfit.source,
-      price: isEventOutfit ? 0 : outfit.price,
+      price: outfit.price,
       owned,
       worn,
       action: 'wear',
       buyBlock: null,
-      eventHint,
     };
   }
   const check = canBuyOutfit(game, outfit.id);
@@ -118,7 +106,6 @@ export function outfitDetail(
     worn,
     action: 'buy',
     buyBlock: check.ok ? null : REJECT_TEXT[check.reason],
-    eventHint,
   };
 }
 
@@ -127,8 +114,13 @@ export function costumeName(id: string): string {
   return costumeById(id)?.name ?? LEGACY_SNOWMAN_ITEMS[id]?.name ?? id;
 }
 
-/** 옷 탭 코스튬 격자 — 지금은 이벤트 보상 1종, 늘면 같은 줄에 붙는다 */
+/** 옷 탭 코스튬 카탈로그 전체 */
 export const COSTUME_GRID: readonly Costume[] = COSTUMES;
+
+/** 옷 탭에 보이는 코스튬 목록 — 미보유 숨김 코스튬은 보유 시에만 노출한다 */
+export function visibleCostumes(game: Pick<GameState, 'costumes'>): readonly Costume[] {
+  return COSTUMES.filter(c => !c.hiddenWhenLocked || game.costumes.includes(c.id));
+}
 
 export type CostumeActionKind = 'wear' | 'unwear' | 'locked';
 
@@ -155,13 +147,95 @@ export function costumeDetail(game: GameState, id: string): CostumeDetail {
   };
 }
 
-/** 미리보기 모드 — stored = 저장 외형(코스튬 포함), underlying = 코스튬을 벗긴 편집 초안, candidate = 고른 코스튬을 적용한 외형 */
-export type PreviewMode = 'stored' | 'underlying' | 'candidate';
+/** 옷장 배 스킨 탭에 보이는 배 스킨 목록 — 미보유 숨김 스킨은 보유 시에만 노출한다 */
+export function visibleBoatSkins(game: Pick<GameState, 'boatSkins'>): readonly BoatSkin[] {
+  return BOAT_SKINS.filter(s => !s.hiddenWhenLocked || game.boatSkins.includes(s.id));
+}
 
-/** 옷장 미리보기 외형 — 모드에 따라 저장값·밑모습·고른 코스튬 외형을 고른다 */
+/** 배 스킨 id의 표시 이름 — null이면 원래 배 모습, 등록 id는 이름, 모르는 id는 id 그대로 */
+export function boatSkinName(id: string | null): string {
+  return id === null ? '원래 배 모습' : (boatSkinById(id)?.name ?? id);
+}
+
+/** 옷장 미리보기 보조 줄에 표시할 현재 배 이름 */
+export function currentBoatName(tier: number): string {
+  return boatNameOf(tier);
+}
+
+export interface BoatSkinAction {
+  disabled: boolean;
+  label: string;
+  hint: string;
+}
+
+export interface BoatSkinDetail {
+  id: string | null;
+  name: string;
+  hasBoat: boolean;
+  owned: boolean;
+  equipped: boolean;
+  statusLabel: string;
+  description: string;
+  action: BoatSkinAction;
+}
+
+/** 배 스킨 카드와 하단 액션 줄의 상태·문구·버튼 판정 */
+export function boatSkinDetail(game: GameState, id: string | null): BoatSkinDetail {
+  const hasBoat = game.boat >= 1;
+  const owned = id === null ? true : game.boatSkins.includes(id);
+  const equipped = hasBoat && game.look.boatSkin === id;
+  const name = boatSkinName(id);
+  const statusLabel = id === null
+    ? (!hasBoat ? '배 없음' : equipped ? '적용 중' : '기본')
+    : (!hasBoat ? '보유 (배 필요)' : equipped ? '적용 중' : owned ? '보유 중' : '미보유');
+  const description = id === null
+    ? '스킨을 적용하지 않고 지금 가진 배가 그대로 보여요.'
+    : (BOAT_SKIN_DESCRIPTION[id] ?? DEFAULT_BOAT_SKIN_DESCRIPTION);
+
+  let action: BoatSkinAction;
+  if (!hasBoat) {
+    action = {
+      disabled: true,
+      label: '적용 불가',
+      hint: '조각배(1단계)를 먼저 구매해야 배 스킨을 적용할 수 있어요.',
+    };
+  } else {
+    const check = canWearBoatSkin(game, id);
+    if (!check.ok) {
+      action = {
+        disabled: true,
+        label: '적용 불가',
+        hint: REJECT_TEXT[check.reason],
+      };
+    } else if (equipped) {
+      action = {
+        disabled: true,
+        label: '적용 중',
+        hint: `지금 바다에 적용 중인 모습이에요. (${game.boat}단계 성능 유지)`,
+      };
+    } else {
+      action = {
+        disabled: false,
+        label: '적용',
+        hint: `적용을 누르면 외형만 바뀌고 ${game.boat}단계 성능은 그대로 유지돼요.`,
+      };
+    }
+  }
+
+  return { id, name, hasBoat, owned, equipped, statusLabel, description, action };
+}
+
+/** 미리보기 모드 — stored = 저장 외형(코스튬 포함), underlying = 코스튬을 벗긴 편집 초안, candidate = 고른 코스튬·배 스킨을 적용한 외형, boatSkin = 배 스킨 초안만 반영한 외형 */
+export type PreviewMode = 'stored' | 'underlying' | 'candidate' | 'boatSkin';
+
+/** 옷장 미리보기 외형 — 모드에 따라 저장값·밑모습·고른 코스튬·배 스킨 외형을 고른다 */
 export function previewLook(game: GameState, pick: Partial<Look>, mode: PreviewMode): Look {
   if (mode === 'stored') return game.look;
-  const base: Look = { ...game.look, ...pick };
+  const nextBoatSkin = game.boat < 1
+    ? null
+    : ('boatSkin' in pick ? (pick.boatSkin ?? null) : game.look.boatSkin);
+  if (mode === 'boatSkin') return { ...game.look, boatSkin: nextBoatSkin };
+  const base: Look = { ...game.look, ...pick, boatSkin: nextBoatSkin };
   if (mode === 'underlying') return { ...base, costume: null };
   return { ...base, costume: pick.costume ?? game.look.costume };
 }

@@ -127,6 +127,9 @@ describe('parseAction', () => {
     expect(parseAction({ type: 'changeClothes', shirt: 1, pants: 2 })).toEqual({ type: 'changeClothes', shirt: 1, pants: 2 });
     expect(parseAction({ type: 'buyHat', hat: 'cap-red' })).toEqual({ type: 'buyHat', hat: 'cap-red' });
     expect(parseAction({ type: 'wearHat', hat: null })).toEqual({ type: 'wearHat', hat: null });
+    expect(parseAction({ type: 'wearBoatSkin', boatSkin: 'angler-raft' })).toEqual({ type: 'wearBoatSkin', boatSkin: 'angler-raft' });
+    expect(parseAction({ type: 'wearBoatSkin', boatSkin: null })).toEqual({ type: 'wearBoatSkin', boatSkin: null });
+    expect(parseAction({ type: 'wearBoatSkin' })).toBeNull();
     expect(parseAction({ type: 'buyHat' })).toBeNull();
     expect(parseAction({ type: 'wearHat' })).toBeNull();
     expect(parseAction({ type: 'wearOutfit' })).toBeNull();

@@ -88,6 +88,28 @@ describe('우편함 모델', () => {
     expect(claimMailToastText(mail({ gold: 500, costumes: ['snowman'] }))).toBe('우편 500G, 눈사람 수령!');
   });
 
+  it('배 스킨 단독·혼합 우편도 보상 판정과 요약·안내에 포함한다', () => {
+    expect(hasReward(mail({ boatSkins: ['angler-raft'] }))).toBe(true);
+    expect(hasReward(mail({ boatSkins: [] }))).toBe(false);
+    expect(isClaimable(mail({ boatSkins: ['angler-raft'] }))).toBe(true);
+    expect(isClaimable(mail({ boatSkins: ['angler-raft'], claimedAt: AT }))).toBe(false);
+    expect(isPending(mail({ boatSkins: ['angler-raft'], readAt: AT }))).toBe(true);
+    expect(isPending(mail({ boatSkins: ['angler-raft'], readAt: AT, claimedAt: AT }))).toBe(false);
+    expect(mailRewardSummary(mail({ boatSkins: ['angler-raft'] }))).toBe('강태공 뗏목');
+    expect(mailRewardSummary(mail({ costumes: ['angler-champion'], boatSkins: ['angler-raft'] }))).toBe('강태공 세트 외 1종');
+    expect(mailRewardSummary(mail({ gold: 500, boatSkins: ['angler-raft'] }))).toBe('500G 외 1종');
+    expect(claimMailNoticeText(mail({ boatSkins: ['angler-raft'] }))).toBe(
+      '강태공 뗏목 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.',
+    );
+    expect(claimMailToastText(mail({ boatSkins: ['angler-raft'] }))).toBe(
+      '강태공 뗏목 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.',
+    );
+    expect(claimMailNoticeText(mail({ gold: 500, boatSkins: ['angler-raft'] }))).toBe(
+      '우편에서 500G, 강태공 뗏목를 받았어요! 집의 옷장에서 쓸 수 있어요.',
+    );
+    expect(claimMailToastText(mail({ gold: 500, boatSkins: ['angler-raft'] }))).toBe('우편 500G, 강태공 뗏목 수령!');
+  });
+
   it('할 일이 남은 우편 수를 센다', () => {
     expect(pendingCount([
       mail({ gold: 5 }),

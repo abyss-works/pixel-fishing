@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminUserRow } from './types';
 import {
+  BOAT_SKIN_SOURCE_LABEL,
   COSTUME_SOURCE_LABEL,
   MAIL_PROBLEM_TEXT,
+  addMailBoatSkin,
   addMailCostume,
   addMailHat,
   addRecipient,
+  boatSkinDisplayName,
   costumeDisplayName,
+  formatMailBoatSkinsSummary,
   formatMailCostumesSummary,
   formatMailHatsSummary,
   parseRecipients,
   removeMailAttachment,
+  removeMailBoatSkin,
   removeMailCostume,
   removeMailHat,
+  searchAttachableBoatSkins,
   searchAttachableCostumes,
   searchAttachableHats,
   searchAttachableItems,
@@ -141,7 +147,8 @@ describe('첨부 코스튬 검색과 편집', () => {
   it('빈 검색어는 아무것도 찾지 않고, 이름·출처·id로 찾는다', () => {
     expect(searchAttachableCostumes('   ')).toEqual([]);
     expect(searchAttachableCostumes('눈사람').map(c => c.id)).toEqual(['snowman']);
-    expect(searchAttachableCostumes('이벤트').map(c => c.id)).toEqual(['snowman']);
+    expect(searchAttachableCostumes('강태공').map(c => c.id)).toEqual(['angler-champion']);
+    expect(searchAttachableCostumes('이벤트').map(c => c.id)).toEqual(['snowman', 'angler-champion']);
     expect(COSTUME_SOURCE_LABEL.event).toBe('이벤트');
   });
 
@@ -157,12 +164,43 @@ describe('첨부 코스튬 검색과 편집', () => {
     expect(invalid.costumes).toEqual(['snowman']);
     expect(invalid.error).toBeTruthy();
 
-    expect(formatMailCostumesSummary(['snowman'])).toBe('눈사람');
+    expect(formatMailCostumesSummary(['snowman', 'angler-champion'])).toBe('눈사람 및 강태공 세트');
     expect(costumeDisplayName('snowman-head')).toBe('눈사람 머리');
     expect(removeMailCostume(['snowman'], 'snowman')).toEqual([]);
   });
 
   it('costumes 문제 문구를 제공한다', () => {
     expect(MAIL_PROBLEM_TEXT.costumes).toBeTruthy();
+  });
+});
+
+describe('첨부 배 스킨 검색과 편집', () => {
+  it('빈 검색어는 아무것도 찾지 않고, 이름·출처·id로 찾는다', () => {
+    expect(searchAttachableBoatSkins('   ')).toEqual([]);
+    expect(searchAttachableBoatSkins('뗏목').map(s => s.id)).toEqual(['angler-raft']);
+    expect(searchAttachableBoatSkins('이벤트').map(s => s.id)).toEqual(['angler-raft']);
+    expect(BOAT_SKIN_SOURCE_LABEL.event).toBe('이벤트');
+  });
+
+  it('유효한 배 스킨만 중복 없이 첨부 목록에 넣고 뺀다', () => {
+    const first = addMailBoatSkin([], 'angler-raft');
+    expect(first).toEqual({ boatSkins: ['angler-raft'], error: null });
+
+    const duplicate = addMailBoatSkin(first.boatSkins, 'angler-raft');
+    expect(duplicate.boatSkins).toEqual(['angler-raft']);
+    expect(duplicate.error).toBeTruthy();
+
+    const invalid = addMailBoatSkin(first.boatSkins, 'no-such-skin');
+    expect(invalid.boatSkins).toEqual(['angler-raft']);
+    expect(invalid.error).toBeTruthy();
+
+    expect(formatMailBoatSkinsSummary(['angler-raft'])).toBe('강태공 뗏목');
+    expect(boatSkinDisplayName('angler-raft')).toBe('강태공 뗏목');
+    expect(boatSkinDisplayName('unknown-skin')).toBe('unknown-skin');
+    expect(removeMailBoatSkin(['angler-raft'], 'angler-raft')).toEqual([]);
+  });
+
+  it('boatSkins 문제 문구를 제공한다', () => {
+    expect(MAIL_PROBLEM_TEXT.boatSkins).toBeTruthy();
   });
 });

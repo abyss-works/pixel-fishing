@@ -2,7 +2,10 @@
 // 한 줄에 한 사람이고 "계정 id 골드"(공백 또는 쉼표 구분)다. 골드를 생략하면 0이다. 빈 줄은 건너뛴다.
 // 검색으로 고른 계정도 같은 입력에 한 줄로 더해진다.
 import type { MailItemAttachment } from '../../../platform/api';
-import { COSTUMES, costumeById, hatById, HATS, type Costume, type CostumeSource, type Hat, type HatSource } from '../../../game/content/wardrobe';
+import {
+  BOAT_SKINS, COSTUMES, HATS, boatSkinById, costumeById, hatById,
+  type BoatSkin, type BoatSkinSource, type Costume, type CostumeSource, type Hat, type HatSource,
+} from '../../../game/content/wardrobe';
 import {
   STACKABLE_ITEMS,
   STACKABLE_ITEM_KIND_LABEL,
@@ -11,12 +14,12 @@ import {
   maxAttachableQty,
   type StackableItem,
 } from '../../inventory/model/items';
-import { costumeName, resolveHatDisplay } from '../../wardrobe/model/wardrobe';
+import { boatSkinName, costumeName, resolveHatDisplay } from '../../wardrobe/model/wardrobe';
 import { filterAdminUsers } from './adminViews';
 import type { AdminUserRow } from './types';
 
 export { STACKABLE_ITEM_KIND_LABEL, findStackableItem, formatItemQtyText, resolveHatDisplay };
-export type { Costume, CostumeSource, Hat, HatSource, MailItemAttachment };
+export type { BoatSkin, BoatSkinSource, Costume, CostumeSource, Hat, HatSource, MailItemAttachment };
 
 export const HAT_SOURCE_LABEL: Record<HatSource, string> = {
   gold: '상점',
@@ -25,6 +28,10 @@ export const HAT_SOURCE_LABEL: Record<HatSource, string> = {
 };
 
 export const COSTUME_SOURCE_LABEL: Record<CostumeSource, string> = {
+  event: '이벤트',
+};
+
+export const BOAT_SKIN_SOURCE_LABEL: Record<BoatSkinSource, string> = {
   event: '이벤트',
 };
 
@@ -237,6 +244,49 @@ export function formatMailCostumesSummary(costumes: readonly string[]): string {
   return costumes.map(costumeDisplayName).join(' 및 ');
 }
 
+const BOAT_SKIN_SEARCH_LIMIT = 10;
+
+/** 이름·출처·id의 부분 일치로 첨부할 배 스킨을 찾는다. 빈 검색어는 아무것도 찾지 않는다 */
+export function searchAttachableBoatSkins(query: string): BoatSkin[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  return BOAT_SKINS.filter(skin => {
+    const sourceLabel = BOAT_SKIN_SOURCE_LABEL[skin.source].toLowerCase();
+    return skin.name.toLowerCase().includes(needle)
+      || skin.id.toLowerCase().includes(needle)
+      || sourceLabel.includes(needle);
+  }).slice(0, BOAT_SKIN_SEARCH_LIMIT);
+}
+
+/** 첨부 목록에 배 스킨을 넣는다. 잘못된 id나 중복은 오류 문구를 돌려준다 */
+export function addMailBoatSkin(
+  list: readonly string[],
+  id: string,
+): { boatSkins: string[]; error: string | null } {
+  if (!boatSkinById(id)) {
+    return { boatSkins: [...list], error: '첨부할 수 없는 배 스킨이에요.' };
+  }
+  if (list.includes(id)) {
+    return { boatSkins: [...list], error: '이미 첨부된 배 스킨이에요.' };
+  }
+  return { boatSkins: [...list, id], error: null };
+}
+
+/** 첨부 목록에서 특정 배 스킨을 뺀다 */
+export function removeMailBoatSkin(list: readonly string[], id: string): string[] {
+  return list.filter(entry => entry !== id);
+}
+
+/** 배 스킨 id의 표시 이름 */
+export function boatSkinDisplayName(id: string): string {
+  return boatSkinName(id);
+}
+
+/** 첨부 배 스킨 목록 요약 문구 */
+export function formatMailBoatSkinsSummary(boatSkins: readonly string[]): string {
+  return boatSkins.map(boatSkinDisplayName).join(' 및 ');
+}
+
 /** 미리보기·보내기에서 서버가 돌려준 형태 문제를 안내 문장으로 바꾼다 */
 export const MAIL_PROBLEM_TEXT: Record<string, string> = {
   title: '제목은 1~60자여야 해요.',
@@ -246,7 +296,8 @@ export const MAIL_PROBLEM_TEXT: Record<string, string> = {
   hats: '첨부 모자 정보가 올바르지 않아요.',
   outfits: '첨부 의상 정보가 올바르지 않아요.',
   costumes: '첨부 코스튬 정보가 올바르지 않아요.',
-  empty: '골드와 아이템과 모자와 의상과 코스튬 중 하나 이상을 보내야 해요.',
+  boatSkins: '첨부 배 스킨 정보가 올바르지 않아요.',
+  empty: '골드와 아이템과 모자와 코스튬과 배 스킨 중 하나 이상을 보내야 해요.',
   recipients: '받는 사람이 없거나 계정 id 형식이 틀렸어요.',
   duplicate: '같은 계정이 두 번 이상 들어 있어요.',
   totalGold: '총 지급 골드가 일괄 발송 상한(5억 G)을 초과했어요.',

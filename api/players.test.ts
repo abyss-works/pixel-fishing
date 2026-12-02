@@ -27,7 +27,7 @@ const baseProfile = (): PublicProfile => ({
   artifacts: ['abyss-angler'],
   artifactLevels: { 'abyss-angler': 3 },
   hats: ['straw-hat'],
-  look: { shirt: 0, pants: 0, outfit: 'base', hat: 'straw-hat', costume: null },
+  look: { shirt: 0, pants: 0, outfit: 'base', hat: 'straw-hat', costume: null, boatSkin: null },
   achievements: ['variant-village'],
   achievementCounters: { 'sell.gold': 500 },
   location: { kind: 'base', id: 'harbor' },

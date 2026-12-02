@@ -343,6 +343,7 @@ const UNATTACHED_MAIL_READ_SQL = `case
     and jsonb_array_length(m.hats) = 0
     and jsonb_array_length(m.outfits) = 0
     and jsonb_array_length(m.costumes) = 0
+    and jsonb_array_length(m.boat_skins) = 0
   then m.read_at
   else null
 end`;

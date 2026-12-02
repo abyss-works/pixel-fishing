@@ -138,11 +138,11 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
       }
     }
     // 내 말풍선은 닉네임이 없으므로 다른 플레이어의 이름표 자리에 놓는다
-    const stand = pack.movement === 'sail' ? fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT) : null;
+    const stand = pack.movement === 'sail' ? fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT, look.boatSkin) : null;
     let speechY = v.player.y - 24;
     if (pack.movement === 'sail') {
       drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat);
-      speechY = fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT).nameY;
+      speechY = stand!.nameY;
     } else drawPerson(ctx, v.player.x, v.player.y, look);
     // 그리는 순서: 다른 플레이어 → 내 배와 사람 → 낚싯줄 → 튀어오르는 물고기. 줄과 물고기는 배 그림에 가려지지 않는다
     // 배 위에서는 단계별로 사람이 서는 자리에서 줄이 나간다(다른 플레이어와 같은 기준)

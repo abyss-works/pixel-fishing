@@ -4,10 +4,27 @@ import type { Ctx } from '../common.js';
 import { drawSprite } from '../sprite.js';
 import { fieldBoatHand, fieldBoatLayout, nameplateLayout } from './fieldBoat.js';
 import { BOAT_PALETTE } from '../../../content/sprites/boatSprites.generated.js';
-import { FIELD_BOAT_LOWER_SPRITES, FIELD_BOAT_UPPER_SPRITES } from '../../../content/sprites/fieldBoatSprites.js';
+import {
+  FIELD_BOAT_LOWER_SPRITES, FIELD_BOAT_SKIN_LOWER_SPRITES, FIELD_BOAT_SKIN_UPPER_SPRITES, FIELD_BOAT_UPPER_SPRITES,
+} from '../../../content/sprites/fieldBoatSprites.js';
 import { DEFAULT_LOOK, PANTS_COLORS, SHIRT_COLORS, hatById, isAchievementHat, isEventHat, outfitById } from '../../../content/wardrobe.js';
 import { SNOWMAN_PALETTE } from './scenery.js';
 import type { Hat, Look } from '../../../content/wardrobe.js';
+
+function drawAnglerChampionHat(ctx: Ctx, x: number, y: number) {
+  R(ctx, x - 3, y - 20, 6, 1, '#dcc896');
+  R(ctx, x + 3, y - 20, 1, 1, '#5c6673');
+  R(ctx, x - 4, y - 19, 1, 1, '#dcc896');
+  R(ctx, x - 3, y - 19, 6, 1, '#c9b27c');
+  R(ctx, x + 3, y - 19, 2, 1, '#c94a4a');
+  R(ctx, x - 4, y - 18, 7, 1, '#38404d');
+  R(ctx, x + 3, y - 18, 2, 1, '#eef3f7');
+  R(ctx, x - 6, y - 17, 2, 1, '#dcc896');
+  R(ctx, x - 4, y - 17, 7, 1, '#c9b27c');
+  R(ctx, x + 3, y - 17, 2, 1, '#c94a4a');
+  R(ctx, x + 5, y - 17, 1, 1, '#dcc896');
+  R(ctx, x - 6, y - 16, 12, 1, '#8c7647');
+}
 
 function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
   const c = hat.color;
@@ -334,18 +351,7 @@ function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
       R(ctx, x - 4, y - 16, 8, 2, a);
       return;
     case 'event-hat-angler-champion':
-      R(ctx, x - 3, y - 20, 6, 1, '#dcc896');
-      R(ctx, x + 3, y - 20, 1, 1, '#5c6673');
-      R(ctx, x - 4, y - 19, 1, 1, '#dcc896');
-      R(ctx, x - 3, y - 19, 6, 1, '#c9b27c');
-      R(ctx, x + 3, y - 19, 2, 1, '#c94a4a');
-      R(ctx, x - 4, y - 18, 7, 1, '#38404d');
-      R(ctx, x + 3, y - 18, 2, 1, '#eef3f7');
-      R(ctx, x - 6, y - 17, 2, 1, '#dcc896');
-      R(ctx, x - 4, y - 17, 7, 1, '#c9b27c');
-      R(ctx, x + 3, y - 17, 2, 1, '#c94a4a');
-      R(ctx, x + 5, y - 17, 1, 1, '#dcc896');
-      R(ctx, x - 6, y - 16, 12, 1, '#8c7647');
+      drawAnglerChampionHat(ctx, x, y);
       return;
     default:
       R(ctx, x - 4, y - 19, 8, 3, c);
@@ -381,8 +387,7 @@ export function drawHead(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LO
 }
 
 /** 의상 하나의 몸통·다리 — (x, y)는 발 아래 가운데다.
- *  기본 의상은 고른 팔레트 색 그대로, 골드 의상은 몸통·다리에 고른 색을 쓰고 고정 장식만 정해진 색을 쓴다.
- *  강태공복은 상의를 고정 팔레트로, 하의는 고른 바지 색으로 그린다. */
+ *  기본 의상은 고른 팔레트 색 그대로, 골드 의상은 몸통·다리에 고른 색을 쓰고 고정 장식만 정해진 색을 쓴다 */
 export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
   const outfit = outfitById(look.outfit)?.id ?? DEFAULT_LOOK.outfit;
   const body = SHIRT_COLORS[look.shirt] ?? SHIRT_COLORS[DEFAULT_LOOK.shirt];
@@ -432,18 +437,6 @@ export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
       R(ctx, x + 1, y - 7, 1, 1, '#ffd54f');
       R(ctx, x - 2, y - 3, 4, 3, legs);
       return;
-    case 'angler-champion-vest':
-      R(ctx, x - 4, y - 10, 8, 7, '#7d7b4d');
-      R(ctx, x - 4, y - 3, 8, 1, '#545231');
-      R(ctx, x - 4, y - 10, 2, 1, '#969362');
-      R(ctx, x + 2, y - 10, 2, 1, '#969362');
-      R(ctx, x - 2, y - 10, 4, 1, '#eceff1');
-      R(ctx, x - 1, y - 9, 2, 1, '#eceff1');
-      R(ctx, x + 1, y - 8, 2, 1, '#f7fafc');
-      R(ctx, x - 3, y - 6, 2, 2, '#545231');
-      R(ctx, x + 1, y - 6, 2, 2, '#545231');
-      R(ctx, x - 2, y - 2, 4, 2, legs);
-      return;
     default:
       R(ctx, x - 3, y - 10, 6, 7, body);
       R(ctx, x - 2, y - 3, 4, 3, legs);
@@ -453,6 +446,27 @@ export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
 /** 전신 코스튬 — (x, y)는 사람의 발 아래 가운데다. `full`은 머리·몸·팔을 한 번에,
  *  `head`는 `drawHead`와 같은 머리 아래 가운데 좌표에 머리만 그린다. 사람 16×22 캔버스 안에 들어간다 */
 export function drawCostume(ctx: Ctx, x: number, y: number, id: string, part: 'full' | 'head') {
+  if (id === 'angler-champion') {
+    if (part === 'head') {
+      R(ctx, x - 3, y - 6, 6, 6, '#ffcc99');
+      drawAnglerChampionHat(ctx, x, y + 10);
+      return;
+    }
+    R(ctx, x - 3, y - 16, 6, 6, '#ffcc99');
+    drawAnglerChampionHat(ctx, x, y);
+    // 카키 포켓 피싱 조끼와 고정 남색 바지
+    R(ctx, x - 4, y - 10, 8, 7, '#7d7b4d');
+    R(ctx, x - 4, y - 3, 8, 1, '#545231');
+    R(ctx, x - 4, y - 10, 2, 1, '#969362');
+    R(ctx, x + 2, y - 10, 2, 1, '#969362');
+    R(ctx, x - 2, y - 10, 4, 1, '#eceff1');
+    R(ctx, x - 1, y - 9, 2, 1, '#eceff1');
+    R(ctx, x + 1, y - 8, 2, 1, '#f7fafc');
+    R(ctx, x - 3, y - 6, 2, 2, '#545231');
+    R(ctx, x + 1, y - 6, 2, 2, '#545231');
+    R(ctx, x - 2, y - 2, 4, 2, '#31427a');
+    return;
+  }
   if (id !== 'snowman') return;
   const p = SNOWMAN_PALETTE;
   if (part === 'head') {
@@ -511,10 +525,13 @@ export function drawPerson(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
 /** 필드의 배 — 그 단계의 필드용 배 그림 위에 사람이 선다. (x, y)는 수면 위 배 가운데이고, 흔들림은 배와 사람이 함께 따른다.
  *  상부(돛·선실) → 사람 → 하부(선체) 순서로 그려 사람은 돛보다 앞에 서고 발은 선체에 가려진다. 배에는 외곽선을 두르지 않는다 */
 export function drawBoat(ctx: Ctx, x: number, y: number, t: number, look: Look = DEFAULT_LOOK, tier: number) {
-  const l = fieldBoatLayout(tier, x, y, t);
-  drawSprite(ctx, FIELD_BOAT_UPPER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
+  const skin = (tier === undefined || tier >= 1) && look.boatSkin && Object.hasOwn(FIELD_BOAT_SKIN_UPPER_SPRITES, look.boatSkin)
+    ? look.boatSkin
+    : null;
+  const l = fieldBoatLayout(tier, x, y, t, skin);
+  drawSprite(ctx, skin ? FIELD_BOAT_SKIN_UPPER_SPRITES[skin] : FIELD_BOAT_UPPER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
   drawPerson(ctx, l.footX, l.footY, look);
-  drawSprite(ctx, FIELD_BOAT_LOWER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
+  drawSprite(ctx, skin ? FIELD_BOAT_SKIN_LOWER_SPRITES[skin] : FIELD_BOAT_LOWER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
 }
 
 /** 머리 위 말풍선 — 최근 채팅 글, 입력 중이면 'typing', 없으면 null */
@@ -558,7 +575,7 @@ export function drawOtherShip(ctx: Ctx, o: OtherShipView, t: number) {
   if (o.line) {
     // 내 찌(drawFishingGear)와 같은 모양 — 낚싯대 끝에서 어군 위의 찌까지 줄을 긋는다
     const wave = Math.sin(t * 2);
-    const l = fieldBoatLayout(tier, o.x, o.y, t);
+    const l = fieldBoatLayout(tier, o.x, o.y, t, o.look?.boatSkin);
     const bx = o.bob ? o.bob.x : o.x + 16, by = (o.bob ? o.bob.y : o.y + 4) + wave;
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1;
@@ -571,7 +588,7 @@ export function drawOtherShip(ctx: Ctx, o: OtherShipView, t: number) {
     R(ctx, bx - 2, by - 4, 4, 2, '#fff');
   }
   ctx.restore();
-  const plate = nameplateLayout(fieldBoatLayout(tier, o.x, o.y, t).nameY, !!o.guild);
+  const plate = nameplateLayout(fieldBoatLayout(tier, o.x, o.y, t, o.look?.boatSkin).nameY, !!o.guild);
   label(ctx, o.nick, o.x, plate.nickY, 'rgba(255,255,255,0.75)', 8);
   if (o.guild && plate.guildY !== null) label(ctx, o.guild, o.x, plate.guildY, UI.guild, 7);
   drawSpeech(ctx, o.x, plate.bubbleY, o.bubble ?? null);

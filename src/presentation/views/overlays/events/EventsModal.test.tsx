@@ -496,8 +496,8 @@ describe('EventsModal', () => {
         drawnAt: NOW,
         eligibleCount: 25,
         winners: [
-          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null }, me: true },
-          { rank: 2, nickname: '다른당첨자', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null }, me: false },
+          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: true },
+          { rank: 2, nickname: '다른당첨자', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: false },
         ],
       },
     });
@@ -549,7 +549,7 @@ describe('EventsModal', () => {
         rewardPin: null,
         rewardExpiresAt: null,
         winners: [
-          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null }, me: true },
+          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: true },
         ],
       },
     });
@@ -595,7 +595,7 @@ describe('EventsModal', () => {
         drawnAt: NOW,
         completedAt: NOW,
         rewardPin: null,
-        winners: [{ rank: 1, nickname: '다른당첨자', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null } }],
+        winners: [{ rank: 1, nickname: '다른당첨자', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null, boatSkin: null } }],
       },
     });
     renderModal();
@@ -620,7 +620,7 @@ describe('EventsModal', () => {
           { fishId: 'squid', form: 'normal', completed: false, completedAt: null },
           { fishId: 'sailfish', form: 'normal', completed: false, completedAt: null },
         ],
-        winners: [{ rank: 1, nickname: '다른당첨자', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null } }],
+        winners: [{ rank: 1, nickname: '다른당첨자', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null, boatSkin: null } }],
       },
     });
     renderModal();
@@ -663,8 +663,8 @@ describe('EventsModal', () => {
         tieCount: 2,
         won: true,
         winners: [
-          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null }, me: true, score: 290, attendedDays: 5 },
-          { rank: 2, nickname: '공동후보', look: { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null }, me: false, score: 290, attendedDays: 5 },
+          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: true, score: 290, attendedDays: 5 },
+          { rank: 2, nickname: '공동후보', look: { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: false, score: 290, attendedDays: 5 },
         ],
         rewardPin: '555566667777',
         rewardExpiresAt: '2026-12-31T14:59:59.000Z',

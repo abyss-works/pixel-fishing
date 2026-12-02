@@ -66,6 +66,19 @@ describe('fieldBoatLayout 필드 배 배치', () => {
     expect(fieldBoatLayout(12, 100, 80, 0)).toEqual(fieldBoatLayout(10, 100, 80, 0));
     expect(FIELD_BOAT_H).toBe(24);
   });
+
+  it('8단계 트롤선(deckCol=30)에 angler-raft 배 스킨을 적용하면 스킨의 서는 열(21)과 맨 위 행을 쓴다', () => {
+    const base = fieldBoatLayout(8, 100, 80, 0);
+    const skinned = fieldBoatLayout(8, 100, 80, 0, 'angler-raft');
+    expect(base.footX - base.left).toBe(30);
+    expect(skinned.footX - skinned.left).toBe(21);
+    expect(skinned.boatTopRow).toBe(3);
+    expect(skinned.nameY).toBe(Math.min(skinned.footY - PERSON_TOP, skinned.top + 3) - 3);
+    // 배가 없는 0단계에는 배 스킨을 적용하지 않는다
+    expect(fieldBoatLayout(0, 100, 80, 0, 'angler-raft')).toEqual(fieldBoatLayout(0, 100, 80, 0));
+    // 알 수 없는 스킨은 단계 기본 레이아웃으로 떨어진다
+    expect(fieldBoatLayout(8, 100, 80, 0, 'nope')).toEqual(base);
+  });
 });
 
 describe('nameplateLayout 이름표 줄 배치', () => {

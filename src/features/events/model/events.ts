@@ -518,6 +518,7 @@ function normalizeWinner(w: EventPublicWinner): EventWinnerView {
           hat: w.look.hat,
           outfit: w.look.outfit,
           costume: w.look.costume ?? null,
+          boatSkin: w.look.boatSkin ?? null,
         }
       : DEFAULT_LOOK,
   };
@@ -622,6 +623,7 @@ function buildLeaderboardSections(
                   hat: row.look.hat,
                   outfit: row.look.outfit,
                   costume: row.look.costume ?? null,
+                  boatSkin: row.look.boatSkin ?? null,
                 }
               : DEFAULT_LOOK,
             me: row.me,
@@ -817,6 +819,7 @@ export function selectEventDrawView(
             hat: row.look.hat,
             outfit: row.look.outfit,
             costume: row.look.costume ?? null,
+            boatSkin: row.look.boatSkin ?? null,
           }
         : DEFAULT_LOOK,
       kind: row.kind,

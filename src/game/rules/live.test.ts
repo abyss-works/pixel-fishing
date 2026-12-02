@@ -18,14 +18,14 @@ describe('parseClientMessage', () => {
 
   it('move의 외형은 검사해서 싣고, 잘못된 값은 기본 외형으로 바꾼다', () => {
     const base = '"t":"move","region":"sea","x":1,"y":2,"dir":1,"line":false';
-    expect(parseClientMessage(`{${base},"look":{"shirt":10,"pants":5,"outfit":"uniform","hat":"cap-red","costume":"snowman","x":1}}`))
-      .toEqual({ t: 'move', region: 'sea', x: 1, y: 2, dir: 1, line: false, look: { shirt: 10, pants: 5, outfit: 'uniform', hat: 'cap-red', costume: 'snowman' } });
+    expect(parseClientMessage(`{${base},"look":{"shirt":10,"pants":5,"outfit":"uniform","hat":"cap-red","costume":"snowman","boatSkin":"angler-raft","x":1}}`))
+      .toEqual({ t: 'move', region: 'sea', x: 1, y: 2, dir: 1, line: false, look: { shirt: 10, pants: 5, outfit: 'uniform', hat: 'cap-red', costume: 'snowman', boatSkin: 'angler-raft' } });
     for (const look of ['{"outfit":"nope","hat":null}', '{}', '"bad"', '5', 'null']) {
       expect(parseClientMessage(`{${base},"look":${look}}`), look)
-        .toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null } });
+        .toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: null } });
     }
-    expect(parseClientMessage(`{${base},"look":{"outfit":"fisher","hat":"cap-x"}}`))
-      .toMatchObject({ t: 'move', look: { shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null } });
+    expect(parseClientMessage(`{${base},"look":{"outfit":"fisher","hat":"cap-x","boatSkin":"nope"}}`))
+      .toMatchObject({ t: 'move', look: { shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null, boatSkin: null } });
     expect(parseClientMessage(`{${base}}`)).not.toHaveProperty('look');
   });
 
@@ -445,7 +445,7 @@ describe('Presence fame 필드 계약', () => {
       dir: 0 | 1 | 2 | 3;
       line: boolean;
       bob?: { x: number; y: number };
-      look?: { shirt: number; pants: number; hat: string | null; outfit: string; costume: string | null };
+      look?: { shirt: number; pants: number; hat: string | null; outfit: string; costume: string | null; boatSkin: string | null };
       idleMs?: number;
       guild?: string | null;
     }>();

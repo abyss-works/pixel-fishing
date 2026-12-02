@@ -22,7 +22,7 @@ vi.mock('../../../../platform/api', () => ({
           items: [{ id: 'luck-small', qty: 2 }],
           createdAt: '2026-10-23T00:00:00Z', readAt: null, claimedAt: null },
         { id: 3, userId: 'e747e6c9-f0c2-4192-a462-9cd26e8a812a', title: '산타 선물 우편', body: '첫째 줄\n둘째 줄', gold: 1200,
-          items: [{ id: 'energy-common', qty: 1 }], hats: ['santa-hat'],
+          items: [{ id: 'energy-common', qty: 1 }], hats: ['santa-hat'], boatSkins: ['angler-raft'],
           createdAt: '2026-10-24T00:00:00Z', readAt: '2026-10-24T01:00:00Z', claimedAt: '2026-10-24T02:00:00Z' },
       ]),
       users: vi.fn(async () => [
@@ -206,7 +206,7 @@ describe('MailTab', () => {
     })));
   });
 
-  it('골드·아이템·모자·코스튬이 모두 없는 우편은 empty 안내를 보이고 보내기를 막는다', async () => {
+  it('골드·아이템·모자·코스튬·배 스킨이 모두 없는 우편은 empty 안내를 보이고 보내기를 막는다', async () => {
     mocks.mail.mockResolvedValueOnce({
       problems: ['empty'],
       preview: { count: 1, recipientCount: 1, totalGold: 0, capExceeded: false, maxTotalGold: 500_000_000, missing: [] },
@@ -215,7 +215,7 @@ describe('MailTab', () => {
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '빈 보상' } });
     fireEvent.change(screen.getByLabelText('본문'), { target: { value: '본문' } });
     fireEvent.click(screen.getByRole('button', { name: '미리보기' }));
-    expect(await screen.findByText('골드와 아이템과 모자와 의상과 코스튬 중 하나 이상을 보내야 해요.')).toBeTruthy();
+    expect(await screen.findByText('골드와 아이템과 모자와 코스튬과 배 스킨 중 하나 이상을 보내야 해요.')).toBeTruthy();
     expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled();
   });
 
@@ -278,6 +278,42 @@ describe('MailTab', () => {
     });
   });
 
+  it('배 스킨을 찾아 첨부하고 빼며, boatSkins 포함 요청으로 미리보기와 보내기를 실행한다', async () => {
+    mocks.mail.mockImplementation(async (op: string) => (op === 'preview'
+      ? { problems: [], preview: { count: 1, recipientCount: 1, totalGold: 0, capExceeded: false, maxTotalGold: 500_000_000, missing: [] } }
+      : { problems: [], preview: { count: 1, recipientCount: 1, totalGold: 0, capExceeded: false, maxTotalGold: 500_000_000, missing: [] }, sent: 1 }));
+    show('summary', USER);
+    expect(screen.queryByLabelText(/의상 찾기/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('제목'), { target: { value: '대회 1위 보상' } });
+    fireEvent.change(screen.getByLabelText('본문'), { target: { value: '강태공 뗏목을 드려요.' } });
+
+    fireEvent.change(screen.getByLabelText(/배 스킨 찾기/), { target: { value: '뗏목' } });
+    fireEvent.click(screen.getByRole('option', { name: /강태공 뗏목/ }));
+    expect(screen.getByLabelText('첨부된 배 스킨')).toHaveTextContent('강태공 뗏목');
+
+    fireEvent.click(screen.getByRole('button', { name: /강태공 뗏목 첨부 빼기/ }));
+    expect(screen.queryByLabelText('첨부된 배 스킨')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/배 스킨 찾기/), { target: { value: '강태공' } });
+    fireEvent.click(screen.getByRole('option', { name: /강태공 뗏목/ }));
+    fireEvent.click(screen.getByRole('button', { name: '미리보기' }));
+    expect(await screen.findByText(/1인당 첨부 배 스킨 강태공 뗏목/)).toBeTruthy();
+    expect(mocks.mail).toHaveBeenLastCalledWith('preview', {
+      title: '대회 1위 보상',
+      body: '강태공 뗏목을 드려요.',
+      target: { kind: 'users', recipients: [{ userId: USER, gold: 0 }] },
+      boatSkins: ['angler-raft'],
+      idempotencyKey: expect.any(String),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    const sendButtons = await screen.findAllByRole('button', { name: '보내기' });
+    fireEvent.click(sendButtons[sendButtons.length - 1]);
+    await waitFor(() => expect(mocks.mail).toHaveBeenLastCalledWith('send', expect.objectContaining({
+      boatSkins: ['angler-raft'],
+    })));
+  });
+
   it('상세 보기에서 보낸 우편을 제목·본문·받는 사람으로 검색하고 걸러진 건수를 표시한다', async () => {
     show('detail');
     expect(await screen.findByText('3/3건')).toBeTruthy();
@@ -311,6 +347,7 @@ describe('MailTab', () => {
     expect(within(dialog).getByText('일반 생명의 기운')).toBeTruthy();
     expect(within(dialog).getByText('×1')).toBeTruthy();
     expect(within(dialog).getByText('모자 산타모자')).toBeTruthy();
+    expect(within(dialog).getByText('강태공 뗏목')).toBeTruthy();
     expect(within(dialog).queryByText('일반 생명의 기운 1개')).toBeNull();
     expect(within(dialog).getByText('10-24 09:00')).toBeTruthy();
     expect(within(dialog).getByText('10-24 10:00')).toBeTruthy();

@@ -345,6 +345,9 @@ class HttpAdmin implements AdminApi {
       ...r,
       items: Array.isArray(r.items) ? r.items : [],
       hats: Array.isArray(r.hats) ? r.hats : [],
+      outfits: Array.isArray(r.outfits) ? r.outfits : [],
+      costumes: Array.isArray(r.costumes) ? r.costumes : [],
+      boatSkins: Array.isArray(r.boatSkins) ? r.boatSkins : [],
     }));
   }
   mail(op: 'preview' | 'send', request: AdminMailRequest): Promise<AdminMailPlan> {

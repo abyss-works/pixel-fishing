@@ -3,18 +3,19 @@ import { HATS, isAchievementHat, isEventHat } from '../../../game/content/wardro
 import { newState } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
 import {
-  COSTUME_GRID, OUTFIT_GRID, clothesChanged, colorsName, costumeDetail, costumeName, hatCountText, hatDetail,
-  outfitDetail, outfitName, previewLook, resolveHatDisplay, visibleHats, visibleOutfits,
+  COSTUME_GRID, OUTFIT_GRID, boatSkinDetail, boatSkinName, clothesChanged, colorsName, costumeDetail,
+  costumeName, hatCountText, hatDetail, outfitDetail, outfitName, previewLook, resolveHatDisplay,
+  visibleBoatSkins, visibleCostumes, visibleHats,
 } from './wardrobe';
 
 const seed = (over: Partial<GameState> = {}): GameState => ({ ...newState(), ...over });
 
 describe('clothesChanged와 colorsName', () => {
   it('고른 색이 입은 색과 같으면 바뀐 것이 없다', () => {
-    expect(clothesChanged({ shirt: 0, pants: 0, outfit: 'base', hat: 'cap-red', costume: null }, { shirt: 0, pants: 0 })).toBe(false);
+    expect(clothesChanged({ shirt: 0, pants: 0, outfit: 'base', hat: 'cap-red', costume: null, boatSkin: null }, { shirt: 0, pants: 0 })).toBe(false);
   });
   it('색이 다르면 바뀐 것이다 (의상·모자는 보지 않는다)', () => {
-    expect(clothesChanged({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null }, { shirt: 2, pants: 7 })).toBe(true);
+    expect(clothesChanged({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: null, boatSkin: null }, { shirt: 2, pants: 7 })).toBe(true);
   });
   it('프리셋과 같은 색은 프리셋 이름, 아니면 직접 고른 색이다', () => {
     expect(colorsName({ shirt: 6, pants: 1 })).toBe('어부');
@@ -28,9 +29,9 @@ describe('outfitName과 OUTFIT_GRID', () => {
     expect(outfitName('base')).toBe('기본');
     expect(outfitName('nope')).toBe('기본');
   });
-  it('격자는 기본 1종, 유료 5종, 이벤트 1종으로 7칸이다', () => {
+  it('격자는 기본 1종, 유료 5종으로 6칸이다', () => {
     expect(OUTFIT_GRID.map(o => o.id)).toEqual([
-      'base', 'raincoat', 'vest', 'uniform', 'coat', 'hood', 'angler-champion-vest',
+      'base', 'raincoat', 'vest', 'uniform', 'coat', 'hood',
     ]);
   });
 });
@@ -47,73 +48,156 @@ describe('outfitDetail', () => {
     expect(outfitDetail(seed({ outfits: ['vest'] }), 'vest')).toMatchObject({ owned: true, action: 'wear' });
     expect(outfitDetail(seed(), 'snowman-body')).toMatchObject({ name: '기본', owned: true, action: 'wear' });
   });
-
-  it('미보유 이벤트 의상은 visibleOutfits에서 숨기고, 보유하면 노출되며 출처 문구를 반환한다', () => {
-    expect(visibleOutfits(seed()).some(o => o.id === 'angler-champion-vest')).toBe(false);
-    expect(visibleOutfits(seed({ outfits: ['angler-champion-vest'] })).some(o => o.id === 'angler-champion-vest')).toBe(true);
-
-    const owned = outfitDetail(seed({ outfits: ['angler-champion-vest'] }), 'angler-champion-vest');
-    expect(owned).toMatchObject({
-      name: '강태공복',
-      price: 0,
-      owned: true,
-      worn: false,
-      action: 'wear',
-      buyBlock: null,
-      eventHint: '강태공 선수권 대회 1위 보상',
-    });
-
-    const worn = outfitDetail(
-      seed({
-        outfits: ['angler-champion-vest'],
-        look: { shirt: 0, pants: 0, outfit: 'angler-champion-vest', hat: null, costume: null },
-      }),
-      'angler-champion-vest',
-    );
-    expect(worn).toMatchObject({
-      owned: true,
-      worn: true,
-      action: 'wear',
-      eventHint: '강태공 선수권 대회 1위 보상',
-    });
-  });
 });
 
-describe('costumeDetail과 COSTUME_GRID', () => {
-  it('코스튬 격자는 지금 눈사람 1종이다', () => {
-    expect(COSTUME_GRID.map(c => c.id)).toEqual(['snowman']);
+describe('costumeDetail과 visibleCostumes', () => {
+  it('코스튬 카탈로그는 눈사람과 강태공 세트 2종이고, 강태공 세트는 미보유 시 숨긴다', () => {
+    expect(COSTUME_GRID.map(c => c.id)).toEqual(['snowman', 'angler-champion']);
+    expect(visibleCostumes(seed()).map(c => c.id)).toEqual(['snowman']);
+    expect(visibleCostumes(seed({ costumes: ['angler-champion'] })).map(c => c.id)).toEqual(['snowman', 'angler-champion']);
   });
   it('가진 코스튬을 입고 있지 않으면 입기, 입고 있으면 벗기다', () => {
     expect(costumeDetail(seed(), 'snowman')).toMatchObject({ owned: false, worn: false, action: 'locked' });
     expect(costumeDetail(seed({ costumes: ['snowman'] }), 'snowman')).toMatchObject({ owned: true, worn: false, action: 'wear' });
-    const worn = seed({ costumes: ['snowman'], look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman' } });
+    const worn = seed({ costumes: ['snowman'], look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman', boatSkin: null } });
     expect(costumeDetail(worn, 'snowman')).toMatchObject({ owned: true, worn: true, action: 'unwear', hint: null });
+    expect(costumeDetail(seed({ costumes: ['angler-champion'] }), 'angler-champion')).toMatchObject({
+      name: '강태공 세트', owned: true, worn: false, action: 'wear', hint: null,
+    });
   });
   it('미보유 코스튬은 이벤트 획득 안내를 준다', () => {
     expect(costumeDetail(seed(), 'snowman').hint).toBe('이벤트에서 받을 수 있어요.');
   });
   it('은퇴한 눈사람 세트 id는 이름을 유지한다', () => {
     expect(costumeName('snowman')).toBe('눈사람');
+    expect(costumeName('angler-champion')).toBe('강태공 세트');
     expect(costumeName('snowman-head')).toBe('눈사람 머리');
     expect(costumeName('snowman-body')).toBe('눈사람 몸');
   });
 });
 
+describe('visibleBoatSkins, boatSkinName, boatSkinDetail', () => {
+  it('미보유 숨김 배 스킨은 목록에서 숨기고 보유하면 노출한다', () => {
+    expect(visibleBoatSkins(seed())).toEqual([]);
+    expect(visibleBoatSkins(seed({ boatSkins: ['angler-raft'] })).map(s => s.id)).toEqual(['angler-raft']);
+  });
+
+  it('boatSkinName은 null이면 원래 배 모습, 등록 id는 이름, 모르는 id는 id를 돌려준다', () => {
+    expect(boatSkinName(null)).toBe('원래 배 모습');
+    expect(boatSkinName('angler-raft')).toBe('강태공 뗏목');
+    expect(boatSkinName('unknown-skin')).toBe('unknown-skin');
+  });
+
+  it('배 0단계에서는 원래 배 모습과 보유 스킨 모두 적용 불가 상태다', () => {
+    const g = seed({ boat: 0, boatSkins: ['angler-raft'] });
+    expect(boatSkinDetail(g, null)).toEqual({
+      id: null,
+      name: '원래 배 모습',
+      hasBoat: false,
+      owned: true,
+      equipped: false,
+      statusLabel: '배 없음',
+      description: '스킨을 적용하지 않고 지금 가진 배가 그대로 보여요.',
+      action: {
+        disabled: true,
+        label: '적용 불가',
+        hint: '조각배(1단계)를 먼저 구매해야 배 스킨을 적용할 수 있어요.',
+      },
+    });
+    expect(boatSkinDetail(g, 'angler-raft')).toEqual({
+      id: 'angler-raft',
+      name: '강태공 뗏목',
+      hasBoat: false,
+      owned: true,
+      equipped: false,
+      statusLabel: '보유 (배 필요)',
+      description: '강태공 선수권 대회 1위 맞춤 보상',
+      action: {
+        disabled: true,
+        label: '적용 불가',
+        hint: '조각배(1단계)를 먼저 구매해야 배 스킨을 적용할 수 있어요.',
+      },
+    });
+  });
+
+  it('배 1단계 이상에서는 적용 중 여부와 변경 가능 액션을 판정한다', () => {
+    const g = seed({ boat: 8, boatSkins: ['angler-raft'] });
+    expect(boatSkinDetail(g, null)).toMatchObject({
+      hasBoat: true,
+      equipped: true,
+      statusLabel: '적용 중',
+      action: {
+        disabled: true,
+        label: '적용 중',
+        hint: '지금 바다에 적용 중인 모습이에요. (8단계 성능 유지)',
+      },
+    });
+    expect(boatSkinDetail(g, 'angler-raft')).toMatchObject({
+      hasBoat: true,
+      owned: true,
+      equipped: false,
+      statusLabel: '보유 중',
+      action: {
+        disabled: false,
+        label: '적용',
+        hint: '적용을 누르면 외형만 바뀌고 8단계 성능은 그대로 유지돼요.',
+      },
+    });
+
+    const worn = seed({
+      boat: 8,
+      boatSkins: ['angler-raft'],
+      look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: 'angler-raft' },
+    });
+    expect(boatSkinDetail(worn, null)).toMatchObject({
+      equipped: false,
+      statusLabel: '기본',
+      action: {
+        disabled: false,
+        label: '적용',
+        hint: '적용을 누르면 외형만 바뀌고 8단계 성능은 그대로 유지돼요.',
+      },
+    });
+    expect(boatSkinDetail(worn, 'angler-raft')).toMatchObject({
+      equipped: true,
+      statusLabel: '적용 중',
+      action: {
+        disabled: true,
+        label: '적용 중',
+        hint: '지금 바다에 적용 중인 모습이에요. (8단계 성능 유지)',
+      },
+    });
+  });
+});
+
 describe('previewLook', () => {
-  const game = seed({ costumes: ['snowman'], look: { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: 'snowman' } });
+  const game = seed({
+    boat: 3,
+    costumes: ['snowman'],
+    boatSkins: ['angler-raft'],
+    look: { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: 'snowman', boatSkin: null },
+  });
 
   it('stored는 저장 외형을 그대로 쓴다', () => {
     expect(previewLook(game, { costume: null }, 'stored')).toEqual(game.look);
   });
   it('underlying은 초안을 반영하고 코스튬을 벗긴다', () => {
     expect(previewLook(game, { shirt: 6, outfit: 'coat' }, 'underlying')).toEqual({
-      shirt: 6, pants: 7, outfit: 'coat', hat: 'cap-red', costume: null,
+      shirt: 6, pants: 7, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: null,
     });
   });
-  it('candidate는 고른 코스튬을 적용한다', () => {
+  it('candidate는 고른 코스튬과 배 스킨 초안을 적용한다', () => {
     expect(previewLook(game, { shirt: 6, costume: 'snowman' }, 'candidate')).toEqual({
-      shirt: 6, pants: 7, outfit: 'vest', hat: 'cap-red', costume: 'snowman',
+      shirt: 6, pants: 7, outfit: 'vest', hat: 'cap-red', costume: 'snowman', boatSkin: null,
     });
+    expect(previewLook(game, { boatSkin: 'angler-raft' }, 'candidate')).toEqual({
+      shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: 'snowman', boatSkin: 'angler-raft',
+    });
+  });
+  it('배 0단계에서는 boatSkin 초안을 넘겨도 boatSkin을 null로 유지한다', () => {
+    const noBoat = seed({ boat: 0, boatSkins: ['angler-raft'] });
+    expect(previewLook(noBoat, { boatSkin: 'angler-raft' }, 'candidate').boatSkin).toBeNull();
+    expect(previewLook(noBoat, { boatSkin: 'angler-raft' }, 'boatSkin').boatSkin).toBeNull();
   });
 });
 
@@ -136,7 +220,7 @@ describe('hatDetail', () => {
     expect(hatDetail(seed({ hats: ['cap-red'] }), 'cap-red')).toMatchObject({ owned: true, worn: false, action: 'wear' });
   });
   it('쓰고 있는 모자는 벗기 버튼이다', () => {
-    const game = seed({ hats: ['cap-red'], look: { shirt: 0, pants: 0, outfit: 'base', hat: 'cap-red', costume: null } });
+    const game = seed({ hats: ['cap-red'], look: { shirt: 0, pants: 0, outfit: 'base', hat: 'cap-red', costume: null, boatSkin: null } });
     expect(hatDetail(game, 'cap-red')).toMatchObject({ owned: true, worn: true, action: 'unwear' });
   });
   it('없는 모자는 사기 버튼이고 골드가 충분하면 막지 않는다', () => {
@@ -172,7 +256,7 @@ describe('hatDetail', () => {
     });
     expect(d.unlock!.target).toBeGreaterThan(0);
 
-    const worn = hatDetail(seed({ hats: ['straw-hat'], look: { shirt: 0, pants: 0, outfit: 'base', hat: 'straw-hat', costume: null } }), 'straw-hat');
+    const worn = hatDetail(seed({ hats: ['straw-hat'], look: { shirt: 0, pants: 0, outfit: 'base', hat: 'straw-hat', costume: null, boatSkin: null } }), 'straw-hat');
     expect(worn).toMatchObject({ owned: true, worn: true, source: 'achievement', action: 'unwear' });
     expect(worn.unlock).toEqual(d.unlock);
   });
@@ -243,7 +327,7 @@ describe('hatDetail', () => {
       eventHint: '겨울 이벤트 접속 선물',
     });
 
-    const worn = hatDetail(seed({ hats: ['santa-hat'], look: { shirt: 0, pants: 0, outfit: 'base', hat: 'santa-hat', costume: null } }), 'santa-hat');
+    const worn = hatDetail(seed({ hats: ['santa-hat'], look: { shirt: 0, pants: 0, outfit: 'base', hat: 'santa-hat', costume: null, boatSkin: null } }), 'santa-hat');
     expect(worn).toMatchObject({
       owned: true,
       worn: true,
@@ -269,7 +353,7 @@ describe('resolveHatDisplay', () => {
     expect(resolveHatDisplay('santa-hat')).toEqual({
       id: 'santa-hat',
       name: '산타모자',
-      look: { shirt: 0, pants: 0, outfit: 'base', hat: 'santa-hat', costume: null },
+      look: { shirt: 0, pants: 0, outfit: 'base', hat: 'santa-hat', costume: null, boatSkin: null },
     });
     expect(resolveHatDisplay('unknown-hat')).toEqual({
       id: 'unknown-hat',

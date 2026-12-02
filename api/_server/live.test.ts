@@ -282,7 +282,7 @@ describe('실시간 채널 서버', () => {
     await a.next(); await b.next();
     a.ws.send('{"t":"move","x":"bad"}');
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 3, y: 4, dir: 1, line: false }));
-    expect(await b.next()).toEqual({ t: 'join', presence: { uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'sea', zone: null, x: 3, y: 4, dir: 1, line: false, look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null }, guild: null } });
+    expect(await b.next()).toEqual({ t: 'join', presence: { uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'sea', zone: null, x: 3, y: 4, dir: 1, line: false, look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: null }, guild: null } });
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 5, y: 4, dir: 1, line: true }));
     expect(await b.next()).toEqual({ t: 'move', uid: 'u1', region: 'sea', zone: null, x: 5, y: 4, dir: 1, line: true });
     a.ws.send('{"t":"stop"}');
@@ -328,15 +328,19 @@ describe('실시간 채널 서버', () => {
     const a = connect(url, 'u1');
     const b = connect(url, 'u2');
     await a.next(); await b.next();
-    const look = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null };
+    const look = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null, boatSkin: null };
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 1, y: 1, dir: 1, line: false, look }));
     expect(await b.next()).toMatchObject({ t: 'join', presence: { uid: 'u1', look } });
     a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 2, y: 1, dir: 1, line: false }));
     expect(await b.next()).toEqual({ t: 'move', uid: 'u1', region: 'sea', zone: null, x: 2, y: 1, dir: 1, line: false });
     expect(live.presenceOf('u1')?.look).toEqual(look);
-    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 2, y: 1, dir: 1, line: false, look: { shirt: 99, pants: 99, outfit: 'nope', hat: 'nope' } }));
-    expect(await b.next()).toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null } });
-    expect(live.presenceOf('u1')?.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
+    const withBoatSkin = { ...look, boatSkin: 'angler-raft' };
+    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 2, y: 1, dir: 1, line: false, look: withBoatSkin }));
+    expect(await b.next()).toMatchObject({ t: 'move', look: withBoatSkin });
+    expect(live.presenceOf('u1')?.look).toEqual(withBoatSkin);
+    a.ws.send(JSON.stringify({ t: 'move', region: 'sea', x: 2, y: 1, dir: 1, line: false, look: { shirt: 99, pants: 99, outfit: 'nope', hat: 'nope', boatSkin: 'nope' } }));
+    expect(await b.next()).toMatchObject({ t: 'move', look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: null } });
+    expect(live.presenceOf('u1')?.look).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: null });
   });
 
   it('나중에 연결한 사람은 hello로 위치를 보낸 사람만 받고, 끊기면 leave가 간다', async () => {
@@ -350,7 +354,7 @@ describe('실시간 채널 서버', () => {
     expect(live.presenceOf('u3')).toBeNull();
     const b = connect(url, 'u2');
     expect(await b.next()).toEqual({ t: 'hello', you: 'u2', recentChat: [], schoolDay: expect.any(String), globalCooldownExempt: false,
-      others: [{ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'deep', zone: null, x: 1, y: 2, dir: 0, line: false, look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null }, guild: null }] });
+      others: [{ uid: 'u1', nick: 'n-u1', boat: 2, fame: 100, region: 'deep', zone: null, x: 1, y: 2, dir: 0, line: false, look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: null }, guild: null }] });
     a.ws.close();
     expect(await b.next()).toEqual({ t: 'leave', uid: 'u1' });
   });
@@ -1175,12 +1179,12 @@ describe('실시간 채팅 3방·지역 격리·쿨다운·중복 차단·공지
     await a.next();
     await b.next();
 
-    const actualLook = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null };
+    const actualLook = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null, boatSkin: null };
     a.ws.send(JSON.stringify({ t: 'move', region: 'championship', x: 1, y: 2, dir: 1, line: false, look: actualLook }));
     expect(await b.next()).toMatchObject({ t: 'join', presence: { uid: 'u1', region: 'championship', look: actualLook } });
     expect(live.presenceOf('u1')?.look).toEqual(actualLook);
 
-    const costumed = { shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red', costume: 'snowman' };
+    const costumed = { shirt: 4, pants: 2, outfit: 'coat', hat: 'cap-red', costume: 'snowman', boatSkin: null };
     a.ws.send(JSON.stringify({ t: 'move', region: 'world', x: 2, y: 2, dir: 1, line: false, look: costumed }));
     expect(await b.next()).toMatchObject({ t: 'move', uid: 'u1', region: 'world', look: costumed });
 

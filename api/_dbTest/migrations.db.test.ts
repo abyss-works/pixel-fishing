@@ -1123,6 +1123,46 @@ describe('테스트 데이터베이스', () => {
     });
   });
 
+  describe('mails.boat_skins (0071)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+    const user = async (): Promise<string> => {
+      const uid = randomUUID();
+      await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, true)`, [uid, `${uid}@anonymous.invalid`]);
+      return uid;
+    };
+
+    it('기본값은 빈 배열이고, down과 재적용 라운드트립이 정상 동작한다', async () => {
+      const uid = await user();
+      const { rows: [defRow] } = await client.query<{ boat_skins: unknown }>(
+        `insert into public.mails (user_id, title, body) values ($1, '기본', '본문') returning boat_skins`,
+        [uid],
+      );
+      expect(defRow.boat_skins).toEqual([]);
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(migration('0071_mail_boat_skins.down.sql'));
+        const { rows: afterDownCol } = await other.query(
+          `select 1 from information_schema.columns where table_schema = 'public' and table_name = 'mails' and column_name = 'boat_skins'`,
+        );
+        expect(afterDownCol).toHaveLength(0);
+
+        await other.query(migration('0071_mail_boat_skins.sql'));
+        const { rows: afterUpCol } = await other.query<{ is_nullable: string; column_default: string }>(
+          `select is_nullable, column_default from information_schema.columns where table_schema = 'public' and table_name = 'mails' and column_name = 'boat_skins'`,
+        );
+        expect(afterUpCol).toHaveLength(1);
+        expect(afterUpCol[0].is_nullable).toBe('NO');
+        expect(afterUpCol[0].column_default).toContain('[]');
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
   describe('widget_auth_codes · widget_tokens · saves_current.last_spot (0052)', () => {
     const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
 

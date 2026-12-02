@@ -370,8 +370,8 @@ describe('Field 이벤트 구역 호환과 낚시 효과음 전달', () => {
 describe('Field 실시간 외형 송신', () => {
   it('분지 호수에서도 readPosition이 저장 외형을 그대로 보내고 구역을 옮겨도 바뀌지 않는다', () => {
     const spy = vi.spyOn(liveService, 'useLivePosition');
-    const game = { ...newState(), look: { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null } };
-    const look = { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null };
+    const game = { ...newState(), look: { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null, boatSkin: null } };
+    const look = { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null, boatSkin: null };
     try {
       const { rerender } = render(
         <Field

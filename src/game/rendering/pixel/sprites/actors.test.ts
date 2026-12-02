@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { drawBoat, drawCostume, drawHead, drawOtherPerson, drawOtherShip, drawOutfit, drawPerson } from './actors.js';
+import { drawBoat, drawCostume, drawHead, drawOtherPerson, drawOtherShip, drawPerson } from './actors.js';
 import { fieldBoatLayout, nameplateLayout } from './fieldBoat.js';
 import { UI } from '../common.js';
-import { HATS, PANTS_COLORS } from '../../../content/wardrobe.js';
+import { HATS } from '../../../content/wardrobe.js';
 import type { Ctx } from '../common.js';
 
 interface RectCall {
@@ -52,7 +52,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
     const py = 21;
     // drawPerson 호출 시 머리, 몸통, 바지 외에 모자가 그리는 rect만 추출
     const base = makeFakeCtx();
-    drawPerson(base.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: null, costume: null });
+    drawPerson(base.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: null, costume: null, boatSkin: null });
     // 모자 없을 때는 머리(1), 머리카락(2), 셔츠(1), 바지(1) = 5개
     expect(base.rects.length).toBe(5);
 
@@ -60,7 +60,7 @@ describe('drawPerson 모자 픽셀 경계', () => {
 
     for (const hat of HATS) {
       const { ctx, rects } = makeFakeCtx();
-      drawPerson(ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: hat.id, costume: null });
+      drawPerson(ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: hat.id, costume: null, boatSkin: null });
       // 머리(index 0), 모자(index 1 .. length-3), 셔츠(length-2), 바지(length-1)
       const hatRects = rects.slice(1, -2);
       expect(hatRects.length, `${hat.id} hatRects`).toBeGreaterThan(0);
@@ -81,13 +81,13 @@ describe('drawPerson 모자 픽셀 경계', () => {
     expect(achSignatures.size).toBe(52);
 
     const santa = makeFakeCtx();
-    drawPerson(santa.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: 'santa-hat', costume: null });
+    drawPerson(santa.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: 'santa-hat', costume: null, boatSkin: null });
     const santaRects = santa.rects.slice(1, -2);
     expect(santaRects.some(r => r.color === '#c62828')).toBe(true);
     expect(santaRects.some(r => r.color === '#eceff1')).toBe(true);
 
     const championHat = makeFakeCtx();
-    drawPerson(championHat.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: 'event-hat-angler-champion', costume: null });
+    drawPerson(championHat.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: 'event-hat-angler-champion', costume: null, boatSkin: null });
     const championHatRects = championHat.rects.slice(1, -2);
     expect(championHatRects).toHaveLength(12);
     expect(championHatRects.some(r => r.color === '#c9b27c')).toBe(true);
@@ -113,7 +113,7 @@ describe('drawHead 모자 픽셀 경계 (headOnly 12x10)', () => {
 
     for (const hatId of [null, ...HATS.map(hat => hat.id)]) {
       const { ctx, rects } = makeFakeCtx();
-      drawHead(ctx, hx, hy, { shirt: 0, pants: 0, outfit: 'default', hat: hatId, costume: null });
+      drawHead(ctx, hx, hy, { shirt: 0, pants: 0, outfit: 'default', hat: hatId, costume: null, boatSkin: null });
       expect(rects.length, `${hatId ?? 'none'} rects`).toBeGreaterThan(0);
       for (const r of rects) {
         expect(r.x, `${hatId ?? 'none'} x`).toBeGreaterThanOrEqual(0);
@@ -124,7 +124,7 @@ describe('drawHead 모자 픽셀 경계 (headOnly 12x10)', () => {
     }
 
     const headChampion = makeFakeCtx();
-    drawHead(headChampion.ctx, hx, hy, { shirt: 0, pants: 0, outfit: 'default', hat: 'event-hat-angler-champion', costume: null });
+    drawHead(headChampion.ctx, hx, hy, { shirt: 0, pants: 0, outfit: 'default', hat: 'event-hat-angler-champion', costume: null, boatSkin: null });
     const hatOnlyRects = headChampion.rects.slice(1);
     expect(hatOnlyRects).toHaveLength(12);
     for (const r of hatOnlyRects) {
@@ -133,48 +133,6 @@ describe('drawHead 모자 픽셀 경계 (headOnly 12x10)', () => {
       expect(r.y).toBeGreaterThanOrEqual(0);
       expect(r.y + r.h).toBeLessThanOrEqual(5);
     }
-  });
-});
-
-describe('drawOutfit 강태공복 렌더링', () => {
-  it('캐릭터 경계 안에서 카키 피싱 조끼를 고정 팔레트로 그리고 하의는 플레이어 바지 색을 반영한다', () => {
-    const px = 7;
-    const py = 21;
-    const a = makeFakeCtx();
-    const b = makeFakeCtx();
-    drawOutfit(a.ctx, px, py, { shirt: 0, pants: 0, outfit: 'angler-champion-vest', hat: null, costume: null });
-    drawOutfit(b.ctx, px, py, { shirt: 5, pants: 4, outfit: 'angler-champion-vest', hat: null, costume: null });
-
-    expect(a.rects).toHaveLength(10);
-    for (const r of a.rects) {
-      expect(r.x).toBeGreaterThanOrEqual(px - 7);
-      expect(r.x + r.w).toBeLessThanOrEqual(px + 7);
-      expect(r.y).toBeGreaterThanOrEqual(py - 21);
-      expect(r.y + r.h).toBeLessThanOrEqual(py);
-    }
-
-    // 상의 고정 팔레트(조끼·하단 그림자·어깨 하이라이트·흰 브이넥·배지)는 셔츠 색에 영향받지 않는다
-    expect(a.rects.slice(0, -1)).toEqual(b.rects.slice(0, -1));
-    expect(a.rects.some(r => r.color === '#7d7b4d')).toBe(true);
-    expect(a.rects.some(r => r.color === '#545231')).toBe(true);
-    expect(a.rects.some(r => r.color === '#969362')).toBe(true);
-    expect(a.rects.some(r => r.color === '#eceff1')).toBe(true);
-    expect(a.rects.some(r => r.color === '#f7fafc')).toBe(true);
-
-    // 하의는 플레이어 바지 색(legs)을 반영한다
-    expect(a.rects.at(-1)).toEqual({ x: px - 2, y: py - 2, w: 4, h: 2, color: PANTS_COLORS[0] });
-    expect(b.rects.at(-1)).toEqual({ x: px - 2, y: py - 2, w: 4, h: 2, color: PANTS_COLORS[4] });
-
-    // drawPerson 경로에서도 전체 16×22 경계 안에 들어간다
-    const full = makeFakeCtx();
-    drawPerson(full.ctx, px, py, { shirt: 2, pants: 3, outfit: 'angler-champion-vest', hat: 'event-hat-angler-champion', costume: null });
-    for (const r of full.rects) {
-      expect(r.x).toBeGreaterThanOrEqual(px - 7);
-      expect(r.x + r.w).toBeLessThanOrEqual(px + 7);
-      expect(r.y).toBeGreaterThanOrEqual(py - 21);
-      expect(r.y + r.h).toBeLessThanOrEqual(py);
-    }
-    expect(full.rects.at(-1)?.color).toBe(PANTS_COLORS[3]);
   });
 });
 
@@ -299,14 +257,14 @@ describe('drawCostume 전신 코스튬', () => {
   it('drawPerson은 코스튬이 있으면 shirt·pants·hat·outfit을 읽지 않고 코스튬만 그린다', () => {
     const a = makeFakeCtx();
     const b = makeFakeCtx();
-    drawPerson(a.ctx, 20, 20, { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman' });
-    drawPerson(b.ctx, 20, 20, { shirt: 11, pants: 11, outfit: 'coat', hat: 'cap-black', costume: 'snowman' });
+    drawPerson(a.ctx, 20, 20, { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman', boatSkin: null });
+    drawPerson(b.ctx, 20, 20, { shirt: 11, pants: 11, outfit: 'coat', hat: 'cap-black', costume: 'snowman', boatSkin: null });
     expect(a.rects).toEqual(b.rects);
   });
 
   it('drawHead는 코스튬이 있으면 머리만 그리고 몸이 없다', () => {
     const { ctx, rects } = makeFakeCtx();
-    drawHead(ctx, 6, 10, { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman' });
+    drawHead(ctx, 6, 10, { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman', boatSkin: null });
     for (const r of rects) {
       expect(r.x).toBeGreaterThanOrEqual(0);
       expect(r.x + r.w).toBeLessThanOrEqual(12);
@@ -314,5 +272,50 @@ describe('drawCostume 전신 코스튬', () => {
       expect(r.y + r.h).toBeLessThanOrEqual(10);
     }
     expect(rects.some(r => r.w === 12 && r.h === 8)).toBe(false);
+  });
+
+  it('강태공 세트(angler-champion) 전신은 16×22 경계 안에서 모자·얼굴·피싱 조끼·고정 남색 바지를 그리고 밑외형에 영향받지 않는다', () => {
+    const px = 7;
+    const py = 21;
+    const a = makeFakeCtx();
+    const b = makeFakeCtx();
+    drawPerson(a.ctx, px, py, { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'angler-champion', boatSkin: null });
+    drawPerson(b.ctx, px, py, { shirt: 11, pants: 7, outfit: 'coat', hat: 'cap-black', costume: 'angler-champion', boatSkin: null });
+    expect(a.rects).toEqual(b.rects);
+    expect(a.rects.length).toBeGreaterThan(15);
+    for (const r of a.rects) {
+      expect(r.x).toBeGreaterThanOrEqual(px - 7);
+      expect(r.x + r.w).toBeLessThanOrEqual(px + 7);
+      expect(r.y).toBeGreaterThanOrEqual(py - 21);
+      expect(r.y + r.h).toBeLessThanOrEqual(py);
+    }
+    expect(a.rects.some(r => r.color === '#c9b27c')).toBe(true);
+    expect(a.rects.some(r => r.color === '#38404d')).toBe(true);
+    expect(a.rects.some(r => r.color === '#c94a4a')).toBe(true);
+    expect(a.rects.some(r => r.color === '#eef3f7')).toBe(true);
+    expect(a.rects.some(r => r.color === '#ffcc99')).toBe(true);
+    expect(a.rects.some(r => r.color === '#7d7b4d')).toBe(true);
+    expect(a.rects.some(r => r.color === '#969362')).toBe(true);
+    expect(a.rects.some(r => r.color === '#545231')).toBe(true);
+    expect(a.rects.some(r => r.color === '#f7fafc')).toBe(true);
+    expect(a.rects.at(-1)).toEqual({ x: px - 2, y: py - 2, w: 4, h: 2, color: '#31427a' });
+  });
+
+  it('강태공 세트(angler-champion) head 모드는 12×10 경계 안에 얼굴과 사파리 챙모자만 그린다', () => {
+    const a = makeFakeCtx();
+    const b = makeFakeCtx();
+    drawHead(a.ctx, 6, 10, { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'angler-champion', boatSkin: null });
+    drawHead(b.ctx, 6, 10, { shirt: 5, pants: 4, outfit: 'hood', hat: 'cap-red', costume: 'angler-champion', boatSkin: null });
+    expect(a.rects).toEqual(b.rects);
+    expect(a.rects).toHaveLength(13);
+    for (const r of a.rects) {
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.w).toBeLessThanOrEqual(12);
+      expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.y + r.h).toBeLessThanOrEqual(10);
+    }
+    expect(a.rects.some(r => r.color === '#ffcc99')).toBe(true);
+    expect(a.rects.some(r => r.color === '#c9b27c')).toBe(true);
+    expect(a.rects.some(r => r.color === '#7d7b4d')).toBe(false);
   });
 });

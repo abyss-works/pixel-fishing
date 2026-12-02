@@ -43,8 +43,8 @@ import type { DisplayGradeId, RarityId } from '../../../game/content/rarity';
 import { FISH_SPRITES, FISH_SPRITES_GENERATED, spriteKey } from '../../../game/content/sprites/index';
 import { SPOTS, spotById } from '../../../game/content/spots';
 import type { SpotId } from '../../../game/content/spots';
-import { COSTUMES, DEFAULT_LOOK, HATS, OUTFITS } from '../../../game/content/wardrobe';
-import type { CostumeSource, Hat, HatSource, Look, OutfitSource } from '../../../game/content/wardrobe';
+import { BOAT_SKINS, COSTUMES, DEFAULT_LOOK, HATS, OUTFITS } from '../../../game/content/wardrobe';
+import type { BoatSkinSource, CostumeSource, Hat, HatSource, Look, OutfitSource } from '../../../game/content/wardrobe';
 import {
   ZONE_IDS,
   ZONES,
@@ -289,6 +289,13 @@ export interface CostumeCatalogItem {
   sourceLabel: string;
 }
 
+export interface BoatSkinCatalogItem {
+  id: string;
+  name: string;
+  source: BoatSkinSource;
+  sourceLabel: string;
+}
+
 export interface WardrobeCatalog {
   hats: readonly HatCatalogItem[];
   shopHatCount: number;
@@ -297,13 +304,13 @@ export interface WardrobeCatalog {
   outfits: readonly OutfitCatalogItem[];
   starterOutfitCount: number;
   goldOutfitCount: number;
-  eventOutfitCount: number;
   costumes: readonly CostumeCatalogItem[];
+  boatSkins: readonly BoatSkinCatalogItem[];
   defaultLook: Look;
 }
 
 export function outfitSourceLabel(source: OutfitSource): string {
-  return source === 'starter' ? '기본' : source === 'gold' ? '골드' : '이벤트';
+  return source === 'starter' ? '기본' : '골드';
 }
 
 // ── 6. 요리 + 생명의 기운 ──
@@ -869,6 +876,13 @@ export function buildContentCatalog(): ContentCatalog {
     sourceLabel: c.source === 'event' ? '이벤트' : '골드',
   }));
 
+  const boatSkinItems: BoatSkinCatalogItem[] = BOAT_SKINS.map(s => ({
+    id: s.id,
+    name: s.name,
+    source: s.source,
+    sourceLabel: s.source === 'event' ? '이벤트' : s.source,
+  }));
+
   const recipeItems: RecipeCatalogItem[] = [...RECIPES]
     .sort((a, b) => {
       if (a.kind !== b.kind) return a.kind === 'lunch' ? -1 : 1;
@@ -1045,8 +1059,8 @@ export function buildContentCatalog(): ContentCatalog {
       outfits: outfitItems,
       starterOutfitCount: outfitItems.filter(o => o.source === 'starter').length,
       goldOutfitCount: outfitItems.filter(o => o.source === 'gold').length,
-      eventOutfitCount: outfitItems.filter(o => o.source !== 'starter' && o.source !== 'gold').length,
       costumes: costumeItems,
+      boatSkins: boatSkinItems,
       defaultLook: { ...DEFAULT_LOOK },
     },
     cooking: {
@@ -1080,7 +1094,7 @@ export const CONTENT_AXES: readonly ContentAxisMeta[] = [
   { id: 'named', label: '네임드', count: CONTENT_CATALOG.named.length, summary: '수배서와 바다 위 흔적 및 전승 4문단과 결투 체력' },
   { id: 'artifacts', label: '유물', count: CONTENT_CATALOG.artifacts.length, summary: 'Lv1~5 효과 수치와 교환 재료 및 전설 시스템 효과' },
   { id: 'achievements', label: '업적과 보너스', count: CONTENT_CATALOG.achievements.length + CONTENT_CATALOG.cumulativeBonusCount, summary: '진행 30 + 치장 41 + 누적 보너스 23계열(25종)' },
-  { id: 'wardrobe', label: '모자와 의상', count: CONTENT_CATALOG.wardrobe.hats.length, summary: `모자 ${CONTENT_CATALOG.wardrobe.hats.length}종, 의상 ${CONTENT_CATALOG.wardrobe.outfits.length}종, 코스튬 ${CONTENT_CATALOG.wardrobe.costumes.length}종` },
+  { id: 'wardrobe', label: '모자와 의상', count: CONTENT_CATALOG.wardrobe.hats.length, summary: `모자 ${CONTENT_CATALOG.wardrobe.hats.length}종, 의상 ${CONTENT_CATALOG.wardrobe.outfits.length}종, 코스튬 ${CONTENT_CATALOG.wardrobe.costumes.length}종, 배 스킨 ${CONTENT_CATALOG.wardrobe.boatSkins.length}종` },
   { id: 'cooking', label: '요리와 기운', count: CONTENT_CATALOG.cooking.recipes.length + CONTENT_CATALOG.cooking.energies.length, summary: '도시락 5종과 미끼 5종 및 생명의 기운 4종' },
   { id: 'boats', label: '배', count: CONTENT_CATALOG.boats.length, summary: '9단계까지 배의 가격과 명성 조건 및 속도와 가방 상한 및 자동 추출 여부' },
   { id: 'zones', label: '구역과 해역', count: CONTENT_CATALOG.zones.zones.length, summary: '17개 구역 계층과 15개 해역 및 7개 거점 항구' },

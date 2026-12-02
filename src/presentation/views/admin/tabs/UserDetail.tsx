@@ -171,6 +171,9 @@ function UserStateCell({ state, loading, error, onRetry }: {
   const equippedHatId = state?.hats.equipped?.id ?? null;
   const costumeItems = state?.costumes.items ?? [];
   const equippedCostumeId = state?.costumes.equipped?.id ?? null;
+  const boatSkinsState = state?.boatSkins;
+  const boatSkinItems = boatSkinsState?.items ?? [];
+  const equippedBoatSkinId = boatSkinsState?.equipped?.id ?? null;
   const recentBag = state?.instances.recentBag ?? [];
   const progression = state?.progression;
 
@@ -239,6 +242,24 @@ function UserStateCell({ state, loading, error, onRetry }: {
               </span>
             )}
           />
+          {boatSkinsState && (
+            <KeyValueRow
+              label={`보유 배 스킨 (${boatSkinsState.owned}/${boatSkinsState.total})`}
+              value={boatSkinItems.length === 0 ? '없음' : (
+                <span className="flex flex-wrap justify-end gap-1">
+                  {boatSkinItems.map(s => (
+                    <span key={s.id} className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
+                      equippedBoatSkinId === s.id ? 'border-gold text-gold' : 'border-line')}>
+                      {s.name}
+                      <span className="text-text-dim ml-1">
+                        ({s.source === 'event' ? '이벤트' : s.source}{equippedBoatSkinId === s.id ? ' 및 적용 중' : ''})
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              )}
+            />
+          )}
           <KeyValueRow
             label="업적 수령"
             value={`${state.achievements.claimed}/${state.achievements.total}개${state.achievements.claimable > 0 ? ` (수령 가능 ${state.achievements.claimable})` : ''}`}

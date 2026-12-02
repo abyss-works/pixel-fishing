@@ -1,6 +1,6 @@
 // 옷장 판정 — 서버 리듀서와 화면이 같은 함수를 부른다
 import { describe, it, expect } from 'vitest';
-import { canBuyHat, canBuyOutfit, canWearHat, canWearOutfit, REJECT_TEXT } from './rules';
+import { canBuyHat, canBuyOutfit, canWearBoatSkin, canWearHat, canWearOutfit, REJECT_TEXT } from './rules';
 import { newState } from './logic';
 import type { GameState } from './logic';
 
@@ -79,9 +79,31 @@ describe('canWearHat', () => {
   });
 });
 
+describe('canWearBoatSkin', () => {
+  it('null(해제)은 배 단계·보유 여부와 무관하게 언제나 허용한다', () => {
+    expect(canWearBoatSkin(seed({ boat: 0, boatSkins: [] }), null)).toEqual({ ok: true });
+    expect(canWearBoatSkin(seed({ boat: 1, boatSkins: ['angler-raft'] }), null)).toEqual({ ok: true });
+  });
+
+  it('보유 중이고 배 1단계 이상이면 적용할 수 있다', () => {
+    expect(canWearBoatSkin(seed({ boat: 1, boatSkins: ['angler-raft'] }), 'angler-raft')).toEqual({ ok: true });
+    expect(canWearBoatSkin(seed({ boat: 8, boatSkins: ['angler-raft'] }), 'angler-raft')).toEqual({ ok: true });
+  });
+
+  it('모르는 id는 bad-request, 미보유는 boat-skin-not-owned, 배 0단계는 boat-skin-requires-boat로 거부한다', () => {
+    expect(canWearBoatSkin(seed({ boat: 1, boatSkins: ['angler-raft'] }), 'nope')).toEqual({ ok: false, reason: 'bad-request' });
+    expect(canWearBoatSkin(seed({ boat: 1 }), 5)).toEqual({ ok: false, reason: 'bad-request' });
+    expect(canWearBoatSkin(seed({ boat: 0, boatSkins: [] }), 'angler-raft')).toEqual({ ok: false, reason: 'boat-skin-not-owned' });
+    expect(canWearBoatSkin(seed({ boat: 3, boatSkins: [] }), 'angler-raft')).toEqual({ ok: false, reason: 'boat-skin-not-owned' });
+    expect(canWearBoatSkin(seed({ boat: 0, boatSkins: ['angler-raft'] }), 'angler-raft')).toEqual({ ok: false, reason: 'boat-skin-requires-boat' });
+  });
+});
+
 describe('거절 문구', () => {
   it('새 사유에 유저 문구가 있다', () => {
     expect(REJECT_TEXT['hat-owned']).toBeTruthy();
     expect(REJECT_TEXT['hat-not-owned']).toBeTruthy();
+    expect(REJECT_TEXT['boat-skin-not-owned']).toBe('아직 가지지 않은 배 스킨이에요.');
+    expect(REJECT_TEXT['boat-skin-requires-boat']).toBe('조각배(1단계)를 먼저 구매해야 배 스킨을 적용할 수 있어요.');
   });
 });

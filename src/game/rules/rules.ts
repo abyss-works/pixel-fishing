@@ -22,7 +22,7 @@ import { potionById } from '../content/potions.js';
 import type { BaseId, LocationRef } from '../content/places.js';
 import { ARTIFACT_MAX_LEVEL, artifactById, artifactHasLevel, artifactLevelCost } from '../content/artifacts.js';
 import { artifactLevelOf, dailyClearCap } from './artifactLevel.js';
-import { PANTS_COLORS, SHIRT_COLORS, costumeById, hatById, inPalette, isStarterOutfit, outfitById } from '../content/wardrobe.js';
+import { PANTS_COLORS, SHIRT_COLORS, boatSkinById, costumeById, hatById, inPalette, isStarterOutfit, outfitById } from '../content/wardrobe.js';
 import { ACHIEVEMENTS, achievementById } from '../content/achievements.js';
 import {
   upgradeCost, CHALLENGE_MISS_LIMIT,
@@ -62,6 +62,8 @@ export type RejectReason =
   | 'hat-owned' // 이미 가진 모자를 다시 사려 했다
   | 'hat-not-owned' // 갖지 않은 모자를 쓰려 했다
   | 'costume-not-owned' // 갖지 않은 코스튬을 입으려 했다
+  | 'boat-skin-not-owned' // 갖지 않은 배 스킨을 적용하려 했다
+  | 'boat-skin-requires-boat' // 배 1단계 미만에서 배 스킨을 적용하려 했다
   | 'outfit-owned' // 이미 가진 의상을 다시 사려 했다
   | 'outfit-event-only' // 이벤트로 받는 의상은 골드로 살 수 없다
   | 'achievement-hat-only' // 업적 모자는 골드로 살 수 없다
@@ -127,6 +129,8 @@ export const REJECT_TEXT: Record<RejectReason, string> = {
   'hat-owned': '이미 가진 모자예요.',
   'hat-not-owned': '아직 가지지 않은 모자예요.',
   'costume-not-owned': '아직 가지지 않은 코스튬이에요.',
+  'boat-skin-not-owned': '아직 가지지 않은 배 스킨이에요.',
+  'boat-skin-requires-boat': '조각배(1단계)를 먼저 구매해야 배 스킨을 적용할 수 있어요.',
   'outfit-owned': '이미 가진 의상이에요.',
   'outfit-event-only': '이벤트로 받는 의상이에요. 이벤트맵에 입장하면 우편으로 받을 수 있어요.',
   'achievement-hat-only': '업적 모자는 업적을 달성해야 받을 수 있어요.',
@@ -220,6 +224,16 @@ export function canWearCostume(state: GameState, costume: unknown): RuleCheck {
   const c = costumeById(costume);
   if (!c) return no('bad-request');
   return state.costumes.includes(c.id) ? OK : no('costume-not-owned');
+}
+
+/** 배 스킨 적용 — null은 해제이며 언제나 된다. 아니면 카탈로그에 있고 보유 중이며 배 1단계 이상이어야 한다 */
+export function canWearBoatSkin(state: GameState, boatSkin: unknown): RuleCheck {
+  if (boatSkin === null) return OK;
+  const skin = boatSkinById(boatSkin);
+  if (!skin) return no('bad-request');
+  if (!state.boatSkins.includes(skin.id)) return no('boat-skin-not-owned');
+  if (state.boat < 1) return no('boat-skin-requires-boat');
+  return OK;
 }
 
 /** 모자 쓰기 — null은 벗기이며 언제나 된다. 아니면 가진 모자여야 한다 */

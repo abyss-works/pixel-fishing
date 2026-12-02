@@ -102,6 +102,16 @@ describe('eventSummary — 리듀서 payload를 사람 문장으로', () => {
       .toBe('우편 3 +0G 코스튬 눈사람');
   });
 
+  it('배 스킨 적용·해제와 우편 배 스킨 첨부를 이름으로 읽는다', () => {
+    expect(EVENT_LABELS.wearBoatSkin).toBe('배 스킨 적용');
+    expect(eventSummary('wearBoatSkin', { boatSkin: 'angler-raft' })).toBe('강태공 뗏목 적용');
+    expect(eventSummary('wearBoatSkin', { boatSkin: null })).toBe('배 스킨 해제');
+    expect(eventSummary('claimMail', { mailId: 4, gold: 0, boatSkins: ['angler-raft'] }))
+      .toBe('우편 4 +0G 배 스킨 강태공 뗏목');
+    expect(eventSummary('claimMail', { mailId: 5, gold: 0, costumes: ['angler-champion'], boatSkins: ['angler-raft'] }))
+      .toBe('우편 5 +0G 코스튬 강태공 세트 배 스킨 강태공 뗏목');
+  });
+
   it('catch — 걸린 도시락 슬롯은 미끼 슬롯 앞에 보인다', () => {
     expect(eventSummary('catch', { fishId: 'carp', judgment: 'auto', spot: 'pond', lunch: 'cook-lunch-bite' }))
       .toBe('carp\nAUTO\n@pond\n도시락:cook-lunch-bite');

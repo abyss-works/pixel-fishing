@@ -48,7 +48,7 @@ beforeEach(() => {
   };
 });
 
-const seedMember = (nickname: string, look = { shirt: 0, pants: 0, outfit: 'base', hat: null as string | null, costume: null as string | null }) =>
+const seedMember = (nickname: string, look = { shirt: 0, pants: 0, outfit: 'base', hat: null as string | null, costume: null as string | null, boatSkin: null as string | null }) =>
   seedUser(env.client, {
     uid: testUid(nextUid++),
     email: `events-data-${nextUid}@example.test`,
@@ -163,8 +163,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
   });
 
   it('챔피언십 순위(동점 선도달 우선)·look·정산 불변성과 행운왕 동점(총점→출석일→도달시각)을 검증한다', async () => {
-    const lookA = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null };
-    const lookB = { shirt: 4, pants: 2, outfit: 'coat', hat: null, costume: null };
+    const lookA = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null, boatSkin: null };
+    const lookB = { shirt: 4, pants: 2, outfit: 'coat', hat: null, costume: null, boatSkin: null };
     const a = await seedMember('선수A', lookA);
     const b = await seedMember('선수B', lookB);
 
@@ -753,8 +753,8 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
   it('loadTrioState는 eligibleCount(미완료·익명·제재 제외)와 공개 당첨자(drawn·drawnAt·winners)를 반환한다', async () => {
     const snapNow = '2030-08-10T05:00:00.000Z';
     const drawAt = '2030-08-10T04:00:00.000Z';
-    const look1 = { shirt: 1, pants: 2, outfit: 'coat', hat: 'cap-red', costume: null };
-    const look2 = { shirt: 3, pants: 4, outfit: 'vest', hat: null, costume: null };
+    const look1 = { shirt: 1, pants: 2, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: null };
+    const look2 = { shirt: 3, pants: 4, outfit: 'vest', hat: null, costume: null, boatSkin: null };
     const u1 = await seedMember('트리오완주A', look1);
     const u2 = await seedMember('트리오완주B', look2);
     const incomplete = await seedMember('트리오미완');
@@ -837,9 +837,9 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
   it('loadDrawState는 eligibleCount·tieCount·drawn·winners(점수/출석일/me)·동점 1위 단상 정합성·본인 PIN/claimedAt을 반환한다', async () => {
     const snapNow = '2030-09-10T05:00:00.000Z';
     const drawAt = '2030-09-10T04:00:00.000Z';
-    const lookA = { shirt: 1, pants: 1, outfit: 'base', hat: null, costume: null };
-    const lookB = { shirt: 2, pants: 2, outfit: 'coat', hat: 'cap-red', costume: null };
-    const lookC = { shirt: 3, pants: 3, outfit: 'vest', hat: null, costume: null };
+    const lookA = { shirt: 1, pants: 1, outfit: 'base', hat: null, costume: null, boatSkin: null };
+    const lookB = { shirt: 2, pants: 2, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: null };
+    const lookC = { shirt: 3, pants: 3, outfit: 'vest', hat: null, costume: null, boatSkin: null };
     const tieA = await seedMember('행운동점A', lookA);
     const tieB = await seedMember('행운동점B', lookB);
     const tieC = await seedMember('행운동점C', lookC);

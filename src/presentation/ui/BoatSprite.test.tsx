@@ -23,4 +23,12 @@ describe('배 스프라이트', () => {
     expect(slot.style.width).toBe(`${drawn.width}px`);
     expect(slot.style.height).toBe(`${drawn.height}px`);
   });
+
+  it('등록된 skinId가 있으면 해당 배 스킨 캔버스를 그리고, 모르는 skinId는 단계 배로 폴백한다', () => {
+    const { container } = render(<BoatSprite tier={999} skinId="angler-raft" preset="row" ariaLabel="강태공 뗏목" />);
+    expect(container.querySelector('canvas')).not.toBeNull();
+    cleanup();
+    const fallback = render(<BoatSprite tier={1} skinId="unknown-skin" preset="row" ariaLabel="조각배" />);
+    expect(fallback.container.querySelector('canvas')).not.toBeNull();
+  });
 });

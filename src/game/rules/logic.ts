@@ -28,7 +28,7 @@ import type { ArtifactHolder } from './artifactLevel.js';
 import { namedById } from '../content/named.js';
 import { isTutorialId } from '../content/tutorials.js';
 import type { TutorialId } from '../content/tutorials.js';
-import { DEFAULT_LOOK, LEGACY_SNOWMAN_ITEMS, PANTS_COLORS, SHIRT_COLORS, hatById, inPalette, isStarterOutfit, safeCostumes, safeLook, safeOutfits } from '../content/wardrobe.js';
+import { DEFAULT_LOOK, LEGACY_SNOWMAN_ITEMS, PANTS_COLORS, SHIRT_COLORS, hatById, inPalette, isStarterOutfit, safeBoatSkins, safeCostumes, safeLook, safeOutfits } from '../content/wardrobe.js';
 import type { Look } from '../content/wardrobe.js';
 import { isAchievementCounterKey } from '../content/achievements.js';
 import type { AchievementCounters, AchievementMap } from '../content/achievements.js';
@@ -173,6 +173,8 @@ export interface GameState {
   outfits: string[];
   /** 보유 코스튬 id — 전신 코스튬 보상으로 받는다. 없으면 빈 목록 */
   costumes: string[];
+  /** 보유 배 스킨 id — 이벤트 보상으로 받는다. 없으면 빈 목록 */
+  boatSkins: string[];
   /** 업적 상태 — id에서 수령 가능·수령 완료로. 모르는 업적 id도 보존한다 */
   achievements: AchievementMap;
   /** 업적 카운터 — 런타임·패치 전달용 */
@@ -525,6 +527,7 @@ export function newState(): GameState {
     hats: [],
     outfits: [],
     costumes: [],
+    boatSkins: [],
     achievements: {},
     achievementCounters: {},
     clearedNamed: [],
@@ -1218,9 +1221,11 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
   // 최종 위생 처리 — 손상된 필드는 기본값으로
   // 은퇴한 눈사람 세트는 위생 함수가 legacy id를 버리기 전에 먼저 코스튬으로 옮긴다.
   const retired = retireSnowmanSet(s);
+  const boat = typeof s.boat === 'number' ? s.boat : 0;
   const hats = safeHats(retired.hats);
   const outfits = safeOutfits(retired.outfits);
   const costumes = safeCostumes(retired.costumes);
+  const boatSkins = safeBoatSkins(retired.boatSkins);
   const look = safeLook(retired.look);
   const dex = safeDex(s.dex);
   const fame = typeof s.fame === 'number' ? s.fame : 0;
@@ -1229,7 +1234,7 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     ...base,
     gold: typeof s.gold === 'number' ? s.gold : 0,
     fame,
-    boat: typeof s.boat === 'number' ? s.boat : 0,
+    boat,
     rod: typeof s.rod === 'number' ? s.rod : 1,
     bag: safeInstances(s.bag, uidGen),
     exhibit: safeExhibit(s.exhibit, uidGen),
@@ -1250,10 +1255,11 @@ export function migrate(raw: unknown, uidGen: () => string = () => crypto.random
     namedPity: safeNamedPity(s.namedPity),
     firstCatch: safeFirstCatch(s.firstCatch, dex, fame),
     tutorials: Array.isArray(s.tutorials) ? s.tutorials.filter(isTutorialId) : [],
-    look: sanitizeLook(look, hats, outfits, costumes),
+    look: sanitizeLook(look, hats, outfits, costumes, boatSkins, boat),
     hats,
     outfits,
     costumes,
+    boatSkins,
     achievements: safeAchievements(s.achievements),
     achievementCounters: safeAchievementCounters(s.achievementCounters),
     clearedNamed: safeStrings(s.clearedNamed),
@@ -1296,14 +1302,22 @@ function retireSnowmanSet(s: AnySave): AnySave {
 }
 
 /** 외형 위생 — 모자는 보유 목록에 있어야 하고, 의상은 시작 의상이거나 보유 목록에 있어야 한다.
- *  코스튬도 보유 목록에 있어야 한다. 어긋나면 각각 모자 없음·기본 의상·코스튬 없음으로 되돌린다 */
-function sanitizeLook(look: Look, hats: readonly string[], outfits: readonly string[], costumes: readonly string[]): Look {
+ *  코스튬은 보유 목록에, 배 스킨은 보유 목록에 있으면서 배 1단계 이상이어야 한다. 어긋나면 기본값으로 되돌린다 */
+function sanitizeLook(
+  look: Look,
+  hats: readonly string[],
+  outfits: readonly string[],
+  costumes: readonly string[],
+  boatSkins: readonly string[],
+  boat: number,
+): Look {
   const hat = look.hat === null || hats.includes(look.hat) ? look.hat : null;
   const outfit = isStarterOutfit(look.outfit) || outfits.includes(look.outfit) ? look.outfit : DEFAULT_LOOK.outfit;
   const costume = look.costume === null || costumes.includes(look.costume) ? look.costume : null;
+  const boatSkin = boat >= 1 && look.boatSkin !== null && boatSkins.includes(look.boatSkin) ? look.boatSkin : null;
   const shirt = inPalette(look.shirt, SHIRT_COLORS) ? look.shirt : DEFAULT_LOOK.shirt;
   const pants = inPalette(look.pants, PANTS_COLORS) ? look.pants : DEFAULT_LOOK.pants;
-  return { shirt, pants, hat, outfit, costume };
+  return { shirt, pants, hat, outfit, costume, boatSkin };
 }
 
 /** 자동 잠금 추적 맵 위생 — 비어 있지 않은 문자열 키와 문자열 uid만 살린다.

@@ -2,10 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { BOAT_PALETTE } from './boatSprites.generated';
 import {
   FIELD_BOAT_DECK_COL, FIELD_BOAT_FEET, FIELD_BOAT_H, FIELD_BOAT_LOWER_SPRITES, FIELD_BOAT_RAIL,
+  FIELD_BOAT_SKIN_DECK_COL, FIELD_BOAT_SKIN_LOWER_SPRITES, FIELD_BOAT_SKIN_SPRITES, FIELD_BOAT_SKIN_UPPER_SPRITES,
   FIELD_BOAT_SPRITES, FIELD_BOAT_UPPER_SPRITES, FIELD_BOAT_W, FIELD_BOAT_WATERLINE,
 } from './fieldBoatSprites';
 import { INDEX_CHARS, TRANSPARENT, validateSprite } from './types';
 import { BOATS } from '../boats';
+import { BOAT_SKINS } from '../wardrobe';
 
 describe('필드용 배 스프라이트', () => {
   it('배 데이터의 모든 단계에 48×24 격자가 있고 무결성 오류가 없다', () => {
@@ -73,5 +75,50 @@ describe('필드용 배 스프라이트', () => {
       expect(FIELD_BOAT_DECK_COL[b.tier], b.name).toBeLessThan(FIELD_BOAT_W - 4);
     }
     expect(FIELD_BOAT_DECK_COL[3]).toBe(Math.floor(11 * 1.5));
+  });
+});
+
+describe('필드용 배 스킨 스프라이트', () => {
+  it('모든 배 스킨에 48×24 격자와 공용 팔레트가 있고 상·하부 레이어 무결성 오류가 없다', () => {
+    for (const skin of BOAT_SKINS) {
+      const s = FIELD_BOAT_SKIN_SPRITES[skin.id];
+      const upper = FIELD_BOAT_SKIN_UPPER_SPRITES[skin.id];
+      const lower = FIELD_BOAT_SKIN_LOWER_SPRITES[skin.id];
+      expect(s, skin.name).toBeDefined();
+      expect([s.w, s.h], skin.name).toEqual([FIELD_BOAT_W, FIELD_BOAT_H]);
+      expect(s.palette, skin.name).toBe(BOAT_PALETTE);
+      expect(validateSprite(s), skin.name).toEqual([]);
+      expect(validateSprite(upper), `${skin.name} upper`).toEqual([]);
+      expect(validateSprite(lower), `${skin.name} lower`).toEqual([]);
+      s.frames[0].forEach((row, y) => {
+        expect(upper.frames[0][y], `${skin.name} ${y} upper`).toBe(y < FIELD_BOAT_RAIL ? row : TRANSPARENT.repeat(FIELD_BOAT_W));
+        expect(lower.frames[0][y], `${skin.name} ${y} lower`).toBe(y >= FIELD_BOAT_RAIL ? row : TRANSPARENT.repeat(FIELD_BOAT_W));
+      });
+    }
+  });
+
+  it('격자는 3×3 체크무늬를 갖지 않고 흘수선(20행)과 갑판(19행, deckCol)이 불투명하다', () => {
+    for (const skin of BOAT_SKINS) {
+      const rows = FIELD_BOAT_SKIN_SPRITES[skin.id].frames[0];
+      let found = 0;
+      for (let y = 0; y + 2 < rows.length; y++) {
+        for (let x = 0; x + 2 < rows[0].length; x++) {
+          const a = rows[y][x], c = rows[y][x + 1];
+          if (a === c || a === TRANSPARENT && c === TRANSPARENT) continue;
+          let ok = true;
+          for (let dy = 0; dy < 3 && ok; dy++) for (let dx = 0; dx < 3; dx++) {
+            if (rows[y + dy][x + dx] !== ((dx + dy) % 2 === 0 ? a : c)) { ok = false; break; }
+          }
+          if (ok) found++;
+        }
+      }
+      expect(found, skin.name).toBe(0);
+      expect(rows[FIELD_BOAT_WATERLINE].replaceAll(TRANSPARENT, '').length, skin.name).toBeGreaterThan(8);
+      const deckCol = FIELD_BOAT_SKIN_DECK_COL[skin.id];
+      expect(deckCol, skin.name).toBeGreaterThanOrEqual(4);
+      expect(deckCol, skin.name).toBeLessThan(FIELD_BOAT_W - 4);
+      expect(rows[19][deckCol], skin.name).not.toBe(TRANSPARENT);
+      expect(INDEX_CHARS).toContain(rows[19][deckCol]);
+    }
   });
 });

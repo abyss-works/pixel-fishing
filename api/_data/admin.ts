@@ -15,7 +15,7 @@ import { FISH, fishById } from '../../src/game/content/fish.js';
 import { NAMED } from '../../src/game/content/named.js';
 import { spotById } from '../../src/game/content/spots.js';
 import type { SpotId } from '../../src/game/content/spots.js';
-import { COSTUMES, HATS, costumeById, hatById } from '../../src/game/content/wardrobe.js';
+import { BOAT_SKINS, COSTUMES, HATS, boatSkinById, costumeById, hatById } from '../../src/game/content/wardrobe.js';
 import { ZONES, zoneById } from '../../src/game/content/zones.js';
 import type { ZoneId } from '../../src/game/content/zones.js';
 import { boatFameGateOf, canEnterZone } from '../../src/game/rules/rules.js';
@@ -389,11 +389,18 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
     const costume = costumeById(id);
     return costume ? [{ id: costume.id, name: costume.name, source: costume.source }] : [];
   });
+  const rawBoatSkins = Array.isArray(data.boatSkins) ? data.boatSkins.filter((x): x is string => typeof x === 'string') : [];
+  const ownedBoatSkinItems = [...new Set(rawBoatSkins)].flatMap(id => {
+    const skin = boatSkinById(id);
+    return skin ? [{ id: skin.id, name: skin.name, source: skin.source }] : [];
+  });
   const rawLook = asRecord(data.look);
   const equippedHatDef = typeof rawLook.hat === 'string' ? hatById(rawLook.hat) : undefined;
   const equippedHat = equippedHatDef ? { id: equippedHatDef.id, name: equippedHatDef.name } : null;
   const equippedCostumeDef = typeof rawLook.costume === 'string' ? costumeById(rawLook.costume) : undefined;
   const equippedCostume = equippedCostumeDef ? { id: equippedCostumeDef.id, name: equippedCostumeDef.name } : null;
+  const equippedBoatSkinDef = typeof rawLook.boatSkin === 'string' ? boatSkinById(rawLook.boatSkin) : undefined;
+  const equippedBoatSkin = equippedBoatSkinDef ? { id: equippedBoatSkinDef.id, name: equippedBoatSkinDef.name } : null;
 
   const evaluatedAchievements = deriveAchievements({
     data,
@@ -508,6 +515,12 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
       total: COSTUMES.length,
       items: ownedCostumeItems,
       equipped: equippedCostume,
+    },
+    boatSkins: {
+      owned: ownedBoatSkinItems.length,
+      total: BOAT_SKINS.length,
+      items: ownedBoatSkinItems,
+      equipped: equippedBoatSkin,
     },
     achievements: {
       claimed,

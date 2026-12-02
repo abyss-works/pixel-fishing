@@ -1182,7 +1182,7 @@ describe('GameFieldEngine 빨간 존 위치와 챔질 경과', () => {
   });
 
   it('renderFrame은 분지 호수에서도 저장 외형을 그대로 renderRegion에 넘기고 모자를 바꾸지 않는다', () => {
-    const look = { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null };
+    const look = { shirt: 0, pants: 0, outfit: 'sunset', hat: 'cap-red', costume: null, boatSkin: null };
     const game = { ...newState(), look };
     const engine = new GameFieldEngine('world', game, [], WORLD_SPAWN);
     (engine as unknown as { def: RegionPack }).def = { ...WORLD, id: 'championship' as never };
@@ -1262,6 +1262,38 @@ describe('GameFieldEngine 효과 출처 주입', () => {
     expect(events.find(e => e.type === 'catch')).toMatchObject({
       // 바다에서는 배 단계별로 사람이 서는 자리의 손이 목표다
       jump: { from: { x: school.x, y: school.y }, to: fieldBoatHand(fieldBoatLayout(5, WORLD_SPAWN.x, WORLD_SPAWN.y, 0)) },
+    });
+    engine.dispose();
+  });
+
+  it('배 스킨이 적용되면 포획 점프 도착점이 스킨 서는 열의 손 자리를 따른다', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const game = {
+      ...newState(),
+      boat: 8,
+      rod: 10,
+      boatSkins: ['angler-raft'],
+      look: { ...newState().look, boatSkin: 'angler-raft' },
+    };
+    const school = { id: 's1', spot: 'pond' as const, x: WORLD_SPAWN.x + 12, y: WORLD_SPAWN.y - 8 };
+    const engine = new GameFieldEngine('world', game, [school], WORLD_SPAWN);
+    const events: FieldEvent[] = [];
+    engine.updateContext(game, false, {
+      dispatch: () => ({
+        status: 'ok',
+        result: { type: 'catch', fishId: 'goldfish', uid: 'u-1', info: { form: 'normal' }, released: [] },
+      }) as never,
+      onEvent: event => { events.push(event); },
+      onScene: noop,
+    });
+    engine.action();
+    let g = 0;
+    while (engine.getSnapshot().phase !== 'bite' && g++ < 2000) vi.advanceTimersByTime(10);
+    engine.action();
+    await Promise.resolve();
+    expect(events.find(e => e.type === 'catch')).toMatchObject({
+      jump: { from: { x: school.x, y: school.y }, to: fieldBoatHand(fieldBoatLayout(8, WORLD_SPAWN.x, WORLD_SPAWN.y, 0, 'angler-raft')) },
     });
     engine.dispose();
   });

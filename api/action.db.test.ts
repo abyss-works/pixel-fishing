@@ -1206,7 +1206,7 @@ describe('옷장', () => {
     expect(clothes.status).toBe(200);
     expect(await saved(uid)).toEqual({
       gold: 20_000,
-      look: { shirt: 0, pants: 0, hat: 'cap-red', outfit: 'raincoat', costume: null },
+      look: { shirt: 0, pants: 0, hat: 'cap-red', outfit: 'raincoat', costume: null, boatSkin: null },
       hats: ['cap-red'],
       outfits: ['raincoat'],
     });
@@ -3264,5 +3264,40 @@ describe('수동 캐치 claimCheck 이벤트 기록', () => {
       .find(e => e.type === 'catch');
     expect(autoDbCatch?.payload).toBeDefined();
     expect('claimCheck' in autoDbCatch!.payload).toBe(false);
+  });
+});
+
+describe('우편 배 스킨 수령과 착용', () => {
+  it('claimMail은 첨부 배 스킨(angler-raft)을 보유 목록에 추가하고 wearBoatSkin으로 적용·해제할 수 있다', async () => {
+    const uid = await seed({ state: { boat: 1, boatSkins: [] } });
+    const { rows: [mailRow] } = await env.client.query<{ id: string }>(
+      `insert into public.mails (user_id, title, body, gold, boat_skins)
+       values ($1, '배 스킨 선물', '본문', 0, '["angler-raft"]'::jsonb)
+       returning id`,
+      [uid],
+    );
+    const mailId = Number(mailRow.id);
+
+    const claimRes = await callAction(userToken(uid), { type: 'claimMail', id: mailId });
+    expect(claimRes.status).toBe(200);
+    expect((claimRes.body as { result: unknown }).result).toEqual({ type: 'mail', gold: 0, boatSkins: ['angler-raft'] });
+
+    const afterClaim = await dumpUser(env.client, uid);
+    expect((afterClaim.saves_current[0] as { data: GameState }).data.boatSkins).toEqual(['angler-raft']);
+    expect((afterClaim.events as { type: string; payload: unknown }[]).filter(e => e.type === 'claimMail').map(e => e.payload)).toEqual([
+      { mailId, gold: 0, boatSkins: ['angler-raft'] },
+    ]);
+
+    vi.setSystemTime(Date.parse(NOW) + 2_000);
+    const wearRes = await callAction(userToken(uid), { type: 'wearBoatSkin', boatSkin: 'angler-raft' });
+    expect(wearRes.status).toBe(200);
+    const afterWear = await dumpUser(env.client, uid);
+    expect((afterWear.saves_current[0] as { data: GameState }).data.look.boatSkin).toBe('angler-raft');
+
+    vi.setSystemTime(Date.parse(NOW) + 4_000);
+    const unwearRes = await callAction(userToken(uid), { type: 'wearBoatSkin', boatSkin: null });
+    expect(unwearRes.status).toBe(200);
+    const afterUnwear = await dumpUser(env.client, uid);
+    expect((afterUnwear.saves_current[0] as { data: GameState }).data.look.boatSkin).toBeNull();
   });
 });

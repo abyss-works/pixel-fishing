@@ -214,7 +214,7 @@ describe('플레이어 정보 화면 데이터', () => {
   });
 
   it('모자 카드 미리보기는 코스튬을 벗긴 외형이고 프로필 외형은 저장값 그대로다', () => {
-    const look = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: 'snowman' };
+    const look = { shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: 'snowman', boatSkin: null };
     const view = selectProfileView(profile({ look, hats: ['cap-red'] }));
     expect(view.look).toEqual(look);
     expect(view.collectibles.hats.slots.every(h => h.look.costume === null)).toBe(true);

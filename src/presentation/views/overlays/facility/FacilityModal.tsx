@@ -4,6 +4,7 @@ import type { GameState } from '../../../../game/rules/logic';
 import type { AccountLockState } from '../../../../features/display/model/menuLock';
 import { selectBoatPurchaseResult } from '../../../../features/gameplay/model/facility';
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
+import { boatSkinName } from '../../../../features/wardrobe/model/wardrobe';
 import type { GameAction } from '../../../../game/rules/actions';
 import { when } from '../../../../shared/lib/when';
 import type { DispatchResult, MaybePromise } from '../../../../features/gameplay/service/types';
@@ -139,6 +140,14 @@ export default function FacilityModal({ panel, game, dispatch, setToast, confirm
             sendNotice(setToast, {
               kind: 'wardrobe.lookChanged',
               text: costumeName === null ? '코스튬을 벗었어요.' : `${costumeName} 코스튬을 입었어요.`,
+            });
+          })}
+          onWearBoatSkin={boatSkin => run({ type: 'wearBoatSkin', boatSkin }, () => {
+            sendNotice(setToast, {
+              kind: 'wardrobe.lookChanged',
+              text: boatSkin === null
+                ? '원래 배 모습으로 되돌렸어요.'
+                : `${boatSkinName(boatSkin)} 배 스킨을 적용했어요.`,
             });
           })} />
       )}

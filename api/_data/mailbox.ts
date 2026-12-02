@@ -4,7 +4,7 @@
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { isAttachableItemId, itemStorageAmount } from '../../src/game/content/itemCatalog.js';
-import { costumeById, hatById, outfitById } from '../../src/game/content/wardrobe.js';
+import { boatSkinById, costumeById, hatById, outfitById } from '../../src/game/content/wardrobe.js';
 import { ITEM_CAP } from '../../src/game/rules/logic.js';
 import type { Executor } from '../_db/client.js';
 import { at, jsonParam } from './json.js';
@@ -34,6 +34,7 @@ export interface MailRow {
   hats: string[];
   outfits: string[];
   costumes: string[];
+  boatSkins: string[];
   createdAt: string;
   readAt: string | null;
   claimedAt: string | null;
@@ -45,6 +46,7 @@ export interface ClaimableMail {
   hats: string[];
   outfits: string[];
   costumes: string[];
+  boatSkins: string[];
 }
 
 type RawMail = {
@@ -56,6 +58,7 @@ type RawMail = {
   hats: unknown;
   outfits: unknown;
   costumes: unknown;
+  boat_skins: unknown;
   created_at: Date | string;
   read_at: Date | string | null;
   claimed_at: Date | string | null;
@@ -112,25 +115,39 @@ function parseStoredCostumes(raw: unknown): string[] {
   return out;
 }
 
+function parseStoredBoatSkins(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const el of raw) {
+    if (typeof el === 'string' && el.length > 0 && !seen.has(el)) {
+      seen.add(el);
+      out.push(el);
+    }
+  }
+  return out;
+}
+
 const toMail = (r: RawMail): MailRow => ({
   id: Number(r.id), title: r.title, body: r.body, gold: Number(r.gold),
   items: parseStoredItems(r.items),
   hats: parseStoredHats(r.hats),
   outfits: parseStoredOutfits(r.outfits),
   costumes: parseStoredCostumes(r.costumes),
+  boatSkins: parseStoredBoatSkins(r.boat_skins),
   createdAt: iso(r.created_at)!, readAt: iso(r.read_at), claimedAt: iso(r.claimed_at),
 });
 
 /**
- * 본인 우편 목록(최근 순). 할 일이 남은 우편(골드·아이템·모자 첨부는 받기 전, 글은 읽기 전)은 모두 넣고,
+ * 본인 우편 목록(최근 순). 할 일이 남은 우편(골드·아이템·모자·의상·코스튬·배 스킨 첨부는 받기 전, 글은 읽기 전)은 모두 넣고,
  * 그 밖의 우편은 최근 MAIL_LIST_LIMIT통만 넣는다. 오래 쌓여도 받을 우편이 목록에서 빠지지 않는다.
  */
 export async function listMails(db: Executor, uid: string): Promise<MailRow[]> {
-  const { rows } = await db.execute<RawMail>(sql`select id, title, body, gold, items, hats, outfits, costumes, created_at, read_at, claimed_at
+  const { rows } = await db.execute<RawMail>(sql`select id, title, body, gold, items, hats, outfits, costumes, boat_skins, created_at, read_at, claimed_at
     from public.mails m
     where m.user_id = ${uid}
-      and (((m.gold > 0 or jsonb_array_length(m.items) > 0 or jsonb_array_length(m.hats) > 0 or jsonb_array_length(m.outfits) > 0 or jsonb_array_length(m.costumes) > 0) and m.claimed_at is null)
-        or (m.gold = 0 and jsonb_array_length(m.items) = 0 and jsonb_array_length(m.hats) = 0 and jsonb_array_length(m.outfits) = 0 and jsonb_array_length(m.costumes) = 0 and m.read_at is null)
+      and (((m.gold > 0 or jsonb_array_length(m.items) > 0 or jsonb_array_length(m.hats) > 0 or jsonb_array_length(m.outfits) > 0 or jsonb_array_length(m.costumes) > 0 or jsonb_array_length(m.boat_skins) > 0) and m.claimed_at is null)
+        or (m.gold = 0 and jsonb_array_length(m.items) = 0 and jsonb_array_length(m.hats) = 0 and jsonb_array_length(m.outfits) = 0 and jsonb_array_length(m.costumes) = 0 and jsonb_array_length(m.boat_skins) = 0 and m.read_at is null)
         or m.id in (select r.id from public.mails r where r.user_id = ${uid}
                     order by r.created_at desc, r.id desc limit ${MAIL_LIST_LIMIT}))
     order by m.created_at desc, m.id desc`);
@@ -143,16 +160,17 @@ export async function markMailRead(db: Executor, uid: string, id: number, nowISO
     where id = ${id} and user_id = ${uid} and read_at is null`);
 }
 
-/** 받을 수 있는 우편 보상 — 본인 우편이고 골드·아이템·모자가 있으며 아직 받지 않았을 때만 반환, 아니면 null */
+/** 받을 수 있는 우편 보상 — 본인 우편이고 첨부가 있으며 아직 받지 않았을 때만 반환, 아니면 null */
 export async function claimableMail(db: Executor, uid: string, id: number): Promise<ClaimableMail | null> {
-  const { rows } = await db.execute<{ gold: string | number; items: unknown; hats: unknown; outfits: unknown; costumes: unknown }>(sql`select gold, items, hats, outfits, costumes from public.mails
+  const { rows } = await db.execute<{ gold: string | number; items: unknown; hats: unknown; outfits: unknown; costumes: unknown; boat_skins: unknown }>(sql`select gold, items, hats, outfits, costumes, boat_skins from public.mails
     where id = ${id} and user_id = ${uid} and claimed_at is null
-      and (gold > 0 or jsonb_array_length(items) > 0 or jsonb_array_length(hats) > 0 or jsonb_array_length(outfits) > 0 or jsonb_array_length(costumes) > 0)`);
+      and (gold > 0 or jsonb_array_length(items) > 0 or jsonb_array_length(hats) > 0 or jsonb_array_length(outfits) > 0 or jsonb_array_length(costumes) > 0 or jsonb_array_length(boat_skins) > 0)`);
   if (!rows[0]) return null;
   return {
     gold: Number(rows[0].gold), items: parseStoredItems(rows[0].items),
     hats: parseStoredHats(rows[0].hats), outfits: parseStoredOutfits(rows[0].outfits),
     costumes: parseStoredCostumes(rows[0].costumes),
+    boatSkins: parseStoredBoatSkins(rows[0].boat_skins),
   };
 }
 
@@ -193,6 +211,7 @@ export interface MailRecipient {
   hats?: readonly string[];
   outfits?: readonly string[];
   costumes?: readonly string[];
+  boatSkins?: readonly string[];
 }
 export interface MailDraft {
   title: string;
@@ -202,9 +221,10 @@ export interface MailDraft {
   hats?: readonly string[];
   outfits?: readonly string[];
   costumes?: readonly string[];
+  boatSkins?: readonly string[];
 }
 
-export type DraftProblem = 'title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'empty' | 'recipients' | 'duplicate' | 'totalGold';
+export type DraftProblem = 'title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins' | 'empty' | 'recipients' | 'duplicate' | 'totalGold';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -242,6 +262,11 @@ export function normalizeMailCostumes(costumes: readonly string[] | undefined): 
   return costumes && costumes.length > 0 ? Array.from(new Set(costumes)).sort() : [];
 }
 
+/** 첨부 배 스킨 id 배열을 오름차순으로 정규화한다(중복 id는 제거). */
+export function normalizeMailBoatSkins(boatSkins: readonly string[] | undefined): string[] {
+  return boatSkins && boatSkins.length > 0 ? Array.from(new Set(boatSkins)).sort() : [];
+}
+
 function itemsValid(items: readonly MailItemAttachment[]): boolean {
   const seen = new Set<string>();
   for (const item of items) {
@@ -277,6 +302,13 @@ function costumesValid(costumes: readonly string[]): boolean {
   return true;
 }
 
+function boatSkinsValid(boatSkins: readonly string[]): boolean {
+  for (const id of boatSkins) {
+    if (typeof id !== 'string' || !boatSkinById(id)) return false;
+  }
+  return true;
+}
+
 const recipientGold = (r: MailRecipient): number => r.gold ?? 0;
 const recipientItems = (r: MailRecipient, draftItems?: readonly MailItemAttachment[]): readonly MailItemAttachment[] =>
   r.items ?? draftItems ?? [];
@@ -286,6 +318,8 @@ const recipientOutfits = (r: MailRecipient, draftOutfits?: readonly string[]): r
   r.outfits ?? draftOutfits ?? [];
 const recipientCostumes = (r: MailRecipient, draftCostumes?: readonly string[]): readonly string[] =>
   r.costumes ?? draftCostumes ?? [];
+const recipientBoatSkins = (r: MailRecipient, draftBoatSkins?: readonly string[]): readonly string[] =>
+  r.boatSkins ?? draftBoatSkins ?? [];
 
 /** 정규화된 중복 수신자 uid 목록을 반환한다 */
 export function duplicateRecipientIds(recipients: readonly MailRecipient[]): string[] {
@@ -329,12 +363,16 @@ export function draftProblems(draft: MailDraft): DraftProblem[] {
   const invalidDraftCostumes = draft.costumes !== undefined && !costumesValid(draft.costumes);
   const invalidRecipientCostumes = draft.recipients.some(r => !costumesValid(recipientCostumes(r, draft.costumes)));
   if (invalidDraftCostumes || invalidRecipientCostumes) out.push('costumes');
+  const invalidDraftBoatSkins = draft.boatSkins !== undefined && !boatSkinsValid(draft.boatSkins);
+  const invalidRecipientBoatSkins = draft.recipients.some(r => !boatSkinsValid(recipientBoatSkins(r, draft.boatSkins)));
+  if (invalidDraftBoatSkins || invalidRecipientBoatSkins) out.push('boatSkins');
   if (draft.recipients.some(r =>
     recipientGold(r) === 0
     && recipientItems(r, draft.items).length === 0
     && recipientHats(r, draft.hats).length === 0
     && recipientOutfits(r, draft.outfits).length === 0
     && recipientCostumes(r, draft.costumes).length === 0
+    && recipientBoatSkins(r, draft.boatSkins).length === 0
   )) {
     out.push('empty');
   }
@@ -354,7 +392,7 @@ export interface SendPreview {
   missing: string[];
 }
 
-function recipientRows(draft: MailDraft): { userId: string; gold: number; items: MailItemAttachment[]; hats: string[]; outfits: string[]; costumes: string[] }[] {
+function recipientRows(draft: MailDraft): { userId: string; gold: number; items: MailItemAttachment[]; hats: string[]; outfits: string[]; costumes: string[]; boatSkins: string[] }[] {
   return draft.recipients.map(r => ({
     userId: r.userId,
     gold: recipientGold(r),
@@ -362,6 +400,7 @@ function recipientRows(draft: MailDraft): { userId: string; gold: number; items:
     hats: normalizeMailHats(recipientHats(r, draft.hats)),
     outfits: normalizeMailOutfits(recipientOutfits(r, draft.outfits)),
     costumes: normalizeMailCostumes(recipientCostumes(r, draft.costumes)),
+    boatSkins: normalizeMailBoatSkins(recipientBoatSkins(r, draft.boatSkins)),
   }));
 }
 
@@ -369,7 +408,7 @@ function recipientRows(draft: MailDraft): { userId: string; gold: number; items:
 export async function previewMails(db: Executor, draft: MailDraft): Promise<SendPreview> {
   const payload = recipientRows(draft);
   const { rows } = await db.execute<{ id: string }>(sql`select r."userId"::text as id
-    from json_to_recordset(${jsonParam(payload)}) as r("userId" uuid, gold bigint, items jsonb, hats jsonb, outfits jsonb, costumes jsonb)
+    from json_to_recordset(${jsonParam(payload)}) as r("userId" uuid, gold bigint, items jsonb, hats jsonb, outfits jsonb, costumes jsonb, "boatSkins" jsonb)
     join auth.users u on u.id = r."userId"`);
   const found = new Set(rows.map(r => r.id.toLowerCase()));
   const present = draft.recipients.filter(r => found.has(r.userId.toLowerCase()));
@@ -388,9 +427,9 @@ export async function previewMails(db: Executor, draft: MailDraft): Promise<Send
 export async function sendMails(db: Executor, draft: MailDraft, nowISO: string): Promise<number> {
   const payload = recipientRows(draft);
   const { rows } = await db.execute<{ n: number }>(sql`with ins as (
-      insert into public.mails (user_id, title, body, gold, items, hats, outfits, costumes, created_at)
-      select r."userId", ${draft.title.trim()}, ${draft.body.trim()}, r.gold, r.items, r.hats, r.outfits, r.costumes, ${at(nowISO)}
-      from json_to_recordset(${jsonParam(payload)}) as r("userId" uuid, gold bigint, items jsonb, hats jsonb, outfits jsonb, costumes jsonb)
+      insert into public.mails (user_id, title, body, gold, items, hats, outfits, costumes, boat_skins, created_at)
+      select r."userId", ${draft.title.trim()}, ${draft.body.trim()}, r.gold, r.items, r.hats, r.outfits, r.costumes, r."boatSkins", ${at(nowISO)}
+      from json_to_recordset(${jsonParam(payload)}) as r("userId" uuid, gold bigint, items jsonb, hats jsonb, outfits jsonb, costumes jsonb, "boatSkins" jsonb)
       join auth.users u on u.id = r."userId"
       returning 1)
     select count(*)::int as n from ins`);
@@ -407,6 +446,7 @@ export interface IdempotentMailRequest {
   hats?: readonly string[];
   outfits?: readonly string[];
   costumes?: readonly string[];
+  boatSkins?: readonly string[];
 }
 
 /** 멱등 키 기준으로 단건 우편을 발송한다. 이미 같은 (user_id, idempotency_key)가 있으면 건너뛰고 실제 삽입 여부를 반환한다 */
@@ -438,6 +478,9 @@ export async function sendIdempotentMail(
   const rawCostumes = req.costumes ?? [];
   const hasInvalidRawCostume = rawCostumes.some(id => typeof id !== 'string' || !costumeById(id));
   const costumes = hasInvalidRawCostume ? [] : Array.from(new Set(rawCostumes));
+  const rawBoatSkins = req.boatSkins ?? [];
+  const hasInvalidRawBoatSkin = rawBoatSkins.some(id => typeof id !== 'string' || !boatSkinById(id));
+  const boatSkins = hasInvalidRawBoatSkin ? [] : Array.from(new Set(rawBoatSkins));
   const problems = draftProblems({
     title: req.title,
     body: req.body,
@@ -448,14 +491,15 @@ export async function sendIdempotentMail(
       ...(rawHats.length > 0 ? { hats: hasInvalidRawHat ? rawHats : hats } : {}),
       ...(rawOutfits.length > 0 ? { outfits: hasInvalidRawOutfit ? rawOutfits : outfits } : {}),
       ...(rawCostumes.length > 0 ? { costumes: hasInvalidRawCostume ? rawCostumes : costumes } : {}),
+      ...(rawBoatSkins.length > 0 ? { boatSkins: hasInvalidRawBoatSkin ? rawBoatSkins : boatSkins } : {}),
     }],
   });
   if (problems.length > 0) {
     throw new Error(`invalid idempotent mail: ${problems.join(', ')}`);
   }
   const { rows } = await db.execute<{ id: string | number }>(sql`
-    insert into public.mails (user_id, idempotency_key, title, body, gold, items, hats, outfits, costumes, created_at)
-    values (${req.userId}::uuid, ${idempotencyKey}, ${req.title.trim()}, ${req.body.trim()}, ${req.gold}, ${JSON.stringify(items)}::jsonb, ${JSON.stringify(hats)}::jsonb, ${JSON.stringify(outfits)}::jsonb, ${JSON.stringify(costumes)}::jsonb, ${at(nowISO)})
+    insert into public.mails (user_id, idempotency_key, title, body, gold, items, hats, outfits, costumes, boat_skins, created_at)
+    values (${req.userId}::uuid, ${idempotencyKey}, ${req.title.trim()}, ${req.body.trim()}, ${req.gold}, ${JSON.stringify(items)}::jsonb, ${JSON.stringify(hats)}::jsonb, ${JSON.stringify(outfits)}::jsonb, ${JSON.stringify(costumes)}::jsonb, ${JSON.stringify(boatSkins)}::jsonb, ${at(nowISO)})
     on conflict (user_id, idempotency_key) where idempotency_key is not null do nothing
     returning id
   `);
@@ -467,7 +511,7 @@ export async function hasRecentDuplicateMail(db: Executor, draft: MailDraft, now
   const payload = recipientRows(draft);
   const { rows } = await db.execute<{ found: boolean }>(sql`select exists (
       select 1
-      from json_to_recordset(${jsonParam(payload)}) as r("userId" uuid, gold bigint, items jsonb, hats jsonb, outfits jsonb, costumes jsonb)
+      from json_to_recordset(${jsonParam(payload)}) as r("userId" uuid, gold bigint, items jsonb, hats jsonb, outfits jsonb, costumes jsonb, "boatSkins" jsonb)
       where exists (
         select 1 from public.mails m
         where m.user_id = r."userId"
@@ -478,6 +522,7 @@ export async function hasRecentDuplicateMail(db: Executor, draft: MailDraft, now
           and m.hats = r.hats
           and m.outfits = r.outfits
           and m.costumes = r.costumes
+          and m.boat_skins = r."boatSkins"
           and m.created_at >= ${at(nowISO)} - interval '10 minutes'
           and m.created_at <= ${at(nowISO)}
       )
@@ -503,7 +548,7 @@ export async function allPlayerIds(db: Executor): Promise<string[]> {
 /** 보낼 대상 — 지정한 계정마다 금액·첨부, 또는 전체 플레이어에게 같은 금액·첨부 */
 export type MailTarget =
   | { kind: 'users'; recipients: readonly MailRecipient[] }
-  | { kind: 'all'; gold?: number; items?: readonly MailItemAttachment[]; hats?: readonly string[]; outfits?: readonly string[]; costumes?: readonly string[] };
+  | { kind: 'all'; gold?: number; items?: readonly MailItemAttachment[]; hats?: readonly string[]; outfits?: readonly string[]; costumes?: readonly string[]; boatSkins?: readonly string[] };
 
 export interface MailRequest {
   title: string;
@@ -513,6 +558,7 @@ export interface MailRequest {
   hats?: readonly string[];
   outfits?: readonly string[];
   costumes?: readonly string[];
+  boatSkins?: readonly string[];
   idempotencyKey?: string;
 }
 
@@ -537,6 +583,7 @@ function mailFingerprint(req: MailRequest): string {
       hats: normalizeMailHats(req.target.hats ?? req.hats),
       outfits: normalizeMailOutfits(req.target.outfits ?? req.outfits),
       costumes: normalizeMailCostumes(req.target.costumes ?? req.costumes),
+      boatSkins: normalizeMailBoatSkins(req.target.boatSkins ?? req.boatSkins),
     }
     : {
       kind: 'users',
@@ -547,6 +594,7 @@ function mailFingerprint(req: MailRequest): string {
         hats: normalizeMailHats(recipientHats(r, req.hats)),
         outfits: normalizeMailOutfits(recipientOutfits(r, req.outfits)),
         costumes: normalizeMailCostumes(recipientCostumes(r, req.costumes)),
+        boatSkins: normalizeMailBoatSkins(recipientBoatSkins(r, req.boatSkins)),
       })),
     };
   return JSON.stringify({ title: req.title.trim(), body: req.body.trim(), target });
@@ -562,6 +610,7 @@ function quickRequestProblems(req: MailRequest): { problems: DraftProblem[]; dup
       ...(req.hats !== undefined ? { hats: req.hats } : {}),
       ...(req.outfits !== undefined ? { outfits: req.outfits } : {}),
       ...(req.costumes !== undefined ? { costumes: req.costumes } : {}),
+      ...(req.boatSkins !== undefined ? { boatSkins: req.boatSkins } : {}),
     };
     const problems = draftProblems(draft);
     if (problems.length > 0) {
@@ -574,6 +623,7 @@ function quickRequestProblems(req: MailRequest): { problems: DraftProblem[]; dup
   const hats = req.target.hats ?? req.hats;
   const outfits = req.target.outfits ?? req.outfits;
   const costumes = req.target.costumes ?? req.costumes;
+  const boatSkins = req.target.boatSkins ?? req.boatSkins;
   const problems = draftProblems({
     title: req.title,
     body: req.body,
@@ -584,11 +634,13 @@ function quickRequestProblems(req: MailRequest): { problems: DraftProblem[]; dup
       ...(hats !== undefined ? { hats } : {}),
       ...(outfits !== undefined ? { outfits } : {}),
       ...(costumes !== undefined ? { costumes } : {}),
+      ...(boatSkins !== undefined ? { boatSkins } : {}),
     }],
     ...(req.items !== undefined ? { items: req.items } : {}),
     ...(req.hats !== undefined ? { hats: req.hats } : {}),
     ...(req.outfits !== undefined ? { outfits: req.outfits } : {}),
     ...(req.costumes !== undefined ? { costumes: req.costumes } : {}),
+    ...(req.boatSkins !== undefined ? { boatSkins: req.boatSkins } : {}),
   });
   return problems.length > 0 ? { problems } : null;
 }
@@ -600,6 +652,7 @@ async function draftOf(db: Executor, req: MailRequest): Promise<MailDraft> {
     const hats = req.target.hats ?? req.hats;
     const outfits = req.target.outfits ?? req.outfits;
     const costumes = req.target.costumes ?? req.costumes;
+    const boatSkins = req.target.boatSkins ?? req.boatSkins;
     const recipients = (await allPlayerIds(db)).map(userId => ({
       userId,
       gold,
@@ -607,6 +660,7 @@ async function draftOf(db: Executor, req: MailRequest): Promise<MailDraft> {
       ...(hats !== undefined ? { hats } : {}),
       ...(outfits !== undefined ? { outfits } : {}),
       ...(costumes !== undefined ? { costumes } : {}),
+      ...(boatSkins !== undefined ? { boatSkins } : {}),
     }));
     return {
       title: req.title,
@@ -616,6 +670,7 @@ async function draftOf(db: Executor, req: MailRequest): Promise<MailDraft> {
       ...(hats !== undefined ? { hats } : {}),
       ...(outfits !== undefined ? { outfits } : {}),
       ...(costumes !== undefined ? { costumes } : {}),
+      ...(boatSkins !== undefined ? { boatSkins } : {}),
     };
   }
   return {
@@ -626,6 +681,7 @@ async function draftOf(db: Executor, req: MailRequest): Promise<MailDraft> {
     ...(req.hats !== undefined ? { hats: req.hats } : {}),
     ...(req.outfits !== undefined ? { outfits: req.outfits } : {}),
     ...(req.costumes !== undefined ? { costumes: req.costumes } : {}),
+    ...(req.boatSkins !== undefined ? { boatSkins: req.boatSkins } : {}),
   };
 }
 
@@ -761,7 +817,7 @@ function parseRawOutfits(raw: unknown): string[] | null {
 /** 요청 본문을 보내기 요청으로 읽는다. 형태가 틀리면 null — 값의 범위 검증은 draftProblems가 한다 */
 export function parseMailRequest(raw: unknown): MailRequest | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { title, body, target, idempotencyKey, items, hats, outfits, costumes } = raw as Record<string, unknown>;
+  const { title, body, target, idempotencyKey, items, hats, outfits, costumes, boatSkins } = raw as Record<string, unknown>;
   if (typeof title !== 'string' || typeof body !== 'string' || typeof target !== 'object' || target === null) return null;
   if (idempotencyKey !== undefined && (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length === 0 || idempotencyKey.length > 128)) {
     return null;
@@ -789,6 +845,12 @@ export function parseMailRequest(raw: unknown): MailRequest | null {
     const parsed = parseRawOutfits(costumes);
     if (!parsed) return null;
     topCostumesProp = { costumes: parsed };
+  }
+  let topBoatSkinsProp: { boatSkins: string[] } | Record<string, never> = {};
+  if (boatSkins !== undefined) {
+    const parsed = parseRawOutfits(boatSkins);
+    if (!parsed) return null;
+    topBoatSkinsProp = { boatSkins: parsed };
   }
   const keyProp = typeof idempotencyKey === 'string' ? { idempotencyKey: idempotencyKey.trim() } : {};
   const t = target as Record<string, unknown>;
@@ -818,17 +880,23 @@ export function parseMailRequest(raw: unknown): MailRequest | null {
       if (!parsed) return null;
       targetCostumesProp = { costumes: parsed };
     }
+    let targetBoatSkinsProp: { boatSkins: string[] } | Record<string, never> = {};
+    if (t.boatSkins !== undefined) {
+      const parsed = parseRawOutfits(t.boatSkins);
+      if (!parsed) return null;
+      targetBoatSkinsProp = { boatSkins: parsed };
+    }
     return {
       title, body,
-      target: { kind: 'all', gold: t.gold ?? 0, ...targetItemsProp, ...targetHatsProp, ...targetOutfitsProp, ...targetCostumesProp },
-      ...topItemsProp, ...topHatsProp, ...topOutfitsProp, ...topCostumesProp, ...keyProp,
+      target: { kind: 'all', gold: t.gold ?? 0, ...targetItemsProp, ...targetHatsProp, ...targetOutfitsProp, ...targetCostumesProp, ...targetBoatSkinsProp },
+      ...topItemsProp, ...topHatsProp, ...topOutfitsProp, ...topCostumesProp, ...topBoatSkinsProp, ...keyProp,
     };
   }
   if (t.kind !== 'users' || !Array.isArray(t.recipients)) return null;
   const recipients: MailRecipient[] = [];
   for (const r of t.recipients) {
     if (typeof r !== 'object' || r === null) return null;
-    const { userId, gold, items: rItemsRaw, hats: rHatsRaw, outfits: rOutfitsRaw, costumes: rCostumesRaw } = r as Record<string, unknown>;
+    const { userId, gold, items: rItemsRaw, hats: rHatsRaw, outfits: rOutfitsRaw, costumes: rCostumesRaw, boatSkins: rBoatSkinsRaw } = r as Record<string, unknown>;
     if (typeof userId !== 'string') return null;
     if (gold !== undefined && typeof gold !== 'number') return null;
     let rItemsProp: { items: MailItemAttachment[] } | Record<string, never> = {};
@@ -855,11 +923,17 @@ export function parseMailRequest(raw: unknown): MailRequest | null {
       if (!parsed) return null;
       rCostumesProp = { costumes: parsed };
     }
-    recipients.push({ userId, gold: gold ?? 0, ...rItemsProp, ...rHatsProp, ...rOutfitsProp, ...rCostumesProp });
+    let rBoatSkinsProp: { boatSkins: string[] } | Record<string, never> = {};
+    if (rBoatSkinsRaw !== undefined) {
+      const parsed = parseRawOutfits(rBoatSkinsRaw);
+      if (!parsed) return null;
+      rBoatSkinsProp = { boatSkins: parsed };
+    }
+    recipients.push({ userId, gold: gold ?? 0, ...rItemsProp, ...rHatsProp, ...rOutfitsProp, ...rCostumesProp, ...rBoatSkinsProp });
   }
   return {
     title, body, target: { kind: 'users', recipients },
-    ...topItemsProp, ...topHatsProp, ...topOutfitsProp, ...topCostumesProp, ...keyProp,
+    ...topItemsProp, ...topHatsProp, ...topOutfitsProp, ...topCostumesProp, ...topBoatSkinsProp, ...keyProp,
   };
 }
 
@@ -869,7 +943,7 @@ export interface SentMailRow extends MailRow { userId: string }
 
 /** 최근 보낸 우편(관리자) */
 export async function recentSentMails(db: Executor, limit = 200): Promise<SentMailRow[]> {
-  const { rows } = await db.execute<RawMail & { user_id: string }>(sql`select id, user_id::text as user_id, title, body, gold, items, hats, outfits, costumes,
+  const { rows } = await db.execute<RawMail & { user_id: string }>(sql`select id, user_id::text as user_id, title, body, gold, items, hats, outfits, costumes, boat_skins,
     created_at, read_at, claimed_at from public.mails order by created_at desc, id desc limit ${limit}`);
   return rows.map(r => ({ ...toMail(r), userId: r.user_id }));
 }
