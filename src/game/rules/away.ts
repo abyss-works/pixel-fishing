@@ -5,10 +5,12 @@ import type { RarityId } from '../content/rarity.js';
 import { fishById } from '../content/fish.js';
 import type { FormId } from '../content/fish.js';
 import { BOATS } from '../content/boats.js';
+import { powerReqOf } from '../content/spots.js';
 import type { SpotId } from '../content/spots.js';
 import { priceOf } from './logic.js';
 import type { GameState } from './logic.js';
 import { isEventCatchPayload } from './catchPipeline.js';
+import { famePowerBonusOf, powerOfLevel, zonesFor } from './stats.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -65,6 +67,7 @@ export interface AwaySummary extends AwayWindow {
 
 export type AwayTip =
   | { kind: 'sell'; fullAfterMs: number }
+  | { kind: 'underpowered'; power: number; req: number }
   | { kind: 'fame'; boat: number; left: number; etaMs: number | null };
 
 /** 결과 카드를 띄울 만큼 오래 비웠는가 */
@@ -193,11 +196,18 @@ export function summarizeAway(events: readonly AwayEvent[], window: AwayWindow):
   };
 }
 
-/** "다음엔" 조언 — 가방이 찼으면 판매 권유, 다음 배의 명성 조건이 남았으면 남은 양과 지금 속도의 예상 시간.
- *  해당하지 않는 조언은 뺀다 */
-export function awayTips(summary: AwaySummary, state: Pick<GameState, 'fame' | 'boat'>): AwayTip[] {
+/** "다음엔" 조언 — 가방이 찼으면 판매 권유, 방치 해역 요구 파워 미달이면 파워 부족 안내,
+ *  다음 배의 명성 조건이 남았으면 남은 양과 지금 속도의 예상 시간. 해당하지 않는 조언은 뺀다 */
+export function awayTips(summary: AwaySummary, state: Pick<GameState, 'fame' | 'boat' | 'rod'>): AwayTip[] {
   const tips: AwayTip[] = [];
   if (summary.bagFullAfterMs !== null) tips.push({ kind: 'sell', fullAfterMs: summary.bagFullAfterMs });
+  if (summary.spot) {
+    const req = powerReqOf(summary.spot);
+    if (req > 0) {
+      const power = powerOfLevel(state.rod) + famePowerBonusOf(state.fame);
+      if (zonesFor(power, req).mult > 1) tips.push({ kind: 'underpowered', power, req });
+    }
+  }
   // BOATS는 tier 1부터 차례로 놓여 지금 배(tier = state.boat)의 다음 배가 BOATS[state.boat]다
   const next = BOATS[state.boat];
   const left = next ? next.fameReq - state.fame : 0;

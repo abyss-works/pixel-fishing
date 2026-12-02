@@ -49,12 +49,18 @@ export function bagTimelineText(s: AwaySummary): string {
 
 /** "다음엔" 조언 한 줄 */
 export function awayTipText(tip: AwayTip): string {
-  if (tip.kind === 'sell') {
-    const when = tip.fullAfterMs < MINUTE ? '떠날 때 가방이 이미 차 있었어요.' : `이번엔 ${awayDuration(tip.fullAfterMs)} 만에 가방이 찼어요.`;
-    return `${when} 오래 비울 땐 먼저 팔고 가세요.`;
+  switch (tip.kind) {
+    case 'sell': {
+      const when = tip.fullAfterMs < MINUTE ? '떠날 때 가방이 이미 차 있었어요.' : `이번엔 ${awayDuration(tip.fullAfterMs)} 만에 가방이 찼어요.`;
+      return `${when} 오래 비울 땐 먼저 팔고 가세요.`;
+    }
+    case 'underpowered':
+      return '파워가 모자라 희귀한 물고기가 덜 걸렸으니, 낚싯대를 강화하거나 알맞은 해역에서 낚시해 보세요.';
+    case 'fame': {
+      const eta = tip.etaMs === null ? '' : ` 지금 속도면 약 ${fmtMinutes(Math.max(1, Math.ceil(tip.etaMs / MINUTE)))}이에요.`;
+      return `다음 배 ${boatNameOf(tip.boat)}까지 명성 ${fmtNum(tip.left)} 남았어요.${eta}`;
+    }
   }
-  const eta = tip.etaMs === null ? '' : ` 지금 속도면 약 ${fmtMinutes(Math.max(1, Math.ceil(tip.etaMs / MINUTE)))}이에요.`;
-  return `다음 배 ${boatNameOf(tip.boat)}까지 명성 ${fmtNum(tip.left)} 남았어요.${eta}`;
 }
 
 /** 기간 — "14:02 ~ 16:16". 날짜가 다르면 앞에 월/일을 붙인다 */
