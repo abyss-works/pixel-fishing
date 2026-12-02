@@ -88,7 +88,7 @@ const WRITES: Record<string, Write> = {
   letterHandled,
   revokeSessions,
   notices: ({ db }, body, adminId, role) => notices(db, body, adminId, role),
-  events: (store, body, adminId) => eventsWrite(store, body, adminId),
+  events: (store, body, adminId, role) => eventsWrite(store, body, adminId, role),
   coupons: couponsWrite,
   staffBadge,
   integrityRelease,
@@ -500,8 +500,8 @@ async function notices(db: Executor, raw: unknown, adminId: string, role: read.A
   }
 }
 
-/** 라이브 이벤트 생성·수정·조기 종료·삭제·당첨 추첨(당첨자 우편 발송 포함) */
-async function eventsWrite({ db, withTransaction }: Database, raw: unknown, adminId: string): Promise<unknown> {
+/** 라이브 이벤트 생성·수정·조기 종료·삭제·당첨 추첨(당첨자 우편 발송·감사 로그 포함) */
+async function eventsWrite({ db, withTransaction }: Database, raw: unknown, adminId: string, role: read.AdminRole): Promise<unknown> {
   const body = (raw !== null && typeof raw === 'object' ? raw : {}) as { op?: unknown; id?: unknown };
   const parseId = (): string => {
     if (typeof body.id !== 'string' || !EVENT_ID_PATTERN.test(body.id.trim())) throw new ApiError(400, 'bad-event');
@@ -512,26 +512,74 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
     case 'create': {
       const draft = parseEventCreateDraft(body);
       if (!draft) throw new ApiError(400, 'bad-event');
-      const event = await dbWrite(() => createAdminEvent(db, draft));
+      const event = await dbWrite(() => withTransaction(async tx => {
+        const created = await createAdminEvent(tx, draft);
+        if (created === 'duplicate') return 'duplicate' as const;
+        await read.insertAdminAuditLog(tx, {
+          actorId: adminId,
+          actorRole: role,
+          action: 'events.create',
+          targetId: null,
+          reason: created.id,
+          detail: { eventId: created.id, kind: created.kind, title: created.title, active: created.active },
+        });
+        return created;
+      }));
       if (event === 'duplicate') throw new ApiError(409, 'duplicate-event');
       return { event };
     }
     case 'update': {
       const draft = parseEventUpdateDraft(body);
       if (!draft) throw new ApiError(400, 'bad-event');
-      const event = await dbWrite(() => updateAdminEvent(db, draft));
+      const event = await dbWrite(() => withTransaction(async tx => {
+        const updated = await updateAdminEvent(tx, draft);
+        if (!updated) return null;
+        await read.insertAdminAuditLog(tx, {
+          actorId: adminId,
+          actorRole: role,
+          action: 'events.update',
+          targetId: null,
+          reason: updated.id,
+          detail: { eventId: updated.id, kind: updated.kind, title: updated.title, active: updated.active },
+        });
+        return updated;
+      }));
       if (!event) throw new ApiError(404, 'no-event');
       return { event };
     }
     case 'end': {
       const id = parseId();
-      const event = await dbWrite(() => endAdminEventNow(db, id));
+      const event = await dbWrite(() => withTransaction(async tx => {
+        const ended = await endAdminEventNow(tx, id);
+        if (!ended) return null;
+        await read.insertAdminAuditLog(tx, {
+          actorId: adminId,
+          actorRole: role,
+          action: 'events.end',
+          targetId: null,
+          reason: ended.id,
+          detail: { eventId: ended.id, endsAt: ended.endsAt },
+        });
+        return ended;
+      }));
       if (!event) throw new ApiError(404, 'no-event');
       return { event };
     }
     case 'delete': {
       const id = parseId();
-      const deleted = await dbWrite(() => deleteAdminEvent(db, id));
+      const deleted = await dbWrite(() => withTransaction(async tx => {
+        const removed = await deleteAdminEvent(tx, id);
+        if (!removed) return false;
+        await read.insertAdminAuditLog(tx, {
+          actorId: adminId,
+          actorRole: role,
+          action: 'events.delete',
+          targetId: null,
+          reason: id,
+          detail: { eventId: id },
+        });
+        return true;
+      }));
       if (!deleted) throw new ApiError(404, 'no-event');
       return { deleted: true, id };
     }
@@ -540,6 +588,23 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
       if (!input) throw new ApiError(400, 'bad-event');
       const outcome = await dbWrite(() => drawEventWinners(withTransaction, { ...input, drawnBy: adminId }, new Date().toISOString()));
       if (outcome === 'no-event') throw new ApiError(404, 'no-event');
+      if (outcome === 'event-still-active') throw new ApiError(409, 'event-still-active');
+      if (outcome === 'already-drawn') throw new ApiError(409, 'already-drawn');
+      await dbWrite(() => read.insertAdminAuditLog(db, {
+        actorId: adminId,
+        actorRole: role,
+        action: 'events.draw',
+        targetId: null,
+        reason: input.eventId,
+        detail: {
+          eventId: input.eventId,
+          seed: outcome.seed,
+          eligibleCount: outcome.eligibleCount,
+          drawnCount: outcome.draws.length,
+          rewardKind: input.rewardKind,
+          gold: input.gold,
+        },
+      }));
       for (const draw of outcome.draws) {
         notifyUser(draw.userId, { t: 'mail' });
       }
