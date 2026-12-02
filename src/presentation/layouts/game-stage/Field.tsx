@@ -114,7 +114,7 @@ function presentEvent(event: FieldEvent, setToast: Props['setToast'], game: Game
     case 'line-cut':
       sendNotice(setToast, {
         kind: 'catch.lineCut',
-        text: '이 해역에서는 낚싯대 파워가 모자라요. 희귀한 물고기가 덜 걸리고 입질이 늦어져요. 작업대나 공방에서 낚싯대를 강화해 주세요.',
+        text: '이 해역은 낚싯대 파워가 모자라 희귀한 물고기가 덜 걸리고 판정 칸이 열리지 않아요.',
         toastText: '낚싯대 파워가 모자라요.',
         cooldownKey: `catch.lineCut:${getSpotState().zone ?? region}`,
       });
@@ -406,6 +406,15 @@ export default function Field({
       {status.lead}
       {/* 판정 영역 설명 줄은 입력을 받지 않는 띠의 생략 글자라 툴팁 없이 숨기기만 한다 */}
       {status.judge && <span className={cx('block', HEADER_ROWS_OMIT_CLASS)}>{status.judge}</span>}
+      {snapshot.underpowered && (
+        <span className="block text-orange">
+          {`파워 부족 ${snapshot.underpowered.power}`}
+          {!mobile && <span className={HEADER_ROWS_OMIT_CLASS}>{' '}</span>}
+          {'/'}
+          {!mobile && <span className={HEADER_ROWS_OMIT_CLASS}>{' '}</span>}
+          {snapshot.underpowered.req}
+        </span>
+      )}
     </HudPanel>
   );
 
