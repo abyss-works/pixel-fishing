@@ -27,6 +27,7 @@ import {
   filterRecipeCatalog,
   filterSpotCatalog,
   filterZoneCatalog,
+  outfitSourceLabel,
 } from './contentCatalog';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -131,6 +132,12 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(w.outfits).toHaveLength(6);
     expect(w.starterOutfitCount).toBe(1);
     expect(w.goldOutfitCount).toBe(5);
+    expect(w.eventOutfitCount).toBe(OUTFITS.filter(o => o.source !== 'starter' && o.source !== 'gold').length);
+    expect(outfitSourceLabel('starter')).toBe('기본');
+    expect(outfitSourceLabel('gold')).toBe('골드');
+    expect(outfitSourceLabel('event' as typeof OUTFITS[number]['source'])).toBe('이벤트');
+    expect(w.outfits.find(o => o.id === 'base')?.sourceLabel).toBe('기본');
+    expect(w.outfits.find(o => o.id === 'raincoat')?.sourceLabel).toBe('골드');
     expect(w.costumes.map(c => c.id)).toEqual(['snowman']);
     expect(w.defaultLook).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
     const wardrobeSummary = CONTENT_AXES.find(a => a.id === 'wardrobe')?.summary ?? '';

@@ -15,8 +15,13 @@ const EVENT_HAT_UNOWNED_HINT: Readonly<Record<string, string>> = {
 };
 const EVENT_HAT_OWNED_HINT: Readonly<Record<string, string>> = {
   'santa-hat': '겨울 이벤트 접속 선물',
+  'event-hat-angler-champion': '강태공 선수권 대회 1위 보상',
 };
 const DEFAULT_EVENT_HAT_UNOWNED_HINT = '이벤트에서 얻을 수 있는 한정 모자예요.';
+const EVENT_OUTFIT_OWNED_HINT: Readonly<Record<string, string>> = {
+  'angler-champion-vest': '강태공 선수권 대회 1위 보상',
+};
+const DEFAULT_EVENT_OUTFIT_OWNED_HINT = '강태공 선수권 대회 1위 보상';
 
 export interface HatDisplayInfo {
   id: string;
@@ -54,6 +59,14 @@ export function outfitName(id: string): string {
 /** 옷 탭 의상 격자 — 기본과 유료 5종, 6칸 */
 export const OUTFIT_GRID: readonly Outfit[] = OUTFITS;
 
+/** 옷장 의상 목록에 보이는 의상 — 보유하지 않은 이벤트 한정 의상은 목록에서 뺀다 */
+export function visibleOutfits(
+  game: Pick<GameState, 'outfits'>,
+  outfits: readonly Outfit[] = OUTFITS,
+): readonly Outfit[] {
+  return outfits.filter(o => o.source === 'starter' || o.source === 'gold' || game.outfits.includes(o.id));
+}
+
 export type OutfitActionKind = 'wear' | 'buy';
 
 export interface OutfitDetail {
@@ -67,23 +80,45 @@ export interface OutfitDetail {
   action: OutfitActionKind;
   /** 사기를 막는 이유 문구. 살 수 있거나 사기 버튼이 아니면 null */
   buyBlock: string | null;
+  /** 이벤트 의상의 획득 출처 안내. 기본·골드 의상이면 null */
+  eventHint: string | null;
 }
 
 /** 의상 카드의 이름·가격·버튼 판정 */
-export function outfitDetail(game: GameState, id: string): OutfitDetail {
-  const outfit = outfitById(id) ?? OUTFITS[0];
+export function outfitDetail(
+  game: GameState,
+  id: string,
+  outfits: readonly Outfit[] = OUTFITS,
+): OutfitDetail {
+  const outfit = (outfits === OUTFITS ? outfitById(id) : outfits.find(o => o.id === id)) ?? outfits[0] ?? OUTFITS[0];
+  const isEventOutfit = outfit.source !== 'starter' && outfit.source !== 'gold';
   const owned = outfit.source === 'starter' || game.outfits.includes(outfit.id);
   const worn = game.look.outfit === outfit.id;
+  const eventHint = isEventOutfit
+    ? (EVENT_OUTFIT_OWNED_HINT[outfit.id] ?? DEFAULT_EVENT_OUTFIT_OWNED_HINT)
+    : null;
   if (owned) {
     return {
-      name: outfit.name, source: outfit.source, price: outfit.price, owned, worn,
-      action: 'wear', buyBlock: null,
+      name: outfit.name,
+      source: outfit.source,
+      price: isEventOutfit ? 0 : outfit.price,
+      owned,
+      worn,
+      action: 'wear',
+      buyBlock: null,
+      eventHint,
     };
   }
   const check = canBuyOutfit(game, outfit.id);
   return {
-    name: outfit.name, source: outfit.source, price: outfit.price, owned, worn,
-    action: 'buy', buyBlock: check.ok ? null : REJECT_TEXT[check.reason],
+    name: outfit.name,
+    source: outfit.source,
+    price: outfit.price,
+    owned,
+    worn,
+    action: 'buy',
+    buyBlock: check.ok ? null : REJECT_TEXT[check.reason],
+    eventHint,
   };
 }
 
@@ -177,8 +212,12 @@ function resolveHatUnlock(game: GameState, hat: Hat): HatDetail['unlock'] {
 }
 
 /** 모자 상세 칸의 이름·가격·버튼 판정 */
-export function hatDetail(game: GameState, hatId: string): HatDetail {
-  const hat = hatById(hatId)!;
+export function hatDetail(
+  game: GameState,
+  hatId: string,
+  catalog?: readonly Hat[],
+): HatDetail {
+  const hat = (catalog ? catalog.find(h => h.id === hatId) : hatById(hatId))!;
   const owned = game.hats.includes(hat.id);
   const worn = game.look.hat === hat.id;
   const unlock = isAchievementHat(hat) ? resolveHatUnlock(game, hat) : null;

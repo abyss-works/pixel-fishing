@@ -113,6 +113,7 @@ export default function EventsModal({
       if (selectedEvent.kind === 'trio') {
         return (
           <EventTrioDetail
+            key={selectedEvent.id}
             view={selectEventTrioView(selectedEvent, snap.trio, snap.now)}
             onBack={() => setSelectedId(null)}
           />
@@ -121,6 +122,7 @@ export default function EventsModal({
       if (selectedEvent.kind === 'championship') {
         return (
           <EventTourneyDetail
+            key={selectedEvent.id}
             view={selectEventChampionshipView(selectedEvent, snap.championship, game, snap.now, nickname)}
             busy={busy}
             onEnterZone={() => onEnterEventZone(selectedEvent.id)}
@@ -132,6 +134,7 @@ export default function EventsModal({
       }
       return (
         <EventLuckDetail
+          key={selectedEvent.id}
           view={selectEventDrawView(selectedEvent, snap.draw, snap.now, nickname)}
           onBack={() => setSelectedId(null)}
         />

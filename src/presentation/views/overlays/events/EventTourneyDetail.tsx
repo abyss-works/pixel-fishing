@@ -29,7 +29,11 @@ type TourneyTab = 'rank' | 'settle' | 'dex';
 function TourneyRankTab({ view }: { view: EventChampionshipView }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <Note size="xs" className="my-0">모두 같은 표준 장비로 낚은 누적 점수로 순위를 겨뤄요.</Note>
+      <Note size="xs" className="my-0">
+        {view.status === 'ended'
+          ? '최종 순위가 확정됐고, 남은 보상은 정산 탭에서 받을 수 있어요.'
+          : '모두 같은 표준 장비로 낚은 누적 점수로 순위를 겨뤄요.'}
+      </Note>
       <EventPodium podium={view.podium} />
       <EventRankRows rows={view.rows} myRow={view.myRow} />
       <Inset tone="deep" className="p-2.5 flex flex-col gap-1.5 text-xs">
@@ -67,7 +71,11 @@ function TourneySettleTab({
 }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <Note size="xs" className="my-0">대회에서 쌓인 골드와 명성을 원할 때 바로 정산받을 수 있어요.</Note>
+      <Note size="xs" className="my-0">
+        {view.status === 'ended'
+          ? '대회가 끝난 뒤에도 남은 골드와 명성은 계속 정산할 수 있어요.'
+          : '대회에서 쌓인 골드와 명성을 원할 때 바로 정산받을 수 있어요.'}
+      </Note>
       <Inset tone="base" className="p-2.5 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-text">미정산 보상</span>
@@ -267,20 +275,29 @@ export default function EventTourneyDetail({
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<TourneyTab>('rank');
+  const headerAction = view.status === 'ended'
+    ? (view.inEventZone ? (
+        <Button variant="primary" size="sm" disabled={busy} onClick={onLeaveZone}>
+          나가기
+        </Button>
+      ) : undefined)
+    : (
+      <div className="flex items-center gap-2">
+        <span className="text-2xs text-text-dim whitespace-nowrap">첫 입장 때 눈사람 코스튬을 우편으로 받아요.</span>
+        <Button variant="primary" size="sm" disabled={busy} onClick={view.inEventZone ? onLeaveZone : onEnterZone}>
+          {view.inEventZone ? '나가기' : '입장하기'}
+        </Button>
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
       <EventDepthHeader
         title={view.title}
         summary={view.summary}
         remainingText={view.remainingText}
-        action={(
-          <div className="flex items-center gap-2">
-            <span className="text-2xs text-text-dim whitespace-nowrap">첫 입장 때 눈사람 세트를 우편으로 받아요.</span>
-            <Button variant="primary" size="sm" disabled={busy} onClick={view.inEventZone ? onLeaveZone : onEnterZone}>
-              {view.inEventZone ? '나가기' : '입장하기'}
-            </Button>
-          </div>
-        )}
+        badge={view.statusLabel ? <Badge tone="dim">{view.statusLabel}</Badge> : undefined}
+        action={headerAction}
         onBack={onBack}
       />
 
