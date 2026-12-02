@@ -15,7 +15,7 @@ import { rarityWeightOf, stableRarityShare } from '../content/rarityWeights.js';
 import type { SpotId } from '../content/spots.js';
 import type { BaseId, LocationRef, RegionId } from '../content/places.js';
 import { isKnownLocation } from '../content/places.js';
-import { FISH } from '../content/fish.js';
+import { FISH, fishById } from '../content/fish.js';
 import type { Fish, FormId } from '../content/fish.js';
 import { BOATS, MAX_BOAT, WALK_BAG_CAP, boatAt } from '../content/boats.js';
 import { topZoneOfSpot, zoneById } from '../content/zones.js';
@@ -656,7 +656,7 @@ export function formName(fish: Fish, form: FormId): string {
 }
 
 export const instanceFish = (inst: FishInstance): Fish | undefined =>
-  FISH.find(f => f.id === inst.fishId);
+  fishById(inst.fishId);
 
 export function priceOfInstance(inst: FishInstance): number {
   const fish = instanceFish(inst);
@@ -1423,16 +1423,6 @@ export function addCatch(
 // 비싼 폼(변이)은 같은 어종 일반보다 늦게 나가고, 더 싼 어종의 변이보다 일반이 늦을 수 있다.
 // 크기 미상(이관 개체)은 가장 작은 것 취급: 정보가 없는 개체를 붙들고 있을 이유가 없고,
 // 기록은 어차피 records에 남는다.
-const blandTuple = (i: FishInstance): [number, number, number, string] => {
-  const fish = instanceFish(i);
-  return [
-    fish ? RARITY[fish.rarity].order : -1, // 삭제된 어종은 맨 먼저 (표시도 안 되는 개체)
-    priceOfInstance(i),
-    i.size ?? -1,
-    i.uid,
-  ];
-};
-
 /** 어종 x 폼 판매가표 — 서버가 SQL에서 compareBlandness와 같은 순서로 후보를 고르는 데 쓴다.
  *  가격은 priceOf 그대로다. 서버는 이 표를 조인해 (판매가, 크기, uid) 순으로 정렬한다. */
 export function evictionPriceRows(): { fishId: string; rarity: Fish['rarity']; form: FormId; price: number }[] {
@@ -1444,8 +1434,18 @@ export function evictionPriceRows(): { fishId: string; rarity: Fish['rarity']; f
 /** 개체 간 "안 특별함" 비교 — overflowUids 정렬과 서버 피해자 선정의 단일 근원.
  *  0 미만 = a가 더 먼저 놓아줄 후보. */
 export function compareBlandness(a: FishInstance, b: FishInstance): number {
-  const x = blandTuple(a), y = blandTuple(b);
-  return (x[0] - y[0]) || (x[1] - y[1]) || (x[2] - y[2]) || x[3].localeCompare(y[3]);
+  const fa = instanceFish(a);
+  const fb = instanceFish(b);
+  const ra = fa ? RARITY[fa.rarity].order : -1;
+  const rb = fb ? RARITY[fb.rarity].order : -1;
+  if (ra !== rb) return ra - rb;
+  const pa = fa ? priceOf(fa, a.form) : 0;
+  const pb = fb ? priceOf(fb, b.form) : 0;
+  if (pa !== pb) return pa - pb;
+  const sa = a.size ?? -1;
+  const sb = b.size ?? -1;
+  if (sa !== sb) return sa - sb;
+  return a.uid.localeCompare(b.uid);
 }
 
 /** 등급 우선순위 피해자 선정 — 서버가 등급별 top-1행(삭제·일반·희귀·영웅·전설 순)만
@@ -1487,10 +1487,54 @@ export const capOfBoat = (boat: number, bonus = 0): number => {
   return base + Math.round(base * bonus);
 };
 
+const BLAND_META: Record<string, { order: number; normalPrice: number; variantPrice: number }> = Object.create(null);
+for (const f of FISH) {
+  BLAND_META[f.id] = {
+    order: RARITY[f.rarity].order,
+    normalPrice: priceOf(f, 'normal'),
+    variantPrice: priceOf(f, 'variant'),
+  };
+}
+
 /** 넘친 만큼 놓아줄 개체를 고른다 — 잠근 개체는 절대 후보가 아니다 */
 export function overflowUids(bag: readonly FishInstance[], capacity: number): string[] {
   const over = bag.length - capacity;
   if (over <= 0) return [];
+  if (over === 1) {
+    let i = 0;
+    let best: FishInstance | null = null;
+    for (; i < bag.length; i++) {
+      if (!bag[i].locked) { best = bag[i]; i++; break; }
+    }
+    if (best === null) return [];
+    const firstMeta = BLAND_META[best.fishId];
+    let bestR = firstMeta ? firstMeta.order : -1;
+    let bestP = firstMeta ? (best.form === 'variant' ? firstMeta.variantPrice : firstMeta.normalPrice) : 0;
+    let bestS = best.size ?? -1;
+    for (; i < bag.length; i++) {
+      const item = bag[i];
+      if (item.locked) continue;
+      if (item.fishId === best.fishId && item.form === best.form) {
+        const s = item.size ?? -1;
+        if (s > bestS || (s === bestS && item.uid.localeCompare(best.uid) >= 0)) continue;
+        best = item;
+        bestS = s;
+        continue;
+      }
+      const meta = BLAND_META[item.fishId];
+      const r = meta ? meta.order : -1;
+      if (r > bestR) continue;
+      const p = meta ? (item.form === 'variant' ? meta.variantPrice : meta.normalPrice) : 0;
+      if (r === bestR && p > bestP) continue;
+      const s = item.size ?? -1;
+      if (r === bestR && p === bestP && (s > bestS || (s === bestS && item.uid.localeCompare(best.uid) >= 0))) continue;
+      best = item;
+      bestR = r;
+      bestP = p;
+      bestS = s;
+    }
+    return [best.uid];
+  }
   const candidates = bag.filter(i => !i.locked).sort(compareBlandness);
   // 전부 잠갔으면 놓아줄 게 없다 — 상한을 넘긴 채로 둔다.
   // 잠금은 유저가 개체마다 명시적으로 건 것이고, 여기서 캐치를 거부하면 실패 페널티가 된다.
@@ -1517,6 +1561,34 @@ export function pruneAutoLockedIds(
 /** 방생 — 개체만 사라진다. 명성·도감은 잡는 순간 이미 확정됐으므로 건드리지 않는다 */
 export function release(state: GameState, uids: readonly string[]): GameState {
   if (uids.length === 0) return state;
+  if (uids.length === 1) {
+    const uid = uids[0];
+    let nextAutoLocked = state.autoLockedIds;
+    for (const v of Object.values(state.autoLockedIds)) {
+      if (v === uid) {
+        nextAutoLocked = pruneAutoLockedIds(state.autoLockedIds, new Set([uid]));
+        break;
+      }
+    }
+    const bag = state.bag;
+    let nextBag: FishInstance[];
+    if (bag.length > 0 && bag[bag.length - 1].uid === uid) {
+      nextBag = bag.slice(0, -1);
+    } else {
+      let idx = -1;
+      for (let i = 0; i < bag.length; i++) {
+        if (bag[i].uid === uid) { idx = i; break; }
+      }
+      if (idx === -1) return { ...state, autoLockedIds: nextAutoLocked };
+      nextBag = bag.slice();
+      nextBag.splice(idx, 1);
+    }
+    return {
+      ...state,
+      bag: nextBag,
+      autoLockedIds: nextAutoLocked,
+    };
+  }
   const gone = new Set(uids);
   return {
     ...state,
@@ -1695,8 +1767,11 @@ export function applyCatchAutoLock(
   const prevUid = Object.hasOwn(state.autoLockedIds, key) ? state.autoLockedIds[key] : undefined;
   let maxLockedSize: number | null = null;
   let prevAuto: FishInstance | null = null;
-  for (const b of state.bag) {
-    if (b.fishId === inst.fishId && b.form === inst.form && b.locked) {
+  const bagRef = state.bag;
+  for (let i = 0; i < bagRef.length; i++) {
+    const b = bagRef[i];
+    if (!b.locked) continue;
+    if (b.fishId === inst.fishId && b.form === inst.form) {
       const sz = b.size ?? -1;
       if (maxLockedSize === null || sz > maxLockedSize) maxLockedSize = sz;
     }

@@ -74,6 +74,8 @@ spec:
               value: redis://pixel-fishing-valkey:6379
             - name: ENABLE_EMBEDDED_LIVE
               value: "false"
+            - name: IDLE_SETTLE_DISABLED
+              value: "1"
             - name: POD_NAME
               valueFrom:
                 fieldRef:

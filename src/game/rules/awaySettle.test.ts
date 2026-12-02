@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FISH } from '../content/fish';
-import { boatAt } from '../content/boats';
+import { MAX_BOAT, boatAt } from '../content/boats';
 import { AUTO_ENERGY_BOAT, ENERGY_ITEM_IDS } from '../content/cooking';
-import { WALK_BAG_CAP, newState } from './logic';
+import { WALK_BAG_CAP, newState, overflowUids } from './logic';
 import type { FishInstance, GameState } from './logic';
 import { AWAY_SETTLE_EVENT_TYPE, summarizeAway } from './away';
 import { DEFAULT_MAX_IDLE_WINDOW_MS, settleIdleWindow } from './awaySettle';
@@ -339,5 +339,86 @@ describe('settleIdleWindow', () => {
 
     const res = await settling;
     expect(res.catches).toBeGreaterThan(16);
+  });
+
+  it('overflowUids over === 1 패스트 패스는 동점 타이브레이커·전체 잠김 포함해 전체 정렬과 동치다', () => {
+    const tiedBag: FishInstance[] = [
+      mkBagFish('u-b', 'carp', 20),
+      mkBagFish('u-a', 'carp', 20),
+      mkBagFish('u-c', 'carp', 20),
+    ];
+    expect(overflowUids(tiedBag, 2)).toEqual(['u-a']);
+
+    const lockedFirst: FishInstance[] = [
+      { ...mkBagFish('u-a', 'carp', 10), locked: true },
+      mkBagFish('u-c', 'carp', 20),
+      mkBagFish('u-b', 'carp', 20),
+    ];
+    expect(overflowUids(lockedFirst, 2)).toEqual(['u-b']);
+
+    const allLocked: FishInstance[] = [
+      { ...mkBagFish('u-1', 'carp', 10), locked: true },
+      { ...mkBagFish('u-2', 'carp', 20), locked: true },
+    ];
+    expect(overflowUids(allLocked, 1)).toEqual([]);
+  });
+
+  it('evaluateAchievements 지연 평가 시 기본 경로와 커스텀 runCatch 경로의 결과·이벤트가 동일하다', async () => {
+    const state = newState();
+    const baseInput = {
+      state,
+      spotId: 'pond' as const,
+      fromMs: T_DAY_START,
+      toMs: T_DAY_START + 150_000,
+      seed: 'ach-deferred-parity',
+    };
+    const fastRes = await settleIdleWindow({
+      ...baseInput,
+      rules: { cycleMs: 10_000 },
+    });
+    const refRes = await settleIdleWindow({
+      ...baseInput,
+      rules: {
+        cycleMs: 10_000,
+        runCatch: (s, spot, deps) => applyAction(s, { type: 'catch', spot, judgment: 'auto' }, deps),
+      },
+    });
+    expect(fastRes.nextState).toEqual(refRes.nextState);
+    expect(fastRes.events).toEqual(refRes.events);
+    expect(fastRes.writes).toEqual(refRes.writes);
+    expect(fastRes.commitData).toEqual(refRes.commitData);
+  });
+
+  it('20시간·가방 6,000마리 만재 방치 정산 벤치마크가 3,000ms 이내에 완료된다', async () => {
+    const bag: FishInstance[] = Array.from({ length: 6000 }, (_, i) => ({
+      uid: `bench-${i}`,
+      fishId: i % 2 === 0 ? 'crucian' : 'minnow',
+      form: 'normal',
+      size: 10 + (i % 30),
+      caughtAt: '2026-10-16T00:00:00.000Z',
+      spot: 'pond',
+      judgment: 'auto',
+      locked: false,
+    }));
+    const state: GameState = {
+      ...newState(),
+      boat: MAX_BOAT,
+      autoLockOnCatch: true,
+      bag,
+      energyTargets: { pond: true, river: false },
+    };
+    const t0 = performance.now();
+    const res = await settleIdleWindow({
+      state,
+      spotId: 'pond',
+      fromMs: T_DAY_START,
+      toMs: T_DAY_START + 20 * HOUR_MS,
+      seed: 'bench-20h-6000',
+      rules: { cycleMs: 7_500 },
+    });
+    const elapsedMs = performance.now() - t0;
+    console.info(`[awaySettle 20h/6000 bag benchmark] catches=${res.catches}, elapsedMs=${elapsedMs.toFixed(1)}`);
+    expect(res.catches).toBe(9600);
+    expect(elapsedMs).toBeLessThan(3000);
   });
 });

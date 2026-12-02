@@ -11,8 +11,9 @@ export const IDLE_QUEUE_TTL_SEC = Math.ceil(DEFAULT_MAX_IDLE_WINDOW_MS / 1000) +
 export interface IdleQueueRedisLike {
   status?: string;
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, expiryMode: 'EX', time: number): Promise<unknown>;
+  set(key: string, value: string, expiryMode: 'EX', time: number, setMode?: 'NX'): Promise<unknown>;
   del(key: string): Promise<number>;
+  eval?: (script: string, numkeys: number, ...args: string[]) => Promise<unknown>;
 }
 
 export interface IdleQueueState {
@@ -36,6 +37,10 @@ function resolveEnvName(explicit?: string): string {
 
 export function idleQueueKey(uid: string, env?: string): string {
   return `pf:${resolveEnvName(env)}:idle:${uid}`;
+}
+
+export function idleSettleLockKey(uid: string, env?: string): string {
+  return `pf:${resolveEnvName(env)}:idle:lock:${uid}`;
 }
 
 function resolveClient(opts?: IdleQueueOptions): IdleQueueRedisLike | null {
@@ -154,5 +159,48 @@ export async function clearIdleQueue(uid: string, opts?: IdleQueueOptions): Prom
   } catch (err) {
     warnRedisOnce('idle-queue-clear', err);
     return false;
+  }
+}
+
+const DEFAULT_IDLE_LOCK_TTL_SEC = 60;
+const RELEASE_LOCK_LUA = 'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end';
+
+/** 사용자별 방치 정산 분산 잠금을 획득한다. Valkey 미준비·오류 시 Fail-open으로 허용한다 */
+export async function acquireIdleSettleLock(
+  uid: string,
+  opts?: IdleQueueOptions & { ttlSec?: number },
+): Promise<{ acquired: boolean; token: string | null }> {
+  const client = resolveClient(opts);
+  if (!client) return { acquired: true, token: null };
+  const ttlSec = opts?.ttlSec ?? DEFAULT_IDLE_LOCK_TTL_SEC;
+  const token = crypto.randomUUID();
+  try {
+    const res = await client.set(idleSettleLockKey(uid, opts?.env), token, 'EX', ttlSec, 'NX');
+    return res === 'OK' ? { acquired: true, token } : { acquired: false, token: null };
+  } catch (err) {
+    warnRedisOnce('idle-settle-lock-acquire', err);
+    return { acquired: true, token: null };
+  }
+}
+
+/** 소유 토큰이 일치할 때만 방치 정산 분산 잠금을 해제한다 */
+export async function releaseIdleSettleLock(
+  uid: string,
+  token: string | null,
+  opts?: IdleQueueOptions,
+): Promise<void> {
+  if (!token) return;
+  const client = resolveClient(opts);
+  if (!client) return;
+  const key = idleSettleLockKey(uid, opts?.env);
+  try {
+    if (typeof client.eval === 'function') {
+      await client.eval(RELEASE_LOCK_LUA, 1, key, token);
+      return;
+    }
+    const current = await client.get(key);
+    if (current === token) await client.del(key);
+  } catch {
+    // Fail-open: 잠금 해제는 TTL 만료로 자동 복구되므로 조용히 무시한다
   }
 }

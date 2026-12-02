@@ -14,7 +14,15 @@
 import type { SQL } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { afterResponse } from './_server/afterResponse.js';
-import { advanceIdleQueue, clearIdleQueue, readIdleQueue, startIdleQueue, touchIdleQueueCatch } from './_server/idleQueue.js';
+import {
+  acquireIdleSettleLock,
+  advanceIdleQueue,
+  clearIdleQueue,
+  readIdleQueue,
+  releaseIdleSettleLock,
+  startIdleQueue,
+  touchIdleQueueCatch,
+} from './_server/idleQueue.js';
 import { markRateLimitReason } from './_server/httpMetrics.js';
 import { broadcastCatchFx, notifyGuild, setBoat, setFame, setNick } from './_server/livePresence.js';
 import { isPrerenderRequest } from './_server/prerender.js';
@@ -280,6 +288,11 @@ export const SKIP_DETAIL = new Set([
   'debugSnapshot',
 ]);
 
+function isIdleSettleDisabled(): boolean {
+  const v = process.env.IDLE_SETTLE_DISABLED;
+  return v === '1' || v === 'true';
+}
+
 /** 수배 진실이 필요한 액션 — 라이선스·일일 카운트·진행도·도전권은 전용 표에 있다 */
 const BOUNTY_ACTIONS = new Set(['acceptQuest', 'deliverBounty', 'abandonQuest', 'resolveChallenge', 'catch', 'stopIdle', 'settleIdle']);
 
@@ -520,8 +533,9 @@ async function route(req: Req, res: Res): Promise<void> {
   // 하루의 경계 — 의뢰 배정·만료·클리어 한도가 모두 이 게임 날짜(KST 06:00)를 쓴다. 한 요청 안에서는 한 시각으로 정한다
   const requestISO = new Date().toISOString();
   const dayStart = gameDayStartISO(requestISO);
+  const idleSettleBypass = isIdleSettleDisabled() && (action.type === 'stopIdle' || action.type === 'settleIdle');
   const loaded = await step('db-read', { uid, action: action.type }, () => loadContext(db, uid, {
-    skipDetailType: SKIP_DETAIL.has(action.type), snapshotEvery: SNAPSHOT_EVERY,
+    skipDetailType: SKIP_DETAIL.has(action.type) || idleSettleBypass, snapshotEvery: SNAPSHOT_EVERY,
     bountyDayStart: wantsBounty ? dayStart : null, guild: wantsGuild,
   }));
   // 길드 보너스 효과 — 서버가 소속 길드의 레벨(레벨로 열린 1단계), 기부로 오른 단계, 자유 강화 단계에서 정한다. 클라이언트가 보낸 값은 받지 않는다
@@ -832,11 +846,13 @@ async function route(req: Req, res: Res): Promise<void> {
   } | null = null;
   if (action.type === 'startIdle') {
     const startState = scalarState(row, loaded.counters, loaded.clearedNamed);
-    const startCheck = applyAction(startState, action, {
-      rng: Math.random, today, now, newUid: () => crypto.randomUUID(),
-    });
-    if (!startCheck.ok) throw new ApiError(422, startCheck.error);
-    await startIdleQueue(uid, action.spot, Date.parse(now));
+    if (!isIdleSettleDisabled()) {
+      const startCheck = applyAction(startState, action, {
+        rng: Math.random, today, now, newUid: () => crypto.randomUUID(),
+      });
+      if (!startCheck.ok) throw new ApiError(422, startCheck.error);
+      await startIdleQueue(uid, action.spot, Date.parse(now));
+    }
     const readVer = Number(row.version);
     const patch: StatePatch = {
       version: readVer,
@@ -847,8 +863,30 @@ async function route(req: Req, res: Res): Promise<void> {
     res.status(200).json({ patch, result: { type: 'none' } });
     return;
   }
+  let idleSettleLockToken: string | null = null;
+  try {
   if (action.type === 'stopIdle' || action.type === 'settleIdle') {
     const state = assemble(row, instances, records, loaded.counters, loaded.clearedNamed);
+    const noopIdleResponse = () => {
+      const readVer = Number(row.version);
+      const patch: StatePatch = {
+        version: readVer,
+        baseVersion: readVer,
+        scalars: pickScalars(state),
+        writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
+      };
+      res.status(200).json({ patch, result: { type: 'idleSettled', catches: 0, settledMs: 0 } });
+    };
+    if (isIdleSettleDisabled()) {
+      noopIdleResponse();
+      return;
+    }
+    const lock = await acquireIdleSettleLock(uid);
+    if (!lock.acquired) {
+      noopIdleResponse();
+      return;
+    }
+    idleSettleLockToken = lock.token;
     const keepActive = action.type === 'settleIdle' && action.keepActive === true;
     const idleState = await readIdleQueue(uid);
     const nowMs = Date.parse(now);
@@ -1226,8 +1264,9 @@ async function route(req: Req, res: Res): Promise<void> {
     }
     if (result === 'conflict') throw new ApiError(409, 'version-conflict');
   } else if (action.type === 'debugBatch') {
+    const batchWrites = out.writes;
     const committed = await step('db-write', { uid, action: action.type },
-      () => commitDebugBatch(withTransaction, versionWrite, out.writes, batchStepFragments, uid, nowISO));
+      () => commitDebugBatch(withTransaction, versionWrite, batchWrites, batchStepFragments, uid, nowISO));
     if (!committed) throw new ApiError(409, 'version-conflict');
   } else {
     const committed = await step('db-write', { uid, action: action.type },
@@ -1343,13 +1382,14 @@ async function route(req: Req, res: Res): Promise<void> {
   afterResponse(runFollowUps(db, followUps).catch(e =>
     reportServerIssue('후속 쓰기 실패 — events/스냅샷 유실', e, { uid, action: actionType, version: nextVersion })));
 
+  const committedOut = out;
   const emitWidgetEvents = (): void => {
     const hub = widgetHub();
     if (!hub.hasSubscribers(uid)) return;
     try {
       const serverTimeMs = Date.parse(nowISO);
       if (action.type === 'catch') {
-        const catchEvt = out.events.find(e => e.type === 'catch' || e.type === 'eventCatch');
+        const catchEvt = committedOut.events.find(e => e.type === 'catch' || e.type === 'eventCatch');
         const p = catchEvt?.payload as {
           uid?: unknown;
           fishId?: unknown;
@@ -1397,9 +1437,9 @@ async function route(req: Req, res: Res): Promise<void> {
           return;
         }
         const bag = catchBagSummary ?? (() => {
-          const ach = achievementBonusesOf(out.state);
-          const ctx = createPlayerContext({ state: out.state, guild: guildEffects, now, achievements: ach });
-          return buildWidgetBagSummary(out.state.bag.length, bagCapacityOf(ctx, out.state.bag.length).value);
+          const ach = achievementBonusesOf(committedOut.state);
+          const ctx = createPlayerContext({ state: committedOut.state, guild: guildEffects, now, achievements: ach });
+          return buildWidgetBagSummary(committedOut.state.bag.length, bagCapacityOf(ctx, committedOut.state.bag.length).value);
         })();
         hub.publishCatch(uid, {
           catchItem,
@@ -1413,8 +1453,8 @@ async function route(req: Req, res: Res): Promise<void> {
         return;
       }
 
-      if (action.type === 'enterEventZone' && out.state.location.kind === 'region') {
-        const spotDef = findWidgetSpot(out.state.location.id);
+      if (action.type === 'enterEventZone' && committedOut.state.location.kind === 'region') {
+        const spotDef = findWidgetSpot(committedOut.state.location.id);
         if (spotDef) {
           hub.publishSpotChanged(uid, {
             spotId: spotDef.id,
@@ -1431,9 +1471,9 @@ async function route(req: Req, res: Res): Promise<void> {
       }
 
       const bagChanged =
-        out.writes.instancesAdded.length > 0 ||
-        out.writes.instancesRemoved.length > 0 ||
-        out.writes.instancesMoved.length > 0 ||
+        committedOut.writes.instancesAdded.length > 0 ||
+        committedOut.writes.instancesRemoved.length > 0 ||
+        committedOut.writes.instancesMoved.length > 0 ||
         action.type === 'buyBoat' ||
         action.type === 'exchangeArtifact' ||
         action.type === 'levelUpArtifact' ||
@@ -1441,9 +1481,9 @@ async function route(req: Req, res: Res): Promise<void> {
       if (!bagChanged) return;
 
       if (action.type === 'sell' || action.type === 'exhibit') {
-        const ach = achievementBonusesOf(out.state);
-        const ctx = createPlayerContext({ state: out.state, guild: guildEffects, now, achievements: ach });
-        const bag = buildWidgetBagSummary(out.state.bag.length, bagCapacityOf(ctx, out.state.bag.length).value);
+        const ach = achievementBonusesOf(committedOut.state);
+        const ctx = createPlayerContext({ state: committedOut.state, guild: guildEffects, now, achievements: ach });
+        const bag = buildWidgetBagSummary(committedOut.state.bag.length, bagCapacityOf(ctx, committedOut.state.bag.length).value);
         hub.publishBagSync(uid, bag, serverTimeMs);
         return;
       }
@@ -1472,6 +1512,9 @@ async function route(req: Req, res: Res): Promise<void> {
   };
   res.status(200).json({ patch, result: out.result });
   emitWidgetEvents();
+  } finally {
+    if (idleSettleLockToken) await releaseIdleSettleLock(uid, idleSettleLockToken);
+  }
 }
 
 function debugStepDbFragments(
