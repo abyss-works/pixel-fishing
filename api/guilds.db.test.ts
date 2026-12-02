@@ -145,11 +145,10 @@ describe('길드 함수', () => {
       [['나루', 'leader', true], ['가람', 'member', false], ['다온', 'member', false]]);
     expect(await call('/api/guilds/:id/members/:uid', 'DELETE', B, { params: { id, uid: B } }))
       .toMatchObject({ status: 200, body: { result: 'dissolved' } });
-    expect(await mine(B)).toEqual({ guild: null, request: null, cooldownUntil: expect.any(String) });
+    expect(await mine(B)).toEqual({ guild: null, request: null, cooldownUntil: null });
   });
 
   it('승인 가입 길드에 코드로 오면 신청이 되어 길드장에게 알리고, 승인과 거절은 신청한 사람에게 알린다', async () => {
-    await env.client.query('delete from public.guild_rejoin_cooldowns where user_id = any($1)', [[A, B, C]]);
     const id = ((await call('/api/guilds', 'POST', A, { body: { name: '승인선단' } })).body as { id: string }).id;
     const code = (await mine(A)).guild!.code;
     notes.length = 0;
@@ -184,7 +183,6 @@ describe('길드 함수', () => {
   });
 
   it('유효한 초대 키로 오면 승인 가입 길드에도 바로 들어오고, via 표시만으로는 바로 들어가지 않는다. 닫힘은 키보다 먼저다', async () => {
-    await env.client.query('delete from public.guild_rejoin_cooldowns where user_id = any($1)', [[A, B, C]]);
     const id = ((await call('/api/guilds', 'POST', A, { body: { name: '링크선단' } })).body as { id: string }).id;
     const code = (await mine(A)).guild!.code;
     notes.length = 0;
@@ -514,8 +512,8 @@ describe('공개 길드 목록과 guildId 바로 가입', () => {
   });
 });
 
-describe('재가입 대기 (409 rejoin-cooldown 및 cooldownUntil)', () => {
-  it('탈퇴·추방·해산 후 GET /api/guilds/me는 cooldownUntil을 반환하고 생성·가입·승인을 409로 거부하며, 20시간 경과 시 허용한다', async () => {
+describe('탈퇴·내보내기·단독 해산 직후 즉시 재가입 및 cooldownUntil 호환', () => {
+  it('탈퇴·추방·단독 해산 직후 GET /api/guilds/me의 cooldownUntil은 null이고 생성·코드 가입·목록 가입·가입 신청 승인이 즉시 성공한다', async () => {
     const L1 = testUid(9995);
     const L2 = testUid(9996);
     const M1 = testUid(9997);
@@ -525,63 +523,49 @@ describe('재가입 대기 (409 rejoin-cooldown 및 cooldownUntil)', () => {
     await seedUser(env.client, { uid: M1, email: 'cdm1@test.dev', nickname: '대기선원1', state: {} });
     await seedUser(env.client, { uid: M2, email: 'cdm2@test.dev', nickname: '대기선원2', state: {} });
 
-    const gOpenId = ((await call('/api/guilds', 'POST', L1, { body: { name: '대기자유' } })).body as { id: string }).id;
+    const gOpenId = ((await call('/api/guilds', 'POST', L1, { body: { name: '즉시자유' } })).body as { id: string }).id;
     await call('/api/guilds/:id', 'PATCH', L1, { params: { id: gOpenId }, body: { joinMode: 'open' } });
     const gOpenCode = (await mine(L1)).guild!.code;
 
-    const gApprovalId = ((await call('/api/guilds', 'POST', L2, { body: { name: '대기승인' } })).body as { id: string }).id;
+    const gApprovalId = ((await call('/api/guilds', 'POST', L2, { body: { name: '즉시승인' } })).body as { id: string }).id;
     const gApprovalCode = (await mine(L2)).guild!.code;
 
-    // M1이 대기자유 가입 후 자진 탈퇴 -> cooldownUntil 반환, 409 차단
+    // M1이 가입 후 자진 탈퇴 -> cooldownUntil === null, 목록 가입·코드 가입·새 길드 생성 즉시 성공
     await call('/api/guild-memberships', 'POST', M1, { body: { guildId: gOpenId } });
     expect(await call('/api/guilds/:id/members/:uid', 'DELETE', M1, { params: { id: gOpenId, uid: M1 } }))
       .toMatchObject({ status: 200, body: { result: 'left' } });
-    const m1Me = await mine(M1);
-    expect(m1Me.guild).toBeNull();
-    expect(typeof m1Me.cooldownUntil).toBe('string');
-    expect(Number.isNaN(Date.parse(m1Me.cooldownUntil!))).toBe(false);
+    expect(await mine(M1)).toEqual({ guild: null, request: null, cooldownUntil: null });
 
-    expect(await call('/api/guilds', 'POST', M1, { body: { name: '차단생성' } }))
-      .toMatchObject({ status: 409, body: { error: 'rejoin-cooldown' } });
     expect(await call('/api/guild-memberships', 'POST', M1, { body: { guildId: gOpenId } }))
-      .toMatchObject({ status: 409, body: { error: 'rejoin-cooldown' } });
+      .toMatchObject({ status: 201, body: { id: gOpenId, result: 'joined' } });
+    expect(await call('/api/guilds/:id/members/:uid', 'DELETE', M1, { params: { id: gOpenId, uid: M1 } }))
+      .toMatchObject({ status: 200, body: { result: 'left' } });
     expect(await call('/api/guild-memberships', 'POST', M1, { body: { code: gOpenCode } }))
-      .toMatchObject({ status: 409, body: { error: 'rejoin-cooldown' } });
-    expect(await call('/api/guild-memberships', 'POST', M1, { body: { code: gApprovalCode } }))
-      .toMatchObject({ status: 409, body: { error: 'rejoin-cooldown' } });
-    expect(await call('/api/guild-memberships', 'POST', M1, { body: { code: gApprovalCode, via: 'link' } }))
-      .toMatchObject({ status: 409, body: { error: 'rejoin-cooldown' } });
+      .toMatchObject({ status: 201, body: { id: gOpenId, result: 'joined' } });
+    expect(await call('/api/guilds/:id/members/:uid', 'DELETE', M1, { params: { id: gOpenId, uid: M1 } }))
+      .toMatchObject({ status: 200, body: { result: 'left' } });
+    expect(await call('/api/guilds', 'POST', M1, { body: { name: '즉시생성' } }))
+      .toMatchObject({ status: 201 });
 
-    // M2가 대기자유 가입 후 L1이 추방 -> M2만 대기, L1은 대기 없음
+    // M2가 가입 후 L1이 추방 -> cooldownUntil === null, 승인 가입 신청 및 즉시 승인 성공
     await call('/api/guild-memberships', 'POST', M2, { body: { guildId: gOpenId } });
     expect(await call('/api/guilds/:id/members/:uid', 'DELETE', L1, { params: { id: gOpenId, uid: M2 } }))
       .toMatchObject({ status: 200, body: { result: 'kicked' } });
-    expect((await mine(M2)).cooldownUntil).not.toBeNull();
+    expect((await mine(M2)).cooldownUntil).toBeNull();
     expect((await mine(L1)).cooldownUntil).toBeNull();
 
-    // L1 혼자 남아 해산 -> L1 대기 시작
-    expect(await call('/api/guilds/:id/members/:uid', 'DELETE', L1, { params: { id: gOpenId, uid: L1 } }))
-      .toMatchObject({ status: 200, body: { result: 'dissolved' } });
-    expect((await mine(L1)).cooldownUntil).not.toBeNull();
-    expect(await call('/api/guilds', 'POST', L1, { body: { name: '해산후생성' } }))
-      .toMatchObject({ status: 409, body: { error: 'rejoin-cooldown' } });
-
-    // 대기 중인 신청 승인 차단 및 신청 유지 검증
-    await env.client.query(`insert into public.guild_join_requests (user_id, guild_id) values ($1, $2)`, [M2, gApprovalId]);
-    expect(await call('/api/guilds/:id/requests/:uid/approval', 'POST', L2, { params: { id: gApprovalId, uid: M2 } }))
-      .toMatchObject({ status: 409, body: { error: 'rejoin-cooldown' } });
-    expect((await mine(L2)).guild?.requests.map(r => r.uid)).toEqual([M2]);
-
-    // 20시간 경과 후 cooldownUntil === null 및 모든 동작 허용
-    await env.client.query(
-      `update public.guild_rejoin_cooldowns set left_at = now() - interval '20 hours' - interval '1 second' where user_id = any($1)`,
-      [[L1, M1, M2]],
-    );
-    expect((await mine(M1)).cooldownUntil).toBeNull();
-    expect((await mine(L1)).cooldownUntil).toBeNull();
+    expect(await call('/api/guild-memberships', 'POST', M2, { body: { code: gApprovalCode } }))
+      .toMatchObject({ status: 202, body: { id: gApprovalId, result: 'requested' } });
     expect(await call('/api/guilds/:id/requests/:uid/approval', 'POST', L2, { params: { id: gApprovalId, uid: M2 } }))
       .toMatchObject({ status: 201, body: { result: 'approved' } });
-    expect(await call('/api/guilds', 'POST', L1, { body: { name: '해산후복귀' } }))
+
+    // L1 혼자 남아 단독 해산 -> cooldownUntil === null, 기존 레거시 행이 있어도 cooldownUntil === null 및 새 길드 생성 즉시 성공
+    expect(await call('/api/guilds/:id/members/:uid', 'DELETE', L1, { params: { id: gOpenId, uid: L1 } }))
+      .toMatchObject({ status: 200, body: { result: 'dissolved' } });
+    expect(await mine(L1)).toEqual({ guild: null, request: null, cooldownUntil: null });
+    await env.client.query(`insert into public.guild_rejoin_cooldowns (user_id, left_at) values ($1, now())`, [L1]);
+    expect(await mine(L1)).toEqual({ guild: null, request: null, cooldownUntil: null });
+    expect(await call('/api/guilds', 'POST', L1, { body: { name: '해산후즉시생성' } }))
       .toMatchObject({ status: 201 });
   });
 });
