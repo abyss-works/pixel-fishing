@@ -47,7 +47,6 @@ export interface GuildListViewProps {
   /** 내가 속한 길드 id — 있으면 소속 중 표시와 다른 길드 가입 비활성 툴팁을 보인다 */
   myGuildId?: string | null;
   busy?: boolean;
-  cooldownTooltip?: string | null;
   request?: GuildMyRequest | null;
   dialogHost?: HTMLElement | null;
   setToast?: Notify;
@@ -61,7 +60,6 @@ export interface GuildListViewProps {
 export default function GuildListView({
   myGuildId = null,
   busy = false,
-  cooldownTooltip = null,
   request = null,
   dialogHost,
   setToast,
@@ -254,7 +252,7 @@ export default function GuildListView({
         ) : (
           <div className={cx(SCROLL_Y, 'flex-1 min-h-0 flex flex-col')}>
             {publicGuilds.guilds.map((g, i) => {
-              const row = publicGuildRowState(g, { myGuildId, cooldownTooltip });
+              const row = publicGuildRowState(g, { myGuildId });
               const action = row.action;
               const button = action && (
                 <Button

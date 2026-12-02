@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  GUILD_ERROR_TEXT, GUILD_LEAVE_COOLDOWN_NOTE, dailyContributionRows, leaveConfirm, memberActions, memberConfirm,
+  GUILD_ERROR_TEXT, dailyContributionRows, leaveConfirm, memberActions, memberConfirm,
   memberRows, splitMembers,
 } from '../../../../features/guild/model/guild';
 import type { MemberRow } from '../../../../features/guild/model/guild';
@@ -66,12 +66,9 @@ export default function GuildMembersTab({ guild, me, busy, ask, artifacts, onOpe
           </tbody>
         </DataTable>
       </TableBox>
-      <div className="min-h-8 shrink-0 pt-1.5 border-t border-line flex items-center justify-between gap-2 flex-wrap">
-        <span className="text-2xs text-text-dim">{GUILD_LEAVE_COOLDOWN_NOTE}</span>
-        <span className="flex items-center gap-2">
-          <Button size="sm" variant="primary" disabled={busy} onClick={onOpenInviteKeys}>초대 링크</Button>
-          {needsHandover ? <Tip wraps text={GUILD_ERROR_TEXT['handover-first']}>{leaveButton}</Tip> : leaveButton}
-        </span>
+      <div className="min-h-8 shrink-0 pt-1.5 border-t border-line flex items-center justify-end gap-2 flex-wrap">
+        <Button size="sm" variant="primary" disabled={busy} onClick={onOpenInviteKeys}>초대 링크</Button>
+        {needsHandover ? <Tip wraps text={GUILD_ERROR_TEXT['handover-first']}>{leaveButton}</Tip> : leaveButton}
       </div>
     </div>
   );

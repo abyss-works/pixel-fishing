@@ -83,19 +83,12 @@ describe('guildAction — 보너스 기부', () => {
     });
   });
 
-  it('GET /api/guilds/me의 cooldownUntil을 그대로 반환하고 누락 시 null로 정규화한다', async () => {
-    const until = '2026-11-28T00:00:00.000Z';
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ guild: null, request: null, cooldownUntil: until }), { status: 200 }));
-    await expect(readGuild()).resolves.toEqual({ guild: null, request: null, cooldownUntil: until });
+  it('GET /api/guilds/me는 guild와 request만 정규화해 반환한다', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ guild: null, request: null, cooldownUntil: null }), { status: 200 }));
+    await expect(readGuild()).resolves.toEqual({ guild: null, request: null });
 
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ guild: null, request: null }), { status: 200 }));
-    await expect(readGuild()).resolves.toEqual({ guild: null, request: null, cooldownUntil: null });
-  });
-
-  it('409 rejoin-cooldown 거부를 그대로 반환한다', async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'rejoin-cooldown' }), { status: 409 }));
-    await expect(guildAction({ op: 'create', name: '새선단' }))
-      .resolves.toEqual({ ok: false, error: 'rejoin-cooldown' });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
+    await expect(readGuild()).resolves.toEqual({ guild: null, request: null });
   });
 });
 
