@@ -1,9 +1,15 @@
-// 조우 창 — 들어가며 → 결투(왕복 커서·옮겨 가는 존·네임드 체력·도주 3칸) → 토벌/놓침의 UI 구동.
+// 조우 창 — 들어가며 → 결투(왕복 커서·옮겨 가는 존·네임드 체력·남은 기회 3칸) → 토벌/놓침의 UI 구동.
 // 판정 규칙은 순수 로직에서 검증하고, 여기서는 단계 전환·타이머·입력·결과 확정을 본다.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import EncounterModal from './EncounterModal';
 import { selectEncounter } from '../../../../features/bounty/model/challenge';
+import {
+  DUEL_IDLE_SWEEPS,
+  DUEL_LOSS_HOLD_MS,
+  DUEL_START_DELAY_MS,
+  DUEL_STRIKE_DEBOUNCE_MS,
+} from '../../../../features/bounty/model/duel';
 import * as soundEvents from '../../../../features/sound/service/soundEvents';
 import { newState } from '../../../../game/rules/logic';
 import { resetKeyScopes } from '../../../ui/hotkeys';
@@ -16,13 +22,18 @@ const show = () => {
   const onResolve = vi.fn();
   const onClose = vi.fn();
   const data = { ...selectEncounter(newState(), 'pacific-named-megalodon', '2027-01-01T03:00:00Z')!, sweepMs: 1000 };
-  render(<EncounterModal data={data} onResolve={onResolve} onClose={onClose} />);
-  return { onResolve, onClose };
+  const view = render(<EncounterModal data={data} onResolve={onResolve} onClose={onClose} />);
+  return { onResolve, onClose, unmount: view.unmount };
 };
 const enter = () => fireEvent.click(screen.getByRole('button', { name: '조우' }));
+const enterReady = () => {
+  enter();
+  act(() => { vi.advanceTimersByTime(DUEL_START_DELAY_MS); });
+};
 const pct = (el: Element | null, prop: 'left' | 'width') => parseFloat((el as HTMLElement).style[prop]);
 /** 커서가 존 한가운데 쪽에 올 때까지 시간을 보낸다 — 화면에 그려진 위치로 판단한다 */
 const waitForZone = (inside = true) => {
+  let waited = 0;
   for (let i = 0; i < 400; i++) {
     const zone = document.querySelector('[data-duel="zone"]');
     const cursor = pct(document.querySelector('[data-duel="cursor"]'), 'left');
@@ -30,11 +41,15 @@ const waitForZone = (inside = true) => {
     const center = left + width / 2;
     const inZone = Math.abs(cursor - center) <= width * 0.25;
     const farOut = Math.abs(cursor - center) >= width;
-    if (inside ? inZone : farOut) return;
-    act(() => { vi.advanceTimersByTime(10); });
+    if (waited >= DUEL_STRIKE_DEBOUNCE_MS && (inside ? inZone : farOut)) return;
+    act(() => { vi.advanceTimersByTime(16); });
+    waited += 16;
   }
   throw new Error('커서가 원하는 자리에 오지 않았다');
 };
+
+/** 첫 편도 800ms 기준으로 무입력 3회 탈락 + 600ms 유지까지 넉넉히 진행 */
+const IDLE_LOSS_TOTAL_MS = DUEL_START_DELAY_MS + 3 * DUEL_IDLE_SWEEPS * 800 + DUEL_LOSS_HOLD_MS + 500;
 
 describe('EncounterModal', () => {
   it('들어가며 — 목격담과 그림자, 이름은 부르지 않는다. 조우를 눌러야 바가 돈다', () => {
@@ -45,11 +60,28 @@ describe('EncounterModal', () => {
     expect(screen.queryByRole('button', { name: '챔질' })).toBeNull();
     enter();
     expect(screen.getByRole('button', { name: '챔질' })).toBeInTheDocument();
+    expect(screen.getByText(/커서가 금색 칸에 들어왔을 때 챔질해 주세요/)).toBeInTheDocument();
+    expect(screen.getByText(/두 번 왕복하는 동안 챔질하지 않으면 기회가 줄어요/)).toBeInTheDocument();
+  });
+
+  it('조우 직후 준비 시간 동안 첫 금색 칸과 0% 커서를 유지하고 시작 전 입력은 무시한다', () => {
+    show();
+    enter();
+    expect(pct(document.querySelector('[data-duel="cursor"]'), 'left')).toBe(0);
+    expect(pct(document.querySelector('[data-duel="zone"]'), 'left')).toBeCloseTo(35);
+
+    act(() => { vi.advanceTimersByTime(DUEL_START_DELAY_MS - 50); });
+    expect(pct(document.querySelector('[data-duel="cursor"]'), 'left')).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    expect(screen.getByLabelText('남은 기회 3/3')).toBeInTheDocument();
+
+    act(() => { vi.advanceTimersByTime(150); });
+    expect(pct(document.querySelector('[data-duel="cursor"]'), 'left')).toBeGreaterThan(0);
   });
 
   it('네임드 체력(메갈로돈 5)만큼 맞히면 이름이 드러나고 토벌 버튼이 결과를 보낸다', () => {
     const { onResolve } = show();
-    enter();
+    enterReady();
     const zoneLefts = new Set<number>();
     for (let i = 0; i < 5; i++) {
       zoneLefts.add(pct(document.querySelector('[data-duel="zone"]'), 'left'));
@@ -67,12 +99,36 @@ describe('EncounterModal', () => {
 
   it('스페이스바도 챔질이 된다', () => {
     show();
-    enter();
+    enterReady();
     for (let i = 0; i < 5; i++) {
       waitForZone();
       fireEvent.keyDown(document.body, { code: 'Space' });
     }
     expect(screen.getByRole('button', { name: '토벌' })).toBeInTheDocument();
+  });
+
+  it('스페이스바 반복 입력과 짧은 채터링 입력은 무시한다', () => {
+    show();
+    enterReady();
+    waitForZone(false);
+    // 키 반복(repeat)은 기회를 차감하지 않는다
+    fireEvent.keyDown(document.body, { code: 'Space', repeat: true });
+    expect(screen.getByLabelText('남은 기회 3/3')).toBeInTheDocument();
+
+    // 첫 수동 챔질(빗나감)
+    fireEvent.keyDown(document.body, { code: 'Space' });
+    expect(screen.getByLabelText('남은 기회 2/3')).toBeInTheDocument();
+
+    // 80ms 이내 재입력은 채터링으로 무시한다
+    act(() => { vi.advanceTimersByTime(DUEL_STRIKE_DEBOUNCE_MS - 20); });
+    fireEvent.keyDown(document.body, { code: 'Space' });
+    fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    expect(screen.getByLabelText('남은 기회 2/3')).toBeInTheDocument();
+
+    // 80ms 경과 후 입력은 다시 처리한다
+    act(() => { vi.advanceTimersByTime(30); });
+    fireEvent.keyDown(document.body, { code: 'Space' });
+    expect(screen.getByLabelText('남은 기회 1/3')).toBeInTheDocument();
   });
 
   it('승부 중에는 닫기 X·Esc가 없다 — 도망으로 흔적을 지키지 못한다', () => {
@@ -85,7 +141,7 @@ describe('EncounterModal', () => {
 
   it('이긴 뒤에도 토벌을 누르기 전에는 닫기 X·Esc가 없다 — 닫으면 결과가 사라진다', () => {
     const { onClose, onResolve } = show();
-    enter();
+    enterReady();
     for (let i = 0; i < 5; i++) {
       waitForZone();
       fireEvent.click(screen.getByRole('button', { name: '챔질' }));
@@ -124,7 +180,7 @@ describe('EncounterModal', () => {
     it('놓쳐서 탈락하면 다시 닫을 수 있는 창 층이 되고 바깥 누름이 닫는다', () => {
       const { onClose } = show();
       enter();
-      act(() => { vi.advanceTimersByTime(8000); });
+      act(() => { vi.advanceTimersByTime(IDLE_LOSS_TOTAL_MS); });
       expect(screen.getByRole('button', { name: '돌아가기' })).toBeInTheDocument();
       expect(backdrop().className).toContain('z-(--z-stage-modal)');
       fireEvent.click(backdrop());
@@ -133,7 +189,7 @@ describe('EncounterModal', () => {
 
     it('이긴 뒤 토벌을 누르기 전에도 닫을 수 없는 창 층이고 바깥 누름이 닫지 못한다', () => {
       const { onClose } = show();
-      enter();
+      enterReady();
       win();
       expect(backdrop().className).toContain('z-(--z-stage-modal)');
       fireEvent.click(backdrop());
@@ -149,33 +205,50 @@ describe('EncounterModal', () => {
     });
   });
 
-  it('맞히면 체력이 줄고, 존 밖에서 치면 도주 게이지가 찬다', () => {
+  it('맞히면 체력이 줄고, 존 밖에서 치면 남은 기회가 줄어든다 — 1칸 남으면 마지막 기회 문구가 뜬다', () => {
     show();
-    enter();
+    enterReady();
     expect(screen.getByLabelText('체력 5/5')).toBeInTheDocument();
+    expect(screen.getByLabelText('남은 기회 3/3')).toBeInTheDocument();
+    expect(screen.queryByText('마지막 기회예요.')).toBeNull();
+
     waitForZone();
     fireEvent.click(screen.getByRole('button', { name: '챔질' }));
     expect(screen.getByLabelText('체력 4/5')).toBeInTheDocument();
     expect(screen.getByText('명중')).toBeInTheDocument();
+
     waitForZone(false);
     fireEvent.click(screen.getByRole('button', { name: '챔질' }));
-    expect(screen.getByLabelText('도주 1/3')).toBeInTheDocument();
+    expect(screen.getByLabelText('남은 기회 2/3')).toBeInTheDocument();
     expect(screen.getByText('빗나갔어요. 그림자가 멀어져요.')).toBeInTheDocument();
+    expect(screen.queryByText('마지막 기회예요.')).toBeNull();
+
+    waitForZone(false);
+    fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    expect(screen.getByLabelText('남은 기회 1/3')).toBeInTheDocument();
+    expect(screen.getByText('마지막 기회예요.')).toBeInTheDocument();
   });
 
-  it('치지 않아 찬 도주는 빗나감과 다른 문구로 알린다', () => {
+  it('치지 않아 줄어든 기회는 전용 문구로 알리고, 왕복 여유 선이 진행에 따라 차오른다', () => {
     show();
-    enter();
-    // 첫 편도 800ms — 한 번 왕복(1600ms)하도록 치지 않으면 도주 1칸
-    act(() => { vi.advanceTimersByTime(1650); });
-    expect(screen.getByLabelText('도주 1/3')).toBeInTheDocument();
-    expect(screen.getByText('챔질하지 않는 사이 그림자가 멀어져요.')).toBeInTheDocument();
+    enterReady();
+    // 첫 편도 800ms — 두 번 왕복(3200ms)의 75%(2400ms) 시점에 경고 톤 전환
+    act(() => { vi.advanceTimersByTime(2400); });
+    const idleBar = document.querySelector('[data-duel="idle-bar"]');
+    expect(pct(idleBar, 'width')).toBeGreaterThanOrEqual(70);
+    expect(idleBar?.className).toContain('bg-danger');
+    expect(screen.getByLabelText('남은 기회 3/3')).toBeInTheDocument();
+
+    // 두 번 왕복(3200ms) 넘기면 기회 1칸 차감
+    act(() => { vi.advanceTimersByTime(900); });
+    expect(screen.getByLabelText('남은 기회 2/3')).toBeInTheDocument();
+    expect(screen.getByText('챔질하지 않았어요')).toBeInTheDocument();
     expect(screen.queryByText(/빗나갔어요/)).not.toBeInTheDocument();
   });
 
   it('커서는 끝에서 처음으로 순간이동하지 않고 되돌아온다', () => {
     show();
-    enter();
+    enterReady();
     // 첫 편도는 바 시간 1000ms의 80% = 800ms
     act(() => { vi.advanceTimersByTime(760); });
     const nearEnd = pct(document.querySelector('[data-duel="cursor"]'), 'left');
@@ -186,10 +259,56 @@ describe('EncounterModal', () => {
     expect(after).toBeLessThan(100);
   });
 
-  it('치지 않고 한 번 왕복할 때마다 도주 1칸 — 3칸이 차면 탈락하고 즉시 실패를 보낸다', () => {
+  it('3번째 실패 시 즉시 실패를 보내고 600ms 동안 멈춘 커서와 0/3 상태를 보여 준 뒤 결과 화면으로 넘어간다', () => {
+    const { onResolve, onClose } = show();
+    enterReady();
+    // 첫 2회 빗나감
+    for (let i = 0; i < 2; i++) {
+      waitForZone(false);
+      fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    }
+    expect(screen.getByLabelText('남은 기회 1/3')).toBeInTheDocument();
+    // 3번째 빗나감 확정
+    waitForZone(false);
+    fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    const frozenCursor = pct(document.querySelector('[data-duel="cursor"]'), 'left');
+
+    // 즉시 서버 전송 + 입력 차단, 아직 결과 화면 전
+    expect(onResolve).toHaveBeenCalledTimes(1);
+    expect(onResolve).toHaveBeenCalledWith({ hits: 0, misses: 3, success: false });
+    expect(screen.getByLabelText('남은 기회 0/3')).toBeInTheDocument();
+    expect(screen.getByText('빗나갔어요. 그림자가 멀어져요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '돌아가기' })).toBeNull();
+
+    // 유지 시간 동안 커서는 움직이지 않고 실패 사유가 남는다
+    act(() => { vi.advanceTimersByTime(DUEL_LOSS_HOLD_MS - 100); });
+    expect(pct(document.querySelector('[data-duel="cursor"]'), 'left')).toBe(frozenCursor);
+    expect(screen.getByText('빗나갔어요. 그림자가 멀어져요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '돌아가기' })).toBeNull();
+
+    // 600ms 경과 후 결과 화면 전환
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(screen.getByText(/^놓쳤어요\. 흔적이 사라졌으니/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '돌아가기' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('마지막 실패 대기 중 창이 닫혀도 지연 타이머가 안전하게 정리된다', () => {
+    const { onResolve, unmount } = show();
+    enterReady();
+    for (let i = 0; i < 3; i++) {
+      waitForZone(false);
+      fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    }
+    expect(onResolve).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(() => { act(() => { vi.advanceTimersByTime(DUEL_LOSS_HOLD_MS + 100); }); }).not.toThrow();
+  });
+
+  it('치지 않고 두 번 왕복할 때마다 기회가 줄어 3회 차감 시 실패를 보내고 결과 화면으로 넘어간다', () => {
     const { onResolve, onClose } = show();
     enter();
-    act(() => { vi.advanceTimersByTime(8000); });
+    act(() => { vi.advanceTimersByTime(IDLE_LOSS_TOTAL_MS); });
     expect(onResolve).toHaveBeenCalledTimes(1);
     expect(onResolve).toHaveBeenCalledWith({ hits: 0, misses: 3, success: false });
     expect(screen.getByText(/^챔질하지 않는 사이 놓쳤어요\. 흔적이 사라졌으니/)).toBeInTheDocument();
@@ -213,7 +332,7 @@ describe('EncounterModal', () => {
 
     show();
     expect(spawnSpy).toHaveBeenCalledTimes(1);
-    enter();
+    enterReady();
 
     waitForZone(false);
     fireEvent.click(screen.getByRole('button', { name: '챔질' }));
@@ -232,7 +351,7 @@ describe('EncounterModal', () => {
 
     show();
     enter();
-    act(() => { vi.advanceTimersByTime(8000); });
+    act(() => { vi.advanceTimersByTime(IDLE_LOSS_TOTAL_MS); });
     expect(escapeSpy).toHaveBeenCalledTimes(1);
   });
 });
