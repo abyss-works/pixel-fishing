@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { guildErrorText, inviteDialogView } from '../../../../features/guild/model/guild';
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import { useGuild } from '../../../../features/guild/service/useGuild';
-import { useGuildCooldown } from '../../../../features/guild/service/useGuildCooldown';
 import { useGuildInvite } from '../../../../features/guild/service/useGuildInvite';
 import Button from '../../../ui/Button';
 import type { Notify } from '../../../ui/hud/messageFeed';
@@ -29,8 +28,7 @@ export default function GuildInviteDialog({ code, inviteKey, account, onAccount,
   setToast: Notify;
 }) {
   const invite = useGuildInvite(code, inviteKey);
-  const { guild, cooldownUntil, loading: guildLoading, failed: guildFailed, act, refresh: refreshGuild } = useGuild(account !== null);
-  const cooldown = useGuildCooldown(cooldownUntil ?? null);
+  const { guild, loading: guildLoading, failed: guildFailed, act, refresh: refreshGuild } = useGuild(account !== null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** 미리보기 캐시 뒤에서 키가 폐기·만료돼 가입이 거부되면, 다시 읽기 전에도 가입 버튼을 숨긴다 */
@@ -41,7 +39,7 @@ export default function GuildInviteDialog({ code, inviteKey, account, onAccount,
   const ready = !asyncLoading && !asyncFailed && invite.settled;
   const preview = expired && invite.preview ? { ...invite.preview, key: 'expired' as const } : invite.preview;
   const view = ready
-    ? inviteDialogView(preview, { account: account !== null, guild: guild?.name ?? null, cooldownRemaining: cooldown.remainingText }, 'link')
+    ? inviteDialogView(preview, { account: account !== null, guild: guild?.name ?? null }, 'link')
     : null;
   const retry = () => {
     if (invite.failed) void invite.refresh();
@@ -53,7 +51,7 @@ export default function GuildInviteDialog({ code, inviteKey, account, onAccount,
     try {
       const r = await act(inviteKey ? { op: 'join', code, key: inviteKey } : { op: 'join', code });
       if (!r.ok) {
-        setError(guildErrorText(r.error, 'join', cooldown.remainingText));
+        setError(guildErrorText(r.error));
         if (r.error === 'invite-expired') {
           setExpired(true);
           void invite.refresh();

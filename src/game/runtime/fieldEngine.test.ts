@@ -1441,3 +1441,158 @@ describe('GameFieldEngine 경계 래치 거리', () => {
     });
   });
 });
+
+describe('GameFieldEngine 파워 미달 알림과 스냅샷', () => {
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  const okCatch = {
+    status: 'ok' as const,
+    result: { type: 'catch' as const, fishId: 'carp', uid: 'u-p1', info: { form: 'normal' as const }, released: [] },
+  };
+
+  it('요구 파워와 총 파워(기본 또는 명성 가산)가 정확히 일치하면 캐스팅과 수동 챔질 모두 line-cut을 발화하지 않고 underpowered가 null이다', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    const cases = [
+      { spot: 'pond' as const, game: { ...newState(), rod: 1, fame: 0 } },
+      { spot: 'river' as const, game: { ...newState(), rod: 2, fame: 400_000 } },
+    ];
+
+    for (const { spot, game } of cases) {
+      const zones = powerZones(game, spot);
+      expect(zones.mult).toBe(1);
+      expect(zones.yellow).toBe(0);
+
+      const school = { id: `s-${spot}`, spot, x: WORLD_SPAWN.x, y: WORLD_SPAWN.y };
+      const engine = new GameFieldEngine('world', game, [school], WORLD_SPAWN);
+      const events: FieldEvent[] = [];
+      engine.updateContext(game, false, {
+        dispatch: () => okCatch as never,
+        onEvent: event => { events.push(event); },
+        onScene: noop,
+      });
+
+      expect(engine.getSnapshot().underpowered).toBeNull();
+      engine.action();
+      expect(engine.getSnapshot().phase).toBe('wait');
+      expect(engine.getSnapshot().underpowered).toBeNull();
+      expect(events.filter(e => e.type === 'line-cut')).toHaveLength(0);
+
+      let guard = 0;
+      while (engine.getSnapshot().phase !== 'bite' && guard++ < 2000) vi.advanceTimersByTime(10);
+      expect(engine.getSnapshot().phase).toBe('bite');
+      expect(engine.getSnapshot().underpowered).toBeNull();
+
+      engine.action();
+      await Promise.resolve();
+      expect(engine.getSnapshot().phase).toBe('catch');
+      expect(engine.getSnapshot().underpowered).toBeNull();
+      expect(events.filter(e => e.type === 'line-cut')).toHaveLength(0);
+
+      engine.dispose();
+    }
+  });
+
+  it('실제 파워 미달 수역에서는 첫 수동 캐스팅 시점에 즉시 1회 line-cut을 발화하고 2초 타이머나 자동 재캐스트에서 반복 발화하지 않는다', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    // 고레벨 낚싯대(짧은 입질 대기)에서도 첫 캐스팅 즉시 1회 발화해야 한다
+    const game = { ...newState(), boat: 8, rod: 45, fame: 0 };
+    const school = { id: 's-ben', spot: 'benguela' as const, x: WORLD_SPAWN.x, y: WORLD_SPAWN.y };
+    const engine = new GameFieldEngine('world', game, [school], WORLD_SPAWN);
+    const events: FieldEvent[] = [];
+    engine.updateContext(game, false, {
+      dispatch: () => okCatch as never,
+      onEvent: event => { events.push(event); },
+      onScene: noop,
+    });
+
+    engine.action();
+    // 타이머를 진행하지 않아도 cast 직후 즉시 line-cut 1회 발화
+    expect(events).toEqual([
+      { type: 'cast', spot: 'benguela' },
+      { type: 'line-cut' },
+    ]);
+    expect(engine.getSnapshot().underpowered).toEqual({ power: 230, req: 235 });
+
+    // 방치 어획 후 자동 재캐스트(wait)와 2초 이상 경과에도 추가 line-cut이 발화하지 않는다
+    let guard = 0;
+    while (engine.getSnapshot().phase !== 'bite' && guard++ < 2000) vi.advanceTimersByTime(10);
+    expect(engine.getSnapshot().underpowered).toEqual({ power: 230, req: 235 });
+    guard = 0;
+    while (engine.getSnapshot().phase !== 'catch' && guard++ < 2000) vi.advanceTimersByTime(10);
+    await Promise.resolve();
+    expect(engine.getSnapshot().underpowered).toEqual({ power: 230, req: 235 });
+    guard = 0;
+    while (engine.getSnapshot().phase !== 'wait' && guard++ < 2000) vi.advanceTimersByTime(10);
+    vi.advanceTimersByTime(500);
+    expect(events.filter(e => e.type === 'line-cut')).toHaveLength(1);
+
+    // 다음 입질에서 수동 챔질하면 실제 미달(mult > 1)이므로 line-cut이 발화한다
+    guard = 0;
+    while (engine.getSnapshot().phase !== 'bite' && guard++ < 2000) vi.advanceTimersByTime(10);
+    engine.action();
+    expect(events.filter(e => e.type === 'line-cut')).toHaveLength(2);
+
+    // 낚시 취소 후 idle에서는 underpowered가 null로 돌아간다
+    engine.cancelFishing();
+    expect(engine.getSnapshot().phase).toBe('idle');
+    expect(engine.getSnapshot().underpowered).toBeNull();
+    engine.dispose();
+  });
+
+  it('이벤트 구역에서는 개인 낚싯대 레벨이 낮아도 underpowered가 null이고 line-cut을 발화하지 않는다', () => {
+    vi.useFakeTimers();
+    const game = { ...newState(), rod: 1 };
+    const school = { id: 'ch-1', spot: 'championship' as const, x: 152, y: 140 };
+    const engine = new GameFieldEngine('championship', game, [school], { x: 152, y: 120 });
+    const events: FieldEvent[] = [];
+    engine.updateContext(game, false, {
+      dispatch: () => okCatch as never,
+      onEvent: event => { events.push(event); },
+      onScene: noop,
+    });
+
+    engine.action();
+    expect(engine.getSnapshot().phase).toBe('wait');
+    expect(engine.getSnapshot().underpowered).toBeNull();
+    expect(events.filter(e => e.type === 'line-cut')).toHaveLength(0);
+    engine.dispose();
+  });
+
+  it('updateContext로 낚싯대 강화나 명성 상승이 반영되면 underpowered 스냅샷이 즉시 갱신되고 구독자에게 알린다', () => {
+    vi.useFakeTimers();
+    const initial = { ...newState(), rod: 1, fame: 0 };
+    const school = { id: 's-riv', spot: 'river' as const, x: WORLD_SPAWN.x, y: WORLD_SPAWN.y };
+    const engine = new GameFieldEngine('world', initial, [school], WORLD_SPAWN);
+    const callbacks = {
+      dispatch: () => okCatch as never,
+      onEvent: noop,
+      onScene: noop,
+    };
+    engine.updateContext(initial, false, callbacks);
+    engine.action();
+    expect(engine.getSnapshot().underpowered).toEqual({ power: 10, req: 20 });
+
+    const listener = vi.fn();
+    engine.subscribe(listener);
+
+    // 낚싯대 강화(여전히 미달) -> power 수치가 즉시 갱신됨
+    engine.updateContext({ ...initial, rod: 2 }, false, callbacks);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(engine.getSnapshot().underpowered).toEqual({ power: 15, req: 20 });
+
+    // 같은 파워 상태로 컨텍스트만 바뀌면 불필요하게 알리지 않는다
+    engine.updateContext({ ...initial, rod: 2, gold: 999 }, true, callbacks);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // 명성 가산으로 요구 파워 충족(15 + 5 = 20) -> underpowered가 null로 즉시 해제됨
+    engine.updateContext({ ...initial, rod: 2, fame: 400_000 }, false, callbacks);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(engine.getSnapshot().underpowered).toBeNull();
+
+    engine.dispose();
+  });
+});

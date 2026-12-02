@@ -46,6 +46,7 @@ export const LEVEL_UP_TEXT = {
   button: '강화',
   maxButton: '최고 레벨',
   materialLabel: '필요한 재료',
+  ownedMaterialLabel: '보유 재료',
   materialTip: '교환 재료는 네임드 토벌 보상으로 받아요. 강화에도 같은 재료를 써요.',
   /** 강화를 보낼 수 없는 상태별 거부 문구 */
   notice: {
@@ -62,3 +63,7 @@ export const levelText = (level: number): string => `Lv.${level}`;
 /** 강화 성공 토스트 */
 export const levelUpToast = (artifact: Pick<Artifact, 'name'>, level: number): string =>
   `${artifact.name}의 레벨이 ${levelText(level)}까지 올랐어요!`;
+
+/** 강화 성공 축약 토스트 */
+export const levelUpShortToast = (artifact: Pick<Artifact, 'name'>, level: number): string =>
+  `${artifact.name} ${levelText(level)} 달성!`;

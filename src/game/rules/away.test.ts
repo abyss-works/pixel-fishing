@@ -1,8 +1,11 @@
 // 방치 결과 보고 — 비운 사이의 행동 기록을 요약하고, 보여 줄지와 다음 조언을 판정한다
 import { describe, expect, it } from 'vitest';
+import { FAME_ROD_THRESHOLDS } from '../content/achievements';
+import type { SpotId } from '../content/spots';
 import { AWAY_SETTLE_EVENT_TYPE, awayReportDue, awayTips, awayWindow, summarizeAway } from './away';
 import type { AwayEvent } from './away';
-import { BOATS, FISH, MAX_BOAT, RARITY, newState } from './logic';
+import { BOATS, FISH, MAX_BOAT, RARITY, newState, powerReqOf } from './logic';
+import { powerOfLevel } from './stats';
 
 const T0 = '2026-11-05T00:00:00.000Z';
 const at = (min: number) => new Date(Date.parse(T0) + min * 60_000).toISOString();
@@ -166,7 +169,7 @@ describe('summarizeAway', () => {
 });
 
 describe('awayTips', () => {
-  const state = (fame: number, boat: number) => ({ ...newState(), fame, boat });
+  const state = (fame: number, boat: number, rod = 1) => ({ ...newState(), fame, boat, rod });
 
   it('가방이 찼으면 찬 시각을 담아 판매를 권한다', () => {
     const s = { ...summarizeAway([], W), bagFullAfterMs: 92 * 60_000 };
@@ -190,5 +193,49 @@ describe('awayTips', () => {
     const s = { ...summarizeAway([], W), fame: 100 };
     expect(awayTips(s, state(BOATS[1].fameReq, 1))).toEqual([]);
     expect(awayTips(s, state(0, BOATS.length))).toEqual([]);
+  });
+
+  it('방치한 해역의 요구 파워에 낚싯대 총 파워가 못 미치면 파워 미달 조언을 넣는다', () => {
+    const req = powerReqOf('sea');
+    const s = { ...summarizeAway([], W), spot: 'sea' as const };
+    expect(awayTips(s, state(0, MAX_BOAT, 5))).toEqual([
+      { kind: 'underpowered', power: powerOfLevel(5), req },
+    ]);
+  });
+
+  it('낚싯대 기본 파워와 명성 가산 합이 해역 요구 파워 이상이면 파워 미달 조언을 넣지 않는다', () => {
+    const req = powerReqOf('svalbard');
+    const s = { ...summarizeAway([], W), spot: 'svalbard' as const };
+    // 69레벨 기본 파워(350)만으로는 스발바르 요구 파워(355)에 미달한다
+    expect(awayTips(s, state(0, MAX_BOAT, 69))).toEqual([
+      { kind: 'underpowered', power: 350, req },
+    ]);
+    // 명성 1단계 가산(+5)으로 합산 355가 되어 요구 파워를 충족하면 조언을 뺀다
+    expect(awayTips(s, state(FAME_ROD_THRESHOLDS[0], MAX_BOAT, 69))).toEqual([]);
+    // 기본 파워만으로 요구 파워를 넘겨도 조언을 뺀다
+    expect(awayTips(s, state(0, MAX_BOAT, 71))).toEqual([]);
+  });
+
+  it('방치 해역이 없거나 요구 파워가 없는 해역이면 파워 미달 조언을 넣지 않는다', () => {
+    const noSpot = { ...summarizeAway([], W), spot: null };
+    expect(awayTips(noSpot, state(0, MAX_BOAT, 1))).toEqual([]);
+
+    const noReqSpot = { ...summarizeAway([], W), spot: 'unknown-spot' as SpotId };
+    expect(awayTips(noReqSpot, state(0, MAX_BOAT, 1))).toEqual([]);
+  });
+
+  it('조언이 여럿이면 판매, 파워 미달, 다음 배 명성 순으로 반환한다', () => {
+    const next = BOATS[1];
+    const s = {
+      ...summarizeAway([], W),
+      spot: 'sea' as const,
+      bagFullAfterMs: 30 * 60_000,
+      fame: 1000,
+    };
+    expect(awayTips(s, state(next.fameReq - 250, 1, 1))).toEqual([
+      { kind: 'sell', fullAfterMs: 30 * 60_000 },
+      { kind: 'underpowered', power: powerOfLevel(1), req: powerReqOf('sea') },
+      { kind: 'fame', boat: next.tier, left: 250, etaMs: HOUR / 2 },
+    ]);
   });
 });

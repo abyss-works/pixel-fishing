@@ -249,7 +249,7 @@ export default function TutorialCardVisual({ kind, dailyCap = 1, resetText = '',
             </div>
             <Badge tone="gold" size="xs">금색 칸 명중</Badge>
           </div>
-          <SlotGauge label="도주" total={missLimit} filled={1} tone="dim" />
+          <SlotGauge label="남은 기회" total={missLimit} filled={missLimit - 1} tone="gold" />
         </div>
       );
     case 'named-alert':

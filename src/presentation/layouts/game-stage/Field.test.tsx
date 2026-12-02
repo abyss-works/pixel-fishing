@@ -6,6 +6,8 @@ import { FISH } from '../../../game/content/fish';
 import { CHAMPIONSHIP_SCHOOLS, V_SCHOOLS } from '../../../game/world';
 import type { RegionId } from '../../../game/world';
 import { setSchoolDay } from '../../../features/gameplay/service/schoolDay';
+import { registerNoticeSink } from '../../../features/display/model/toastPolicy';
+import type { SystemNoticeInput } from '../../../features/display/model/toastPolicy';
 import * as soundEvents from '../../../features/sound/service/soundEvents';
 import { getFxDirective, resetFxPlayback } from '../../../features/display/service/fxPlayback';
 import * as liveService from '../../../features/live/service/useLive';
@@ -394,6 +396,151 @@ describe('Field 실시간 외형 송신', () => {
       expect(spy.mock.calls.at(-1)?.[0]().look).toEqual(look);
     } finally {
       spy.mockRestore();
+    }
+  });
+});
+
+describe('Field 파워 부족 안내와 상태 띠 지속 표시', () => {
+  const riverSchool = V_SCHOOLS.find(s => s.spot === 'river')!;
+  const okCatch = (game = newState()) => ({
+    status: 'ok' as const,
+    state: game,
+    result: {
+      type: 'catch' as const,
+      fishId: FISH[0].id,
+      uid: 'f-pw',
+      info: { form: 'normal' as const, size: 30, percentile: 50, isBig: false, isNew: false },
+      released: [],
+    },
+  });
+
+  it('요구 파워와 총 파워가 일치하면(연못 Lv1, 강 Lv2+명성) line-cut 알림과 파워 부족 표시가 나오지 않는다', () => {
+    const snapSpy = vi.spyOn(soundEvents, 'emitLineSnapSound').mockReturnValue(true);
+    const cases = [
+      { pos: POND_SHORE, game: { ...newState(), rod: 1, fame: 0 } },
+      { pos: { x: riverSchool.x, y: riverSchool.y }, game: { ...newState(), rod: 2, fame: 400_000 } },
+    ];
+
+    for (const { pos, game } of cases) {
+      snapSpy.mockClear();
+      const notices: SystemNoticeInput[] = [];
+      const setToast = registerNoticeSink(() => {}, input => { notices.push(input); });
+      const slot = document.createElement('div');
+      document.body.appendChild(slot);
+      try {
+        const { unmount } = render(
+          <Field
+            region="village"
+            game={game}
+            dispatch={() => okCatch(game)}
+            setToast={setToast}
+            onScene={() => {}}
+            initialPos={pos}
+            statusSlot={slot}
+          />,
+        );
+
+        fireEvent.keyDown(document, { code: 'Space' });
+        expect(snapSpy).not.toHaveBeenCalled();
+        expect(slot.textContent).not.toContain('파워 부족');
+
+        act(() => { vi.advanceTimersByTime(4500); });
+        expect(slot.textContent).not.toContain('파워 부족');
+
+        fireEvent.keyDown(document, { code: 'Space' });
+        expect(snapSpy).not.toHaveBeenCalled();
+        expect(notices.some(n => n.kind === 'catch.lineCut')).toBe(false);
+        unmount();
+      } finally {
+        slot.remove();
+      }
+    }
+  });
+
+  it('파워 미달 수역에서 첫 캐스팅 즉시 정정된 로그·토스트·효과음이 발화하고 상태 띠에 파워 부족이 지속 표시되며 강화 시 즉시 사라진다', () => {
+    const snapSpy = vi.spyOn(soundEvents, 'emitLineSnapSound').mockReturnValue(true);
+    const notices: SystemNoticeInput[] = [];
+    const setToast = registerNoticeSink(() => {}, input => { notices.push(input); });
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    const lowGame = { ...newState(), rod: 1, fame: 0 };
+    const upgradedGame = { ...lowGame, rod: 3 };
+    try {
+      const { rerender } = render(
+        <Field
+          region="village"
+          game={lowGame}
+          dispatch={() => okCatch(lowGame)}
+          setToast={setToast}
+          onScene={() => {}}
+          initialPos={{ x: riverSchool.x, y: riverSchool.y }}
+          statusSlot={slot}
+        />,
+      );
+
+      // 첫 캐스팅 즉시(타이머 진행 전) 1회 발화
+      fireEvent.keyDown(document, { code: 'Space' });
+      expect(snapSpy).toHaveBeenCalledTimes(1);
+      expect(snapSpy).toHaveBeenCalledWith({ manual: true, underpowered: true });
+      const lineCutNotice = notices.find(n => n.kind === 'catch.lineCut');
+      expect(lineCutNotice).toMatchObject({
+        kind: 'catch.lineCut',
+        text: '이 해역은 낚싯대 파워가 모자라 희귀한 물고기가 덜 걸리고 판정 칸이 열리지 않아요.',
+        toastText: '낚싯대 파워가 모자라요.',
+      });
+      expect(notices.some(n => n.text.includes('입질이 늦어져요'))).toBe(false);
+
+      // PC 넓은 폭 상태 띠 지속 표시(주황 경고색)
+      const warn = slot.querySelector('.text-orange');
+      expect(warn).not.toBeNull();
+      expect(warn!.textContent).toBe('파워 부족 10 / 20');
+
+      // 입질 단계에서도 유지
+      act(() => { vi.advanceTimersByTime(4500); });
+      expect(slot.querySelector('.text-orange')?.textContent).toBe('파워 부족 10 / 20');
+
+      // 낚시 중 강화되어 요구 파워를 충족하면 즉시 사라진다
+      rerender(
+        <Field
+          region="village"
+          game={upgradedGame}
+          dispatch={() => okCatch(upgradedGame)}
+          setToast={setToast}
+          onScene={() => {}}
+          initialPos={{ x: riverSchool.x, y: riverSchool.y }}
+          statusSlot={slot}
+        />,
+      );
+      expect(slot.querySelector('.text-orange')).toBeNull();
+      expect(slot.textContent).not.toContain('파워 부족');
+    } finally {
+      slot.remove();
+    }
+  });
+
+  it('모바일 레이아웃에서는 파워 부족 표시를 공백 없는 좁은 형식으로 렌더링한다', () => {
+    layout.mobile = true;
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    try {
+      render(
+        <Field
+          region="village"
+          game={{ ...newState(), rod: 1, fame: 0 }}
+          dispatch={() => okCatch()}
+          setToast={() => {}}
+          onScene={() => {}}
+          initialPos={{ x: riverSchool.x, y: riverSchool.y }}
+          statusSlot={slot}
+        />,
+      );
+
+      fireEvent.keyDown(document, { code: 'Space' });
+      const warn = slot.querySelector('.text-orange');
+      expect(warn).not.toBeNull();
+      expect(warn!.textContent).toBe('파워 부족 10/20');
+    } finally {
+      slot.remove();
     }
   });
 });

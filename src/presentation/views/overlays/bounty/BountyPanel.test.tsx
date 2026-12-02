@@ -11,12 +11,18 @@ import { useBounty } from '../../../../features/bounty/service/useBounty';
 import { useQuestInfo } from '../../../../features/bounty/service/useQuestInfo';
 import { gameDay } from '../../../../features/bounty/service/queryKeys';
 import { BOUNTIES, dailyQuestFor } from '../../../../game/content/bounties';
-import { artifactById } from '../../../../game/content/artifacts';
+import type { BountyPort } from '../../../../game/content/bounties';
+import { ARTIFACT_MAX_LEVEL, artifactById } from '../../../../game/content/artifacts';
+import { LEVEL_UP_TEXT, levelUpShortToast, selectArtifactLevel } from '../../../../features/inventory/model/artifactLevel';
+import { registerNoticeSink } from '../../../../features/display/model/toastPolicy';
+import type { SystemNoticeInput } from '../../../../features/display/model/toastPolicy';
 import { artifactEffectValue } from '../../../ui/artifactEffects';
 import { resetAlerts } from '../../../../platform/api/attention';
 import { newState } from '../../../../game/rules/logic';
 import type { GameState } from '../../../../game/rules/logic';
 import type { BountySnapshot } from '../../../../features/bounty/model/types';
+import type { DispatchResult, MaybePromise } from '../../../../features/gameplay/service/types';
+import type { GameAction } from '../../../../game/rules/actions';
 
 afterEach(() => { cleanup(); mockSnap = null; readBountySpy.mockClear(); vi.unstubAllGlobals(); });
 
@@ -50,19 +56,38 @@ const tipOf = (el: HTMLElement): string => {
 /** 버튼을 감싼 툴팁 자리 */
 const tipOfButton = (button: HTMLElement): string => tipOf(button.parentElement!);
 
-function show(g: GameState, dispatch?: ReturnType<typeof okDispatch>, confirm?: ConfirmDialogFn) {
+function show(
+  g: GameState,
+  dispatch?: (action: GameAction) => MaybePromise<DispatchResult>,
+  confirm?: ConfirmDialogFn,
+  port: BountyPort = 'harbor',
+) {
+  const notices: SystemNoticeInput[] = [];
   const setToast = vi.fn();
+  const sink = registerNoticeSink(
+    (text, tone, tip) => {
+      if (tip !== undefined) setToast(text, tone, tip);
+      else if (tone !== undefined) setToast(text, tone);
+      else setToast(text);
+    },
+    input => {
+      notices.push(input);
+      if (input.tip !== undefined) setToast(input.text, undefined, input.tip);
+      else if (input.kind === 'system.modalRejected') setToast(input.text, 'warn');
+      else setToast(input.text);
+    },
+  );
   // useBounty(useQuery)용 격리 클라이언트 — 테스트마다 새로 만든다 (캐시 공유 금지).
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
-      <BountyPanel game={g} port="harbor" uid="test-uid"
-                   dispatch={dispatch ?? okDispatch(g)} setToast={setToast} confirm={confirm} />
+      <BountyPanel game={g} port={port} uid="test-uid"
+                   dispatch={dispatch ?? okDispatch(g)} setToast={sink} confirm={confirm} />
     </QueryClientProvider>,
   );
-  return { setToast };
+  return { setToast, notices };
 }
 
 describe('BountyPanel', () => {
@@ -336,7 +361,8 @@ describe('BountyPanel', () => {
     expect(mat).toBeInTheDocument();
     expect(mat.closest('li')).toHaveTextContent('0/1');
     // 재료 없으면 교환 불가 — 이유는 버튼 툴팁이다
-    const exchange = screen.getByRole('button', { name: '교환' });
+    const exchange = screen.getByRole('button', { name: '해구의 이빨 교환' });
+    expect(exchange).toHaveTextContent('교환');
     expect(exchange).toBeDisabled();
     expect(tipOfButton(exchange)).toBeTruthy();
 
@@ -356,9 +382,132 @@ describe('BountyPanel', () => {
     const dispatch = vi.fn(okDispatch(g));
     show(g, dispatch);
     fireEvent.click(await screen.findByRole('button', { name: '유물' }));
-    fireEvent.click(await screen.findByRole('button', { name: '교환' }));
+    fireEvent.click(await screen.findByRole('button', { name: '해구의 이빨 교환' }));
     await waitFor(() => expect(dispatch).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'exchangeArtifact', artifact: 'abyss-angler' })));
+  });
+
+  it('보유한 레벨 유물은 재료가 충분하면 현재와 강화 후 효과를 함께 보이고 확인 창 없이 즉시 강화한다', async () => {
+    const abyss = artifactById('abyss-angler')!;
+    const g = game({
+      dex: fullDex,
+      artifacts: ['abyss-angler'],
+      artifactLevels: { 'abyss-angler': 1 },
+      items: { 'mat-abyss-lantern': 1 },
+    });
+    expect(selectArtifactLevel(g, abyss).status).toBe('ready');
+    expect(levelUpShortToast(abyss, 2)).toBe('해구의 이빨 Lv.2 달성!');
+    const dispatch = vi.fn(okDispatch(g));
+    const confirm = vi.fn().mockResolvedValue(true);
+    const { notices } = show(g, dispatch, confirm as ConfirmDialogFn);
+    fireEvent.click(await screen.findByRole('button', { name: '유물' }));
+
+    expect(screen.getByText('Lv.1')).toBeInTheDocument();
+    const curVal = artifactEffectValue(abyss, 'duelSpeedupCut', 1)!;
+    const nextVal = artifactEffectValue(abyss, 'duelSpeedupCut', 2)!;
+    expect(screen.getByText(`네임드 결투 가속 ${curVal}`)).toBeInTheDocument();
+    expect(screen.getByText(nextVal)).toBeInTheDocument();
+    expect(document.querySelector('[data-glyph="arrowRight"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('→');
+    expect(screen.getByText(LEVEL_UP_TEXT.materialLabel).closest('li')).toHaveTextContent('돌이 된 이빨 1/1');
+
+    const upgradeBtn = screen.getByRole('button', { name: '해구의 이빨 강화' });
+    expect(upgradeBtn).toHaveTextContent(LEVEL_UP_TEXT.button);
+    expect(upgradeBtn).not.toBeDisabled();
+    fireEvent.click(upgradeBtn);
+
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith({ type: 'levelUpArtifact', artifact: 'abyss-angler' }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(notices).toContainEqual({
+      kind: 'artifact.levelUp',
+      text: '해구의 이빨의 레벨이 Lv.2까지 올랐어요!',
+      toastText: '해구의 이빨 Lv.2 달성!',
+    });
+  });
+
+  it('유물 즉시 강화 진행 중(busy)에는 중복 요청을 막고 서버 거부 시 system.modalRejected 알림을 보낸다', async () => {
+    let resolveDispatch!: (r: DispatchResult) => void;
+    const g = game({
+      dex: fullDex,
+      artifacts: ['abyss-angler'],
+      artifactLevels: { 'abyss-angler': 1 },
+      items: { 'mat-abyss-lantern': 1 },
+    });
+    const dispatch = vi.fn(() => new Promise<DispatchResult>(resolve => { resolveDispatch = resolve; }));
+    const { notices } = show(g, dispatch);
+    fireEvent.click(await screen.findByRole('button', { name: '유물' }));
+
+    const upgradeBtn = screen.getByRole('button', { name: '해구의 이빨 강화' });
+    fireEvent.click(upgradeBtn);
+    await waitFor(() => expect(upgradeBtn).toBeDisabled());
+    fireEvent.click(upgradeBtn);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    resolveDispatch({ status: 'rejected', error: 'material-missing' });
+    await waitFor(() => expect(upgradeBtn).not.toBeDisabled());
+    expect(notices).toContainEqual({
+      kind: 'system.modalRejected',
+      text: LEVEL_UP_TEXT.notice.short,
+    });
+  });
+
+  it('보유한 레벨 유물은 재료가 부족하면 강화 후 효과와 필요한 재료를 보이고 비활성 강화 버튼에 부족 툴팁을 단다', async () => {
+    const abyss = artifactById('abyss-angler')!;
+    const g = game({
+      dex: fullDex,
+      artifacts: ['abyss-angler'],
+      artifactLevels: { 'abyss-angler': 2 },
+      items: { 'mat-abyss-lantern': 1 },
+    });
+    show(g);
+    fireEvent.click(await screen.findByRole('button', { name: '유물' }));
+
+    expect(screen.getByText('Lv.2')).toBeInTheDocument();
+    expect(screen.getByText(`네임드 결투 가속 ${artifactEffectValue(abyss, 'duelSpeedupCut', 2)!}`)).toBeInTheDocument();
+    expect(screen.getByText(artifactEffectValue(abyss, 'duelSpeedupCut', 3)!)).toBeInTheDocument();
+    expect(screen.getByText(LEVEL_UP_TEXT.materialLabel).closest('li')).toHaveTextContent('돌이 된 이빨 1/2');
+    const upgradeBtn = screen.getByRole('button', { name: '해구의 이빨 강화' });
+    expect(upgradeBtn).toBeDisabled();
+    expect(tipOfButton(upgradeBtn)).toBe(LEVEL_UP_TEXT.notice.short);
+  });
+
+  it('최고 레벨 유물은 현재 효과만 보이고 보유 재료 수량과 비활성 최고 레벨 버튼을 유지한다', async () => {
+    const abyss = artifactById('abyss-angler')!;
+    const g = game({
+      dex: fullDex,
+      artifacts: ['abyss-angler'],
+      artifactLevels: { 'abyss-angler': ARTIFACT_MAX_LEVEL },
+      items: { 'mat-abyss-lantern': 3 },
+    });
+    show(g);
+    fireEvent.click(await screen.findByRole('button', { name: '유물' }));
+
+    expect(screen.getByText(`Lv.${ARTIFACT_MAX_LEVEL}`)).toBeInTheDocument();
+    expect(screen.getByText(`네임드 결투 가속 ${artifactEffectValue(abyss, 'duelSpeedupCut', ARTIFACT_MAX_LEVEL)!}`)).toBeInTheDocument();
+    expect(document.querySelector('[data-glyph="arrowRight"]')).toBeNull();
+    expect(screen.getByText('보유 재료').closest('li')).toHaveTextContent('돌이 된 이빨 3개');
+    expect(screen.getByRole('button', { name: LEVEL_UP_TEXT.maxButton })).toBeDisabled();
+  });
+
+  it('2열 구역에서는 보유 전설 유물의 보유 재료·보유 중과 레벨 유물의 유물명 포함 접근성 이름을 구분한다', async () => {
+    const g = game({
+      artifacts: ['mami-wata-mirror', 'outer-isle-sinker'],
+      artifactLevels: { 'outer-isle-sinker': 1 },
+      items: { 'mat-clouded-mirror': 2, 'mat-scorched-sinker': 1 },
+    });
+    const dispatch = vi.fn(okDispatch(g));
+    show(g, dispatch, undefined, 'walvisbay');
+    fireEvent.click(await screen.findByRole('button', { name: '유물' }));
+
+    expect(screen.getByText('마미 와타의 거울')).toBeInTheDocument();
+    expect(screen.getByText('보유 재료').closest('li')).toHaveTextContent('흐려진 손거울 2개');
+    expect(screen.getByRole('button', { name: '보유 중' })).toBeDisabled();
+
+    expect(screen.getByText('바깥섬의 봉돌')).toBeInTheDocument();
+    const upgradeBtn = screen.getByRole('button', { name: '바깥섬의 봉돌 강화' });
+    expect(upgradeBtn).not.toBeDisabled();
+    fireEvent.click(upgradeBtn);
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith({ type: 'levelUpArtifact', artifact: 'outer-isle-sinker' }));
   });
 
   it('흔적이 있으면 네임드 카드 머리에 흔적 남은 시간만 보이고 도전 버튼은 없다 — 도전은 바다에서 치른다', async () => {

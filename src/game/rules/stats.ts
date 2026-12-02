@@ -134,7 +134,6 @@ const ZONE_CAP = 60; // GOOD 총 폭 상한(%)
 export const POWER_RULES = {
   perfectFromLevel: PERFECT_FROM_LEVEL,
   shortStep: 5,  // 미달 페널티 구간 — 낚싯대 1레벨(파워 5)당 한 단계
-  lineCutMs: 2000, // 미달 수역 — 던진 뒤 이 시간이 지나면 물고기가 바늘을 끊어먹는다
 } as const;
 
 export function powerOfLevel(level: number): number {

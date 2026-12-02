@@ -23,7 +23,7 @@ describe('VHelp 금지 문자 및 구 정보 제거', () => {
 
   it('제거된 구 정보와 스포일러, 금지 용어를 포함하지 않는다', () => {
     const t = renderText();
-    for (const old of ['도움말 마지막 갱신', '이메일', '비밀번호', '이사 코드', '데이터', '미상', '수주권', '지명 수배', '지명수배', '수역', '군집', '챌린지']) {
+    for (const old of ['도움말 마지막 갱신', '이메일', '비밀번호', '이사 코드', '데이터', '미상', '수주권', '지명 수배', '지명수배', '수역', '군집', '챌린지', '입질이 느려', '입질이 늦', '도주']) {
       expect(t, old).not.toContain(old);
     }
     for (const spoiler of ['붕어', '크라켄', '메갈로돈', '마리아나 해구']) {
@@ -79,7 +79,8 @@ describe('VHelp 현행 시스템 안내', () => {
     expect(t).toContain(`${VARIANT_PRICE_MULT}배 가격`);
     expect(t).toContain(`일반 의뢰 ${BOUNTY_DAILY_CAP}번`);
     expect(t).toContain(`네임드 토벌 ${BOUNTY_NAMED_DAILY_CAP}번`);
+    expect(t).toContain('파워 부족 알림');
     expect(t).toContain(TICKET_EXPIRY_TEXT);
-    expect(t).toContain(`도주 ${CHALLENGE_MISS_LIMIT}칸`);
+    expect(t).toContain(`남은 기회 ${CHALLENGE_MISS_LIMIT}칸`);
   });
 });

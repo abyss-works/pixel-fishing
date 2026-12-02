@@ -2,6 +2,33 @@
 
 이 파일은 생성된다. 직접 고치지 않는다. 형식은 Keep a Changelog를 따른다.
 
+## [0.22.4] - 2026-12-02
+
+### UI
+
+- 수배판 유물 카드의 비활성 보유 중 버튼을 강화 상태에 따라 강화, 최고 레벨, 보유 중으로 나누고, 보유 유물의 현재 효과와 다음 레벨 효과 미리보기 및 실제 재료 수량(1/2/4/8)을 카드 안에 표시하도록 바꿨다. 강화 가능 시 금색 강조 버튼을 누르면 확인 창 없이 즉시 강화되며, 카드 머리글의 유물 이름 버튼으로 기존 유물 상세 창을 여는 경로를 유지한다.
+  - 수배판 유물 카드 강화 상태 및 즉시 강화 (src/features/inventory/model/artifactLevel.ts, src/presentation/views/overlays/bounty/RelicCard.tsx, BountyPanel.tsx): 이전 보유 유물 카드 하단 버튼이 항상 비활성 보유 중으로 고정되어 상세 창을 열어야만 강화할 수 있었음, 이후 강화 가능 시 금색 강화 버튼, 현재/다음 효과 미리보기, 재료 비용을 표시해 확인 창 없이 바로 강화하며 최고 레벨과 재료 부족 상태를 구분함
+  - 커밋: 3b7f50e1
+
+### 밸런스
+
+- 길드 규칙과 서버 API에서 20시간 재가입 대기 판정, 이탈 시각 기록, rejoin-cooldown 오류 반환을 제거하고, 클라이언트 길드 창과 초대 링크 확인 창의 대기 배너·비활성 처리·20시간 제한 문구를 제거했다. 무중단 롤링 배포 호환을 위해 기존 guild_rejoin_cooldowns 표와 계정 삭제 정리 쿼리는 유지하고 GET /api/guilds/me 응답의 cooldownUntil은 리터럴 null을 반환한다.
+  - 길드 재가입 대기 규칙 및 서버 제한 제거 (src/game/rules/guild.ts, api/_data/guilds.ts, api/guilds.ts): 이전 탈퇴·내보내기·단독 해산 시 guild_rejoin_cooldowns에 시각을 기록하고 20시간 동안 생성·가입·승인을 409 rejoin-cooldown으로 차단함, 이후 이탈 시각 기록과 대기 검사를 제거해 즉시 재가입·창설·승인을 허용하고 GET /api/guilds/me는 하위 호환용 cooldownUntil: null을 반환함
+  - 길드 창·초대 확인 창 대기 UI 제거 (src/features/guild/, src/platform/adapters/guild.ts, src/presentation/views/overlays/guild/): 이전 길드 창 대기 배너, 버튼 비활성, 탈퇴·내보내기 확인 창의 20시간 제한 문구와 useGuildCooldown 훅을 표시함, 이후 useGuildCooldown과 대기 배너·비활성·20시간 경고 문구를 제거하고 길드원 탭 하단 버튼을 우측 정렬함
+  - 영향: 길드 탈퇴, 내보내기, 단독 해산 직후에도 대기 시간 없이 다른 길드에 바로 가입하거나 새 길드를 만들 수 있다.
+  - 커밋: 2d375a82, c28ab73c
+
+### 수정
+
+- 결투 노란 칸 중심을 [0.28, 0.72] 범위로 제한하고 히트 직후 커서 근접 배치(|c - pos| < 0.22)를 회피하며, 무입력 실패 기준을 진행 방향 벽 기준 2회 왕복(4편도)으로 완화·교정했다. 커서를 60fps requestAnimationFrame으로 갱신하고 노란 칸 이동 트랜지션 제거, 커서 중앙 정렬, Space 키 반복(e.repeat) 및 80ms 연타 채터링 차단, 350ms 시작 지연, 3번째 실패 600ms 정지 프레임(체력 시작값 스냅샷 고정으로 이중 차감 방지)과 남은 기회 3칸 차감 게이지 및 하단 왕복 여유 선을 적용했다.
+  - 결투 판정 범위·벽 기준 2회 왕복 무입력 수식 교정 (src/features/bounty/model/duel.ts): 이전 노란 칸이 양 끝 5% 여백까지 생성되고 단순 경과 거리 2.0 기준으로 1회 왕복 타임아웃이 목표 구간 도달 직전 선제 발동함, 이후 노란 칸 중심을 [0.28, 0.72]로 제한하고 근접 재배치를 피하며 진행 방향 벽 도달 후 온전한 2회 왕복(4편도) 기준으로 타임아웃을 판정함
+  - 조우 창 60fps 커서·남은 기회 UX·정지 프레임 체력 스냅샷 (src/presentation/views/overlays/bounty/EncounterModal.tsx, src/presentation/ui/SlotGauge.tsx): 이전 20Hz 갱신, 160ms 존 트랜지션, 도주 회색 누적 게이지, 3실패 즉시 전환 및 응답 도착 시 체력 이중 차감 가능성이 있었음, 이후 60fps 갱신, 트랜지션 제거, Space 반복·연타 차단, 남은 기회 3칸 차감 게이지, 왕복 여유 선, 350ms 시작 지연과 600ms 정지 프레임(시작 체력 스냅샷)을 적용함
+  - 커밋: 463f2755, a4df6f7a, 08ade624
+- 수동 타격 시 파워 부족 알림 조건을 zones.yellow === 0에서 zones.mult > 1로 바로잡아 요구 파워 충족 시 오알림을 없앴고, 고레벨 구간에서 2초 타이머가 입질로 취소되던 문제를 수동 첫 캐스트 즉시 1회 알림(자동 재캐스트 반복 금지)과 하단 낚시 상태 줄의 상시 파워 부족 표시로 해결했다. 방치 보고서 다음엔 조언에 파워 부족 안내를 추가하고, 필드 알림·튜토리얼·도움말에서 실제 동작과 달랐던 입질 지연 문구와 구 도주 용어를 정리했다.
+  - 파워 부족 판정·즉시 알림·상태 줄 상시 표시 (src/game/runtime/fieldEngine.ts, src/game/rules/stats.ts, src/presentation/layouts/game-stage/Field.tsx): 이전 요구 파워와 같아도 yellow === 0으로 파워 부족 알림이 뜨고, 입질 시간이 2초보다 짧은 고레벨에서는 2초 lineCutTimer가 매번 취소되어 알림이 뜨지 않았음, 이후 zones.mult > 1 기준으로 수동 첫 캐스트 1회 즉시 알림과 하단 상태 줄 상시 파워 부족 표시를 제공하고 미사용 lineCutMs 상수를 제거함
+  - 방치 보고서 파워 부족 조언 및 튜토리얼·도움말 문구 정리 (src/game/rules/away.ts, src/presentation/views/overlays/away/awayText.ts, TutorialModal.tsx, TutorialCardVisual.tsx, VHelp.tsx): 이전 방치 보고서에 파워 부족 안내가 없고 필드·튜토리얼·도움말에 입질 지연 문구와 도주 용어가 남아 있었음, 이후 방치 결과 다음엔 조언에 파워 부족 안내를 추가하고 튜토리얼·도움말을 실제 파워 규칙과 남은 기회 게이지에 맞춰 정리함
+  - 커밋: 56680ad3, 18801ff2, 254d97e0
+
 ## [0.22.3] - 2026-12-02
 
 - 이 버전에 기록된 변경이 없다.
@@ -2243,6 +2270,7 @@
 - 미확인
   - 커밋: 92257ad
 
+[0.22.4]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.4
 [0.22.3]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.3
 [0.22.2]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.2
 [0.22.1]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.1

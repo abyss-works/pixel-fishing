@@ -8,6 +8,7 @@ import { SETTING_PROMPTS } from '../../../../features/announcements/model/whatsN
 import { APP_VERSION } from '../../../../version';
 import type { TutorialId } from '../../../../game/content/tutorials';
 import type { GameAction } from '../../../../game/rules/actions';
+import { CHALLENGE_MISS_LIMIT } from '../../../../game/rules/balance';
 import { newState } from '../../../../game/rules/logic';
 import WhatsNewModal from '../whats-new/WhatsNewModal';
 import TutorialModal from './TutorialModal';
@@ -108,6 +109,7 @@ describe('튜토리얼 카드 덱', () => {
     expect(screen.getByText('3 / 5')).toBeInTheDocument();
     const rare = screen.getByText('희귀');
     expect(rare).toHaveAttribute('data-rarity', 'rare');
+    expect(screen.queryByText(/입질이 늦/)).not.toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(dispatch).toHaveBeenNthCalledWith(2, { type: 'seeTutorial', id: 'sea' });
 
@@ -159,6 +161,10 @@ describe('튜토리얼 카드 덱', () => {
         expect(screen.getByText(`${idx + 1} / ${deck.subs.length}`)).toBeInTheDocument();
         expect(screen.getByText(sub)).toBeInTheDocument();
         if (sub === '미니맵으로 세계지도 보기') expect(screen.getByText('오른쪽 아래 미니맵')).toBeInTheDocument();
+        if (sub === '추적 뒤 이어지는 결투') {
+          expect(screen.getByLabelText(`남은 기회 ${CHALLENGE_MISS_LIMIT - 1}/${CHALLENGE_MISS_LIMIT}`)).toBeInTheDocument();
+          expect(screen.queryByText(/도주/)).not.toBeInTheDocument();
+        }
         if (sub === '다른 탭에서도 조우 알림') expect(screen.getByText('브라우저 알림')).toBeInTheDocument();
         if (idx < deck.subs.length - 1) {
           fireEvent.click(screen.getByRole('button', { name: '다음' }));

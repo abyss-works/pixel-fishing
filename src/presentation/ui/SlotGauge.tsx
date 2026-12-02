@@ -8,7 +8,7 @@ export default function SlotGauge({ label, total, filled, tone }: {
   const fill = tone === 'danger' ? 'bg-danger' : tone === 'gold' ? 'bg-gold' : 'bg-text-dim';
   return (
     <span className="flex items-center gap-2" aria-label={`${label} ${filled}/${total}`}>
-      <span className="w-8 text-left text-xs text-text-dim">{label}</span>
+      <span className="min-w-14 shrink-0 whitespace-nowrap text-left text-xs text-text-dim">{label}</span>
       <span className="flex gap-1">
         {Array.from({ length: total }, (_, i) => (
           <span key={i} className={cx('w-4 h-3 border border-line', i < filled && fill)} />
