@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BAIT_SPRITES_GENERATED } from '../../src/game/content/sprites/baitSprites.generated';
+import { BOAT_SKIN_SPRITES } from '../../src/game/content/sprites/boatSkinSprites.js';
 import { BOAT_SPRITES } from '../../src/game/content/sprites/boatSprites.generated';
 import { DISH_SPRITES_GENERATED } from '../../src/game/content/sprites/dishSprites.generated';
 import { FISH_SHAPE_SPRITES } from '../../src/game/content/sprites/fishShapes.generated';
@@ -25,7 +26,7 @@ function tagged(prefix: string, sprites: Readonly<Record<string, PixelSprite | u
  */
 const GRIDS: Record<SpriteKind, Record<string, PixelSprite>> = {
   fish: { ...tagged('', FISH_SPRITES_GENERATED), ...tagged('hand:', FISH_SPRITES), ...tagged('shape:', FISH_SHAPE_SPRITES) },
-  boat: tagged('tier', BOAT_SPRITES),
+  boat: { ...tagged('tier', BOAT_SPRITES), ...tagged('skin:', BOAT_SKIN_SPRITES) },
   gear: { rod: ROD_SPRITE },
   dish: tagged('', DISH_SPRITES_GENERATED),
   bait: tagged('', BAIT_SPRITES_GENERATED),
