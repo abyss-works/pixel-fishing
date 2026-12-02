@@ -71,7 +71,7 @@ const TUTORIAL: Record<TutorialId, TutorialDeckDef> = {
       },
       {
         sub: '해역별 낚싯대 파워 요구치',
-        caption: <>요구 <b>파워</b>가 모자라면 입질이 늦고 <HighlightRarityText text="희귀한 물고기" />가 잘 걸리지 않아요.</>,
+        caption: <>요구 <b>파워</b>가 모자라면 <HighlightRarityText text="희귀한 물고기" />가 잘 걸리지 않아요.</>,
         visual: 'sea-power',
       },
       {
@@ -121,7 +121,7 @@ const TUTORIAL: Record<TutorialId, TutorialDeckDef> = {
       },
       {
         sub: '추적 뒤 이어지는 결투',
-        caption: <><b>추적</b>해 연 결투에서 <b>금색 칸</b>을 맞히며 도주 <b>{CHALLENGE_MISS_LIMIT}칸</b>이 차기 전에 토벌해요.</>,
+        caption: <><b>추적</b>해 연 결투에서 <b>금색 칸</b>을 맞히며 남은 기회 <b>{CHALLENGE_MISS_LIMIT}칸</b>이 모두 줄기 전에 토벌해요.</>,
         visual: 'named-duel',
       },
       {
