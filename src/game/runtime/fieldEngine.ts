@@ -670,7 +670,7 @@ export class GameFieldEngine {
   /** 튀어오른 물고기가 닿는 자리 — 바다에서는 배 단계별로 사람이 서는 자리의 손, 육지에서는 머리 위 */
   private catchTarget(): Point {
     if (this.def.movement !== 'sail') return { x: this.pos.x, y: this.pos.y - 6 };
-    return fieldBoatHand(fieldBoatLayout(this.game.boat, this.pos.x, this.pos.y, 0));
+    return fieldBoatHand(fieldBoatLayout(this.game.boat, this.pos.x, this.pos.y, 0, this.game.look.boatSkin));
   }
 
   /** late는 다른 포획이 진행 중일 때 뒤늦게 온 응답이다. 진행 중 홀드를 덮지 않도록 홀드를 잡지 않는다 */

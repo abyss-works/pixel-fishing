@@ -23,7 +23,10 @@ vi.mock('../sprite', () => ({
 
 import { drawBoat, drawOtherShip } from './actors';
 import { fieldBoatLayout } from './fieldBoat';
-import { FIELD_BOAT_LOWER_SPRITES, FIELD_BOAT_UPPER_SPRITES } from '../../../content/sprites/fieldBoatSprites';
+import {
+  FIELD_BOAT_LOWER_SPRITES, FIELD_BOAT_SKIN_LOWER_SPRITES, FIELD_BOAT_SKIN_UPPER_SPRITES, FIELD_BOAT_UPPER_SPRITES,
+} from '../../../content/sprites/fieldBoatSprites';
+import { DEFAULT_LOOK } from '../../../content/wardrobe';
 
 function makeCtx(): Ctx {
   const ctx = {
@@ -68,6 +71,45 @@ describe('필드 배 레이어 그리기', () => {
     expect(sprites).toHaveLength(2);
     expect(sprites[0].sprite).toBe(FIELD_BOAT_UPPER_SPRITES[10]);
     expect(sprites[1].sprite).toBe(FIELD_BOAT_LOWER_SPRITES[10]);
+    for (const s of sprites) {
+      expect(s.x).toBe(l.left);
+      expect(s.y).toBe(l.top);
+      expect(s.opts?.outline).toBeUndefined();
+    }
+  });
+
+  it('배 스킨이 적용되면 상부 → 사람 → 하부 순서로 배 스킨 레이어를 그리고 외곽선을 넘기지 않는다', () => {
+    log.length = 0;
+    const look = { ...DEFAULT_LOOK, boatSkin: 'angler-raft' };
+    drawBoat(makeCtx(), 100, 120, 0, look, 8);
+    const l = fieldBoatLayout(8, 100, 120, 0, 'angler-raft');
+    const sprites = log.filter(o => o.kind === 'sprite');
+    expect(sprites).toHaveLength(2);
+    expect(sprites[0].sprite).toBe(FIELD_BOAT_SKIN_UPPER_SPRITES['angler-raft']);
+    expect(sprites[1].sprite).toBe(FIELD_BOAT_SKIN_LOWER_SPRITES['angler-raft']);
+    const shirt = log.findIndex(o => o.kind === 'rect' && (o as Op & { w: number }).w === 6
+      && (o as Op & { h: number }).h === 7 && o.x === l.footX - 3 && o.y === l.footY - 10);
+    const firstSprite = log.findIndex(o => o.kind === 'sprite');
+    let lastSprite = -1;
+    log.forEach((o, i) => { if (o.kind === 'sprite') lastSprite = i; });
+    expect(firstSprite).toBeLessThan(shirt);
+    expect(shirt).toBeLessThan(lastSprite);
+    for (const s of sprites) {
+      expect(s.x).toBe(l.left);
+      expect(s.y).toBe(l.top);
+      expect(s.opts?.outline).toBeUndefined();
+    }
+  });
+
+  it('다른 플레이어 배도 배 스킨이 있으면 스킨 레이어와 스킨 손 자리로 그린다', () => {
+    log.length = 0;
+    const look = { ...DEFAULT_LOOK, boatSkin: 'angler-raft' };
+    drawOtherShip(makeCtx(), { x: 100, y: 120, nick: '강태공', line: true, stale: false, boat: 8, look }, 0);
+    const l = fieldBoatLayout(8, 100, 120, 0, 'angler-raft');
+    const sprites = log.filter(o => o.kind === 'sprite');
+    expect(sprites).toHaveLength(2);
+    expect(sprites[0].sprite).toBe(FIELD_BOAT_SKIN_UPPER_SPRITES['angler-raft']);
+    expect(sprites[1].sprite).toBe(FIELD_BOAT_SKIN_LOWER_SPRITES['angler-raft']);
     for (const s of sprites) {
       expect(s.x).toBe(l.left);
       expect(s.y).toBe(l.top);

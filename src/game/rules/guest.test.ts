@@ -57,7 +57,7 @@ describe('게스트 액션 판정 (guestActionVerdict)', () => {
     const rejected: GameAction[] = [
       { type: 'setNickname', nickname: 'x' }, { type: 'sendLetter', text: 'x' },
       { type: 'wearOutfit', outfit: 'base' }, { type: 'buyOutfit', outfit: 'raincoat' }, { type: 'changeClothes', shirt: 0, pants: 0 },
-      { type: 'buyHat', hat: 'a' }, { type: 'wearHat', hat: null },
+      { type: 'buyHat', hat: 'a' }, { type: 'wearHat', hat: null }, { type: 'wearBoatSkin', boatSkin: null },
       { type: 'acceptQuest', questId: 'q', port: 'harbor' }, { type: 'deliverBounty', questId: 'q' },
       { type: 'abandonQuest', questId: 'q' },
       { type: 'resolveChallenge', questId: 'q', success: true, hits: 1, misses: 0 },

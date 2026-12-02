@@ -1,6 +1,7 @@
 // 필드 배 배치 계산 — 단계별 필드용 배 그림 위에 사람을 세우고 이름표·말풍선 높이를 정한다. 그리기는 하지 않는다.
 import {
-  FIELD_BOAT_DECK_COL, FIELD_BOAT_FEET, FIELD_BOAT_H, FIELD_BOAT_SPRITES, FIELD_BOAT_W, FIELD_BOAT_WATERLINE,
+  FIELD_BOAT_DECK_COL, FIELD_BOAT_FEET, FIELD_BOAT_H, FIELD_BOAT_SKIN_DECK_COL, FIELD_BOAT_SKIN_SPRITES,
+  FIELD_BOAT_SPRITES, FIELD_BOAT_W, FIELD_BOAT_WATERLINE,
 } from '../../../content/sprites/fieldBoatSprites.js';
 import { opaqueBounds } from '../../../content/sprites/types.js';
 
@@ -23,6 +24,9 @@ const MIN_TIER = Math.min(...tiers), MAX_TIER = Math.max(...tiers);
 const TOP_ROW: Record<number, number> = Object.fromEntries(
   tiers.map(t => [t, opaqueBounds(FIELD_BOAT_SPRITES[t].frames[0])!.minY]),
 );
+const SKIN_TOP_ROW: Record<string, number> = Object.fromEntries(
+  Object.entries(FIELD_BOAT_SKIN_SPRITES).map(([id, sprite]) => [id, opaqueBounds(sprite.frames[0])!.minY]),
+);
 
 export interface FieldBoatLayout {
   /** 그림에 쓸 단계(범위 밖은 가장 가까운 단계) */
@@ -40,15 +44,23 @@ export interface FieldBoatLayout {
 }
 
 /** (x, y)는 수면 위 배 가운데. 배 그림과 사람은 같은 흔들림을 따른다 */
-export function fieldBoatLayout(tier: number, x: number, y: number, t: number): FieldBoatLayout {
+export function fieldBoatLayout(
+  tier: number,
+  x: number,
+  y: number,
+  t: number,
+  boatSkin?: string | null,
+): FieldBoatLayout {
   const tr = Math.min(MAX_TIER, Math.max(MIN_TIER, Math.round(tier)));
+  const activeSkin = tier >= 1 && boatSkin && Object.hasOwn(FIELD_BOAT_SKIN_SPRITES, boatSkin) ? boatSkin : null;
   const left = Math.floor(x) - FIELD_BOAT_W / 2;
   const rest = Math.floor(y) - FIELD_BOAT_WATERLINE;
   const top = Math.floor(y + Math.sin(t * ROCK_RATE)) - FIELD_BOAT_WATERLINE;
-  const boatTopRow = TOP_ROW[tr];
+  const boatTopRow = activeSkin ? SKIN_TOP_ROW[activeSkin] : TOP_ROW[tr];
+  const deckCol = activeSkin ? FIELD_BOAT_SKIN_DECK_COL[activeSkin] : FIELD_BOAT_DECK_COL[tr];
   return {
     tier: tr, left, top,
-    footX: left + FIELD_BOAT_DECK_COL[tr], footY: top + FIELD_BOAT_FEET,
+    footX: left + deckCol, footY: top + FIELD_BOAT_FEET,
     boatTopRow,
     nameY: Math.min(rest + FIELD_BOAT_FEET - PERSON_TOP, rest + boatTopRow) - NAME_GAP,
   };

@@ -317,18 +317,70 @@ export const FIELD_BOAT_SPRITES: Readonly<Record<number, PixelSprite>> = {
   },
 };
 
+/** 배 스킨별 사람이 서는 열(사람 가운데) */
+export const FIELD_BOAT_SKIN_DECK_COL: Readonly<Record<string, number>> = {
+  'angler-raft': 21,
+};
+
+/** 필드용 배 스킨 그림(48×24, 뱃머리 왼쪽) */
+export const FIELD_BOAT_SKIN_SPRITES: Readonly<Record<string, PixelSprite>> = {
+  'angler-raft': { // 강태공 뗏목
+    w: 48, h: 24,
+    palette: BOAT_PALETTE,
+    frames: [[
+      '................................................',
+      '................................................',
+      '................................................',
+      '..................................67777.........',
+      '..................................677777........',
+      '..................................6777..........',
+      '..................................6.............',
+      '..............................66666.............',
+      '...............................6..6.............',
+      '..............................666.6.............',
+      '..............................bbb.6.............',
+      '..............................bbb.6.............',
+      '..............................666.6.............',
+      '...............................7..6.............',
+      '............88888.................6.............',
+      '............53335.................6.............',
+      '............05550.................6.............',
+      '............2226333333333333333336222...........',
+      '..........22222622222222222222222622222.........',
+      '.........2000006000000000000000006000002........',
+      '.........0111116111111111111111116111110........',
+      '.........2000006000000000000000006000002........',
+      '..........11111611111111111111111611111.........',
+      '............1111111111111111111111111...........',
+    ]],
+  },
+};
+
 /** 행 구간 [from, to)만 남기고 나머지를 투명으로 바꾼 그림 — 레이어를 따로 그릴 때 쓴다 */
+function sliceRows(sprite: PixelSprite, from: number, to: number): PixelSprite {
+  return {
+    ...sprite,
+    frames: sprite.frames.map(rows => rows.map((row, y) => (y >= from && y < to ? row : '.'.repeat(sprite.w)))),
+  };
+}
+
 function rowRangeSprites(from: number, to: number): Readonly<Record<number, PixelSprite>> {
-  return Object.fromEntries(Object.entries(FIELD_BOAT_SPRITES).map(([tier, sprite]) => [
-    tier,
-    {
-      ...sprite,
-      frames: sprite.frames.map(rows => rows.map((row, y) => (y >= from && y < to ? row : '.'.repeat(sprite.w)))),
-    },
-  ]));
+  return Object.fromEntries(
+    Object.entries(FIELD_BOAT_SPRITES).map(([tier, sprite]) => [tier, sliceRows(sprite, from, to)]),
+  );
+}
+
+function rowRangeSkinSprites(from: number, to: number): Readonly<Record<string, PixelSprite>> {
+  return Object.fromEntries(
+    Object.entries(FIELD_BOAT_SKIN_SPRITES).map(([id, sprite]) => [id, sliceRows(sprite, from, to)]),
+  );
 }
 
 /** 선체(하부) 레이어 — 난간 행부터 배 바닥까지. 사람보다 나중에 그려 발을 가린다 */
 export const FIELD_BOAT_LOWER_SPRITES = rowRangeSprites(FIELD_BOAT_RAIL, FIELD_BOAT_H);
 /** 상부(돛·선실) 레이어 — 난간 행 위. 사람보다 먼저 그려 사람 뒤에 둔다 */
 export const FIELD_BOAT_UPPER_SPRITES = rowRangeSprites(0, FIELD_BOAT_RAIL);
+/** 배 스킨 선체(하부) 레이어 — 난간 행부터 배 바닥까지 */
+export const FIELD_BOAT_SKIN_LOWER_SPRITES = rowRangeSkinSprites(FIELD_BOAT_RAIL, FIELD_BOAT_H);
+/** 배 스킨 상부(장식·등불) 레이어 — 난간 행 위 */
+export const FIELD_BOAT_SKIN_UPPER_SPRITES = rowRangeSkinSprites(0, FIELD_BOAT_RAIL);

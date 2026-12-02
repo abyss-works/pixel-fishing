@@ -845,6 +845,31 @@ describe('claimMail — 우편 골드 받기', () => {
     expect(out.state.costumes).toEqual(['snowman']);
     expect(out.result).toEqual({ type: 'mail', gold: 0, costumes: ['snowman'] });
   });
+
+  it('배 스킨 첨부 우편은 배 0단계여도 수령·보유하고 중복·미등록 id는 걸러낸다', () => {
+    const out = applyAction(
+      seed({ boat: 0 }),
+      { type: 'claimMail', id: 16 },
+      deps({ mail: { id: 16, gold: 0, boatSkins: ['angler-raft', 'angler-raft', 'nope'] } }),
+    );
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.boat).toBe(0);
+    expect(out.state.boatSkins).toEqual(['angler-raft']);
+    expect(out.state.look.boatSkin).toBeNull();
+    expect(out.result).toEqual({ type: 'mail', gold: 0, boatSkins: ['angler-raft'] });
+    expect(out.events).toEqual([{ type: 'claimMail', payload: { mailId: 16, gold: 0, boatSkins: ['angler-raft'] } }]);
+
+    // 이미 보유한 배 스킨은 중복 없이 무시하고 result·event에 싣지 않는다
+    const again = applyAction(
+      out.state,
+      { type: 'claimMail', id: 17 },
+      deps({ mail: { id: 17, gold: 0, boatSkins: ['angler-raft'] } }),
+    );
+    if (!again.ok) throw new Error(again.error);
+    expect(again.state.boatSkins).toEqual(['angler-raft']);
+    expect(again.result).toEqual({ type: 'mail', gold: 0 });
+    expect(again.events).toEqual([{ type: 'claimMail', payload: { mailId: 17, gold: 0 } }]);
+  });
 });
 
 describe('usePotion — 비약 사용', () => {
@@ -1040,11 +1065,11 @@ describe('seeTutorial', () => {
 });
 
 describe('옷장 액션', () => {
-  it('wearOutfit: 의상만 바꾸고 색·모자·코스튬은 유지한다', () => {
-    const before = seed({ hats: ['cap-red'], outfits: ['vest'], look: { shirt: 2, pants: 7, outfit: 'base', hat: 'cap-red', costume: null } });
+  it('wearOutfit: 의상만 바꾸고 색·모자·코스튬·배 스킨은 유지한다', () => {
+    const before = seed({ hats: ['cap-red'], outfits: ['vest'], look: { shirt: 2, pants: 7, outfit: 'base', hat: 'cap-red', costume: null, boatSkin: null } });
     const out = applyAction(before, { type: 'wearOutfit', outfit: 'vest' }, deps());
     if (!out.ok) throw new Error(out.error);
-    expect(out.state.look).toEqual({ shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null });
+    expect(out.state.look).toEqual({ shirt: 2, pants: 7, outfit: 'vest', hat: 'cap-red', costume: null, boatSkin: null });
     expect(out.state.gold).toBe(before.gold);
   });
 
@@ -1059,26 +1084,29 @@ describe('옷장 액션', () => {
     expect(owned.state.look.outfit).toBe('raincoat');
   });
 
-  it('wearCostume: 코스튬만 바꾸고 색·모자·의상은 유지한다', () => {
+  it('wearCostume: 코스튬만 바꾸고 색·모자·의상·배 스킨은 유지한다', () => {
     const before = seed({
-      costumes: ['snowman'],
+      costumes: ['snowman', 'angler-champion'],
       hats: ['cap-red'], outfits: ['coat'],
-      look: { shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: null },
+      look: { shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: null },
     });
     const out = applyAction(before, { type: 'wearCostume', costume: 'snowman' }, deps());
     if (!out.ok) throw new Error(out.error);
-    expect(out.state.look).toEqual({ shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: 'snowman' });
+    expect(out.state.look).toEqual({ shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: 'snowman', boatSkin: null });
     expect(out.events).toEqual([{ type: 'wearCostume', payload: { costume: 'snowman' } }]);
+    const champ = applyAction(out.state, { type: 'wearCostume', costume: 'angler-champion' }, deps());
+    if (!champ.ok) throw new Error(champ.error);
+    expect(champ.state.look.costume).toBe('angler-champion');
   });
 
   it('wearCostume: null로 벗으면 저장해 둔 밑모습이 그대로 돌아온다', () => {
     const before = seed({
       costumes: ['snowman'],
-      look: { shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: 'snowman' },
+      look: { shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: 'snowman', boatSkin: null },
     });
     const out = applyAction(before, { type: 'wearCostume', costume: null }, deps());
     if (!out.ok) throw new Error(out.error);
-    expect(out.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: null });
+    expect(out.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: null });
     expect(out.events).toEqual([{ type: 'wearCostume', payload: { costume: null } }]);
   });
 
@@ -1097,16 +1125,50 @@ describe('옷장 액션', () => {
     expect(applyAction(seed({ costumes: ['snowman'] }), { type: 'wearCostume', costume: 'snowman' }, deps()).ok).toBe(true);
   });
 
+  it('wearBoatSkin: 보유 배 스킨 적용·해제·동일값 멱등·거부 사유를 처리한다', () => {
+    const before = seed({
+      boat: 3,
+      boatSkins: ['angler-raft'],
+      look: { shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: null },
+    });
+    const equipped = applyAction(before, { type: 'wearBoatSkin', boatSkin: 'angler-raft' }, deps());
+    if (!equipped.ok) throw new Error(equipped.error);
+    expect(equipped.state.look).toEqual({
+      shirt: 2, pants: 7, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: 'angler-raft',
+    });
+    expect(equipped.events).toEqual([{ type: 'wearBoatSkin', payload: { boatSkin: 'angler-raft' } }]);
+
+    // 동일 값 재적용 시 무변경·무이벤트
+    const same = applyAction(equipped.state, { type: 'wearBoatSkin', boatSkin: 'angler-raft' }, deps());
+    if (!same.ok) throw new Error(same.error);
+    expect(same.state).toBe(equipped.state);
+    expect(same.events).toEqual([]);
+
+    // null 해제
+    const unequipped = applyAction(equipped.state, { type: 'wearBoatSkin', boatSkin: null }, deps());
+    if (!unequipped.ok) throw new Error(unequipped.error);
+    expect(unequipped.state.look.boatSkin).toBeNull();
+    expect(unequipped.events).toEqual([{ type: 'wearBoatSkin', payload: { boatSkin: null } }]);
+
+    // 거부 사유
+    expect(applyAction(seed({ boat: 1 }), { type: 'wearBoatSkin', boatSkin: 'nope' }, deps()))
+      .toEqual({ ok: false, error: 'bad-request' });
+    expect(applyAction(seed({ boat: 1 }), { type: 'wearBoatSkin', boatSkin: 'angler-raft' }, deps()))
+      .toEqual({ ok: false, error: 'boat-skin-not-owned' });
+    expect(applyAction(seed({ boat: 0, boatSkins: ['angler-raft'] }), { type: 'wearBoatSkin', boatSkin: 'angler-raft' }, deps()))
+      .toEqual({ ok: false, error: 'boat-skin-requires-boat' });
+  });
+
   it('코스튬을 입은 동안 옷·색·모자 변경은 밑값만 바꾼다', () => {
     const before = seed({ costumes: ['snowman'], hats: ['cap-red'], outfits: ['vest'], look: { ...newState().look, costume: 'snowman' } });
     const changed = applyAction(before, { type: 'changeClothes', shirt: 6, pants: 1 }, deps());
     if (!changed.ok) throw new Error(changed.error);
-    expect(changed.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: 'snowman' });
+    expect(changed.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'base', hat: null, costume: 'snowman', boatSkin: null });
     const outfitted = applyAction(changed.state, { type: 'wearOutfit', outfit: 'vest' }, deps());
     if (!outfitted.ok) throw new Error(outfitted.error);
     const hatted = applyAction(outfitted.state, { type: 'wearHat', hat: 'cap-red' }, deps());
     if (!hatted.ok) throw new Error(hatted.error);
-    expect(hatted.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'vest', hat: 'cap-red', costume: 'snowman' });
+    expect(hatted.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'vest', hat: 'cap-red', costume: 'snowman', boatSkin: null });
   });
 
   it('buyOutfit: 골드를 가격만큼 빼고 보유 의상에 더한다 (입지는 않는다)', () => {
@@ -1132,10 +1194,10 @@ describe('옷장 액션', () => {
   });
 
   it('changeClothes: 팔레트 번호를 바꾸고 의상·모자는 유지한다', () => {
-    const before = seed({ hats: ['cap-red'], outfits: ['coat'], look: { shirt: 0, pants: 0, outfit: 'coat', hat: 'cap-red', costume: null } });
+    const before = seed({ hats: ['cap-red'], outfits: ['coat'], look: { shirt: 0, pants: 0, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: null } });
     const out = applyAction(before, { type: 'changeClothes', shirt: 6, pants: 1 }, deps());
     if (!out.ok) throw new Error(out.error);
-    expect(out.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: null });
+    expect(out.state.look).toEqual({ shirt: 6, pants: 1, outfit: 'coat', hat: 'cap-red', costume: null, boatSkin: null });
     expect(out.events).toEqual([]);
   });
 
