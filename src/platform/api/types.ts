@@ -166,8 +166,8 @@ export interface GuildInfo {
 }
 /** 길드가 없을 때 내가 넣어 둔 가입 신청 */
 export interface GuildMyRequest { code: string; name: string; requestedAt: string }
-/** 내 길드 조회 결과 — 길드가 있으면 request는 null이며, 재가입 대기 중이 아니면 cooldownUntil은 null이다 */
-export interface GuildState { guild: GuildInfo | null; request: GuildMyRequest | null; cooldownUntil?: string | null }
+/** 내 길드 조회 결과 — 길드가 있으면 request는 null이다 */
+export interface GuildState { guild: GuildInfo | null; request: GuildMyRequest | null }
 /** 초대 링크 미리보기 — 로그인 없이 읽는 길드 요약. 초대 키 머리글을 보냈을 때만 그 키의 상태를 key에 싣는다 */
 export interface GuildInvitePreview {
   code: string; name: string; level: number; members: number; cap: number; joinMode: GuildJoinMode;

@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import {
   GUILD_CREATE_RULES, inviteDialogView, joinRequestDaysLeft, normalizeGuildCode,
 } from '../../../../features/guild/model/guild';
-import type { GuildCooldownInfo, GuildMyRequest } from '../../../../features/guild/model/guild';
+import type { GuildMyRequest } from '../../../../features/guild/model/guild';
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import { useGuildInvite } from '../../../../features/guild/service/useGuildInvite';
 import { useNow } from '../../../../features/gameplay/service/useGameTime';
@@ -16,7 +16,6 @@ import PixelIcon from '../../../ui/PixelIcon';
 import Subheading from '../../../ui/Subheading';
 import TabBar from '../../../ui/TabBar';
 import TextInput from '../../../ui/TextInput';
-import Tip from '../../../ui/Tip';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import GuildInviteSummary from './GuildInviteSummary';
 import GuildListView from './GuildListView';
@@ -33,26 +32,19 @@ type NoGuildTab = 'list' | 'create';
 /** 찾기와 만들기 버튼의 너비를 맞춘다 */
 const ACTION_WIDTH = 'w-16 shrink-0';
 
-const NO_COOLDOWN: GuildCooldownInfo = { active: false, remainingMs: 0, remainingText: null };
-
 // 길드가 없을 때 — 가입 후 창과 같은 680x560 고정 크기 안에 2탭(길드 목록, 길드 만들기)으로 나눈다.
-// 길드 목록 상단에는 인라인 초대 코드 바를 두고, 넣어 둔 가입 신청이나 재가입 대기가 있으면 탭 아래 배너로 안내한다.
-export default function NoGuild({ busy, run, join, joinPublic, request, cooldown = NO_COOLDOWN, dialogHost, setToast }: {
+// 길드 목록 상단에는 인라인 초대 코드 바를 두고, 넣어 둔 가입 신청이 있으면 탭 아래 배너로 안내한다.
+export default function NoGuild({ busy, run, join, joinPublic, request, dialogHost, setToast }: {
   busy: boolean;
   run: GuildRun;
   join: GuildJoin;
   joinPublic?: GuildJoinPublic;
   /** 넣어 둔 가입 신청 */
   request: GuildMyRequest | null;
-  /** 재가입 대기 상태 */
-  cooldown?: GuildCooldownInfo;
   dialogHost?: HTMLElement | null;
   setToast: Notify;
 }) {
   const nowISO = useNow();
-  const cooldownTooltip = cooldown.active && cooldown.remainingText
-    ? `재가입 대기 중이라 ${cooldown.remainingText} 뒤에 이용할 수 있어요.`
-    : null;
   const [tab, setTab] = useState<NoGuildTab>('list');
 
   const [name, setName] = useState('');
@@ -72,7 +64,7 @@ export default function NoGuild({ busy, run, join, joinPublic, request, cooldown
     setCode(c);
   };
   const onJoin = async () => {
-    if (!code || cooldown.active) return;
+    if (!code) return;
     const r = await join(code);
     setCodeError(r.error);
     if (!r.error) sendNotice(setToast, {
@@ -83,7 +75,6 @@ export default function NoGuild({ busy, run, join, joinPublic, request, cooldown
   };
   const onCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (cooldown.active) return;
     const value = name.trim();
     const error = await run({ op: 'create', name: value });
     setNameError(error);
@@ -131,7 +122,6 @@ export default function NoGuild({ busy, run, join, joinPublic, request, cooldown
           preview={invite.preview}
           view={view}
           busy={busy}
-          disabledTooltip={cooldownTooltip}
           onConfirm={() => { void onJoin(); }}
         />
       )}
@@ -144,16 +134,6 @@ export default function NoGuild({ busy, run, join, joinPublic, request, cooldown
         { key: 'list', label: '길드 목록', icon: <PixelIcon glyph="compass" size={12} /> },
         { key: 'create', label: '길드 만들기', icon: <PixelIcon glyph="plus" size={12} /> },
       ]} />
-
-      {cooldown.active && cooldown.remainingText && (
-        <Inset tone="deep" border="danger" role="status" className="flex items-start gap-2 px-3 py-2 text-xs shrink-0">
-          <PixelIcon glyph="clock" size={14} className="mt-0.5 text-danger shrink-0" />
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="text-text font-bold">길드 재가입 대기 중이라 지금은 가입하거나 새 길드를 만들 수 없어요.</span>
-            <span className="text-text-dim">{`${cooldown.remainingText} 뒤에 다시 이용할 수 있어요.`}</span>
-          </div>
-        </Inset>
-      )}
 
       {request && (
         <Inset tone="deep" className="flex items-center justify-between gap-2 px-3 py-2 text-xs shrink-0 flex-wrap">
@@ -168,7 +148,6 @@ export default function NoGuild({ busy, run, join, joinPublic, request, cooldown
       {tab === 'list' && (
         <GuildListView
           busy={busy}
-          cooldownTooltip={cooldownTooltip}
           request={request}
           dialogHost={dialogHost}
           setToast={setToast}
@@ -192,13 +171,7 @@ export default function NoGuild({ busy, run, join, joinPublic, request, cooldown
           <form className="flex gap-2" onSubmit={e => { void onCreate(e); }}>
             <TextInput compact="sm" className="flex-1 min-w-0 w-full" value={name} maxLength={16}
                        onChange={e => setName(e.target.value)} aria-label="길드 이름" placeholder="길드 이름" />
-            {cooldownTooltip ? (
-              <Tip wraps text={cooldownTooltip}>
-                <Button type="submit" size="sm" variant="primary" disabled className={ACTION_WIDTH}>만들기</Button>
-              </Tip>
-            ) : (
-              <Button type="submit" size="sm" variant="primary" disabled={busy} className={ACTION_WIDTH}>만들기</Button>
-            )}
+            <Button type="submit" size="sm" variant="primary" disabled={busy} className={ACTION_WIDTH}>만들기</Button>
           </form>
           {nameError && <Note tone="warn">{nameError}</Note>}
         </div>

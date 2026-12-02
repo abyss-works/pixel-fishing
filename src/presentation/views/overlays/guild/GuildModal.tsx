@@ -7,7 +7,6 @@ import {
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import type { GuildConfirm, GuildInfo, GuildOp } from '../../../../features/guild/model/guild';
 import { useGuild } from '../../../../features/guild/service/useGuild';
-import { useGuildCooldown } from '../../../../features/guild/service/useGuildCooldown';
 import Button from '../../../ui/Button';
 import ConfirmDialog from '../../../ui/ConfirmDialog';
 import type { Notify } from '../../../ui/hud/messageFeed';
@@ -49,8 +48,7 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
   /** 조회 실패 시 다시 시도 콜백 */
   onRetry?: () => void;
 }) {
-  const { guild, request, cooldownUntil, loading, failed, you, act, refresh } = useGuild(true, true);
-  const cooldown = useGuildCooldown(cooldownUntil ?? null);
+  const { guild, request, loading, failed, you, act, refresh } = useGuild(true, true);
   const retryGuild = onRetry ?? refresh;
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<GuildConfirm | null>(null);
@@ -62,7 +60,7 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
     setBusy(true);
     try {
       const r = await act(op);
-      return r.ok ? { error: null, recovered: r.recovered } : { error: guildErrorText(r.error, op.op, cooldown.remainingText) };
+      return r.ok ? { error: null, recovered: r.recovered } : { error: guildErrorText(r.error) };
     } catch {
       return { error: '길드 요청을 보내지 못했어요. 연결을 확인해 주세요.' };
     } finally {
@@ -76,7 +74,7 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
     setBusy(true);
     try {
       const r = await act({ op: 'join', code });
-      return r.ok ? { error: null, requested: r.result === 'requested' } : { error: guildErrorText(r.error, 'join', cooldown.remainingText), requested: false };
+      return r.ok ? { error: null, requested: r.result === 'requested' } : { error: guildErrorText(r.error), requested: false };
     } catch {
       return { error: '길드 요청을 보내지 못했어요. 연결을 확인해 주세요.', requested: false };
     } finally {
@@ -89,7 +87,7 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
     setBusy(true);
     try {
       const r = await act({ op: 'joinPublic', guildId });
-      return r.ok ? { error: null, requested: r.result === 'requested' } : { error: guildErrorText(r.error, 'joinPublic', cooldown.remainingText), requested: false };
+      return r.ok ? { error: null, requested: r.result === 'requested' } : { error: guildErrorText(r.error), requested: false };
     } catch {
       return { error: '길드 요청을 보내지 못했어요. 연결을 확인해 주세요.', requested: false };
     } finally {
@@ -118,7 +116,7 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
                      onOpenInviteKeys={() => setInviteKeysOpen(true)}
                      setToast={setToast} ask={setConfirm} dialogHost={dialogHost} gold={gold} artifacts={artifacts} onGoldChanged={onGoldChanged} />
         )
-        : <NoGuild busy={busy} run={run} join={join} joinPublic={joinPublic} request={request} cooldown={cooldown} dialogHost={dialogHost} setToast={setToast} />;
+        : <NoGuild busy={busy} run={run} join={join} joinPublic={joinPublic} request={request} dialogHost={dialogHost} setToast={setToast} />;
 
   return (
     // 길드 유무와 무관하게 창 크기를 680px 폭, 560px 높이(스테이지가 더 낮으면 가용 높이)로 고정해 가입 전후 크기 급변을 막는다.
@@ -141,12 +139,6 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
                          });
                        }}>
           <p className="text-sm whitespace-pre-line">{confirm.text}</p>
-          {confirm.warn && (
-            <Inset tone="deep" border="danger" className="mt-2.5 p-2.5 flex flex-col gap-0.5 text-2xs text-text-dim">
-              <strong className="text-danger">재가입 제한 안내</strong>
-              <span>{confirm.warn}</span>
-            </Inset>
-          )}
         </ConfirmDialog>
       )}
       <div ref={setDialogHost} />

@@ -6,8 +6,8 @@ import type { ServerMessage } from '../../../game/rules/live';
 import {
   DEFAULT_GUILD_PITCH, GUILD_BONUS_IDS, GUILD_BONUS_MAX_RANK, GUILD_ENHANCE_MAX_RANK, GUILD_ENHANCE_MIN_LEVEL,
   GUILD_ENHANCE_RESET_COSTS, GUILD_JOIN_REQUEST_TTL_MS, GUILD_MAX_MEMBERS, GUILD_PITCH_MAX, GUILD_RENAME_COST,
-  bonusEffect, formatGuildCooldownRemaining, guildDailyContributionCaps, guildEnhanceResetCost, guildInviteLinkPath,
-  guildLinkPath, guildRejoinRemainingMs, handoverOutcome, joinOutcome, joinRequestDaysLeft, maxEnhancePoints, normalizeGuildCode,
+  bonusEffect, guildDailyContributionCaps, guildEnhanceResetCost, guildInviteLinkPath,
+  guildLinkPath, handoverOutcome, joinOutcome, joinRequestDaysLeft, maxEnhancePoints, normalizeGuildCode,
   removalOutcome, renameBlock,
 } from '../../../game/rules/guild';
 import type { GuildBonusId, GuildJoinMode, GuildJoinVia, PublicGuildSort } from '../../../game/rules/guild';
@@ -55,11 +55,9 @@ export function leaveOutcome(guild: GuildInfo, me: string): 'leave' | 'dissolve'
   return outcome === 'dissolve' || outcome === 'handover-first' ? outcome : 'leave';
 }
 
-/** 확인 창 하나 — 제목, 확정 버튼 이름, 본문, 재가입 제한 등 강조 안내, 확정하면 보낼 요청, 성공 알림 */
-export interface GuildConfirm { title: string; label: string; text: string; warn?: string; op: GuildOp; done: string }
+/** 확인 창 하나 — 제목, 확정 버튼 이름, 본문, 확정하면 보낼 요청, 성공 알림 */
+export interface GuildConfirm { title: string; label: string; text: string; op: GuildOp; done: string }
 
-/** 길드 탈퇴·내보내기 공통 20시간 재가입 제한 안내 */
-export const GUILD_LEAVE_COOLDOWN_NOTE = '길드를 떠나면 20시간 동안 모든 길드에 재가입할 수 없어요.';
 export const GUILD_ENHANCE_LOCK_NOTE = '길드 Lv.6부터 개인 무료 자유 강화가 열려요.';
 
 /** 길드장이 다른 길드원에게 하는 넘기기·내보내기의 확인 창 */
@@ -71,7 +69,6 @@ export function memberConfirm(guild: GuildInfo, target: GuildMemberItem, action:
       done: `${name} 님에게 길드장을 넘겼어요.` }
     : { title: '길드원 내보내기', label: '내보내기', op: { op: 'remove', guildId: guild.id, uid: target.uid },
       text: `${name} 님을 길드에서 내보낼까요?\n쌓은 기여와 기록은 길드에 남아요.`,
-      warn: '내보내기 처리 시 20시간 동안 모든 길드에 재가입할 수 없어요.',
       done: `${name} 님을 내보냈어요.` };
 }
 
@@ -83,11 +80,9 @@ export function leaveConfirm(guild: GuildInfo, me: string): GuildConfirm | null 
   return outcome === 'dissolve'
     ? { title: '길드 해산', label: '해산', op,
       text: `혼자 남은 길드라 떠나면 ${guild.name} 길드가 없어지고 길드 채팅도 지워져요.\n떠날까요?`,
-      warn: GUILD_LEAVE_COOLDOWN_NOTE,
       done: `${guild.name} 길드를 해산했어요.` }
     : { title: '길드 떠나기', label: '떠나기', op,
       text: `${guild.name} 길드를 떠날까요?\n쌓은 기여와 기록은 길드에 남고, 다시 들어오려면 길드 코드가 필요해요.`,
-      warn: GUILD_LEAVE_COOLDOWN_NOTE,
       done: `${guild.name} 길드를 떠났어요.` };
 }
 
@@ -125,19 +120,19 @@ export const GUILD_REQUEST_RULE = `신청은 ${GUILD_JOIN_REQUEST_TTL_MS / 86_40
 
 /** 초대 확인 창의 상태, 안내 문장, 확정 버튼(없으면 확정할 수 없다) */
 export interface InviteDialogView {
-  state: 'bad' | 'guest' | 'member' | 'closed' | 'full' | 'cooldown' | 'expired' | 'open' | 'approval';
+  state: 'bad' | 'guest' | 'member' | 'closed' | 'full' | 'expired' | 'open' | 'approval';
   text: string;
   action: { label: string } | null;
 }
 
 /**
  * 초대 확인 창이 보일 것. preview가 null이면 없는 코드다.
- * @param viewer account는 계정 유저인지, guild는 지금 속한 길드 이름(없으면 null), cooldownRemaining은 재가입 대기 남은 시간 문구
+ * @param viewer account는 계정 유저인지, guild는 지금 속한 길드 이름(없으면 null)
  * @param via 초대 링크로 열었는가(link), 코드를 직접 넣어 찾았는가(code). 링크는 미리보기가 실은 키가 유효할 때만 가입 버튼을 보인다
  */
 export function inviteDialogView(
   preview: GuildInvitePreview | null,
-  viewer: { account: boolean; guild: string | null; cooldownRemaining?: string | null },
+  viewer: { account: boolean; guild: string | null },
   via: GuildJoinVia,
 ): InviteDialogView {
   if (!preview) return { state: 'bad', text: '초대 코드를 찾지 못했어요.\n링크가 맞는지 확인해 주세요.', action: null };
@@ -155,9 +150,6 @@ export function inviteDialogView(
   if (outcome === 'guild-full') return { state: 'full', text: '길드 인원이 가득 찼어요.', action: null };
   if (via === 'link' && !keyValid) {
     return { state: 'expired', text: '링크 기간이 지났어요.\n길드원에게 새 링크를 받아 주세요.', action: null };
-  }
-  if (viewer.cooldownRemaining) {
-    return { state: 'cooldown', text: `재가입 대기 중이라 ${viewer.cooldownRemaining} 뒤에 가입할 수 있어요.`, action: null };
   }
   return outcome === 'join'
     ? {
@@ -207,40 +199,14 @@ export const GUILD_ERROR_TEXT: Record<string, string> = {
   'not-found': '길드를 찾지 못했어요. 목록을 새로고침해 주세요.',
   'bad-guild': '길드 정보가 올바르지 않아요.',
   'bad-sort': '목록 정렬 기준이 올바르지 않아요.',
-  'rejoin-cooldown': '재가입 대기 중이라 지금은 가입하거나 새 길드를 만들 수 없어요.',
   'invite-limit': '링크가 가득 차서 더 만들 수 없어요. 하나가 만료되거나 폐기되면 새 링크를 만들 수 있어요.',
   'invite-expired': '초대 링크가 만료됐어요. 길드원에게 새 링크를 받아 주세요.',
   'no-invite': '이미 없어진 링크예요. 목록을 다시 확인해 주세요.',
   'bad-invite': '폐기할 링크를 찾지 못했어요. 목록을 다시 확인해 주세요.',
 };
 
-export interface GuildCooldownInfo {
-  active: boolean;
-  remainingMs: number;
-  remainingText: string | null;
-}
-
-/** 재가입 대기 종료 시각(ISO 또는 null)과 현재 시각(ms)으로 남은 대기 시간과 표시 문자열을 계산한다 */
-export function guildCooldownInfo(cooldownUntil: string | null, nowMs: number): GuildCooldownInfo {
-  if (!cooldownUntil) return { active: false, remainingMs: 0, remainingText: null };
-  const untilMs = Date.parse(cooldownUntil);
-  if (!Number.isFinite(untilMs)) return { active: false, remainingMs: 0, remainingText: null };
-  const remainingMs = guildRejoinRemainingMs(untilMs, nowMs);
-  if (remainingMs <= 0) return { active: false, remainingMs: 0, remainingText: null };
-  return {
-    active: true,
-    remainingMs,
-    remainingText: formatGuildCooldownRemaining(remainingMs),
-  };
-}
-
 /** 요청 실패 코드를 상황에 맞는 안내 문장으로 바꾼다 */
-export function guildErrorText(error: string, op?: GuildOp['op'], cooldownRemaining?: string | null): string {
-  if (error === 'rejoin-cooldown') {
-    if (op === 'approve') return '신청한 플레이어가 재가입 대기 중이라 승인할 수 없어요.';
-    if (cooldownRemaining) return `재가입 대기 중이라 ${cooldownRemaining} 뒤에 가입하거나 새 길드를 만들 수 있어요.`;
-    return GUILD_ERROR_TEXT['rejoin-cooldown'];
-  }
+export function guildErrorText(error: string): string {
   return GUILD_ERROR_TEXT[error] ?? '요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요.';
 }
 
@@ -326,7 +292,7 @@ export interface PublicGuildRowState {
 /** 전체 길드 목록 한 줄의 배지, 가입·신청 버튼, 비활성 사유와 툴팁을 계산한다 */
 export function publicGuildRowState(
   guild: PublicGuildItem,
-  opts: { myGuildId?: string | null; cooldownTooltip?: string | null },
+  opts: { myGuildId?: string | null },
 ): PublicGuildRowState {
   const myGuildId = opts.myGuildId ?? null;
   const isMember = myGuildId !== null;
@@ -378,19 +344,17 @@ export function publicGuildRowState(
   }
 
   const blockedByStatus = isFull || joinMode === 'closed';
-  const cooldownTooltip = opts.cooldownTooltip ?? null;
-  const blockedByCooldown = !blockedByStatus && Boolean(cooldownTooltip);
 
   return {
     isOwnGuild: false,
     badge,
     action: {
       label,
-      disabled: blockedByStatus || blockedByCooldown,
+      disabled: blockedByStatus,
       primary: !blockedByStatus && joinMode === 'open',
       reason,
       reasonDanger,
-      tooltip: blockedByCooldown ? cooldownTooltip : null,
+      tooltip: null,
     },
   };
 }
