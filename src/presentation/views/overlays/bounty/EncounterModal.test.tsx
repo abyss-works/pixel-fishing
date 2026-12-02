@@ -23,7 +23,7 @@ const show = () => {
   const onClose = vi.fn();
   const data = { ...selectEncounter(newState(), 'pacific-named-megalodon', '2027-01-01T03:00:00Z')!, sweepMs: 1000 };
   const view = render(<EncounterModal data={data} onResolve={onResolve} onClose={onClose} />);
-  return { onResolve, onClose, unmount: view.unmount };
+  return { data, onResolve, onClose, rerender: view.rerender, unmount: view.unmount };
 };
 const enter = () => fireEvent.click(screen.getByRole('button', { name: '조우' }));
 const enterReady = () => {
@@ -291,6 +291,72 @@ describe('EncounterModal', () => {
     expect(screen.getByText(/^놓쳤어요\. 흔적이 사라졌으니/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '돌아가기' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('실패 정지 구간 중 서버 응답으로 체력이 갱신되어도 체력 게이지가 이중 차감되지 않고 루프가 재초기화되지 않는다', () => {
+    const { data, onResolve, onClose, rerender } = show();
+    enterReady();
+    // 2히트 명중 -> 체력 3/5
+    for (let i = 0; i < 2; i++) {
+      waitForZone();
+      fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    }
+    expect(screen.getByLabelText('체력 3/5')).toBeInTheDocument();
+
+    // 3회 실패 확정 -> 즉시 onResolve 호출 및 600ms 정지 구간 진입
+    for (let i = 0; i < 3; i++) {
+      waitForZone(false);
+      fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    }
+    expect(onResolve).toHaveBeenCalledTimes(1);
+    expect(onResolve).toHaveBeenCalledWith({ hits: 2, misses: 3, success: false });
+    const frozenCursor = pct(document.querySelector('[data-duel="cursor"]'), 'left');
+
+    // 정지 구간 중 서버 응답으로 상처가 반영된 hp(3)가 내려와도 이중 차감(1/5) 및 rAF 재초기화가 발생하지 않는다
+    const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame');
+    rerender(<EncounterModal data={{ ...data, hp: 3 }} onResolve={onResolve} onClose={onClose} />);
+    expect(screen.getByLabelText('체력 3/5')).toBeInTheDocument();
+    expect(screen.queryByLabelText('체력 1/5')).toBeNull();
+    expect(rafSpy).not.toHaveBeenCalled();
+
+    // 정지 구간 유지 후 600ms 경과 시 정상적으로 결과 화면으로 전환
+    act(() => { vi.advanceTimersByTime(DUEL_LOSS_HOLD_MS - 100); });
+    expect(screen.getByLabelText('체력 3/5')).toBeInTheDocument();
+    expect(pct(document.querySelector('[data-duel="cursor"]'), 'left')).toBe(frozenCursor);
+    expect(screen.queryByRole('button', { name: '돌아가기' })).toBeNull();
+
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(screen.getByText(/^놓쳤어요\. 흔적이 사라졌으니/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '돌아가기' })).toBeInTheDocument();
+  });
+
+  it('들어가며 단계에서는 최신 체력을 반영하되 결투 진입 시점의 체력으로 고정해 음수 차감을 막는다', () => {
+    const { data, onResolve, onClose, rerender } = show();
+    expect(screen.queryByText('지난 결투에서 입힌 상처가 아직 아물지 않았다.')).toBeNull();
+
+    // 들어가며 단계에서 서버 체력이 4로 갱신되면 안내 문구와 결투 시작 체력에 반영된다
+    const wounded = { ...data, hp: 4 };
+    rerender(<EncounterModal data={wounded} onResolve={onResolve} onClose={onClose} />);
+    expect(screen.getByText('지난 결투에서 입힌 상처가 아직 아물지 않았다.')).toBeInTheDocument();
+
+    enterReady();
+    expect(screen.getByLabelText('체력 4/5')).toBeInTheDocument();
+
+    // 3히트 후 3실패 -> 남은 체력 1/5, 서버 응답 hp: 1이 돌아와도 음수(-2/5)가 되지 않는다
+    for (let i = 0; i < 3; i++) {
+      waitForZone();
+      fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    }
+    for (let i = 0; i < 3; i++) {
+      waitForZone(false);
+      fireEvent.click(screen.getByRole('button', { name: '챔질' }));
+    }
+    rerender(<EncounterModal data={{ ...wounded, hp: 1 }} onResolve={onResolve} onClose={onClose} />);
+    expect(screen.getByLabelText('체력 1/5')).toBeInTheDocument();
+    expect(screen.queryByLabelText('체력 -2/5')).toBeNull();
+
+    act(() => { vi.advanceTimersByTime(DUEL_LOSS_HOLD_MS); });
+    expect(screen.getByRole('button', { name: '돌아가기' })).toBeInTheDocument();
   });
 
   it('마지막 실패 대기 중 창이 닫혀도 지연 타이머가 안전하게 정리된다', () => {

@@ -66,6 +66,10 @@ export default function EncounterModal({ data, onResolve, onClose }: {
 }) {
   const { named, fish, found, sighting, sweepMs, hp, maxHp, speedupScale } = data;
   const [phase, setPhase] = useState<Phase>('intro');
+  // 결투 진입 시점의 체력을 스냅샷으로 고정한다 — 종료 정지 구간 중 외부 data.hp 갱신에 따른
+  // 체력 게이지 이중 차감과 rAF 루프 재초기화를 막는다.
+  const [startHp, setStartHp] = useState<number | null>(null);
+  const duelHp = startHp ?? hp;
   const [run, setRun] = useState<ChallengeRun>(newChallenge);
   const [cursor, setCursor] = useState(0);
   const [zoneCenter, setZoneCenter] = useState(() => duelZoneCenter(0));
@@ -101,7 +105,7 @@ export default function EncounterModal({ data, onResolve, onClose }: {
   }, []);
 
   const advance = useCallback((hit: boolean, idle = false, pos?: number) => {
-    const next = strikeChallenge(runRef.current, hit, hp);
+    const next = strikeChallenge(runRef.current, hit, duelHp);
     runRef.current = next;
     setRun(next);
     const escape: Escape = idle ? 'idle' : 'miss';
@@ -136,7 +140,7 @@ export default function EncounterModal({ data, onResolve, onClose }: {
       lossTimerRef.current = null;
       setPhase('lost');
     }, DUEL_LOSS_HOLD_MS);
-  }, [sweepMs, hp, speedupScale]);
+  }, [sweepMs, duelHp, speedupScale]);
 
   const strike = () => {
     if (phase !== 'run' || runRef.current.done || doneRef.current) return;
@@ -205,10 +209,14 @@ export default function EncounterModal({ data, onResolve, onClose }: {
     return () => clearTimeout(id);
   }, [flash, run]);
 
+  const startDuel = () => {
+    setStartHp(hp);
+    setPhase('run');
+  };
   const revealed = found || phase === 'won';
   const remaining = Math.max(0, ESCAPE_SLOTS - run.misses);
   // 단계마다 하나뿐인 주 버튼은 카드 하단 고정 자리에 둔다 — 본문이 넘쳐 스크롤해도 버튼은 화면 안에 남는다
-  const confirm = phase === 'intro' ? <Button variant="primary" full onClick={() => setPhase('run')}>조우</Button>
+  const confirm = phase === 'intro' ? <Button variant="primary" full onClick={startDuel}>조우</Button>
     : phase === 'run' ? <Button variant="primary" full disabled={run.done} onClick={() => strikeRef.current()}>챔질</Button>
     : phase === 'won' ? (
       <Button variant="primary" full onClick={() => onResolve({ hits: run.hits, misses: run.misses, success: true })}>토벌</Button>
@@ -232,7 +240,7 @@ export default function EncounterModal({ data, onResolve, onClose }: {
           {phase === 'run' && (
             <>
               <span className="flex flex-col items-center gap-1">
-                <SlotGauge label="체력" total={maxHp} filled={hp - run.hits} tone="danger" />
+                <SlotGauge label="체력" total={maxHp} filled={Math.max(0, duelHp - run.hits)} tone="danger" />
                 <SlotGauge label="남은 기회" total={ESCAPE_SLOTS} filled={remaining} tone={remaining === 1 ? 'danger' : 'gold'} />
               </span>
               <span className="h-4 text-xs text-danger">
