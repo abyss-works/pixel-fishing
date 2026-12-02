@@ -562,6 +562,15 @@ describe('api/admin 핸들러 단위 테스트', () => {
     expect(mocks.listEventDraws).toHaveBeenCalledWith(mocks.db, 'evt-1');
 
     expect(await call('POST', { q: 'events' }, { op: 'unknown' })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
+    expect(await call('POST', { q: 'events' }, { op: 'draw', id: 'evt-1', count: 2, rewardPins: ['PIN-1'] })).toMatchObject({
+      status: 400,
+      body: { error: 'bad-event' },
+    });
+    expect(await call('POST', { q: 'events' }, { op: 'draw', id: 'evt-1', count: 2, rewardPin: 'PIN-1' })).toMatchObject({
+      status: 400,
+      body: { error: 'bad-event' },
+    });
+    expect(mocks.drawEventWinners).not.toHaveBeenCalled();
     mocks.drawEventWinners.mockResolvedValueOnce({
       event: {
         id: 'evt-1',

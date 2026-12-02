@@ -19,6 +19,7 @@ import {
   listEventDraws,
   listVisibleLiveEvents,
   loadEventsSnapshot,
+  parseEventDrawInput,
   settleChampionshipFragment,
   updateAdminEvent,
   upsertChampionshipCatchFragment,
@@ -818,11 +819,22 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
     expect(afterDraw.trio?.winners.map(w => w.nickname).sort()).toEqual(['트리오완주A', '트리오완주B']);
     for (const w of afterDraw.trio!.winners) {
       expect('userId' in w).toBe(false);
+      expect(w.me).toBe(false);
       expect(w.look).toEqual(w.nickname === '트리오완주A' ? look1 : look2);
     }
+
+    // 당첨자 본인 조회 시 자신의 항목만 me: true이고 listEventDraws도 id ASC 순위와 일치한다
+    const winnerSelfSnap = await loadEventsSnapshot(database.db, u1, false, snapNow);
+    expect(winnerSelfSnap.trio?.winners.map(w => ({ nickname: w.nickname, me: w.me }))).toEqual(
+      afterDraw.trio!.winners.map(w => ({ nickname: w.nickname, me: w.nickname === '트리오완주A' })),
+    );
+    const adminDraws = await listEventDraws(database.db, 'trio-public-1');
+    expect(adminDraws).toHaveLength(2);
+    expect(adminDraws[0].id).toBeLessThan(adminDraws[1].id);
+    expect(adminDraws.map(d => d.nickname)).toEqual(afterDraw.trio!.winners.map(w => w.nickname));
   });
 
-  it('loadDrawState는 tieCount·drawn·winners(점수/출석일 매칭)·동점 1위 단상 정합성·본인 PIN/claimedAt을 반환한다', async () => {
+  it('loadDrawState는 eligibleCount·tieCount·drawn·winners(점수/출석일/me)·동점 1위 단상 정합성·본인 PIN/claimedAt을 반환한다', async () => {
     const snapNow = '2030-09-10T05:00:00.000Z';
     const drawAt = '2030-09-10T04:00:00.000Z';
     const lookA = { shirt: 1, pants: 1, outfit: 'base', hat: null, costume: null };
@@ -845,10 +857,11 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       config: {},
     });
 
-    // 참가자 0명일 때 tieCount = 0
+    // 참가자 0명일 때 eligibleCount = 0, tieCount = 0
     const emptySnap = await loadEventsSnapshot(database.db, tieA, false, snapNow);
     expect(emptySnap.draw).toMatchObject({
       eventId: 'luck-public-1',
+      eligibleCount: 0,
       tieCount: 0,
       drawn: false,
       drawnAt: null,
@@ -874,6 +887,7 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
     );
 
     const beforeDraw = await loadEventsSnapshot(database.db, tieA, false, snapNow);
+    expect(beforeDraw.draw?.eligibleCount).toBe(4);
     expect(beforeDraw.draw?.tieCount).toBe(3);
     expect(beforeDraw.draw?.drawn).toBe(false);
     expect(beforeDraw.draw?.top[0].userId).toBe(tieA);
@@ -902,10 +916,11 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
     }
     expect(pickedWinnerId).not.toBe(tieA);
 
-    // 당첨자 스냅샷: top[0]이 추첨 당첨자로 정렬되고 winners에 score·attendedDays 포함, 본인 PIN 노출
+    // 당첨자 스냅샷: top[0]이 추첨 당첨자로 정렬되고 winners에 score·attendedDays·me 포함, 본인 PIN 노출
     const winnerSnap = await loadEventsSnapshot(database.db, pickedWinnerId, false, snapNow);
     expect(winnerSnap.draw).toMatchObject({
       eventId: 'luck-public-1',
+      eligibleCount: 4,
       tieCount: 3,
       drawn: true,
       drawnAt: drawAt,
@@ -921,12 +936,13 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
         rank: 1,
         nickname: pickedWinnerId === tieB ? '행운동점B' : '행운동점C',
         look: pickedWinnerId === tieB ? lookB : lookC,
+        me: true,
         score: 190,
         attendedDays: 2,
       },
     ]);
 
-    // 우편 열람 시 claimedAt 반영 (coalesce(m.claimed_at, m.read_at))
+    // 무첨부 우편 열람 시 claimedAt 반영
     await env.client.query(
       `update public.mails set read_at = '2030-09-10T04:30:00.000Z' where id = $1`,
       [chosenMailId],
@@ -934,9 +950,10 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
     const afterReadSnap = await loadEventsSnapshot(database.db, pickedWinnerId, false, snapNow);
     expect(afterReadSnap.draw?.claimedAt).toBe('2030-09-10T04:30:00.000Z');
 
-    // 비당첨자에게는 PIN이 노출되지 않는다
+    // 비당첨자에게는 PIN이 노출되지 않고 winners[0].me는 false다
     const loserSnap = await loadEventsSnapshot(database.db, tieA, false, snapNow);
     expect(loserSnap.draw).toMatchObject({
+      eligibleCount: 4,
       drawn: true,
       drawnAt: drawAt,
       tieCount: 3,
@@ -945,6 +962,191 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       rewardExpiresAt: null,
       claimedAt: null,
     });
+    expect(loserSnap.draw?.winners[0]?.me).toBe(false);
     expect(loserSnap.draw?.top[0].userId).toBe(pickedWinnerId);
+  });
+
+  it('행운왕 유첨부 당첨 우편은 열람(read_at)만으로 수령 처리되지 않고 claimed_at이 채워져야 반영된다', async () => {
+    const snapNow = '2030-10-10T05:00:00.000Z';
+    const drawAt = '2030-10-10T04:00:00.000Z';
+    const u = await seedMember('행운첨부유저');
+
+    await env.client.query(`update public.live_events set active = false where kind = 'draw'`);
+    await createAdminEvent(database.db, {
+      id: 'luck-attached-1',
+      kind: 'draw',
+      title: '행운왕 첨부 보상',
+      description: '골드 첨부',
+      startsAt: '2030-10-07T21:00:00.000Z',
+      endsAt: '2030-10-09T21:00:00.000Z',
+      active: true,
+      config: {},
+    });
+    await env.client.query(
+      `insert into public.daily_fortunes (user_id, day, kind, index, score, created_at) values
+       ($1, '2030-10-08', 'fish', 5, 95, '2030-10-08T05:00:00Z')`,
+      [u],
+    );
+
+    const drawn = await drawEventWinners(database.withTransaction, {
+      eventId: 'luck-attached-1',
+      count: 1,
+      rewardKind: 'gold',
+      rewardId: null,
+      rewardQty: 0,
+      gold: 500,
+      seed: 'luck-attached-seed',
+    }, drawAt);
+    expect(typeof drawn).toBe('object');
+    const mailId = typeof drawn === 'object' ? drawn.draws[0].mailId! : 0;
+
+    // 첨부(gold > 0) 우편을 열람만 했을 때는 claimedAt이 null이어야 한다
+    await env.client.query(
+      `update public.mails set read_at = '2030-10-10T04:10:00.000Z' where id = $1`,
+      [mailId],
+    );
+    const readOnlySnap = await loadEventsSnapshot(database.db, u, false, snapNow);
+    expect(readOnlySnap.draw?.won).toBe(true);
+    expect(readOnlySnap.draw?.claimedAt).toBeNull();
+
+    // 의상/코스튬 첨부만 있는 경우에도 read_at으로 오판하지 않는다
+    await env.client.query(
+      `update public.mails set gold = 0, costumes = '["snowman"]'::jsonb where id = $1`,
+      [mailId],
+    );
+    const costumeReadOnlySnap = await loadEventsSnapshot(database.db, u, false, snapNow);
+    expect(costumeReadOnlySnap.draw?.claimedAt).toBeNull();
+
+    // 실제 수령(claimed_at) 기록 후 claimedAt이 반영된다
+    await env.client.query(
+      `update public.mails set claimed_at = '2030-10-10T04:20:00.000Z' where id = $1`,
+      [mailId],
+    );
+    const claimedSnap = await loadEventsSnapshot(database.db, u, false, snapNow);
+    expect(claimedSnap.draw?.claimedAt).toBe('2030-10-10T04:20:00.000Z');
+  });
+
+  it('무PIN 추첨은 임의 PIN을 생성하지 않으며, 부분 PIN은 거부하고 사용자 지정 mailBody에 PIN이 빠지면 자동 보강한다', async () => {
+    const drawAt = '2030-11-10T04:00:00.000Z';
+    const u1 = await seedMember('핀검증유저1');
+    const u2 = await seedMember('핀검증유저2');
+
+    // 부분 PIN 검증: rewardPins가 비어 있지 않은데 count보다 적으면 null
+    expect(parseEventDrawInput({ id: 'evt-pin-check', count: 2, rewardPins: ['ONLY-ONE'] })).toBeNull();
+    expect(parseEventDrawInput({ id: 'evt-pin-check', count: 2, rewardPin: 'ONLY-ONE' })).toBeNull();
+    expect(parseEventDrawInput({ id: 'evt-pin-check', count: 2, rewardPins: ['PIN-A', 'PIN-B'] })).not.toBeNull();
+    expect(parseEventDrawInput({ id: 'evt-pin-check', count: 2, rewardPins: [] })).not.toBeNull();
+
+    // 1) 무PIN trio 추첨: rewardPin === null (임의 PIN-... 자동 생성 금지)
+    await createAdminEvent(database.db, {
+      id: 'trio-no-pin',
+      kind: 'trio',
+      title: '무핀 트리오',
+      description: '무핀',
+      startsAt: '2030-11-01T00:00:00.000Z',
+      endsAt: '2030-11-10T00:00:00.000Z',
+      active: true,
+      config: {},
+    });
+    await env.client.query(
+      `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
+       values ('trio-no-pin', $1, '{"mackerel:normal":1,"squid:normal":1,"sailfish:normal":1}'::jsonb, '2030-11-02T00:00:00.000Z')`,
+      [u1],
+    );
+    const noPinRes = await drawEventWinners(database.withTransaction, {
+      eventId: 'trio-no-pin',
+      count: 1,
+      rewardKind: 'none',
+      rewardId: null,
+      rewardQty: 0,
+      gold: 0,
+      seed: 'no-pin-seed',
+    }, drawAt);
+    expect(typeof noPinRes).toBe('object');
+    if (typeof noPinRes === 'object') {
+      expect(noPinRes.draws).toHaveLength(1);
+      expect(noPinRes.draws[0].rewardPin).toBeNull();
+    }
+
+    // 2) 사용자 지정 mailBody에 PIN이 누락되면 교환권 번호와 유효기간 줄을 본문 끝에 덧붙인다
+    await createAdminEvent(database.db, {
+      id: 'trio-custom-body',
+      kind: 'trio',
+      title: '커스텀 본문 트리오',
+      description: '본문 PIN 보강',
+      startsAt: '2030-11-01T00:00:00.000Z',
+      endsAt: '2030-11-10T00:00:00.000Z',
+      active: true,
+      config: {},
+    });
+    await env.client.query(
+      `insert into public.event_trio_progress (event_id, user_id, counts, completed_at) values
+       ('trio-custom-body', $1, '{"mackerel:normal":1,"squid:normal":1,"sailfish:normal":1}'::jsonb, '2030-11-02T00:00:00.000Z'),
+       ('trio-custom-body', $2, '{"mackerel:normal":1,"squid:normal":1,"sailfish:normal":1}'::jsonb, '2030-11-02T01:00:00.000Z')`,
+      [u1, u2],
+    );
+    const customBodyRes = await drawEventWinners(database.withTransaction, {
+      eventId: 'trio-custom-body',
+      count: 2,
+      rewardKind: 'none',
+      rewardId: null,
+      rewardQty: 0,
+      gold: 0,
+      rewardPins: ['PIN-CUSTOM-1', 'PIN-CUSTOM-2'],
+      rewardExpiresAt: '2030-12-31',
+      mailBody: '참여해 주셔서 감사합니다! 경품을 확인해 주세요.',
+      seed: 'custom-body-seed',
+    }, drawAt);
+    expect(typeof customBodyRes).toBe('object');
+    if (typeof customBodyRes === 'object') {
+      expect(customBodyRes.draws).toHaveLength(2);
+      for (const d of customBodyRes.draws) {
+        const mailRow = await env.client.query<{ body: string }>(
+          `select body from public.mails where id = $1`,
+          [d.mailId],
+        );
+        expect(mailRow.rows[0].body).toContain('참여해 주셔서 감사합니다! 경품을 확인해 주세요.');
+        expect(mailRow.rows[0].body).toContain(d.rewardPin!);
+        expect(mailRow.rows[0].body).toContain('2030-12-31');
+      }
+    }
+
+    // 3) 사용자 지정 mailBody에 이미 PIN이 들어 있으면 중복 추가하지 않는다
+    await createAdminEvent(database.db, {
+      id: 'trio-custom-body-inline',
+      kind: 'trio',
+      title: '커스텀 본문 인라인 PIN',
+      description: '중복 방지',
+      startsAt: '2030-11-01T00:00:00.000Z',
+      endsAt: '2030-11-10T00:00:00.000Z',
+      active: true,
+      config: {},
+    });
+    await env.client.query(
+      `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
+       values ('trio-custom-body-inline', $1, '{"mackerel:normal":1,"squid:normal":1,"sailfish:normal":1}'::jsonb, '2030-11-02T00:00:00.000Z')`,
+      [u1],
+    );
+    const inlineBody = '당첨 축하! 번호는 PIN-ALREADY-HERE 입니다.';
+    const inlineRes = await drawEventWinners(database.withTransaction, {
+      eventId: 'trio-custom-body-inline',
+      count: 1,
+      rewardKind: 'none',
+      rewardId: null,
+      rewardQty: 0,
+      gold: 0,
+      rewardPins: ['PIN-ALREADY-HERE'],
+      rewardExpiresAt: '2030-12-31',
+      mailBody: inlineBody,
+      seed: 'inline-body-seed',
+    }, drawAt);
+    expect(typeof inlineRes).toBe('object');
+    if (typeof inlineRes === 'object') {
+      const mailRow = await env.client.query<{ body: string }>(
+        `select body from public.mails where id = $1`,
+        [inlineRes.draws[0].mailId],
+      );
+      expect(mailRow.rows[0].body).toBe(inlineBody);
+    }
   });
 });

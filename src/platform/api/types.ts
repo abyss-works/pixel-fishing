@@ -1002,6 +1002,8 @@ export interface EventPublicWinner {
   rank: number;
   nickname: string;
   look: Look;
+  /** 본인 당첨 여부 — 서버가 항상 채워 돌려준다 */
+  me?: boolean;
   score?: number;
   attendedDays?: number;
 }
@@ -1099,6 +1101,8 @@ export interface EventDrawState {
   rank: number | null;
   top: readonly EventLeaderboardRow[];
   won: boolean;
+  /** 응모(참여) 인원 수 — 서버가 항상 채워 돌려준다 */
+  eligibleCount?: number;
   /** 추첨 완료 여부 — 서버가 항상 채워 돌려준다 */
   drawn?: boolean;
   /** 추첨 완료 시각(ISO) — 서버가 항상 채워 돌려준다 */

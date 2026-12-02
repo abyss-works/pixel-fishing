@@ -1,5 +1,5 @@
 // 라이브 이벤트(live_events·event_trio_progress·event_championship_scores·event_draws) 소유 모듈.
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { EVENT1_TRIO_TARGETS, EVENT_FISH } from '../../src/game/content/eventFish.js';
@@ -34,6 +34,7 @@ export interface EventPublicWinner {
   rank: number;
   nickname: string;
   look: Look;
+  me: boolean;
   score?: number;
   attendedDays?: number;
 }
@@ -126,6 +127,7 @@ export interface EventDrawState {
   rank: number | null;
   top: EventLeaderboardRow[];
   won: boolean;
+  eligibleCount: number;
   drawn: boolean;
   drawnAt: string | null;
   tieCount: number;
@@ -334,11 +336,23 @@ export async function listVisibleLiveEvents(
   return rows.map(r => toSummaryAt(r, nowMs));
 }
 
+const UNATTACHED_MAIL_READ_SQL = `case
+  when m.id is not null
+    and m.gold = 0
+    and jsonb_array_length(m.items) = 0
+    and jsonb_array_length(m.hats) = 0
+    and jsonb_array_length(m.outfits) = 0
+    and jsonb_array_length(m.costumes) = 0
+  then m.read_at
+  else null
+end`;
+
 interface PublicWinnerInternal {
   userId: string;
   rank: number;
   nickname: string;
   look: Look;
+  me: boolean;
 }
 
 interface EventPublicWinnersResult {
@@ -351,6 +365,7 @@ interface EventPublicWinnersResult {
 async function loadEventPublicWinners(
   db: Executor,
   eventId: string,
+  uid: string,
 ): Promise<EventPublicWinnersResult> {
   const { rows } = await db.execute<{
     user_id: string;
@@ -379,6 +394,7 @@ async function loadEventPublicWinners(
       rank: idx + 1,
       nickname: r.nickname?.trim() || '낚시꾼',
       look: safeLook(r.look),
+      me: r.user_id === uid,
     })),
   };
 }
@@ -491,18 +507,7 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
     }>(sql`select
         p.counts,
         ${nullableIsoOf('p.completed_at')} as completed_at,
-        ${nullableIsoOf(`coalesce(
-          p.claimed_at,
-          m.claimed_at,
-          case
-            when m.id is not null
-              and m.gold = 0
-              and jsonb_array_length(m.items) = 0
-              and jsonb_array_length(m.hats) = 0
-            then m.read_at
-            else null
-          end
-        )`)} as claimed_at,
+        ${nullableIsoOf(`coalesce(p.claimed_at, m.claimed_at, ${UNATTACHED_MAIL_READ_SQL})`)} as claimed_at,
         ${nullableIsoOf('p.updated_at')} as updated_at,
         d.reward_pin,
         d.reward_expires_at,
@@ -524,7 +529,7 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
       where p.event_id = ${event.id}
         and p.completed_at is not null
         and not coalesce(sc.restricted, false)`),
-    loadEventPublicWinners(db, event.id),
+    loadEventPublicWinners(db, event.id, uid),
   ]);
   const r = mineRes.rows[0];
   const counts = r?.counts && typeof r.counts === 'object' ? r.counts : {};
@@ -552,7 +557,7 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
     eligibleCount: Number(eligibleRes.rows[0]?.count ?? 0),
     drawn: publicWinners.drawn,
     drawnAt: publicWinners.drawnAt,
-    winners: publicWinners.winners.map(({ rank, nickname, look }) => ({ rank, nickname, look })),
+    winners: publicWinners.winners.map(({ rank, nickname, look, me }) => ({ rank, nickname, look, me })),
   };
 }
 
@@ -959,7 +964,7 @@ async function loadDrawState(
         (d.id is not null) as has_draw,
         d.reward_pin,
         d.reward_expires_at,
-        ${nullableIsoOf('coalesce(m.claimed_at, m.read_at)')} as claimed_at
+        ${nullableIsoOf(`coalesce(m.claimed_at, ${UNATTACHED_MAIL_READ_SQL})`)} as claimed_at
       from (select 1) dummy
       left join lateral (
         select id, mail_id, reward_pin, reward_expires_at
@@ -969,7 +974,7 @@ async function loadDrawState(
         limit 1
       ) d on true
       left join public.mails m on m.id = d.mail_id`),
-    loadEventPublicWinners(db, event.id),
+    loadEventPublicWinners(db, event.id, uid),
   ]);
 
   const byDay = new Map(myRowsRes.rows.map(r => [r.day, r]));
@@ -1029,6 +1034,7 @@ async function loadDrawState(
       rank: w.rank,
       nickname: w.nickname,
       look: w.look,
+      me: w.me,
       ...(matched ? { score: matched.totalScore, attendedDays: matched.attendedDays } : {}),
     };
   });
@@ -1045,6 +1051,7 @@ async function loadDrawState(
     rank: myRank,
     top,
     won,
+    eligibleCount: rankings.length,
     drawn: publicWinners.drawn,
     drawnAt: publicWinners.drawnAt,
     tieCount,
@@ -1380,7 +1387,7 @@ export async function listEventDraws(db: Executor, eventId: string): Promise<Adm
     from public.event_draws d
     left join public.profiles p on p.user_id = d.user_id
     where d.event_id = ${eventId}
-    order by d.created_at desc, d.id desc`);
+    order by d.id asc`);
   return rows.map(toAdminDrawRow);
 }
 
@@ -1437,6 +1444,7 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
     if (typeof b.rewardPin !== 'string' || b.rewardPin.trim().length === 0) return null;
     rewardPins = [b.rewardPin.trim()];
   }
+  if (rewardPins && rewardPins.length > 0 && rewardPins.length < count) return null;
 
   let rewardExpiresAt: string | null | undefined;
   if (b.rewardExpiresAt !== undefined) {
@@ -1455,7 +1463,7 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
     rewardId,
     rewardQty,
     gold,
-    ...(rewardPins ? { rewardPins } : {}),
+    ...(rewardPins && rewardPins.length > 0 ? { rewardPins } : {}),
     ...(rewardExpiresAt !== undefined ? { rewardExpiresAt } : {}),
     ...(typeof b.mailTitle === 'string' ? { mailTitle: b.mailTitle.trim() } : {}),
     ...(typeof b.mailBody === 'string' ? { mailBody: b.mailBody.trim() } : {}),
@@ -1485,6 +1493,21 @@ function defaultEventMailBody(
   if (expiresAt) lines.push(`유효기간: ${expiresAt}`);
   lines.push('교환권 번호가 타인에게 노출되지 않도록 주의해 주세요.');
   return lines.join('\n');
+}
+
+function resolveEventMailBody(
+  event: LiveEventSummary,
+  customBody: string | undefined,
+  pin: string | null,
+  expiresAt: string | null,
+): string {
+  if (!customBody) return defaultEventMailBody(event, pin, expiresAt);
+  if (pin !== null && !customBody.includes(pin)) {
+    const suffix = [`교환권 번호(PIN): ${pin}`];
+    if (expiresAt) suffix.push(`유효기간: ${expiresAt}`);
+    return `${customBody}\n\n${suffix.join('\n')}`;
+  }
+  return customBody;
 }
 
 export interface EventDrawOutcome {
@@ -1612,11 +1635,7 @@ export async function drawEventWinners(
 
     for (let i = 0; i < winners.length; i++) {
       const winner = winners[i];
-      const explicitPin = input.rewardPins?.[i] ?? (input.rewardPins?.length === 1 && input.count === 1 ? input.rewardPins[0] : undefined);
-      const rewardPin = explicitPin
-        ?? (event.kind === 'trio' && input.rewardKind === 'none' && input.gold === 0
-          ? `PIN-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`
-          : null);
+      const rewardPin = input.rewardPins?.[i] ?? null;
       const rewardExpiresAt = input.rewardExpiresAt ?? null;
       const mailItems: MailItemAttachment[] = input.rewardKind === 'item' && input.rewardId && input.rewardQty > 0
         ? [{ id: input.rewardId, qty: input.rewardQty }]
@@ -1625,7 +1644,7 @@ export async function drawEventWinners(
         ? [input.rewardId]
         : [];
       const mailTitle = (input.mailTitle ?? `[이벤트 당첨] ${event.title}`).trim();
-      const mailBody = input.mailBody ?? defaultEventMailBody(event, rewardPin, rewardExpiresAt);
+      const mailBody = resolveEventMailBody(event, input.mailBody, rewardPin, rewardExpiresAt);
 
       const sent = await sendMails(tx, {
         title: mailTitle,
