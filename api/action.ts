@@ -288,7 +288,7 @@ export const SKIP_DETAIL = new Set([
   'debugSnapshot',
 ]);
 
-function isIdleSettleDisabled(): boolean {
+export function isIdleSettleDisabled(): boolean {
   const v = process.env.IDLE_SETTLE_DISABLED;
   return v === '1' || v === 'true';
 }
@@ -516,8 +516,12 @@ async function route(req: Req, res: Res): Promise<void> {
   }
   let action = parsed;
 
+  const isIdleAction = action.type === 'startIdle' || action.type === 'stopIdle' || action.type === 'settleIdle';
+  const idleSettleDisabled = isIdleSettleDisabled() && isIdleAction;
+
   // 게스트(계정을 연결하지 않은 익명 계정)는 허용 목록의 액션만 받는다. 상태를 읽기 전에 거른다.
-  if (user.email === null) {
+  // 방치 정산 킬스위치가 켜져 있으면 게스트의 방치 액션도 아래 no-op 경로에서 200으로 흡수한다.
+  if (user.email === null && !idleSettleDisabled) {
     const verdict = guestActionVerdict(action);
     if (verdict !== 'ok') throw new ApiError(403, verdict);
   }
@@ -526,14 +530,14 @@ async function route(req: Req, res: Res): Promise<void> {
   // sendLetter는 상태 참조를 그대로 반환하고, boot는 그날 첫 접속에 운세 스칼라만 고정한다 —
   // 둘 다 개체·도감을 건드리지 않아 조회가 불필요하고, 응답 델타도 빈 writes다. 스냅샷 경계 버전에서는
   // 풀 조회로 돌아간다 (saves 아카이브는 풀 스냅샷이 계약이라 빈 가방 스냅샷을 남기면 안 된다).
-  const wantsBounty = BOUNTY_ACTIONS.has(action.type)
+  const idleSettleBypass = isIdleSettleDisabled() && (action.type === 'stopIdle' || action.type === 'settleIdle');
+  const wantsBounty = !idleSettleBypass && BOUNTY_ACTIONS.has(action.type)
     && (action.type === 'catch' ? action.spot !== 'championship' : typeof (action as { questId?: unknown }).questId === 'string');
-  const wantsGuild = GUILD_ACTIONS.has(action.type)
+  const wantsGuild = !idleSettleBypass && GUILD_ACTIONS.has(action.type)
     && !(action.type === 'catch' && action.spot === 'championship');
   // 하루의 경계 — 의뢰 배정·만료·클리어 한도가 모두 이 게임 날짜(KST 06:00)를 쓴다. 한 요청 안에서는 한 시각으로 정한다
   const requestISO = new Date().toISOString();
   const dayStart = gameDayStartISO(requestISO);
-  const idleSettleBypass = isIdleSettleDisabled() && (action.type === 'stopIdle' || action.type === 'settleIdle');
   const loaded = await step('db-read', { uid, action: action.type }, () => loadContext(db, uid, {
     skipDetailType: SKIP_DETAIL.has(action.type) || idleSettleBypass, snapshotEvery: SNAPSHOT_EVERY,
     bountyDayStart: wantsBounty ? dayStart : null, guild: wantsGuild,
@@ -690,7 +694,7 @@ async function route(req: Req, res: Res): Promise<void> {
   let integrityPrior: IntegrityState | null = null;
   if (integrityConfig) {
     const input = integrityInputOf(action, row, Date.now());
-    const settlesIdle = action.type === 'stopIdle' || action.type === 'settleIdle';
+    const settlesIdle = (action.type === 'stopIdle' || action.type === 'settleIdle') && !isIdleSettleDisabled();
     if (input || settlesIdle) {
       integrityPrior = await step('db-read', { uid, action: action.type }, () => readIntegrityState(db, uid));
       if (input) integrityEval = processIntegrityInput(integrityPrior, input, integrityConfig);
@@ -1304,7 +1308,7 @@ async function route(req: Req, res: Res): Promise<void> {
     } else {
       await clearIdleQueue(uid);
     }
-  } else if (action.type === 'catch' && action.spot !== 'championship') {
+  } else if (action.type === 'catch' && action.spot !== 'championship' && !isIdleSettleDisabled()) {
     afterResponse(touchIdleQueueCatch(uid, action.spot, Date.parse(nowISO)).catch(() => {}));
   } else if (action.type === 'travel' || action.type === 'enterEventZone') {
     afterResponse(clearIdleQueue(uid).catch(() => {}));
