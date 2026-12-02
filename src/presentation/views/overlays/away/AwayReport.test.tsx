@@ -114,11 +114,12 @@ describe('결과 창', () => {
     expect(screen.getByRole('region', { name: '가방' })).toHaveTextContent('1시간 32분 만에 가득 참. 이후 42분 동안 1마리');
     const tips = screen.getByRole('region', { name: '다음엔' });
     expect(tips).toHaveTextContent('이번엔 1시간 32분 만에 가방이 찼어요. 오래 비울 땐 먼저 팔고 가세요.');
+    expect(tips).toHaveTextContent('파워가 모자라 희귀한 물고기가 덜 걸렸으니, 낚싯대를 강화하거나 알맞은 해역에서 낚시해 보세요.');
     expect(tips).toHaveTextContent(`다음 배 ${BOATS[1].name}까지 명성 500 남았어요. 지금 속도면 약`);
   });
 
   it('새 도감·가방·조언이 없으면 그 절을 뺀다', () => {
-    render(<AwayReportModal report={plain} game={{ ...newState(), boat: BOATS.length }} onClose={() => {}} onOpenBag={() => {}} />);
+    render(<AwayReportModal report={plain} game={{ ...newState(), boat: BOATS.length, rod: 6 }} onClose={() => {}} onOpenBag={() => {}} />);
     expect(screen.queryByRole('region', { name: '새로 도감에 오른 물고기' })).toBeNull();
     expect(screen.queryByRole('region', { name: '가방' })).toBeNull();
     expect(screen.queryByRole('region', { name: '다음엔' })).toBeNull();

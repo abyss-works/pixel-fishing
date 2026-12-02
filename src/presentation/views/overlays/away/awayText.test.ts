@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeAway } from '../../../../game/rules/away';
 import type { AwayEvent } from '../../../../game/rules/away';
-import { bagFullText, bagTimelineText } from './awayText';
+import { awayTipText, bagFullText, bagTimelineText } from './awayText';
 
 const T0 = '2026-11-05T05:00:00.000Z';
 const at = (min: number) => new Date(Date.parse(T0) + min * 60_000).toISOString();
@@ -66,5 +66,12 @@ describe('가방 타임라인 문구', () => {
 
   it('놓아주기만 있으면 기존 문구 그대로다', () => {
     expect(bagTimelineText(summarizeAway([release(92)], W))).toMatch(/^1시간 32분 만에 가득 참\. 이후 42분 동안 1마리\(.+\)를 놓아줌$/);
+  });
+});
+
+describe('다음엔 조언 문구', () => {
+  it('파워 미달 조언은 희귀 어종 비중 저하와 강화 또는 해역 이동을 안내한다', () => {
+    expect(awayTipText({ kind: 'underpowered', power: 10, req: 35 }))
+      .toBe('파워가 모자라 희귀한 물고기가 덜 걸렸으니, 낚싯대를 강화하거나 알맞은 해역에서 낚시해 보세요.');
   });
 });
