@@ -1,16 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import {
   COSTUMES, DEFAULT_LOOK, HATS, LEGACY_SNOWMAN_ITEMS, OUTFITS,
-  costumeById, hatById, isAchievementHat, isEventHat, isStarterOutfit,
+  costumeById, hatById, isAchievementHat, isEventHat, isEventOutfit, isStarterOutfit,
   outfitById, safeCostumes, safeLook, safeOutfits,
-} from './wardrobe';
+} from './wardrobe.js';
+import { newState } from '../rules/logic.js';
+import { canBuyOutfit } from '../rules/rules.js';
 
 const HEX = /^#[0-9a-f]{6}$/;
 
 describe('옷장 콘텐츠', () => {
-  it('의상은 기본 1종과 골드 5종이고 id가 겹치지 않는다', () => {
-    expect(OUTFITS).toHaveLength(6);
-    expect(new Set(OUTFITS.map(o => o.id)).size).toBe(6);
+  it('의상은 기본 1종, 골드 5종, 이벤트 1종으로 총 7종이고 id가 겹치지 않는다', () => {
+    expect(OUTFITS).toHaveLength(7);
+    expect(new Set(OUTFITS.map(o => o.id)).size).toBe(7);
     expect(OUTFITS.filter(o => o.source === 'starter').map(o => o.id)).toEqual(['base']);
     expect(OUTFITS.filter(o => o.source === 'gold').map(o => ({ id: o.id, price: o.price }))).toEqual([
       { id: 'raincoat', price: 50_000 },
@@ -19,9 +21,19 @@ describe('옷장 콘텐츠', () => {
       { id: 'coat', price: 300_000 },
       { id: 'hood', price: 500_000 },
     ]);
+    expect(OUTFITS.filter(o => o.source === 'event')).toEqual([
+      { id: 'angler-champion-vest', name: '강태공복', source: 'event', price: 0 },
+    ]);
     expect(OUTFITS[0].price).toBe(0);
     expect(outfitById('snowman-body')).toBeUndefined();
-    for (const o of OUTFITS) expect(o.name.length).toBeGreaterThan(0);
+    for (const o of OUTFITS) {
+      expect(o.name.length).toBeGreaterThan(0);
+      expect(isEventOutfit(o)).toBe(o.source === 'event');
+    }
+    const championVest = outfitById('angler-champion-vest');
+    expect(championVest).toEqual({ id: 'angler-champion-vest', name: '강태공복', source: 'event', price: 0 });
+    expect(canBuyOutfit({ ...newState(), gold: 1_000_000 }, 'angler-champion-vest'))
+      .toEqual({ ok: false, reason: 'outfit-event-only' });
   });
 
   it('코스튬은 이벤트 1종이고 카탈로그에서 은퇴한 눈사람 세트 id를 매핑한다', () => {
@@ -47,9 +59,9 @@ describe('옷장 콘텐츠', () => {
     expect(outfitById(3)).toBeUndefined();
   });
 
-  it('모자는 골드 5종, 업적 52종, 이벤트 3종으로 총 60종이고 id가 겹치지 않는다', () => {
-    expect(HATS).toHaveLength(60);
-    expect(new Set(HATS.map(h => h.id)).size).toBe(60);
+  it('모자는 골드 5종, 업적 52종, 이벤트 4종으로 총 61종이고 id가 겹치지 않는다', () => {
+    expect(HATS).toHaveLength(61);
+    expect(new Set(HATS.map(h => h.id)).size).toBe(61);
 
     const goldHats = HATS.slice(0, 5);
     expect(goldHats.map(h => h.id)).toEqual(['cap-red', 'cap-blue', 'cap-yellow', 'cap-green', 'cap-black']);
@@ -92,8 +104,13 @@ describe('옷장 콘텐츠', () => {
     }
 
     const eventHats = HATS.slice(57);
-    expect(eventHats).toHaveLength(3);
-    expect(eventHats.map(h => h.id)).toEqual(['event-hat-basin-conical', 'event-hat-abyss-crown', 'santa-hat']);
+    expect(eventHats).toHaveLength(4);
+    expect(eventHats.map(h => h.id)).toEqual([
+      'event-hat-basin-conical',
+      'event-hat-abyss-crown',
+      'santa-hat',
+      'event-hat-angler-champion',
+    ]);
     for (const h of eventHats) {
       expect(h.source).toBe('event');
       expect(isEventHat(h)).toBe(true);
@@ -110,6 +127,15 @@ describe('옷장 콘텐츠', () => {
       price: 0,
       source: 'event',
     });
+    expect(eventHats[3]).toEqual({
+      id: 'event-hat-angler-champion',
+      name: '강태공 모자',
+      color: '#c9b27c',
+      accentColor: '#c94a4a',
+      price: 0,
+      source: 'event',
+    });
+    expect(hatById('event-hat-angler-champion')).toEqual(eventHats[3]);
     expect(hatById('snowman-head')).toBeUndefined();
   });
 
@@ -160,9 +186,9 @@ describe('safeLook', () => {
 });
 
 describe('보유 목록 위생', () => {
-  it('safeOutfits는 현행 카탈로그의 골드 의상만 중복 없이 남긴다', () => {
-    expect(safeOutfits(['raincoat', 'raincoat', 'base', 'default', 'snowman-body', 'nope', 3]))
-      .toEqual(['raincoat']);
+  it('safeOutfits는 현행 카탈로그의 골드·이벤트 의상만 중복 없이 남긴다', () => {
+    expect(safeOutfits(['raincoat', 'angler-champion-vest', 'raincoat', 'angler-champion-vest', 'base', 'default', 'snowman-body', 'nope', 3]))
+      .toEqual(['raincoat', 'angler-champion-vest']);
     expect(safeOutfits(null)).toEqual([]);
     expect(safeOutfits('raincoat')).toEqual([]);
   });

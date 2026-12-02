@@ -34,18 +34,18 @@ export const LOOK_PRESETS: readonly { name: string; shirt: number; pants: number
   { name: '밤바다', shirt: 7, pants: 3 },
 ];
 
-export type OutfitSource = 'starter' | 'gold';
+export type OutfitSource = 'starter' | 'gold' | 'event';
 
 export interface Outfit {
   id: string;
   name: string;
-  /** starter = 처음부터 입을 수 있다. gold = 골드로 산다 */
+  /** starter = 처음부터 입을 수 있다. gold = 골드로 산다. event = 이벤트로 받는다 */
   source: OutfitSource;
   /** 골드로 사는 가격. 골드 의상이 아니면 0 */
   price: number;
 }
 
-/** 의상 목록 — 기본 1종, 골드 5종 */
+/** 의상 목록 — 기본 1종, 골드 5종, 이벤트 1종 */
 export const OUTFITS: readonly Outfit[] = [
   { id: 'base', name: '기본', source: 'starter', price: 0 },
   { id: 'raincoat', name: '우비', source: 'gold', price: 50_000 },
@@ -53,6 +53,7 @@ export const OUTFITS: readonly Outfit[] = [
   { id: 'uniform', name: '해군 제복', source: 'gold', price: 200_000 },
   { id: 'coat', name: '숲 코트', source: 'gold', price: 300_000 },
   { id: 'hood', name: '밤바다 두건', source: 'gold', price: 500_000 },
+  { id: 'angler-champion-vest', name: '강태공복', source: 'event', price: 0 },
 ];
 
 export type CostumeSource = 'event';
@@ -86,6 +87,8 @@ export function outfitById(id: unknown): Outfit | undefined {
 export function isStarterOutfit(id: string): boolean {
   return OUTFITS.some(o => o.id === id && o.source === 'starter');
 }
+
+export const isEventOutfit = (outfit: Outfit): boolean => outfit.source === 'event';
 
 /** 팔레트 번호가 그 팔레트 안인가 */
 export function inPalette(n: unknown, palette: readonly string[]): n is number {
@@ -166,6 +169,7 @@ export const HATS: readonly Hat[] = [
   { id: 'event-hat-basin-conical', name: '천지 강태공 삿갓', color: '#d9b45a', accentColor: '#4fc3f7', price: 0, source: 'event' },
   { id: 'event-hat-abyss-crown', name: '천년 비늘 왕관', color: '#ffd54f', accentColor: '#f472b6', price: 0, source: 'event' },
   { id: 'santa-hat', name: '산타모자', color: '#c62828', accentColor: '#eceff1', price: 0, source: 'event' },
+  { id: 'event-hat-angler-champion', name: '강태공 모자', color: '#c9b27c', accentColor: '#c94a4a', price: 0, source: 'event' },
 ];
 
 export const isAchievementHat = (hat: Hat): boolean => hat.source === 'achievement';
@@ -214,7 +218,7 @@ export function safeLook(raw: unknown): Look {
   return { shirt, pants, hat, outfit, costume };
 }
 
-/** 보유 의상 목록 위생 — 현행 카탈로그의 골드 의상만, 중복 없이 남긴다(base는 넣지 않는다) */
+/** 보유 의상 목록 위생 — 현행 카탈로그의 골드·이벤트 의상만, 중복 없이 남긴다(base는 넣지 않는다) */
 export function safeOutfits(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
