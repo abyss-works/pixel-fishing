@@ -176,14 +176,20 @@ const rarityMatches = (
   return typeof rarity === 'string' ? fish.rarity === rarity : rarity.includes(fish.rarity);
 };
 
+const selectorFishCache = new WeakMap<AchievementSelector, readonly Fish[]>();
+
 /** 선택자가 고른 어종 — 도감 대상 수와 진척 판정이 같은 목록을 본다 */
 export function selectorFish(selector: AchievementSelector): readonly Fish[] {
   if (selector.kind !== 'fish') return [];
-  return FISH.filter(f =>
+  const cached = selectorFishCache.get(selector);
+  if (cached) return cached;
+  const result = FISH.filter(f =>
     (selector.spot === undefined || f.spot === selector.spot)
     && (selector.zone === undefined || topZoneOfSpot(f.spot) === selector.zone)
     && rarityMatches(f, selector.rarity)
     && (selector.night === undefined || (f.night === true) === selector.night));
+  selectorFishCache.set(selector, result);
+  return result;
 }
 
 /** 선택자의 대상 id 목록 — 카운터 셋과 보유 목록 측정이 쓴다 */

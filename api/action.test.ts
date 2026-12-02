@@ -4,7 +4,7 @@
 // NodeNext 설정이 서버 모듈의 해상도를 정적으로 검사하므로 여기서는 중복하지 않는다.
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import handler, {
-  fastCatch, guildLogsOf, isSantaHatGiftActive, parseFortuneSetArgs, parseServerAction, recordsToDex,
+  fastCatch, guildLogsOf, isIdleSettleDisabled, isSantaHatGiftActive, parseFortuneSetArgs, parseServerAction, recordsToDex,
   SANTA_HAT_GIFT_KEY, SKIP_DETAIL,
 } from './action.js';
 import type { RecordRow, StateRow } from './_data/load.js';
@@ -467,6 +467,24 @@ describe('fortune.set 파싱·검증', () => {
     vi.stubEnv('SANTA_HAT_GIFT_ENABLED', 'false');
     try {
       expect(isSantaHatGiftActive('2026-12-15T00:00:00Z')).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('isIdleSettleDisabled는 IDLE_SETTLE_DISABLED가 1 또는 true일 때만 true를 반환한다', () => {
+    expect(isIdleSettleDisabled()).toBe(false);
+    for (const val of ['1', 'true']) {
+      vi.stubEnv('IDLE_SETTLE_DISABLED', val);
+      try {
+        expect(isIdleSettleDisabled()).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+    vi.stubEnv('IDLE_SETTLE_DISABLED', 'false');
+    try {
+      expect(isIdleSettleDisabled()).toBe(false);
     } finally {
       vi.unstubAllEnvs();
     }

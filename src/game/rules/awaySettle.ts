@@ -2,12 +2,12 @@
 // React·플랫폼·DB 의존 없이 기존 규칙 함수(applyAction·biteWaitOf·summarizeAway·diffWrites 등)만 조합한다.
 import { bountyById } from '../content/bounties.js';
 import { recipeById } from '../content/cooking.js';
-import { FISH } from '../content/fish.js';
+import { fishById } from '../content/fish.js';
 import type { AchievementCounters } from '../content/achievements.js';
 import { RARITY_ORDER } from '../content/rarity.js';
 import type { RarityId } from '../content/rarity.js';
 import type { SpotId } from '../content/spots.js';
-import { achievementBonusesOf, counterIncrementsForEvents } from './achievements.js';
+import { achievementBonusesOf, counterIncrementsForEvents, evaluateAchievements } from './achievements.js';
 import { applyAction, diffWrites } from './actions.js';
 import type { ActionDeps, ApplyOutcome, GameEvent, StateWrites } from './actions.js';
 import { summarizeAway } from './away.js';
@@ -31,8 +31,9 @@ const HOUR_MS = 60 * 60 * 1000;
 /** 기본 최대 정산 구간 상한(20시간) */
 export const DEFAULT_MAX_IDLE_WINDOW_MS = 20 * HOUR_MS;
 
-/** 정산 루프가 서버 이벤트 루프를 오래 점유하지 않도록 이 횟수의 캐치마다 한 번 양보한다. */
-const IDLE_SETTLE_YIELD_EVERY = 16;
+/** 정산 루프가 서버 이벤트 루프를 오래 점유하지 않도록 4ms 예산 또는 32회 캐치마다 양보한다. */
+const IDLE_SETTLE_YIELD_BUDGET_MS = 4;
+const IDLE_SETTLE_YIELD_MAX_CATCHES = 32;
 
 function yieldToEventLoop(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 0));
@@ -244,10 +245,6 @@ function emptyResult(state: GameState, spotId: SpotId, fromMs: number): IdleSett
   };
 }
 
-function defaultRunCatch(state: GameState, spotId: SpotId, deps: ActionDeps): ApplyOutcome {
-  return applyAction(state, { type: 'catch', spot: spotId, judgment: 'auto' }, deps);
-}
-
 /**
  * 자리 비움(방치) 구간을 기대 캐치 주기로 분할해 결정적으로 정산한다.
  * 구간 유효성·강태공 선수권 대회 제외·최대 정산 상한(기본 20시간)을 적용한 뒤,
@@ -291,7 +288,7 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
   const rng = createSeededRng(seed);
   const seedTag = hashSeed(seed).toString(36);
   const uidFactory = input.newUid ?? ((index: number) => `away-${seedTag}-${index}`);
-  const runCatch = rules?.runCatch ?? defaultRunCatch;
+  const customRunCatch = rules?.runCatch;
   const activeGeneralQuests = (input.bounty?.active ?? [])
     .map(id => bountyById(id))
     .filter((q): q is NonNullable<ReturnType<typeof bountyById>> => Boolean(q && q.difficulty !== 'named'));
@@ -302,6 +299,7 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
   let catches = 0;
   let autoExtracted = 0;
   let autoReleased = 0;
+  let lastCatchIso: string | null = null;
   const events: AwayEvent[] = [];
   const rawGameEvents: GameEvent[] = [];
   const ticketMap = new Map<string, string>();
@@ -312,6 +310,10 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
   const initialFortuneDay = state.fortune?.day ?? null;
   let integrityState = input.integrity ? sanitizeIntegrityState(input.integrity.state) : null;
   const integrityEvaluations: IntegrityEvaluation[] = [];
+  let catchesInSlice = 0;
+  let sliceStart = performance.now();
+  let cachedDayIdx = -1;
+  let cachedToday = '';
 
   while (cursorMs < effectiveEndMs) {
     const cursorIso = new Date(cursorMs).toISOString();
@@ -341,9 +343,14 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
         ? calculateIntegrityModifier(integrityState.pressure, input.integrity.config)
         : input.integrityModifier));
 
+    const dayIdx = Math.floor((catchAtMs + 3 * HOUR_MS) / (24 * HOUR_MS));
+    if (dayIdx !== cachedDayIdx) {
+      cachedDayIdx = dayIdx;
+      cachedToday = gameDayOf(catchIso);
+    }
     const deps: ActionDeps = {
       rng,
-      today: gameDayOf(catchIso),
+      today: cachedToday,
       now: catchIso,
       newUid: () => uidFactory(catchIndex, catchIso),
       bounty: input.bounty ?? null,
@@ -353,10 +360,18 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
     };
 
     const prevFortuneDay = currentState.fortune?.day ?? null;
-    const out = runCatch(currentState, spotId, deps);
+    const out = customRunCatch
+      ? customRunCatch(currentState, spotId, deps)
+      : applyAction(
+        currentState,
+        { type: 'catch', spot: spotId, judgment: 'auto' },
+        deps,
+        { skipDiffWrites: true, skipAchievementEval: true, achievementBonuses: achievements },
+      );
     if (!out.ok) break;
 
     currentState = out.state;
+    lastCatchIso = catchIso;
     if (input.integrity && integrityState) {
       const evaluation = processIntegrityInput(
         integrityState,
@@ -384,7 +399,7 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
         ticketMap.set(p.questId, catchIso);
       } else if (ev.type === 'catch' && typeof p.fishId === 'string') {
         const caughtForm = p.form === 'variant' ? 'variant' : 'normal';
-        const fishDef = FISH.find(f => f.id === p.fishId);
+        const fishDef = fishById(p.fishId);
         if (fishDef?.rarity === 'legendary') {
           guildLogs.push({
             kind: 'legendary',
@@ -410,7 +425,24 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
 
     cursorMs = catchAtMs;
     catchIndex += 1;
-    if (catchIndex % IDLE_SETTLE_YIELD_EVERY === 0) await yieldToEventLoop();
+    catchesInSlice += 1;
+    if (catchesInSlice >= IDLE_SETTLE_YIELD_MAX_CATCHES || performance.now() - sliceStart >= IDLE_SETTLE_YIELD_BUDGET_MS) {
+      await yieldToEventLoop();
+      catchesInSlice = 0;
+      sliceStart = performance.now();
+    }
+  }
+
+  if (!customRunCatch && catches > 0 && lastCatchIso) {
+    const evaluated = evaluateAchievements(currentState);
+    if (evaluated.newlyClaimable.length > 0) {
+      currentState = { ...currentState, achievements: evaluated.achievements };
+      for (const id of evaluated.newlyClaimable) {
+        const ev: GameEvent = { type: 'unlockAchievement', payload: { id } };
+        rawGameEvents.push(ev);
+        events.push({ type: ev.type, at: lastCatchIso, payload: ev.payload });
+      }
+    }
   }
 
   const settledAtMs = effectiveEndMs;

@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   IDLE_QUEUE_TTL_SEC,
+  acquireIdleSettleLock,
   advanceIdleQueue,
   clearIdleQueue,
   idleQueueKey,
   readIdleQueue,
+  releaseIdleSettleLock,
   startIdleQueue,
   touchIdleQueueCatch,
 } from './idleQueue.js';
@@ -18,7 +20,8 @@ function createMemoryRedis(): IdleQueueRedisLike & { store: Map<string, { value:
     async get(key: string) {
       return store.get(key)?.value ?? null;
     },
-    async set(key: string, value: string, _mode: 'EX', ttl: number) {
+    async set(key: string, value: string, _mode: 'EX', ttl: number, nx?: 'NX') {
+      if (nx === 'NX' && store.has(key)) return null;
       store.set(key, { value, ttl });
       return 'OK';
     },
@@ -78,5 +81,33 @@ describe('idleQueue (Valkey 무상태 방치 큐)', () => {
     expect(await startIdleQueue('u1', 'pond', 1000, { client: broken })).toBe(false);
     expect(await readIdleQueue('u1', { client: broken })).toBeNull();
     expect(await clearIdleQueue('u1', { client: broken })).toBe(false);
+  });
+
+  it('분산 잠금은 상호 배제·타 토큰 해제 거부·해제 후 재획득을 보장한다', async () => {
+    const client = createMemoryRedis();
+    const opts = { env: 'prod', client, ttlSec: 60 };
+
+    const first = await acquireIdleSettleLock('u1', opts);
+    expect(first.acquired).toBe(true);
+    expect(first.token).toBeTruthy();
+
+    const second = await acquireIdleSettleLock('u1', opts);
+    expect(second).toEqual({ acquired: false, token: null });
+
+    await releaseIdleSettleLock('u1', 'wrong-token', opts);
+    const stillLocked = await acquireIdleSettleLock('u1', opts);
+    expect(stillLocked).toEqual({ acquired: false, token: null });
+
+    await releaseIdleSettleLock('u1', first.token, opts);
+    const reacquired = await acquireIdleSettleLock('u1', opts);
+    expect(reacquired.acquired).toBe(true);
+    expect(reacquired.token).toBeTruthy();
+    expect(reacquired.token).not.toBe(first.token);
+  });
+
+  it('분산 잠금은 Valkey 미준비 시 Fail-open으로 획득을 허용한다', async () => {
+    const lock = await acquireIdleSettleLock('u1', { client: null });
+    expect(lock).toEqual({ acquired: true, token: null });
+    await expect(releaseIdleSettleLock('u1', lock.token, { client: null })).resolves.toBeUndefined();
   });
 });
