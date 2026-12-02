@@ -18,6 +18,8 @@ import { gameDay } from '../../../../features/bounty/service/queryKeys';
 import { questLabel, selectBountyPanelData } from '../../../../features/bounty/model/panel';
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import type { SystemEventKind, ToastTone } from '../../../../features/display/model/toastPolicy';
+import { levelUpShortToast, selectArtifactLevel } from '../../../../features/inventory/model/artifactLevel';
+import { levelUpArtifact } from '../../../../features/inventory/service/levelUpArtifact';
 import { useBounty } from '../../../../features/bounty/service/useBounty';
 import { ALERT_DENIED_TEXT, ALERT_DENIED_TOAST, PERMISSION_BLOCK_LINES, PERMISSION_LABEL } from '../../../../features/alerts/model/alerts';
 import { currentAlertPermission } from '../../../../features/alerts/service/alertSettings';
@@ -129,6 +131,26 @@ export default function BountyPanel({ game, port, uid, dispatch, setToast, confi
 
   const abandon = (quest: BountyQuest, hasTicket: boolean) => {
     void confirmAndAbandonQuest({ quest, hasTicket, busy, setBusy, confirm, dispatch, setToast });
+  };
+
+  const upgradeRelic = async (artifact: Artifact, nextLevel: number | null) => {
+    if (busy) return;
+    setBusy(true);
+    let outcome;
+    try {
+      outcome = await levelUpArtifact(dispatch, game, artifact.id);
+    } finally {
+      setBusy(false);
+    }
+    if (outcome.ok) {
+      sendNotice(setToast, {
+        kind: 'artifact.levelUp',
+        text: outcome.toast,
+        toastText: nextLevel !== null ? levelUpShortToast(artifact, nextLevel) : undefined,
+      });
+    } else if (outcome.notice) {
+      sendNotice(setToast, { kind: 'system.modalRejected', text: outcome.notice });
+    }
   };
 
   /** 수주를 막는 이유 — 오프라인이면 그것, 아니면 갈래의 한도 소진·다른 구역 수주 */
@@ -249,17 +271,21 @@ export default function BountyPanel({ game, port, uid, dispatch, setToast, confi
             </Tip>
           </SectionTitle>
           <div className={CARD_ROW}>
-            {relics.map(({ artifact, owned, level, mats }) => (
-              <RelicCard key={artifact.id} artifact={artifact} owned={owned} level={level}
-                materialCount={mats} busy={busy}
-                onOpenDetail={() => setRelicDetail(artifact)}
-                onExchange={() => run(
-                  { type: 'exchangeArtifact', artifact: artifact.id },
-                  'artifact.exchanged',
-                  `${josa(artifact.name, '을/를')} 손에 넣었어요!`,
-                  `유물 [${artifact.name}] 획득!`,
-                  'gold')} />
-            ))}
+            {relics.map(({ artifact, owned, level, mats }) => {
+              const levelView = selectArtifactLevel(game, artifact);
+              return (
+                <RelicCard key={artifact.id} artifact={artifact} owned={owned} level={level}
+                  materialCount={mats} levelView={levelView} busy={busy}
+                  onOpenDetail={() => setRelicDetail(artifact)}
+                  onExchange={() => run(
+                    { type: 'exchangeArtifact', artifact: artifact.id },
+                    'artifact.exchanged',
+                    `${josa(artifact.name, '을/를')} 손에 넣었어요!`,
+                    `유물 [${artifact.name}] 획득!`,
+                    'gold')}
+                  onUpgrade={() => { void upgradeRelic(artifact, levelView.next?.level ?? null); }} />
+              );
+            })}
           </div>
         </>
       )}
