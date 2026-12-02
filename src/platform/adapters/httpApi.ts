@@ -77,7 +77,7 @@ import type {
   AdminApi, AdminAccessResult,
   AdminUserRow, AdminUserState, AdminOverview, AdminRetentionRow, AdminSocialAdoption, AdminEconomyRow, AdminBountyFunnelRow,
   AdminOnboardingFunnel, AdminHttpMetrics, AdminClientMetrics, AdminOpsHealth,
-  AdminLive, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult, BalanceLive,
+  AdminLive, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, AdminLiveEventRow, AdminEventDrawRow, AdminLiveEventRequest, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult, BalanceLive,
   AdminIntegrityStageSummary, AdminIntegrityEventRow, AdminIntegrityMetrics,
   AdminSentMailRow, AdminMailRequest, AdminMailPlan,
 } from '../api/types';
@@ -323,6 +323,15 @@ class HttpAdmin implements AdminApi {
   }
   writeNotice(request: AdminNoticeRequest): Promise<AdminNoticeMutationResult> {
     return writeAdmin('notices', request, `공지 ${request.op}`);
+  }
+  events(): Promise<AdminLiveEventRow[]> {
+    return readAdmin('events');
+  }
+  eventDraws(eventId: string): Promise<AdminEventDrawRow[]> {
+    return readAdmin('eventDraws', { eventId });
+  }
+  writeEvent(req: AdminLiveEventRequest): Promise<unknown> {
+    return writeAdmin('events', req, `이벤트 ${req.op}`);
   }
   coupons(): Promise<AdminCouponRow[]> {
     return readAdmin('coupons');

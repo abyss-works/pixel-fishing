@@ -30,6 +30,14 @@ export interface LiveEventSummary {
   config: Record<string, unknown>;
 }
 
+export interface EventPublicWinner {
+  rank: number;
+  nickname: string;
+  look: Look;
+  score?: number;
+  attendedDays?: number;
+}
+
 export interface EventTrioSlotStatus {
   fishId: string;
   form: 'normal' | 'variant';
@@ -45,6 +53,10 @@ export interface EventTrioState {
   won: boolean;
   rewardPin: string | null;
   rewardExpiresAt: string | null;
+  eligibleCount: number;
+  drawn: boolean;
+  drawnAt: string | null;
+  winners: EventPublicWinner[];
 }
 
 export interface EventLeaderboardRow {
@@ -114,6 +126,13 @@ export interface EventDrawState {
   rank: number | null;
   top: EventLeaderboardRow[];
   won: boolean;
+  drawn: boolean;
+  drawnAt: string | null;
+  tieCount: number;
+  winners: EventPublicWinner[];
+  rewardPin: string | null;
+  rewardExpiresAt: string | null;
+  claimedAt: string | null;
 }
 
 export interface EventDexAppearance {
@@ -470,6 +489,10 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
     won: Boolean(r?.has_draw),
     rewardPin: r?.has_draw ? (r.reward_pin ?? null) : null,
     rewardExpiresAt: r?.has_draw ? (r.reward_expires_at ?? null) : null,
+    eligibleCount: 0,
+    drawn: false,
+    drawnAt: null,
+    winners: [],
   };
 }
 
@@ -908,6 +931,13 @@ async function loadDrawState(
     rank: myRank,
     top,
     won: Boolean(wonRes.rows[0]?.won),
+    drawn: false,
+    drawnAt: null,
+    tieCount: 0,
+    winners: [],
+    rewardPin: null,
+    rewardExpiresAt: null,
+    claimedAt: null,
   };
 }
 

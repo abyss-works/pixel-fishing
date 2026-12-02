@@ -72,7 +72,7 @@ export type {
   AdminLive, AdminLiveConnection, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, BalanceLive,
   AdminSentMailRow, AdminMailRequest, AdminMailPlan,
   SoundSettings,
-  LiveEventKind, LiveEventSummary, EventTrioSlotStatus, EventTrioState, EventLeaderboardRow, EventChampionshipState, EventLuckDayStamp, EventDrawDayBoard, EventDrawDayBoardRow, EventDrawDayBoardMy, EventDrawState, EventDexAppearance, EventDexSnapshot, EventsSnapshot,
-  AdminLiveEventRow, AdminLiveEventRequest, AdminEventDrawRow, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult,
+  LiveEventKind, LiveEventSummary, EventPublicWinner, EventTrioSlotStatus, EventTrioState, EventLeaderboardRow, EventChampionshipState, EventLuckDayStamp, EventDrawDayBoard, EventDrawDayBoardRow, EventDrawDayBoardMy, EventDrawState, EventDexAppearance, EventDexSnapshot, EventsSnapshot,
+  AdminLiveEventRow, AdminLiveEventDrawRequest, AdminLiveEventRequest, AdminEventDrawRow, AdminEventDrawOutcome, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult,
   AdminIntegrityStageAccount, AdminIntegrityStageSummary, AdminIntegrityEventRow, AdminIntegrityMetricsCohort, AdminIntegrityMetrics,
 } from './types';
