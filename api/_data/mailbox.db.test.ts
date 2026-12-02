@@ -205,20 +205,21 @@ describe('플레이어 쪽', () => {
     const gold = list.find(m => m.title === '골드')!;
     const itemOnly = list.find(m => m.title === '아이템만')!;
     const text = list.find(m => m.title === '글')!;
-    expect(await claimableMail(database.db, me, gold.id)).toEqual({ gold: 300, items: [], hats: [], outfits: [], costumes: [] });
+    expect(await claimableMail(database.db, me, gold.id)).toEqual({ gold: 300, items: [], hats: [], outfits: [], costumes: [], boatSkins: [] });
     expect(await claimableMail(database.db, me, itemOnly.id)).toEqual({
       gold: 0,
       items: [{ id: 'energy-common', qty: 3 }, { id: 'luck-small', qty: 2 }],
       hats: [],
       outfits: [],
       costumes: [],
+      boatSkins: [],
     });
     expect(await claimableMail(database.db, me, text.id)).toBeNull();
     expect(await claimableMail(database.db, other, gold.id)).toBeNull();
 
     // 확정 조건이 거짓이면 쓰지 않는다
     await database.db.execute(claimMailFragment(sql`false`, me, gold.id, NOW));
-    expect(await claimableMail(database.db, me, gold.id)).toEqual({ gold: 300, items: [], hats: [], outfits: [], costumes: [] });
+    expect(await claimableMail(database.db, me, gold.id)).toEqual({ gold: 300, items: [], hats: [], outfits: [], costumes: [], boatSkins: [] });
 
     await database.db.execute(claimMailFragment(sql`true`, me, gold.id, NOW));
     await database.db.execute(claimMailFragment(sql`true`, me, gold.id, LATER));
@@ -337,6 +338,7 @@ describe('플레이어 쪽', () => {
       hats: ['cap-red', 'santa-hat'],
       outfits: [],
       costumes: [],
+      boatSkins: [],
     });
 
     const recent = await recentSentMails(database.db);
@@ -382,5 +384,49 @@ describe('플레이어 쪽', () => {
     await clearMailIdempotencyCache(database.db);
     const { rows } = await client.query(`select 1 from public.admin_mail_idempotency where key = $1`, [key]);
     expect(rows).toHaveLength(0);
+  });
+
+  it('배 스킨 첨부(boatSkins) 우편은 발송·중복 차단·수령 가능 조회·목록 상한 유지와 관리자 조회에 정상 반영된다', async () => {
+    await clearMailIdempotencyCache(database.db);
+    const me = await user();
+    const sentAt = '2026-12-01T00:00:00.000Z';
+    const dupAt = '2026-12-01T00:05:00.000Z';
+    const readAt = '2026-12-01T01:00:00.000Z';
+    const sent = await deliverMail(database.db, {
+      title: '배 스킨 선물',
+      body: '본문',
+      target: { kind: 'users', recipients: [{ userId: me, gold: 0, boatSkins: ['angler-raft', 'angler-raft'] }] },
+      idempotencyKey: randomUUID(),
+    }, sentAt);
+    expect(sent.sent).toBe(1);
+
+    // 10분 중복 창 안에서 같은 배 스킨 첨부 재발송은 차단된다
+    await expect(deliverMail(database.db, {
+      title: '배 스킨 선물',
+      body: '본문',
+      target: { kind: 'users', recipients: [{ userId: me, gold: 0, boatSkins: ['angler-raft'] }] },
+      idempotencyKey: randomUUID(),
+    }, dupAt)).rejects.toBeInstanceOf(DuplicateMailError);
+
+    const [mail] = await listMails(database.db, me);
+    expect(mail.boatSkins).toEqual(['angler-raft']);
+    expect(await claimableMail(database.db, me, mail.id)).toEqual({
+      gold: 0,
+      items: [],
+      hats: [],
+      outfits: [],
+      costumes: [],
+      boatSkins: ['angler-raft'],
+    });
+
+    const recent = await recentSentMails(database.db);
+    expect(recent.find(m => m.id === mail.id)?.boatSkins).toEqual(['angler-raft']);
+
+    await markMailRead(database.db, me, mail.id, readAt);
+    await client.query(`insert into public.mails (user_id, title, body, gold, created_at, read_at)
+      select $1, '읽은 글 ' || g, 'b', 0, '2026-12-02T00:00:00Z'::timestamptz + g * interval '1 minute', '2026-12-02T00:00:00Z'::timestamptz
+      from generate_series(1, ${MAIL_LIST_LIMIT + 5}) g`, [me]);
+    const list = await listMails(database.db, me);
+    expect(list.some(m => m.id === mail.id)).toBe(true);
   });
 });

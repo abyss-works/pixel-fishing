@@ -698,6 +698,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
                 || prevLook.outfit !== nextLook.outfit
                 || prevLook.hat !== nextLook.hat
                 || prevLook.costume !== nextLook.costume
+                || prevLook.boatSkin !== nextLook.boatSkin
               );
               const broadcastLook = nextLook && (look !== undefined || lookChanged) ? nextLook : undefined;
               if (!conn.presence) {

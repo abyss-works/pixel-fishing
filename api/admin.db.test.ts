@@ -7,7 +7,7 @@ import { ACHIEVEMENTS } from '../src/game/content/achievements.js';
 import { ENERGY_ITEM_IDS, RECIPES } from '../src/game/content/cooking.js';
 import { FISH } from '../src/game/content/fish.js';
 import { NAMED } from '../src/game/content/named.js';
-import { COSTUMES, HATS } from '../src/game/content/wardrobe.js';
+import { BOAT_SKINS, COSTUMES, HATS } from '../src/game/content/wardrobe.js';
 import { newState, zoneDexMissing } from '../src/game/rules/logic.js';
 import { adminSessionHeaders, seedUser, startActionEnv, testUid, sessionHeaders, userToken } from './_dbTest/actionHarness.js';
 import type { ActionEnv } from './_dbTest/actionHarness.js';
@@ -425,6 +425,12 @@ describe('조회 결과', () => {
         items: [],
         equipped: null,
       },
+      boatSkins: {
+        owned: 0,
+        total: BOAT_SKINS.length,
+        items: [],
+        equipped: null,
+      },
       achievements: {
         claimed: 1,
         claimable: 1,
@@ -479,6 +485,8 @@ describe('조회 결과', () => {
       bounty: { namedClears: 0, namedDistinctClears: 0 },
       artifacts: { owned: [] },
       hats: { owned: 0, items: [], equipped: null },
+      costumes: { owned: 0, total: COSTUMES.length, items: [], equipped: null },
+      boatSkins: { owned: 0, total: BOAT_SKINS.length, items: [], equipped: null },
       achievements: { claimed: 0, claimable: 0, counters: {} },
       instances: { bag: 0, exhibit: 0, recentBag: [] },
       progression: { visited: [], coupons: [], bountyProgress: [], bountyTickets: [] },

@@ -546,4 +546,103 @@ describe('우편 요청 해석 및 중복/상한 검증', () => {
     }, NOW);
     expect(replay).toMatchObject({ problems: [], sent: 0, idempotent: true });
   });
+
+  it('parseMailRequest·draftProblems·sendIdempotentMail·deliverMail·planMail은 배 스킨 첨부(boatSkins)를 검증하고 중복을 제거한다', async () => {
+    // 최상위·all·users 수신자별 3곳 모두 해석하고 비문자열은 null로 거절한다
+    expect(parseMailRequest({
+      title: 't', body: 'b',
+      boatSkins: ['angler-raft'],
+      target: { kind: 'users', recipients: [{ userId: A }] },
+    })).toEqual({
+      title: 't', body: 'b',
+      boatSkins: ['angler-raft'],
+      target: { kind: 'users', recipients: [{ userId: A, gold: 0 }] },
+    });
+    expect(parseMailRequest({
+      title: 't', body: 'b',
+      target: { kind: 'all', boatSkins: ['angler-raft'] },
+    })).toEqual({
+      title: 't', body: 'b',
+      target: { kind: 'all', gold: 0, boatSkins: ['angler-raft'] },
+    });
+    expect(parseMailRequest({
+      title: 't', body: 'b',
+      target: { kind: 'users', recipients: [{ userId: A, boatSkins: ['angler-raft'] }] },
+    })).toEqual({
+      title: 't', body: 'b',
+      target: { kind: 'users', recipients: [{ userId: A, gold: 0, boatSkins: ['angler-raft'] }] },
+    });
+    expect(parseMailRequest({
+      title: 't', body: 'b',
+      boatSkins: [123],
+      target: { kind: 'all', gold: 0 },
+    })).toBeNull();
+
+    // 유효한 배 스킨만 첨부해도 empty가 아니고, 모르는 id는 boatSkins 문제를 돌려준다
+    expect(draftProblems({
+      title: '배 스킨 선물', body: '본문',
+      recipients: [{ userId: A, gold: 0, boatSkins: ['angler-raft'] }],
+    })).toEqual([]);
+    expect(draftProblems({
+      title: '배 스킨 선물', body: '본문',
+      recipients: [{ userId: A, gold: 0, boatSkins: ['unknown-boat-skin'] }],
+    })).toContain('boatSkins');
+
+    // sendIdempotentMail은 중복 제거하고 모르는 id를 거절한다
+    const skinQueries: string[] = [];
+    const skinDb = {
+      execute: vi.fn(async (query: unknown) => {
+        skinQueries.push(JSON.stringify(query));
+        return { rows: [{ id: 105 }] };
+      }),
+    } as unknown as Executor;
+    await expect(sendIdempotentMail(skinDb, {
+      userId: A,
+      idempotencyKey: 'boat-skin-gift',
+      title: '강태공 뗏목 선물',
+      body: '본문',
+      gold: 0,
+      items: [],
+      boatSkins: ['angler-raft', 'angler-raft'],
+    }, NOW)).resolves.toBe(true);
+    expect(skinQueries[0]).toContain(JSON.stringify(JSON.stringify(['angler-raft'])));
+    await expect(sendIdempotentMail(skinDb, {
+      userId: A,
+      idempotencyKey: 'boat-skin-bad',
+      title: '잘못된 배 스킨',
+      body: '본문',
+      gold: 0,
+      items: [],
+      boatSkins: ['no-such-skin'],
+    }, NOW)).rejects.toThrow('invalid idempotent mail: boatSkins');
+
+    // planMail·deliverMail은 boatSkins 첨부를 미리보기·발송·멱등 지문 비교에 반영한다
+    const db = mockExecutor({ foundIds: [A], sentCount: 1 });
+    const planned = await planMail(db, {
+      title: '배 스킨', body: '본문',
+      target: { kind: 'users', recipients: [{ userId: A, gold: 0, boatSkins: ['angler-raft'] }] },
+    });
+    expect(planned).toMatchObject({ problems: [], preview: { count: 1, totalGold: 0 } });
+
+    const first = await deliverMail(db, {
+      title: '배 스킨', body: '본문',
+      target: { kind: 'users', recipients: [{ userId: A, gold: 0, boatSkins: ['angler-raft', 'angler-raft'] }] },
+      idempotencyKey: 'boat-skins-idem-1',
+    }, NOW);
+    expect(first).toMatchObject({ problems: [], sent: 1 });
+
+    const replay = await deliverMail(db, {
+      title: '배 스킨', body: '본문',
+      target: { kind: 'users', recipients: [{ userId: A, gold: 0, boatSkins: ['angler-raft'] }] },
+      idempotencyKey: 'boat-skins-idem-1',
+    }, NOW);
+    expect(replay).toMatchObject({ problems: [], sent: 0, idempotent: true });
+
+    // 같은 키로 boatSkins를 빼고 재전송하면 지문이 달라 DuplicateMailError
+    await expect(deliverMail(db, {
+      title: '배 스킨', body: '본문',
+      target: { kind: 'users', recipients: [{ userId: A, gold: 10 }] },
+      idempotencyKey: 'boat-skins-idem-1',
+    }, NOW)).rejects.toBeInstanceOf(DuplicateMailError);
+  });
 });

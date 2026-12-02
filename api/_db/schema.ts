@@ -134,6 +134,7 @@ export const mails = pgTable('mails', {
   hats: jsonb('hats').$type<string[]>().notNull().default([]),
   outfits: jsonb('outfits').$type<string[]>().notNull().default([]),
   costumes: jsonb('costumes').$type<string[]>().notNull().default([]),
+  boatSkins: jsonb('boat_skins').$type<string[]>().notNull().default([]),
   createdAt: at('created_at').notNull().defaultNow(),
   readAt: at('read_at'),
   claimedAt: at('claimed_at'),
