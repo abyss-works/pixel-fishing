@@ -1,16 +1,23 @@
 import { useState } from 'react';
-import type { EventTrioView } from '../../../../features/events/model/events';
+import {
+  isEventResultRevealed,
+  markEventResultRevealed,
+  type EventTrioView,
+} from '../../../../features/events/model/events';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
+import { cx } from '../../../ui/cx';
 import Inset from '../../../ui/Inset';
-import Note from '../../../ui/Note';
+import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
 import FishSprite from '../../../ui/fish/FishSprite';
 import { RarityText } from '../../../ui/fish/RarityTag';
+import { fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
-import { EventBarcode, EventDepthHeader } from './eventParts';
+import EventBobberReveal from './EventBobberReveal';
+import { EventDepthHeader, EventRewardPinBlock } from './eventParts';
 
-/** 이벤트 1(삼총사를 낚아라) 상세 화면 — 수배 어종 3칸과 자동 응모 또는 당첨 교환권 번호 안내 */
+/** 이벤트 1(삼총사를 낚아라) 상세 화면 — 수배 어종 3칸과 자동 응모, 추첨 개봉 연출, 당첨 결과 안내 */
 export default function EventTrioDetail({
   view,
   onBack,
@@ -18,15 +25,11 @@ export default function EventTrioDetail({
   view: EventTrioView;
   onBack: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [revealed, setRevealed] = useState(() => isEventResultRevealed(view.eventId));
 
-  const handleCopy = () => {
-    if (!view.rewardPin) return;
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(view.rewardPin).then(() => setCopied(true), () => {});
-    } else {
-      setCopied(true);
-    }
+  const handleReveal = () => {
+    markEventResultRevealed(view.eventId);
+    setRevealed(true);
   };
 
   return (
@@ -74,27 +77,99 @@ export default function EventTrioDetail({
           ))}
         </div>
 
-        {view.won ? (
-          <Inset tone="light" border="gold" className="p-3 flex flex-col items-center gap-2.5 text-center">
-            <div className="inline-flex items-center gap-1.5 text-base font-bold text-gold">
-              <PixelIcon glyph="trophy" size={16} />
-              <span>당첨을 축하해요</span>
+        {view.drawn ? (
+          !revealed ? (
+            <EventBobberReveal onReveal={handleReveal} />
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              <Inset tone="base" className="p-3 flex flex-col gap-2.5" aria-label="당첨자 발표">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <PixelIcon glyph="trophy" size={14} className="text-gold shrink-0" />
+                    <span className="text-xs font-bold text-text">당첨자 발표</span>
+                    {view.eligibleCount > 0 && (
+                      <span className="text-2xs text-text-dim whitespace-nowrap">
+                        총 {fmtNum(view.eligibleCount)}명 응모
+                      </span>
+                    )}
+                  </div>
+                  <Button size="xs" onClick={() => setRevealed(false)}>
+                    다시 보기
+                  </Button>
+                </div>
+                {view.winners.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {view.winners.map((w, idx) => (
+                      <Inset
+                        key={`${w.rank}-${w.nickname}-${idx}`}
+                        tone="light"
+                        border={w.me ? 'accent' : 'gold'}
+                        className="px-2.5 py-1.5 flex items-center gap-2"
+                      >
+                        <PersonSprite look={w.look} scale={2} ariaLabel={w.nickname} />
+                        <span className={cx('text-xs font-bold', w.me ? 'text-accent' : 'text-text')}>
+                          {w.nickname}
+                        </span>
+                        {w.me && <Badge tone="accent" size="2xs">나</Badge>}
+                      </Inset>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-xs text-text-dim">발표된 당첨자가 없어요.</span>
+                )}
+              </Inset>
+
+              {view.won ? (
+                <Inset tone="light" border="gold" className="p-3 flex flex-col items-center gap-2.5 text-center">
+                  <div className="inline-flex items-center gap-1.5 text-sm font-bold text-gold break-keep">
+                    <PixelIcon glyph="trophy" size={16} className="shrink-0" />
+                    <span>
+                      {view.rewardPin
+                        ? '당첨을 축하해요! 교환권은 우편함에서도 확인할 수 있어요.'
+                        : '당첨을 축하해요! 보상은 우편함에서 확인해 주세요.'}
+                    </span>
+                  </div>
+                  {view.rewardPin && (
+                    <EventRewardPinBlock rewardPin={view.rewardPin} expiryText={view.expiryText} />
+                  )}
+                </Inset>
+              ) : (
+                <Inset tone="deep" className="p-3 flex flex-col gap-1 text-xs text-text-dim">
+                  <p className="m-0 text-text font-bold break-keep">
+                    {view.completed
+                      ? '이번 추첨에는 아쉽게 당첨되지 않았어요. 다음 이벤트에서 또 만나요.'
+                      : '이번 추첨 대상에는 들지 못했지만 발표된 당첨 결과를 확인할 수 있어요.'}
+                  </p>
+                </Inset>
+              )}
             </div>
-            <Inset tone="deep" className="w-full px-3 py-2 flex items-center justify-center gap-2 flex-wrap">
-              <span className="pf-accent text-base text-gold tracking-wider select-all">
-                {view.rewardPin ?? ''}
-              </span>
-              <Button size="sm" onClick={handleCopy}>
-                {copied ? '복사됨' : '번호 복사'}
-              </Button>
-            </Inset>
-            {view.rewardPin && <EventBarcode code={view.rewardPin} />}
-            {view.expiryText && (
-              <span className="text-xs text-text-dim">유효기간 {view.expiryText}</span>
+          )
+        ) : view.status === 'ended' ? (
+          <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">
+            <p className="m-0 text-text font-bold break-keep">
+              {view.completed
+                ? '자동 응모가 완료됐어요. 추첨 결과가 나오면 이곳에서 확인할 수 있어요.'
+                : '기간 안에 목표 어종 3종을 모두 낚지 못해 이번 추첨 대상에는 들지 못했어요.'}
+            </p>
+            {view.completed && (
+              <p className="m-0">
+                총 응모 인원 {fmtNum(view.eligibleCount)}명
+              </p>
             )}
-            <Note tone="warn" size="xs" className="my-0">
-              교환권 번호가 유출되지 않도록 다른 사람에게 공유하지 마세요.
-            </Note>
+          </Inset>
+        ) : view.won ? (
+          <Inset tone="light" border="gold" className="p-3 flex flex-col items-center gap-2.5 text-center">
+            <div className="inline-flex items-center gap-1.5 text-base font-bold text-gold break-keep">
+              <PixelIcon glyph="trophy" size={16} className="shrink-0" />
+              <span>
+                {view.rewardPin
+                  ? '당첨을 축하해요'
+                  : '당첨을 축하해요! 보상은 우편함에서 확인해 주세요.'}
+              </span>
+            </div>
+            {view.rewardPin && (
+              <EventRewardPinBlock rewardPin={view.rewardPin} expiryText={view.expiryText} />
+            )}
           </Inset>
         ) : (
           <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">

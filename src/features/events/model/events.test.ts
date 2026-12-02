@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EVENT2_SETTLEMENT_RATES, EVENT_FISH } from '../../../game/content/eventFish';
 import { fishById } from '../../../game/content/fish';
 import { newState } from '../../../game/rules/logic';
@@ -10,6 +10,8 @@ import {
   hasActiveEvents,
   hasEventsAlert,
   isEventLiveNow,
+  isEventResultRevealed,
+  markEventResultRevealed,
   remainingDaysText,
   selectEventChampionshipView,
   selectEventDrawView,
@@ -130,10 +132,14 @@ describe('events 모델 셀렉터', () => {
       ...settledSnap,
       trio: { ...SNAP.trio!, won: true, claimedAt: null, rewardPin: '123456789012' },
     }, 'account')).toBe(true);
-    // 행운왕은 참여·당첨 상태만으로 알림점을 켜지 않는다
+    // 행운왕 미확인 당첨(won && !claimedAt)은 알림점을 켜고, 수령 완료 시 끈다
     expect(hasEventsAlert({
       ...settledSnap,
-      draw: { ...SNAP.draw!, won: true },
+      draw: { ...SNAP.draw!, won: true, claimedAt: null },
+    }, 'account')).toBe(true);
+    expect(hasEventsAlert({
+      ...settledSnap,
+      draw: { ...SNAP.draw!, won: true, claimedAt: NOW },
     }, 'account')).toBe(false);
   });
 
@@ -436,6 +442,207 @@ describe('events 모델 셀렉터', () => {
     };
     expect(selectEventDrawView(fiveDayEv, SNAP.draw, '2026-12-03T12:00:00.000Z').todayDay).toBe('2026-12-03');
     expect(selectEventDrawView(fiveDayEv, SNAP.draw, NOW).todayDay).toBe('2026-12-01');
+  });
+
+  it('종료 이벤트는 status가 ended이고 오늘 마감 대신 빈 남은 기간과 종료 배지를 반환한다', () => {
+    const endedTrio: LiveEventSummary = { ...EV_TRIO, endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    const endedChamp: LiveEventSummary = { ...EV_CHAMP, endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    const endedDraw: LiveEventSummary = { ...EV_DRAW, endsAt: '2026-11-30T21:00:00.000Z', active: false };
+
+    const trioPending = selectEventTrioView(endedTrio, { ...SNAP.trio!, drawn: false, eligibleCount: 42 }, NOW);
+    expect(trioPending).toMatchObject({
+      eventId: 'ev-trio',
+      status: 'ended',
+      remainingText: '',
+      statusLabel: '집계 마감',
+      eligibleCount: 42,
+      drawn: false,
+      drawnAt: null,
+      winners: [],
+    });
+
+    const winner = {
+      rank: 1,
+      nickname: '행운당첨',
+      look: { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null },
+    };
+    const trioDrawn = selectEventTrioView(endedTrio, {
+      ...SNAP.trio!,
+      drawn: true,
+      drawnAt: NOW,
+      eligibleCount: 42,
+      winners: [winner],
+    }, NOW);
+    expect(trioDrawn).toMatchObject({
+      status: 'ended',
+      remainingText: '',
+      statusLabel: '결과 발표',
+      drawn: true,
+      drawnAt: NOW,
+      winners: [winner],
+    });
+
+    const champEnded = selectEventChampionshipView(endedChamp, SNAP.championship, newState(), NOW);
+    expect(champEnded).toMatchObject({
+      eventId: 'ev-champ',
+      status: 'ended',
+      remainingText: '',
+      statusLabel: '대회 종료',
+    });
+
+    const drawPending = selectEventDrawView(endedDraw, { ...SNAP.draw!, drawn: false }, NOW);
+    expect(drawPending).toMatchObject({
+      eventId: 'ev-draw',
+      status: 'ended',
+      remainingText: '',
+      statusLabel: '집계 마감',
+      drawn: false,
+      tieCount: 0,
+      winners: [],
+      rewardPin: null,
+      rewardExpiresAt: null,
+      claimedAt: null,
+    });
+
+    const drawDrawn = selectEventDrawView(endedDraw, {
+      ...SNAP.draw!,
+      won: true,
+      drawn: true,
+      drawnAt: NOW,
+      tieCount: 3,
+      winners: [{ ...winner, score: 290, attendedDays: 5 }],
+      rewardPin: '998877665544',
+      rewardExpiresAt: '2026-12-31T14:59:59.000Z',
+      claimedAt: null,
+    }, NOW);
+    expect(drawDrawn).toMatchObject({
+      status: 'ended',
+      remainingText: '',
+      statusLabel: '결과 발표',
+      drawn: true,
+      drawnAt: NOW,
+      tieCount: 3,
+      rewardPin: '998877665544',
+      rewardExpiresAt: '2026-12-31T14:59:59.000Z',
+      expiryText: '2026년 12월 31일까지',
+      claimedAt: null,
+    });
+    expect(drawDrawn.winners).toHaveLength(1);
+    expect(drawDrawn.winners[0].me).toBe(false);
+    expect(drawDrawn.eligibleCount).toBe(3);
+  });
+
+  it('공개 당첨자의 me 플래그와 행운왕 eligibleCount(명시값·top 폴백)를 정규화한다', () => {
+    const endedTrio: LiveEventSummary = { ...EV_TRIO, endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    const endedDraw: LiveEventSummary = { ...EV_DRAW, endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    const baseLook = { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null };
+
+    const trioView = selectEventTrioView(endedTrio, {
+      ...SNAP.trio!,
+      drawn: true,
+      drawnAt: NOW,
+      eligibleCount: 15,
+      winners: [
+        { rank: 1, nickname: '나야나', look: baseLook, me: true },
+        { rank: 2, nickname: '다른사람', look: baseLook, me: false },
+        { rank: 3, nickname: '미지정', look: baseLook },
+      ],
+    }, NOW);
+    expect(trioView.winners.map(w => ({ nickname: w.nickname, me: w.me }))).toEqual([
+      { nickname: '나야나', me: true },
+      { nickname: '다른사람', me: false },
+      { nickname: '미지정', me: false },
+    ]);
+
+    const drawExplicit = selectEventDrawView(endedDraw, {
+      ...SNAP.draw!,
+      drawn: true,
+      drawnAt: NOW,
+      eligibleCount: 41,
+      winners: [{ rank: 1, nickname: '나야나', look: baseLook, me: true, score: 290, attendedDays: 5 }],
+    }, NOW);
+    expect(drawExplicit.eligibleCount).toBe(41);
+    expect(drawExplicit.winners[0].me).toBe(true);
+
+    const drawZero = selectEventDrawView(endedDraw, {
+      ...SNAP.draw!,
+      drawn: true,
+      drawnAt: NOW,
+      eligibleCount: 0,
+      winners: [],
+    }, NOW);
+    expect(drawZero.eligibleCount).toBe(0);
+
+    const drawFallback = selectEventDrawView(endedDraw, {
+      ...SNAP.draw!,
+      drawn: true,
+      drawnAt: NOW,
+      winners: [{ rank: 1, nickname: '타인', look: baseLook }],
+    }, NOW);
+    expect(drawFallback.eligibleCount).toBe(SNAP.draw!.top.length);
+    expect(drawFallback.winners[0].me).toBe(false);
+  });
+
+  it('eventId가 일치하지 않는 state는 목록과 상세 셀렉터에서 매칭하지 않는다', () => {
+    const otherTrio: LiveEventSummary = { ...EV_TRIO, id: 'ev-trio-other' };
+    const otherChamp: LiveEventSummary = { ...EV_CHAMP, id: 'ev-champ-other' };
+    const otherDraw: LiveEventSummary = { ...EV_DRAW, id: 'ev-draw-other' };
+
+    const trioView = selectEventTrioView(otherTrio, SNAP.trio, NOW);
+    expect(trioView.doneCount).toBe(0);
+    expect(trioView.won).toBe(false);
+
+    const champView = selectEventChampionshipView(otherChamp, SNAP.championship, newState(), NOW);
+    expect(champView.score).toBe(0);
+    expect(champView.pendingGold).toBe(0);
+    expect(champView.rank).toBeNull();
+
+    const drawView = selectEventDrawView(otherDraw, SNAP.draw, NOW);
+    expect(drawView.totalScore).toBe(0);
+    expect(drawView.attendedDays).toBe(0);
+    expect(drawView.rank).toBeNull();
+
+    const list = selectEventList({
+      ...SNAP,
+      events: [otherTrio, otherChamp, otherDraw],
+    }, 'account');
+    expect(list.every(item => !item.hasAlert)).toBe(true);
+    expect(list[0].badges).toEqual([{ label: '0 / 3', tone: 'gold' }, { label: '진행 중', tone: 'accent' }]);
+    expect(list[1].badges).toEqual([{ label: '진행 중', tone: 'accent' }]);
+    expect(list[2].badges).toEqual([{ label: '진행 중', tone: 'accent' }]);
+  });
+});
+
+describe('로컬 이벤트 결과 개봉 저장 헬퍼', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('pf-event-revealed-v1 키에 개봉한 이벤트 id를 저장하고 조회한다', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+    });
+
+    expect(isEventResultRevealed('ev-trio')).toBe(false);
+    markEventResultRevealed('ev-trio');
+    expect(isEventResultRevealed('ev-trio')).toBe(true);
+    expect(isEventResultRevealed('ev-draw')).toBe(false);
+    expect(JSON.parse(store.get('pf-event-revealed-v1') ?? '[]')).toEqual(['ev-trio']);
+
+    markEventResultRevealed('ev-trio');
+    markEventResultRevealed('ev-draw');
+    expect(JSON.parse(store.get('pf-event-revealed-v1') ?? '[]')).toEqual(['ev-trio', 'ev-draw']);
+  });
+
+  it('localStorage가 예외를 던지거나 손상된 JSON이어도 안전하게 처리한다', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => '{broken-json',
+      setItem: () => { throw new Error('quota exceeded'); },
+    });
+    expect(isEventResultRevealed('ev-trio')).toBe(false);
+    expect(() => markEventResultRevealed('ev-trio')).not.toThrow();
   });
 });
 

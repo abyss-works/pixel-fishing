@@ -3,7 +3,7 @@ import type { GameAction, ActionResult } from '../../game/rules/actions';
 import type { RejectReason } from '../../game/rules/rules';
 import type { GameState, RarityId } from '../../game/rules/logic';
 import type { DailyFortune, FortuneKind } from '../../game/rules/fortune';
-import type { CostumeSource, HatSource } from '../../game/content/wardrobe';
+import type { CostumeSource, HatSource, Look } from '../../game/content/wardrobe';
 import type { ChatLine, NoticeItem } from '../../game/rules/live';
 import type { GuildBonusId, GuildEffects, GuildJoinMode, GuildLogKind, GuildRole } from '../../game/rules/guild';
 import type { BountyKind } from '../../game/content/bounties';
@@ -911,6 +911,12 @@ export interface AdminApi {
   notices(): Promise<AdminNoticeRow[]>;
   /** 기간제 상시 공지 작성·수정·즉시 마감·삭제 */
   writeNotice(request: AdminNoticeRequest): Promise<AdminNoticeMutationResult>;
+  /** 라이브 이벤트 목록(최신 생성순) */
+  events(): Promise<AdminLiveEventRow[]>;
+  /** 특정 라이브 이벤트의 추첨·당첨 결과 목록 */
+  eventDraws(eventId: string): Promise<AdminEventDrawRow[]>;
+  /** 라이브 이벤트 생성·수정·조기 종료·삭제·당첨 추첨 */
+  writeEvent(req: AdminLiveEventRequest): Promise<unknown>;
   /** 동적 쿠폰 목록(최신 생성순) */
   coupons(): Promise<AdminCouponRow[]>;
   /** 동적 쿠폰 생성·수정·삭제 */
@@ -992,6 +998,16 @@ export interface LiveEventSummary {
   config: Record<string, unknown>;
 }
 
+export interface EventPublicWinner {
+  rank: number;
+  nickname: string;
+  look: Look;
+  /** 본인 당첨 여부 — 서버가 항상 채워 돌려준다 */
+  me?: boolean;
+  score?: number;
+  attendedDays?: number;
+}
+
 export interface EventTrioSlotStatus {
   fishId: string;
   form: 'normal' | 'variant';
@@ -1007,6 +1023,14 @@ export interface EventTrioState {
   won: boolean;
   rewardPin: string | null;
   rewardExpiresAt: string | null;
+  /** 응모 자격을 갖춘 인원 수 — 서버가 항상 채워 돌려준다 */
+  eligibleCount?: number;
+  /** 추첨 완료 여부 — 서버가 항상 채워 돌려준다 */
+  drawn?: boolean;
+  /** 추첨 완료 시각(ISO) — 서버가 항상 채워 돌려준다 */
+  drawnAt?: string | null;
+  /** 공개 당첨자 목록 — 서버가 항상 채워 돌려준다 */
+  winners?: EventPublicWinner[];
 }
 
 export interface EventLeaderboardRow {
@@ -1077,6 +1101,22 @@ export interface EventDrawState {
   rank: number | null;
   top: readonly EventLeaderboardRow[];
   won: boolean;
+  /** 응모(참여) 인원 수 — 서버가 항상 채워 돌려준다 */
+  eligibleCount?: number;
+  /** 추첨 완료 여부 — 서버가 항상 채워 돌려준다 */
+  drawn?: boolean;
+  /** 추첨 완료 시각(ISO) — 서버가 항상 채워 돌려준다 */
+  drawnAt?: string | null;
+  /** 최상위 동점자 수 — 서버가 항상 채워 돌려준다 */
+  tieCount?: number;
+  /** 공개 당첨자 목록 — 서버가 항상 채워 돌려준다 */
+  winners?: EventPublicWinner[];
+  /** 본인 당첨 교환권 번호 — 서버가 항상 채워 돌려준다 */
+  rewardPin?: string | null;
+  /** 본인 당첨 교환권 유효기간 — 서버가 항상 채워 돌려준다 */
+  rewardExpiresAt?: string | null;
+  /** 본인 당첨 보상 수령 시각(ISO) — 서버가 항상 채워 돌려준다 */
+  claimedAt?: string | null;
 }
 
 export interface EventDexAppearance {
@@ -1106,6 +1146,21 @@ export interface AdminLiveEventRow extends LiveEventSummary {
   updatedAt: string;
 }
 
+export interface AdminLiveEventDrawRequest {
+  op: 'draw';
+  eventId: string;
+  count?: number;
+  rewardKind?: 'gold' | 'item' | 'hat' | 'none';
+  rewardId?: string | null;
+  rewardQty?: number;
+  gold?: number;
+  rewardPins?: readonly string[];
+  rewardExpiresAt?: string | null;
+  mailTitle?: string;
+  mailBody?: string;
+  seed?: string;
+}
+
 export type AdminLiveEventRequest =
   | {
     op: 'create';
@@ -1129,7 +1184,8 @@ export type AdminLiveEventRequest =
     config: Record<string, unknown>;
   }
   | { op: 'end'; id: string }
-  | { op: 'delete'; id: string };
+  | { op: 'delete'; id: string }
+  | AdminLiveEventDrawRequest;
 
 export interface AdminEventDrawRow {
   id: number;
@@ -1146,6 +1202,13 @@ export interface AdminEventDrawRow {
   seed: string;
   drawnBy: string | null;
   createdAt: string;
+}
+
+export interface AdminEventDrawOutcome {
+  event: AdminLiveEventRow;
+  seed: string;
+  eligibleCount: number;
+  draws: AdminEventDrawRow[];
 }
 
 export interface AdminCouponRow {

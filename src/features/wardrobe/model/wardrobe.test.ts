@@ -4,7 +4,7 @@ import { newState } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
 import {
   COSTUME_GRID, OUTFIT_GRID, clothesChanged, colorsName, costumeDetail, costumeName, hatCountText, hatDetail,
-  outfitDetail, outfitName, previewLook, resolveHatDisplay, visibleHats,
+  outfitDetail, outfitName, previewLook, resolveHatDisplay, visibleHats, visibleOutfits,
 } from './wardrobe';
 
 const seed = (over: Partial<GameState> = {}): GameState => ({ ...newState(), ...over });
@@ -28,8 +28,10 @@ describe('outfitName과 OUTFIT_GRID', () => {
     expect(outfitName('base')).toBe('기본');
     expect(outfitName('nope')).toBe('기본');
   });
-  it('격자는 기본과 유료 5종으로 6칸이다', () => {
-    expect(OUTFIT_GRID.map(o => o.id)).toEqual(['base', 'raincoat', 'vest', 'uniform', 'coat', 'hood']);
+  it('격자는 기본 1종, 유료 5종, 이벤트 1종으로 7칸이다', () => {
+    expect(OUTFIT_GRID.map(o => o.id)).toEqual([
+      'base', 'raincoat', 'vest', 'uniform', 'coat', 'hood', 'angler-champion-vest',
+    ]);
   });
 });
 
@@ -44,6 +46,36 @@ describe('outfitDetail', () => {
   it('보유한 골드 의상은 입을 수 있고, 은퇴한 눈사람 몸은 기본 의상으로 읽는다', () => {
     expect(outfitDetail(seed({ outfits: ['vest'] }), 'vest')).toMatchObject({ owned: true, action: 'wear' });
     expect(outfitDetail(seed(), 'snowman-body')).toMatchObject({ name: '기본', owned: true, action: 'wear' });
+  });
+
+  it('미보유 이벤트 의상은 visibleOutfits에서 숨기고, 보유하면 노출되며 출처 문구를 반환한다', () => {
+    expect(visibleOutfits(seed()).some(o => o.id === 'angler-champion-vest')).toBe(false);
+    expect(visibleOutfits(seed({ outfits: ['angler-champion-vest'] })).some(o => o.id === 'angler-champion-vest')).toBe(true);
+
+    const owned = outfitDetail(seed({ outfits: ['angler-champion-vest'] }), 'angler-champion-vest');
+    expect(owned).toMatchObject({
+      name: '강태공복',
+      price: 0,
+      owned: true,
+      worn: false,
+      action: 'wear',
+      buyBlock: null,
+      eventHint: '강태공 선수권 대회 1위 보상',
+    });
+
+    const worn = outfitDetail(
+      seed({
+        outfits: ['angler-champion-vest'],
+        look: { shirt: 0, pants: 0, outfit: 'angler-champion-vest', hat: null, costume: null },
+      }),
+      'angler-champion-vest',
+    );
+    expect(worn).toMatchObject({
+      owned: true,
+      worn: true,
+      action: 'wear',
+      eventHint: '강태공 선수권 대회 1위 보상',
+    });
   });
 });
 
@@ -218,6 +250,16 @@ describe('hatDetail', () => {
       source: 'event',
       action: 'unwear',
       eventHint: '겨울 이벤트 접속 선물',
+    });
+
+    const ownedChampHat = hatDetail(seed({ hats: ['event-hat-angler-champion'] }), 'event-hat-angler-champion');
+    expect(ownedChampHat).toMatchObject({
+      name: '강태공 모자',
+      owned: true,
+      worn: false,
+      source: 'event',
+      action: 'wear',
+      eventHint: '강태공 선수권 대회 1위 보상',
     });
   });
 });

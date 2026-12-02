@@ -30,6 +30,8 @@ const CALLS: [method: string, call: () => Promise<unknown>, url: string][] = [
   ['changelog', () => admin.changelog(), '/api/admin?q=changelog'],
   ['chatReports', () => admin.chatReports(), '/api/admin?q=chatReports'],
   ['notices', () => admin.notices(), '/api/admin?q=notices'],
+  ['events', () => admin.events(), '/api/admin?q=events'],
+  ['eventDraws', () => admin.eventDraws('ev-trio-1'), '/api/admin?q=eventDraws&eventId=ev-trio-1'],
   ['coupons', () => admin.coupons(), '/api/admin?q=coupons'],
   ['balanceLive', () => admin.balanceLive(3), '/api/admin?q=balanceLive&days=3'],
   ['sentMails', () => admin.sentMails(), '/api/admin?q=mails'],
@@ -59,8 +61,8 @@ describe('HttpAdmin', () => {
     }
   });
 
-  it('AdminApi의 모든 조회가 위 표에 있다. 서버 조회가 아닌 것은 deployHost, 쓰기(mail·restrict·letterHandled·revokeSessions·writeNotice·writeCoupon·setStaffBadge·releaseIntegrityStage), 관리자 로그인·로그아웃·로그인 복귀뿐이다', () => {
-    const writes = ['constructor', 'deployHost', 'mail', 'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeCoupon', 'setStaffBadge', 'releaseIntegrityStage', 'signIn', 'signOut', 'takeSignInReturn'];
+  it('AdminApi의 모든 조회가 위 표에 있다. 서버 조회가 아닌 것은 deployHost, 쓰기(mail·restrict·letterHandled·revokeSessions·writeNotice·writeEvent·writeCoupon·setStaffBadge·releaseIntegrityStage), 관리자 로그인·로그아웃·로그인 복귀뿐이다', () => {
+    const writes = ['constructor', 'deployHost', 'mail', 'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeEvent', 'writeCoupon', 'setStaffBadge', 'releaseIntegrityStage', 'signIn', 'signOut', 'takeSignInReturn'];
     const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(admin))
       .filter(m => !writes.includes(m));
     expect(methods.sort()).toEqual(CALLS.map(([method]) => method).sort());
@@ -127,6 +129,13 @@ describe('HttpAdmin', () => {
     }));
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'bad-window' }), { status: 400 }));
     await expect(admin.writeNotice({ op: 'end', id: 7 })).rejects.toThrow('공지 end 실패: 400 bad-window');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ event: { id: 'ev-1' }, seed: 's1', eligibleCount: 5, draws: [] }), { status: 200 }));
+    await expect(admin.writeEvent({ op: 'draw', eventId: 'ev-1', count: 3, seed: 's1' })).resolves.toEqual({
+      event: { id: 'ev-1' }, seed: 's1', eligibleCount: 5, draws: [],
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({ op: 'draw', eventId: 'ev-1', count: 3, seed: 's1' }));
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'bad-event' }), { status: 400 }));
+    await expect(admin.writeEvent({ op: 'end', id: 'ev-1' })).rejects.toThrow('이벤트 end 실패: 400 bad-event');
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ coupon: { code: 'C1' } }), { status: 200 }));
     await expect(admin.writeCoupon({
       op: 'create', code: 'C1', gold: 100, items: [], description: '설명',

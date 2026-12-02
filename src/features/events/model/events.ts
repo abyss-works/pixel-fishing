@@ -21,11 +21,13 @@ import type {
   EventDrawState,
   EventLeaderboardRow,
   EventLuckDayStamp,
+  EventPublicWinner,
   EventTrioState,
   EventsSnapshot,
   LiveEventKind,
   LiveEventSummary,
 } from '../../../platform/api';
+export type { EventPublicWinner };
 import type { AccountLockState } from '../../display/model/menuLock';
 import { UNVERIFIED_LOCK_TEXT } from '../../display/model/menuLock';
 import { fortuneName, fortuneShortName } from '../../fortune/model/fortune';
@@ -58,12 +60,18 @@ export interface EventTrioSlotView {
   completedAt: string | null;
 }
 
+export interface EventWinnerView extends EventPublicWinner {
+  me: boolean;
+}
+
 export interface EventTrioView {
+  eventId: string;
+  status: 'active' | 'ended';
   title: string;
   summary: string;
   remainingText: string;
   statusLabel: string;
-  statusTone: 'gold' | 'accent';
+  statusTone: 'gold' | 'accent' | 'dim';
   doneCount: number;
   totalCount: number;
   slots: readonly EventTrioSlotView[];
@@ -71,6 +79,10 @@ export interface EventTrioView {
   won: boolean;
   rewardPin: string | null;
   expiryText: string | null;
+  eligibleCount: number;
+  drawn: boolean;
+  drawnAt: string | null;
+  winners: readonly EventWinnerView[];
 }
 
 export interface EventPodiumEntry {
@@ -125,6 +137,9 @@ export interface EventDexEntryView {
 }
 
 export interface EventChampionshipView {
+  eventId: string;
+  status: 'active' | 'ended';
+  statusLabel: string | null;
   title: string;
   summary: string;
   remainingText: string;
@@ -190,6 +205,10 @@ export interface EventDrawDayBoardView {
 }
 
 export interface EventDrawView {
+  eventId: string;
+  status: 'active' | 'ended';
+  statusLabel: string | null;
+  statusTone: 'gold' | 'accent' | 'dim';
   title: string;
   summary: string;
   remainingText: string;
@@ -197,6 +216,15 @@ export interface EventDrawView {
   attendedDays: number;
   rank: number | null;
   won: boolean;
+  eligibleCount: number;
+  drawn: boolean;
+  drawnAt: string | null;
+  tieCount: number;
+  winners: readonly EventWinnerView[];
+  rewardPin: string | null;
+  rewardExpiresAt: string | null;
+  expiryText: string | null;
+  claimedAt: string | null;
   /** 게임 날짜(KST 06:00 경계) 기준 오늘 — 기간 밖이면 null */
   todayDay: string | null;
   podium: readonly EventPodiumSlot[];
@@ -373,24 +401,32 @@ export function selectEventList(
       badges.push({ label: '종료', tone: 'dim' });
       remainingText = '';
       if (ev.kind === 'trio') {
-        const s = snap.trio;
+        const s = snap.trio && snap.trio.eventId === ev.id ? snap.trio : null;
         if (s?.won && s.rewardPin) {
           badges.push({ label: '당첨 확정', tone: 'gold' });
           hasAlert = account === 'account' && !s.claimedAt;
+        } else if (s?.drawn) {
+          badges.push({ label: '결과 발표', tone: 'gold' });
         } else if (s?.completedAt) {
           badges.push({ label: '응모 완료', tone: 'accent' });
         }
       } else if (ev.kind === 'championship') {
-        const s = snap.championship;
+        const s = snap.championship && snap.championship.eventId === ev.id ? snap.championship : null;
         if (s?.rank) badges.push({ label: `${s.rank}위`, tone: 'accent' });
         if ((s?.pendingGold ?? 0) > 0 || (s?.pendingFame ?? 0) > 0) {
           badges.push({ label: '정산 가능', tone: 'gold' });
           hasAlert = account === 'account';
         }
       } else {
-        const s = snap.draw;
-        if (s?.won) badges.push({ label: '당첨 확정', tone: 'gold' });
-        else if (s?.rank) badges.push({ label: `${s.rank}위`, tone: 'accent' });
+        const s = snap.draw && snap.draw.eventId === ev.id ? snap.draw : null;
+        if (s?.won) {
+          badges.push({ label: '당첨 확정', tone: 'gold' });
+          hasAlert = account === 'account' && !s.claimedAt;
+        } else if (s?.drawn) {
+          badges.push({ label: '결과 발표', tone: 'gold' });
+        } else if (s?.rank) {
+          badges.push({ label: `${s.rank}위`, tone: 'accent' });
+        }
         if (s && s.attendedDays > 0) {
           badges.push({ label: `${s.attendedDays}일 출석`, tone: 'gold' });
         }
@@ -398,7 +434,7 @@ export function selectEventList(
     } else {
       remainingText = remainingDaysText(ev.endsAt, nowIso);
       if (ev.kind === 'trio') {
-        const s = snap.trio;
+        const s = snap.trio && snap.trio.eventId === ev.id ? snap.trio : null;
         if (s?.won && s.rewardPin) {
           badges.push({ label: '당첨 확정', tone: 'gold' });
           hasAlert = account === 'account' && !s.claimedAt;
@@ -411,15 +447,20 @@ export function selectEventList(
           badges.push({ label: '진행 중', tone: 'accent' });
         }
       } else if (ev.kind === 'championship') {
-        const s = snap.championship;
+        const s = snap.championship && snap.championship.eventId === ev.id ? snap.championship : null;
         badges.push({ label: s?.rank ? `${s.rank}위` : '진행 중', tone: 'accent' });
         if ((s?.pendingGold ?? 0) > 0 || (s?.pendingFame ?? 0) > 0) {
           badges.push({ label: '정산 가능', tone: 'gold' });
           hasAlert = account === 'account';
         }
       } else {
-        const s = snap.draw;
-        badges.push({ label: s?.rank ? `${s.rank}위` : '진행 중', tone: 'accent' });
+        const s = snap.draw && snap.draw.eventId === ev.id ? snap.draw : null;
+        if (s?.won) {
+          badges.push({ label: '당첨 확정', tone: 'gold' });
+          hasAlert = account === 'account' && !s.claimedAt;
+        } else {
+          badges.push({ label: s?.rank ? `${s.rank}위` : '진행 중', tone: 'accent' });
+        }
         if (s && s.attendedDays > 0) {
           badges.push({ label: `${s.attendedDays}일 출석`, tone: 'gold' });
         }
@@ -456,12 +497,40 @@ export function formatFishHabitat(fish: Fish | null): string {
   return fish.night ? `${spotName} (밤)` : spotName;
 }
 
+function resolveDetailStatus(
+  ev: Pick<LiveEventSummary, 'active' | 'startsAt' | 'endsAt'>,
+  now: string,
+): 'active' | 'ended' {
+  const parsedNow = Date.parse(now);
+  const lifecycle = eventLifecycleStatus(ev, Number.isNaN(parsedNow) ? Date.now() : parsedNow);
+  return lifecycle === 'ended' ? 'ended' : 'active';
+}
+
+function normalizeWinner(w: EventPublicWinner): EventWinnerView {
+  return {
+    ...w,
+    nickname: w.nickname || '이름 없음',
+    me: Boolean(w.me),
+    look: w.look
+      ? {
+          shirt: w.look.shirt,
+          pants: w.look.pants,
+          hat: w.look.hat,
+          outfit: w.look.outfit,
+          costume: w.look.costume ?? null,
+        }
+      : DEFAULT_LOOK,
+  };
+}
+
 export function selectEventTrioView(
   ev: LiveEventSummary,
   state: EventTrioState | null,
   now: string,
 ): EventTrioView {
-  const rawSlots = state?.slots.length ? state.slots : EVENT1_TRIO_TARGETS.map(t => ({
+  const matched = state && state.eventId === ev.id ? state : null;
+  const status = resolveDetailStatus(ev, now);
+  const rawSlots = matched?.slots.length ? matched.slots : EVENT1_TRIO_TARGETS.map(t => ({
     fishId: t.fishId,
     form: t.form,
     completed: false,
@@ -485,14 +554,25 @@ export function selectEventTrioView(
   });
   const doneCount = slots.filter(s => s.completed).length;
   const totalCount = slots.length;
-  const won = Boolean(state?.won);
-  const completed = Boolean(state?.completedAt) || doneCount === totalCount;
-  const statusLabel = won ? '당첨 확정' : completed ? '응모 완료' : `${doneCount} / ${totalCount}`;
-  const statusTone: 'gold' | 'accent' = won || !completed ? 'gold' : 'accent';
+  const won = Boolean(matched?.won);
+  const completed = Boolean(matched?.completedAt) || doneCount === totalCount;
+  const drawn = Boolean(matched?.drawn);
+  const statusLabel = status === 'ended'
+    ? (drawn ? '결과 발표' : '집계 마감')
+    : won
+      ? '당첨 확정'
+      : completed
+        ? '응모 완료'
+        : `${doneCount} / ${totalCount}`;
+  const statusTone: 'gold' | 'accent' | 'dim' = status === 'ended'
+    ? (drawn ? 'gold' : 'dim')
+    : (won || !completed ? 'gold' : 'accent');
   return {
+    eventId: ev.id,
+    status,
     title: ev.title,
     summary: ev.description || KIND_DEFAULT_SUMMARY.trio,
-    remainingText: remainingDaysText(ev.endsAt, now),
+    remainingText: status === 'ended' ? '' : remainingDaysText(ev.endsAt, now),
     statusLabel,
     statusTone,
     doneCount,
@@ -500,8 +580,12 @@ export function selectEventTrioView(
     slots,
     completed,
     won,
-    rewardPin: state?.rewardPin ?? null,
-    expiryText: formatEventExpiryText(state?.rewardExpiresAt ?? null),
+    rewardPin: matched?.rewardPin ?? null,
+    expiryText: formatEventExpiryText(matched?.rewardExpiresAt ?? null),
+    eligibleCount: matched?.eligibleCount ?? 0,
+    drawn,
+    drawnAt: matched?.drawnAt ?? null,
+    winners: (matched?.winners ?? []).map(normalizeWinner),
   };
 }
 
@@ -570,14 +654,16 @@ export function selectEventChampionshipView(
   now: string,
   myNickname: string | null = null,
 ): EventChampionshipView {
+  const matched = state && state.eventId === ev.id ? state : null;
+  const status = resolveDetailStatus(ev, now);
   const tier = Math.max(0, Math.min(EVENT2_SETTLEMENT_RATES.idle.length - 1, game.boat));
-  const pendingGold = state?.pendingGold ?? 0;
-  const pendingFame = state?.pendingFame ?? 0;
-  const score = state?.score ?? 0;
-  const board = buildLeaderboardSections(state?.top ?? [], state?.rank ?? null, score, myNickname);
+  const pendingGold = matched?.pendingGold ?? 0;
+  const pendingFame = matched?.pendingFame ?? 0;
+  const score = matched?.score ?? 0;
+  const board = buildLeaderboardSections(matched?.top ?? [], matched?.rank ?? null, score, myNickname);
 
-  const ownedHats = new Set([...game.hats, ...(state?.hatsGranted ?? [])]);
-  const dexMap = state?.dex ?? {};
+  const ownedHats = new Set([...game.hats, ...(matched?.hatsGranted ?? [])]);
+  const dexMap = matched?.dex ?? {};
   const dex: EventDexEntryView[] = EVENT_FISH_SUBJECTS.map(({ raw, sprite }) => {
     const rec = dexMap[raw.id];
     const normalCount = rec?.normal ?? 0;
@@ -605,13 +691,16 @@ export function selectEventChampionshipView(
   const variantHatMeta = hatById(EVENT_HAT_IDS.variant);
 
   return {
+    eventId: ev.id,
+    status,
+    statusLabel: status === 'ended' ? '대회 종료' : null,
     title: ev.title,
     summary: ev.description || KIND_DEFAULT_SUMMARY.championship,
-    remainingText: remainingDaysText(ev.endsAt, now),
+    remainingText: status === 'ended' ? '' : remainingDaysText(ev.endsAt, now),
     inEventZone: game.location.kind === 'region' && game.location.id === 'championship',
     rank: board.myRow?.rank ?? null,
     score,
-    catches: state?.catches ?? 0,
+    catches: matched?.catches ?? 0,
     pendingGold,
     pendingFame,
     canSettle: pendingGold > 0 || pendingFame > 0,
@@ -677,9 +766,12 @@ export function selectEventDrawView(
   now: string,
   myNickname: string | null = null,
 ): EventDrawView {
-  const totalScore = state?.totalScore ?? 0;
-  const board = buildLeaderboardSections(state?.top ?? [], state?.rank ?? null, totalScore, myNickname);
-  const stateDays = state?.days ?? [];
+  const matched = state && state.eventId === ev.id ? state : null;
+  const status = resolveDetailStatus(ev, now);
+  const drawn = Boolean(matched?.drawn);
+  const totalScore = matched?.totalScore ?? 0;
+  const board = buildLeaderboardSections(matched?.top ?? [], matched?.rank ?? null, totalScore, myNickname);
+  const stateDays = matched?.days ?? [];
   const dayMap = new Map<string, EventLuckDayStamp>();
   for (const d of stateDays) dayMap.set(d.day, d);
   const enumeratedDays = configEventDays(ev.config) ?? enumerateEventDays(ev.startsAt, ev.endsAt);
@@ -691,7 +783,7 @@ export function selectEventDrawView(
   const days: EventDrawDayView[] = mergedDays.map(d => {
     const hasFortune = d.kind !== null && d.index !== null;
     const f = hasFortune ? { day: d.day, kind: d.kind!, index: d.index! } : null;
-    const status: EventDrawDayStatus =
+    const statusOfDay: EventDrawDayStatus =
       d.score !== null
         ? 'attended'
         : currentDay !== null && d.day > currentDay
@@ -705,11 +797,11 @@ export function selectEventDrawView(
       kind: d.kind,
       index: d.index,
       score: d.score,
-      attended: status === 'attended',
-      status,
+      attended: statusOfDay === 'attended',
+      status: statusOfDay,
     };
   });
-  const dayBoards: EventDrawDayBoardView[] = (state?.dayBoards ?? []).map(b => ({
+  const dayBoards: EventDrawDayBoardView[] = (matched?.dayBoards ?? []).map(b => ({
     day: b.day,
     label: formatShortDay(b.day),
     attendedCount: b.attendedCount,
@@ -735,14 +827,29 @@ export function selectEventDrawView(
       ? { rank: b.my.rank, nickname: b.my.nickname ?? '나', score: b.my.score, kind: b.my.kind, index: b.my.index }
       : null,
   }));
+  const statusLabel = status === 'ended' ? (drawn ? '결과 발표' : '집계 마감') : null;
+  const statusTone: 'gold' | 'accent' | 'dim' = status === 'ended' ? (drawn ? 'gold' : 'dim') : 'accent';
   return {
+    eventId: ev.id,
+    status,
+    statusLabel,
+    statusTone,
     title: ev.title,
     summary: ev.description || KIND_DEFAULT_SUMMARY.draw,
-    remainingText: remainingDaysText(ev.endsAt, now),
+    remainingText: status === 'ended' ? '' : remainingDaysText(ev.endsAt, now),
     totalScore,
-    attendedDays: state?.attendedDays ?? 0,
+    attendedDays: matched?.attendedDays ?? 0,
     rank: board.myRow?.rank ?? null,
-    won: Boolean(state?.won),
+    won: Boolean(matched?.won),
+    eligibleCount: matched?.eligibleCount ?? matched?.top.length ?? 0,
+    drawn,
+    drawnAt: matched?.drawnAt ?? null,
+    tieCount: matched?.tieCount ?? 0,
+    winners: (matched?.winners ?? []).map(normalizeWinner),
+    rewardPin: matched?.rewardPin ?? null,
+    rewardExpiresAt: matched?.rewardExpiresAt ?? null,
+    expiryText: formatEventExpiryText(matched?.rewardExpiresAt ?? null),
+    claimedAt: matched?.claimedAt ?? null,
     todayDay: currentDay,
     podium: board.podium,
     rows: board.rows,
@@ -750,4 +857,49 @@ export function selectEventDrawView(
     days,
     dayBoards,
   };
+}
+
+const EVENT_REVEALED_STORAGE_KEY = 'pf-event-revealed-v1';
+
+function safeLocalStorage(): Storage | null {
+  try {
+    return typeof globalThis !== 'undefined' && 'localStorage' in globalThis
+      ? globalThis.localStorage
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function readRevealedEventIds(): string[] {
+  const storage = safeLocalStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(EVENT_REVEALED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 로컬 저장소에 저장된 이벤트 추첨 결과 개봉 확인 여부를 조회한다 */
+export function isEventResultRevealed(eventId: string): boolean {
+  if (!eventId) return false;
+  return readRevealedEventIds().includes(eventId);
+}
+
+/** 이벤트 추첨 결과 개봉 확인을 로컬 저장소에 기록한다 */
+export function markEventResultRevealed(eventId: string): void {
+  if (!eventId) return;
+  const storage = safeLocalStorage();
+  if (!storage) return;
+  try {
+    const ids = readRevealedEventIds();
+    if (ids.includes(eventId)) return;
+    storage.setItem(EVENT_REVEALED_STORAGE_KEY, JSON.stringify([...ids, eventId]));
+  } catch {
+    // 저장소 쓰기 불가 환경에서는 무시한다
+  }
 }

@@ -11,8 +11,8 @@ describe('admin 계층 규약', () => {
     for (const m of ['access', 'overview', 'users', 'searchAdminUsers', 'live', 'dailyStats', 'retention', 'sessions', 'economy', 'bountyFunnel',
       'onboardingFunnel', 'socialAdoption', 'httpMetrics', 'clientMetrics', 'opsHealth',
       'spamFlags',
-      'recentEvents', 'userEvents', 'userState', 'letters', 'changelog', 'chatReports', 'notices', 'coupons', 'balanceLive',
-      'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeCoupon', 'setStaffBadge',
+      'recentEvents', 'userEvents', 'userState', 'letters', 'changelog', 'chatReports', 'notices', 'events', 'eventDraws', 'coupons', 'balanceLive',
+      'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeEvent', 'writeCoupon', 'setStaffBadge',
       'readIntegrityStages', 'readIntegrityEvents', 'readIntegrityMetrics', 'releaseIntegrityStage', 'deployHost', 'signIn', 'takeSignInReturn', 'signOut'] as const) {
       expect(typeof api.admin[m]).toBe('function');
       expect(typeof local[m]).toBe('function');
@@ -42,6 +42,9 @@ describe('admin 계층 규약', () => {
     await expect(admin.opsHealth(7)).rejects.toThrow(/클라우드/);
     await expect(admin.notices()).rejects.toThrow(/클라우드/);
     await expect(admin.writeNotice({ op: 'end', id: 1 })).rejects.toThrow(/클라우드/);
+    await expect(admin.events()).rejects.toThrow(/클라우드/);
+    await expect(admin.eventDraws('ev-1')).rejects.toThrow(/클라우드/);
+    await expect(admin.writeEvent({ op: 'end', id: 'ev-1' })).rejects.toThrow(/클라우드/);
     await expect(admin.coupons()).rejects.toThrow(/클라우드/);
     await expect(admin.writeCoupon({ op: 'delete', code: 'C1' })).rejects.toThrow(/클라우드/);
     await expect(admin.setStaffBadge(true)).rejects.toThrow(/클라우드/);

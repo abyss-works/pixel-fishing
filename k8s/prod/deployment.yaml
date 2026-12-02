@@ -77,6 +77,8 @@ spec:
                   key: redis-url
             - name: ENABLE_EMBEDDED_LIVE
               value: "false"
+            - name: IDLE_SETTLE_DISABLED
+              value: "1"
             - name: POD_NAME
               valueFrom:
                 fieldRef:
@@ -92,8 +94,8 @@ spec:
               cpu: 100m
               memory: 128Mi
             limits:
-              cpu: "1"
-              memory: 1Gi
+              cpu: "2"
+              memory: 2Gi
           readinessProbe:
             httpGet:
               path: /api/action

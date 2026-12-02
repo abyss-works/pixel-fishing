@@ -829,7 +829,7 @@ describe('관리자 조치', () => {
     expect(listRes.status).toBe(200);
     expect((listRes.body as { id: string }[]).map(e => e.id)).toContain('evt-admin-trio');
 
-    // 완료자 시드 후 추첨 → event_draws + public.mails + notifyUser({ t: 'mail' })
+    // 완료자 시드 후 종료 전 추첨은 409 event-still-active, 종료 후 추첨은 200, 재추첨은 409 already-drawn
     await env.client.query(
       `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
        values ('evt-admin-trio', $1, '{"crucian:normal":1}'::jsonb, '2030-07-02T00:00:00.000Z')`,
@@ -838,6 +838,24 @@ describe('관리자 조치', () => {
     const notified: Array<{ uid: string; msg: ServerMessage }> = [];
     provideNotify((uid, msg) => { notified.push({ uid, msg }); });
     try {
+      const stillActiveRes = await post('events', {
+        op: 'draw',
+        id: 'evt-admin-trio',
+        count: 1,
+        rewardPin: 'PIN-ADMIN-9999',
+        rewardExpiresAt: '2030-08-01T00:00:00.000Z',
+      });
+      expect(stillActiveRes).toMatchObject({
+        status: 409,
+        body: { error: 'event-still-active' },
+      });
+      expect(notified).toEqual([]);
+
+      const endedRes = await post('events', { op: 'end', id: 'evt-admin-trio' });
+      expect(endedRes.status).toBe(200);
+      expect(Date.parse((endedRes.body as { event: { endsAt: string } }).event.endsAt))
+        .toBeLessThan(Date.parse('2030-07-11T00:00:00.000Z'));
+
       const drawRes = await post('events', {
         op: 'draw',
         id: 'evt-admin-trio',
@@ -860,6 +878,18 @@ describe('관리자 조치', () => {
       });
       expect((drawRes.body as { seed: string }).seed.length).toBeGreaterThan(0);
       expect(notified).toEqual([{ uid: PLAYER, msg: { t: 'mail' } }]);
+
+      const duplicateRes = await post('events', {
+        op: 'draw',
+        id: 'evt-admin-trio',
+        count: 1,
+        rewardPin: 'PIN-ADMIN-9999',
+      });
+      expect(duplicateRes).toMatchObject({
+        status: 409,
+        body: { error: 'already-drawn' },
+      });
+      expect(notified).toHaveLength(1);
     } finally {
       provideNotify(() => {});
     }
@@ -885,10 +915,6 @@ describe('관리자 조치', () => {
     expect(mailRes.rows[0].user_id).toBe(PLAYER);
     expect(mailRes.rows[0].body).toContain('PIN-ADMIN-9999');
 
-    const endedRes = await post('events', { op: 'end', id: 'evt-admin-trio' });
-    expect(endedRes.status).toBe(200);
-    expect(Date.parse((endedRes.body as { event: { endsAt: string } }).event.endsAt))
-      .toBeLessThan(Date.parse('2030-07-11T00:00:00.000Z'));
     expect(await post('events', { op: 'delete', id: 'evt-admin-trio' })).toMatchObject({
       status: 200, body: { deleted: true, id: 'evt-admin-trio' },
     });

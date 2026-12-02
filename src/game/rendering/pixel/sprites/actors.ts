@@ -333,6 +333,20 @@ function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
       R(ctx, x - 4, y - 17, 8, 1, c);
       R(ctx, x - 4, y - 16, 8, 2, a);
       return;
+    case 'event-hat-angler-champion':
+      R(ctx, x - 3, y - 20, 6, 1, '#dcc896');
+      R(ctx, x + 3, y - 20, 1, 1, '#5c6673');
+      R(ctx, x - 4, y - 19, 1, 1, '#dcc896');
+      R(ctx, x - 3, y - 19, 6, 1, '#c9b27c');
+      R(ctx, x + 3, y - 19, 2, 1, '#c94a4a');
+      R(ctx, x - 4, y - 18, 7, 1, '#38404d');
+      R(ctx, x + 3, y - 18, 2, 1, '#eef3f7');
+      R(ctx, x - 6, y - 17, 2, 1, '#dcc896');
+      R(ctx, x - 4, y - 17, 7, 1, '#c9b27c');
+      R(ctx, x + 3, y - 17, 2, 1, '#c94a4a');
+      R(ctx, x + 5, y - 17, 1, 1, '#dcc896');
+      R(ctx, x - 6, y - 16, 12, 1, '#8c7647');
+      return;
     default:
       R(ctx, x - 4, y - 19, 8, 3, c);
       R(ctx, x + 3, y - 16, 3, 1, c);
@@ -367,8 +381,8 @@ export function drawHead(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LO
 }
 
 /** 의상 하나의 몸통·다리 — (x, y)는 발 아래 가운데다.
- *  기본 의상은 고른 팔레트 색 그대로, 골드·이벤트 의상은 몸통·다리에 고른 색을 쓰고 고정 장식만 정해진 색을 쓴다.
- *  눈사람 몸은 색을 고르지 않고 고정 팔레트를 쓴다. */
+ *  기본 의상은 고른 팔레트 색 그대로, 골드 의상은 몸통·다리에 고른 색을 쓰고 고정 장식만 정해진 색을 쓴다.
+ *  강태공복은 상의를 고정 팔레트로, 하의는 고른 바지 색으로 그린다. */
 export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_LOOK) {
   const outfit = outfitById(look.outfit)?.id ?? DEFAULT_LOOK.outfit;
   const body = SHIRT_COLORS[look.shirt] ?? SHIRT_COLORS[DEFAULT_LOOK.shirt];
@@ -417,6 +431,18 @@ export function drawOutfit(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
       R(ctx, x - 2, y - 9, 1, 1, '#ffd54f');
       R(ctx, x + 1, y - 7, 1, 1, '#ffd54f');
       R(ctx, x - 2, y - 3, 4, 3, legs);
+      return;
+    case 'angler-champion-vest':
+      R(ctx, x - 4, y - 10, 8, 7, '#7d7b4d');
+      R(ctx, x - 4, y - 3, 8, 1, '#545231');
+      R(ctx, x - 4, y - 10, 2, 1, '#969362');
+      R(ctx, x + 2, y - 10, 2, 1, '#969362');
+      R(ctx, x - 2, y - 10, 4, 1, '#eceff1');
+      R(ctx, x - 1, y - 9, 2, 1, '#eceff1');
+      R(ctx, x + 1, y - 8, 2, 1, '#f7fafc');
+      R(ctx, x - 3, y - 6, 2, 2, '#545231');
+      R(ctx, x + 1, y - 6, 2, 2, '#545231');
+      R(ctx, x - 2, y - 2, 4, 2, legs);
       return;
     default:
       R(ctx, x - 3, y - 10, 6, 7, body);

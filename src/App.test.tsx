@@ -1300,7 +1300,7 @@ describe('가방 탭: 조회 + 어종 잠금 (전부 판매 제외)', () => {
     expect(screen.getByRole('button', { name: '네임드' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: /^네임드/ })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: '3' });
-    expect(screen.getByRole('button', { name: '이벤트' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByRole('complementary')).getByRole('button', { name: '이벤트' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: /^이벤트 어종/ })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: '3' });
     expect(screen.getByRole('button', { name: '일반' })).toHaveAttribute('aria-pressed', 'true');

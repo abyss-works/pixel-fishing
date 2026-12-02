@@ -9,7 +9,7 @@ import {
   addItem, takeItem, nextDexRec, mutationWeightsOf, priceOf,
 } from './logic.js';
 import type { GameState, Judgment, CatchInfo, CatchExtras, DrawOptions, FishInstance, FormRecord, FormId, ReliefGrant, Fish, Coupon, CouponItem } from './logic.js';
-import { FISH } from '../content/fish.js';
+import { fishById } from '../content/fish.js';
 import { isKnownLocation } from '../content/places.js';
 import {
   accrueSpeciesPity, clearDuelWound, drawNamedEncounter, recordDuelFailure, resolveSpeciesPity, settleSpeciesPity, speciesPityCandidates,
@@ -377,8 +377,27 @@ function shouldSkipAchievementEval(action: GameAction): boolean {
   return action.type === 'debugSnapshot';
 }
 
-export function applyAction(state: GameState, action: GameAction, deps: ActionDeps): ApplyOutcome {
-  const out = reduce(state, action, deps);
+export interface ApplyActionOptions {
+  skipDiffWrites?: boolean;
+  skipAchievementEval?: boolean;
+  achievementBonuses?: AchievementBonuses;
+}
+
+const EMPTY_WRITES: StateWrites = {
+  instancesAdded: [],
+  instancesRemoved: [],
+  instancesMoved: [],
+  instancesLocked: [],
+  records: [],
+};
+
+export function applyAction(
+  state: GameState,
+  action: GameAction,
+  deps: ActionDeps,
+  opts?: ApplyActionOptions,
+): ApplyOutcome {
+  const out = reduce(state, action, deps, opts?.achievementBonuses);
   if (!out.ok) return out;
   const inc = counterIncrementsForEvents(out.events);
   let nextState = out.state;
@@ -389,7 +408,7 @@ export function applyAction(state: GameState, action: GameAction, deps: ActionDe
     nextState = { ...nextState, achievementCounters: counters };
   }
   let events = out.events;
-  if (!shouldSkipAchievementEval(action)) {
+  if (!opts?.skipAchievementEval && !shouldSkipAchievementEval(action)) {
     const evaluated = evaluateAchievements(nextState);
     if (evaluated.newlyClaimable.length > 0) {
       nextState = { ...nextState, achievements: evaluated.achievements };
@@ -399,7 +418,8 @@ export function applyAction(state: GameState, action: GameAction, deps: ActionDe
       ];
     }
   }
-  return { ok: true, state: nextState, result: out.result, events, writes: diffWrites(state, nextState) };
+  const writes = opts?.skipDiffWrites ? EMPTY_WRITES : diffWrites(state, nextState);
+  return { ok: true, state: nextState, result: out.result, events, writes };
 }
 
 type ReduceOutcome =
@@ -529,7 +549,7 @@ export function drawCatch(
   }
   const candidates = speciesPityCandidates(state.pity, spot, phaseOpts);
   const resolved = resolveSpeciesPity(state.pity, candidates, ownsNormal);
-  const target = resolved.target ? FISH.find(f => f.id === resolved.target) : undefined;
+  const target = resolved.target ? fishById(resolved.target) : undefined;
   const guaranteed = firstCatchTarget(state.firstCatch, spot, phaseOpts.phase, ownsNormal, rng);
   const fish = guaranteed ?? target ?? rollCatchFish(spot, judgment, power, pzMult, rng, phaseOpts);
   const pityFixed = !guaranteed && target !== undefined;
@@ -559,7 +579,12 @@ function debugEventPayload(command: string, args: Record<string, unknown>, next:
     : { command, args };
 }
 
-function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceOutcome {
+function reduce(
+  state: GameState,
+  action: GameAction,
+  deps: ActionDeps,
+  precomputedAchievementBonuses?: AchievementBonuses,
+): ReduceOutcome {
   switch (action.type) {
     case 'catch': {
       // 이벤트 전용 구역 어획은 이벤트 전용 경로가 처리한다
@@ -575,7 +600,7 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       // 서버가 이벤트를 보고 bounty_tickets에 쓴다.
       // 네임드 조우 천장도 여기서 센다(drawNamedEncounter) — 진척은 상태에 남는다.
       const guild = deps.guild ?? NO_GUILD_EFFECTS;
-      const achBonuses = achievementBonusesOf(state);
+      const achBonuses = precomputedAchievementBonuses ?? achievementBonusesOf(state);
       const integrity = typeof deps.integrityModifier === 'number' && Number.isFinite(deps.integrityModifier) && deps.integrityModifier > 0
         ? deps.integrityModifier
         : 1;
@@ -624,16 +649,39 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
       const ctx = createPlayerContext({ state, guild, now: deps.now, achievements: achBonuses });
       const overflow = overflowUids(caught.bag, bagCapacityOf(ctx, state.bag.length).value);
       // 가공 플랜트선은 내보낼 개체가 기운 대상이면 놓아주지 않고 기운으로 바꾼다
-      const plan = planOverflow(
-        { ...caught, boat: state.boat, energyTargets: state.energyTargets },
-        overflow,
-        deps.guest === true,
-        achBonuses.energyYield,
-        totalLuckMultOf(state, deps.now, 'energy'),
-      );
-      const view = (uids: readonly string[]) => uids.map(uid => caught.bag.find(b => b.uid === uid)!);
-      const gone = view(plan.released);
-      const taken = view(plan.gain.uids);
+      let overflowIdx = -1;
+      let overflowItem: FishInstance | undefined;
+      if (overflow.length === 1) {
+        const targetUid = overflow[0];
+        if (targetUid === inst.uid) {
+          overflowIdx = caught.bag.length - 1;
+          overflowItem = inst;
+        } else {
+          const bagArr = caught.bag;
+          for (let i = 0; i < bagArr.length; i++) {
+            if (bagArr[i].uid === targetUid) {
+              overflowIdx = i;
+              overflowItem = bagArr[i];
+              break;
+            }
+          }
+        }
+      }
+      const plan = overflow.length > 0
+        ? planOverflow(
+          overflowItem
+            ? { boat: state.boat, energyTargets: state.energyTargets, bag: [overflowItem] }
+            : { ...caught, boat: state.boat, energyTargets: state.energyTargets },
+          overflow,
+          deps.guest === true,
+          achBonuses.energyYield,
+          totalLuckMultOf(state, deps.now, 'energy'),
+        )
+        : { released: [] as string[], gain: { uids: [] as string[], byGrade: { common: 0, rare: 0, epic: 0, legendary: 0 } as Record<RarityId, number> } };
+      const findInCaughtBag = (uid: string) =>
+        overflowItem && overflowItem.uid === uid ? overflowItem : caught.bag.find(b => b.uid === uid)!;
+      const gone = plan.released.map(findInCaughtBag);
+      const taken = plan.gain.uids.map(findInCaughtBag);
       const toReleased = (i: FishInstance): ReleasedFish => {
         const f = instanceFish(i);
         return { uid: i.uid, name: f ? formName(f, i.form) : i.fishId };
@@ -672,7 +720,38 @@ function reduce(state: GameState, action: GameAction, deps: ActionDeps): ReduceO
         events.push({ type: 'autoExtractEnergy', payload: { uids: plan.gain.uids, reason: 'bag-full', energy: plan.gain.byGrade,
           fish: taken.map(i => ({ uid: i.uid, fishId: i.fishId, form: i.form })) } });
       }
-      const next = { ...applyEnergyGain(release(caught, plan.released), plan.gain), pity: drawn.pity, firstCatch: drawn.firstCatch, namedPity: named.pity };
+      let afterOverflow: GameState;
+      if (overflow.length === 0) {
+        afterOverflow = caught;
+      } else if (overflow.length === 1 && (plan.released.length + plan.gain.uids.length) === 1) {
+        const goneUid = plan.released[0] ?? plan.gain.uids[0];
+        let nextBag: FishInstance[];
+        if (goneUid === inst.uid) {
+          nextBag = autoLocked.state.bag;
+        } else {
+          // caught.bag는 위 addCatch가 새로 만든 배열이므로 직접 1건 제거해 재복사를 피한다
+          nextBag = caught.bag;
+          if (overflowIdx >= 0) nextBag.splice(overflowIdx, 1);
+        }
+        let nextAutoLocked = caught.autoLockedIds;
+        for (const v of Object.values(caught.autoLockedIds)) {
+          if (v === goneUid) {
+            const out: Record<string, string> = {};
+            for (const [k, val] of Object.entries(caught.autoLockedIds)) {
+              if (val !== goneUid) out[k] = val;
+            }
+            nextAutoLocked = out;
+            break;
+          }
+        }
+        afterOverflow = { ...caught, bag: nextBag, autoLockedIds: nextAutoLocked };
+        if (plan.gain.uids.length > 0) {
+          for (const r of RARITY_ORDER) afterOverflow = addItem(afterOverflow, ENERGY_ITEM_IDS[r], plan.gain.byGrade[r]);
+        }
+      } else {
+        afterOverflow = applyEnergyGain(release(caught, plan.released), plan.gain);
+      }
+      const next = { ...afterOverflow, pity: drawn.pity, firstCatch: drawn.firstCatch, namedPity: named.pity };
       return {
         ok: true,
         state: next,

@@ -2,7 +2,7 @@
 // 결과 카드를 띄울지와 "다음엔" 조언을 판정한다. 서버(요약)와 클라이언트(조건·조언)가 함께 쓴다.
 import { RARITY, RARITY_ORDER } from '../content/rarity.js';
 import type { RarityId } from '../content/rarity.js';
-import { FISH } from '../content/fish.js';
+import { fishById } from '../content/fish.js';
 import type { FormId } from '../content/fish.js';
 import { BOATS } from '../content/boats.js';
 import type { SpotId } from '../content/spots.js';
@@ -81,7 +81,7 @@ export function awayWindow(awayMs: number, nowISO: string): AwayWindow | null {
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const form = (v: unknown): FormId => (v === 'variant' ? 'variant' : 'normal');
-const fishOf = (id: unknown) => FISH.find(f => f.id === id);
+const fishOf = (id: unknown) => fishById(id);
 
 export function summarizeAway(events: readonly AwayEvent[], window: AwayWindow): AwaySummary {
   const counts = new Map<RarityId, number>();
