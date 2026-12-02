@@ -10,7 +10,7 @@ import { RECIPES, recipeWaitMs } from '../../../game/content/cooking';
 import { FISH } from '../../../game/content/fish';
 import { NAMED } from '../../../game/content/named';
 import { SPOTS } from '../../../game/content/spots';
-import { HATS, OUTFITS } from '../../../game/content/wardrobe';
+import { BOAT_SKINS, COSTUMES, HATS, OUTFITS } from '../../../game/content/wardrobe';
 import { ZONE_IDS, ZONES } from '../../../game/content/zones';
 import { isBigSize } from '../../../game/rules/logic';
 import {
@@ -121,7 +121,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(summaryOf('bonus-fame-rod')).toBe('명성 현재값');
   });
 
-  it('5) 모자 61종(상점 5 + 업적 52 + 이벤트 4)과 의상 7종·코스튬 1종이 정본과 일치한다', () => {
+  it('5) 모자 61종(상점 5 + 업적 52 + 이벤트 4), 의상 6종, 코스튬 2종, 배 스킨 1종이 정본과 일치한다', () => {
     const w = CONTENT_CATALOG.wardrobe;
     expect(w.hats).toHaveLength(HATS.length);
     expect(w.hats).toHaveLength(61);
@@ -129,23 +129,25 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(w.achievementHatCount).toBe(52);
     expect(w.eventHatCount).toBe(4);
     expect(w.outfits).toHaveLength(OUTFITS.length);
-    expect(w.outfits).toHaveLength(7);
+    expect(w.outfits).toHaveLength(6);
     expect(w.starterOutfitCount).toBe(1);
     expect(w.goldOutfitCount).toBe(5);
-    expect(w.eventOutfitCount).toBe(1);
     expect(outfitSourceLabel('starter')).toBe('기본');
     expect(outfitSourceLabel('gold')).toBe('골드');
-    expect(outfitSourceLabel('event')).toBe('이벤트');
     expect(w.outfits.find(o => o.id === 'base')?.sourceLabel).toBe('기본');
     expect(w.outfits.find(o => o.id === 'raincoat')?.sourceLabel).toBe('골드');
-    expect(w.outfits.find(o => o.id === 'angler-champion-vest')?.sourceLabel).toBe('이벤트');
-    expect(w.outfits.filter(it => it.source === 'event').map(o => ({ id: o.id, sourceLabel: o.sourceLabel }))).toEqual([
-      { id: 'angler-champion-vest', sourceLabel: '이벤트' },
+    expect(w.costumes).toHaveLength(COSTUMES.length);
+    expect(w.costumes.map(c => ({ id: c.id, name: c.name, sourceLabel: c.sourceLabel }))).toEqual([
+      { id: 'snowman', name: '눈사람', sourceLabel: '이벤트' },
+      { id: 'angler-champion', name: '강태공 세트', sourceLabel: '이벤트' },
     ]);
-    expect(w.costumes.map(c => c.id)).toEqual(['snowman']);
-    expect(w.defaultLook).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null });
+    expect(w.boatSkins).toHaveLength(BOAT_SKINS.length);
+    expect(w.boatSkins.map(s => ({ id: s.id, name: s.name, sourceLabel: s.sourceLabel }))).toEqual([
+      { id: 'angler-raft', name: '강태공 뗏목', sourceLabel: '이벤트' },
+    ]);
+    expect(w.defaultLook).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: null });
     const wardrobeSummary = CONTENT_AXES.find(a => a.id === 'wardrobe')?.summary ?? '';
-    expect(wardrobeSummary).toContain('모자 61종, 의상 7종, 코스튬 1종');
+    expect(wardrobeSummary).toContain('모자 61종, 의상 6종, 코스튬 2종, 배 스킨 1종');
     expect(wardrobeSummary).not.toContain('팔레트');
     expect(wardrobeSummary).not.toContain('프리셋');
 

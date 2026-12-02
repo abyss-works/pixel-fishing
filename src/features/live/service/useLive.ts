@@ -64,10 +64,10 @@ const nickListeners = new Set<(e: NickEvent) => void>();
 /** 새 우편 도착 알림 구독자 — 우편함 캐시 즉시 무효화에 쓴다 */
 const mailListeners = new Set<() => void>();
 
-/** 바다 지역에서는 보낸 사람의 프레즌스 위치와 배 단계로 잡은 손 자리가 점프 목표다. 육지나 보낸 사람을 모르면 받은 좌표 그대로 */
+/** 바다 지역에서는 보낸 사람의 프레즌스 위치와 배 단계·배 스킨으로 잡은 손 자리가 점프 목표다. 육지나 보낸 사람을 모르면 받은 좌표 그대로 */
 function catchTarget(toX: number, toY: number, region: RegionId, sender: Presence | undefined): { x: number; y: number } {
   if (!sender || REGION_PACKS[region].movement !== 'sail') return { x: toX, y: toY };
-  return fieldBoatHand(fieldBoatLayout(sender.boat, sender.x, sender.y, 0));
+  return fieldBoatHand(fieldBoatLayout(sender.boat, sender.x, sender.y, 0, sender.look?.boatSkin));
 }
 
 function receive(msg: ServerMessage): void {
@@ -132,7 +132,8 @@ function receive(msg: ServerMessage): void {
   const prevLook = prevPeer?.presence.look;
   const lookChanged = msg.t === 'move' && msg.look !== undefined
     && (prevLook?.shirt !== msg.look.shirt || prevLook?.pants !== msg.look.pants
-      || prevLook?.outfit !== msg.look.outfit || prevLook?.hat !== msg.look.hat);
+      || prevLook?.outfit !== msg.look.outfit || prevLook?.hat !== msg.look.hat
+      || prevLook?.costume !== msg.look.costume || prevLook?.boatSkin !== msg.look.boatSkin);
   const nickChanged = msg.t === 'nick' && state !== prev;
   const boatChanged = msg.t === 'boat' && state !== prev;
   if (

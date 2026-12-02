@@ -1,6 +1,6 @@
 // 우편함 파생 모델 — 우편 목록에서 할 일이 남은 우편과 받을 보상을 가린다.
 import type { MailItem } from '../../../platform/api';
-import { costumeById, hatById, outfitById } from '../../../game/content/wardrobe';
+import { boatSkinById, costumeById, hatById, outfitById } from '../../../game/content/wardrobe';
 import { findStackableItem, formatItemQtyText } from '../../inventory/model/items';
 
 export type { MailItem };
@@ -8,15 +8,22 @@ export type { MailItem };
 const mailHats = (m: Pick<MailItem, 'hats'>): readonly string[] => m.hats ?? [];
 const mailOutfits = (m: Pick<MailItem, 'outfits'>): readonly string[] => m.outfits ?? [];
 const mailCostumes = (m: Pick<MailItem, 'costumes'>): readonly string[] => m.costumes ?? [];
+const mailBoatSkins = (m: Pick<MailItem, 'boatSkins'>): readonly string[] => m.boatSkins ?? [];
 const hatDisplayName = (id: string): string => hatById(id)?.name ?? id;
 const outfitDisplayName = (id: string): string => outfitById(id)?.name ?? id;
 const costumeDisplayName = (id: string): string => costumeById(id)?.name ?? id;
+const boatSkinDisplayName = (id: string): string => boatSkinById(id)?.name ?? id;
 
-type MailReward = Pick<MailItem, 'gold' | 'items' | 'hats' | 'outfits' | 'costumes'>;
+type MailReward = Pick<MailItem, 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins'>;
 
-/** 받을 보상(골드, 아이템, 모자, 의상 또는 코스튬)이 있는 우편인가 */
+/** 받을 보상(골드, 아이템, 모자, 의상, 코스튬 또는 배 스킨)이 있는 우편인가 */
 export const hasReward = (m: MailReward): boolean =>
-  m.gold > 0 || m.items.length > 0 || mailHats(m).length > 0 || mailOutfits(m).length > 0 || mailCostumes(m).length > 0;
+  m.gold > 0
+  || m.items.length > 0
+  || mailHats(m).length > 0
+  || mailOutfits(m).length > 0
+  || mailCostumes(m).length > 0
+  || mailBoatSkins(m).length > 0;
 
 /** 보상을 받을 수 있는 우편인가 */
 export const isClaimable = (m: MailReward & Pick<MailItem, 'claimedAt'>): boolean =>
@@ -34,7 +41,8 @@ export function mailRewardSummary(m: MailReward): string {
   const hats = mailHats(m);
   const outfits = mailOutfits(m);
   const costumes = mailCostumes(m);
-  const extraCount = m.items.length + hats.length + outfits.length + costumes.length;
+  const boatSkins = mailBoatSkins(m);
+  const extraCount = m.items.length + hats.length + outfits.length + costumes.length + boatSkins.length;
   const goldText = m.gold > 0 ? `${m.gold.toLocaleString('ko-KR')}G` : '';
   if (extraCount === 0) return goldText;
   if (goldText) return `${goldText} 외 ${extraCount}종`;
@@ -48,14 +56,19 @@ export function mailRewardSummary(m: MailReward): string {
     if (hats.length === 1 && extraCount === 1) return firstHat;
     return `${firstHat} 외 ${extraCount - 1}종`;
   }
-  const firstName = outfitDisplayName(outfits[0]);
   if (outfits.length > 0) {
+    const firstName = outfitDisplayName(outfits[0]);
     if (extraCount === 1) return firstName;
     return `${firstName} 외 ${extraCount - 1}종`;
   }
-  const firstCostume = costumeDisplayName(costumes[0]);
-  if (extraCount === 1) return firstCostume;
-  return `${firstCostume} 외 ${extraCount - 1}종`;
+  if (costumes.length > 0) {
+    const firstCostume = costumeDisplayName(costumes[0]);
+    if (extraCount === 1) return firstCostume;
+    return `${firstCostume} 외 ${extraCount - 1}종`;
+  }
+  const firstBoatSkin = boatSkinDisplayName(boatSkins[0]);
+  if (extraCount === 1) return firstBoatSkin;
+  return `${firstBoatSkin} 외 ${extraCount - 1}종`;
 }
 
 /** 우편 수령 안내 문구 */
@@ -66,7 +79,13 @@ export function claimMailNoticeText(m: MailReward): string {
   const hats = mailHats(m);
   const outfits = mailOutfits(m);
   const costumes = mailCostumes(m);
-  const wardrobeNames = [...hats.map(hatDisplayName), ...outfits.map(outfitDisplayName), ...costumes.map(costumeDisplayName)];
+  const boatSkins = mailBoatSkins(m);
+  const wardrobeNames = [
+    ...hats.map(hatDisplayName),
+    ...outfits.map(outfitDisplayName),
+    ...costumes.map(costumeDisplayName),
+    ...boatSkins.map(boatSkinDisplayName),
+  ];
   if (wardrobeNames.length > 0) {
     if (parts.length === 0) {
       return `${wardrobeNames.join(', ')} 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.`;
@@ -82,24 +101,31 @@ export function claimMailToastText(m: MailReward): string {
   const hats = mailHats(m);
   const outfits = mailOutfits(m);
   const costumes = mailCostumes(m);
-  const hatNames = [...hats.map(hatDisplayName), ...outfits.map(outfitDisplayName), ...costumes.map(costumeDisplayName)];
-  const extraCount = m.items.length + hats.length + outfits.length + costumes.length;
+  const boatSkins = mailBoatSkins(m);
+  const wardrobeNames = [
+    ...hats.map(hatDisplayName),
+    ...outfits.map(outfitDisplayName),
+    ...costumes.map(costumeDisplayName),
+    ...boatSkins.map(boatSkinDisplayName),
+  ];
+  const wardrobeCount = hats.length + outfits.length + costumes.length + boatSkins.length;
+  const extraCount = m.items.length + wardrobeCount;
   if (m.gold === 0 && m.items.length === 0 && extraCount > 0) {
-    return `${hatNames.join(', ')} 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.`;
+    return `${wardrobeNames.join(', ')} 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.`;
   }
   if (m.gold > 0 && extraCount === 0) return `우편 ${m.gold.toLocaleString('ko-KR')}G 수령!`;
   if (m.gold === 0 && m.items.length === 1 && extraCount === 1) return `우편 ${formatItemQtyText(m.items[0].id, m.items[0].qty)} 수령!`;
   if (m.gold > 0 && extraCount > 0) {
-    if (hats.length + outfits.length + costumes.length > 0 && m.items.length === 0) {
+    if (wardrobeCount > 0 && m.items.length === 0) {
       return extraCount === 1
-        ? `우편 ${m.gold.toLocaleString('ko-KR')}G, ${hatNames[0]} 수령!`
+        ? `우편 ${m.gold.toLocaleString('ko-KR')}G, ${wardrobeNames[0]} 수령!`
         : `우편 ${m.gold.toLocaleString('ko-KR')}G 외 옷가지 ${extraCount}종 수령!`;
     }
-    return m.items.length > 0 && hats.length + outfits.length + costumes.length === 0
+    return m.items.length > 0 && wardrobeCount === 0
       ? `우편 ${m.gold.toLocaleString('ko-KR')}G 외 아이템 ${m.items.length}종 수령!`
       : `우편 ${m.gold.toLocaleString('ko-KR')}G 외 보상 ${extraCount}종 수령!`;
   }
-  if (m.items.length > 0 && hats.length + outfits.length + costumes.length > 0) {
+  if (m.items.length > 0 && wardrobeCount > 0) {
     return `우편 ${formatItemQtyText(m.items[0].id, m.items[0].qty)} 외 ${extraCount - 1}종 수령!`;
   }
   if (m.items.length > 1) return `우편 아이템 ${m.items.length}종 수령!`;

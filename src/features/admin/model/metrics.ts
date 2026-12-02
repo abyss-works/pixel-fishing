@@ -4,7 +4,7 @@
 import { formatEnergy } from '../../../game/content/cooking';
 import { RARITY } from '../../../game/content/rarity';
 import type { RarityId } from '../../../game/content/rarity';
-import { costumeName } from '../../wardrobe/model/wardrobe';
+import { boatSkinName, costumeName } from '../../wardrobe/model/wardrobe';
 
 /** 오늘(KST) YYYY-MM-DD, 서버의 todayKST와 같은 공식 */
 export const todayKST = (): string =>
@@ -122,6 +122,7 @@ export const EVENT_LABELS: Record<string, string> = {
   buyOutfit: '의상 구매',
   changeClothes: '옷 색 변경',
   wearCostume: '코스튬 입기',
+  wearBoatSkin: '배 스킨 적용',
   visit: '지역 첫 도달',
   coupon: '쿠폰',
   claimRelief: '지원 코드',
@@ -181,12 +182,21 @@ export function eventSummary(type: string, p: Record<string, unknown> | null | u
       const costume = s(pay.costume);
       return costume ? `${costumeName(costume)} 입기` : '코스튬 벗기';
     }
+    case 'wearBoatSkin': {
+      const boatSkin = s(pay.boatSkin);
+      return boatSkin ? `${boatSkinName(boatSkin)} 적용` : '배 스킨 해제';
+    }
     case 'visit': return `첫 도달: ${s(pay.region)}`;
     case 'coupon': return `${s(pay.code)} +${fmtNum(Number(pay.gold ?? 0))}G`;
     case 'claimRelief': return `${s(pay.code)} 지급`;
     case 'claimMail': {
       const costumes = Array.isArray(pay.costumes) ? pay.costumes.filter((id): id is string => typeof id === 'string') : [];
-      const suffix = costumes.length > 0 ? ` 코스튬 ${costumes.map(costumeName).join(' 및 ')}` : '';
+      const boatSkins = Array.isArray(pay.boatSkins) ? pay.boatSkins.filter((id): id is string => typeof id === 'string') : [];
+      const parts = [
+        costumes.length > 0 ? `코스튬 ${costumes.map(costumeName).join(' 및 ')}` : '',
+        boatSkins.length > 0 ? `배 스킨 ${boatSkins.map(boatSkinName).join(' 및 ')}` : '',
+      ].filter(Boolean);
+      const suffix = parts.length > 0 ? ` ${parts.join(' ')}` : '';
       return `우편 ${String(pay.mailId ?? '?')} +${fmtNum(Number(pay.gold ?? 0))}G${suffix}`;
     }
     case 'letter': return `"${s(pay.text).slice(0, 60)}"`;

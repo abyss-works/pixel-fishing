@@ -2,6 +2,7 @@
 // 상세 보기에서는 하단에 전체 보낸 우편 상세 표를 펼친다. 보내기는 미리보기 확인 뒤에만 열린다.
 import { useEffect, useMemo, useState } from 'react';
 import Badge from '../../../ui/Badge';
+import BoatSkinBadge from '../../../ui/BoatSkinBadge';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
 import Field from '../../../ui/Field';
@@ -21,25 +22,31 @@ import TextInput from '../../../ui/TextInput';
 import { useDialogs } from '../../../ui/useDialogs';
 import { fmtDT } from '../../../../features/admin/model/metrics';
 import {
+  BOAT_SKIN_SOURCE_LABEL,
   COSTUME_SOURCE_LABEL,
   HAT_SOURCE_LABEL,
   MAIL_PROBLEM_TEXT,
   MAX_MAIL_BATCH_TOTAL_GOLD,
   STACKABLE_ITEM_KIND_LABEL,
+  addMailBoatSkin,
   addMailCostume,
   addMailHat,
   addRecipient,
+  boatSkinDisplayName,
   costumeDisplayName,
   findStackableItem,
+  formatMailBoatSkinsSummary,
   formatMailCostumesSummary,
   formatMailHatsSummary,
   formatMailItemsSummary,
   parseRecipients,
   removeMailAttachment,
+  removeMailBoatSkin,
   removeMailCostume,
   removeMailHat,
   removeRecipient,
   resolveHatDisplay,
+  searchAttachableBoatSkins,
   searchAttachableCostumes,
   searchAttachableHats,
   searchAttachableItems,
@@ -48,7 +55,6 @@ import {
 } from '../../../../features/admin/model/mailDraft';
 import type { MailItemAttachment } from '../../../../features/admin/model/mailDraft';
 import { ITEM_CAP } from '../../../../features/inventory/model/items';
-import { OUTFIT_GRID } from '../../../../features/wardrobe/model/wardrobe';
 import { adminIdentityLookup, adminUserLabel } from '../../../../features/admin/model/adminViews';
 import { filterSentMails, sentMailStatus } from '../../../../features/admin/model/sentMailView';
 import { readAdminMails, readAdminUsers, searchAdminUsers } from '../../../../features/admin/service/queries';
@@ -73,26 +79,6 @@ const TARGET_MODE_OPTIONS: readonly { key: TargetKind; label: string }[] = [
   { key: 'users', label: '특정 플레이어' },
   { key: 'all', label: '전체 플레이어' },
 ];
-const OUTFIT_SOURCE_LABEL: Record<string, string> = {
-  starter: '기본',
-  gold: '상점',
-  event: '이벤트',
-};
-const ATTACHABLE_OUTFITS = OUTFIT_GRID.filter(o => o.source !== 'starter');
-const OUTFIT_SEARCH_LIMIT = 10;
-const outfitDisplayName = (id: string): string => OUTFIT_GRID.find(o => o.id === id)?.name ?? id;
-const formatMailOutfitsSummary = (outfits: readonly string[]): string =>
-  outfits.map(outfitDisplayName).join(' 및 ');
-function searchAttachableOutfits(query: string) {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [];
-  return ATTACHABLE_OUTFITS.filter(outfit => {
-    const sourceLabel = (OUTFIT_SOURCE_LABEL[outfit.source] ?? outfit.source).toLowerCase();
-    return outfit.name.toLowerCase().includes(needle)
-      || outfit.id.toLowerCase().includes(needle)
-      || sourceLabel.includes(needle);
-  }).slice(0, OUTFIT_SEARCH_LIMIT);
-}
 const newDraftKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export default function MailTab({ to = null }: {
@@ -131,12 +117,12 @@ export default function MailTab({ to = null }: {
   const [hatAttachments, setHatAttachments] = useState<string[]>([]);
   const [hatQuery, setHatQuery] = useState('');
   const [hatError, setHatError] = useState<string | undefined>(undefined);
-  const [outfitAttachments, setOutfitAttachments] = useState<string[]>([]);
-  const [outfitQuery, setOutfitQuery] = useState('');
-  const [outfitError, setOutfitError] = useState<string | undefined>(undefined);
   const [costumeAttachments, setCostumeAttachments] = useState<string[]>([]);
   const [costumeQuery, setCostumeQuery] = useState('');
   const [costumeError, setCostumeError] = useState<string | undefined>(undefined);
+  const [boatSkinAttachments, setBoatSkinAttachments] = useState<string[]>([]);
+  const [boatSkinQuery, setBoatSkinQuery] = useState('');
+  const [boatSkinError, setBoatSkinError] = useState<string | undefined>(undefined);
   const [idempotencyKey, setIdempotencyKey] = useState(newDraftKey);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -168,16 +154,16 @@ export default function MailTab({ to = null }: {
     target: kind === 'all' ? { kind: 'all' as const, gold } : { kind: 'users' as const, recipients: parsed.recipients },
     ...(attachments.length > 0 ? { items: attachments } : {}),
     ...(hatAttachments.length > 0 ? { hats: hatAttachments } : {}),
-    ...(outfitAttachments.length > 0 ? { outfits: outfitAttachments } : {}),
     ...(costumeAttachments.length > 0 ? { costumes: costumeAttachments } : {}),
+    ...(boatSkinAttachments.length > 0 ? { boatSkins: boatSkinAttachments } : {}),
     idempotencyKey,
   };
   const clientTotalGold = kind === 'users' ? parsed.recipients.reduce((sum, r) => sum + r.gold, 0) : null;
   const clientCapExceeded = clientTotalGold !== null && clientTotalGold > MAX_MAIL_BATCH_TOTAL_GOLD;
   const hasEmptyReward = attachments.length === 0
     && hatAttachments.length === 0
-    && outfitAttachments.length === 0
     && costumeAttachments.length === 0
+    && boatSkinAttachments.length === 0
     && (kind === 'users' ? parsed.recipients.every(r => r.gold === 0) : gold === 0);
   const inputBad = kind === 'users'
     ? parsed.badLines.length > 0 || parsed.duplicates.length > 0
@@ -198,8 +184,8 @@ export default function MailTab({ to = null }: {
     setDone(null);
     const itemsSummary = attachments.length > 0 ? formatMailItemsSummary(attachments) : '';
     const hatsSummary = hatAttachments.length > 0 ? formatMailHatsSummary(hatAttachments) : '';
-    const outfitsSummary = outfitAttachments.length > 0 ? formatMailOutfitsSummary(outfitAttachments) : '';
     const costumesSummary = costumeAttachments.length > 0 ? formatMailCostumesSummary(costumeAttachments) : '';
+    const boatSkinsSummary = boatSkinAttachments.length > 0 ? formatMailBoatSkinsSummary(boatSkinAttachments) : '';
     try {
       const result = await writeMail(op, request);
       setPlan(op === 'send' ? null : result);
@@ -215,14 +201,14 @@ export default function MailTab({ to = null }: {
           setTitle(''); setBody(''); setRecipientText(''); setAllGold('0'); setUserDefaultGold('0');
           setAttachments([]); setItemQuery(''); setItemQty(1); setItemError(undefined);
           setHatAttachments([]); setHatQuery(''); setHatError(undefined);
-          setOutfitAttachments([]); setOutfitQuery(''); setOutfitError(undefined);
           setCostumeAttachments([]); setCostumeQuery(''); setCostumeError(undefined);
+          setBoatSkinAttachments([]); setBoatSkinQuery(''); setBoatSkinError(undefined);
           setIdempotencyKey(newDraftKey());
           const itemSuffix = itemsSummary ? `. 첨부 아이템 ${itemsSummary}` : '';
           const hatSuffix = hatsSummary ? `. 첨부 모자 ${hatsSummary}` : '';
-          const outfitSuffix = outfitsSummary ? `. 첨부 의상 ${outfitsSummary}` : '';
           const costumeSuffix = costumesSummary ? `. 첨부 코스튬 ${costumesSummary}` : '';
-          setDone(`${result.sent ?? 0}통을 보냈어요. 골드 합계 ${fmtGold(result.preview?.totalGold ?? 0)}${itemSuffix}${hatSuffix}${outfitSuffix}${costumeSuffix}.`);
+          const boatSkinSuffix = boatSkinsSummary ? `. 첨부 배 스킨 ${boatSkinsSummary}` : '';
+          setDone(`${result.sent ?? 0}통을 보냈어요. 골드 합계 ${fmtGold(result.preview?.totalGold ?? 0)}${itemSuffix}${hatSuffix}${costumeSuffix}${boatSkinSuffix}.`);
         }
       }
     } catch (e) {
@@ -239,11 +225,11 @@ export default function MailTab({ to = null }: {
     if (!plan?.preview || plan.preview.capExceeded || clientCapExceeded) return;
     const itemSuffix = attachments.length > 0 ? `. 첨부 아이템 ${formatMailItemsSummary(attachments)}` : '';
     const hatSuffix = hatAttachments.length > 0 ? `. 첨부 모자 ${formatMailHatsSummary(hatAttachments)}` : '';
-    const outfitSuffix = outfitAttachments.length > 0 ? `. 첨부 의상 ${formatMailOutfitsSummary(outfitAttachments)}` : '';
     const costumeSuffix = costumeAttachments.length > 0 ? `. 첨부 코스튬 ${formatMailCostumesSummary(costumeAttachments)}` : '';
+    const boatSkinSuffix = boatSkinAttachments.length > 0 ? `. 첨부 배 스킨 ${formatMailBoatSkinsSummary(boatSkinAttachments)}` : '';
     const ok = await confirm({
       layer: 'app', title: '우편 보내기', confirmLabel: '보내기',
-      body: `${plan.preview.count}명에게 보내요. 골드 합계 ${fmtGold(plan.preview.totalGold)}${itemSuffix}${hatSuffix}${outfitSuffix}${costumeSuffix}. 보낸 우편은 되돌릴 수 없어요.`,
+      body: `${plan.preview.count}명에게 보내요. 골드 합계 ${fmtGold(plan.preview.totalGold)}${itemSuffix}${hatSuffix}${costumeSuffix}${boatSkinSuffix}. 보낸 우편은 되돌릴 수 없어요.`,
     });
     if (ok) await run('send');
   };
@@ -302,25 +288,6 @@ export default function MailTab({ to = null }: {
     edit(setHatAttachments)(removeMailHat(hatAttachments, id));
   };
 
-  const foundOutfits = searchAttachableOutfits(outfitQuery);
-  const pickOutfit = (id: string) => {
-    if (!ATTACHABLE_OUTFITS.some(o => o.id === id)) {
-      setOutfitError('첨부할 수 없는 의상이에요.');
-      return;
-    }
-    if (outfitAttachments.includes(id)) {
-      setOutfitError('이미 첨부된 의상이에요.');
-      return;
-    }
-    setOutfitError(undefined);
-    edit(setOutfitAttachments)([...outfitAttachments, id]);
-    setOutfitQuery('');
-  };
-  const removeOutfit = (id: string) => {
-    setOutfitError(undefined);
-    edit(setOutfitAttachments)(outfitAttachments.filter(entry => entry !== id));
-  };
-
   const foundCostumes = searchAttachableCostumes(costumeQuery);
   const pickCostume = (id: string) => {
     const next = addMailCostume(costumeAttachments, id);
@@ -335,6 +302,22 @@ export default function MailTab({ to = null }: {
   const removeCostume = (id: string) => {
     setCostumeError(undefined);
     edit(setCostumeAttachments)(removeMailCostume(costumeAttachments, id));
+  };
+
+  const foundBoatSkins = searchAttachableBoatSkins(boatSkinQuery);
+  const pickBoatSkin = (id: string) => {
+    const next = addMailBoatSkin(boatSkinAttachments, id);
+    if (next.error) {
+      setBoatSkinError(next.error);
+      return;
+    }
+    setBoatSkinError(undefined);
+    edit(setBoatSkinAttachments)(next.boatSkins);
+    setBoatSkinQuery('');
+  };
+  const removeBoatSkin = (id: string) => {
+    setBoatSkinError(undefined);
+    edit(setBoatSkinAttachments)(removeMailBoatSkin(boatSkinAttachments, id));
   };
 
   const recipientError = [
@@ -588,50 +571,6 @@ export default function MailTab({ to = null }: {
                 )}
               </Inset>
               <Inset as="section" tone="deep" className="flex min-w-0 flex-col gap-3 p-3">
-                <Subheading className="mb-0 text-text">의상 첨부</Subheading>
-                <Field label="의상 찾기" hint="한 번에 한 개씩 첨부돼요." error={outfitError}>
-                  <TextInput
-                    value={outfitQuery}
-                    onChange={e => { setOutfitQuery(e.target.value); setOutfitError(undefined); }}
-                    placeholder="의상 이름 또는 출처"
-                  />
-                </Field>
-                {foundOutfits.length > 0 && (
-                  <SelectList
-                    label="의상 검색 결과"
-                    items={foundOutfits}
-                    keyOf={outfit => outfit.id}
-                    selectedKey=""
-                    onSelect={pickOutfit}
-                    renderItem={outfit => (
-                      <span className="flex min-w-0 items-center gap-2">
-                        <Badge size="2xs">{OUTFIT_SOURCE_LABEL[outfit.source] ?? outfit.source}</Badge>
-                        <OutfitBadge id={outfit.id} />
-                      </span>
-                    )}
-                  />
-                )}
-                {outfitQuery.trim() !== '' && foundOutfits.length === 0 && (
-                  <Note size="xs" className="my-0">찾는 의상이 없어요.</Note>
-                )}
-                {outfitAttachments.length > 0 && (
-                  <div className="flex min-w-0 flex-wrap gap-1.5" aria-label="첨부된 의상">
-                    {outfitAttachments.map(outfitId => (
-                      <span key={outfitId} className="inline-flex min-w-0 items-center gap-1">
-                        <OutfitBadge id={outfitId} />
-                        <Button
-                          size="xs"
-                          onClick={() => removeOutfit(outfitId)}
-                          aria-label={`${outfitDisplayName(outfitId)} 첨부 빼기`}
-                        >
-                          빼기
-                        </Button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </Inset>
-              <Inset as="section" tone="deep" className="flex min-w-0 flex-col gap-3 p-3">
                 <Subheading className="mb-0 text-text">코스튬 첨부</Subheading>
                 <Field label="코스튬 찾기" hint="한 번에 한 개씩 첨부돼요." error={costumeError}>
                   <TextInput
@@ -675,6 +614,50 @@ export default function MailTab({ to = null }: {
                   </div>
                 )}
               </Inset>
+              <Inset as="section" tone="deep" className="flex min-w-0 flex-col gap-3 p-3">
+                <Subheading className="mb-0 text-text">배 스킨 첨부</Subheading>
+                <Field label="배 스킨 찾기" hint="한 번에 한 개씩 첨부돼요." error={boatSkinError}>
+                  <TextInput
+                    value={boatSkinQuery}
+                    onChange={e => { setBoatSkinQuery(e.target.value); setBoatSkinError(undefined); }}
+                    placeholder="배 스킨 이름 또는 출처"
+                  />
+                </Field>
+                {foundBoatSkins.length > 0 && (
+                  <SelectList
+                    label="배 스킨 검색 결과"
+                    items={foundBoatSkins}
+                    keyOf={skin => skin.id}
+                    selectedKey=""
+                    onSelect={pickBoatSkin}
+                    renderItem={skin => (
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Badge size="2xs">{BOAT_SKIN_SOURCE_LABEL[skin.source]}</Badge>
+                        <BoatSkinBadge id={skin.id} />
+                      </span>
+                    )}
+                  />
+                )}
+                {boatSkinQuery.trim() !== '' && foundBoatSkins.length === 0 && (
+                  <Note size="xs" className="my-0">찾는 배 스킨이 없어요.</Note>
+                )}
+                {boatSkinAttachments.length > 0 && (
+                  <div className="flex min-w-0 flex-wrap gap-1.5" aria-label="첨부된 배 스킨">
+                    {boatSkinAttachments.map(skinId => (
+                      <span key={skinId} className="inline-flex min-w-0 items-center gap-1">
+                        <BoatSkinBadge id={skinId} />
+                        <Button
+                          size="xs"
+                          onClick={() => removeBoatSkin(skinId)}
+                          aria-label={`${boatSkinDisplayName(skinId)} 첨부 빼기`}
+                        >
+                          빼기
+                        </Button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </Inset>
               </div>
             </AdminSplit>
 
@@ -686,7 +669,7 @@ export default function MailTab({ to = null }: {
             )}
             {plan?.preview && (
               <Note className="my-0">
-                {`대상 ${plan.preview.recipientCount ?? plan.preview.count}명이에요. 골드 합계 ${fmtGold(plan.preview.totalGold)}.${attachments.length > 0 ? ` 1인당 첨부 아이템 ${formatMailItemsSummary(attachments)}.` : ''}${hatAttachments.length > 0 ? ` 1인당 첨부 모자 ${formatMailHatsSummary(hatAttachments)}.` : ''}${outfitAttachments.length > 0 ? ` 1인당 첨부 의상 ${formatMailOutfitsSummary(outfitAttachments)}.` : ''}${costumeAttachments.length > 0 ? ` 1인당 첨부 코스튬 ${formatMailCostumesSummary(costumeAttachments)}.` : ''}`}
+                {`대상 ${plan.preview.recipientCount ?? plan.preview.count}명이에요. 골드 합계 ${fmtGold(plan.preview.totalGold)}.${attachments.length > 0 ? ` 1인당 첨부 아이템 ${formatMailItemsSummary(attachments)}.` : ''}${hatAttachments.length > 0 ? ` 1인당 첨부 모자 ${formatMailHatsSummary(hatAttachments)}.` : ''}${costumeAttachments.length > 0 ? ` 1인당 첨부 코스튬 ${formatMailCostumesSummary(costumeAttachments)}.` : ''}${boatSkinAttachments.length > 0 ? ` 1인당 첨부 배 스킨 ${formatMailBoatSkinsSummary(boatSkinAttachments)}.` : ''}`}
                 {plan.preview.missing.length > 0 && ` 계정이 없어 빠지는 대상 ${plan.preview.missing.length}명.`}
               </Note>
             )}
@@ -733,8 +716,8 @@ export default function MailTab({ to = null }: {
                 )}
                 {attachments.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
                 {hatAttachments.map(hatId => <HatBadge key={hatId} id={hatId} />)}
-                {outfitAttachments.map(outfitId => <OutfitBadge key={outfitId} id={outfitId} />)}
                 {costumeAttachments.map(costumeId => <CostumeBadge key={costumeId} id={costumeId} />)}
+                {boatSkinAttachments.map(skinId => <BoatSkinBadge key={skinId} id={skinId} />)}
               </div>
             </Inset>
           </AdminCard>
@@ -804,6 +787,7 @@ export default function MailTab({ to = null }: {
                   const hats = m.hats ?? [];
                   const outfits = m.outfits ?? [];
                   const costumes = m.costumes ?? [];
+                  const boatSkins = m.boatSkins ?? [];
                   return (
                     <tr key={m.id}>
                       <td className="text-2xs text-text-dim whitespace-nowrap">{fmtDT(m.createdAt)}</td>
@@ -811,12 +795,13 @@ export default function MailTab({ to = null }: {
                       <td className="text-xs">{m.title}</td>
                       <td className="text-xs text-right">{m.gold > 0 ? fmtGold(m.gold) : '-'}</td>
                       <td className="text-xs">
-                        {items.length > 0 || hats.length > 0 || outfits.length > 0 || costumes.length > 0 ? (
+                        {items.length > 0 || hats.length > 0 || outfits.length > 0 || costumes.length > 0 || boatSkins.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {items.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
                             {hats.map(hatId => <HatBadge key={hatId} id={hatId} />)}
                             {outfits.map(outfitId => <OutfitBadge key={outfitId} id={outfitId} />)}
                             {costumes.map(costumeId => <CostumeBadge key={costumeId} id={costumeId} />)}
+                            {boatSkins.map(skinId => <BoatSkinBadge key={skinId} id={skinId} />)}
                           </div>
                         ) : <span className="text-text-dim">-</span>}
                       </td>

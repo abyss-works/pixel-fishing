@@ -25,6 +25,7 @@ import type { Notify } from '../../../ui/hud/messageFeed';
 import HatBadge from '../../../ui/HatBadge';
 import OutfitBadge from '../../../ui/OutfitBadge';
 import CostumeBadge from '../../../ui/CostumeBadge';
+import BoatSkinBadge from '../../../ui/BoatSkinBadge';
 import Inset from '../../../ui/Inset';
 import ItemBadge from '../../../ui/ItemBadge';
 import ItemSprite from '../../../ui/ItemSprite';
@@ -244,6 +245,9 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                         ))}
                         {(selected.costumes ?? []).map(costumeId => (
                           <CostumeBadge key={costumeId} id={costumeId} />
+                        ))}
+                        {(selected.boatSkins ?? []).map(skinId => (
+                          <BoatSkinBadge key={skinId} id={skinId} />
                         ))}
                       </div>
                       <div className="shrink-0">

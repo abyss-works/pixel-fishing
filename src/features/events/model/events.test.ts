@@ -373,7 +373,7 @@ describe('events 모델 셀렉터', () => {
   });
 
   it('selectEventDrawView는 날짜별 보드를 라벨·기록 인원·내 줄까지 매핑한다', () => {
-    const look = { shirt: 2, pants: 7, hat: null, outfit: 'base', costume: null };
+    const look = { shirt: 2, pants: 7, hat: null, outfit: 'base', costume: null, boatSkin: null };
     const top = Array.from({ length: 10 }, (_, i) => ({
       rank: i + 1,
       userId: `u${i + 1}`,
@@ -464,7 +464,7 @@ describe('events 모델 셀렉터', () => {
     const winner = {
       rank: 1,
       nickname: '행운당첨',
-      look: { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null },
+      look: { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null, boatSkin: null },
     };
     const trioDrawn = selectEventTrioView(endedTrio, {
       ...SNAP.trio!,
@@ -535,7 +535,7 @@ describe('events 모델 셀렉터', () => {
   it('공개 당첨자의 me 플래그와 행운왕 eligibleCount(명시값·top 폴백)를 정규화한다', () => {
     const endedTrio: LiveEventSummary = { ...EV_TRIO, endsAt: '2026-11-30T21:00:00.000Z', active: false };
     const endedDraw: LiveEventSummary = { ...EV_DRAW, endsAt: '2026-11-30T21:00:00.000Z', active: false };
-    const baseLook = { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null };
+    const baseLook = { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null, boatSkin: null };
 
     const trioView = selectEventTrioView(endedTrio, {
       ...SNAP.trio!,

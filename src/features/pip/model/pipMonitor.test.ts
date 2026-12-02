@@ -265,7 +265,7 @@ describe('pipMonitor 순수 모델', () => {
   });
 
   it('아바타 외형 해석은 해역·거점과 관계없이 저장 외형을 그대로 쓴다', () => {
-    const customLook = { shirt: 10, pants: 5, outfit: 'uniform', hat: 'cap-red', costume: null };
+    const customLook = { shirt: 10, pants: 5, outfit: 'uniform', hat: 'cap-red', costume: null, boatSkin: null };
     const costumed = { ...customLook, costume: 'snowman' };
     expect(resolvePipAvatarLook(customLook, { kind: 'region', id: 'world' })).toEqual(customLook);
     expect(resolvePipAvatarLook(customLook, { kind: 'region', id: 'championship' })).toEqual(customLook);

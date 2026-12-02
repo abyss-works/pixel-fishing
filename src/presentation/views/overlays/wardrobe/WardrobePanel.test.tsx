@@ -16,6 +16,7 @@ function renderPanel(game: GameState, over: Partial<Parameters<typeof WardrobePa
     onBuyHat: vi.fn(),
     onWearHat: vi.fn(),
     onWearCostume: vi.fn(),
+    onWearBoatSkin: vi.fn(),
     onClose: vi.fn(),
     ...over,
   };
@@ -29,32 +30,44 @@ function openHatsTab(game: GameState, over: Partial<Parameters<typeof WardrobePa
   return props;
 }
 
+function openBoatSkinsTab(game: GameState, over: Partial<Parameters<typeof WardrobePanel>[0]> = {}) {
+  const props = renderPanel(game, over);
+  fireEvent.click(screen.getByRole('button', { name: '배 스킨' }));
+  return props;
+}
+
 const costumed = (over: Partial<GameState> = {}) => seed({
   costumes: ['snowman'],
-  look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman' },
+  look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'snowman', boatSkin: null },
   ...over,
 });
 
 describe('WardrobePanel(옷장 창) 탭과 옷 탭 구성', () => {
   afterEach(cleanup);
 
-  it('탭은 옷과 모자 둘이고 의상·색 탭은 없다', () => {
+  it('탭은 옷, 모자, 배 스킨 셋이고 의상·색 탭은 없다', () => {
     renderPanel(seed());
     expect(screen.getByRole('button', { name: '옷' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^모자/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '배 스킨' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '의상' })).toBeNull();
     expect(screen.queryByRole('button', { name: '색' })).toBeNull();
   });
 
-  it('옷 탭에 코스튬 카드, 의상 6칸, 프리셋 6칸, 웃옷·바지 색을 위에서 아래로 둔다', () => {
+  it('옷 탭에 보이는 코스튬 카드, 의상 6칸, 프리셋 6칸, 웃옷·바지 색을 위에서 아래로 둔다', () => {
     renderPanel(seed());
     expect(screen.getByRole('button', { name: /눈사람 코스튬 고르기/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /강태공 세트 코스튬 고르기/ })).toBeNull();
     for (const name of ['기본', '우비', '노을 조끼', '해군 제복', '숲 코트', '밤바다 두건']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${name} 의상 고르기`) })).toBeTruthy();
     }
     expect(screen.getByRole('button', { name: '밤바다 색 조합 고르기' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '웃옷 1번 색' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '바지 12번 색' })).toBeTruthy();
+    cleanup();
+
+    renderPanel(seed({ costumes: ['angler-champion'] }));
+    expect(screen.getByRole('button', { name: '강태공 세트 코스튬 고르기' })).toBeTruthy();
   });
 });
 
@@ -228,5 +241,56 @@ describe('WardrobePanel(옷장 창) 모자 상세', () => {
     openHatsTab(costumed({ hats: ['cap-red'] }));
     fireEvent.click(screen.getByRole('button', { name: '빨간 모자' }));
     expect(screen.getByText('코스튬을 벗으면 이 모습이에요')).toBeTruthy();
+  });
+});
+
+describe('WardrobePanel(옷장 창) 배 스킨 탭', () => {
+  afterEach(cleanup);
+
+  it('미보유 숨김 배 스킨은 카드를 노출하지 않고 원래 배 모습만 보인다', () => {
+    openBoatSkinsTab(seed({ boat: 3 }));
+    expect(screen.getByRole('button', { name: '원래 배 모습, 적용 중' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /강태공 뗏목/ })).toBeNull();
+    expect(screen.getByText('지금 적용 중인 모습')).toBeTruthy();
+    expect(screen.getByText(/원래 배 모습 \(3단계/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '적용 중' })).toBeDisabled();
+  });
+
+  it('배 0단계에서는 경고 안내와 배 없음 상태를 보이고 적용 버튼이 비활성이다', () => {
+    openBoatSkinsTab(seed({ boat: 0, boatSkins: ['angler-raft'] }));
+    expect(screen.getByText('배 구매 후 적용 가능')).toBeTruthy();
+    expect(screen.getByText('배 없음 (0단계)')).toBeTruthy();
+    expect(screen.getByText('아직 배가 없어 목공소에서 조각배(1단계)를 구매하면 배 스킨을 적용할 수 있어요.')).toBeTruthy();
+    expect(screen.getByText('조각배 구매 전')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '원래 배 모습, 배 없음' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '강태공 뗏목, 보유 (배 필요)' })).toBeTruthy();
+    expect(screen.getByText('조각배(1단계)를 먼저 구매해야 배 스킨을 적용할 수 있어요.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '적용 불가' })).toBeDisabled();
+  });
+
+  it('배 1단계 이상에서 보유 배 스킨을 고르면 미리보기와 적용 버튼이 활성화되고 onWearBoatSkin을 호출한다', () => {
+    const props = openBoatSkinsTab(seed({ boat: 8, boatSkins: ['angler-raft'] }));
+    expect(screen.getByText('배 스킨을 적용하면 모습만 바뀌고, 실제 배 단계의 성능과 해역 진입 조건은 그대로 유지돼요.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '강태공 뗏목, 보유 중' }));
+    expect(screen.getByText('미리 보는 모습')).toBeTruthy();
+    expect(screen.getByText('배 스킨: 강태공 뗏목')).toBeTruthy();
+    expect(screen.getByText('적용을 누르면 외형만 바뀌고 8단계 성능은 그대로 유지돼요.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '적용' }));
+    expect(props.onWearBoatSkin).toHaveBeenCalledWith('angler-raft');
+  });
+
+  it('배 스킨 적용 중에 원래 배 모습을 고르고 적용하면 null로 해제한다', () => {
+    const props = openBoatSkinsTab(seed({
+      boat: 8,
+      boatSkins: ['angler-raft'],
+      look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: 'angler-raft' },
+    }));
+    expect(screen.getByRole('button', { name: '강태공 뗏목, 적용 중' })).toBeTruthy();
+    expect(screen.getByText('지금 바다에 적용 중인 모습이에요. (8단계 성능 유지)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '적용 중' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '원래 배 모습, 기본' }));
+    fireEvent.click(screen.getByRole('button', { name: '적용' }));
+    expect(props.onWearBoatSkin).toHaveBeenCalledWith(null);
   });
 });
