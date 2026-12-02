@@ -101,6 +101,9 @@ export interface EnergyGain {
 /** 개체 n마리에서 얻는 기운(저장 단위) — 개체 하나의 산출을 한 곳에서 정한다 */
 export const energyYield = (individuals: number): number => individuals * ENERGY_PER_INDIVIDUAL;
 
+const emptyByGrade = (): Record<RarityId, number> =>
+  Object.fromEntries(RARITY_ORDER.map(r => [r, 0])) as Record<RarityId, number>;
+
 /** 지목한 개체에서 얻는 기운 — 개체 하나에서 그 등급 기운 화면 단위 1(energyYield)에 기운 획득량 보너스와 행운 배수를 반영한다 */
 export function energyGain(
   state: Pick<GameState, 'bag'>,
@@ -108,8 +111,21 @@ export function energyGain(
   energyYieldBonus = 0,
   energyLuck = 1,
 ): EnergyGain {
+  if (uids.length === 0) return { uids: [], byGrade: emptyByGrade() };
+  const scale = Math.max(0, 1 + energyYieldBonus) * Math.max(0, energyLuck);
+  const neutral = energyYieldBonus === 0 && energyLuck === 1;
+  if (uids.length === 1) {
+    const uid = uids[0];
+    const last = state.bag.length > 0 ? state.bag[state.bag.length - 1] : undefined;
+    const inst = last && last.uid === uid ? last : state.bag.find(i => i.uid === uid);
+    const fish = inst ? instanceFish(inst) : undefined;
+    const byGrade = emptyByGrade();
+    if (!inst || inst.locked || !fish) return { uids: [], byGrade };
+    byGrade[fish.rarity] = neutral ? energyYield(1) : Math.round(energyYield(1) * scale);
+    return { uids: [uid], byGrade };
+  }
   const bag = new Map(state.bag.map(i => [i.uid, i]));
-  const counts = Object.fromEntries(RARITY_ORDER.map(r => [r, 0])) as Record<RarityId, number>;
+  const counts = emptyByGrade();
   const taken: string[] = [];
   for (const uid of new Set(uids)) {
     const inst = bag.get(uid);
@@ -118,8 +134,6 @@ export function energyGain(
     counts[fish.rarity] += 1;
     taken.push(uid);
   }
-  const scale = Math.max(0, 1 + energyYieldBonus) * Math.max(0, energyLuck);
-  const neutral = energyYieldBonus === 0 && energyLuck === 1;
   const byGrade = Object.fromEntries(
     RARITY_ORDER.map(r => [
       r,
@@ -154,7 +168,24 @@ export function planOverflow(
   energyYieldBonus = 0,
   energyLuck = 1,
 ): OverflowPlan {
-  if (guest || state.boat < AUTO_ENERGY_BOAT) return { released: [...uids], gain: energyGain(state, []) };
+  if (uids.length === 0) return { released: [], gain: { uids: [], byGrade: emptyByGrade() } };
+  if (guest || state.boat < AUTO_ENERGY_BOAT) {
+    return { released: [...uids], gain: { uids: [], byGrade: emptyByGrade() } };
+  }
+  if (uids.length === 1) {
+    const uid = uids[0];
+    const last = state.bag.length > 0 ? state.bag[state.bag.length - 1] : undefined;
+    const inst = last && last.uid === uid ? last : state.bag.find(i => i.uid === uid);
+    const fish = inst ? instanceFish(inst) : undefined;
+    if (!inst || inst.locked || !fish || !energyTargetOf(state, fish.spot)) {
+      return { released: [uid], gain: { uids: [], byGrade: emptyByGrade() } };
+    }
+    const scale = Math.max(0, 1 + energyYieldBonus) * Math.max(0, energyLuck);
+    const neutral = energyYieldBonus === 0 && energyLuck === 1;
+    const byGrade = emptyByGrade();
+    byGrade[fish.rarity] = neutral ? energyYield(1) : Math.round(energyYield(1) * scale);
+    return { released: [], gain: { uids: [uid], byGrade } };
+  }
   const bag = new Map(state.bag.map(i => [i.uid, i]));
   const extractable = uids.filter(uid => {
     const inst = bag.get(uid);

@@ -16,6 +16,14 @@ export interface PatchNote {
 // 이 영역은 생성 도구가 쓴다. 직접 고치지 않는다.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: '0.22.1',
+    date: '2026-11-30',
+    summary: '북극해 수배판에서 의뢰와 토벌을 수주하지 못하던 문제를 고쳤어요',
+    notes: [
+      { tag: '수정', text: '북극해 니올레순항 수배판에서 일반 의뢰와 네임드 토벌을 수주할 수 없던 문제를 고쳤어요.', compact: '북극해 수배판 의뢰와 토벌 수주 수정' },
+    ],
+  },
+  {
     version: '0.22.0',
     date: '2026-11-30',
     summary: '북극해가 열렸어요. 옷장에서 새 의상과 코스튬을 입을 수 있어요.',

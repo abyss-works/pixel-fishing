@@ -362,7 +362,7 @@ describe('GameView 패널 초기화', () => {
     expect(screen.getByRole('button', { name: /지난 공지/ })).toHaveTextContent('1');
   });
 
-  it('활성 이벤트가 있을 때만 HUD 이벤트 버튼을 보이고, 정식 계정의 미수령·정산 보상에서만 알림 점을 켠다', () => {
+  it('HUD 이벤트 버튼은 항상 보이며, 정식 계정의 미수령·정산 보상에서만 알림 점을 켠다', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const renderView = (account: string | null) =>
       render(
@@ -393,7 +393,9 @@ describe('GameView 패널 초기화', () => {
       );
 
     renderView('dev@localhost');
-    expect(screen.queryByRole('button', { name: '이벤트' })).not.toBeInTheDocument();
+    const idleBtn = screen.getByRole('button', { name: '이벤트' });
+    expect(idleBtn).toBeInTheDocument();
+    expect(idleBtn.querySelector('[data-alert="true"]')).toBeNull();
     cleanup();
 
     eventMock.snap = {
@@ -441,7 +443,7 @@ describe('GameView 패널 초기화', () => {
     expect(accountBtn.querySelector('[data-alert="true"]')).not.toBeNull();
   });
 
-  it('진행 예정이거나 종료 시각이 지난 이벤트만 있으면 HUD 이벤트 버튼을 숨기고, 진행 중인 이벤트가 있을 때만 보인다', () => {
+  it('진행 중 이벤트가 없거나 종료·예정 이벤트만 있어도 상단 이벤트 버튼이 계속 보인다', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const renderView = () =>
       render(
@@ -501,7 +503,15 @@ describe('GameView 패널 초기화', () => {
     };
 
     renderView();
-    expect(screen.queryByRole('button', { name: '이벤트' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '이벤트' })).toBeInTheDocument();
+    cleanup();
+
+    eventMock.snap = {
+      ...eventMock.snap,
+      events: [],
+    };
+    renderView();
+    expect(screen.getByRole('button', { name: '이벤트' })).toBeInTheDocument();
     cleanup();
 
     eventMock.snap = {
