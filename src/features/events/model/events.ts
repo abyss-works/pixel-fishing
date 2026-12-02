@@ -60,6 +60,10 @@ export interface EventTrioSlotView {
   completedAt: string | null;
 }
 
+export interface EventWinnerView extends EventPublicWinner {
+  me: boolean;
+}
+
 export interface EventTrioView {
   eventId: string;
   status: 'active' | 'ended';
@@ -78,7 +82,7 @@ export interface EventTrioView {
   eligibleCount: number;
   drawn: boolean;
   drawnAt: string | null;
-  winners: readonly EventPublicWinner[];
+  winners: readonly EventWinnerView[];
 }
 
 export interface EventPodiumEntry {
@@ -212,10 +216,11 @@ export interface EventDrawView {
   attendedDays: number;
   rank: number | null;
   won: boolean;
+  eligibleCount: number;
   drawn: boolean;
   drawnAt: string | null;
   tieCount: number;
-  winners: readonly EventPublicWinner[];
+  winners: readonly EventWinnerView[];
   rewardPin: string | null;
   rewardExpiresAt: string | null;
   expiryText: string | null;
@@ -501,10 +506,11 @@ function resolveDetailStatus(
   return lifecycle === 'ended' ? 'ended' : 'active';
 }
 
-function normalizeWinner(w: EventPublicWinner): EventPublicWinner {
+function normalizeWinner(w: EventPublicWinner): EventWinnerView {
   return {
     ...w,
     nickname: w.nickname || '이름 없음',
+    me: Boolean(w.me),
     look: w.look
       ? {
           shirt: w.look.shirt,
@@ -835,6 +841,7 @@ export function selectEventDrawView(
     attendedDays: matched?.attendedDays ?? 0,
     rank: board.myRow?.rank ?? null,
     won: Boolean(matched?.won),
+    eligibleCount: matched?.eligibleCount ?? matched?.top.length ?? 0,
     drawn,
     drawnAt: matched?.drawnAt ?? null,
     tieCount: matched?.tieCount ?? 0,

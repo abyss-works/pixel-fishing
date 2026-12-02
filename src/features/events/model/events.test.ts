@@ -528,6 +528,59 @@ describe('events 모델 셀렉터', () => {
       claimedAt: null,
     });
     expect(drawDrawn.winners).toHaveLength(1);
+    expect(drawDrawn.winners[0].me).toBe(false);
+    expect(drawDrawn.eligibleCount).toBe(3);
+  });
+
+  it('공개 당첨자의 me 플래그와 행운왕 eligibleCount(명시값·top 폴백)를 정규화한다', () => {
+    const endedTrio: LiveEventSummary = { ...EV_TRIO, endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    const endedDraw: LiveEventSummary = { ...EV_DRAW, endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    const baseLook = { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null };
+
+    const trioView = selectEventTrioView(endedTrio, {
+      ...SNAP.trio!,
+      drawn: true,
+      drawnAt: NOW,
+      eligibleCount: 15,
+      winners: [
+        { rank: 1, nickname: '나야나', look: baseLook, me: true },
+        { rank: 2, nickname: '다른사람', look: baseLook, me: false },
+        { rank: 3, nickname: '미지정', look: baseLook },
+      ],
+    }, NOW);
+    expect(trioView.winners.map(w => ({ nickname: w.nickname, me: w.me }))).toEqual([
+      { nickname: '나야나', me: true },
+      { nickname: '다른사람', me: false },
+      { nickname: '미지정', me: false },
+    ]);
+
+    const drawExplicit = selectEventDrawView(endedDraw, {
+      ...SNAP.draw!,
+      drawn: true,
+      drawnAt: NOW,
+      eligibleCount: 41,
+      winners: [{ rank: 1, nickname: '나야나', look: baseLook, me: true, score: 290, attendedDays: 5 }],
+    }, NOW);
+    expect(drawExplicit.eligibleCount).toBe(41);
+    expect(drawExplicit.winners[0].me).toBe(true);
+
+    const drawZero = selectEventDrawView(endedDraw, {
+      ...SNAP.draw!,
+      drawn: true,
+      drawnAt: NOW,
+      eligibleCount: 0,
+      winners: [],
+    }, NOW);
+    expect(drawZero.eligibleCount).toBe(0);
+
+    const drawFallback = selectEventDrawView(endedDraw, {
+      ...SNAP.draw!,
+      drawn: true,
+      drawnAt: NOW,
+      winners: [{ rank: 1, nickname: '타인', look: baseLook }],
+    }, NOW);
+    expect(drawFallback.eligibleCount).toBe(SNAP.draw!.top.length);
+    expect(drawFallback.winners[0].me).toBe(false);
   });
 
   it('eventId가 일치하지 않는 state는 목록과 상세 셀렉터에서 매칭하지 않는다', () => {

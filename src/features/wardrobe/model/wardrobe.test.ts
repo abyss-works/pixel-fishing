@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HATS, OUTFITS, isAchievementHat, isEventHat } from '../../../game/content/wardrobe';
-import type { Hat, Outfit } from '../../../game/content/wardrobe';
+import { HATS, isAchievementHat, isEventHat } from '../../../game/content/wardrobe';
 import { newState } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
 import {
@@ -29,8 +28,10 @@ describe('outfitName과 OUTFIT_GRID', () => {
     expect(outfitName('base')).toBe('기본');
     expect(outfitName('nope')).toBe('기본');
   });
-  it('격자는 기본과 유료 5종으로 6칸이다', () => {
-    expect(OUTFIT_GRID.map(o => o.id)).toEqual(['base', 'raincoat', 'vest', 'uniform', 'coat', 'hood']);
+  it('격자는 기본 1종, 유료 5종, 이벤트 1종으로 7칸이다', () => {
+    expect(OUTFIT_GRID.map(o => o.id)).toEqual([
+      'base', 'raincoat', 'vest', 'uniform', 'coat', 'hood', 'angler-champion-vest',
+    ]);
   });
 });
 
@@ -48,18 +49,10 @@ describe('outfitDetail', () => {
   });
 
   it('미보유 이벤트 의상은 visibleOutfits에서 숨기고, 보유하면 노출되며 출처 문구를 반환한다', () => {
-    const eventOutfit = {
-      id: 'angler-champion-vest',
-      name: '강태공복',
-      source: 'event' as Outfit['source'],
-      price: 0,
-    };
-    const catalog: readonly Outfit[] = [...OUTFITS, eventOutfit];
+    expect(visibleOutfits(seed()).some(o => o.id === 'angler-champion-vest')).toBe(false);
+    expect(visibleOutfits(seed({ outfits: ['angler-champion-vest'] })).some(o => o.id === 'angler-champion-vest')).toBe(true);
 
-    expect(visibleOutfits(seed(), catalog).some(o => o.id === eventOutfit.id)).toBe(false);
-    expect(visibleOutfits(seed({ outfits: [eventOutfit.id] }), catalog).some(o => o.id === eventOutfit.id)).toBe(true);
-
-    const owned = outfitDetail(seed({ outfits: [eventOutfit.id] }), eventOutfit.id, catalog);
+    const owned = outfitDetail(seed({ outfits: ['angler-champion-vest'] }), 'angler-champion-vest');
     expect(owned).toMatchObject({
       name: '강태공복',
       price: 0,
@@ -72,11 +65,10 @@ describe('outfitDetail', () => {
 
     const worn = outfitDetail(
       seed({
-        outfits: [eventOutfit.id],
-        look: { shirt: 0, pants: 0, outfit: eventOutfit.id, hat: null, costume: null },
+        outfits: ['angler-champion-vest'],
+        look: { shirt: 0, pants: 0, outfit: 'angler-champion-vest', hat: null, costume: null },
       }),
-      eventOutfit.id,
-      catalog,
+      'angler-champion-vest',
     );
     expect(worn).toMatchObject({
       owned: true,
@@ -260,15 +252,9 @@ describe('hatDetail', () => {
       eventHint: '겨울 이벤트 접속 선물',
     });
 
-    const champHat: Hat = {
-      id: 'event-hat-angler-champion',
-      name: '강태공 갓',
-      color: '#ffd86b',
-      price: 0,
-      source: 'event',
-    };
-    const ownedChampHat = hatDetail(seed({ hats: [champHat.id] }), champHat.id, [...HATS, champHat]);
+    const ownedChampHat = hatDetail(seed({ hats: ['event-hat-angler-champion'] }), 'event-hat-angler-champion');
     expect(ownedChampHat).toMatchObject({
+      name: '강태공 모자',
       owned: true,
       worn: false,
       source: 'event',

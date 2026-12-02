@@ -6,6 +6,7 @@ import {
 } from '../../../../features/events/model/events';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
+import { cx } from '../../../ui/cx';
 import Inset from '../../../ui/Inset';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
@@ -102,11 +103,14 @@ export default function EventTrioDetail({
                       <Inset
                         key={`${w.rank}-${w.nickname}-${idx}`}
                         tone="light"
-                        border="gold"
+                        border={w.me ? 'accent' : 'gold'}
                         className="px-2.5 py-1.5 flex items-center gap-2"
                       >
                         <PersonSprite look={w.look} scale={2} ariaLabel={w.nickname} />
-                        <span className="text-xs font-bold text-text">{w.nickname}</span>
+                        <span className={cx('text-xs font-bold', w.me ? 'text-accent' : 'text-text')}>
+                          {w.nickname}
+                        </span>
+                        {w.me && <Badge tone="accent" size="2xs">나</Badge>}
                       </Inset>
                     ))}
                   </div>
@@ -119,9 +123,15 @@ export default function EventTrioDetail({
                 <Inset tone="light" border="gold" className="p-3 flex flex-col items-center gap-2.5 text-center">
                   <div className="inline-flex items-center gap-1.5 text-sm font-bold text-gold break-keep">
                     <PixelIcon glyph="trophy" size={16} className="shrink-0" />
-                    <span>당첨을 축하해요! 교환권은 우편함에서도 확인할 수 있어요.</span>
+                    <span>
+                      {view.rewardPin
+                        ? '당첨을 축하해요! 교환권은 우편함에서도 확인할 수 있어요.'
+                        : '당첨을 축하해요! 보상은 우편함에서 확인해 주세요.'}
+                    </span>
                   </div>
-                  <EventRewardPinBlock rewardPin={view.rewardPin} expiryText={view.expiryText} />
+                  {view.rewardPin && (
+                    <EventRewardPinBlock rewardPin={view.rewardPin} expiryText={view.expiryText} />
+                  )}
                 </Inset>
               ) : (
                 <Inset tone="deep" className="p-3 flex flex-col gap-1 text-xs text-text-dim">
@@ -149,11 +159,17 @@ export default function EventTrioDetail({
           </Inset>
         ) : view.won ? (
           <Inset tone="light" border="gold" className="p-3 flex flex-col items-center gap-2.5 text-center">
-            <div className="inline-flex items-center gap-1.5 text-base font-bold text-gold">
-              <PixelIcon glyph="trophy" size={16} />
-              <span>당첨을 축하해요</span>
+            <div className="inline-flex items-center gap-1.5 text-base font-bold text-gold break-keep">
+              <PixelIcon glyph="trophy" size={16} className="shrink-0" />
+              <span>
+                {view.rewardPin
+                  ? '당첨을 축하해요'
+                  : '당첨을 축하해요! 보상은 우편함에서 확인해 주세요.'}
+              </span>
             </div>
-            <EventRewardPinBlock rewardPin={view.rewardPin} expiryText={view.expiryText} />
+            {view.rewardPin && (
+              <EventRewardPinBlock rewardPin={view.rewardPin} expiryText={view.expiryText} />
+            )}
           </Inset>
         ) : (
           <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">

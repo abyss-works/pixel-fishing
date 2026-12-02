@@ -64,6 +64,15 @@ function eventStatusOf(
   return '진행 중';
 }
 
+function isDrawableEvent(
+  ev: Pick<AdminLiveEventRow, 'kind' | 'endsAt'>,
+  nowMs: number,
+): boolean {
+  if (ev.kind !== 'trio' && ev.kind !== 'draw') return false;
+  const endMs = Date.parse(ev.endsAt);
+  return Number.isFinite(endMs) && endMs <= nowMs;
+}
+
 function fmtKstDateTime(iso: string | null): string {
   if (!iso) return '--';
   const ms = Date.parse(iso);
@@ -147,7 +156,7 @@ export default function EventsTab() {
   };
 
   const openDrawModal = (ev: AdminLiveEventRow) => {
-    if (drawing || busyIds.has(ev.id)) return;
+    if (drawing || busyIds.has(ev.id) || !isDrawableEvent(ev, nowMs)) return;
     setDrawTarget(ev);
     setDrawCount('1');
     setDrawRewardKind('none');
@@ -231,6 +240,10 @@ export default function EventsTab() {
       .split(/\r?\n/)
       .map(line => line.trim())
       .filter(Boolean);
+    if (rewardPins.length > 0 && rewardPins.length < count) {
+      setDrawFailure(`교환권 번호는 당첨 인원(${count}명) 이상 입력하거나 모두 비워 주세요.`);
+      return;
+    }
 
     const hasExpiresInput = drawExpiresInput.trim() !== '';
     const expiresIso = hasExpiresInput ? localInputToIso(drawExpiresInput) : null;
@@ -366,7 +379,7 @@ export default function EventsTab() {
                               조기 종료
                             </Button>
                           )}
-                          {(status === '종료' || status === '비활성') && (
+                          {isDrawableEvent(ev, nowMs) && (
                             <Button
                               size="xs"
                               disabled={!granted || rowBusy || drawing}

@@ -65,13 +65,33 @@ function LuckRankTab({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             <span className="text-xs font-bold text-text">최종 발표</span>
-            {tieDrawn && <Badge tone="gold" size="2xs">동점 추첨 선정</Badge>}
-            {tieDrawn && view.winners[0] && (
-              <span className="text-xs font-bold text-gold truncate">{view.winners[0].nickname}</span>
+            {view.eligibleCount > 0 && (
+              <span className="text-2xs text-text-dim whitespace-nowrap">
+                총 {fmtNum(view.eligibleCount)}명 참여
+              </span>
             )}
+            {tieDrawn && <Badge tone="gold" size="2xs">동점 추첨 선정</Badge>}
           </div>
           <Button size="xs" onClick={onReplay}>다시 보기</Button>
         </div>
+        {view.winners.length > 0 && (
+          <Inset tone="base" className="p-2.5 flex flex-wrap items-center gap-2" aria-label="당첨자 발표">
+            {view.winners.map((w, idx) => (
+              <Inset
+                key={`${w.rank}-${w.nickname}-${idx}`}
+                tone="light"
+                border={w.me ? 'accent' : 'gold'}
+                className="px-2.5 py-1.5 flex items-center gap-2"
+              >
+                <PersonSprite look={w.look} scale={2} ariaLabel={w.nickname} />
+                <span className={cx('text-xs font-bold', w.me ? 'text-accent' : 'text-text')}>
+                  {w.nickname}
+                </span>
+                {w.me && <Badge tone="accent" size="2xs">나</Badge>}
+              </Inset>
+            ))}
+          </Inset>
+        )}
         <EventPodium podium={view.podium} scoreIcon="clover" />
         {view.won && (
           <Inset tone="light" border="gold" className="p-3 flex flex-col items-center gap-2.5 text-center">

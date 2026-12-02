@@ -496,7 +496,8 @@ describe('EventsModal', () => {
         drawnAt: NOW,
         eligibleCount: 25,
         winners: [
-          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null } },
+          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null }, me: true },
+          { rank: 2, nickname: '다른당첨자', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null }, me: false },
         ],
       },
     });
@@ -518,7 +519,12 @@ describe('EventsModal', () => {
     flush(1050);
 
     await waitFor(() => expect(screen.getByLabelText('당첨자 발표')).toBeInTheDocument());
-    expect(within(screen.getByLabelText('당첨자 발표')).getByText('내캐릭터')).toBeInTheDocument();
+    const announceBox = screen.getByLabelText('당첨자 발표');
+    const myWinnerName = within(announceBox).getByText('내캐릭터');
+    expect(myWinnerName.className).toContain('text-accent');
+    expect(within(announceBox).getByText('나')).toBeInTheDocument();
+    const otherWinnerName = within(announceBox).getByText('다른당첨자');
+    expect(otherWinnerName.className).not.toContain('text-accent');
     expect(screen.getByText('당첨을 축하해요! 교환권은 우편함에서도 확인할 수 있어요.')).toBeInTheDocument();
     expect(screen.getByText('1234567890123456')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '번호 복사' })).toBeInTheDocument();
@@ -527,6 +533,53 @@ describe('EventsModal', () => {
     // 다시 보기를 누르면 찌 개봉 연출이 다시 표시된다
     fireEvent.click(screen.getByRole('button', { name: '다시 보기' }));
     expect(screen.getByRole('button', { name: '찌 당겨 결과 보기' })).toBeInTheDocument();
+  });
+
+  it('삼총사 무PIN 당첨(골드·모자 등)이면 빈 교환권 복사 상자 없이 축하와 우편함 안내만 표시한다', async () => {
+    window.localStorage.setItem('pf-event-revealed-v1', JSON.stringify(['ev-trio']));
+    const endedTrio = { ...SAMPLE_SNAP.events[0], endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    apiMock.readEvents.mockResolvedValue({
+      ...SAMPLE_SNAP,
+      events: [endedTrio],
+      trio: {
+        ...SAMPLE_SNAP.trio!,
+        won: true,
+        drawn: true,
+        drawnAt: NOW,
+        rewardPin: null,
+        rewardExpiresAt: null,
+        winners: [
+          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null }, me: true },
+        ],
+      },
+    });
+    renderModal();
+
+    await waitFor(() => expect(screen.getByText('삼총사를 낚아라')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /삼총사를 낚아라/ }));
+    expect(screen.getByText('당첨을 축하해요! 보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '번호 복사' })).toBeNull();
+    expect(screen.queryByLabelText('교환권 바코드')).toBeNull();
+    cleanup();
+
+    // 진행 중 무PIN 당첨 상태도 빈 복사 상자를 렌더하지 않는다
+    apiMock.readEvents.mockResolvedValue({
+      ...SAMPLE_SNAP,
+      trio: {
+        ...SAMPLE_SNAP.trio!,
+        won: true,
+        drawn: false,
+        rewardPin: null,
+        rewardExpiresAt: null,
+      },
+    });
+    renderModal();
+
+    await waitFor(() => expect(screen.getByText('삼총사를 낚아라')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /삼총사를 낚아라/ }));
+    expect(screen.getByText('당첨을 축하해요! 보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '번호 복사' })).toBeNull();
+    expect(screen.queryByLabelText('교환권 바코드')).toBeNull();
   });
 
   it('삼총사 추첨 발표 후 미당첨 응모자와 미달성자에게 각 안내 문구를 보여 준다', async () => {
@@ -606,9 +659,13 @@ describe('EventsModal', () => {
         ...SAMPLE_SNAP.draw!,
         drawn: true,
         drawnAt: NOW,
+        eligibleCount: 37,
         tieCount: 2,
         won: true,
-        winners: [{ rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null }, score: 290, attendedDays: 5 }],
+        winners: [
+          { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null }, me: true, score: 290, attendedDays: 5 },
+          { rank: 2, nickname: '공동후보', look: { shirt: 1, pants: 2, hat: null, outfit: 'base', costume: null }, me: false, score: 290, attendedDays: 5 },
+        ],
         rewardPin: '555566667777',
         rewardExpiresAt: '2026-12-31T14:59:59.000Z',
         claimedAt: null,
@@ -630,6 +687,11 @@ describe('EventsModal', () => {
     flush(1050);
 
     await waitFor(() => expect(screen.getByText('동점 추첨 선정')).toBeInTheDocument());
+    expect(screen.getByText('총 37명 참여')).toBeInTheDocument();
+    const luckAnnounce = screen.getByLabelText('당첨자 발표');
+    expect(within(luckAnnounce).getByText('내캐릭터').className).toContain('text-accent');
+    expect(within(luckAnnounce).getByText('나')).toBeInTheDocument();
+    expect(within(luckAnnounce).getByText('공동후보').className).not.toContain('text-accent');
     expect(screen.getByText('공동 1위 후보 가운데 추첨으로 최종 1위가 정해졌어요.')).toBeInTheDocument();
     expect(screen.getByText('천하제일 행운왕 1위를 축하해요! 보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
     expect(screen.getByText('555566667777')).toBeInTheDocument();

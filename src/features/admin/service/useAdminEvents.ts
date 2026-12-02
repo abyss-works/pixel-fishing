@@ -24,6 +24,9 @@ export function useAdminEvents(granted: boolean, selectedEventId: string | null)
     await Promise.all([
       client.invalidateQueries({ queryKey: adminKeys.events() }),
       client.invalidateQueries({ queryKey: adminKeys.eventDraws(eventId) }),
+      ...(request.op === 'draw'
+        ? [client.invalidateQueries({ queryKey: adminKeys.mails })]
+        : []),
     ]);
     return result;
   };
