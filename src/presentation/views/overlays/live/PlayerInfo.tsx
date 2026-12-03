@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { AppError, fail } from '../../../../core/errors';
 import { GUEST_LOCK_TEXT, guestLock } from '../../../../features/display/model/menuLock';
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import { accountLockState } from '../../../../features/account/service/accountActions';
@@ -104,9 +103,8 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
       const warn = await work();
       if (warn) sendNotice(setToast, { kind: 'system.modalRejected', text: warn });
     } catch (err) {
-      if (err instanceof AppError && err.kind === 'outdated') {
-        fail(err);
-        return;
+      if (err instanceof Error && err.name === 'AppError' && (err as { kind?: unknown }).kind === 'outdated') {
+        throw err;
       }
       sendNotice(setToast, { kind: 'system.modalRejected', text: '요청을 보내지 못했어요. 연결을 확인해 주세요.' });
     } finally {
