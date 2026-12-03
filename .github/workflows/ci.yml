@@ -7,7 +7,7 @@ on:
   push:
     branches: [main, dev]
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 # dev와 PR은 새 커밋/이벤트가 오면 이전 실행을 취소한다. main은 취소하지 않는다.
 concurrency:
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   # 단위 테스트는 파일을 둘로 나눠 동시에 돌린다. 한 파일은 한쪽에서만 돌고, 이 작업을 기다리는 작업은 두 쪽이 모두 통과해야 진행한다.
   unit:
-    if: !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
+    if: !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -36,7 +36,7 @@ jobs:
       - run: pnpm test --shard=${{ matrix.shard }}/2
 
   db:
-    if: !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
+    if: !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
       - run: pnpm run test:db
 
   static:
-    if: !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
+    if: !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +85,7 @@ jobs:
           "
 
   governance:
-    if: !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
+    if: !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -215,7 +215,30 @@ jobs:
           git rev-parse --verify "${PR_BASE_SHA}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "${PR_BASE_SHA}"
           git rev-parse --verify "${PR_HEAD_SHA}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
       - name: Run PR policy check
-        run: node .github/scripts/pr-policy-check.mjs
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          has_script=0
+          has_policy=0
+          git cat-file -e "${PR_BASE_SHA}:.github/scripts/pr-policy-check.mjs" 2>/dev/null && has_script=1 || true
+          git cat-file -e "${PR_BASE_SHA}:.github/pr-policy.json" 2>/dev/null && has_policy=1 || true
+
+          if [ "${has_script}" -eq 1 ] && [ "${has_policy}" -eq 1 ]; then
+            trusted_dir="/tmp/pr-policy-trusted"
+            rm -rf "${trusted_dir}"
+            mkdir -p "${trusted_dir}"
+            trap 'rm -rf "${trusted_dir}"' EXIT
+            git show "${PR_BASE_SHA}:.github/scripts/pr-policy-check.mjs" > "${trusted_dir}/pr-policy-check.mjs"
+            git show "${PR_BASE_SHA}:.github/pr-policy.json" > "${trusted_dir}/pr-policy.json"
+            POLICY_PATH="${trusted_dir}/pr-policy.json" node "${trusted_dir}/pr-policy-check.mjs" --policy "${trusted_dir}/pr-policy.json"
+          elif [ "${has_script}" -eq 0 ] && [ "${has_policy}" -eq 0 ]; then
+            echo "pr-policy: base commit lacks policy files (bootstrap PR); falling back to workspace head version."
+            node .github/scripts/pr-policy-check.mjs
+          else
+            echo "pr-policy: partial policy files on base commit (${PR_BASE_SHA}); failing closed." >&2
+            exit 1
+          fi
 
   release-gate:
     name: release-gate
@@ -275,12 +298,13 @@ jobs:
   gate:
     name: gate
     needs: [unit, db, static, governance, pr-policy, release-gate]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate unified gate
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_COMMIT_MSG: ${{ github.event.head_commit.message }}
           RESULT_UNIT: ${{ needs.unit.result }}
@@ -292,9 +316,10 @@ jobs:
         run: |
           node -e '
             const eventName = process.env.EVENT_NAME || "";
+            const ref = process.env.GITHUB_REF || "";
             const baseRef = process.env.BASE_REF || "";
             const headCommitMsg = process.env.HEAD_COMMIT_MSG || "";
-            if (eventName === "push" && headCommitMsg.startsWith("ci(k8s):")) {
+            if (eventName === "push" && ref === "refs/heads/dev" && headCommitMsg.startsWith("ci(k8s):")) {
               console.log("Skipping gate for stage-tag automation commit.");
               process.exit(0);
             }

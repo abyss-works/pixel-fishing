@@ -66,6 +66,9 @@
     "vite.config.ts",
     "vitest.db.config.ts",
     "tsconfig*.json",
+    "**/tsconfig*.json",
+    "src/platform/adapters/auth.ts",
+    "tools/ci/**",
     ".oxlintrc.json",
     "src/version.ts",
     "CHANGELOG.md",
@@ -85,7 +88,8 @@
     "api/_server/securityHeaders.test.ts",
     "api/_data/catchEventGuard.test.ts",
     "api/_server/legalDocs.test.ts",
-    "tools/sprite-draft/spriteRules.test.ts"
+    "tools/sprite-draft/spriteRules.test.ts",
+    "tools/ci/prPolicyCheck.test.ts"
   ],
   "generatedFiles": [
     "src/game/content/patchnotes.ts",

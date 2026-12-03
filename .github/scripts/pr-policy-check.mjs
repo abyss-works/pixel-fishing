@@ -83,7 +83,11 @@ export function classifyPath(filePath, policy) {
   return 'yellow';
 }
 
-function isReleaseOrHotfixBranch(headRef) {
+function canEditGeneratedFiles(input, isExternal) {
+  const headRef = input.headRef ?? '';
+  if (!isExternal && headRef === 'main' && input.baseRef === 'dev') {
+    return true;
+  }
   return (
     headRef === 'dev' ||
     headRef.startsWith('chore/release-') ||
@@ -213,7 +217,7 @@ export function evaluatePrPolicy(input, policy) {
   }
 
   const touchedGenerated = touchedPaths.filter((p) => generatedSet.has(p));
-  if (touchedGenerated.length > 0 && !isReleaseOrHotfixBranch(input.headRef ?? '')) {
+  if (touchedGenerated.length > 0 && !canEditGeneratedFiles(input, isExternal)) {
     errors.push(
       `Generated file(s) cannot be edited on branch '${input.headRef}': ${touchedGenerated.join(', ')}. Use a release or hotfix branch.`,
     );
@@ -333,6 +337,17 @@ function runGit(args) {
   });
 }
 
+function resolvePolicyPath(argv, env) {
+  const idx = argv.indexOf('--policy');
+  if (idx !== -1 && argv[idx + 1]) {
+    return resolve(argv[idx + 1]);
+  }
+  if (env.POLICY_PATH) {
+    return resolve(env.POLICY_PATH);
+  }
+  return new URL('../pr-policy.json', import.meta.url);
+}
+
 function main() {
   const eventPath = process.env.GITHUB_EVENT_PATH;
   if (!eventPath) {
@@ -347,7 +362,7 @@ function main() {
     process.exit(1);
   }
 
-  const policyPath = new URL('../pr-policy.json', import.meta.url);
+  const policyPath = resolvePolicyPath(process.argv.slice(2), process.env);
   const policy = JSON.parse(readFileSync(policyPath, 'utf8'));
 
   const baseSha = pr.base?.sha ?? '';

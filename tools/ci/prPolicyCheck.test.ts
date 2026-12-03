@@ -38,6 +38,8 @@ describe('matchGlob', () => {
     expect(matchGlob('api/_server/main.ts', 'api/*.ts')).toBe(false);
     expect(matchGlob('tsconfig.app.json', 'tsconfig*.json')).toBe(true);
     expect(matchGlob('api/tsconfig.json', 'tsconfig*.json')).toBe(false);
+    expect(matchGlob('api/tsconfig.json', '**/tsconfig*.json')).toBe(true);
+    expect(matchGlob('tsconfig.json', '**/tsconfig*.json')).toBe(true);
     expect(matchGlob('Dockerfile', 'Dockerfile')).toBe(true);
     expect(matchGlob('admin/Dockerfile', 'Dockerfile')).toBe(false);
   });
@@ -52,6 +54,9 @@ describe('classifyPath', () => {
     expect(classifyPath('src/game/rules/integrity.ts', policy)).toBe('red');
     expect(classifyPath('api/account.ts', policy)).toBe('red');
     expect(classifyPath('src/features/account/login.ts', policy)).toBe('red');
+    expect(classifyPath('api/tsconfig.json', policy)).toBe('red');
+    expect(classifyPath('src/platform/adapters/auth.ts', policy)).toBe('red');
+    expect(classifyPath('tools/ci/prPolicyCheck.test.ts', policy)).toBe('red');
   });
 
   it('classifies green paths including display/sound features and normal views', () => {
@@ -363,6 +368,33 @@ describe('evaluatePrPolicy', () => {
       );
       expect(okResult.ok).toBe(true);
     }
+
+    const internalMainToDevSync = evaluatePrPolicy(
+      makeInput({
+        baseRef: 'dev',
+        headRef: 'main',
+        fileStatuses: [
+          { status: 'M', path: 'CHANGELOG.md' },
+          { status: 'M', path: 'src/game/content/patchnotes.ts' },
+        ],
+      }),
+      policy,
+    );
+    expect(internalMainToDevSync.ok).toBe(true);
+
+    const externalMainToDev = evaluatePrPolicy(
+      makeInput({
+        author: 'wsk0715',
+        authorAssociation: 'NONE',
+        isFork: true,
+        baseRef: 'dev',
+        headRef: 'main',
+        fileStatuses: [{ status: 'M', path: 'CHANGELOG.md' }],
+      }),
+      policy,
+    );
+    expect(externalMainToDev.ok).toBe(false);
+    expect(externalMainToDev.errors.some((e: string) => e.includes('Generated file'))).toBe(true);
   });
 });
 
