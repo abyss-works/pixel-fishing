@@ -86,6 +86,9 @@ describe('GET /api/events 및 이벤트 1·2 액션', () => {
     expect(guestRes.headers['cache-control']).toBe('private, no-store');
     expect(guestRes.body).toMatchObject({
       now: NOW,
+      trioById: {},
+      championshipById: {},
+      drawById: {},
       trio: null,
       championship: null,
       draw: null,
@@ -152,17 +155,24 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
     const snap = await callEvents(userToken(memberFast));
     expect(snap.status).toBe(200);
     const body = snap.body as {
+      trioById: Record<string, {
+        eventId: string;
+        slots: Array<{ fishId: string; form: string; completed: boolean; completedAt: string | null }>;
+        completedAt: string | null;
+      }>;
       trio: {
         eventId: string;
         slots: Array<{ fishId: string; form: string; completed: boolean; completedAt: string | null }>;
         completedAt: string | null;
       } | null;
     };
-    expect(body.trio?.eventId).toBe('evt-trio-pond');
-    expect(body.trio?.slots[0]).toMatchObject({ fishId: 'crucian', form: 'normal', completed: true });
-    expect(body.trio?.slots[0].completedAt).not.toBeNull();
-    expect(body.trio?.slots[1]).toMatchObject({ fishId: 'minnow', form: 'variant', completed: false, completedAt: null });
-    expect(body.trio?.completedAt).toBeNull();
+    const trioState = body.trioById['evt-trio-pond'];
+    expect(trioState?.eventId).toBe('evt-trio-pond');
+    expect(trioState?.slots[0]).toMatchObject({ fishId: 'crucian', form: 'normal', completed: true });
+    expect(trioState?.slots[0].completedAt).not.toBeNull();
+    expect(trioState?.slots[1]).toMatchObject({ fishId: 'minnow', form: 'variant', completed: false, completedAt: null });
+    expect(trioState?.completedAt).toBeNull();
+    expect(body.trio).toEqual(trioState);
   });
 
   it('이벤트 2(championship) 입퇴장·Lv20 페이싱·전용어획·저금통 정산·한정모자 지급·정규표 비오염을 검증한다', async () => {
@@ -270,11 +280,22 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
     const memberSnap = await callEvents(userToken(uid));
     expect(memberSnap.status).toBe(200);
     expect(memberSnap.body).toMatchObject({
+      championshipById: {
+        'evt-champ-live': {
+          eventId: 'evt-champ-live',
+          score: EVENT_FISH[0].score * 2,
+          catches: 2,
+          rank: 1,
+          participantCount: 1,
+          hatsGranted: [EVENT_HAT_IDS.normal],
+        },
+      },
       championship: {
         eventId: 'evt-champ-live',
         score: EVENT_FISH[0].score * 2,
         catches: 2,
         rank: 1,
+        participantCount: 1,
         hatsGranted: [EVENT_HAT_IDS.normal],
       },
     });

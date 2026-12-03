@@ -4,7 +4,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminKeys } from './queryKeys';
-import { useAdminEvents } from './useAdminEvents';
+import { useAdminEventDraws, useAdminEvents } from './useAdminEvents';
 
 const mocks = vi.hoisted(() => ({
   readEvents: vi.fn(),
@@ -125,5 +125,98 @@ describe('useAdminEvents', () => {
     });
     await waitFor(() => expect(result.current.eventsQuery.data?.[0]?.title).toBe('삼총사 3'));
     await waitFor(() => expect(result.current.drawsQuery.data?.[0]?.id).toBe(3));
+  });
+
+  it('생성 및 수정 요청 뒤 이벤트 목록과 해당 이벤트 추첨 캐시를 무효화하고 단독 추첨 조회 훅이 동작한다', async () => {
+    let listVersion = 0;
+    let drawVersion = 0;
+    mocks.readEvents.mockImplementation(async () => [{
+      id: 'ev-new',
+      kind: 'trio',
+      title: `신규 ${++listVersion}`,
+      description: '설명',
+      startsAt: '2026-12-01T00:00:00Z',
+      endsAt: '2026-12-10T00:00:00Z',
+      active: true,
+      config: { targets: [{ fishId: 'salmon', form: 'normal' }] },
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+    }]);
+    mocks.readEventDraws.mockImplementation(async () => [{
+      id: ++drawVersion,
+      eventId: 'ev-new',
+      userId: 'u-1',
+      nickname: '바다친구',
+      rewardKind: 'costume',
+      rewardId: 'snowman',
+      rewardQty: 1,
+      gold: 0,
+      rewardPin: null,
+      rewardExpiresAt: null,
+      mailId: 10,
+      seed: 'seed-2',
+      drawnBy: 'admin-1',
+      createdAt: '2026-12-11T00:00:00Z',
+    }]);
+    mocks.writeEvent.mockResolvedValue({ event: { id: 'ev-new' } });
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => ({
+      events: useAdminEvents(true, 'ev-new'),
+      standaloneDraws: useAdminEventDraws(true, 'ev-new'),
+    }), { wrapper: wrapperWith(client) });
+
+    await waitFor(() => expect(result.current.events.eventsQuery.data?.[0]?.title).toBe('신규 1'));
+    await waitFor(() => expect(result.current.standaloneDraws.data?.[0]?.id).toBe(1));
+
+    await act(async () => {
+      await result.current.events.createEvent({
+        id: 'ev-new',
+        kind: 'trio',
+        title: '생성 제목',
+        description: '생성 설명',
+        startsAt: '2026-12-01T00:00:00Z',
+        endsAt: '2026-12-10T00:00:00Z',
+        active: true,
+        config: { targets: [{ fishId: 'salmon', form: 'normal' }] },
+      });
+    });
+    expect(mocks.writeEvent).toHaveBeenLastCalledWith({
+      op: 'create',
+      id: 'ev-new',
+      kind: 'trio',
+      title: '생성 제목',
+      description: '생성 설명',
+      startsAt: '2026-12-01T00:00:00Z',
+      endsAt: '2026-12-10T00:00:00Z',
+      active: true,
+      config: { targets: [{ fishId: 'salmon', form: 'normal' }] },
+    });
+    await waitFor(() => expect(result.current.events.eventsQuery.data?.[0]?.title).toBe('신규 2'));
+    await waitFor(() => expect(result.current.standaloneDraws.data?.[0]?.id).toBe(2));
+
+    await act(async () => {
+      await result.current.events.updateEvent({
+        id: 'ev-new',
+        title: '수정 제목',
+        description: '수정 설명',
+        startsAt: '2026-12-01T00:00:00Z',
+        endsAt: '2026-12-11T00:00:00Z',
+        active: false,
+        config: { targets: [{ fishId: 'salmon', form: 'normal' }] },
+      });
+    });
+    expect(mocks.writeEvent).toHaveBeenLastCalledWith({
+      op: 'update',
+      id: 'ev-new',
+      title: '수정 제목',
+      description: '수정 설명',
+      startsAt: '2026-12-01T00:00:00Z',
+      endsAt: '2026-12-11T00:00:00Z',
+      active: false,
+      config: { targets: [{ fishId: 'salmon', form: 'normal' }] },
+    });
+    await waitFor(() => expect(result.current.events.eventsQuery.data?.[0]?.title).toBe('신규 3'));
+    await waitFor(() => expect(result.current.standaloneDraws.data?.[0]?.id).toBe(3));
   });
 });

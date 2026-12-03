@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { AccountLockState } from '../../../../features/display/model/menuLock';
 import {
   EVENTS_GATE_COPY,
@@ -8,6 +8,7 @@ import {
   selectEventTrioView,
 } from '../../../../features/events/model/events';
 import { useEvents } from '../../../../features/events/service/useEvents';
+import { emitHitSound } from '../../../../features/sound/service/soundEvents';
 import type { GameState } from '../../../../game/rules/logic';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
@@ -47,6 +48,10 @@ export default function EventsModal({
 }) {
   const { snap, loaded, failed, offline, refresh } = useEvents({ enabled: accountState === 'account' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const handlePullSfx = useCallback(() => {
+    emitHitSound('perfect');
+  }, []);
 
   const selectedEvent = snap?.events.find(e => e.id === selectedId) ?? null;
 
@@ -111,34 +116,46 @@ export default function EventsModal({
 
     if (selectedEvent) {
       if (selectedEvent.kind === 'trio') {
-        return (
-          <EventTrioDetail
-            key={selectedEvent.id}
-            view={selectEventTrioView(selectedEvent, snap.trio, snap.now)}
-            onBack={() => setSelectedId(null)}
-          />
-        );
+        const trioView = selectEventTrioView(snap, selectedEvent.id);
+        if (trioView) {
+          return (
+            <EventTrioDetail
+              key={selectedEvent.id}
+              view={trioView}
+              onPullSfx={handlePullSfx}
+              onBack={() => setSelectedId(null)}
+            />
+          );
+        }
+      } else if (selectedEvent.kind === 'championship') {
+        const champView = selectEventChampionshipView(snap, selectedEvent.id, game, undefined, nickname);
+        if (champView) {
+          return (
+            <EventTourneyDetail
+              key={selectedEvent.id}
+              view={champView}
+              busy={busy}
+              onEnterZone={() => onEnterEventZone(selectedEvent.id)}
+              onLeaveZone={onLeaveEventZone}
+              onSettle={() => onSettleEventReward(selectedEvent.id)}
+              onPullSfx={handlePullSfx}
+              onBack={() => setSelectedId(null)}
+            />
+          );
+        }
+      } else {
+        const drawView = selectEventDrawView(snap, selectedEvent.id, undefined, nickname);
+        if (drawView) {
+          return (
+            <EventLuckDetail
+              key={selectedEvent.id}
+              view={drawView}
+              onPullSfx={handlePullSfx}
+              onBack={() => setSelectedId(null)}
+            />
+          );
+        }
       }
-      if (selectedEvent.kind === 'championship') {
-        return (
-          <EventTourneyDetail
-            key={selectedEvent.id}
-            view={selectEventChampionshipView(selectedEvent, snap.championship, game, snap.now, nickname)}
-            busy={busy}
-            onEnterZone={() => onEnterEventZone(selectedEvent.id)}
-            onLeaveZone={onLeaveEventZone}
-            onSettle={() => onSettleEventReward(selectedEvent.id)}
-            onBack={() => setSelectedId(null)}
-          />
-        );
-      }
-      return (
-        <EventLuckDetail
-          key={selectedEvent.id}
-          view={selectEventDrawView(selectedEvent, snap.draw, snap.now, nickname)}
-          onBack={() => setSelectedId(null)}
-        />
-      );
     }
 
     const items = selectEventList(snap, accountState);
@@ -174,7 +191,7 @@ export default function EventsModal({
               </div>
             </div>
             <span className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs font-bold text-gold whitespace-nowrap">
-              {item.remainingText}
+              {item.remainingText || (item.hasAlert ? '열어 보기' : '')}
               <PixelIcon glyph="caretRight" size={12} className="text-text-dim" />
             </span>
           </Frame>

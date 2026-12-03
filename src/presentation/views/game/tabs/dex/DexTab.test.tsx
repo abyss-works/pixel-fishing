@@ -11,7 +11,7 @@ const mockEventDex = vi.hoisted(() => ({
 
 vi.mock('../../../../../features/events/service/useEvents', () => ({
   useEvents: () => ({
-    snap: mockEventDex.value ? { now: '2026-11-28T00:00:00Z', events: [], trio: null, championship: null, draw: null, eventDex: mockEventDex.value } : null,
+    snap: mockEventDex.value ? { now: '2026-11-28T00:00:00Z', events: [], trioById: {}, championshipById: {}, drawById: {}, eventDex: mockEventDex.value } : null,
     loaded: true,
     failed: false,
     offline: false,

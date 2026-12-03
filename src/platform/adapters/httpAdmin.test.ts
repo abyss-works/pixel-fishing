@@ -133,10 +133,15 @@ describe('HttpAdmin', () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'bad-window' }), { status: 400 }));
     await expect(admin.writeNotice({ op: 'end', id: 7 })).rejects.toThrow('공지 end 실패: 400 bad-window');
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ event: { id: 'ev-1' }, seed: 's1', eligibleCount: 5, draws: [] }), { status: 200 }));
-    await expect(admin.writeEvent({ op: 'draw', eventId: 'ev-1', count: 3, seed: 's1' })).resolves.toEqual({
+    await expect(admin.writeEvent({ op: 'draw', eventId: 'ev-1', count: 3, rewardKind: 'costume', rewardId: 'angler-champion', seed: 's1' })).resolves.toEqual({
       event: { id: 'ev-1' }, seed: 's1', eligibleCount: 5, draws: [],
     });
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({ op: 'draw', eventId: 'ev-1', count: 3, seed: 's1' }));
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({ op: 'draw', eventId: 'ev-1', count: 3, rewardKind: 'costume', rewardId: 'angler-champion', seed: 's1' }));
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'championship-overlap' }), { status: 409 }));
+    await expect(admin.writeEvent({
+      op: 'create', id: 'ev-c2', kind: 'championship', title: '대회', description: '',
+      startsAt: '2030-03-01T00:00:00.000Z', endsAt: '2030-03-05T00:00:00.000Z',
+    })).rejects.toMatchObject({ status: 409, code: 'championship-overlap' });
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'bad-event' }), { status: 400 }));
     await expect(admin.writeEvent({ op: 'end', id: 'ev-1' })).rejects.toThrow('이벤트 end 실패: 400 bad-event');
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ coupon: { code: 'C1' } }), { status: 200 }));

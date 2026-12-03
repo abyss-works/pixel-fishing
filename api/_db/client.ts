@@ -9,6 +9,16 @@ import { describeDbError } from './errors.js';
 /** 저장 모듈 함수가 받는 실행 객체. 풀 기반 db와 트랜잭션 연결 모두 이 타입이다. */
 export type Executor = NodePgDatabase;
 
+const ACTIVE_TRANSACTIONS = new WeakSet<Executor>();
+
+/** 이미 withTransaction 안에 있으면 그 실행 객체를 그대로 쓰고, 풀 기반 실행 객체면 새 트랜잭션으로 감싼다. */
+export function inTransaction<T>(db: Executor, work: (tx: Executor) => Promise<T>): Promise<T> {
+  if (ACTIVE_TRANSACTIONS.has(db) || typeof db.transaction !== 'function') {
+    return work(db);
+  }
+  return db.transaction(tx => work(tx));
+}
+
 export interface Database {
   db: Executor;
   pool: pg.Pool;
@@ -33,7 +43,9 @@ export function createDatabase(config: PoolConfig): Database {
       throw error;
     }
     try {
-      const result = await work(drizzle({ client }));
+      const tx = drizzle({ client });
+      ACTIVE_TRANSACTIONS.add(tx);
+      const result = await work(tx);
       // 작업이 오류를 삼켜 트랜잭션이 중단된 상태면 COMMIT은 ROLLBACK으로 끝난다. 이를 성공으로 반환하지 않는다.
       const committed = await client.query('commit');
       if (committed.command === 'ROLLBACK') throw new Error('Transaction was rolled back instead of committed');

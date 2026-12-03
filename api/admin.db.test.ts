@@ -931,6 +931,199 @@ describe('관리자 조치', () => {
     });
   });
 
+  it('라이브 이벤트 선수권 기간 중복(409), 추첨 완료 수정 잠금(409), 가변 슬롯(1..5), 코스튬·배 스킨 추첨을 검증한다', async () => {
+    const post = (q: string, body: unknown) => callAdmin({ q }, userToken(ADMIN), 'POST', body);
+
+    // 1) 선수권 1회차 생성 후 겹치는 활성 2회차 차단(409 championship-overlap), 비겹침 2회차는 200
+    expect(await post('events', {
+      op: 'create',
+      id: 'evt-champ-s1',
+      kind: 'championship',
+      title: '선수권 1회차',
+      description: '1회차',
+      startsAt: '2032-01-01T00:00:00.000Z',
+      endsAt: '2032-01-10T00:00:00.000Z',
+      active: true,
+    })).toMatchObject({ status: 200 });
+
+    expect(await post('events', {
+      op: 'create',
+      id: 'evt-champ-overlap',
+      kind: 'championship',
+      title: '선수권 겹침',
+      description: '겹침',
+      startsAt: '2032-01-05T00:00:00.000Z',
+      endsAt: '2032-01-15T00:00:00.000Z',
+      active: true,
+    })).toMatchObject({ status: 409, body: { error: 'championship-overlap' } });
+
+    expect(await post('events', {
+      op: 'create',
+      id: 'evt-champ-s2',
+      kind: 'championship',
+      title: '선수권 2회차',
+      description: '2회차',
+      startsAt: '2032-01-10T00:00:00.000Z',
+      endsAt: '2032-01-20T00:00:00.000Z',
+      active: true,
+    })).toMatchObject({ status: 200 });
+
+    // 2) trio 1..5 슬롯 허용 및 0개·중복 거부
+    expect(await post('events', {
+      op: 'create',
+      id: 'evt-trio-bad-empty',
+      kind: 'trio',
+      title: '빈 슬롯',
+      description: '오류',
+      startsAt: '2032-02-01T00:00:00.000Z',
+      endsAt: '2032-02-10T00:00:00.000Z',
+      active: true,
+      config: { targets: [] },
+    })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
+
+    expect(await post('events', {
+      op: 'create',
+      id: 'evt-trio-bad-dup',
+      kind: 'trio',
+      title: '중복 슬롯',
+      description: '오류',
+      startsAt: '2032-02-01T00:00:00.000Z',
+      endsAt: '2032-02-10T00:00:00.000Z',
+      active: true,
+      config: {
+        targets: [
+          { fishId: 'crucian', form: 'normal' },
+          { fishId: 'crucian', form: 'normal' },
+        ],
+      },
+    })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
+
+    expect(await post('events', {
+      op: 'create',
+      id: 'evt-trio-costume',
+      kind: 'trio',
+      title: '단일 슬롯 코스튬',
+      description: '1종',
+      startsAt: '2020-01-01T00:00:00.000Z',
+      endsAt: '2020-01-10T00:00:00.000Z',
+      active: true,
+      config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
+    })).toMatchObject({ status: 200 });
+
+    await env.client.query(
+      `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
+       values ('evt-trio-costume', $1, '{"crucian:normal":1}'::jsonb, '2020-01-02T00:00:00.000Z')`,
+      [PLAYER],
+    );
+
+    // 3) costume 추첨 실행 -> mails.costumes 저장 확인
+    const costumeDraw = await post('events', {
+      op: 'draw',
+      id: 'evt-trio-costume',
+      count: 1,
+      rewardKind: 'costume',
+      rewardId: 'angler-champion',
+    });
+    expect(costumeDraw).toMatchObject({
+      status: 200,
+      body: {
+        draws: [expect.objectContaining({
+          userId: PLAYER,
+          rewardKind: 'costume',
+          rewardId: 'angler-champion',
+          rewardQty: 1,
+        })],
+      },
+    });
+    const costumeMailId = (costumeDraw.body as { draws: { mailId: number }[] }).draws[0].mailId;
+    const costumeMail = await env.client.query<{ costumes: unknown; boat_skins: unknown }>(
+      `select costumes, boat_skins from public.mails where id = $1`,
+      [costumeMailId],
+    );
+    expect(costumeMail.rows[0]).toEqual({ costumes: ['angler-champion'], boat_skins: [] });
+
+    // 4) 추첨 완료 이벤트 수정: 제목·설명·노출 변경 200 vs 기간·설정 변경 409 already-drawn
+    expect(await post('events', {
+      op: 'update',
+      id: 'evt-trio-costume',
+      title: '단일 슬롯 코스튬(종료)',
+      description: '발표 완료',
+      startsAt: '2020-01-01T00:00:00.000Z',
+      endsAt: '2020-01-10T00:00:00.000Z',
+      active: false,
+      config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
+    })).toMatchObject({ status: 200, body: { event: { title: '단일 슬롯 코스튬(종료)', active: false } } });
+
+    expect(await post('events', {
+      op: 'update',
+      id: 'evt-trio-costume',
+      title: '단일 슬롯 코스튬(종료)',
+      description: '발표 완료',
+      startsAt: '2020-01-01T00:00:00.000Z',
+      endsAt: '2020-01-11T00:00:00.000Z',
+      active: false,
+      config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
+    })).toMatchObject({ status: 409, body: { error: 'already-drawn' } });
+
+    expect(await post('events', {
+      op: 'update',
+      id: 'evt-trio-costume',
+      title: '단일 슬롯 코스튬(종료)',
+      description: '발표 완료',
+      startsAt: '2020-01-01T00:00:00.000Z',
+      endsAt: '2020-01-10T00:00:00.000Z',
+      active: false,
+      config: { targets: [{ fishId: 'minnow', form: 'normal' }] },
+    })).toMatchObject({ status: 409, body: { error: 'already-drawn' } });
+
+    // 5) boatSkin 추첨 실행 -> mails.boat_skins 저장 확인
+    expect(await post('events', {
+      op: 'create',
+      id: 'evt-trio-boat',
+      kind: 'trio',
+      title: '배 스킨 추첨',
+      description: '배 스킨',
+      startsAt: '2020-02-01T00:00:00.000Z',
+      endsAt: '2020-02-10T00:00:00.000Z',
+      active: true,
+      config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
+    })).toMatchObject({ status: 200 });
+    await env.client.query(
+      `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
+       values ('evt-trio-boat', $1, '{"crucian:normal":1}'::jsonb, '2020-02-02T00:00:00.000Z')`,
+      [PLAYER],
+    );
+    const boatDraw = await post('events', {
+      op: 'draw',
+      id: 'evt-trio-boat',
+      count: 1,
+      rewardKind: 'boatSkin',
+      rewardId: 'angler-raft',
+    });
+    expect(boatDraw).toMatchObject({
+      status: 200,
+      body: {
+        draws: [expect.objectContaining({
+          userId: PLAYER,
+          rewardKind: 'boatSkin',
+          rewardId: 'angler-raft',
+          rewardQty: 1,
+        })],
+      },
+    });
+    const boatMailId = (boatDraw.body as { draws: { mailId: number }[] }).draws[0].mailId;
+    const boatMail = await env.client.query<{ costumes: unknown; boat_skins: unknown }>(
+      `select costumes, boat_skins from public.mails where id = $1`,
+      [boatMailId],
+    );
+    expect(boatMail.rows[0]).toEqual({ costumes: [], boat_skins: ['angler-raft'] });
+
+    // 정리
+    for (const id of ['evt-champ-s1', 'evt-champ-s2', 'evt-trio-costume', 'evt-trio-boat']) {
+      expect(await post('events', { op: 'delete', id })).toMatchObject({ status: 200 });
+    }
+  });
+
   it('동적 쿠폰 CRUD(아이템·기간·수량 제한)와 정적 쿠폰 보호를 검증한다', async () => {
     const post = (q: string, body: unknown) => callAdmin({ q }, userToken(ADMIN), 'POST', body);
 

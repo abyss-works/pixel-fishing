@@ -1591,4 +1591,67 @@ describe('테스트 데이터베이스', () => {
       }
     });
   });
+
+  describe('event_draws 보상 종류 6종 확장 (0072)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    it('costume과 boatSkin을 허용하고 미정의 종류를 거부하며 다운/업 라운드트립이 동작한다', async () => {
+      const uid = randomUUID();
+      const eventId = `mig-0072-${uid.slice(0, 8)}`;
+      await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, false)`, [uid, `${uid}@example.test`]);
+      await client.query(
+        `insert into public.live_events (id, kind, title, starts_at, ends_at)
+         values ($1, 'trio', '0072 테스트', '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z')`,
+        [eventId],
+      );
+
+      for (const kind of ['none', 'gold', 'item', 'hat', 'costume', 'boatSkin']) {
+        await client.query(
+          `insert into public.event_draws (event_id, user_id, reward_kind) values ($1, $2, $3)`,
+          [eventId, uid, kind],
+        );
+      }
+      await expect(client.query(
+        `insert into public.event_draws (event_id, user_id, reward_kind) values ($1, $2, 'invalid')`,
+        [eventId, uid],
+      )).rejects.toMatchObject({ code: '23514' });
+
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, false)`, [uid, `${uid}@example.test`]);
+        await other.query(
+          `insert into public.live_events (id, kind, title, starts_at, ends_at)
+           values ($1, 'trio', '0072 라운드트립', '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z')`,
+          [eventId],
+        );
+        await other.query(
+          `insert into public.event_draws (event_id, user_id, reward_kind, reward_id, reward_qty)
+           values ($1, $2, 'costume', 'angler-champion', 1), ($1, $2, 'boatSkin', 'angler-raft', 1)`,
+          [eventId, uid],
+        );
+
+        await other.query(migration('0072_event_draws_reward_kinds.down.sql'));
+        await expect(other.query(
+          `insert into public.event_draws (event_id, user_id, reward_kind) values ($1, $2, 'costume')`,
+          [eventId, uid],
+        )).rejects.toMatchObject({ code: '23514' });
+        await expect(other.query(
+          `insert into public.event_draws (event_id, user_id, reward_kind) values ($1, $2, 'boatSkin')`,
+          [eventId, uid],
+        )).rejects.toMatchObject({ code: '23514' });
+
+        await other.query(migration('0072_event_draws_reward_kinds.sql'));
+        await other.query(
+          `insert into public.event_draws (event_id, user_id, reward_kind, reward_id, reward_qty)
+           values ($1, $2, 'costume', 'angler-champion', 1), ($1, $2, 'boatSkin', 'angler-raft', 1)`,
+          [eventId, uid],
+        );
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
 });

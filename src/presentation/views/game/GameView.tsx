@@ -48,7 +48,7 @@ import EventHudButton from '../overlays/events/EventHudButton';
 import MobileEventHudButton from '../overlays/events/MobileEventHudButton';
 import EventsModal from '../overlays/events/EventsModal';
 import { hasEventsAlert } from '../../../features/events/model/events';
-import { useEvents } from '../../../features/events/service/useEvents';
+import { useEvents, useRevealedEventIds } from '../../../features/events/service/useEvents';
 import { clearEventReturn, readEventReturn, rememberEventReturn } from '../../../features/events/service/eventReturnSpot';
 import MailboxModal from '../overlays/mailbox/MailboxModal';
 import FriendsModal from '../overlays/friends/FriendsModal';
@@ -225,6 +225,7 @@ export default function GameView(props: GameViewProps) {
   const { guild } = useGuild(props.account !== null);
   const accountState = accountLockState(props.account, props.accountFailed);
   const { snap: eventsSnap } = useEvents({ enabled: true });
+  useRevealedEventIds();
   const eventsAlert = hasEventsAlert(eventsSnap, accountState);
   const progress = props.guestProgress;
   // 길드 보너스는 서버가 적용한다. 화면은 서버가 알려 준 레벨과 효과를 보이기만 한다(스탯 창 보너스 탭, 가방 칸)
