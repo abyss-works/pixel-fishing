@@ -1,6 +1,7 @@
 // 운영 상태(opsHealth) 데이터 계층 단위 테스트 — DB 크기·활성 연결 fallback·임계 경보·Zero-PII를 검증한다.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Executor } from '../_db/client.js';
+import * as idleQueue from '../_server/idleQueue.js';
 import { readOpsHealth } from './opsHealth.js';
 
 describe('readOpsHealth', () => {
@@ -153,5 +154,36 @@ describe('readOpsHealth', () => {
       ['idle-settle-slow', 'warn'],
       ['idle-queue-backlog', 'warn'],
     ]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('readIdleSettleMetrics가 2,000ms를 초과하면 null로 Fail-open 처리하고 타이머를 정리한다', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(idleQueue, 'readIdleSettleMetrics').mockImplementation(() => new Promise(() => {}));
+
+    let callIdx = 0;
+    const execute = vi.fn(async () => {
+      callIdx += 1;
+      if (callIdx <= 2) return { rows: [] };
+      if (callIdx === 3) return { rows: [{ size_bytes: '4096' }] };
+      return { rows: [{ active_connections: '1' }] };
+    });
+    const db = { execute } as unknown as Executor;
+    const pool = { totalCount: 1, idleCount: 1, waitingCount: 0, options: { max: 10 } };
+
+    const pending = readOpsHealth(db, pool, {
+      days: 7,
+      onlineCount: 0,
+      slowRequests: [],
+    });
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    const report = await pending;
+    expect(report.idleSettle).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

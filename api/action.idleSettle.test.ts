@@ -734,7 +734,7 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
 
       const res = await callIdleAction({ type: 'settleIdle', keepActive: false });
       expect(res.statusCode).toBe(426);
-      expect(res.body).toEqual({ error: 'version-mismatch', server: APP_VERSION });
+      expect(res.body).toEqual({ error: 'client_upgrade_required', server: APP_VERSION });
 
       // DB 체크포인트와 Valkey 큐 전진은 이미 안전하게 커밋됐고 분산 잠금도 해제돼야 한다
       expect(mocks.dbState!.commitCalls).toBe(1);
@@ -1024,6 +1024,73 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
       const result = (settleRes.body as { result: { catches: number } }).result;
       expect(result.catches).toBeGreaterThan(0);
       expect(await readIdleQueue(UID, { env: 'local', client: mocks.redis })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('20시간 방치 + 6,000마리 만재 가방 상태에서 handler로 분할 정산을 완료하며 각 슬라이스가 3,000ms 이내로 끝난다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
+    const startedAtMs = nowMs - 20 * 60 * 60 * 1000;
+    const bag6000 = Array.from({ length: 6_000 }, (_, i) => ({
+      uid: `full-bag-${i}`,
+      fishId: 'crucian',
+      form: 'normal' as const,
+      size: 10 + (i % 50),
+      caughtAt: new Date(startedAtMs - 1_000).toISOString(),
+      spot: 'pond' as const,
+      judgment: 'auto' as const,
+      locked: false,
+    }));
+    mocks.dbState!.state = {
+      ...mocks.dbState!.state,
+      boat: 1,
+      rod: 10,
+      bag: bag6000,
+    };
+
+    vi.useFakeTimers({ now: nowMs, toFake: ['Date'] });
+    try {
+      await advanceIdleQueue(UID, {
+        spotId: 'pond',
+        startedAtMs,
+        lastProcessedAtMs: startedAtMs,
+        accumulatedSummary: null,
+        updatedAtMs: startedAtMs,
+      }, { env: 'local', client: mocks.redis });
+
+      let hasMore = true;
+      let slices = 0;
+      let totalCatches = 0;
+      let finalSummary: AwaySummary | undefined;
+      const sliceDurationsMs: number[] = [];
+
+      while (hasMore && slices < 20) {
+        slices += 1;
+        const t0 = performance.now();
+        const res = await callIdleAction({ type: 'settleIdle', keepActive: false, supportsSlice: true });
+        const elapsedMs = performance.now() - t0;
+        sliceDurationsMs.push(elapsedMs);
+
+        expect(res.statusCode).toBe(200);
+        expect(elapsedMs).toBeLessThan(3_000);
+
+        const result = (res.body as {
+          result: { catches: number; hasMore?: boolean; summary?: AwaySummary };
+        }).result;
+        expect(result.catches).toBeGreaterThan(0);
+        expect(result.catches).toBeLessThanOrEqual(IDLE_SETTLE_MAX_CATCHES_PER_SLICE);
+        totalCatches += result.catches;
+        finalSummary = result.summary;
+        hasMore = result.hasMore === true;
+      }
+
+      expect(hasMore).toBe(false);
+      expect(slices).toBeGreaterThanOrEqual(2);
+      expect(finalSummary?.catches).toBe(totalCatches);
+      expect(await readIdleQueue(UID, { env: 'local', client: mocks.redis })).toBeNull();
+      expect(Math.max(...sliceDurationsMs)).toBeLessThan(3_000);
     } finally {
       vi.useRealTimers();
     }

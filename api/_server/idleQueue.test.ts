@@ -17,6 +17,7 @@ import {
   startIdleQueue,
   touchIdleQueueCatch,
 } from './idleQueue.js';
+import { DEFAULT_MAX_IDLE_WINDOW_MS } from '../../src/game/rules/awaySettle.js';
 import type { IdleQueueRedisLike } from './idleQueue.js';
 
 function createMemoryRedis(): IdleQueueRedisLike & {
@@ -531,10 +532,38 @@ describe('idleQueue (Valkey 무상태 방치 큐)', () => {
     const base = createMemoryRedis();
     const evalMock = vi.fn(async (script: string, _numkeys: number, ...args: (string | number)[]) => {
       const key = String(args[0]);
-      const expected = Number(args[1]);
       const raw = base.store.get(key)?.value;
       if (!raw) return 0;
-      const parsed = JSON.parse(raw) as { startedAtMs?: unknown; frozenAtMs?: unknown };
+      const parsed = JSON.parse(raw) as {
+        startedAtMs?: unknown;
+        lastProcessedAtMs?: unknown;
+        frozenAtMs?: unknown;
+        accumulatedSummary?: unknown;
+      };
+      if (script.includes('string.gsub')) {
+        const startedAt = Number(parsed.startedAtMs);
+        const lastProcessed = Number(parsed.lastProcessedAtMs);
+        const reqFrozen = Number(args[1]);
+        const maxWindow = Number(args[2]);
+        const ttl = Number(args[3]);
+        const cap = Math.min(reqFrozen, startedAt + maxWindow);
+        const curFrozen = typeof parsed.frozenAtMs === 'number' && Number.isFinite(parsed.frozenAtMs) && parsed.frozenAtMs > 0
+          ? parsed.frozenAtMs
+          : null;
+        const nextFrozen = curFrozen !== null ? Math.min(curFrozen, cap) : cap;
+        const hasSummary = parsed.accumulatedSummary !== undefined && parsed.accumulatedSummary !== null;
+        if (nextFrozen <= lastProcessed && !hasSummary) {
+          base.store.delete(key);
+          return 1;
+        }
+        const stripped = raw
+          .replace(/,"frozenAtMs":[^,}]+/, '')
+          .replace(/"frozenAtMs":[^,}]+,/, '');
+        const updated = `${stripped.slice(0, -1)},"frozenAtMs":${JSON.stringify(nextFrozen)}}`;
+        base.store.set(key, { value: updated, ttl });
+        return 1;
+      }
+      const expected = Number(args[1]);
       if (Number(parsed.startedAtMs) !== expected) return 0;
       let payload = String(args[2]);
       const curFrozen = typeof parsed.frozenAtMs === 'number' && Number.isFinite(parsed.frozenAtMs) && parsed.frozenAtMs > 0
@@ -577,5 +606,144 @@ describe('idleQueue (Valkey 무상태 방치 큐)', () => {
       updatedAtMs: 19_000,
     }, { ...evalOpts, expectedStartedAtMs: 10_000 })).toBe(true);
     expect((await readIdleQueue('u2', evalOpts))?.frozenAtMs).toBe(16_000);
+  });
+
+  it('freezeIdleQueue eval 경로는 동일 세대의 전진된 정산 필드를 보존하며 frozenAtMs만 원자 적용한다', async () => {
+    const base = createMemoryRedis();
+    const evalMock = vi.fn(async (script: string, numkeys: number, ...args: (string | number)[]) => {
+      expect(numkeys).toBe(1);
+      expect(script).toContain('cjson.decode');
+      expect(script).toContain('string.gsub');
+      const key = String(args[0]);
+      const raw = base.store.get(key)?.value;
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw) as {
+        startedAtMs?: unknown;
+        lastProcessedAtMs?: unknown;
+        frozenAtMs?: unknown;
+        accumulatedSummary?: unknown;
+      };
+      const startedAt = Number(parsed.startedAtMs);
+      const lastProcessed = Number(parsed.lastProcessedAtMs);
+      const reqFrozen = Number(args[1]);
+      const maxWindow = Number(args[2]);
+      const ttl = Number(args[3]);
+      const cap = Math.min(reqFrozen, startedAt + maxWindow);
+      const curFrozen = typeof parsed.frozenAtMs === 'number' && Number.isFinite(parsed.frozenAtMs) && parsed.frozenAtMs > 0
+        ? parsed.frozenAtMs
+        : null;
+      const nextFrozen = curFrozen !== null ? Math.min(curFrozen, cap) : cap;
+      const hasSummary = parsed.accumulatedSummary !== undefined && parsed.accumulatedSummary !== null;
+      if (nextFrozen <= lastProcessed && !hasSummary) {
+        base.store.delete(key);
+        return 1;
+      }
+      const stripped = raw
+        .replace(/,"frozenAtMs":[^,}]+/, '')
+        .replace(/"frozenAtMs":[^,}]+,/, '');
+      const updated = `${stripped.slice(0, -1)},"frozenAtMs":${JSON.stringify(nextFrozen)}}`;
+      base.store.set(key, { value: updated, ttl });
+      return 1;
+    });
+    const client: IdleQueueRedisLike = { ...base, eval: evalMock };
+    const opts = { env: 'prod', client };
+
+    const summary = {
+      from: '2026-12-03T00:00:00.000Z',
+      to: '2026-12-03T01:00:00.000Z',
+      awayMs: 3_600_000,
+      catches: 4_000,
+      value: 12_000,
+      fame: 800,
+      perHour: { catches: 4_000, value: 12_000, fame: 800 },
+      grades: [],
+      variants: { count: 0, share: 0 },
+      newFish: [],
+      released: { count: 0, value: 0 },
+      extracted: { count: 0, energy: { common: 0, rare: 0, epic: 0, legendary: 0 } },
+      bagFullAfterMs: null,
+      spot: 'pond' as const,
+    };
+
+    await advanceIdleQueue('u1', {
+      spotId: 'pond',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 3_601_000,
+      accumulatedSummary: summary,
+      rngState: 0x12345678,
+      catchIndex: 4_000,
+      updatedAtMs: 3_601_000,
+    }, opts);
+
+    expect(await freezeIdleQueue('u1', 5_000_000, opts)).toBe(true);
+    expect(evalMock).toHaveBeenCalledTimes(1);
+    expect(evalMock).toHaveBeenCalledWith(
+      expect.any(String),
+      1,
+      idleQueueKey('u1', 'prod'),
+      5_000_000,
+      DEFAULT_MAX_IDLE_WINDOW_MS,
+      IDLE_QUEUE_TTL_SEC,
+    );
+
+    // 최신 정산 필드(lastProcessedAtMs, rngState, catchIndex, accumulatedSummary 빈 배열 포함)가 그대로 보존되고 frozenAtMs만 적용된다
+    const afterFreeze = await readIdleQueue('u1', opts);
+    expect(afterFreeze).toEqual({
+      spotId: 'pond',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 3_601_000,
+      accumulatedSummary: summary,
+      rngState: 0x12345678,
+      catchIndex: 4_000,
+      frozenAtMs: 5_000_000,
+      updatedAtMs: 3_601_000,
+    });
+    expect(Array.isArray(afterFreeze?.accumulatedSummary?.newFish)).toBe(true);
+    expect(Array.isArray(afterFreeze?.accumulatedSummary?.grades)).toBe(true);
+  });
+
+  it('freezeIdleQueue eval 경로는 이미 전진 완료되고 누적 요약이 없으면 키를 원자적으로 삭제한다', async () => {
+    const base = createMemoryRedis();
+    const evalMock = vi.fn(async (script: string, _numkeys: number, ...args: (string | number)[]) => {
+      expect(script).toContain("redis.call('del', KEYS[1])");
+      const key = String(args[0]);
+      const raw = base.store.get(key)?.value;
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw) as {
+        startedAtMs?: unknown;
+        lastProcessedAtMs?: unknown;
+        frozenAtMs?: unknown;
+        accumulatedSummary?: unknown;
+      };
+      const startedAt = Number(parsed.startedAtMs);
+      const lastProcessed = Number(parsed.lastProcessedAtMs);
+      const reqFrozen = Number(args[1]);
+      const maxWindow = Number(args[2]);
+      const cap = Math.min(reqFrozen, startedAt + maxWindow);
+      const curFrozen = typeof parsed.frozenAtMs === 'number' && Number.isFinite(parsed.frozenAtMs) && parsed.frozenAtMs > 0
+        ? parsed.frozenAtMs
+        : null;
+      const nextFrozen = curFrozen !== null ? Math.min(curFrozen, cap) : cap;
+      const hasSummary = parsed.accumulatedSummary !== undefined && parsed.accumulatedSummary !== null;
+      if (nextFrozen <= lastProcessed && !hasSummary) {
+        base.store.delete(key);
+        return 1;
+      }
+      return 0;
+    });
+    const client: IdleQueueRedisLike = { ...base, eval: evalMock };
+    const opts = { env: 'prod', client };
+
+    await advanceIdleQueue('u1', {
+      spotId: 'pond',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 10_000,
+      accumulatedSummary: null,
+      updatedAtMs: 10_000,
+    }, opts);
+
+    expect(await freezeIdleQueue('u1', 10_000, opts)).toBe(true);
+    expect(evalMock).toHaveBeenCalledTimes(1);
+    expect(await readIdleQueue('u1', opts)).toBeNull();
   });
 });

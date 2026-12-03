@@ -63,7 +63,22 @@ export interface OpsHealthReport {
 }
 
 const MAX_SLOW_LIST = 20;
+const IDLE_SETTLE_METRICS_TIMEOUT_MS = 2_000;
 const roundMb = (bytes: number): number => Math.round((bytes / 1_048_576) * 10) / 10;
+
+async function readIdleSettleMetricsWithTimeout(): Promise<IdleSettleMetricsSnapshot | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      readIdleSettleMetrics().catch(() => null),
+      new Promise<null>(resolve => {
+        timer = setTimeout(() => resolve(null), IDLE_SETTLE_METRICS_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 async function readDbSizeBytes(db: Executor): Promise<number | null> {
   try {
@@ -100,7 +115,7 @@ export async function readOpsHealth(
     readWsMetrics(db, opts.days),
     readDbSizeBytes(db),
     readActiveConnections(db),
-    opts.idleSettle !== undefined ? Promise.resolve(opts.idleSettle) : readIdleSettleMetrics(),
+    opts.idleSettle !== undefined ? Promise.resolve(opts.idleSettle) : readIdleSettleMetricsWithTimeout(),
   ]);
 
   const mem = process.memoryUsage();

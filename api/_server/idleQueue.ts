@@ -278,12 +278,61 @@ export async function touchIdleQueueCatch(
   }, { ...opts, expectedStartedAtMs: current.startedAtMs });
 }
 
+const FREEZE_IDLE_QUEUE_LUA = `
+local raw = redis.call('get', KEYS[1])
+if not raw then return 0 end
+local ok, parsed = pcall(cjson.decode, raw)
+if not ok or type(parsed) ~= 'table' then return 0 end
+local startedAt = tonumber(parsed.startedAtMs)
+local lastProcessed = tonumber(parsed.lastProcessedAtMs)
+if not startedAt or not lastProcessed then return 0 end
+local reqFrozen = tonumber(ARGV[1])
+local maxWindow = tonumber(ARGV[2])
+local ttl = tonumber(ARGV[3])
+if not reqFrozen or not maxWindow or not ttl then return 0 end
+local cap = math.min(reqFrozen, startedAt + maxWindow)
+local curFrozen = tonumber(parsed.frozenAtMs)
+local nextFrozen = cap
+if curFrozen and curFrozen > 0 and curFrozen == curFrozen and curFrozen ~= math.huge then
+  nextFrozen = math.min(curFrozen, cap)
+end
+local hasSummary = parsed.accumulatedSummary ~= nil and parsed.accumulatedSummary ~= cjson.null
+if nextFrozen <= lastProcessed and not hasSummary then
+  redis.call('del', KEYS[1])
+  return 1
+end
+local stripped = string.gsub(raw, ',"frozenAtMs":[^,}]+', '', 1)
+stripped = string.gsub(stripped, '"frozenAtMs":[^,}]+,', '', 1)
+local updated = string.sub(stripped, 1, -2) .. ',"frozenAtMs":' .. cjson.encode(nextFrozen) .. '}'
+redis.call('set', KEYS[1], updated, 'EX', ttl)
+return 1
+`;
+
 /** 이동·이벤트 구역 진입 시 미정산 구간이 남아 있으면 상한만 동결하고, 잔여가 없으면 큐를 정리한다 */
 export async function freezeIdleQueue(
   uid: string,
   frozenAtMs: number,
   opts?: IdleQueueOptions,
 ): Promise<boolean> {
+  const client = resolveClient(opts);
+  if (!client) return false;
+  if (typeof client.eval === 'function') {
+    const key = idleQueueKey(uid, opts?.env);
+    try {
+      const res = await client.eval(
+        FREEZE_IDLE_QUEUE_LUA,
+        1,
+        key,
+        frozenAtMs,
+        DEFAULT_MAX_IDLE_WINDOW_MS,
+        IDLE_QUEUE_TTL_SEC,
+      );
+      return Number(res) === 1;
+    } catch (err) {
+      warnRedisOnce('idle-queue-freeze', err);
+      return false;
+    }
+  }
   const current = await readIdleQueue(uid, opts);
   if (!current) return false;
   const capMs = Math.min(frozenAtMs, current.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS);

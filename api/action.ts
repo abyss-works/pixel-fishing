@@ -1471,7 +1471,7 @@ async function route(req: Req, res: Res): Promise<void> {
     && (action.type === 'settleIdle' || action.type === 'stopIdle')
     && action.supportsSlice !== true
   ) {
-    throw new ApiError(426, 'version-mismatch', { body: { server: APP_VERSION } });
+    throw new ApiError(426, 'client_upgrade_required', { body: { server: APP_VERSION } });
   }
   const patch: StatePatch = {
     version: nextVersion, baseVersion: readVersion,
