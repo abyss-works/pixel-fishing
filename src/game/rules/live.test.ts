@@ -1,9 +1,15 @@
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import {
   CHAT_MAX_LENGTH, CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS,
-  GLOBAL_CHAT_COOLDOWN_MS, LIVE_MAX_LENGTH, LIVE_MOVE_MS, MAX_NOTICES, NOTICE_BODY_MAX, NOTICE_TITLE_MAX,
+  GLOBAL_CHAT_COOLDOWN_MS, LIVE_AOI_DX, LIVE_AOI_DY,
+  LIVE_BACKPRESSURE_DROP_BYTES, LIVE_BACKPRESSURE_TERMINATE_BYTES,
+  LIVE_MAX_CONNECTIONS_PER_GUEST, LIVE_MAX_CONNECTIONS_PER_POD,
+  LIVE_MAX_GUEST_CONNECTIONS_PER_POD, LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD,
+  LIVE_MAX_LENGTH, LIVE_MOVE_MS, LIVE_WORLD_WRAP_X,
+  MAX_NOTICES, NOTICE_BODY_MAX, NOTICE_TITLE_MAX,
   chatRate, chatText, formatIdle, glidePosition, globalChatCooldown, idleSinceOf,
-  isNoticeActive, isNoticeEnded, nextGlide, normalizeNoticeDraft, parseClientMessage,
+  isNoticeActive, isNoticeEnded, isWithinLiveAoi, nextGlide, normalizeNoticeDraft,
+  parseClientMessage, wrappedDeltaX,
   type ChatLine, type ChatRoom, type ClientMessage, type NoticeItem, type Presence, type ServerMessage,
 } from './live';
 
@@ -548,5 +554,39 @@ describe('glide 경계(동서 원통)', () => {
     // 경계를 넘어도 좌표는 연속이다 — 11520을 지나 11532 근처에서 끝난다(화면 사본이 12로 감싼다)
     expect(prev).toBeGreaterThan(W);
     expect(prev - W).toBeLessThanOrEqual(12);
+  });
+});
+
+describe('실시간 연결 상한·AoI·백프레셔 규칙', () => {
+  it('연결 상한·AoI·백프레셔 기본 상수가 정의된 값과 일치한다', () => {
+    expect(LIVE_MAX_CONNECTIONS_PER_GUEST).toBe(2);
+    expect(LIVE_MAX_CONNECTIONS_PER_POD).toBe(500);
+    expect(LIVE_MAX_GUEST_CONNECTIONS_PER_POD).toBe(100);
+    expect(LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD).toBe(20);
+    expect(LIVE_AOI_DX).toBe(1600);
+    expect(LIVE_AOI_DY).toBe(900);
+    expect(LIVE_WORLD_WRAP_X).toBe(11_520);
+    expect(LIVE_BACKPRESSURE_DROP_BYTES).toBe(65_536);
+    expect(LIVE_BACKPRESSURE_TERMINATE_BYTES).toBe(262_144);
+  });
+
+  it('wrappedDeltaX는 일반 좌표와 날짜변경선 경계를 모두 최단 거리로 계산한다', () => {
+    expect(wrappedDeltaX(100, 100)).toBe(0);
+    expect(wrappedDeltaX(100, 500)).toBe(400);
+    expect(wrappedDeltaX(500, 100)).toBe(400);
+    expect(wrappedDeltaX(10, 11_500)).toBe(30);
+    expect(wrappedDeltaX(11_500, 10)).toBe(30);
+    expect(wrappedDeltaX(0, LIVE_WORLD_WRAP_X / 2)).toBe(LIVE_WORLD_WRAP_X / 2);
+    expect(wrappedDeltaX(10, 11_500, 0)).toBe(11_490);
+  });
+
+  it('isWithinLiveAoi는 경계값(1600/900)과 경계 밖(1601/901), 날짜변경선 인접을 정확히 판정한다', () => {
+    expect(isWithinLiveAoi({ x: 1000, y: 1000 }, { x: 1000 + LIVE_AOI_DX, y: 1000 + LIVE_AOI_DY })).toBe(true);
+    expect(isWithinLiveAoi({ x: 1000, y: 1000 }, { x: 1000 + LIVE_AOI_DX + 1, y: 1000 + LIVE_AOI_DY })).toBe(false);
+    expect(isWithinLiveAoi({ x: 1000, y: 1000 }, { x: 1000 + LIVE_AOI_DX, y: 1000 + LIVE_AOI_DY + 1 })).toBe(false);
+    expect(isWithinLiveAoi({ x: 10, y: 500 }, { x: 11_500, y: 500 + LIVE_AOI_DY })).toBe(true);
+    expect(isWithinLiveAoi({ x: 10, y: 500 }, { x: 11_500, y: 500 + LIVE_AOI_DY + 1 })).toBe(false);
+    expect(isWithinLiveAoi({ x: 10, y: 500 }, { x: 11_520 - 1590, y: 500 })).toBe(true);
+    expect(isWithinLiveAoi({ x: 10, y: 500 }, { x: 11_520 - 1591, y: 500 })).toBe(false);
   });
 });

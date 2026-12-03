@@ -11,9 +11,12 @@ import { WebSocket, WebSocketServer } from 'ws';
 import {
   CHAT_RATE_WINDOW_MS, CHAT_RECENT, GLOBAL_CHAT_COOLDOWN_MS,
   chatRate, chatText, globalChatCooldown,
-  LIVE_CLOSE_OUTDATED, LIVE_CLOSE_REPLACED, LIVE_CLOSE_RESTART, LIVE_IDLE_MS, LIVE_MAX_CONNECTIONS_PER_ACCOUNT,
-  LIVE_MAX_PER_SEC, LIVE_PATH, LIVE_PING_MS,
-  idleSinceOf, parseClientMessage,
+  LIVE_BACKPRESSURE_DROP_BYTES, LIVE_BACKPRESSURE_TERMINATE_BYTES,
+  LIVE_CLOSE_OUTDATED, LIVE_CLOSE_REPLACED, LIVE_CLOSE_RESTART, LIVE_IDLE_MS,
+  LIVE_MAX_CONNECTIONS_PER_ACCOUNT, LIVE_MAX_CONNECTIONS_PER_GUEST,
+  LIVE_MAX_CONNECTIONS_PER_POD, LIVE_MAX_GUEST_CONNECTIONS_PER_POD,
+  LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD, LIVE_MAX_PER_SEC, LIVE_PATH, LIVE_PING_MS,
+  idleSinceOf, isWithinLiveAoi, parseClientMessage,
 } from '../../src/game/rules/live.js';
 import type { ChatLine, ChatRoom, NoticeItem, Presence, ServerMessage } from '../../src/game/rules/live.js';
 import { DEFAULT_LOOK } from '../../src/game/content/wardrobe.js';
@@ -26,6 +29,34 @@ import type { CatchFxPayload } from './livePresence.js';
 import { isPrerenderRequest } from './prerender.js';
 import type { SharedCooldown, SharedRateLimiter } from './rateLimit.js';
 import type { BusPresence, LiveBus, LiveBusEvent } from './realtimeBus.js';
+
+/** 양의 정수 환경 변수를 엄격히 파싱한다. 비어 있거나 형식이 잘못되면 기본값을 쓴다 */
+export function parsePositiveIntEnv(raw: string | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  const trimmed = raw.trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) return fallback;
+  const n = Number(trimmed);
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
+}
+
+/** 실시간 서버의 파드 단위 연결·거부·퇴거·팬아웃·백프레셔 계수기 스냅샷 */
+export interface LiveStats {
+  connectionsTotal: number;
+  connectionsGuest: number;
+  connectionsMember: number;
+  inFlightUpgrades: number;
+  connectionsByRegion: Record<string, number>;
+  rejectCapPod: number;
+  rejectCapGuest: number;
+  rejectCapInFlight: number;
+  evictAccountCap: number;
+  evictGuestCap: number;
+  outboundFrames: number;
+  outboundMoveFrames: number;
+  filteredMoveFrames: number;
+  droppedBackpressure: number;
+  terminatedSlowConsumer: number;
+}
 
 /** 임베디드 실시간 허브를 켤지 — 배포 환경(DEPLOY_ENV)에서는 값이 없으면 끄고, 로컬 개발만 기본으로 켠다 */
 export function embeddedLiveEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -117,6 +148,22 @@ export interface LiveOptions {
   chatLimiter?: SharedRateLimiter;
   /** 공유 전체 채팅 쿨다운 리미터 (미지정 시 메모리) */
   globalCooldownLimiter?: SharedCooldown;
+  /** 파드 전체 동시 연결 수 상한 */
+  maxConnectionsPerPod?: number;
+  /** 파드 게스트 동시 연결 수 상한 */
+  maxGuestConnectionsPerPod?: number;
+  /** 파드 동시 진행 중 업그레이드 수 상한 */
+  maxInFlightUpgradesPerPod?: number;
+  /** 로그인 계정당 동시 연결 수 상한 */
+  maxConnectionsPerAccount?: number;
+  /** 게스트 계정당 동시 연결 수 상한 */
+  maxConnectionsPerGuest?: number;
+  /** 메시지 처리 시 수락 상태(admit) 재조회 생략 캐시 시간(ms). 기본값은 0(매번 조회)이다 */
+  admitCacheMs?: number;
+  /** 휘발성 송신 프레임 드롭 임계 바이트 */
+  backpressureDropBytes?: number;
+  /** 느린 소비자 강제 종료 임계 바이트 */
+  backpressureTerminateBytes?: number;
 }
 
 /** 지금 연결된 사용자 하나. 아직 위치를 보내지 않았으면 region과 zone은 null이다 */
@@ -139,6 +186,8 @@ export interface LiveServer {
   online(): LiveOnline[];
   /** 지금 열린 실시간 연결 수 — 여러 연결을 가진 계정은 연결마다 센다 */
   connections(): number;
+  /** 이 파드의 실시간 연결·거부·퇴거·팬아웃·백프레셔 지표를 돌려준다 */
+  stats(): LiveStats;
   /** 그 사용자의 차단 목록이 바뀌었다. 이후 채팅부터 바뀐 목록으로 거른다 */
   setBlocked(uid: string, ids: readonly string[]): void;
   /** 그 사용자의 소속 길드(id)와 길드 이름이 바뀌었다(null은 길드 없음). 이후 길드 채팅부터 바뀐 길드로 주고받고, 프레즌스의 길드 이름을 갱신해 접속자에게 알린다 */
@@ -173,10 +222,10 @@ function normalizeRegion(region: string | null | undefined, zone?: string | null
 }
 
 interface Conn {
+  connId: string;
   user: LiveUser;
   /** 첫 위치를 받기 전에는 null — 다른 사람에게 알리지 않는다 */
   presence: Presence | null;
-  /** 클라이언트가 마지막으로 보낸 실제 외형(강제 모자 구역 덮어쓰기 전 원본) */
   /** 지역 채팅 격리 기준이 되는 정규화 지역 id */
   region: string | null;
   /** 이번 던짐의 첫 결과를 알려 온 서버 시각 기준 시작 시각. 세지 않는 동안은 null이다 */
@@ -186,6 +235,10 @@ interface Conn {
   /** 지금 속한 길드 — 이 길드의 채팅을 주고받는다 */
   guild: string | null;
   connectedAt: number;
+  /** 마지막으로 admit 검사를 통과한 시각(epoch ms) */
+  admittedAt: number;
+  /** 이 연결에서 비동기 admit 줄에 대기 중인 메시지 수 */
+  admitInFlight: number;
   /** 이 연결이 이어받은 세션의 시작 시각(ISO) */
   sessionStartedAt: string;
   lastSeen: number;
@@ -217,12 +270,56 @@ function reject(socket: Duplex, status: 401 | 403 | 500): void {
   socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
+function reject503(socket: Duplex): void {
+  if (socket.destroyed || !socket.writable) {
+    socket.destroy();
+    return;
+  }
+  socket.end('HTTP/1.1 503 Service Unavailable\r\nRetry-After: 5\r\nConnection: close\r\nContent-Length: 0\r\n\r\n', () => {
+    socket.destroy();
+  });
+}
+
 /** HTTP 서버에 실시간 채널을 붙인다 */
 export function attachLive(server: Server, opts: LiveOptions): LiveServer {
   const idleMs = opts.idleMs ?? LIVE_IDLE_MS;
   const positionSaveMs = opts.positionSaveMs ?? POSITION_SAVE_MS;
+  const maxConnectionsPerPod = opts.maxConnectionsPerPod ?? LIVE_MAX_CONNECTIONS_PER_POD;
+  const maxGuestConnectionsPerPod = opts.maxGuestConnectionsPerPod ?? LIVE_MAX_GUEST_CONNECTIONS_PER_POD;
+  const maxInFlightUpgradesPerPod = opts.maxInFlightUpgradesPerPod ?? LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD;
+  const maxConnectionsPerAccount = opts.maxConnectionsPerAccount ?? LIVE_MAX_CONNECTIONS_PER_ACCOUNT;
+  const maxConnectionsPerGuest = opts.maxConnectionsPerGuest ?? LIVE_MAX_CONNECTIONS_PER_GUEST;
+  const admitCacheMs = opts.admitCacheMs ?? 0;
+  const backpressureDropBytes = opts.backpressureDropBytes ?? LIVE_BACKPRESSURE_DROP_BYTES;
+  const backpressureTerminateBytes = opts.backpressureTerminateBytes ?? LIVE_BACKPRESSURE_TERMINATE_BYTES;
+
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   const conns = new Map<WebSocket, Conn>();
+  let guestCount = 0;
+  let inFlightUpgrades = 0;
+  let inFlightGuests = 0;
+  const counters = {
+    rejectCapPod: 0,
+    rejectCapGuest: 0,
+    rejectCapInFlight: 0,
+    evictAccountCap: 0,
+    evictGuestCap: 0,
+    outboundFrames: 0,
+    outboundMoveFrames: 0,
+    filteredMoveFrames: 0,
+    droppedBackpressure: 0,
+    terminatedSlowConsumer: 0,
+  };
+  const addConn = (ws: WebSocket, conn: Conn) => {
+    conns.set(ws, conn);
+    if (conn.user.guest) guestCount += 1;
+  };
+  const removeConn = (ws: WebSocket, conn: Conn): boolean => {
+    if (conns.get(ws) !== conn) return false;
+    conns.delete(ws);
+    if (conn.user.guest) guestCount = Math.max(0, guestCount - 1);
+    return true;
+  };
   const idleTimedOut = new WeakSet<WebSocket>();
   const closeReported = new WeakSet<WebSocket>();
   const rejectUpgrade = (socket: Duplex, status: 401 | 403 | 500) => {
@@ -263,42 +360,122 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       onOpen(ws);
     });
   };
-  const send = (ws: WebSocket, msg: ServerMessage) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); };
+  const sendFrame = (ws: WebSocket, payload: string, volatile: boolean): boolean => {
+    if (ws.readyState !== WebSocket.OPEN) return false;
+    if (ws.bufferedAmount > backpressureTerminateBytes) {
+      counters.terminatedSlowConsumer += 1;
+      ws.terminate();
+      return false;
+    }
+    if (volatile && ws.bufferedAmount > backpressureDropBytes) {
+      counters.droppedBackpressure += 1;
+      return false;
+    }
+    ws.send(payload);
+    counters.outboundFrames += 1;
+    return true;
+  };
+  const send = (ws: WebSocket, msg: ServerMessage) => { sendFrame(ws, JSON.stringify(msg), false); };
   const applyLocalSendTo = (uid: string, msg: ServerMessage) => {
-    for (const [ws, c] of conns) if (c.user.uid === uid) send(ws, msg);
+    const data = JSON.stringify(msg);
+    for (const [ws, c] of conns) if (c.user.uid === uid) sendFrame(ws, data, false);
   };
   const applyLocalSendToGuild = (guildId: string, msg: ServerMessage) => {
-    for (const [ws, c] of conns) if (c.guild === guildId) send(ws, msg);
+    const data = JSON.stringify(msg);
+    for (const [ws, c] of conns) if (!c.user.guest && c.guild === guildId) sendFrame(ws, data, false);
   };
   const applyLocalSendToAll = (msg: ServerMessage) => {
     const data = JSON.stringify(msg);
-    for (const ws of conns.keys()) if (ws.readyState === WebSocket.OPEN) ws.send(data);
+    for (const ws of conns.keys()) sendFrame(ws, data, false);
+  };
+  const applyLocalSendToNonGuests = (msg: ServerMessage) => {
+    const data = JSON.stringify(msg);
+    for (const [ws, c] of conns) if (!c.user.guest) sendFrame(ws, data, false);
   };
   const applyLocalBlocked = (uid: string, ids: readonly string[]) => {
     for (const c of conns.values()) if (c.user.uid === uid) c.blocked = new Set(ids);
   };
   const applyLocalGuild = (uid: string, guild: string | null, name: string | null, broadcastAllIfMissing = false) => {
     let found = false;
+    let shouldNotify = false;
     for (const c of conns.values()) {
       if (c.user.uid !== uid) continue;
       found = true;
       c.guild = guild;
       c.user.guild = name;
-      if (c.presence) {
+      if (c.presence && !c.user.guest) {
         c.presence.guild = name;
         if (bus) void bus.publishPresence(busPresenceOf(c), podId);
-        applyLocalSendToAll({ t: 'guildName', uid, guild: name });
+        shouldNotify = true;
       }
     }
-    // 연결이 다른 파드에 있으면 이 파드의 접속자에게도 알린다
-    if (!found && broadcastAllIfMissing) applyLocalSendToAll({ t: 'guildName', uid, guild: name });
+    if (shouldNotify || (!found && broadcastAllIfMissing)) {
+      applyLocalSendToNonGuests({ t: 'guildName', uid, guild: name });
+    }
   };
-  // 위치와 입력 중 표시처럼 보낸 연결 말고 모두에게 보이는 메시지. 보낸 사람이 게스트면 아무에게도 보내지 않는다
-  const broadcast = (from: WebSocket, sender: LiveUser, msg: ServerMessage, relay = true) => {
+  // 관심 영역(Plane 2) 수신 판정 — 게스트와 마을·위치 미전송 연결은 제외한다
+  const matchesAoi = (
+    c: Conn,
+    presenceRegion: string | null | undefined,
+    senderX: number | undefined,
+    senderY: number | undefined,
+    senderGuild: string | null | undefined,
+  ): boolean => {
+    if (c.user.guest) return false;
+    if (!presenceRegion || presenceRegion === 'village') return false;
+    if (!c.presence || c.presence.region !== presenceRegion) return false;
+    if (presenceRegion === 'world') {
+      if (senderGuild !== null && senderGuild !== undefined && c.guild === senderGuild) return true;
+      if (senderX === undefined || senderY === undefined) return false;
+      return isWithinLiveAoi({ x: senderX, y: senderY }, c.presence);
+    }
+    return true;
+  };
+  // Plane 1(로스터): join·상태 전환 move·leave처럼 모든 비게스트 접속자에게 전파하는 메시지
+  const broadcastRoster = (from: WebSocket, sender: LiveUser, msg: ServerMessage, relay = true) => {
     if (sender.guest) return;
     const data = JSON.stringify(msg);
-    for (const ws of conns.keys()) if (ws !== from && ws.readyState === WebSocket.OPEN) ws.send(data);
-    if (relay && bus) void bus.relayBroadcast({ sourcePodId: podId, fromUid: sender.uid, msg });
+    const isMove = msg.t === 'move';
+    for (const [ws, c] of conns) {
+      if (ws === from || c.user.guest) continue;
+      if (sendFrame(ws, data, false) && isMove) counters.outboundMoveFrames += 1;
+    }
+    if (relay && bus) {
+      void bus.relayBroadcast({ sourcePodId: podId, fromUid: sender.uid, msg, plane: 'roster' });
+    }
+  };
+  // Plane 2(관심 영역): 고빈도 move·stop·typing·catchFx처럼 같은 구역 AoI·같은 길드 비게스트에게만 전파하는 메시지
+  const broadcastAoi = (
+    from: WebSocket,
+    sender: { uid: string; guest: boolean; presenceRegion: string; x: number; y: number; guild: string | null },
+    msg: ServerMessage,
+    volatile: boolean,
+    relay = true,
+  ) => {
+    if (sender.guest || sender.presenceRegion === 'village') return;
+    const data = JSON.stringify(msg);
+    const isMove = msg.t === 'move';
+    for (const [ws, c] of conns) {
+      if (ws === from || c.user.guest) continue;
+      if (matchesAoi(c, sender.presenceRegion, sender.x, sender.y, sender.guild)) {
+        if (sendFrame(ws, data, volatile) && isMove) counters.outboundMoveFrames += 1;
+      } else if (isMove) {
+        counters.filteredMoveFrames += 1;
+      }
+    }
+    if (relay && bus) {
+      void bus.relayBroadcast({
+        sourcePodId: podId,
+        fromUid: sender.uid,
+        msg,
+        plane: 'aoi',
+        presenceRegion: sender.presenceRegion,
+        senderX: sender.x,
+        senderY: sender.y,
+        senderGuild: sender.guild,
+        ...(msg.t === 'catchFx' ? { region: sender.presenceRegion } : {}),
+      });
+    }
   };
   const applyLocalNick = (uid: string, nick: string, broadcastAllIfMissing = false) => {
     let sender: { ws: WebSocket; user: LiveUser } | null = null;
@@ -312,9 +489,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       sender = { ws, user: c.user };
     }
     if (sender && !sender.user.guest) {
-      const msg: ServerMessage = { t: 'nick', uid, nick };
-      send(sender.ws, msg);
-      broadcast(sender.ws, sender.user, msg, false);
+      applyLocalSendToAll({ t: 'nick', uid, nick });
     } else if (!sender && broadcastAllIfMissing) {
       applyLocalSendToAll({ t: 'nick', uid, nick });
     }
@@ -329,16 +504,22 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       }
     }
   };
-  const applyLocalBoat = (uid: string, boat: number) => {
+  const applyLocalBoat = (uid: string, boat: number, broadcastAllIfMissing = false) => {
+    let found = false;
+    let guest = false;
     for (const c of conns.values()) {
       if (c.user.uid !== uid) continue;
+      found = true;
+      guest = c.user.guest;
       c.user.boat = boat;
       if (c.presence) {
         c.presence.boat = boat;
         if (!c.user.guest && bus) void bus.publishPresence(busPresenceOf(c), podId);
       }
     }
-    applyLocalSendToAll({ t: 'boat', uid, boat });
+    if ((found && !guest) || (!found && broadcastAllIfMissing)) {
+      applyLocalSendToNonGuests({ t: 'boat', uid, boat });
+    }
   };
   const applyLocalCatchFx = async (uid: string, payload: CatchFxPayload): Promise<void> => {
     let senderWs: WebSocket | null = null;
@@ -352,17 +533,18 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       }
     }
     if (!sender || !senderWs || sender.user.guest || !sender.presence) return;
-    const { region } = sender.presence;
-    if (!isRegionId(region)) return;
-    const pos = sender.presence.bob ?? { x: sender.presence.x, y: sender.presence.y };
+    const { region, x, y } = sender.presence;
+    if (!isRegionId(region) || region === 'village') return;
+    const senderGuild = sender.guild;
+    const pos = sender.presence.bob ?? { x, y };
     const msg: ServerMessage = {
       t: 'catchFx',
       uid,
       region,
       x: pos.x,
       y: pos.y,
-      toX: sender.presence.x,
-      toY: sender.presence.y - 6,
+      toX: x,
+      toY: y - 6,
       fishId: payload.fishId,
       ...(payload.form ? { form: payload.form } : {}),
     };
@@ -371,26 +553,20 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       const owner = await bus.presenceOwnerOf(uid).catch(() => null);
       if (owner !== null && owner !== podId) return;
     }
-    const data = JSON.stringify(msg);
-    for (const [ws, c] of conns) {
-      if (ws === senderWs || ws.readyState !== WebSocket.OPEN) continue;
-      if (c.presence?.region !== region) continue;
-      ws.send(data);
-    }
-    if (bus) void bus.relayBroadcast({ sourcePodId: podId, fromUid: uid, msg, region });
+    broadcastAoi(senderWs, { uid, guest: false, presenceRegion: region, x, y, guild: senderGuild }, msg, true, true);
   };
-  // 방별 중계: global은 전체, local은 같은 정규화 지역, guild는 같은 길드원에게 보낸다(수신자 차단 제외)
+  // 방별 중계: global은 전체, local은 같은 정규화 지역(게스트는 village만), guild는 같은 길드원에게 보낸다(수신자 차단 제외)
   const sendChat = (line: ChatLine, room: ChatRoom, region: string | null, guild: string | null) => {
     const msg: ServerMessage = { t: 'chat', line, room };
     const data = JSON.stringify(msg);
     for (const [ws, c] of conns) {
-      if (ws.readyState !== WebSocket.OPEN || c.blocked.has(line.uid)) continue;
+      if (c.blocked.has(line.uid)) continue;
       if (room === 'global') {
-        ws.send(data);
+        sendFrame(ws, data, false);
       } else if (room === 'guild') {
-        if (guild !== null && c.guild === guild) ws.send(data);
-      } else if (region !== null && c.region === region) {
-        ws.send(data);
+        if (!c.user.guest && guild !== null && c.guild === guild) sendFrame(ws, data, false);
+      } else if (region !== null && c.region === region && !(c.user.guest && region !== 'village')) {
+        sendFrame(ws, data, false);
       }
     }
     if (bus) {
@@ -494,12 +670,12 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     if (conn.positionDirty) savePosition(conn, Date.now());
     opts.recordSession(conn.user.uid, conn.sessionStartedAt, new Date().toISOString());
   };
-  // 떠남을 이 파드의 연결과 다른 파드에 보낸다. 서버를 닫는 동안에도 중계가 끝나기를 기다릴 수 있게 Promise를 돌려준다
+  // 떠남을 이 파드의 비게스트 연결과 다른 파드에 보낸다. 서버를 닫는 동안에도 중계가 끝나기를 기다릴 수 있게 Promise를 돌려준다
   const sendLeave = (from: WebSocket, sender: LiveUser, uid: string): Promise<void> => {
     if (sender.guest) return Promise.resolve();
     const data = JSON.stringify({ t: 'leave', uid });
-    for (const ws of conns.keys()) if (ws !== from && ws.readyState === WebSocket.OPEN) ws.send(data);
-    return bus ? bus.relayBroadcast({ sourcePodId: podId, fromUid: uid, msg: { t: 'leave', uid } }).catch(() => {}) : Promise.resolve();
+    for (const [ws, c] of conns) if (ws !== from && !c.user.guest) sendFrame(ws, data, false);
+    return bus ? bus.relayBroadcast({ sourcePodId: podId, fromUid: uid, msg: { t: 'leave', uid }, plane: 'roster' }).catch(() => {}) : Promise.resolve();
   };
   // 그 계정의 연결이 남았는지 확인하고, 마지막이면 떠남을 알리고 명부를 지운다.
   // 이 파드의 온라인 항목을 원자적으로 지운 뒤, 다른 파드가 남아 있으면 명부와 프레즌스를 그대로 둔다
@@ -534,42 +710,71 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
   };
   // 연결을 목록에서 빼 세션으로 기록한다. 그 계정의 마지막 연결이면 떠남을 알리고 명부를 지운다
   const drop = (ws: WebSocket, conn: Conn, notifyOffline = true, clearBus = notifyOffline) => {
-    if (conns.get(ws) !== conn) return;
-    conns.delete(ws);
+    if (!removeConn(ws, conn)) return;
+    if (bus?.unregisterConn) {
+      void bus.unregisterConn(conn.user.uid, conn.connId).catch(() => {});
+    }
     recordEnd(conn);
     if ([...conns.values()].some(c => c.user.uid === conn.user.uid)) return;
     void releaseIfLast(ws, conn, notifyOffline, clearBus);
   };
+  const closeLocalConnById = (connId: string, clearBusOnLast: boolean) => {
+    for (const [ws, c] of conns) {
+      if (c.connId !== connId) continue;
+      if (c.user.guest) counters.evictGuestCap += 1;
+      else counters.evictAccountCap += 1;
+      drop(ws, c, false, clearBusOnLast);
+      ws.close(LIVE_CLOSE_REPLACED);
+      return;
+    }
+  };
 
   const handleRelayBroadcast = (event: Extract<LiveBusEvent, { t: 'relayBroadcast' }>) => {
     const { msg, fromUid, room, region, guildId } = event;
+    const data = JSON.stringify(msg);
     if (msg.t === 'chat') {
-      const data = JSON.stringify(msg);
       for (const [ws, c] of conns) {
-        if (ws.readyState !== WebSocket.OPEN || c.blocked.has(fromUid)) continue;
+        if (c.blocked.has(fromUid)) continue;
         if (room === 'global') {
-          ws.send(data);
+          sendFrame(ws, data, false);
         } else if (room === 'guild') {
-          if (guildId !== undefined && guildId !== null && c.guild === guildId) ws.send(data);
-        } else if (region !== undefined && region !== null && c.region === region) {
-          ws.send(data);
+          if (!c.user.guest && guildId !== undefined && guildId !== null && c.guild === guildId) sendFrame(ws, data, false);
+        } else if (region !== undefined && region !== null && c.region === region && !(c.user.guest && region !== 'village')) {
+          sendFrame(ws, data, false);
         }
       }
       return;
     }
     if (msg.t === 'catchFx') {
-      const data = JSON.stringify(msg);
+      const presenceRegion = event.presenceRegion ?? event.region ?? msg.region;
+      if (presenceRegion === 'village') return;
+      const sx = event.senderX ?? msg.x;
+      const sy = event.senderY ?? msg.y;
       for (const [ws, c] of conns) {
-        if (ws.readyState !== WebSocket.OPEN || c.user.uid === fromUid) continue;
-        if (c.presence?.region !== msg.region) continue;
-        ws.send(data);
+        if (c.user.uid === fromUid || c.user.guest) continue;
+        if (matchesAoi(c, presenceRegion, sx, sy, event.senderGuild)) {
+          sendFrame(ws, data, true);
+        }
       }
       return;
     }
-    const data = JSON.stringify(msg);
+    if (event.plane === 'aoi' || msg.t === 'typing' || msg.t === 'stop') {
+      const isMove = msg.t === 'move';
+      const volatile = isMove || msg.t === 'typing';
+      for (const [ws, c] of conns) {
+        if (c.user.uid === fromUid || c.user.guest) continue;
+        if (matchesAoi(c, event.presenceRegion, event.senderX, event.senderY, event.senderGuild)) {
+          if (sendFrame(ws, data, volatile) && isMove) counters.outboundMoveFrames += 1;
+        } else if (isMove) {
+          counters.filteredMoveFrames += 1;
+        }
+      }
+      return;
+    }
+    const isMove = msg.t === 'move';
     for (const [ws, c] of conns) {
-      if (ws.readyState !== WebSocket.OPEN || c.user.uid === fromUid) continue;
-      ws.send(data);
+      if (c.user.uid === fromUid || c.user.guest) continue;
+      if (sendFrame(ws, data, false) && isMove) counters.outboundMoveFrames += 1;
     }
   };
 
@@ -578,6 +783,9 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     switch (event.t) {
       case 'relayBroadcast':
         handleRelayBroadcast(event);
+        break;
+      case 'evictConn':
+        if (event.targetPodId === podId) closeLocalConnById(event.connId, true);
         break;
       case 'notifyUser':
         applyLocalSendTo(event.uid, event.msg);
@@ -595,7 +803,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         applyLocalFame(event.uid, event.fame);
         break;
       case 'setBoat':
-        applyLocalBoat(event.uid, event.boat);
+        applyLocalBoat(event.uid, event.boat, true);
         break;
       case 'setBlocked':
         applyLocalBlocked(event.uid, event.ids);
@@ -609,10 +817,15 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     }
   });
 
-  // 저장소가 재연결되면 유지 중인 연결의 온라인·프레즌스를 다시 세운다
+  // 저장소가 재연결되면 유지 중인 연결의 슬롯·온라인·프레즌스를 다시 세운다
   const unsubBusReady = bus ? bus.onReady(() => {
     if (!bus) return;
     for (const c of conns.values()) {
+      if (bus.registerConn) {
+        const cap = c.user.guest ? maxConnectionsPerGuest : maxConnectionsPerAccount;
+        void bus.registerConn(c.user.uid, { connId: c.connId, podId, connectedAtMs: c.connectedAt, guest: c.user.guest }, cap)
+          .catch(() => {});
+      }
       if (c.user.guest) continue;
       void bus.publishOnline({ uid: c.user.uid, guest: c.user.guest, podId, updatedAtMs: Date.now() });
       if (c.presence) void bus.publishPresence(busPresenceOf(c), podId);
@@ -631,167 +844,288 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         accept(req, socket, head, (ws) => { ws.close(LIVE_CLOSE_OUTDATED); });
         return;
       }
+      // 인증·DB 조회 전에 파드 총량과 동시 업그레이드 상한을 먼저 차단한다
+      if (conns.size >= maxConnectionsPerPod) {
+        counters.rejectCapPod += 1;
+        reject503(socket);
+        return;
+      }
+      if (inFlightUpgrades >= maxInFlightUpgradesPerPod) {
+        counters.rejectCapInFlight += 1;
+        reject503(socket);
+        return;
+      }
+      inFlightUpgrades += 1;
       const rawRegion = query.get('region');
       const initRegion = rawRegion && /^[a-z0-9-]{1,32}$/.test(rawRegion) ? normalizeRegion(rawRegion) : null;
-      opts.authenticate(req).then(async (user) => {
-        if (!user) { rejectUpgrade(socket, 401); return; }
-        if (socket.destroyed || !socket.writable) return;
-        if (opts.admit && !await opts.admit(user)) {
-          rejectUpgrade(socket, 403);
-          return;
-        }
-        const [recentChat, recentLocalChat, blocked, guild, notices, busPresences] = await Promise.all([
-          opts.chat.recent(user.uid, CHAT_RECENT, null),
-          initRegion !== null && opts.chat.recentLocal
-            ? opts.chat.recentLocal(user.uid, initRegion, CHAT_RECENT)
-            : Promise.resolve(undefined),
-          opts.chat.blocked(user.uid),
-          opts.chat.guildOf(user.uid),
-          opts.activeNotices ? opts.activeNotices() : Promise.resolve(undefined),
-          bus ? bus.listPresence() : Promise.resolve([] as BusPresence[]),
-        ]);
-        const recentGuildChat = guild === null ? null : await opts.chat.recent(user.uid, CHAT_RECENT, guild);
-        if (socket.destroyed || !socket.writable) return;
-        const sessionStartedAt = new Date();
-        const sessionStartISO = sessionStartedAt.toISOString();
-        const resumedFrom = opts.startSession
-          ? await Promise.resolve(opts.startSession(user.uid, sessionStartISO, sessionStartISO)).catch((err: unknown) => {
-            opts.onError?.('live:session-start', err);
-            return sessionStartISO;
-          })
-          : sessionStartISO;
-        if (socket.destroyed || !socket.writable) return;
-        accept(req, socket, head, (ws) => {
-          // 이 파드의 계정 연결 수 상한 — 넘으면 가장 오래된 연결을 닫고 새 연결을 받는다
-          const sameUid = [...conns].filter(([, c]) => c.user.uid === user.uid);
-          if (sameUid.length >= LIVE_MAX_CONNECTIONS_PER_ACCOUNT) {
-            sameUid.sort((a, b) => a[1].connectedAt - b[1].connectedAt);
-            for (const [oldWs, oldConn] of sameUid.slice(0, sameUid.length - LIVE_MAX_CONNECTIONS_PER_ACCOUNT + 1)) {
-              drop(oldWs, oldConn, false);
-              oldWs.close(LIVE_CLOSE_REPLACED);
+      void (async () => {
+        let guestReserved = false;
+        try {
+          const user = await opts.authenticate(req);
+          if (!user) { rejectUpgrade(socket, 401); return; }
+          if (socket.destroyed || !socket.writable) return;
+          if (opts.admit && !await opts.admit(user)) {
+            rejectUpgrade(socket, 403);
+            return;
+          }
+          if (socket.destroyed || !socket.writable) return;
+          // 인증·수락 직후 DB/버스 조회 전에 파드·게스트 상한을 한 번 더 차단한다
+          if (conns.size >= maxConnectionsPerPod) {
+            counters.rejectCapPod += 1;
+            reject503(socket);
+            return;
+          }
+          if (user.guest) {
+            if (guestCount + inFlightGuests >= maxGuestConnectionsPerPod) {
+              counters.rejectCapGuest += 1;
+              reject503(socket);
+              return;
             }
+            inFlightGuests += 1;
+            guestReserved = true;
           }
-          const now = Date.now();
-          const conn: Conn = {
-            user, presence: null, region: initRegion, idleSince: null, blocked: new Set(blocked), guild,
-            connectedAt: now, sessionStartedAt: resumedFrom, lastSeen: now, windowStart: now, windowCount: 0,
-            positionSavedAt: null, positionDirty: false, pending: Promise.resolve(),
-          };
-          conns.set(ws, conn);
-          opts.metrics?.onUpgradeOk();
-          if (bus) {
-            void bus.publishOnline({ uid: user.uid, guest: user.guest, podId, updatedAtMs: now });
+          const effectiveInitRegion = user.guest ? (initRegion === 'village' ? 'village' : null) : initRegion;
+          const [recentChat, recentLocalChat, blocked, guild, notices, busPresences] = await Promise.all([
+            opts.chat.recent(user.uid, CHAT_RECENT, null),
+            effectiveInitRegion !== null && opts.chat.recentLocal
+              ? opts.chat.recentLocal(user.uid, effectiveInitRegion, CHAT_RECENT)
+              : Promise.resolve(undefined),
+            user.guest ? Promise.resolve([] as string[]) : opts.chat.blocked(user.uid),
+            user.guest ? Promise.resolve(null as string | null) : opts.chat.guildOf(user.uid),
+            opts.activeNotices ? opts.activeNotices() : Promise.resolve(undefined),
+            !user.guest && bus ? bus.listPresence() : Promise.resolve([] as BusPresence[]),
+          ]);
+          const recentGuildChat = user.guest || guild === null ? null : await opts.chat.recent(user.uid, CHAT_RECENT, guild);
+          if (socket.destroyed || !socket.writable) return;
+          const sessionStartedAt = new Date();
+          const sessionStartISO = sessionStartedAt.toISOString();
+          const resumedFrom = opts.startSession
+            ? await Promise.resolve(opts.startSession(user.uid, sessionStartISO, sessionStartISO)).catch((err: unknown) => {
+              opts.onError?.('live:session-start', err);
+              return sessionStartISO;
+            })
+            : sessionStartISO;
+          if (socket.destroyed || !socket.writable) return;
+          // 비동기 조회 중 상한에 도달한 경합을 수용 직전에 최종 차단한다
+          if (conns.size >= maxConnectionsPerPod) {
+            counters.rejectCapPod += 1;
+            reject503(socket);
+            return;
           }
-          const handle = (msg: NonNullable<ReturnType<typeof parseClientMessage>>, at: number): void => {
-            if (msg.t === 'move') {
-              const { region, x, y, dir, line, bob, look } = msg;
-              const zone = msg.zone ?? null;
-              conn.region = normalizeRegion(region, zone);
-              conn.idleSince = idleSinceOf(conn.presence && { spot: conn.presence, since: conn.idleSince }, { region, x, y }, line, msg.idleMs, at);
-              const idle = idleField(conn.idleSince, at);
-              const nextLook = look ?? (conn.presence?.look ? undefined : DEFAULT_LOOK);
-              const prevLook = conn.presence?.look;
-              const lookChanged = nextLook !== undefined && (
-                prevLook === undefined
-                || prevLook.shirt !== nextLook.shirt
-                || prevLook.pants !== nextLook.pants
-                || prevLook.outfit !== nextLook.outfit
-                || prevLook.hat !== nextLook.hat
-                || prevLook.costume !== nextLook.costume
-                || prevLook.boatSkin !== nextLook.boatSkin
-              );
-              const broadcastLook = nextLook && (look !== undefined || lookChanged) ? nextLook : undefined;
-              if (!conn.presence) {
-                conn.presence = { uid: user.uid, nick: user.nick, boat: user.boat, fame: user.fame, region, zone, x, y, dir, line, guild: user.guild ?? null, ...(bob ? { bob } : {}), ...(nextLook ? { look: nextLook } : {}) };
-                broadcast(ws, user, { t: 'join', presence: { ...conn.presence, ...idle } });
-              } else {
-                Object.assign(conn.presence, { region, zone, x, y, dir, line, bob, ...(broadcastLook ? { look: broadcastLook } : {}) });
-                broadcast(ws, user, { t: 'move', uid: user.uid, region, zone, x, y, dir, line, ...idle, ...(bob ? { bob } : {}), ...(broadcastLook ? { look: broadcastLook } : {}) });
+          if (user.guest && guestCount >= maxGuestConnectionsPerPod) {
+            counters.rejectCapGuest += 1;
+            reject503(socket);
+            return;
+          }
+          accept(req, socket, head, (ws) => {
+            const cap = user.guest ? maxConnectionsPerGuest : maxConnectionsPerAccount;
+            // 이 파드의 계정·게스트 연결 수 상한 — 넘으면 가장 오래된 연결을 닫고 새 연결을 받는다
+            const sameUid = [...conns].filter(([, c]) => c.user.uid === user.uid);
+            if (sameUid.length >= cap) {
+              sameUid.sort((a, b) => a[1].connectedAt - b[1].connectedAt);
+              for (const [oldWs, oldConn] of sameUid.slice(0, sameUid.length - cap + 1)) {
+                if (oldConn.user.guest) counters.evictGuestCap += 1;
+                else counters.evictAccountCap += 1;
+                drop(oldWs, oldConn, false, false);
+                oldWs.close(LIVE_CLOSE_REPLACED);
               }
-              // 게스트의 위치는 마지막 위치와 버스로 내보내지 않는다
-              if (!user.guest) {
+            }
+            const now = Date.now();
+            const conn: Conn = {
+              connId: randomUUID(),
+              user, presence: null, region: effectiveInitRegion, idleSince: null, blocked: new Set(blocked), guild,
+              connectedAt: now, admittedAt: now, admitInFlight: 0,
+              sessionStartedAt: resumedFrom, lastSeen: now, windowStart: now, windowCount: 0,
+              positionSavedAt: null, positionDirty: false, pending: Promise.resolve(),
+            };
+            addConn(ws, conn);
+            opts.metrics?.onUpgradeOk();
+            if (bus) {
+              void bus.publishOnline({ uid: user.uid, guest: user.guest, podId, updatedAtMs: now });
+              if (bus.registerConn) {
+                void bus.registerConn(user.uid, { connId: conn.connId, podId, connectedAtMs: now, guest: user.guest }, cap)
+                  .then((evicted) => {
+                    if (conns.get(ws) !== conn) {
+                      void bus.unregisterConn?.(user.uid, conn.connId).catch(() => {});
+                      return;
+                    }
+                    for (const slot of evicted) {
+                      if (slot.podId === podId) {
+                        closeLocalConnById(slot.connId, false);
+                      } else {
+                        void bus.evictConn?.(user.uid, slot.connId, slot.podId, podId).catch(() => {});
+                      }
+                    }
+                  })
+                  .catch(() => {});
+              }
+            }
+            const handle = (msg: NonNullable<ReturnType<typeof parseClientMessage>>, at: number): void => {
+              if (msg.t === 'move') {
+                if (user.guest) return;
+                const { region, x, y, dir, line, bob, look } = msg;
+                const zone = msg.zone ?? null;
+                conn.region = normalizeRegion(region, zone);
+                const prev = conn.presence;
+                conn.idleSince = idleSinceOf(prev && { spot: prev, since: conn.idleSince }, { region, x, y }, line, msg.idleMs, at);
+                const idle = idleField(conn.idleSince, at);
+                const nextLook = look ?? (prev?.look ? undefined : DEFAULT_LOOK);
+                const prevLook = prev?.look;
+                const lookChanged = nextLook !== undefined && (
+                  prevLook === undefined
+                  || prevLook.shirt !== nextLook.shirt
+                  || prevLook.pants !== nextLook.pants
+                  || prevLook.outfit !== nextLook.outfit
+                  || prevLook.hat !== nextLook.hat
+                  || prevLook.costume !== nextLook.costume
+                  || prevLook.boatSkin !== nextLook.boatSkin
+                );
+                const broadcastLook = nextLook && (look !== undefined || lookChanged) ? nextLook : undefined;
+                if (!prev) {
+                  conn.presence = {
+                    uid: user.uid, nick: user.nick, boat: user.boat, fame: user.fame,
+                    region, zone, x, y, dir, line, guild: user.guild ?? null,
+                    ...(bob ? { bob } : {}), ...(nextLook ? { look: nextLook } : {}),
+                  };
+                  broadcastRoster(ws, user, { t: 'join', presence: { ...conn.presence, ...idle } });
+                } else {
+                  const stayingInVillage = prev.region === 'village' && region === 'village';
+                  const isRosterTransition = (
+                    prev.region !== region
+                    || (prev.zone ?? null) !== zone
+                    || lookChanged
+                    || Boolean(prev.line) !== Boolean(line)
+                  );
+                  Object.assign(prev, { region, zone, x, y, dir, line, bob, ...(broadcastLook ? { look: broadcastLook } : {}) });
+                  if (!stayingInVillage) {
+                    const moveMsg: ServerMessage = {
+                      t: 'move', uid: user.uid, region, zone, x, y, dir, line, ...idle,
+                      ...(bob ? { bob } : {}), ...(broadcastLook ? { look: broadcastLook } : {}),
+                    };
+                    if (isRosterTransition) {
+                      broadcastRoster(ws, user, moveMsg);
+                    } else {
+                      broadcastAoi(
+                        ws,
+                        { uid: user.uid, guest: false, presenceRegion: region, x, y, guild: conn.guild },
+                        moveMsg,
+                        true,
+                      );
+                    }
+                  }
+                }
                 if (bus) void bus.publishPresence(busPresenceOf(conn), podId);
                 conn.positionDirty = true;
                 if (conn.positionSavedAt === null || at - conn.positionSavedAt >= positionSaveMs) savePosition(conn, at);
+              } else if (msg.t === 'region') {
+                const nextRegion = normalizeRegion(msg.region);
+                if (user.guest && nextRegion !== 'village') return;
+                conn.region = nextRegion;
+                if (nextRegion !== null && opts.chat.recentLocal) {
+                  opts.chat.recentLocal(user.uid, nextRegion, CHAT_RECENT).then((lines) => {
+                    if (ws.readyState === WebSocket.OPEN && conn.region === nextRegion) {
+                      send(ws, { t: 'localHistory', region: nextRegion, lines });
+                    }
+                  }).catch((err: unknown) => {
+                    console.error('[live] local history failed', err);
+                    opts.onError?.('live:local-history', err);
+                  });
+                } else if (nextRegion !== null) {
+                  send(ws, { t: 'localHistory', region: nextRegion, lines: [] });
+                }
+              } else if (msg.t === 'stop') {
+                if (user.guest || !conn.presence) return;
+                broadcastAoi(
+                  ws,
+                  { uid: user.uid, guest: false, presenceRegion: conn.presence.region, x: conn.presence.x, y: conn.presence.y, guild: conn.guild },
+                  { t: 'stop', uid: user.uid },
+                  false,
+                );
+              } else if (msg.t === 'chat') {
+                onChat(ws, conn, msg.text, msg.room);
+              } else if (msg.t === 'typing') {
+                if (user.guest || !conn.presence) return;
+                // 입력 중 표시 — 저장하지 않는다
+                broadcastAoi(
+                  ws,
+                  { uid: user.uid, guest: false, presenceRegion: conn.presence.region, x: conn.presence.x, y: conn.presence.y, guild: conn.guild },
+                  { t: 'typing', uid: user.uid, on: msg.on },
+                  true,
+                );
               }
-            } else if (msg.t === 'region') {
-              const nextRegion = normalizeRegion(msg.region);
-              conn.region = nextRegion;
-              if (nextRegion !== null && opts.chat.recentLocal) {
-                opts.chat.recentLocal(user.uid, nextRegion, CHAT_RECENT).then((lines) => {
-                  if (ws.readyState === WebSocket.OPEN && conn.region === nextRegion) {
-                    send(ws, { t: 'localHistory', region: nextRegion, lines });
-                  }
-                }).catch((err: unknown) => {
-                  console.error('[live] local history failed', err);
-                  opts.onError?.('live:local-history', err);
-                });
-              } else if (nextRegion !== null) {
-                send(ws, { t: 'localHistory', region: nextRegion, lines: [] });
+            };
+            ws.on('message', (data, isBinary) => {
+              const at = Date.now();
+              if (at - conn.windowStart >= 1000) { conn.windowStart = at; conn.windowCount = 0; }
+              if (++conn.windowCount > LIVE_MAX_PER_SEC) { ws.close(CLOSE_POLICY); return; }
+              conn.lastSeen = at;
+              if (isBinary) return;
+              const msg = parseClientMessage(data.toString());
+              if (!msg || msg.t === 'ping') return;
+              if (!opts.admit) { handle(msg, at); return; }
+              if (admitCacheMs > 0 && at - conn.admittedAt < admitCacheMs && conn.admitInFlight === 0) {
+                handle(msg, at);
+                return;
               }
-            } else if (msg.t === 'stop' && conn.presence) {
-              broadcast(ws, user, { t: 'stop', uid: user.uid });
-            } else if (msg.t === 'chat') {
-              onChat(ws, conn, msg.text, msg.room);
-            } else if (msg.t === 'typing') {
-              // 입력 중 표시 — 저장하지 않는다
-              broadcast(ws, user, { t: 'typing', uid: user.uid, on: msg.on });
+              // 수락 확인은 비동기라 같은 연결의 메시지가 순서를 바꾸지 않도록 한 줄로 잇는다
+              conn.admitInFlight += 1;
+              conn.pending = conn.pending.then(async () => {
+                if (ws.readyState !== WebSocket.OPEN) return;
+                const checkAt = Date.now();
+                if (!(admitCacheMs > 0 && checkAt - conn.admittedAt < admitCacheMs)) {
+                  if (!await opts.admit?.(user)) { ws.close(CLOSE_POLICY, 'consent-required'); return; }
+                  conn.admittedAt = checkAt;
+                }
+                handle(msg, at);
+              }).catch((err: unknown) => {
+                console.error('[live] message admit failed', err);
+                opts.onError?.('live:message-admit', err);
+                ws.close(CLOSE_ERROR);
+              }).finally(() => {
+                conn.admitInFlight = Math.max(0, conn.admitInFlight - 1);
+              });
+            });
+            ws.on('close', (code) => {
+              drop(ws, conn);
+              reportClose(ws, code);
+            });
+            const sentAt = Date.now();
+            let others: Presence[] = [];
+            if (!user.guest) {
+              const otherMap = new Map<string, Presence>();
+              for (const p of busPresences) {
+                if (p.uid === user.uid) continue;
+                const { idleSince, ...presence } = p;
+                otherMap.set(p.uid, idleSince === undefined ? presence : { ...presence, ...idleField(idleSince, sentAt) });
+              }
+              for (const c of conns.values()) {
+                if (c !== conn && c.user.uid !== user.uid && c.presence && !c.user.guest) {
+                  otherMap.set(c.user.uid, { ...c.presence, ...idleField(c.idleSince, sentAt) });
+                }
+              }
+              others = [...otherMap.values()];
             }
-          };
-          ws.on('message', (data, isBinary) => {
-            const at = Date.now();
-            if (at - conn.windowStart >= 1000) { conn.windowStart = at; conn.windowCount = 0; }
-            if (++conn.windowCount > LIVE_MAX_PER_SEC) { ws.close(CLOSE_POLICY); return; }
-            conn.lastSeen = at;
-            if (isBinary) return;
-            const msg = parseClientMessage(data.toString());
-            if (!msg) return;
-            if (!opts.admit) { handle(msg, at); return; }
-            // 수락 확인은 비동기라 같은 연결의 메시지가 순서를 바꾸지 않도록 한 줄로 잇는다
-            conn.pending = conn.pending.then(async () => {
-              if (ws.readyState !== WebSocket.OPEN) return;
-              if (!await opts.admit?.(user)) { ws.close(CLOSE_POLICY, 'consent-required'); return; }
-              handle(msg, at);
-            }).catch((err: unknown) => {
-              console.error('[live] message admit failed', err);
-              opts.onError?.('live:message-admit', err);
-              ws.close(CLOSE_ERROR);
+            send(ws, {
+              t: 'hello',
+              you: user.uid,
+              others,
+              recentChat,
+              schoolDay: gameDayOf(new Date(sentAt).toISOString()),
+              globalCooldownExempt: Boolean(user.staff),
+              ...(recentLocalChat !== undefined ? { recentLocalChat } : {}),
+              ...(recentGuildChat ? { recentGuildChat } : {}),
+              ...(notices !== undefined ? { notices } : {}),
             });
           });
-          ws.on('close', (code) => {
-            drop(ws, conn);
-            reportClose(ws, code);
-          });
-          const sentAt = Date.now();
-          const otherMap = new Map<string, Presence>();
-          for (const p of busPresences) {
-            if (p.uid === user.uid) continue;
-            const { idleSince, ...presence } = p;
-            otherMap.set(p.uid, idleSince === undefined ? presence : { ...presence, ...idleField(idleSince, sentAt) });
-          }
-          for (const c of conns.values()) {
-            if (c !== conn && c.user.uid !== user.uid && c.presence && !c.user.guest) {
-              otherMap.set(c.user.uid, { ...c.presence, ...idleField(c.idleSince, sentAt) });
-            }
-          }
-          const others = [...otherMap.values()];
-          send(ws, {
-            t: 'hello',
-            you: user.uid,
-            others,
-            recentChat,
-            schoolDay: gameDayOf(new Date(sentAt).toISOString()),
-            globalCooldownExempt: Boolean(user.staff),
-            ...(recentLocalChat !== undefined ? { recentLocalChat } : {}),
-            ...(recentGuildChat ? { recentGuildChat } : {}),
-            ...(notices !== undefined ? { notices } : {}),
-          });
-        });
-      }).catch((err: unknown) => {
-        console.error('[live] upgrade authentication or chat load failed', err);
-        opts.onError?.('live:upgrade-auth', err);
-        rejectUpgrade(socket, 500);
-      });
+        } catch (err: unknown) {
+          console.error('[live] upgrade authentication or chat load failed', err);
+          opts.onError?.('live:upgrade-auth', err);
+          rejectUpgrade(socket, 500);
+        } finally {
+          if (guestReserved) inFlightGuests = Math.max(0, inFlightGuests - 1);
+          inFlightUpgrades = Math.max(0, inFlightUpgrades - 1);
+        }
+      })();
     };
     if (opts.gate) {
       opts.gate(req).then((status) => {
@@ -823,8 +1157,14 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
   }, opts.sweepMs ?? LIVE_PING_MS);
   timer.unref();
   const sessionTimer = setInterval(() => {
+    if (!opts.touchSession) return;
     const nowISO = new Date().toISOString();
-    for (const c of conns.values()) opts.touchSession?.(c.user.uid, c.sessionStartedAt, nowISO);
+    const seen = new Set<string>();
+    for (const c of conns.values()) {
+      if (seen.has(c.user.uid)) continue;
+      seen.add(c.user.uid);
+      opts.touchSession(c.user.uid, c.sessionStartedAt, nowISO);
+    }
   }, 60_000);
   sessionTimer.unref();
   // 하루 경계(KST 06:00)에 연결된 모든 클라이언트에 새 어군 날짜를 보낸다. 다중 파드는 각자 자기 연결에 보낸다
@@ -871,6 +1211,21 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     connections() {
       return conns.size;
     },
+    stats() {
+      const connectionsByRegion: Record<string, number> = {};
+      for (const c of conns.values()) {
+        const key = c.presence?.region ?? c.region ?? 'unknown';
+        connectionsByRegion[key] = (connectionsByRegion[key] ?? 0) + 1;
+      }
+      return {
+        connectionsTotal: conns.size,
+        connectionsGuest: guestCount,
+        connectionsMember: Math.max(0, conns.size - guestCount),
+        inFlightUpgrades,
+        connectionsByRegion,
+        ...counters,
+      };
+    },
     setBlocked(uid, ids) {
       applyLocalBlocked(uid, ids);
     },
@@ -907,11 +1262,15 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       // 닫기 응답을 기다리지 않고 지금 기록하고, 계정마다 남은 파드에 떠남을 알린 뒤 정리한다
       const closing = [...conns];
       conns.clear();
+      guestCount = 0;
+      const releases: Promise<void>[] = [];
       for (const [ws, c] of closing) {
         recordEnd(c);
         ws.close(LIVE_CLOSE_RESTART);
+        if (bus?.unregisterConn) {
+          releases.push(bus.unregisterConn(c.user.uid, c.connId).catch(() => {}));
+        }
       }
-      const releases: Promise<void>[] = [];
       const released = new Set<string>();
       for (const [ws, c] of closing) {
         if (released.has(c.user.uid)) continue;

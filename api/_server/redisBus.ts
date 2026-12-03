@@ -4,7 +4,7 @@ import type { ServerMessage } from '../../src/game/rules/live.js';
 import type { CatchFxPayload } from './livePresence.js';
 import { InProcessLiveBus, onlineField } from './realtimeBus.js';
 import type {
-  BusPresence, LiveBus, LiveBusEvent, LiveBusHandler, OnlineEntry, PodMetricsSnapshot, RelayBroadcastPayload,
+  BusPresence, ConnSlot, LiveBus, LiveBusEvent, LiveBusHandler, OnlineEntry, PodMetricsSnapshot, RelayBroadcastPayload,
 } from './realtimeBus.js';
 import { createSubscriberClient, getRedisClient, redisUrl, warnRedisOnce } from './redisClient.js';
 
@@ -22,6 +22,8 @@ export interface RedisCommandLike {
 }
 
 const POD_METRICS_TTL_SEC = 300;
+const CONN_SLOTS_TTL_SEC = 3600;
+const CONN_SLOT_STALE_MS = 24 * 60 * 60 * 1000;
 
 export interface RedisSubscriberLike {
   status?: string;
@@ -100,6 +102,7 @@ export class RedisLiveBus implements LiveBus {
   private readonly presenceKey: string;
   private readonly onlineKey: string;
   private readonly podsKey: string;
+  private readonly connsPrefix: string;
   private readonly alertPrefix: string;
   private readonly handlers = new Set<LiveBusHandler>();
   private readonly readyHandlers = new Set<() => void>();
@@ -114,6 +117,7 @@ export class RedisLiveBus implements LiveBus {
     this.presenceKey = `pf:${env}:bus:presence`;
     this.onlineKey = `pf:${env}:bus:online`;
     this.podsKey = `pf:${env}:bus:pods`;
+    this.connsPrefix = `pf:${env}:bus:conns:`;
     this.alertPrefix = `pf:${env}:bus:alert:`;
     this.client = options.client !== undefined ? options.client : getRedisClient();
     this.subscriber = options.subscriber !== undefined ? options.subscriber : createSubscriberClient();
@@ -219,6 +223,69 @@ export class RedisLiveBus implements LiveBus {
 
   async relayBroadcast(payload: RelayBroadcastPayload): Promise<void> {
     await this.publishEvent({ t: 'relayBroadcast', ...payload });
+  }
+
+  async registerConn(uid: string, slot: ConnSlot, maxConns: number): Promise<ConnSlot[]> {
+    if (!this.client) return this.fallback.registerConn(uid, slot, maxConns);
+    const key = `${this.connsPrefix}${uid}`;
+    try {
+      await this.client.hset(key, slot.connId, JSON.stringify(slot));
+      if (typeof this.client.expire === 'function') {
+        await this.client.expire(key, CONN_SLOTS_TTL_SEC);
+      }
+      const raw = await this.client.hgetall(key);
+      const staleFields: string[] = [];
+      const active: ConnSlot[] = [];
+      for (const [field, value] of Object.entries(raw)) {
+        const parsed = parseJsonObject<ConnSlot>(value);
+        if (
+          !parsed
+          || typeof parsed.connId !== 'string'
+          || typeof parsed.podId !== 'string'
+          || typeof parsed.connectedAtMs !== 'number'
+          || !Number.isFinite(parsed.connectedAtMs)
+          || typeof parsed.guest !== 'boolean'
+          || slot.connectedAtMs - parsed.connectedAtMs > CONN_SLOT_STALE_MS
+        ) {
+          staleFields.push(field);
+          continue;
+        }
+        active.push(parsed);
+      }
+      active.sort((a, b) => a.connectedAtMs - b.connectedAtMs || a.connId.localeCompare(b.connId));
+      const limit = Math.max(1, Math.floor(maxConns));
+      const evicted = active.length > limit ? active.slice(0, active.length - limit) : [];
+      const toDelete = [...staleFields, ...evicted.map(item => item.connId)];
+      if (toDelete.length > 0) {
+        await this.client.hdel(key, ...toDelete);
+      }
+      return evicted;
+    } catch (err) {
+      warnRedisOnce('bus-conns-register', err);
+      return [];
+    }
+  }
+
+  async unregisterConn(uid: string, connId: string): Promise<void> {
+    if (!this.client) {
+      await this.fallback.unregisterConn(uid, connId);
+      return;
+    }
+    try {
+      await this.client.hdel(`${this.connsPrefix}${uid}`, connId);
+    } catch (err) {
+      warnRedisOnce('bus-conns-unregister', err);
+    }
+  }
+
+  async evictConn(uid: string, connId: string, targetPodId: string, sourcePodId?: string): Promise<void> {
+    await this.publishEvent({
+      t: 'evictConn',
+      uid,
+      connId,
+      targetPodId,
+      ...(sourcePodId !== undefined ? { sourcePodId } : {}),
+    });
   }
 
   private async removeHashIfOwned(key: string, field: string, podField: string, podId: string): Promise<void> {

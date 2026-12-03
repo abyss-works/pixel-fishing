@@ -31,8 +31,14 @@ function createMockRedisPair() {
       map.set(field, value);
       return 1;
     }),
-    hdel: vi.fn(async (key: string, field: string) => {
-      return hashes.get(key)?.delete(field) ? 1 : 0;
+    hdel: vi.fn(async (key: string, ...fields: string[]) => {
+      const map = hashes.get(key);
+      if (!map) return 0;
+      let removed = 0;
+      for (const field of fields) {
+        if (map.delete(field)) removed += 1;
+      }
+      return removed;
     }),
     hget: vi.fn(async (key: string, field: string) => {
       return hashes.get(key)?.get(field) ?? null;
@@ -378,5 +384,54 @@ describe('RedisLiveBus', () => {
     expect(await bus.presenceOf('u1')).toBeNull();
     expect(await bus.isUserOnline('u1')).toBe(false);
     await bus.close();
+  });
+
+  it('registerConn/unregisterConn/evictConn으로 파드 간 연결 상한과 퇴거 이벤트를 처리하고 TTL을 설정한다', async () => {
+    const { client, subscriber, hashes } = createMockRedisPair();
+    const bus = new RedisLiveBus({ env: 'production', client: client as never, subscriber: subscriber as never });
+    const received: LiveBusEvent[] = [];
+    bus.subscribe(ev => received.push(ev));
+
+    const base = 1_700_000_000_000;
+    const key = 'pf:production:bus:conns:u1';
+    // 24시간을 넘긴 오래된 항목과 깨진 항목은 정리 대상이다
+    hashes.set(key, new Map([
+      ['old', JSON.stringify({ connId: 'old', podId: 'pod-dead', connectedAtMs: base - 25 * 60 * 60 * 1000, guest: false })],
+      ['broken', '{bad-json'],
+    ]));
+
+    expect(await bus.registerConn('u1', { connId: 'c1', podId: 'pod-a', connectedAtMs: base + 10, guest: false }, 2)).toEqual([]);
+    expect(client.expire).toHaveBeenCalledWith(key, 3600);
+    expect(hashes.get(key)?.has('old')).toBe(false);
+    expect(hashes.get(key)?.has('broken')).toBe(false);
+
+    expect(await bus.registerConn('u1', { connId: 'c2', podId: 'pod-b', connectedAtMs: base + 20, guest: false }, 2)).toEqual([]);
+    const evicted = await bus.registerConn('u1', { connId: 'c3', podId: 'pod-c', connectedAtMs: base + 30, guest: false }, 2);
+    expect(evicted).toEqual([{ connId: 'c1', podId: 'pod-a', connectedAtMs: base + 10, guest: false }]);
+    expect(hashes.get(key)?.has('c1')).toBe(false);
+
+    await bus.unregisterConn('u1', 'c2');
+    expect(hashes.get(key)?.has('c2')).toBe(false);
+
+    await bus.evictConn('u1', 'c1', 'pod-a', 'pod-c');
+    expect(received).toContainEqual({
+      t: 'evictConn', uid: 'u1', connId: 'c1', targetPodId: 'pod-a', sourcePodId: 'pod-c',
+    });
+    await bus.close();
+  });
+
+  it('registerConn은 Redis 오류 시 예외를 던지지 않고 빈 배열로 Fail-open 처리한다', async () => {
+    const { client, subscriber } = createMockRedisPair();
+    client.hset.mockRejectedValueOnce(new Error('REDIS_DOWN'));
+    client.hdel.mockRejectedValueOnce(new Error('REDIS_DOWN'));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bus = new RedisLiveBus({ env: 'production', client: client as never, subscriber: subscriber as never });
+
+    await expect(bus.registerConn('u1', { connId: 'c1', podId: 'pod-a', connectedAtMs: 1000, guest: false }, 4))
+      .resolves.toEqual([]);
+    await expect(bus.unregisterConn('u1', 'c1')).resolves.toBeUndefined();
+
+    await bus.close();
+    warnSpy.mockRestore();
   });
 });

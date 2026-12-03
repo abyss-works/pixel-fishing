@@ -2,7 +2,10 @@
 // 다중 파드 환경에서 RedisLiveBus와 공유 레이트리미터를 통해 파드 간 상태와 이벤트를 중계한다.
 import { randomUUID } from 'node:crypto';
 import express from 'express';
-import { CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS, GLOBAL_CHAT_COOLDOWN_MS } from '../../src/game/rules/live.js';
+import {
+  CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS, GLOBAL_CHAT_COOLDOWN_MS,
+  LIVE_MAX_CONNECTIONS_PER_POD, LIVE_MAX_GUEST_CONNECTIONS_PER_POD, LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD,
+} from '../../src/game/rules/live.js';
 import { sessionOf } from '../_auth/session.js';
 import { recordSession, startSession, touchSession } from '../_data/activity.js';
 import { blockedIds } from '../_data/blocks.js';
@@ -18,7 +21,7 @@ import { staleClient } from './clientBuild.js';
 import { liveConsentAdmit } from './consentGate.js';
 import { createDrainGuard } from './drain.js';
 import { applyKeepAlive } from './keepAlive.js';
-import { attachLive } from './live.js';
+import { attachLive, parsePositiveIntEnv } from './live.js';
 import { liveUserOf } from './liveAuth.js';
 import { createOpsAlertDispatcher, evaluateOpsAlerts } from './opsAlerts.js';
 import { createSharedCooldown, createSharedSlidingRateLimiter } from './rateLimit.js';
@@ -73,6 +76,10 @@ const live = attachLive(server, {
   stale: staleClient,
   gate: checkStageLiveUpgrade,
   admit: liveConsentAdmit,
+  admitCacheMs: 60_000,
+  maxConnectionsPerPod: parsePositiveIntEnv(process.env.LIVE_MAX_CONNECTIONS_PER_POD, LIVE_MAX_CONNECTIONS_PER_POD),
+  maxGuestConnectionsPerPod: parsePositiveIntEnv(process.env.LIVE_MAX_GUEST_CONNECTIONS_PER_POD, LIVE_MAX_GUEST_CONNECTIONS_PER_POD),
+  maxInFlightUpgradesPerPod: parsePositiveIntEnv(process.env.LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD, LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD),
   bus,
   podId,
   chatLimiter,
@@ -133,6 +140,7 @@ const podMetricsTimer = setInterval(() => {
     connections: live.connections(),
     onlineUsers: onlineList.filter(entry => !entry.guest).length,
     ws: snapshot,
+    liveStats: live.stats(),
   });
 }, 15_000);
 podMetricsTimer.unref();
