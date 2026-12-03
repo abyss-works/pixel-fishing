@@ -10,14 +10,20 @@ function readManifest(relativePath: string): string {
   return readFileSync(resolve(ROOT, relativePath), 'utf8');
 }
 
-/** Extracts ordered env var names from the primary container in a Deployment manifest. */
-function extractContainerEnvNames(yaml: string, containerName: string): string[] {
+interface ContainerEnvEntry {
+  name: string;
+  value?: string;
+}
+
+/** Extracts ordered env entries (name and literal value when present) from the primary container in a Deployment manifest. */
+function extractContainerEnvEntries(yaml: string, containerName: string): ContainerEnvEntry[] {
   const lines = yaml.split(/\r?\n/);
   let inContainers = false;
   let inTargetContainer = false;
   let inEnv = false;
   let envIndent = -1;
-  const names: string[] = [];
+  let entryIndent = -1;
+  const entries: ContainerEnvEntry[] = [];
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -28,6 +34,7 @@ function extractContainerEnvNames(yaml: string, containerName: string): string[]
       inContainers = false;
       inTargetContainer = false;
       inEnv = false;
+      entryIndent = -1;
       continue;
     }
 
@@ -37,12 +44,14 @@ function extractContainerEnvNames(yaml: string, containerName: string): string[]
       inContainers = true;
       inTargetContainer = false;
       inEnv = false;
+      entryIndent = -1;
       continue;
     }
     if (trimmed === 'initContainers:') {
       inContainers = false;
       inTargetContainer = false;
       inEnv = false;
+      entryIndent = -1;
       continue;
     }
 
@@ -55,7 +64,8 @@ function extractContainerEnvNames(yaml: string, containerName: string): string[]
         continue;
       }
       if (indent <= envIndent + 2) {
-        names.push(value);
+        entries.push({ name: value });
+        entryIndent = indent;
         continue;
       }
     }
@@ -65,15 +75,33 @@ function extractContainerEnvNames(yaml: string, containerName: string): string[]
     if (trimmed === 'env:') {
       inEnv = true;
       envIndent = indent;
+      entryIndent = -1;
       continue;
     }
 
     if (inEnv && indent <= envIndent) {
       inEnv = false;
+      entryIndent = -1;
+      continue;
+    }
+
+    if (inEnv && entries.length > 0 && indent === entryIndent + 2 && trimmed.startsWith('value:')) {
+      const rawValue = trimmed.slice('value:'.length).trim();
+      const unquoted =
+        (rawValue.startsWith('"') && rawValue.endsWith('"')) ||
+        (rawValue.startsWith("'") && rawValue.endsWith("'"))
+          ? rawValue.slice(1, -1)
+          : rawValue;
+      entries[entries.length - 1].value = unquoted;
     }
   }
 
-  return names;
+  return entries;
+}
+
+/** Extracts ordered env var names from the primary container in a Deployment manifest. */
+function extractContainerEnvNames(yaml: string, containerName: string): string[] {
+  return extractContainerEnvEntries(yaml, containerName).map((entry) => entry.name);
 }
 
 interface KustomizePatch {
@@ -271,6 +299,23 @@ describe('k8s manifests invariants', () => {
         expect(envPatch?.patch).toContain('/spec/template/spec/containers/0/env/3/value');
       }
     }
+  });
+
+  it('keeps IDLE_SETTLE_DISABLED="1" at index 6 in prod and overrides it to "0" in stage kustomization', () => {
+    const deployEnv = extractContainerEnvEntries(readManifest('k8s/prod/deployment.yaml'), 'pixel-fishing');
+    expect(deployEnv[6]).toEqual({ name: 'IDLE_SETTLE_DISABLED', value: '1' });
+
+    const stagePatches = extractKustomizePatches(readManifest('k8s/stage/kustomization.yaml'));
+    const envPatch = stagePatches.find(
+      (p) =>
+        p.kind === 'Deployment' &&
+        p.name === 'pixel-fishing' &&
+        p.patch.includes('/spec/template/spec/containers/0/env/6/value'),
+    );
+    expect(envPatch).toBeDefined();
+    expect(envPatch?.patch).toMatch(
+      /(?:^|\n)-\s*op:\s*replace\s*\n\s*path:\s*\/spec\/template\/spec\/containers\/0\/env\/6\/value\s*\n\s*value:\s*(?:"0"|'0')(?:\s|$)/,
+    );
   });
 
   it('overrides Deployment/pixel-fishing strategy to Recreate and clears rollingUpdate in stage kustomization', () => {
