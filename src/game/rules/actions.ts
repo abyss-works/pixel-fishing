@@ -6,9 +6,9 @@ import {
   addCatch, buildCatchInfo, catchFameOf, makeInstance, migrate,
   redeemCoupon, rollCatchExtras, sellSelected, setLocked, applyAutoLock, applyCatchAutoLock, tryBuyBoat, tryUpgrade,
   overflowUids, release, instanceFish, formName, travel, applyRelief, moveExhibit,
-  addItem, takeItem, nextDexRec, mutationWeightsOf, priceOf,
+  addItem, takeItem, nextDexRec, mutationWeightsOf, priceOf, pruneAutoLockedIds,
 } from './logic.js';
-import type { GameState, Judgment, CatchInfo, CatchExtras, DrawOptions, FishInstance, FormRecord, FormId, ReliefGrant, Fish, Coupon, CouponItem } from './logic.js';
+import type { FastBagAccumulator, GameState, Judgment, CatchInfo, CatchExtras, DrawOptions, FishInstance, FormRecord, FormId, ReliefGrant, Fish, Coupon, CouponItem } from './logic.js';
 import { fishById } from '../content/fish.js';
 import { isKnownLocation } from '../content/places.js';
 import {
@@ -192,7 +192,7 @@ export type ActionResult =
    *  (단건 claimAchievement는 로컬 업적 정의(def.reward)로 만들 수 있어 결과를 싣지 않는다) */
   | { type: 'claimAllAchievements'; gold: number; hats: string[] }
   | { type: 'eventSettle'; eventId: string; gold: number; fame: number }
-  | { type: 'idleSettled'; catches: number; settledMs?: number; summary?: unknown; bountyProgressed?: true; guildUpdated?: true }
+  | { type: 'idleSettled'; catches: number; settledMs?: number; summary?: unknown; bountyProgressed?: true; guildUpdated?: true; hasMore?: boolean; locked?: boolean }
   | { type: 'debugSnapshot'; bounty: DevBountySnapshot }
   | { type: 'none'; guildUpdated?: true };
 
@@ -382,6 +382,8 @@ export interface ApplyActionOptions {
   skipDiffWrites?: boolean;
   skipAchievementEval?: boolean;
   achievementBonuses?: AchievementBonuses;
+  /** 일괄 정산 중 가방 복사·선형 스캔을 생략하는 증분 최소 힙 누산기. 호출자가 루프 종료 후 toArray()로 가방을 실체화한다 */
+  bagAccumulator?: FastBagAccumulator;
 }
 
 const EMPTY_WRITES: StateWrites = {
@@ -398,7 +400,7 @@ export function applyAction(
   deps: ActionDeps,
   opts?: ApplyActionOptions,
 ): ApplyOutcome {
-  const out = reduce(state, action, deps, opts?.achievementBonuses);
+  const out = reduce(state, action, deps, opts?.achievementBonuses, opts?.bagAccumulator);
   if (!out.ok) return out;
   const inc = counterIncrementsForEvents(out.events);
   let nextState = out.state;
@@ -585,6 +587,7 @@ function reduce(
   action: GameAction,
   deps: ActionDeps,
   precomputedAchievementBonuses?: AchievementBonuses,
+  bagAccumulator?: FastBagAccumulator,
 ): ReduceOutcome {
   switch (action.type) {
     case 'catch': {
@@ -639,50 +642,135 @@ function reduce(
       });
       // 토글식 자동 잠금은 가방 초과(방생·자동 기운 얻기)보다 먼저 적용한다 — 새 잠금 개체는 보호되고,
       // 방금 잠금이 풀린 기존 자동 잠금 개체는 초과 후보에 들어간다.
-      const autoLocked = applyCatchAutoLock(state, rawInst);
-      const inst = autoLocked.inst;
       const fameLuck = totalLuckMultOf(state, deps.now, 'fame');
       const gainedFame = catchFameOf(fish, fameLuck);
-      const caught = addCatch(autoLocked.state, inst, fish, deps.today, fameLuck);
-      // 가방이 넘치면 가장 안 특별한 개체를 놓아준다. 방금 잡은 놈이 후보일 수도 있다
-      // ("가방이 꽉 차서 그 자리에서 놓아줬다") — 명성·도감은 이미 확정됐으므로 남는다.
-      // 상한은 **캐치 전** 가방으로 잰다(래칫). 그래야 이미 넘겨 든 유저도 한 번에 한 마리만 나간다.
       const ctx = createPlayerContext({ state, guild, now: deps.now, achievements: achBonuses });
-      const overflow = overflowUids(caught.bag, bagCapacityOf(ctx, state.bag.length).value);
-      // 가공 플랜트선은 내보낼 개체가 기운 대상이면 놓아주지 않고 기운으로 바꾼다
-      let overflowIdx = -1;
-      let overflowItem: FishInstance | undefined;
-      if (overflow.length === 1) {
-        const targetUid = overflow[0];
-        if (targetUid === inst.uid) {
-          overflowIdx = caught.bag.length - 1;
-          overflowItem = inst;
+      const prevRec = state.dex[fish.id]?.[extras.form];
+
+      let inst: FishInstance;
+      let gone: FishInstance[];
+      let taken: FishInstance[];
+      let plan: ReturnType<typeof planOverflow>;
+      let afterOverflow: GameState;
+
+      if (bagAccumulator) {
+        const decision = bagAccumulator.applyCatchAutoLock(state.autoLockOnCatch, state.autoLockedIds, rawInst);
+        inst = decision.inst;
+        const cap = bagCapacityOf(ctx, bagAccumulator.size).value;
+        const evicted = bagAccumulator.pushAndTrim(inst, cap);
+        plan = evicted.length > 0
+          ? planOverflow(
+            { boat: state.boat, energyTargets: state.energyTargets, bag: evicted },
+            evicted.map(e => e.uid),
+            deps.guest === true,
+            achBonuses.energyYield,
+            totalLuckMultOf(state, deps.now, 'energy'),
+          )
+          : { released: [] as string[], gain: { uids: [] as string[], byGrade: { common: 0, rare: 0, epic: 0, legendary: 0 } as Record<RarityId, number> } };
+        if (evicted.length === 1) {
+          gone = plan.released.length === 1 ? evicted : [];
+          taken = plan.gain.uids.length === 1 ? evicted : [];
+        } else if (evicted.length > 1) {
+          const evictedByUid = new Map(evicted.map(e => [e.uid, e]));
+          gone = plan.released.map(uid => evictedByUid.get(uid)!);
+          taken = plan.gain.uids.map(uid => evictedByUid.get(uid)!);
         } else {
-          const bagArr = caught.bag;
-          for (let i = 0; i < bagArr.length; i++) {
-            if (bagArr[i].uid === targetUid) {
-              overflowIdx = i;
-              overflowItem = bagArr[i];
+          gone = [];
+          taken = [];
+        }
+        let nextAutoLocked = decision.autoLockedIds;
+        if (evicted.length > 0) {
+          const evictedSet = new Set(evicted.map(e => e.uid));
+          for (const v of Object.values(nextAutoLocked)) {
+            if (evictedSet.has(v)) {
+              nextAutoLocked = pruneAutoLockedIds(nextAutoLocked, evictedSet);
               break;
             }
           }
         }
+        const rec = nextDexRec(prevRec, inst.size, deps.today);
+        afterOverflow = {
+          ...state,
+          dex: { ...state.dex, [inst.fishId]: { ...state.dex[inst.fishId], [inst.form]: rec } },
+          fame: state.fame + gainedFame,
+          autoLockedIds: nextAutoLocked,
+        };
+        if (plan.gain.uids.length > 0) {
+          for (const r of RARITY_ORDER) afterOverflow = addItem(afterOverflow, ENERGY_ITEM_IDS[r], plan.gain.byGrade[r]);
+        }
+      } else {
+        const autoLocked = applyCatchAutoLock(state, rawInst);
+        inst = autoLocked.inst;
+        const caught = addCatch(autoLocked.state, inst, fish, deps.today, fameLuck);
+        // 가방이 넘치면 가장 안 특별한 개체를 놓아준다. 방금 잡은 놈이 후보일 수도 있다
+        // ("가방이 꽉 차서 그 자리에서 놓아줬다") — 명성·도감은 이미 확정됐으므로 남는다.
+        // 상한은 **캐치 전** 가방으로 잰다(래칫). 그래야 이미 넘겨 든 유저도 한 번에 한 마리만 나간다.
+        const overflow = overflowUids(caught.bag, bagCapacityOf(ctx, state.bag.length).value);
+        // 가공 플랜트선은 내보낼 개체가 기운 대상이면 놓아주지 않고 기운으로 바꾼다
+        let overflowIdx = -1;
+        let overflowItem: FishInstance | undefined;
+        if (overflow.length === 1) {
+          const targetUid = overflow[0];
+          if (targetUid === inst.uid) {
+            overflowIdx = caught.bag.length - 1;
+            overflowItem = inst;
+          } else {
+            const bagArr = caught.bag;
+            for (let i = 0; i < bagArr.length; i++) {
+              if (bagArr[i].uid === targetUid) {
+                overflowIdx = i;
+                overflowItem = bagArr[i];
+                break;
+              }
+            }
+          }
+        }
+        plan = overflow.length > 0
+          ? planOverflow(
+            overflowItem
+              ? { boat: state.boat, energyTargets: state.energyTargets, bag: [overflowItem] }
+              : { ...caught, boat: state.boat, energyTargets: state.energyTargets },
+            overflow,
+            deps.guest === true,
+            achBonuses.energyYield,
+            totalLuckMultOf(state, deps.now, 'energy'),
+          )
+          : { released: [] as string[], gain: { uids: [] as string[], byGrade: { common: 0, rare: 0, epic: 0, legendary: 0 } as Record<RarityId, number> } };
+        const findInCaughtBag = (uid: string) =>
+          overflowItem && overflowItem.uid === uid ? overflowItem : caught.bag.find(b => b.uid === uid)!;
+        gone = plan.released.map(findInCaughtBag);
+        taken = plan.gain.uids.map(findInCaughtBag);
+        if (overflow.length === 0) {
+          afterOverflow = caught;
+        } else if (overflow.length === 1 && (plan.released.length + plan.gain.uids.length) === 1) {
+          const goneUid = plan.released[0] ?? plan.gain.uids[0];
+          let nextBag: FishInstance[];
+          if (goneUid === inst.uid) {
+            nextBag = autoLocked.state.bag;
+          } else {
+            // caught.bag는 위 addCatch가 새로 만든 배열이므로 직접 1건 제거해 재복사를 피한다
+            nextBag = caught.bag;
+            if (overflowIdx >= 0) nextBag.splice(overflowIdx, 1);
+          }
+          let nextAutoLocked = caught.autoLockedIds;
+          for (const v of Object.values(caught.autoLockedIds)) {
+            if (v === goneUid) {
+              const out: Record<string, string> = {};
+              for (const [k, val] of Object.entries(caught.autoLockedIds)) {
+                if (val !== goneUid) out[k] = val;
+              }
+              nextAutoLocked = out;
+              break;
+            }
+          }
+          afterOverflow = { ...caught, bag: nextBag, autoLockedIds: nextAutoLocked };
+          if (plan.gain.uids.length > 0) {
+            for (const r of RARITY_ORDER) afterOverflow = addItem(afterOverflow, ENERGY_ITEM_IDS[r], plan.gain.byGrade[r]);
+          }
+        } else {
+          afterOverflow = applyEnergyGain(release(caught, plan.released), plan.gain);
+        }
       }
-      const plan = overflow.length > 0
-        ? planOverflow(
-          overflowItem
-            ? { boat: state.boat, energyTargets: state.energyTargets, bag: [overflowItem] }
-            : { ...caught, boat: state.boat, energyTargets: state.energyTargets },
-          overflow,
-          deps.guest === true,
-          achBonuses.energyYield,
-          totalLuckMultOf(state, deps.now, 'energy'),
-        )
-        : { released: [] as string[], gain: { uids: [] as string[], byGrade: { common: 0, rare: 0, epic: 0, legendary: 0 } as Record<RarityId, number> } };
-      const findInCaughtBag = (uid: string) =>
-        overflowItem && overflowItem.uid === uid ? overflowItem : caught.bag.find(b => b.uid === uid)!;
-      const gone = plan.released.map(findInCaughtBag);
-      const taken = plan.gain.uids.map(findInCaughtBag);
       const toReleased = (i: FishInstance): ReleasedFish => {
         const f = instanceFish(i);
         return { uid: i.uid, name: f ? formName(f, i.form) : i.fishId };
@@ -697,7 +785,6 @@ function reduce(
       const claimCheck = redPos !== null
         ? verifyClaimedJudgment(action.judgment, pos, redPos, pz.yellow / 100, redWidth)
         : null;
-      const prevRec = state.dex[fish.id]?.[extras.form];
       const isPersonalBest = prevRec !== undefined && prevRec.maxSize !== null && inst.size !== null && inst.size > prevRec.maxSize;
       const events: GameEvent[] = [{ type: 'catch', payload: {
         mode: 'regular',
@@ -720,37 +807,6 @@ function reduce(
       if (taken.length > 0) {
         events.push({ type: 'autoExtractEnergy', payload: { uids: plan.gain.uids, reason: 'bag-full', energy: plan.gain.byGrade,
           fish: taken.map(i => ({ uid: i.uid, fishId: i.fishId, form: i.form })) } });
-      }
-      let afterOverflow: GameState;
-      if (overflow.length === 0) {
-        afterOverflow = caught;
-      } else if (overflow.length === 1 && (plan.released.length + plan.gain.uids.length) === 1) {
-        const goneUid = plan.released[0] ?? plan.gain.uids[0];
-        let nextBag: FishInstance[];
-        if (goneUid === inst.uid) {
-          nextBag = autoLocked.state.bag;
-        } else {
-          // caught.bag는 위 addCatch가 새로 만든 배열이므로 직접 1건 제거해 재복사를 피한다
-          nextBag = caught.bag;
-          if (overflowIdx >= 0) nextBag.splice(overflowIdx, 1);
-        }
-        let nextAutoLocked = caught.autoLockedIds;
-        for (const v of Object.values(caught.autoLockedIds)) {
-          if (v === goneUid) {
-            const out: Record<string, string> = {};
-            for (const [k, val] of Object.entries(caught.autoLockedIds)) {
-              if (val !== goneUid) out[k] = val;
-            }
-            nextAutoLocked = out;
-            break;
-          }
-        }
-        afterOverflow = { ...caught, bag: nextBag, autoLockedIds: nextAutoLocked };
-        if (plan.gain.uids.length > 0) {
-          for (const r of RARITY_ORDER) afterOverflow = addItem(afterOverflow, ENERGY_ITEM_IDS[r], plan.gain.byGrade[r]);
-        }
-      } else {
-        afterOverflow = applyEnergyGain(release(caught, plan.released), plan.gain);
       }
       const next = { ...afterOverflow, pity: drawn.pity, firstCatch: drawn.firstCatch, namedPity: named.pity };
       return {

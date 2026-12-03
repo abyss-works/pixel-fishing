@@ -196,6 +196,108 @@ export function summarizeAway(events: readonly AwayEvent[], window: AwayWindow):
   };
 }
 
+/** 분할 정산된 두 방치 요약 슬라이스를 단일 AwaySummary로 병합한다 */
+export function mergeAwaySummaries(
+  prev: AwaySummary | null | undefined,
+  next: AwaySummary | undefined,
+): AwaySummary | undefined {
+  if (!prev) return next;
+  if (!next) return prev;
+
+  const prevFromMs = Date.parse(prev.from);
+  const nextFromMs = Date.parse(next.from);
+  const fromIsPrev = !Number.isFinite(nextFromMs) || (Number.isFinite(prevFromMs) && prevFromMs <= nextFromMs);
+  const from = fromIsPrev ? prev.from : next.from;
+  const mergedFromMs = fromIsPrev ? prevFromMs : nextFromMs;
+
+  const prevToMs = Date.parse(prev.to);
+  const nextToMs = Date.parse(next.to);
+  const toIsNext = !Number.isFinite(prevToMs) || (Number.isFinite(nextToMs) && nextToMs >= prevToMs);
+  const to = toIsNext ? next.to : prev.to;
+
+  const awayMs = prev.awayMs + next.awayMs;
+  const catches = prev.catches + next.catches;
+  const value = prev.value + next.value;
+  const fame = prev.fame + next.fame;
+
+  const hours = awayMs / HOUR;
+  const rate = (n: number) => (hours > 0 ? n / hours : 0);
+  const share = (n: number) => (catches > 0 ? n / catches : 0);
+
+  const gradeCounts = new Map<RarityId, number>();
+  for (const g of prev.grades) gradeCounts.set(g.rarity, (gradeCounts.get(g.rarity) ?? 0) + g.count);
+  for (const g of next.grades) gradeCounts.set(g.rarity, (gradeCounts.get(g.rarity) ?? 0) + g.count);
+  const grades = RARITY_ORDER.map(rarity => {
+    const count = gradeCounts.get(rarity) ?? 0;
+    return { rarity, count, share: share(count) };
+  });
+
+  const variantCount = prev.variants.count + next.variants.count;
+
+  const newFishMap = new Map<string, AwaySummary['newFish'][number]>();
+  for (const nf of prev.newFish) {
+    const key = `${nf.fishId}:${nf.form}`;
+    const cur = newFishMap.get(key);
+    if (!cur || nf.maxSize > cur.maxSize) {
+      newFishMap.set(key, cur ? { ...cur, maxSize: nf.maxSize } : { ...nf });
+    }
+  }
+  for (const nf of next.newFish) {
+    const key = `${nf.fishId}:${nf.form}`;
+    const cur = newFishMap.get(key);
+    if (!cur || nf.maxSize > cur.maxSize) {
+      newFishMap.set(key, cur ? { ...cur, maxSize: nf.maxSize } : { ...nf });
+    }
+  }
+
+  const energy = Object.fromEntries(RARITY_ORDER.map(r => [r, 0])) as Record<RarityId, number>;
+  for (const r of RARITY_ORDER) {
+    energy[r] = (prev.extracted.energy[r] ?? 0) + (next.extracted.energy[r] ?? 0);
+  }
+
+  const prevFullAtMs = prev.bagFullAfterMs !== null && Number.isFinite(prevFromMs)
+    ? prevFromMs + prev.bagFullAfterMs
+    : null;
+  const nextFullAtMs = next.bagFullAfterMs !== null && Number.isFinite(nextFromMs)
+    ? nextFromMs + next.bagFullAfterMs
+    : null;
+  const firstFullAtMs = prevFullAtMs !== null && nextFullAtMs !== null
+    ? Math.min(prevFullAtMs, nextFullAtMs)
+    : (prevFullAtMs ?? nextFullAtMs);
+  const bagFullAfterMs = firstFullAtMs === null || !Number.isFinite(mergedFromMs)
+    ? null
+    : Math.max(0, firstFullAtMs - mergedFromMs);
+
+  let spot: SpotId | null;
+  if (prev.spot === next.spot) spot = prev.spot;
+  else if (prev.spot === null) spot = next.spot;
+  else if (next.spot === null) spot = prev.spot;
+  else spot = next.catches > prev.catches ? next.spot : prev.spot;
+
+  return {
+    from,
+    to,
+    awayMs,
+    catches,
+    value,
+    fame,
+    perHour: { catches: rate(catches), value: rate(value), fame: rate(fame) },
+    grades,
+    variants: { count: variantCount, share: share(variantCount) },
+    newFish: [...newFishMap.values()],
+    released: {
+      count: prev.released.count + next.released.count,
+      value: prev.released.value + next.released.value,
+    },
+    extracted: {
+      count: prev.extracted.count + next.extracted.count,
+      energy,
+    },
+    bagFullAfterMs,
+    spot,
+  };
+}
+
 /** "다음엔" 조언 — 가방이 찼으면 판매 권유, 방치 해역 요구 파워 미달이면 파워 부족 안내,
  *  다음 배의 명성 조건이 남았으면 남은 양과 지금 속도의 예상 시간. 해당하지 않는 조언은 뺀다 */
 export function awayTips(summary: AwaySummary, state: Pick<GameState, 'fame' | 'boat' | 'rod'>): AwayTip[] {

@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { FAME_ROD_THRESHOLDS } from '../content/achievements';
 import type { SpotId } from '../content/spots';
-import { AWAY_SETTLE_EVENT_TYPE, awayReportDue, awayTips, awayWindow, summarizeAway } from './away';
-import type { AwayEvent } from './away';
+import { AWAY_SETTLE_EVENT_TYPE, awayReportDue, awayTips, awayWindow, mergeAwaySummaries, summarizeAway } from './away';
+import type { AwayEvent, AwaySummary } from './away';
 import { BOATS, FISH, MAX_BOAT, RARITY, newState, powerReqOf } from './logic';
 import { powerOfLevel } from './stats';
 
@@ -237,5 +237,73 @@ describe('awayTips', () => {
       { kind: 'underpowered', power: powerOfLevel(1), req: powerReqOf('sea') },
       { kind: 'fame', boat: next.tier, left: 250, etaMs: HOUR / 2 },
     ]);
+  });
+});
+
+describe('mergeAwaySummaries', () => {
+  it('한쪽이 비어 있으면 다른 쪽을 반환하고 둘 다 없으면 undefined를 반환한다', () => {
+    const base = summarizeAway([catchAt(1, 'mackerel')], W);
+    expect(mergeAwaySummaries(undefined, undefined)).toBeUndefined();
+    expect(mergeAwaySummaries(null, undefined)).toBeUndefined();
+    expect(mergeAwaySummaries(null, base)).toEqual(base);
+    expect(mergeAwaySummaries(base, undefined)).toEqual(base);
+  });
+
+  it('두 슬라이스를 합산하고 newFish 최대 크기·최초 가방 초과 시각·시간당 효율을 보존한다', () => {
+    const s1: AwaySummary = {
+      ...summarizeAway(
+        [
+          catchAt(10, 'mackerel', { isNew: true, size: 18 }),
+          catchAt(20, 'seabream', { form: 'variant', isNew: true, size: 30 }),
+        ],
+        { from: T0, to: at(60), awayMs: HOUR },
+      ),
+      released: { count: 2, value: 100 },
+      extracted: { count: 1, energy: { common: 10, rare: 0, epic: 0, legendary: 0 } },
+      bagFullAfterMs: null,
+    };
+    const s2: AwaySummary = {
+      ...summarizeAway(
+        [
+          catchAt(70, 'mackerel', { isNew: true, size: 25 }),
+          catchAt(80, 'hairtail', { isNew: true, size: 60 }),
+        ],
+        { from: at(60), to: at(120), awayMs: HOUR },
+      ),
+      released: { count: 3, value: 250 },
+      extracted: { count: 2, energy: { common: 5, rare: 20, epic: 0, legendary: 0 } },
+      bagFullAfterMs: 15 * 60_000,
+    };
+
+    const merged = mergeAwaySummaries(s1, s2)!;
+    expect(merged.from).toBe(T0);
+    expect(merged.to).toBe(at(120));
+    expect(merged.awayMs).toBe(2 * HOUR);
+    expect(merged.catches).toBe(4);
+    expect(merged.value).toBe(s1.value + s2.value);
+    expect(merged.fame).toBe(s1.fame + s2.fame);
+    expect(merged.perHour).toEqual({
+      catches: 2,
+      value: (s1.value + s2.value) / 2,
+      fame: (s1.fame + s2.fame) / 2,
+    });
+    expect(merged.variants).toEqual({ count: 1, share: 0.25 });
+    expect(merged.newFish).toEqual([
+      { fishId: 'mackerel', form: 'normal', rarity: 'common', maxSize: 25 },
+      { fishId: 'seabream', form: 'variant', rarity: 'rare', maxSize: 30 },
+      { fishId: 'hairtail', form: 'normal', rarity: 'common', maxSize: 60 },
+    ]);
+    expect(merged.released).toEqual({ count: 5, value: 350 });
+    expect(merged.extracted).toEqual({
+      count: 3,
+      energy: { common: 15, rare: 20, epic: 0, legendary: 0 },
+    });
+    // 두 번째 슬라이스 시작(60분) + 15분 = 전체 구간 시작 기준 75분
+    expect(merged.bagFullAfterMs).toBe(75 * 60_000);
+    expect(merged.spot).toBe('sea');
+
+    // 앞 슬라이스에 이미 가방 초과가 있으면 더 이른 시점을 보존한다
+    const earlier = mergeAwaySummaries({ ...s1, bagFullAfterMs: 20 * 60_000 }, s2)!;
+    expect(earlier.bagFullAfterMs).toBe(20 * 60_000);
   });
 });

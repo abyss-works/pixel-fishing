@@ -1559,6 +1559,193 @@ export function overflowUids(bag: readonly FishInstance[], capacity: number): st
   return candidates.slice(0, over).map(i => i.uid);
 }
 
+/** 일괄 어획 시 매 캐치 가방 배열 복사·전체 선형 스캔을 없애는 증분 최소 힙 가방 누산기.
+ *  compareBlandness(등급 → 판매가 → 크기 → uid.localeCompare)와 완전히 동일한 순서로 잠기지 않은 개체를 방생하며,
+ *  삽입 순서를 보존한 최종 FishInstance[]를 루프 종료 후 한 번에 실체화한다. */
+export class FastBagAccumulator {
+  private readonly bagLog: (FishInstance | null)[];
+  private liveCount: number;
+  private readonly heapIdx: number[] = [];
+  private readonly heapOrder: number[] = [];
+  private readonly heapPrice: number[] = [];
+  private readonly heapSize: number[] = [];
+  private readonly heapUid: string[] = [];
+  private readonly lockedMaxByKey = new Map<string, number>();
+  private readonly lockedIndexByUid = new Map<string, number>();
+
+  constructor(initialBag: readonly FishInstance[]) {
+    const len = initialBag.length;
+    this.bagLog = new Array<FishInstance | null>(len);
+    this.liveCount = len;
+    for (let i = 0; i < len; i++) {
+      const inst = initialBag[i];
+      this.bagLog[i] = inst;
+      if (inst.locked) {
+        this.recordLocked(i, inst);
+      } else {
+        this.appendHeapNode(i, inst);
+      }
+    }
+    // Floyd bottom-up heapify — 초기 O(M) 구성
+    for (let k = (this.heapIdx.length >> 1) - 1; k >= 0; k--) {
+      this.siftDown(k);
+    }
+  }
+
+  /** 현재 가방에 살아 있는 개체 수 */
+  get size(): number {
+    return this.liveCount;
+  }
+
+  /** 토글식 자동 잠금 판정을 O(1) 색인으로 수행하고, 잠금이 풀린 기존 자동 잠금 개체를 힙 후보에 합류시킨다 */
+  applyCatchAutoLock(
+    autoLockOnCatch: boolean,
+    autoLockedIds: Readonly<Record<string, string>>,
+    rawInst: FishInstance,
+  ): CatchAutoLockDecision {
+    if (!autoLockOnCatch) {
+      return { inst: rawInst, autoLockedIds: autoLockedIds as Record<string, string>, unlockedPrev: null };
+    }
+    const key = autoLockKey(rawInst.fishId, rawInst.form);
+    const maxLockedSize = this.lockedMaxByKey.get(key) ?? null;
+    const prevUid = Object.hasOwn(autoLockedIds, key) ? autoLockedIds[key] : undefined;
+    const prevIdx = prevUid !== undefined ? this.lockedIndexByUid.get(prevUid) : undefined;
+    const prevAuto = prevIdx !== undefined ? this.bagLog[prevIdx] : null;
+    const decision = decideCatchAutoLock(autoLockOnCatch, autoLockedIds, rawInst, maxLockedSize, prevAuto);
+    if (decision.unlockedPrev && prevIdx !== undefined) {
+      this.bagLog[prevIdx] = decision.unlockedPrev;
+      this.lockedIndexByUid.delete(decision.unlockedPrev.uid);
+      this.heapPush(prevIdx, decision.unlockedPrev);
+    }
+    return decision;
+  }
+
+  /** 새 개체를 추가하고 래칫 상한(Math.max(cap, prevLen))을 넘는 만큼 최소 힙에서 O(log M)으로 방생한다 */
+  pushAndTrim(inst: FishInstance, cap: number): FishInstance[] {
+    const prevLen = this.liveCount;
+    const effectiveCap = Math.max(cap, prevLen);
+    const idx = this.bagLog.length;
+    this.bagLog.push(inst);
+    this.liveCount += 1;
+    if (inst.locked) {
+      this.recordLocked(idx, inst);
+    } else {
+      this.heapPush(idx, inst);
+    }
+    let over = this.liveCount - effectiveCap;
+    if (over <= 0) return [];
+    const evicted: FishInstance[] = [];
+    while (over > 0 && this.heapIdx.length > 0) {
+      const evictIdx = this.heapPop();
+      const item = this.bagLog[evictIdx];
+      if (item === null) continue;
+      this.bagLog[evictIdx] = null;
+      this.liveCount -= 1;
+      evicted.push(item);
+      over -= 1;
+    }
+    return evicted;
+  }
+
+  /** 원래 삽입 순서를 유지한 현재 가방 배열을 단 1회 순회로 실체화한다 */
+  toArray(): FishInstance[] {
+    const out = new Array<FishInstance>(this.liveCount);
+    let w = 0;
+    for (let i = 0; i < this.bagLog.length; i++) {
+      const item = this.bagLog[i];
+      if (item !== null) out[w++] = item;
+    }
+    if (w !== out.length) out.length = w;
+    return out;
+  }
+
+  private recordLocked(idx: number, inst: FishInstance): void {
+    this.lockedIndexByUid.set(inst.uid, idx);
+    const key = autoLockKey(inst.fishId, inst.form);
+    const sz = inst.size ?? -1;
+    const prevMax = this.lockedMaxByKey.get(key);
+    if (prevMax === undefined || sz > prevMax) this.lockedMaxByKey.set(key, sz);
+  }
+
+  private appendHeapNode(bagIdx: number, inst: FishInstance): void {
+    const meta = BLAND_META[inst.fishId];
+    this.heapIdx.push(bagIdx);
+    this.heapOrder.push(meta ? meta.order : -1);
+    this.heapPrice.push(meta ? (inst.form === 'variant' ? meta.variantPrice : meta.normalPrice) : 0);
+    this.heapSize.push(inst.size ?? -1);
+    this.heapUid.push(inst.uid);
+  }
+
+  private less(i: number, j: number): boolean {
+    const oi = this.heapOrder[i];
+    const oj = this.heapOrder[j];
+    if (oi !== oj) return oi < oj;
+    const pi = this.heapPrice[i];
+    const pj = this.heapPrice[j];
+    if (pi !== pj) return pi < pj;
+    const si = this.heapSize[i];
+    const sj = this.heapSize[j];
+    if (si !== sj) return si < sj;
+    return this.heapUid[i].localeCompare(this.heapUid[j]) < 0;
+  }
+
+  private swap(i: number, j: number): void {
+    const ti = this.heapIdx[i]; this.heapIdx[i] = this.heapIdx[j]; this.heapIdx[j] = ti;
+    const to = this.heapOrder[i]; this.heapOrder[i] = this.heapOrder[j]; this.heapOrder[j] = to;
+    const tp = this.heapPrice[i]; this.heapPrice[i] = this.heapPrice[j]; this.heapPrice[j] = tp;
+    const ts = this.heapSize[i]; this.heapSize[i] = this.heapSize[j]; this.heapSize[j] = ts;
+    const tu = this.heapUid[i]; this.heapUid[i] = this.heapUid[j]; this.heapUid[j] = tu;
+  }
+
+  private heapPush(bagIdx: number, inst: FishInstance): void {
+    this.appendHeapNode(bagIdx, inst);
+    this.siftUp(this.heapIdx.length - 1);
+  }
+
+  private heapPop(): number {
+    const top = this.heapIdx[0];
+    const last = this.heapIdx.length - 1;
+    if (last > 0) {
+      this.heapIdx[0] = this.heapIdx[last];
+      this.heapOrder[0] = this.heapOrder[last];
+      this.heapPrice[0] = this.heapPrice[last];
+      this.heapSize[0] = this.heapSize[last];
+      this.heapUid[0] = this.heapUid[last];
+    }
+    this.heapIdx.pop();
+    this.heapOrder.pop();
+    this.heapPrice.pop();
+    this.heapSize.pop();
+    this.heapUid.pop();
+    if (this.heapIdx.length > 0) this.siftDown(0);
+    return top;
+  }
+
+  private siftUp(pos: number): void {
+    let i = pos;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (!this.less(i, parent)) break;
+      this.swap(i, parent);
+      i = parent;
+    }
+  }
+
+  private siftDown(pos: number): void {
+    const n = this.heapIdx.length;
+    let i = pos;
+    while (true) {
+      const left = (i << 1) + 1;
+      if (left >= n) break;
+      const right = left + 1;
+      const smallest = right < n && this.less(right, left) ? right : left;
+      if (!this.less(smallest, i)) break;
+      this.swap(i, smallest);
+      i = smallest;
+    }
+  }
+}
+
 /** 자동 잠금 추적 키 — 어종×폼별 최대 1마리를 가리킨다 */
 export const autoLockKey = (fishId: string, form: FormId): string => `${fishId}|${form}`;
 
