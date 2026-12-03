@@ -193,6 +193,17 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
       expect(grantRes.body.ok).toBe(true);
       expect(await hasAcceptedVersion(db, uid, policy.version)).toBe(true);
       expect(await consentRequiredFor(db, { uid, guest: false }, policy, new Date())).toBe(false);
+
+      // 반복 호출 멱등성: 이미 동의 기록이 있어도 200으로 성공하고 consent_records 행이 유효하게 유지된다
+      const grantAgainRes = await callQa({ op: 'consent.grant' }, { token: userToken(uid) });
+      expect(grantAgainRes.status).toBe(200);
+      expect(grantAgainRes.body.ok).toBe(true);
+      expect(await hasAcceptedVersion(db, uid, policy.version)).toBe(true);
+      const { rows: consentRows } = await env.client.query<{ c: number }>(
+        'select count(*)::int as c from public.consent_records where user_id = $1 and version = $2',
+        [uid, policy.version],
+      );
+      expect(consentRows[0].c).toBeGreaterThanOrEqual(1);
     } finally {
       if (prevDate === undefined) delete process.env.CONSENT_EFFECTIVE_DATE;
       else process.env.CONSENT_EFFECTIVE_DATE = prevDate;

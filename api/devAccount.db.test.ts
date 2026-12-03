@@ -97,26 +97,51 @@ describe('개발 도구 계정 승격·초기화 환경·권한 차단', () => {
     }
   });
 
-  it('preview에서 public.admins 등재 정식 계정은 관리자 쿠키 없이 reset-account 200을 통과하고 일반 회원은 403으로 차단된다', async () => {
+  it('preview에서 public.admins(admin·maintainer) 정식 계정은 관리자 쿠키 없이 reset-account 200을 통과하고 일반 회원·테스터는 403으로 차단된다', async () => {
     process.env.DEPLOY_ENV = 'preview';
-    const adminUid = await seedUser(env.client, {
-      uid: testUid(nextUid++),
-      email: 'dev-admin-direct@example.test',
-      admin: true,
-      state: { gold: 500 },
-    });
-    const memberUid = await seedUser(env.client, {
-      uid: testUid(nextUid++),
-      email: 'dev-member-direct@example.test',
-      state: { gold: 500 },
-    });
+    const prevAllowed = process.env.STAGE_ALLOWED_EMAILS;
+    process.env.STAGE_ALLOWED_EMAILS = 'dev-tester-direct@example.test';
+    try {
+      const adminUid = await seedUser(env.client, {
+        uid: testUid(nextUid++),
+        email: 'dev-admin-direct@example.test',
+        admin: true,
+        state: { gold: 500 },
+      });
+      const maintUid = await seedUser(env.client, {
+        uid: testUid(nextUid++),
+        email: 'dev-maint-direct@example.test',
+        state: { gold: 500 },
+      });
+      await env.client.query(`insert into public.admins (user_id, role) values ($1, 'maintainer')`, [maintUid]);
+      const testerUid = await seedUser(env.client, {
+        uid: testUid(nextUid++),
+        email: 'dev-tester-direct@example.test',
+        state: { gold: 500 },
+      });
+      const memberUid = await seedUser(env.client, {
+        uid: testUid(nextUid++),
+        email: 'dev-member-direct@example.test',
+        state: { gold: 500 },
+      });
 
-    const adminRes = await callDev('/api/dev/reset-account', { token: userToken(adminUid) });
-    expect(adminRes.status).toBe(200);
+      const adminRes = await callDev('/api/dev/reset-account', { token: userToken(adminUid) });
+      expect(adminRes.status).toBe(200);
 
-    const memberRes = await callDev('/api/dev/reset-account', { token: userToken(memberUid) });
-    expect(memberRes.status).toBe(403);
-    expect(memberRes.body).toEqual({ error: 'forbidden' });
+      const maintRes = await callDev('/api/dev/reset-account', { token: userToken(maintUid) });
+      expect(maintRes.status).toBe(200);
+
+      const testerRes = await callDev('/api/dev/reset-account', { token: userToken(testerUid) });
+      expect(testerRes.status).toBe(403);
+      expect(testerRes.body).toEqual({ error: 'forbidden' });
+
+      const memberRes = await callDev('/api/dev/reset-account', { token: userToken(memberUid) });
+      expect(memberRes.status).toBe(403);
+      expect(memberRes.body).toEqual({ error: 'forbidden' });
+    } finally {
+      if (prevAllowed === undefined) delete process.env.STAGE_ALLOWED_EMAILS;
+      else process.env.STAGE_ALLOWED_EMAILS = prevAllowed;
+    }
   });
 });
 

@@ -150,7 +150,11 @@ describe('8개 구역 탭 전환 및 핵심 기능', () => {
   it('이동과 스탯 구역에서 낮/밤 3단 스위치·로컬 시각 슬라이더·순간이동이 동작한다', async () => {
     const onTeleportBase = vi.fn().mockResolvedValue(true);
     const onTeleportSpot = vi.fn().mockResolvedValue(true);
-    showStudio('preview', { onTeleportBase, onTeleportSpot });
+    showStudio('preview', {
+      onTeleportBase,
+      onTeleportSpot,
+      accountInfo: { isGuest: false, email: 'qa@example.test', uid: 'qa-1' },
+    });
     fireEvent.click(screen.getByRole('button', { name: '이동과 스탯' }));
 
     expect(screen.queryByLabelText('주기 내 시각 (10게임분)')).toBeNull();

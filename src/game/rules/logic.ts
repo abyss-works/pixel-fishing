@@ -1174,28 +1174,67 @@ function safeInstance(raw: unknown, uid: () => string): FishInstance | null {
   };
 }
 
-/** Postgres uuid 열 진입 경계용 정규화 — bag·exhibit 개체 중 UUID 형식이 아닌 uid만 재발급한다.
- *  전시대(exhibit)의 희소 슬롯 인덱스를 보존하고, 모든 개체가 이미 유효 UUID면 원본 상태를 그대로 돌려준다. */
+/** Postgres uuid 열 진입 경계용 정규화 — bag·exhibit 개체 중 비-UUID 또는 대소문자 무시 중복 uid를 재발급한다.
+ *  전시대(exhibit)의 희소 슬롯 인덱스를 보존하고, 모든 개체가 이미 고유한 유효 UUID면 원본 상태를 그대로 돌려준다. */
 export function ensureUuidInstances(
   state: GameState,
   newUid: () => string = () => crypto.randomUUID(),
 ): GameState {
-  const bagNeedsFix = state.bag.some(inst => !UUID_RE.test(inst.uid));
+  const seen = new Set<string>();
+  let bagNeedsFix = false;
   let exhibitNeedsFix = false;
+
+  for (const inst of state.bag) {
+    const lower = inst.uid.toLowerCase();
+    if (!UUID_RE.test(inst.uid) || seen.has(lower)) {
+      bagNeedsFix = true;
+    } else {
+      seen.add(lower);
+    }
+  }
   state.exhibit.forEach(inst => {
-    if (inst && !UUID_RE.test(inst.uid)) exhibitNeedsFix = true;
+    if (!inst) return;
+    const lower = inst.uid.toLowerCase();
+    if (!UUID_RE.test(inst.uid) || seen.has(lower)) {
+      exhibitNeedsFix = true;
+    } else {
+      seen.add(lower);
+    }
   });
   if (!bagNeedsFix && !exhibitNeedsFix) return state;
 
-  const bag = bagNeedsFix
-    ? state.bag.map(inst => (UUID_RE.test(inst.uid) ? inst : { ...inst, uid: newUid() }))
-    : state.bag;
+  const assigned = new Set<string>();
+  const allocateUnique = (): string => {
+    let next = newUid();
+    while (!UUID_RE.test(next) || seen.has(next.toLowerCase()) || assigned.has(next.toLowerCase())) {
+      next = newUid();
+    }
+    const lower = next.toLowerCase();
+    seen.add(lower);
+    assigned.add(lower);
+    return next;
+  };
+  const normalize = (inst: FishInstance): FishInstance => {
+    const lower = inst.uid.toLowerCase();
+    if (UUID_RE.test(inst.uid) && !assigned.has(lower)) {
+      assigned.add(lower);
+      return inst;
+    }
+    return { ...inst, uid: allocateUnique() };
+  };
+
+  let bag = state.bag;
+  if (bagNeedsFix) {
+    bag = state.bag.map(normalize);
+  } else {
+    for (const inst of state.bag) assigned.add(inst.uid.toLowerCase());
+  }
   let exhibit = state.exhibit;
   if (exhibitNeedsFix) {
     exhibit = [];
     state.exhibit.forEach((inst, idx) => {
       if (!inst) return;
-      exhibit[idx] = UUID_RE.test(inst.uid) ? inst : { ...inst, uid: newUid() };
+      exhibit[idx] = normalize(inst);
     });
   }
   return { ...state, bag, exhibit };

@@ -892,6 +892,51 @@ describe('R18b: 세이브 마이그레이션', () => {
     expect(ensureUuidInstances(normalized, nextUuid)).toBe(normalized);
   });
 
+  it('ensureUuidInstances는 bag 내부와 bag·exhibit 간 대소문자 무시 중복 UUID를 고유 UUID로 재발급한다', () => {
+    const dupLower = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const dupUpper = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
+    const crossLower = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const crossUpper = 'BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB';
+    const generatedPool = [
+      dupUpper, // 기존 seen과 충돌 — 건너뛰어야 한다
+      '00000000-0000-4000-8000-000000000011',
+      '00000000-0000-4000-8000-000000000012',
+      '00000000-0000-4000-8000-000000000013',
+    ];
+    let idx = 0;
+    const nextUuid = () => generatedPool[idx++] ?? `00000000-0000-4000-8000-${String(idx).padStart(12, '0')}`;
+
+    const exhibit: FishInstance[] = [];
+    exhibit[0] = { uid: crossUpper, fishId: 'carp', form: 'normal', size: 30, caughtAt: null, spot: null, judgment: null, locked: false };
+    exhibit[2] = { uid: dupLower, fishId: 'crucian', form: 'variant', size: 18, caughtAt: null, spot: null, judgment: null, locked: true };
+
+    const input: GameState = {
+      ...newState(),
+      bag: [
+        { uid: dupLower, fishId: 'carp', form: 'normal', size: 20, caughtAt: null, spot: null, judgment: null, locked: false },
+        { uid: dupUpper, fishId: 'crucian', form: 'normal', size: 14, caughtAt: null, spot: null, judgment: null, locked: false },
+        { uid: crossLower, fishId: 'carp', form: 'variant', size: 22, caughtAt: null, spot: null, judgment: null, locked: false },
+      ],
+      exhibit,
+    };
+
+    const normalized = ensureUuidInstances(input, nextUuid);
+    expect(normalized.bag).toHaveLength(3);
+    expect(normalized.bag[0]?.uid).toBe(dupLower);
+    expect(normalized.bag[1]?.uid).toBe('00000000-0000-4000-8000-000000000011');
+    expect(normalized.bag[2]?.uid).toBe(crossLower);
+    expect(normalized.exhibit[0]?.uid).toBe('00000000-0000-4000-8000-000000000012');
+    expect(normalized.exhibit[1]).toBeUndefined();
+    expect(normalized.exhibit[2]?.uid).toBe('00000000-0000-4000-8000-000000000013');
+
+    const allUids = [
+      ...normalized.bag.map(i => i.uid.toLowerCase()),
+      ...normalized.exhibit.filter(Boolean).map(i => i.uid.toLowerCase()),
+    ];
+    expect(new Set(allUids).size).toBe(5);
+    expect(ensureUuidInstances(normalized, nextUuid)).toBe(normalized);
+  });
+
   it('미래 폼 키가 붙은 세이브를 열어도 그 기록은 살아남는다 (전방 호환)', () => {
     const st = mig({
       v: 8, gold: 0, coupons: [], locked: [], bag: [],

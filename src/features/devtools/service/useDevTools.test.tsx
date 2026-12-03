@@ -3,6 +3,9 @@
 // 전 프리셋 429 0건, 도감(selectDexGrid/selectNamedDex) 반영, 예외 안전성을 검증한다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement } from 'react';
+import type { ReactNode } from 'react';
 import { parseAction } from '../../../game/rules/actionSchema';
 import { applyAction, pickScalars } from '../../../game/rules/actions';
 import type { GameAction } from '../../../game/rules/actions';
@@ -332,5 +335,116 @@ describe('useDevTools + HttpGameGateway + 서버 페이싱 통합', () => {
     expect(result.current.log[0]).toMatchObject({ ok: false, text: '새 게스트 시작 실패: signout error' });
 
     vi.restoreAllMocks();
+  });
+
+  it('게스트가 수동 비연못 순간이동·비마을 거점·정식 전용 모달을 실행하면 승격 없이 차단한다', async () => {
+    const { api } = await import('../../../platform/api');
+    const promoteSpy = vi.spyOn(api.dev, 'promoteTestAccount');
+    const qaSpy = vi.spyOn(api.dev, 'qa');
+    const dispatch = vi.fn().mockResolvedValue({ status: 'ok', state: newState(), result: { type: 'none' } });
+    const onTeleportBase = vi.fn().mockResolvedValue(true);
+    const onTeleportSpot = vi.fn().mockResolvedValue(true);
+    const openOverlay = vi.fn();
+
+    const { result } = renderHook(() => useDevTools(dispatch, {
+      accountInfo: { isGuest: true, email: null, uid: 'guest-1' },
+      onTeleportBase,
+      onTeleportSpot,
+      bridgeRef: {
+        current: {
+          openEncounter: vi.fn(),
+          openAwayReport: vi.fn(),
+          openFacility: vi.fn(),
+          openOverlay,
+        },
+      },
+    }));
+
+    await act(async () => { await result.current.teleportSpot('deep', '마리아나 해구'); });
+    await act(async () => { await result.current.teleportSpotAuto('deep', true, newState()); });
+    await act(async () => { await result.current.teleportBase('manila', '마닐라항'); });
+    await act(async () => { await result.current.teleportBaseAuto('manila', true, newState()); });
+    let modalOk = true;
+    await act(async () => { modalOk = await result.current.openModal('guild'); });
+
+    expect(modalOk).toBe(false);
+    expect(promoteSpy).not.toHaveBeenCalled();
+    expect(qaSpy).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(onTeleportSpot).not.toHaveBeenCalled();
+    expect(onTeleportBase).not.toHaveBeenCalled();
+    expect(openOverlay).not.toHaveBeenCalled();
+    expect(result.current.log[0]).toMatchObject({
+      ok: false,
+      text: '정식 계정 전용 기능입니다. [정식 승격] 후 실행하세요',
+    });
+  });
+
+  it('대회장 순간이동은 onTeleportSpot 콜백 부재 시 events.manage를 호출하지 않고 동시 호출도 1회만 전송한다', async () => {
+    const { api } = await import('../../../platform/api');
+    const qaSpy = vi.spyOn(api.dev, 'qa');
+    const dispatch = vi.fn().mockResolvedValue({ status: 'ok', state: newState(), result: { type: 'none' } });
+
+    const { result: noCb } = renderHook(() => useDevTools(dispatch, {
+      accountInfo: { isGuest: false, email: 'qa@example.test', uid: 'u-1' },
+    }));
+    await act(async () => {
+      await noCb.current.teleportSpot('championship', '대회장');
+      await noCb.current.teleportSpotAuto('championship', false, newState());
+    });
+    expect(qaSpy).not.toHaveBeenCalled();
+
+    let resolveQa!: (res: { ok: true; msg: string }) => void;
+    qaSpy.mockImplementationOnce(() => new Promise(resolve => { resolveQa = resolve; }));
+    const onTeleportSpot = vi.fn().mockResolvedValue(true);
+
+    const { result: withCb } = renderHook(() => useDevTools(dispatch, {
+      accountInfo: { isGuest: false, email: 'qa@example.test', uid: 'u-1' },
+      onTeleportSpot,
+    }));
+
+    let p1!: Promise<void>;
+    let p2!: Promise<void>;
+    await act(async () => {
+      p1 = withCb.current.teleportSpotAuto('championship', false, newState());
+      p2 = withCb.current.teleportSpotAuto('championship', false, newState());
+      resolveQa({ ok: true, msg: '진행 중인 championship 이벤트를 재사용합니다.' });
+      await Promise.all([p1, p2]);
+    });
+
+    expect(qaSpy).toHaveBeenCalledTimes(1);
+    expect(qaSpy).toHaveBeenCalledWith({
+      op: 'events.manage',
+      kind: 'championship',
+      action: 'create',
+      reuseActive: true,
+    });
+    expect(onTeleportSpot).toHaveBeenCalledTimes(1);
+  });
+
+  it('cachedGuild는 QueryClient의 guild 캐시 변경에 반응적으로 갱신된다', () => {
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+    const dispatch = vi.fn().mockResolvedValue({ status: 'ok', state: newState(), result: { type: 'none' } });
+
+    const { result } = renderHook(
+      () => useDevTools(dispatch, {
+        accountInfo: { isGuest: false, email: 'qa@example.test', uid: 'u-guild' },
+      }),
+      { wrapper },
+    );
+
+    expect(result.current.cachedGuild).toBeNull();
+
+    act(() => {
+      queryClient.setQueryData(['guild', 'u-guild'], { guild: null, request: null });
+    });
+    expect(result.current.cachedGuild).toEqual({ role: 'none' });
+
+    act(() => {
+      queryClient.setQueryData(['guild', 'u-guild'], { guild: { role: 'leader' }, request: null });
+    });
+    expect(result.current.cachedGuild).toEqual({ role: 'leader' });
   });
 });

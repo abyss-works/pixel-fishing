@@ -881,10 +881,11 @@ async function route(req: Req, res: Res): Promise<void> {
       }
       const typedKind = kind as LiveEventKind;
       const typedAction = action as 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear';
+      const reuseActive = body.reuseActive === true;
       const botIds = (typedAction === 'seedAlmost' || typedAction === 'seedComplete')
         ? await ensureBots(db, 9)
         : [];
-      const result = await devManageEvent(withTransaction, uid, botIds, typedKind, typedAction, nowISO);
+      const result = await devManageEvent(withTransaction, uid, botIds, typedKind, typedAction, nowISO, { reuseActive });
       sendOk(res, {
         ok: true,
         msg: result.msg,
