@@ -385,6 +385,7 @@ describe('useDevTools + HttpGameGateway + 서버 페이싱 통합', () => {
     });
     expect(onStateSynced).toHaveBeenLastCalledWith({ state: syncedNorthState, version: 3 });
     expect(openEncounter).toHaveBeenLastCalledWith(northQuestId);
+    expect(onAutoCollapse).toHaveBeenCalledTimes(1);
 
     // 2) wounds·fails 모두 미지정(유지) 시 issueNamedTicket에 wounds·fails 키를 보내지 않는다
     await act(async () => {

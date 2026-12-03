@@ -40,7 +40,6 @@ export interface TabBountyRelicProps {
   tools: ReturnType<typeof useDevTools>;
   accountInfo: DevAccountInfo;
   query: string;
-  onAutoCollapse: () => void;
 }
 
 const FAIL_LEVELS = [0, 1, 2] as const;
@@ -275,7 +274,6 @@ export default function TabBountyRelic({
   tools,
   accountInfo,
   query,
-  onAutoCollapse,
 }: TabBountyRelicProps) {
   const [namedQuestId, setNamedQuestId] = useState(() => DEV_NAMED_LIST[0]?.questId ?? '');
   const [wounds, setWounds] = useState<DevWoundSelection>('keep');
@@ -409,9 +407,7 @@ export default function TabBountyRelic({
                 variant="primary"
                 disabled={tools.busy}
                 onClick={() => {
-                  void tools.launchNamedDuel(selectedNamed.questId, woundArg, fails).then(() => {
-                    onAutoCollapse();
-                  });
+                  void tools.launchNamedDuel(selectedNamed.questId, woundArg, fails);
                 }}
               >
                 결투 창 바로 열기
