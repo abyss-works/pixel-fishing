@@ -6,7 +6,7 @@ import { EVENT1_TRIO_TARGETS, EVENT_FISH } from '../../src/game/content/eventFis
 import type { EventTrioTarget } from '../../src/game/content/eventFish.js';
 import { fishById } from '../../src/game/content/fish.js';
 import { isAttachableItemId, itemStorageAmount } from '../../src/game/content/itemCatalog.js';
-import { hatById, safeLook } from '../../src/game/content/wardrobe.js';
+import { boatSkinById, costumeById, hatById, safeLook } from '../../src/game/content/wardrobe.js';
 import type { Look } from '../../src/game/content/wardrobe.js';
 import { fortuneScoreOf } from '../../src/game/rules/fortune.js';
 import type { FortuneKind } from '../../src/game/rules/fortune.js';
@@ -18,6 +18,15 @@ import { MAIL_GOLD_MAX, sendMails } from './mailbox.js';
 import type { MailItemAttachment } from './mailbox.js';
 
 export type LiveEventKind = 'trio' | 'championship' | 'draw';
+
+export type EventDrawRewardKind = 'none' | 'gold' | 'item' | 'hat' | 'costume' | 'boatSkin';
+
+export interface EventMyDrawReward {
+  readonly kind: EventDrawRewardKind;
+  readonly id: string | null;
+  readonly qty: number;
+  readonly gold: number;
+}
 
 export interface LiveEventSummary {
   id: string;
@@ -54,6 +63,7 @@ export interface EventTrioState {
   won: boolean;
   rewardPin: string | null;
   rewardExpiresAt: string | null;
+  readonly myDrawReward: EventMyDrawReward | null;
   eligibleCount: number;
   drawn: boolean;
   drawnAt: string | null;
@@ -81,6 +91,7 @@ export interface EventChampionshipState {
   pendingGold: number;
   pendingFame: number;
   rank: number | null;
+  readonly participantCount: number;
   top: EventLeaderboardRow[];
 }
 
@@ -135,6 +146,7 @@ export interface EventDrawState {
   rewardPin: string | null;
   rewardExpiresAt: string | null;
   claimedAt: string | null;
+  readonly myDrawReward: EventMyDrawReward | null;
 }
 
 export interface EventDexAppearance {
@@ -150,12 +162,12 @@ export interface EventDexSnapshot {
 }
 
 export interface EventsSnapshot {
-  now: string;
-  events: LiveEventSummary[];
-  trio: EventTrioState | null;
-  championship: EventChampionshipState | null;
-  draw: EventDrawState | null;
-  eventDex: EventDexSnapshot;
+  readonly now: string;
+  readonly events: readonly LiveEventSummary[];
+  readonly trioById: Readonly<Record<string, EventTrioState>>;
+  readonly championshipById: Readonly<Record<string, EventChampionshipState>>;
+  readonly drawById: Readonly<Record<string, EventDrawState>>;
+  readonly eventDex: EventDexSnapshot;
 }
 
 export interface AdminLiveEventRow extends LiveEventSummary {
@@ -168,7 +180,7 @@ export interface AdminEventDrawRow {
   eventId: string;
   userId: string;
   nickname: string | null;
-  rewardKind: 'gold' | 'item' | 'hat' | 'none';
+  rewardKind: EventDrawRewardKind;
   rewardId: string | null;
   rewardQty: number;
   gold: number;
@@ -227,16 +239,20 @@ const toAdminRow = (r: RawLiveEventRow): AdminLiveEventRow => ({
   updatedAt: r.updated_at,
 });
 
-/** 이벤트 1 목표 어종 슬롯 3종을 config.targets에서 읽거나 기본 목표를 돌려준다 */
+/** 포획형 이벤트 목표 어종 슬롯(1~5종)을 config.targets에서 읽거나 기본 3종 목표를 돌려준다 */
 export function trioTargetsOf(config: Record<string, unknown> | null | undefined): readonly EventTrioTarget[] {
   const raw = config?.targets;
-  if (!Array.isArray(raw) || raw.length !== 3) return EVENT1_TRIO_TARGETS;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 5) return EVENT1_TRIO_TARGETS;
   const parsed: EventTrioTarget[] = [];
+  const seen = new Set<string>();
   for (const el of raw) {
     if (typeof el !== 'object' || el === null) return EVENT1_TRIO_TARGETS;
     const { fishId, form } = el as { fishId?: unknown; form?: unknown };
     if (typeof fishId !== 'string' || !fishById(fishId)) return EVENT1_TRIO_TARGETS;
     if (form !== 'normal' && form !== 'variant') return EVENT1_TRIO_TARGETS;
+    const key = `${fishId}:${form}`;
+    if (seen.has(key)) return EVENT1_TRIO_TARGETS;
+    seen.add(key);
     parsed.push({ fishId, form });
   }
   return parsed;
@@ -502,6 +518,10 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
       completed_at: string | null;
       claimed_at: string | null;
       updated_at: string | null;
+      reward_kind: EventDrawRewardKind | null;
+      reward_id: string | null;
+      reward_qty: number | null;
+      gold: number | null;
       reward_pin: string | null;
       reward_expires_at: string | null;
       has_draw: boolean;
@@ -510,13 +530,17 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
         ${nullableIsoOf('p.completed_at')} as completed_at,
         ${nullableIsoOf(`coalesce(p.claimed_at, m.claimed_at, ${UNATTACHED_MAIL_READ_SQL})`)} as claimed_at,
         ${nullableIsoOf('p.updated_at')} as updated_at,
+        d.reward_kind,
+        d.reward_id,
+        d.reward_qty,
+        d.gold,
         d.reward_pin,
         d.reward_expires_at,
         (d.id is not null) as has_draw
       from (select 1) dummy
       left join public.event_trio_progress p on p.event_id = ${event.id} and p.user_id = ${uid}::uuid
       left join lateral (
-        select id, mail_id, reward_pin, reward_expires_at
+        select id, mail_id, reward_kind, reward_id, reward_qty, gold, reward_pin, reward_expires_at
         from public.event_draws
         where event_id = ${event.id} and user_id = ${uid}::uuid
         order by created_at desc, id desc
@@ -547,14 +571,24 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
         : (r?.completed_at ?? r?.updated_at ?? null);
     return { fishId: t.fishId, form: t.form, completed, completedAt };
   });
+  const won = Boolean(r?.has_draw);
+  const myDrawReward: EventMyDrawReward | null = won && r?.reward_kind
+    ? {
+        kind: r.reward_kind,
+        id: r.reward_id ?? null,
+        qty: Number(r.reward_qty ?? 0),
+        gold: Number(r.gold ?? 0),
+      }
+    : null;
   return {
     eventId: event.id,
     slots,
     completedAt: r?.completed_at ?? null,
     claimedAt: r?.claimed_at ?? null,
-    won: Boolean(r?.has_draw),
-    rewardPin: r?.has_draw ? (r.reward_pin ?? null) : null,
-    rewardExpiresAt: r?.has_draw ? (r.reward_expires_at ?? null) : null,
+    won,
+    rewardPin: won ? (r?.reward_pin ?? null) : null,
+    rewardExpiresAt: won ? (r?.reward_expires_at ?? null) : null,
+    myDrawReward,
     eligibleCount: Number(eligibleRes.rows[0]?.count ?? 0),
     drawn: publicWinners.drawn,
     drawnAt: publicWinners.drawnAt,
@@ -741,6 +775,7 @@ async function loadChampionshipState(db: Executor, uid: string, event: LiveEvent
       pending_fame: number;
     } | null;
     my_rank: number | null;
+    participant_count: number;
     top: Array<{
       rank: number;
       user_id: string;
@@ -772,6 +807,7 @@ async function loadChampionshipState(db: Executor, uid: string, event: LiveEvent
         where event_id = ${event.id} and user_id = ${uid}::uuid
       ) m) as mine,
       (select rank from ranked where user_id = ${uid}::uuid) as my_rank,
+      (select count(*)::int from ranked) as participant_count,
       (select coalesce(json_agg(t order by t.rank asc), '[]'::json) from (
         select rank, user_id::text as user_id, nickname, score, catches, look
         from ranked
@@ -799,6 +835,7 @@ async function loadChampionshipState(db: Executor, uid: string, event: LiveEvent
     pendingGold: mine ? Number(mine.pending_gold) : 0,
     pendingFame: mine ? Number(mine.pending_fame) : 0,
     rank: r?.my_rank ?? null,
+    participantCount: Number(r?.participant_count ?? 0),
     top,
   };
 }
@@ -958,17 +995,25 @@ async function loadDrawState(
       : Promise.resolve({ rows: [] }),
     db.execute<{
       has_draw: boolean;
+      reward_kind: EventDrawRewardKind | null;
+      reward_id: string | null;
+      reward_qty: number | null;
+      gold: number | null;
       reward_pin: string | null;
       reward_expires_at: string | null;
       claimed_at: string | null;
     }>(sql`select
         (d.id is not null) as has_draw,
+        d.reward_kind,
+        d.reward_id,
+        d.reward_qty,
+        d.gold,
         d.reward_pin,
         d.reward_expires_at,
         ${nullableIsoOf(`coalesce(m.claimed_at, ${UNATTACHED_MAIL_READ_SQL})`)} as claimed_at
       from (select 1) dummy
       left join lateral (
-        select id, mail_id, reward_pin, reward_expires_at
+        select id, mail_id, reward_kind, reward_id, reward_qty, gold, reward_pin, reward_expires_at
         from public.event_draws
         where event_id = ${event.id} and user_id = ${uid}::uuid
         order by created_at desc, id desc
@@ -1042,6 +1087,14 @@ async function loadDrawState(
 
   const myDraw = myDrawRes.rows[0];
   const won = Boolean(myDraw?.has_draw);
+  const myDrawReward: EventMyDrawReward | null = won && myDraw?.reward_kind
+    ? {
+        kind: myDraw.reward_kind,
+        id: myDraw.reward_id ?? null,
+        qty: Number(myDraw.reward_qty ?? 0),
+        gold: Number(myDraw.gold ?? 0),
+      }
+    : null;
 
   return {
     eventId: event.id,
@@ -1060,16 +1113,8 @@ async function loadDrawState(
     rewardPin: won ? (myDraw?.reward_pin ?? null) : null,
     rewardExpiresAt: won ? (myDraw?.reward_expires_at ?? null) : null,
     claimedAt: won ? (myDraw?.claimed_at ?? null) : null,
+    myDrawReward,
   };
-}
-
-function pickEventForKind(events: readonly LiveEventSummary[], kind: LiveEventKind, nowISO: string): LiveEventSummary | null {
-  const nowMs = Date.parse(nowISO);
-  const ofKind = events.filter(e => e.kind === kind);
-  const active = ofKind.find(e => e.active && Date.parse(e.startsAt) <= nowMs && nowMs < Date.parse(e.endsAt));
-  if (active) return active;
-  const ended = ofKind.find(e => Date.parse(e.endsAt) <= nowMs);
-  return ended ?? null;
 }
 
 /** 이벤트 2 전 회차 누적 도감과 어종별 등장 이력(최신순, 미래 회차 제외)을 조회한다 */
@@ -1142,19 +1187,25 @@ export async function loadEventsSnapshot(
       listVisibleLiveEvents(db, nowISO),
       loadEventDexSnapshot(db, uid, isGuest, nowISO),
     ]);
-    return { now: nowISO, events, trio: null, championship: null, draw: null, eventDex };
+    return { now: nowISO, events, trioById: {}, championshipById: {}, drawById: {}, eventDex };
   }
   const events = await listVisibleLiveEvents(db, nowISO);
-  const trioEvent = pickEventForKind(events, 'trio', nowISO);
-  const champEvent = pickEventForKind(events, 'championship', nowISO);
-  const drawEvent = pickEventForKind(events, 'draw', nowISO);
-  const [trio, championship, draw, eventDex] = await Promise.all([
-    trioEvent ? loadTrioState(db, uid, trioEvent) : Promise.resolve(null),
-    champEvent ? loadChampionshipState(db, uid, champEvent) : Promise.resolve(null),
-    drawEvent ? loadDrawState(db, uid, drawEvent, nowISO) : Promise.resolve(null),
+  const trioEvents = events.filter(e => e.kind === 'trio');
+  const champEvents = events.filter(e => e.kind === 'championship');
+  const drawEvents = events.filter(e => e.kind === 'draw');
+  const [trioList, champList, drawList, eventDex] = await Promise.all([
+    Promise.all(trioEvents.map(ev => loadTrioState(db, uid, ev))),
+    Promise.all(champEvents.map(ev => loadChampionshipState(db, uid, ev))),
+    Promise.all(drawEvents.map(ev => loadDrawState(db, uid, ev, nowISO))),
     loadEventDexSnapshot(db, uid, isGuest, nowISO),
   ]);
-  return { now: nowISO, events, trio, championship, draw, eventDex };
+  const trioById: Record<string, EventTrioState> = {};
+  for (const state of trioList) trioById[state.eventId] = state;
+  const championshipById: Record<string, EventChampionshipState> = {};
+  for (const state of champList) championshipById[state.eventId] = state;
+  const drawById: Record<string, EventDrawState> = {};
+  for (const state of drawList) drawById[state.eventId] = state;
+  return { now: nowISO, events, trioById, championshipById, drawById, eventDex };
 }
 
 /** 계정 정리에서 사용자의 라이브 이벤트 진행·점수·당첨 이력을 모두 지운다 */
@@ -1189,12 +1240,44 @@ export interface EventUpdateDraft {
 
 function validTrioConfigTargets(raw: unknown): boolean {
   if (raw === undefined) return true;
-  if (!Array.isArray(raw) || raw.length !== 3) return false;
-  return raw.every(el => {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 5) return false;
+  const seen = new Set<string>();
+  for (const el of raw) {
     if (typeof el !== 'object' || el === null) return false;
     const { fishId, form } = el as { fishId?: unknown; form?: unknown };
-    return typeof fishId === 'string' && fishById(fishId) !== undefined && (form === 'normal' || form === 'variant');
-  });
+    if (typeof fishId !== 'string' || fishById(fishId) === undefined) return false;
+    if (form !== 'normal' && form !== 'variant') return false;
+    const key = `${fishId}:${form}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(v => (v === undefined ? 'null' : canonicalJson(v))).join(',')}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
+}
+
+async function hasChampionshipOverlap(
+  db: Executor,
+  excludeId: string,
+  startsAt: string,
+  endsAt: string,
+): Promise<boolean> {
+  const { rows } = await db.execute<{ id: string }>(sql`select id
+    from public.live_events
+    where kind = 'championship'
+      and active = true
+      and id <> ${excludeId}
+      and starts_at < ${at(endsAt)}
+      and ends_at > ${at(startsAt)}
+    limit 1`);
+  return rows.length > 0;
 }
 
 function parseIso(raw: unknown): string | null {
@@ -1265,12 +1348,17 @@ export async function listAdminEvents(db: Executor): Promise<AdminLiveEventRow[]
   return rows.map(toAdminRow);
 }
 
-/** 관리자용 라이브 이벤트를 생성한다. 이미 있는 id면 'duplicate'다 */
+/** 관리자용 라이브 이벤트를 생성한다. 이미 있는 id면 'duplicate', 선수권 활성 기간 중복이면 'championship-overlap'이다 */
 export async function createAdminEvent(
   db: Executor,
   input: EventCreateDraft,
   now: Date = new Date(),
-): Promise<AdminLiveEventRow | 'duplicate'> {
+): Promise<AdminLiveEventRow | 'duplicate' | 'championship-overlap'> {
+  if (input.kind === 'championship' && input.active) {
+    if (await hasChampionshipOverlap(db, input.id, input.startsAt, input.endsAt)) {
+      return 'championship-overlap';
+    }
+  }
   const nowSql = at(now.toISOString());
   const { rows } = await db.execute<RawLiveEventRow>(sql`insert into public.live_events
       (id, kind, title, description, starts_at, ends_at, active, config, created_at, updated_at)
@@ -1291,12 +1379,37 @@ export async function createAdminEvent(
   return rows[0] ? toAdminRow(rows[0]) : 'duplicate';
 }
 
-/** 관리자용 라이브 이벤트를 수정한다. 없으면 null이다 */
+/** 관리자용 라이브 이벤트를 수정한다. 없으면 null, 추첨 완료 후 기간·설정 변경이면 'already-drawn', 선수권 기간 중복이면 'championship-overlap'이다 */
 export async function updateAdminEvent(
   db: Executor,
   input: EventUpdateDraft,
   now: Date = new Date(),
-): Promise<AdminLiveEventRow | null> {
+): Promise<AdminLiveEventRow | 'already-drawn' | 'championship-overlap' | null> {
+  const { rows: existingRows } = await db.execute<RawLiveEventRow>(sql`select ${EVENT_COLS}
+    from public.live_events
+    where id = ${input.id}
+    for update`);
+  const existingRaw = existingRows[0];
+  if (!existingRaw) return null;
+  const existing = toSummary(existingRaw);
+
+  const startsChanged = Date.parse(existing.startsAt) !== Date.parse(input.startsAt);
+  const endsChanged = Date.parse(existing.endsAt) !== Date.parse(input.endsAt);
+  const configChanged = canonicalJson(existing.config) !== canonicalJson(input.config);
+  if (startsChanged || endsChanged || configChanged) {
+    const { rows: drawRows } = await db.execute<{ ok: number }>(sql`select 1 as ok
+      from public.event_draws
+      where event_id = ${input.id}
+      limit 1`);
+    if (drawRows.length > 0) return 'already-drawn';
+  }
+
+  if (existing.kind === 'championship' && input.active) {
+    if (await hasChampionshipOverlap(db, input.id, input.startsAt, input.endsAt)) {
+      return 'championship-overlap';
+    }
+  }
+
   const { rows } = await db.execute<RawLiveEventRow>(sql`update public.live_events
     set
       title = ${input.title},
@@ -1339,7 +1452,7 @@ type RawDrawRow = {
   event_id: string;
   user_id: string;
   nickname: string | null;
-  reward_kind: 'gold' | 'item' | 'hat' | 'none';
+  reward_kind: EventDrawRewardKind;
   reward_id: string | null;
   reward_qty: number;
   gold: number;
@@ -1395,7 +1508,7 @@ export async function listEventDraws(db: Executor, eventId: string): Promise<Adm
 export interface EventDrawInput {
   eventId: string;
   count: number;
-  rewardKind: 'gold' | 'item' | 'hat' | 'none';
+  rewardKind: EventDrawRewardKind;
   rewardId: string | null;
   rewardQty: number;
   gold: number;
@@ -1421,13 +1534,21 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
   if (typeof gold !== 'number' || !Number.isSafeInteger(gold) || gold < 0 || gold > MAIL_GOLD_MAX) return null;
 
   const rewardKind = b.rewardKind === undefined ? (gold > 0 ? 'gold' : 'none') : b.rewardKind;
-  if (rewardKind !== 'gold' && rewardKind !== 'item' && rewardKind !== 'hat' && rewardKind !== 'none') return null;
+  if (
+    rewardKind !== 'gold'
+    && rewardKind !== 'item'
+    && rewardKind !== 'hat'
+    && rewardKind !== 'costume'
+    && rewardKind !== 'boatSkin'
+    && rewardKind !== 'none'
+  ) return null;
 
   const rewardId = b.rewardId === undefined || b.rewardId === null ? null : b.rewardId;
   if (rewardId !== null && typeof rewardId !== 'string') return null;
 
-  const rewardQty = b.rewardQty === undefined ? (rewardId ? 1 : 0) : b.rewardQty;
-  if (typeof rewardQty !== 'number' || !Number.isSafeInteger(rewardQty) || rewardQty < 0) return null;
+  const rawRewardQty = b.rewardQty === undefined ? (rewardId ? 1 : 0) : b.rewardQty;
+  if (typeof rawRewardQty !== 'number' || !Number.isSafeInteger(rawRewardQty) || rawRewardQty < 0) return null;
+  let rewardQty = rawRewardQty;
 
   if (rewardKind === 'item') {
     if (!rewardId || !isAttachableItemId(rewardId) || rewardQty < 1) return null;
@@ -1435,6 +1556,13 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
     if (amount < 1 || amount > ITEM_CAP) return null;
   } else if (rewardKind === 'hat') {
     if (!rewardId || !hatById(rewardId)) return null;
+    rewardQty = 1;
+  } else if (rewardKind === 'costume') {
+    if (!rewardId || !costumeById(rewardId)) return null;
+    rewardQty = 1;
+  } else if (rewardKind === 'boatSkin') {
+    if (!rewardId || !boatSkinById(rewardId)) return null;
+    rewardQty = 1;
   }
 
   let rewardPins: string[] | undefined;
@@ -1644,6 +1772,12 @@ export async function drawEventWinners(
       const mailHats: string[] = input.rewardKind === 'hat' && input.rewardId
         ? [input.rewardId]
         : [];
+      const mailCostumes: string[] = input.rewardKind === 'costume' && input.rewardId
+        ? [input.rewardId]
+        : [];
+      const mailBoatSkins: string[] = input.rewardKind === 'boatSkin' && input.rewardId
+        ? [input.rewardId]
+        : [];
       const mailTitle = (input.mailTitle ?? `[이벤트 당첨] ${event.title}`).trim();
       const mailBody = resolveEventMailBody(event, input.mailBody, rewardPin, rewardExpiresAt);
 
@@ -1655,6 +1789,8 @@ export async function drawEventWinners(
           gold: input.gold,
           items: mailItems,
           ...(mailHats.length > 0 ? { hats: mailHats } : {}),
+          costumes: mailCostumes,
+          boatSkins: mailBoatSkins,
         }],
       }, nowISO);
 

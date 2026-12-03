@@ -1292,6 +1292,99 @@ describe('api/admin 핸들러 단위 테스트', () => {
     expect(mocks.insertAdminAuditLog).toHaveBeenCalledTimes(5);
   });
 
+  it('POST ?q=events는 championship-overlap·already-drawn 409 매핑과 costume·boatSkin 추첨 및 가변 슬롯 거부를 검증한다', async () => {
+    mocks.createAdminEvent.mockResolvedValueOnce('championship-overlap');
+    expect(await call('POST', { q: 'events' }, {
+      op: 'create',
+      id: 'champ-dup',
+      kind: 'championship',
+      title: '중복 대회',
+      description: '설명',
+      startsAt: '2030-03-01T00:00:00.000Z',
+      endsAt: '2030-03-05T00:00:00.000Z',
+      active: true,
+      config: {},
+    })).toMatchObject({ status: 409, body: { error: 'championship-overlap' } });
+    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
+
+    mocks.updateAdminEvent.mockResolvedValueOnce('already-drawn');
+    expect(await call('POST', { q: 'events' }, {
+      op: 'update',
+      id: 'evt-drawn',
+      title: '제목',
+      description: '설명',
+      startsAt: '2030-03-02T00:00:00.000Z',
+      endsAt: '2030-03-06T00:00:00.000Z',
+      active: true,
+      config: {},
+    })).toMatchObject({ status: 409, body: { error: 'already-drawn' } });
+    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
+
+    mocks.updateAdminEvent.mockResolvedValueOnce('championship-overlap');
+    expect(await call('POST', { q: 'events' }, {
+      op: 'update',
+      id: 'champ-2',
+      title: '제목',
+      description: '설명',
+      startsAt: '2030-03-02T00:00:00.000Z',
+      endsAt: '2030-03-06T00:00:00.000Z',
+      active: true,
+      config: {},
+    })).toMatchObject({ status: 409, body: { error: 'championship-overlap' } });
+    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
+
+    expect(await call('POST', { q: 'events' }, {
+      op: 'create',
+      id: 'trio-empty',
+      kind: 'trio',
+      title: '빈 슬롯',
+      description: '설명',
+      startsAt: '2030-03-01T00:00:00.000Z',
+      endsAt: '2030-03-05T00:00:00.000Z',
+      active: true,
+      config: { targets: [] },
+    })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
+
+    mocks.drawEventWinners.mockResolvedValueOnce({
+      event: { id: 'evt-costume' },
+      seed: 'costume-seed',
+      eligibleCount: 1,
+      draws: [{ userId: TARGET_UID, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1 }],
+    });
+    expect(await call('POST', { q: 'events' }, {
+      op: 'draw',
+      id: 'evt-costume',
+      count: 1,
+      rewardKind: 'costume',
+      rewardId: 'angler-champion',
+      rewardQty: 3,
+    })).toMatchObject({ status: 200, body: { seed: 'costume-seed' } });
+    expect(mocks.drawEventWinners).toHaveBeenLastCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1 }),
+      expect.any(String),
+    );
+
+    mocks.drawEventWinners.mockResolvedValueOnce({
+      event: { id: 'evt-boat' },
+      seed: 'boat-seed',
+      eligibleCount: 1,
+      draws: [{ userId: TARGET_UID, rewardKind: 'boatSkin', rewardId: 'angler-raft', rewardQty: 1 }],
+    });
+    expect(await call('POST', { q: 'events' }, {
+      op: 'draw',
+      id: 'evt-boat',
+      count: 1,
+      rewardKind: 'boatSkin',
+      rewardId: 'angler-raft',
+    })).toMatchObject({ status: 200, body: { seed: 'boat-seed' } });
+    expect(mocks.drawEventWinners).toHaveBeenLastCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ rewardKind: 'boatSkin', rewardId: 'angler-raft', rewardQty: 1 }),
+      expect.any(String),
+    );
+  });
+
   it('POST ?q=mail은 outfits 배열을 검증해 sendMails까지 전달하고 스타터·미존재 의상은 차단한다', async () => {
     // 스타터 의상('base') 및 미존재 의상은 problems: ['outfits'] 반환
     const badStarter = await call('POST', { q: 'mail' }, {

@@ -996,6 +996,15 @@ export interface SoundSettings {
 
 export type LiveEventKind = 'trio' | 'championship' | 'draw';
 
+export type EventDrawRewardKind = 'none' | 'gold' | 'item' | 'hat' | 'costume' | 'boatSkin';
+
+export interface EventMyDrawReward {
+  readonly kind: EventDrawRewardKind;
+  readonly id: string | null;
+  readonly qty: number;
+  readonly gold: number;
+}
+
 export interface LiveEventSummary {
   id: string;
   kind: LiveEventKind;
@@ -1032,6 +1041,7 @@ export interface EventTrioState {
   won: boolean;
   rewardPin: string | null;
   rewardExpiresAt: string | null;
+  readonly myDrawReward: EventMyDrawReward | null;
   /** 응모 자격을 갖춘 인원 수 — 서버가 항상 채워 돌려준다 */
   eligibleCount?: number;
   /** 추첨 완료 여부 — 서버가 항상 채워 돌려준다 */
@@ -1063,6 +1073,7 @@ export interface EventChampionshipState {
   pendingGold: number;
   pendingFame: number;
   rank: number | null;
+  readonly participantCount: number;
   top: readonly EventLeaderboardRow[];
 }
 
@@ -1126,6 +1137,7 @@ export interface EventDrawState {
   rewardExpiresAt?: string | null;
   /** 본인 당첨 보상 수령 시각(ISO) — 서버가 항상 채워 돌려준다 */
   claimedAt?: string | null;
+  readonly myDrawReward: EventMyDrawReward | null;
 }
 
 export interface EventDexAppearance {
@@ -1141,13 +1153,12 @@ export interface EventDexSnapshot {
 }
 
 export interface EventsSnapshot {
-  now: string;
-  events: readonly LiveEventSummary[];
-  trio: EventTrioState | null;
-  championship: EventChampionshipState | null;
-  draw: EventDrawState | null;
-  /** 전 회차 이벤트 어종 누적 도감과 등장 이력 — 서버가 항상 채워 돌려준다 */
-  eventDex?: EventDexSnapshot;
+  readonly now: string;
+  readonly events: readonly LiveEventSummary[];
+  readonly trioById: Readonly<Record<string, EventTrioState>>;
+  readonly championshipById: Readonly<Record<string, EventChampionshipState>>;
+  readonly drawById: Readonly<Record<string, EventDrawState>>;
+  readonly eventDex: EventDexSnapshot;
 }
 
 export interface AdminLiveEventRow extends LiveEventSummary {
@@ -1159,7 +1170,7 @@ export interface AdminLiveEventDrawRequest {
   op: 'draw';
   eventId: string;
   count?: number;
-  rewardKind?: 'gold' | 'item' | 'hat' | 'none';
+  rewardKind?: EventDrawRewardKind;
   rewardId?: string | null;
   rewardQty?: number;
   gold?: number;
@@ -1201,7 +1212,7 @@ export interface AdminEventDrawRow {
   eventId: string;
   userId: string;
   nickname: string | null;
-  rewardKind: 'gold' | 'item' | 'hat' | 'none';
+  rewardKind: EventDrawRewardKind;
   rewardId: string | null;
   rewardQty: number;
   gold: number;

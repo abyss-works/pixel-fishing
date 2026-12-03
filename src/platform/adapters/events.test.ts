@@ -24,13 +24,14 @@ describe('readEvents', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('클라우드 모드에서는 /api/events 응답을 그대로 돌려준다', async () => {
+  it('클라우드 모드에서는 /api/events 복수 슬롯 스냅샷 응답을 그대로 돌려준다', async () => {
     const payload = {
       now: '2030-03-04T00:00:00.000Z',
       events: [],
-      trio: null,
-      championship: null,
-      draw: null,
+      trioById: {},
+      championshipById: {},
+      drawById: {},
+      eventDex: { counts: {}, appearances: {} },
     };
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
     await expect(readEvents()).resolves.toEqual(payload);

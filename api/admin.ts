@@ -514,7 +514,7 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
       if (!draft) throw new ApiError(400, 'bad-event');
       const event = await dbWrite(() => withTransaction(async tx => {
         const created = await createAdminEvent(tx, draft);
-        if (created === 'duplicate') return 'duplicate' as const;
+        if (created === 'duplicate' || created === 'championship-overlap') return created;
         await read.insertAdminAuditLog(tx, {
           actorId: adminId,
           actorRole: role,
@@ -526,6 +526,7 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
         return created;
       }));
       if (event === 'duplicate') throw new ApiError(409, 'duplicate-event');
+      if (event === 'championship-overlap') throw new ApiError(409, 'championship-overlap');
       return { event };
     }
     case 'update': {
@@ -533,7 +534,7 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
       if (!draft) throw new ApiError(400, 'bad-event');
       const event = await dbWrite(() => withTransaction(async tx => {
         const updated = await updateAdminEvent(tx, draft);
-        if (!updated) return null;
+        if (!updated || updated === 'already-drawn' || updated === 'championship-overlap') return updated;
         await read.insertAdminAuditLog(tx, {
           actorId: adminId,
           actorRole: role,
@@ -545,6 +546,8 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
         return updated;
       }));
       if (!event) throw new ApiError(404, 'no-event');
+      if (event === 'already-drawn') throw new ApiError(409, 'already-drawn');
+      if (event === 'championship-overlap') throw new ApiError(409, 'championship-overlap');
       return { event };
     }
     case 'end': {
