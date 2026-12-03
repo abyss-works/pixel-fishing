@@ -21,7 +21,7 @@ export interface AwayReportOptions {
 export function useAwayReport(
   onLine: (summary: AwaySummary, hasCard: boolean) => void,
   options?: AwayReportOptions,
-): { report: AwaySummary | null; dismiss: () => void } {
+): { report: AwaySummary | null; dismiss: () => void; injectReport: (summary: AwaySummary) => void } {
   const [report, setReport] = useState<AwaySummary | null>(null);
   const lineRef = useRef(onLine);
   const settleRef = useRef(options?.settleIdle);
@@ -62,5 +62,9 @@ export function useAwayReport(
   }), []);
 
   const dismiss = useCallback(() => setReport(null), []);
-  return { report, dismiss };
+  const injectReport = useCallback((summary: AwaySummary) => {
+    lineRef.current(summary, true);
+    setReport(summary);
+  }, []);
+  return { report, dismiss, injectReport };
 }

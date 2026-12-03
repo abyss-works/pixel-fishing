@@ -5,6 +5,7 @@ import type { GameAction } from '../../../game/rules/actions';
 import type { BaseId } from '../../../game/content/places';
 import type { SpotId } from '../../../game/content/spots';
 import type { DispatchResult, MaybePromise } from '../../../features/gameplay/service/types';
+import type { DevAccountInfo, DevBlockerPreview, DevUiBridge } from '../../../features/devtools/model/bridge';
 import {
   DEV_COMMANDS, baseGateNote, devBaseTargets, devNamedLocations, devSpotTargets, devZoneFilterOptions,
 } from '../../../features/devtools/model/commands';
@@ -78,6 +79,11 @@ export default function DevTools({
   onAccountPromoted?: (email: string) => MaybePromise<void>;
   onAccountReset?: (state: GameState) => MaybePromise<void>;
   onReload?: () => void;
+  bridgeRef?: { current: DevUiBridge | null };
+  accountInfo?: DevAccountInfo;
+  previewBlocker?: DevBlockerPreview | null;
+  onPreviewBlocker?: (blocker: DevBlockerPreview | null) => void;
+  onStateSynced?: (state?: GameState) => MaybePromise<void>;
 }) {
   const { restricted } = useDevEnv();
   const visible = !restricted && canSeeDevTools(granted);

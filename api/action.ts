@@ -50,8 +50,7 @@ import { demoteJudgment, evaluateCatchTiming, isEventCatchPayload, spotRuleProfi
 import { appliedSlots, applyEnergyGain, planOverflow } from '../src/game/rules/cooking.js';
 import { isFirstCatchSpot, needsLegacyFirstCatchMigration } from '../src/game/rules/firstCatch.js';
 import { drawNamedEncounter, speciesPityCandidates } from '../src/game/rules/pity.js';
-import { ensureFortune, fortuneEntryOf, fortuneScoreOf, fortuneScoreRange, totalLuckMultOf } from '../src/game/rules/fortune.js';
-import type { DailyFortune, FortuneKind } from '../src/game/rules/fortune.js';
+import { ensureFortune, totalLuckMultOf } from '../src/game/rules/fortune.js';
 import { bountyById, isQuestOffered } from '../src/game/content/bounties.js';
 import type { BountyKind, BountyQuest } from '../src/game/content/bounties.js';
 import type { SpotId } from '../src/game/content/spots.js';
@@ -59,7 +58,7 @@ import { EVENT_FISH, EVENT2_SETTLEMENT_RATES, EVENT2_STANDARD_SPEC, EVENT2_ZONE,
 import type { Coupon } from '../src/game/content/coupons.js';
 import { COUPONS } from '../src/game/content/coupons.js';
 import { applyAction, drawCatch, namedWeightBonus, pickScalars, prepareCatchDraw } from '../src/game/rules/actions.js';
-import type { ActionDeps, ApplyOutcome, DebugStepInput, GameAction, GameEvent, ReleasedFish, StatePatch, StateWrites } from '../src/game/rules/actions.js';
+import type { ActionDeps, ApplyOutcome, GameAction, GameEvent, ReleasedFish, StatePatch, StateWrites } from '../src/game/rules/actions.js';
 import { AWAY_SETTLE_EVENT_TYPE } from '../src/game/rules/away.js';
 import { DEFAULT_MAX_IDLE_WINDOW_MS, settleIdleWindow } from '../src/game/rules/awaySettle.js';
 import type { IdleSettleResult } from '../src/game/rules/awaySettle.js';
@@ -71,8 +70,9 @@ import { encounterQuests } from '../src/game/rules/rules.js';
 import type { BountyCtx } from '../src/game/rules/rules.js';
 import { parseAction } from '../src/game/rules/actionSchema.js';
 import {
-  isDebugTableCommand, parseBountyResetKind, parseSnapshotBounty, reduceDebug, revokeUnmetClaimableAchievements,
+  isDebugTableCommand, parseBountyResetKind, parseFortuneSetArgs, parseSnapshotBounty, reduceDebug, revokeUnmetClaimableAchievements,
 } from '../src/game/rules/debug.js';
+export { parseFortuneSetArgs };
 import { guestActionVerdict, guestCouponVerdict } from '../src/game/rules/guest.js';
 import type { DebugTableCommand } from '../src/game/rules/debug.js';
 import { event2CommonWeightOf } from '../src/game/rules/events.js';
@@ -312,140 +312,9 @@ const WEEKLY_FAME_EXCLUDED = new Set(['import', 'debug', 'debugBatch', 'claimRel
 // 쓰기 비용이 큰 sendLetter(letters 최근 발송 시각 기준)만 각각 독립 간격을 검사한다.
 // 그 밖의 일반 액션에는 saves_current.updated_at 기반 간격 제한을 두지 않는다.
 
-const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** 개발 도구 fortune.set 인자 검증 — 12종 kind, 3등급은 index 생략 시 5 허용(3 거부), 1·2등급은 3|5 필수, 선택 score는 해당 강도 구간 정수만 허용 */
-export function parseFortuneSetArgs(args: unknown): { kind: FortuneKind; index: 3 | 5; score?: number } | null {
-  if (!isPlainRecord(args) || typeof args.kind !== 'string') return null;
-  const tier5 = fortuneEntryOf(args.kind as FortuneKind, 5);
-  if (!tier5) return null;
-  let index: 3 | 5 | null = null;
-  if (tier5.tier === 3) {
-    if (args.index === undefined || args.index === 5) index = 5;
-  } else if (args.index === 3 || args.index === 5) {
-    index = args.index;
-  }
-  if (!index) return null;
-  if (args.score !== undefined) {
-    const [min, max] = fortuneScoreRange(tier5.kind, index);
-    if (typeof args.score !== 'number' || !Number.isInteger(args.score) || args.score < min || args.score > max) {
-      return null;
-    }
-    return { kind: tier5.kind, index, score: args.score };
-  }
-  return { kind: tier5.kind, index };
-}
-
-/** 게임 규칙 스키마(parseAction) 외 서버 전용 debug 명령(fortune.set 및 이를 포함한 debugBatch) 파싱 */
+/** 서버 액션 파싱 진입점 — fortune.set을 포함한 모든 debug·debugBatch 명령은 actionSchema(parseAction)가 검증한다 */
 export function parseServerAction(body: unknown): GameAction | null {
-  const standard = parseAction(body);
-  if (standard) return standard;
-  if (!isPlainRecord(body)) return null;
-  if (body.type === 'debug' && body.command === 'fortune.set') {
-    if (body.args !== undefined && !isPlainRecord(body.args)) return null;
-    return {
-      type: 'debug',
-      command: 'fortune.set',
-      ...(body.args !== undefined ? { args: body.args } : {}),
-    };
-  }
-  if (body.type === 'debugBatch' && Array.isArray(body.steps) && body.steps.length > 0 && body.steps.length <= 50) {
-    const steps: DebugStepInput[] = [];
-    for (const step of body.steps) {
-      if (!isPlainRecord(step) || typeof step.command !== 'string') return null;
-      if (step.args !== undefined && !isPlainRecord(step.args)) return null;
-      if (step.command !== 'fortune.set' && !parseAction({
-        type: 'debug', command: step.command, ...(step.args !== undefined ? { args: step.args } : {}),
-      })) {
-        return null;
-      }
-      steps.push({ command: step.command, ...(step.args !== undefined ? { args: step.args } : {}) });
-    }
-    return { type: 'debugBatch', steps };
-  }
-  return null;
-}
-
-function applyFortuneSet(state: GameState, args: unknown, now: string): ApplyOutcome {
-  const parsed = parseFortuneSetArgs(args);
-  if (!parsed) return { ok: false, error: 'bad-request' };
-  const day = gameDayOf(now);
-  const score = parsed.score ?? fortuneScoreOf({ day, kind: parsed.kind, index: parsed.index });
-  const fortune: DailyFortune = { day, kind: parsed.kind, index: parsed.index, score };
-  return {
-    ok: true,
-    state: { ...state, fortune },
-    result: { type: 'none' },
-    events: [{ type: 'debug', payload: { command: 'fortune.set', args: parsed } }],
-    writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
-  };
-}
-
-function mergeWrites(prev: StateWrites, next: StateWrites): StateWrites {
-  const removedNow = new Set(next.instancesRemoved);
-  const addedNow = new Set(next.instancesAdded.map(a => a.inst.uid));
-  const instancesAdded = [
-    ...prev.instancesAdded.filter(a => !removedNow.has(a.inst.uid) && !addedNow.has(a.inst.uid)),
-    ...next.instancesAdded,
-  ];
-  const instancesRemoved = [
-    ...new Set([...prev.instancesRemoved.filter(u => !addedNow.has(u)), ...next.instancesRemoved]),
-  ];
-  const movedMap = new Map(prev.instancesMoved.map(m => [m.uid, m.slot]));
-  for (const m of next.instancesMoved) movedMap.set(m.uid, m.slot);
-  for (const u of removedNow) movedMap.delete(u);
-  const lockedMap = new Map(prev.instancesLocked.map(l => [l.uid, l.locked]));
-  for (const l of next.instancesLocked) lockedMap.set(l.uid, l.locked);
-  for (const u of removedNow) lockedMap.delete(u);
-  const recKey = (r: { fishId: string; form: string }) => `${r.fishId}\0${r.form}`;
-  const removedRecKeys = new Set((next.recordsRemoved ?? []).map(recKey));
-  const recMap = new Map(prev.records.filter(r => !removedRecKeys.has(recKey(r))).map(r => [recKey(r), r]));
-  for (const r of next.records) recMap.set(recKey(r), r);
-  const nextRemovedRecs = new Map((prev.recordsRemoved ?? []).filter(r => !recMap.has(recKey(r))).map(r => [recKey(r), r]));
-  for (const r of next.recordsRemoved ?? []) nextRemovedRecs.set(recKey(r), r);
-  return {
-    instancesAdded,
-    instancesRemoved,
-    instancesMoved: [...movedMap.entries()].map(([uid, slot]) => ({ uid, slot })),
-    instancesLocked: [...lockedMap.entries()].map(([uid, locked]) => ({ uid, locked })),
-    records: [...recMap.values()],
-    ...(nextRemovedRecs.size > 0 ? { recordsRemoved: [...nextRemovedRecs.values()] } : {}),
-  };
-}
-
-function applyServerDebugBatch(state: GameState, steps: readonly DebugStepInput[], deps: ActionDeps): ApplyOutcome {
-  let cur = state;
-  const events: GameEvent[] = [];
-  let writes: StateWrites = { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] };
-  let chunk: DebugStepInput[] = [];
-
-  const flushChunk = (): ApplyOutcome | null => {
-    if (chunk.length === 0) return null;
-    const out = applyAction(cur, { type: 'debugBatch', steps: chunk }, deps);
-    chunk = [];
-    if (!out.ok) return out;
-    cur = out.state;
-    events.push(...out.events);
-    writes = mergeWrites(writes, out.writes);
-    return null;
-  };
-
-  for (const s of steps) {
-    if (s.command === 'fortune.set') {
-      const failed = flushChunk();
-      if (failed) return failed;
-      const out = applyFortuneSet(cur, s.args ?? {}, deps.now);
-      if (!out.ok) return out;
-      cur = out.state;
-      events.push(...out.events);
-    } else {
-      chunk.push(s);
-    }
-  }
-  const failed = flushChunk();
-  if (failed) return failed;
-  return { ok: true, state: cur, result: { type: 'none' }, events, writes };
+  return parseAction(body);
 }
 
 /** DB 단계 실행 — 실패는 그 단계의 오류 코드로 500을 던진다 */
@@ -1000,13 +869,7 @@ async function route(req: Req, res: Res): Promise<void> {
       && dynamicCouponMeta.userRedemptions < dynamicCouponMeta.perAccountLimit
       ? { ...state, coupons: state.coupons.filter(c => c !== action.code.trim()) }
       : state;
-    if (action.type === 'debug' && action.command === 'fortune.set') {
-      out = applyFortuneSet(actionState, action.args ?? {}, now);
-    } else if (action.type === 'debugBatch' && action.steps.some(s => s.command === 'fortune.set')) {
-      out = applyServerDebugBatch(actionState, action.steps, deps);
-    } else {
-      out = applyAction(actionState, action, deps);
-    }
+    out = applyAction(actionState, action, deps);
   }
   if (!out.ok) throw new ApiError(422, out.error); // 규칙 거부 — 정상 응답이라 보고하지 않는다
 
@@ -1117,17 +980,15 @@ async function route(req: Req, res: Res): Promise<void> {
     let resetTodayDeletedNamed = false;
     for (const s of action.steps) {
       const args = s.args ?? {};
+      const nextStepState = reduceDebug(curState, s.command, args, today, now, () => crypto.randomUUID());
+      if (!nextStepState) throw new ApiError(422, 'bad-request');
       if (s.command === 'fortune.set') {
-        const res = applyFortuneSet(curState, args, now);
-        if (!res.ok) throw new ApiError(422, res.error);
-        curState = res.state;
+        curState = nextStepState;
         if (user.email !== null && curState.fortune) {
           batchStepFragments.push(upsertDailyFortuneFragment(ALWAYS_GUARD, uid, curState.fortune));
         }
         continue;
       }
-      const nextStepState = reduceDebug(curState, s.command, args, today, now, () => crypto.randomUUID());
-      if (!nextStepState) throw new ApiError(422, 'bad-request');
       let reconciled = nextStepState;
       if (s.command === 'bounty.resetToday' && (parseBountyResetKind(args) ?? 'all') !== 'general') {
         const beforeLen = namedClears.length;

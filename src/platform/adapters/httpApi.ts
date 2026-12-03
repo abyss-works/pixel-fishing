@@ -3,8 +3,9 @@ import { HttpGameGateway } from './httpGameGateway';
 import { migrate } from '../../game/rules/logic';
 import type { GameGateway } from '../api/types';
 import type { GameState } from '../../game/rules/logic';
+import type { AwaySummary } from '../../game/rules/away';
 import type {
-  AcceptConsentResult, AccountLookup, AuthApi, AuthResult, ConfirmGoogleSwitchResult, ConsentStatus, DevApi, PromoteTestResult, ResetDevAccountResult,
+  AcceptConsentResult, AccountLookup, AuthApi, AuthResult, ConfirmGoogleSwitchResult, ConsentStatus, DevApi, DevQaRequest, DevQaResponse, PromoteTestResult, ResetDevAccountResult,
 } from '../api/types';
 import {
   sessionUid,
@@ -460,6 +461,47 @@ class HttpDev implements DevApi {
       throw new DevHttpError('서버 응답 형식이 올바르지 않아요.', res.status, 'bad-response');
     }
     return { state: migrate(data.state), version: data.version };
+  }
+
+  async qa(req: DevQaRequest): Promise<DevQaResponse> {
+    let res: Response;
+    try {
+      res = await fetch('/api/dev/qa', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(req),
+      });
+    } catch {
+      return { ok: false, error: 'network', msg: '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
+    }
+    const data = await res.json().catch(() => null) as Record<string, unknown> | null;
+    if (!res.ok) {
+      const code = typeof data?.error === 'string' ? data.error : undefined;
+      if (code && typeof data?.msg === 'string') {
+        return { ok: false, error: code, msg: data.msg };
+      }
+      const mapped = devAccountError(res.status, code);
+      return { ok: false, error: mapped.code ?? `http-${res.status}`, msg: mapped.msg };
+    }
+    if (!data) {
+      return { ok: false, error: 'bad-response', msg: '서버 응답 형식이 올바르지 않아요.' };
+    }
+    if (data.ok === false && typeof data.error === 'string' && typeof data.msg === 'string') {
+      return { ok: false, error: data.error, msg: data.msg };
+    }
+    if (data.ok !== true || typeof data.msg !== 'string') {
+      return { ok: false, error: 'bad-response', msg: '서버 응답 형식이 올바르지 않아요.' };
+    }
+    return {
+      ok: true,
+      msg: data.msg,
+      ...(data.state !== undefined && data.state !== null ? { state: migrate(data.state) } : {}),
+      ...(typeof data.version === 'number' && Number.isFinite(data.version) ? { version: data.version } : {}),
+      ...(data.summary !== undefined && data.summary !== null ? { summary: data.summary as AwaySummary } : {}),
+      ...(typeof data.data === 'object' && data.data !== null && !Array.isArray(data.data)
+        ? { data: data.data as Record<string, unknown> }
+        : {}),
+    };
   }
 }
 

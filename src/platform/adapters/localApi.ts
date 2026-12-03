@@ -2,7 +2,7 @@
 // 게임은 LocalGameGateway(메모리 + localStorage), 인증은 가짜 계정으로 동작한다
 import { LocalGameGateway } from './localGameGateway';
 import type {
-  AcceptConsentResult, AccountLookup, GameGateway, AuthApi, AuthResult, ConfirmGoogleSwitchResult, ConsentStatus, DevApi, PromoteTestResult, ResetDevAccountResult,
+  AcceptConsentResult, AccountLookup, GameGateway, AuthApi, AuthResult, ConfirmGoogleSwitchResult, ConsentStatus, DevApi, DevQaRequest, DevQaResponse, PromoteTestResult, ResetDevAccountResult,
 } from '../api/types';
 import type { AdminApi, AdminCouponRequest, AdminLiveEventRequest, AdminNoticeRequest } from '../api/types';
 import { newState } from '../../game/rules/logic';
@@ -136,6 +136,10 @@ class LocalDev implements DevApi {
       /* 저장소 쓰기 실패는 무시 — 초기 상태 반환은 유지한다 */
     }
     return { state: initial, version: 1 };
+  }
+
+  async qa(_req: DevQaRequest): Promise<DevQaResponse> {
+    return { ok: false, error: 'db-required', msg: 'DB 서버 연결이 필요한 기능이에요.' };
   }
 }
 
