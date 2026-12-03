@@ -1,5 +1,6 @@
 // 스테이징·로컬 개발 QA 샌드박스 API(/api/dev/qa) 실제 Postgres 통합 검증.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { namedWoundOf } from '../src/game/rules/pity.js';
 import { gameDayOf } from '../src/game/rules/time.js';
 import { ensureDevDummyUsers } from './_data/account.js';
 import { devJoinSandboxGuild } from './_data/guilds.js';
@@ -310,6 +311,116 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
     const unauthRes = await callQa(payload, { adminToken: userToken(adminUid) });
     expect(unauthRes.status).toBe(401);
     await assertUntouched(adminUid, 3);
+  });
+
+  it('bounty.issueNamedTicket은 전일 경계 롤오버·실패 후 재시도·동시 요청에서도 상처와 DB 정합성을 유지한다', async () => {
+    const nowIso = new Date().toISOString();
+    const today = gameDayOf(nowIso);
+    const questId = 'northatlantic-named-gloucester-serpent';
+    const uid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'qa-bounty-rollover-race@example.test',
+      version: 2,
+      state: {
+        boat: 10,
+        rod: 10,
+        namedPity: {
+          day: '2020-01-01',
+          misses: 1,
+          fails: 2,
+          wounds: { [questId]: 6 },
+        },
+      },
+    });
+
+    const readSave = async () => (await env.client.query<{
+      version: string;
+      pity: { day: string; misses: number; fails: number; wounds: Record<string, number> };
+    }>(
+      `select version::text as version, data->'namedPity' as pity from public.saves_current where user_id = $1`,
+      [uid],
+    )).rows[0];
+
+    // 1) 과거 날짜 상처(6) 상태에서 wounds 생략 호출 시 만료된 상처가 오늘 활성 상처로 살아나지 않는다
+    const omitted = await callQa(
+      { op: 'bounty.issueNamedTicket', questId },
+      { token: userToken(uid) },
+    );
+    expect(omitted.status).toBe(200);
+    expect(omitted.body.ok).toBe(true);
+    const afterOmitted = await readSave();
+    expect(Number(afterOmitted.version)).toBe(2);
+    expect(namedWoundOf(afterOmitted.pity, questId, nowIso)).toBe(0);
+
+    // 2) wounds: 4 명시 호출 시 오늘 날짜로 롤오버되며 과거 fails(2)를 이어받지 않고 0으로 초기화된다
+    const explicit = await callQa(
+      { op: 'bounty.issueNamedTicket', questId, wounds: 4 },
+      { token: userToken(uid) },
+    );
+    expect(explicit.status).toBe(200);
+    expect(explicit.body.ok).toBe(true);
+    if (explicit.body.ok) {
+      expect(explicit.body.version).toBe(3);
+      expect(explicit.body.state?.namedPity).toEqual({
+        day: today,
+        misses: 0,
+        fails: 0,
+        wounds: { [questId]: 4 },
+      });
+    }
+    const afterExplicit = await readSave();
+    expect(Number(afterExplicit.version)).toBe(3);
+    expect(afterExplicit.pity).toEqual({
+      day: today,
+      misses: 0,
+      fails: 0,
+      wounds: { [questId]: 4 },
+    });
+
+    // 3) 잘못된 비네임드 questId로 실패한 직후 정상 재시도가 성공한다
+    const badRes = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: 'pacific-easy-common', wounds: 5 },
+      { token: userToken(uid) },
+    );
+    expect(badRes.status).toBe(400);
+    expect(badRes.body.error).toBe('bad-request');
+
+    const retryRes = await callQa(
+      { op: 'bounty.issueNamedTicket', questId, wounds: 5 },
+      { token: userToken(uid) },
+    );
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.body.ok).toBe(true);
+    const beforeRaceVersion = Number((await readSave()).version);
+    expect(beforeRaceVersion).toBe(4);
+
+    // 4) 동일 사용자 동시 2회 호출 뒤에도 티켓·진행 1행과 단조 증가 버전 정합성을 유지한다
+    const [r1, r2] = await Promise.all([
+      callQa({ op: 'bounty.issueNamedTicket', questId, wounds: 6 }, { token: userToken(uid) }),
+      callQa({ op: 'bounty.issueNamedTicket', questId, wounds: 7 }, { token: userToken(uid) }),
+    ]);
+    for (const r of [r1, r2]) {
+      expect([200, 409]).toContain(r.status);
+      if (r.status === 409) expect(r.body.error).toBe('version-conflict');
+    }
+    const okCount = [r1, r2].filter(r => r.status === 200).length;
+    expect(okCount).toBeGreaterThanOrEqual(1);
+
+    const tickets = (await env.client.query<{ quest_id: string }>(
+      `select quest_id from public.bounty_tickets where user_id = $1`,
+      [uid],
+    )).rows;
+    expect(tickets).toEqual([{ quest_id: questId }]);
+
+    const progress = (await env.client.query<{ quest_id: string }>(
+      `select quest_id from public.bounty_progress where user_id = $1 and quest_id = $2`,
+      [uid, questId],
+    )).rows;
+    expect(progress).toEqual([{ quest_id: questId }]);
+
+    const afterRace = await readSave();
+    expect(Number(afterRace.version)).toBe(beforeRaceVersion + okCount);
+    expect([6, 7]).toContain(afterRace.pity.wounds[questId]);
   });
 
   it('idle.settleNow가 실제 방치 정산을 커밋하고 state·version·AwaySummary와 awaySettle 이벤트를 기록한다', async () => {
