@@ -229,15 +229,13 @@ export default function TabFishingIdle({
     const spotName = spotMeta?.name ?? catchSpotId;
     const judgmentLabel = CATCH_JUDGMENTS.find(j => j.id === catchJudgment)?.label ?? catchJudgment;
 
-    // 마을 밖 해역에서 게스트 상태라면 403 오류를 막기 위해 정식 계정으로 먼저 승격한다.
+    // 마을 연못 밖 해역에서 게스트 상태라면 자동 승격 없이 안내 로그만 남기고 중단한다.
     if (accountInfo.isGuest && spotMeta && spotMeta.zone !== 'village') {
-      const promoted = await tools.promoteTestAccount();
-      if (!promoted) {
-        const msg = `${spotName} 즉시 캐치 중단: 정식 계정 승격에 실패했습니다.`;
-        setCatchSummary(msg);
-        setToast?.(msg, 'warn');
-        return;
-      }
+      const msg = '게스트 상태에서는 마을 연못만 시험할 수 있습니다. 미니 바에서 [정식 승격] 후 실행하세요';
+      tools.pushLog(false, msg);
+      setCatchSummary(msg);
+      setToast?.(msg, 'warn');
+      return;
     }
 
     void tools.runScenario(`즉시 캐치 ${spotName} ${judgmentLabel} ${count}회`, async () => {

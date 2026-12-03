@@ -1174,8 +1174,9 @@ function safeInstance(raw: unknown, uid: () => string): FishInstance | null {
   };
 }
 
-/** Postgres uuid 열 진입 경계용 정규화 — bag·exhibit 개체 중 비-UUID 또는 대소문자 무시 중복 uid를 재발급한다.
- *  전시대(exhibit)의 희소 슬롯 인덱스를 보존하고, 모든 개체가 이미 고유한 유효 UUID면 원본 상태를 그대로 돌려준다. */
+/** Postgres uuid 열 진입 경계용 정규화 — bag·exhibit 개체 중 비-UUID 또는 대소문자 무시 중복 uid를 재발급하고,
+ *  보존되는 유효 UUID도 소문자로 정규화한다.
+ *  전시대(exhibit)의 희소 슬롯 인덱스를 보존하고, 모든 개체가 이미 고유한 소문자 유효 UUID면 원본 상태를 그대로 돌려준다. */
 export function ensureUuidInstances(
   state: GameState,
   newUid: () => string = () => crypto.randomUUID(),
@@ -1190,6 +1191,7 @@ export function ensureUuidInstances(
       bagNeedsFix = true;
     } else {
       seen.add(lower);
+      if (lower !== inst.uid) bagNeedsFix = true;
     }
   }
   state.exhibit.forEach(inst => {
@@ -1199,6 +1201,7 @@ export function ensureUuidInstances(
       exhibitNeedsFix = true;
     } else {
       seen.add(lower);
+      if (lower !== inst.uid) exhibitNeedsFix = true;
     }
   });
   if (!bagNeedsFix && !exhibitNeedsFix) return state;
@@ -1212,13 +1215,13 @@ export function ensureUuidInstances(
     const lower = next.toLowerCase();
     seen.add(lower);
     assigned.add(lower);
-    return next;
+    return lower;
   };
   const normalize = (inst: FishInstance): FishInstance => {
     const lower = inst.uid.toLowerCase();
     if (UUID_RE.test(inst.uid) && !assigned.has(lower)) {
       assigned.add(lower);
-      return inst;
+      return lower === inst.uid ? inst : { ...inst, uid: lower };
     }
     return { ...inst, uid: allocateUnique() };
   };

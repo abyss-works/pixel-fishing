@@ -881,15 +881,25 @@ describe('R18b: 세이브 마이그레이션', () => {
 
     const normalized = ensureUuidInstances(input, nextUuid);
     expect(normalized.bag[0]?.uid).toBe('00000000-0000-4000-8000-000000000001');
-    expect(normalized.bag[1]?.uid).toBe(validUid);
+    expect(normalized.bag[1]?.uid).toBe(validUid.toLowerCase());
     expect(normalized.bag[2]?.uid).toBe('00000000-0000-4000-8000-000000000002');
     expect(normalized.exhibit[0]).toBeUndefined();
     expect(normalized.exhibit[1]?.uid).toBe('00000000-0000-4000-8000-000000000003');
     expect(normalized.exhibit[2]).toBeUndefined();
     expect(normalized.exhibit[3]?.uid).toBe(validExhibitUid);
 
-    // 이미 모두 유효한 UUID면 원본 상태를 그대로 돌려준다
+    // 대문자 유효 UUID만 있는 경우에도 소문자로 정규화한다
+    const upperOnly: GameState = {
+      ...newState(),
+      bag: [{ uid: validUid, fishId: 'crucian', form: 'normal', size: 15, caughtAt: null, spot: null, judgment: null, locked: false }],
+    };
+    const lowered = ensureUuidInstances(upperOnly, nextUuid);
+    expect(lowered).not.toBe(upperOnly);
+    expect(lowered.bag[0]?.uid).toBe(validUid.toLowerCase());
+
+    // 이미 모두 고유한 소문자 유효 UUID면 원본 상태를 그대로 돌려준다
     expect(ensureUuidInstances(normalized, nextUuid)).toBe(normalized);
+    expect(ensureUuidInstances(lowered, nextUuid)).toBe(lowered);
   });
 
   it('ensureUuidInstances는 bag 내부와 bag·exhibit 간 대소문자 무시 중복 UUID를 고유 UUID로 재발급한다', () => {

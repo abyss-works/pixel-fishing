@@ -406,6 +406,25 @@ describe('8개 구역 탭 전환 및 핵심 기능', () => {
     expect(setToast).toHaveBeenCalledWith(expect.stringContaining('10/10회 성공'), undefined);
   });
 
+  it('게스트가 마을 밖 해역 즉시 캐치를 실행하면 자동 승격 없이 안내 로그만 남기고 중단한다', async () => {
+    const promoteSpy = vi.spyOn(api.dev, 'promoteTestAccount');
+    const setToast = vi.fn();
+    const { dispatch } = showStudio('preview', {
+      setToast,
+      accountInfo: { isGuest: true, email: null, uid: 'guest-catch-1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '낚시와 방치' }));
+
+    fireEvent.change(screen.getByLabelText('즉시 캐치 해역'), { target: { value: 'deep' } });
+    fireEvent.click(screen.getByRole('button', { name: '1회 캐치' }));
+
+    expect(promoteSpy).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('실행 기록')).toHaveTextContent(
+      '게스트 상태에서는 마을 연못만 시험할 수 있습니다. 미니 바에서 [정식 승격] 후 실행하세요',
+    );
+  });
+
   it('6구역 누적 보너스 단계 맞춤 버튼이 achievement.setCounter를 단계 목표값으로 실행한다', async () => {
     const { dispatch } = showStudio('preview');
     fireEvent.click(screen.getByRole('button', { name: '옷장과 업적' }));

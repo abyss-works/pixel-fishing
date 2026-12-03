@@ -8,7 +8,7 @@ export const PANEL_MODE_KEY = 'pf-devtools-mode';
 
 export const PANEL_W = 420;
 export const PANEL_H = 860;
-export const STUDIO_W = 780;
+export const STUDIO_W = 760;
 export const STUDIO_H = 600;
 export const DOCK_W = 560;
 export const MINI_BAR_CLEARANCE = 68;
@@ -66,7 +66,7 @@ export function clampPos(
   return clampPanel(pos, viewport, size);
 }
 
-/** 중앙 스튜디오 창(780x600 상한) 위치를 뷰포트 안에 가둔다 */
+/** 중앙 스튜디오 창(760x600 상한) 위치를 뷰포트 안에 가둔다 */
 export function clampStudioPos(pos: Point2, vw: number, vh: number, bottomClearance = MINI_BAR_CLEARANCE): Point2 {
   const width = Math.min(STUDIO_W, Math.max(280, vw - MARGIN));
   const height = Math.min(STUDIO_H, Math.max(320, vh - bottomClearance - MARGIN));

@@ -3340,6 +3340,22 @@ describe('이사 코드 import UUID 정규화', () => {
     expect(new Set(rows.map(r => r.uid.toLowerCase())).size).toBe(6);
     expect(rows.filter(r => r.slot === null)).toHaveLength(4);
     expect(rows.filter(r => r.slot !== null).map(r => r.slot).sort()).toEqual([0, 2]);
+
+    // 이미 DB에 소문자로 저장된 개체 UUID를 대문자로 재수입해도 200으로 충돌 없이 유지된다
+    vi.setSystemTime(Date.parse(NOW) + 2_000);
+    const reimportSave: GameState = {
+      ...newState(),
+      bag: [
+        { uid: dupUpper, fishId: 'crucian', form: 'normal', size: 15, caughtAt: null, spot: 'pond', judgment: 'good', locked: false },
+      ],
+    };
+    const reimportRes = await callAction(userToken(uid), { type: 'import', save: reimportSave });
+    expect(reimportRes.status).toBe(200);
+    const { rows: afterReimport } = await env.client.query<{ uid: string }>(
+      'select uid::text as uid from public.fish_instances where user_id = $1::uuid',
+      [uid],
+    );
+    expect(afterReimport).toEqual([{ uid: dupLower }]);
   });
 
   it('최초 쓰기 레거시 시딩(seedState) 시 비-UUID와 대소문자 중복 UUID를 고유 UUID로 정규화해 fish_instances에 영속화한다', async () => {
