@@ -2,6 +2,26 @@
 
 이 파일은 생성된다. 직접 고치지 않는다. 형식은 Keep a Changelog를 따른다.
 
+## [0.22.5] - 2026-12-04
+
+### 기능
+
+- 종료된 행운왕·삼총사·선수권 이벤트의 공개 결과를 플레이어가 이벤트 탭에서 확인할 수 있도록 공용 낚싯대 아바타 인양 연출(EventPullReveal 3모드: champion/draw/group), 공용 결과 발표 무대(EventResultStage), 참여·당첨·미당첨·미참여 3분기 내 참여 결과 성적표, 미개봉 참여자 HUD 알림 점과 다시 보기 버튼을 구현했다. 아울러 이벤트 스냅샷에 trioById·championshipById·drawById 복수 슬롯 맵과 가변 1..5 포획 슬롯 및 하위 호환 단수 필드를 병행 제공해 동일 유형 복수 회차 이벤트를 개별 조회·개봉할 수 있게 했다.
+  - 이벤트 스냅샷 복수 슬롯 맵 및 가변 포획 슬롯 계약 (src/game/events/contracts.ts, api/_data/events.ts, api/events.ts): 이전 이벤트 유형별 단수 활성 슬롯만 반환하고 삼총사 포획 칸이 3종 고정이며 종료 결과 공개와 추첨 당첨자 조회 경로가 없었음, 이후 trioById·championshipById·drawById 맵과 하위 호환 단수 필드를 함께 반환하고 가변 1..5 포획 슬롯, 종료 결과 공개, 추첨 당첨자·내 참여 성적 조회를 지원함
+  - 플레이어 이벤트 결과 발표 무대·낚싯대 인양 연출·HUD 미개봉 알림 점 (src/presentation/views/overlays/events/EventPullReveal.tsx, EventResultStage.tsx, EventTab.tsx): 이전 종료된 이벤트 결과를 확인하는 플레이어 화면과 개봉 연출·미개봉 알림 점이 없었음, 이후 EventPullReveal 3모드와 EventResultStage, 3분기 내 참여 결과 성적표, 미개봉 참여자 HUD 알림 점(로컬 저장소 불가 시 메모리 폴백 포함) 및 다시 보기 버튼을 제공함
+  - 커밋: 4a751155, 5c4fdc1b, 501e9c42, 91f788c7, 3e630122, 8536a344, 9714ade8, 30068926, 446e8b83
+- 강태공 의상을 단일 전신 코스튬(costume 슬롯, 강태공 코스튬)으로 전환하고 이벤트 한정 의상·스킨은 보유 전 목록 숨김 정책을 적용했다. 집의 옷장에 3번째 배 스킨 탭과 강태공 뗏목 배 스킨(boat_skin_angler_raft)을 추가해 보유한 배의 속도·해역 진입 등급은 그대로 유지하면서 바다·옷장·실시간 타 플레이어 표시의 배 외형만 덮어쓰도록 구현했으며, 우편함에서 전신 코스튬과 배 스킨 첨부를 수령해 보유 목록에 즉시 반영할 수 있게 했다.
+  - 강태공 전신 코스튬 전환 및 이벤트 의상 비노출 정책 (src/game/content/wardrobe.ts, src/game/rules/wardrobe.ts, src/game/render/avatar.ts): 이전 강태공 모자·강태공복이 분리 슬롯으로 구성되고 배 스킨 슬롯이 없었음, 이후 강태공 세트를 전신 코스튬(costume)으로 통합하고 미보유 이벤트 한정 의상은 옷장에서 숨기며 배 스킨 보유·착용·해제 규칙(ownedBoatSkins, equippedBoatSkin)을 추가함
+  - 옷장 배 스킨 탭·강태공 뗏목 렌더링·우편 수령 및 실시간 외형 동기화 (src/presentation/views/overlays/home/WardrobeTab.tsx, src/game/render/boat.ts, api/_data/mail.ts, api/_realtime/): 이전 옷장이 일반 의상·코스튬 2개 탭으로만 구성되고 우편과 실시간 동기화가 배 스킨을 지원하지 않았음, 이후 옷장에 배 스킨 탭과 뗏목 픽셀 스프라이트 미리보기·적용 기능을 추가하고 우편 배 스킨 첨부 수령 및 실시간 원격 플레이어 배 외형 전파를 지원함
+  - 커밋: 48c60f4b, 4b4340d4, e2942052, 1ed45298, 51160c27
+
+### UI
+
+- 해역별 도감 진척도 계산 함수 spotDexProgress(dex, spotId, form)를 일반·돌연변이 공용으로 확장하고, 도감 그리드의 일반 폼 전용 조건 분기를 제거해 돌연변이 보기에서도 해역 소제목 오른쪽에 수집 수(n/m)와 완성 배지가 동일한 높이와 위치(min-h-7)로 표시되도록 통일했다. 돌연변이 보기의 진척도 강조색과 도감·이벤트 어종 상세 창의 돌연변이 형태 표기에는 돌연변이 전용 강조색 토큰(text-mutation)을 적용했다.
+  - 도감 해역별 수집 진척도 계산 공용화 (src/game/rules/logic.ts, src/features/dex/model/catalog.ts): 이전 spotNormalDexProgress로 일반 폼 해역 수집 진척도만 계산해 돌연변이 보기에는 진행 데이터가 없었음, 이후 spotDexProgress(dex, spotId, form = "normal")로 일반과 돌연변이 모두 해역별 수집 수와 완성 여부를 계산함
+  - 도감 그리드·상세 창 돌연변이 진척도 및 강조색 통일 (src/presentation/views/overlays/dex/DexGrid.tsx, DexDetail.tsx, EventFishDetail.tsx, src/presentation/ui/ProgressCount.tsx): 이전 돌연변이 보기에서 해역별 n/m 수치와 완성 배지가 생략됐고 소제목 높이가 배지 유무에 따라 흔들렸으며 어종 상세 돌연변이 라벨이 회색 기본색이었음, 이후 일반·돌연변이 모두 min-h-7 소제목 줄에 ProgressCount와 완성 배지를 표시하고 돌연변이 진척도와 상세 형태 표기에 text-mutation을 적용함
+  - 커밋: d4a6ff8d, 58485a67, de7d2242
+
 ## [0.22.4] - 2026-12-02
 
 ### UI
@@ -17,6 +37,12 @@
   - 길드 창·초대 확인 창 대기 UI 제거 (src/features/guild/, src/platform/adapters/guild.ts, src/presentation/views/overlays/guild/): 이전 길드 창 대기 배너, 버튼 비활성, 탈퇴·내보내기 확인 창의 20시간 제한 문구와 useGuildCooldown 훅을 표시함, 이후 useGuildCooldown과 대기 배너·비활성·20시간 경고 문구를 제거하고 길드원 탭 하단 버튼을 우측 정렬함
   - 영향: 길드 탈퇴, 내보내기, 단독 해산 직후에도 대기 시간 없이 다른 길드에 바로 가입하거나 새 길드를 만들 수 있다.
   - 커밋: 2d375a82, c28ab73c
+- 네임드 결투 실패 시 상처 누적 규칙을 회당 상한(NAMED_DUEL_WOUND_CAP, 최대 3)과 전 구역 공통 결투 최저 체력 하한(NAMED_DUEL_MIN_HP, 3)으로 분리하고, 네임드별 최대 누적 상처를 duelWoundCapOf로 계산해 조회(namedWoundOf)·결투 체력(duelHpOf)·세이브 정규화(safeNamedPity)에 일관 적용했다. 아울러 실패 입력의 비정수·비유한 값 정규화와 비네임드 의뢰 상처 상한 0 처리를 보강했다.
+  - 결투 1회 실패당 상처 누적 상한: 이전 별도 회당 상한 없이 하루 누적 상한 3 내에서 맞힌 횟수 전체 반영, 이후 회당 최대 3(맞힌 정수 횟수와 3 중 작은 값)으로 제한
+  - 네임드 결투 시작 최저 체력 및 누적 상처 상한: 이전 하루 누적 상처 고정 상한 3(태평양 2, 동남아 3, 인도양 4, 마다가스카르 5, 남대서양 6, 북대서양 7, 북극해 8까지 감소), 이후 전 구역 공통 최저 체력 3(네임드별 최대 누적 상처는 기본 체력 - 3: 태평양 2, 동남아 3, 인도양 4, 마다가스카르 5, 남대서양 6, 북대서양 7, 북극해 8)
+  - 세이브 로드 시 상처 정규화 상한: 이전 모든 의뢰 상처를 3으로 일괄 클램프, 이후 네임드 의뢰는 기본 체력 - 3으로 클램프하고 비네임드·미등록 의뢰는 0으로 폐기
+  - 영향: 태평양 구역은 최저 체력이 2에서 3으로 통일되고 인도양부터 북극해까지 고체력 구역은 다회 도전 시 최저 체력 3까지 완화된다. 기존 세이브의 태평양 상처 3은 로드·조회 시 2로 자동 보정된다. 되돌리려면 해당 커밋을 revert한다.
+  - 커밋: a7890861
 
 ### 수정
 
@@ -2270,6 +2296,7 @@
 - 미확인
   - 커밋: 92257ad
 
+[0.22.5]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.5
 [0.22.4]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.4
 [0.22.3]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.3
 [0.22.2]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.2
