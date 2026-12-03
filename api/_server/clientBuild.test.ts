@@ -1,4 +1,8 @@
 // 클라이언트·API 계약 버전 호환성 판정 단위 테스트 — 운영 N-1 계약 호환, 선택적 MIN_CLIENT_VERSION, 비운영 BUILD_ID 대조 및 미들웨어 제외 경로를 검증한다.
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_VERSION } from '../../src/version.js';
 import {
@@ -71,10 +75,15 @@ describe('resolveApiVersionConfig / assertValidApiVersionConfig', () => {
     });
   });
 
-  it('MIN_CLIENT_VERSION은 유효한 3자리 SemVer만 채택하고 잘못된 값은 null로 무시한다', () => {
+  it('MIN_CLIENT_VERSION은 유효한 3자리 SemVer만 채택하고 미설정·공백은 null, 잘못된 비공백 값은 예외를 던진다', () => {
     expect(resolveApiVersionConfig({ MIN_CLIENT_VERSION: ' 0.22.5 ' }).minClientVersion).toBe('0.22.5');
-    expect(resolveApiVersionConfig({ MIN_CLIENT_VERSION: '0.22' }).minClientVersion).toBeNull();
-    expect(resolveApiVersionConfig({ MIN_CLIENT_VERSION: 'invalid' }).minClientVersion).toBeNull();
+    expect(resolveApiVersionConfig({}).minClientVersion).toBeNull();
+    expect(resolveApiVersionConfig({ MIN_CLIENT_VERSION: '' }).minClientVersion).toBeNull();
+    expect(resolveApiVersionConfig({ MIN_CLIENT_VERSION: '   ' }).minClientVersion).toBeNull();
+    for (const raw of ['0.22', 'invalid']) {
+      expect(() => resolveApiVersionConfig({ MIN_CLIENT_VERSION: raw })).toThrow(/Invalid MIN_CLIENT_VERSION/);
+      expect(() => assertValidApiVersionConfig({ MIN_CLIENT_VERSION: raw })).toThrow(/Invalid MIN_CLIENT_VERSION/);
+    }
   });
 });
 
@@ -223,8 +232,11 @@ describe('evaluateApiContractOnly / isApiVersionExemptPath / apiVersionGate', ()
 
   it('isApiVersionExemptPath는 비웹·헬스·인증·관리자·크론·위젯·공개 초대 미리보기만 제외한다', () => {
     expect(isApiVersionExemptPath('GET', '/api/action')).toBe(true);
+    expect(isApiVersionExemptPath('GET', '/api/action/')).toBe(true);
     expect(isApiVersionExemptPath('HEAD', '/api/action')).toBe(true);
+    expect(isApiVersionExemptPath('HEAD', '/api/action/')).toBe(true);
     expect(isApiVersionExemptPath('POST', '/api/action')).toBe(false);
+    expect(isApiVersionExemptPath('POST', '/api/action/')).toBe(false);
     expect(isApiVersionExemptPath('POST', '/api/client-metrics')).toBe(true);
     expect(isApiVersionExemptPath('GET', '/api/auth')).toBe(true);
     expect(isApiVersionExemptPath('POST', '/api/auth/sign-in/anonymous')).toBe(true);
@@ -233,6 +245,7 @@ describe('evaluateApiContractOnly / isApiVersionExemptPath / apiVersionGate', ()
     expect(isApiVersionExemptPath('POST', '/api/cron/archive')).toBe(true);
     expect(isApiVersionExemptPath('GET', '/api/widget/summary')).toBe(true);
     expect(isApiVersionExemptPath('GET', '/api/guild-invites/ABCD2345')).toBe(true);
+    expect(isApiVersionExemptPath('HEAD', '/api/guild-invites/ABCD2345')).toBe(true);
     expect(isApiVersionExemptPath('POST', '/api/guild-invites/ABCD2345')).toBe(false);
     expect(isApiVersionExemptPath('GET', '/api/me')).toBe(false);
     expect(isApiVersionExemptPath('GET', '/api/rank')).toBe(false);
@@ -304,5 +317,84 @@ describe('evaluateApiContractOnly / isApiVersionExemptPath / apiVersionGate', ()
     gate(req as never, res as never, () => { nextCalled = true; });
     expect(nextCalled).toBe(true);
     expect(resHeaders.vary).toBe('Accept-Encoding, x-api-version');
+  });
+});
+
+describe('apiVersionGate Express 통합', () => {
+  let server: Server | null = null;
+
+  afterEach(async () => {
+    if (!server) return;
+    const target = server;
+    server = null;
+    target.closeAllConnections();
+    await new Promise<void>(resolve => target.close(() => resolve()));
+  });
+
+  async function startTestApp(): Promise<string> {
+    const app = express();
+    app.use('/api', apiVersionGate({ MIN_SUPPORTED_API_VERSION: '2' }, 2));
+    app.get('/api/action', (_req, res) => { res.status(200).json({ ok: true }); });
+    app.post('/api/action', (_req, res) => { res.status(200).json({ delegated: true }); });
+    app.get('/api/guild-invites/:code', (req, res) => { res.status(200).json({ code: req.params.code }); });
+    app.get('/api/ranking', (_req, res) => { res.status(200).json({ items: [] }); });
+
+    server = createServer(app);
+    await new Promise<void>((resolve, reject) => {
+      server!.once('error', reject);
+      server!.listen(0, '127.0.0.1', () => {
+        server!.off('error', reject);
+        resolve();
+      });
+    });
+    const { port } = server.address() as AddressInfo;
+    return `http://127.0.0.1:${port}`;
+  }
+
+  it('트레일링 슬래시가 붙은 /api/action/ (GET·HEAD·POST)와 /api/guild-invites/* (GET·HEAD)를 426 없이 통과·위임한다', async () => {
+    const base = await startTestApp();
+
+    const getAction = await fetch(`${base}/api/action/`);
+    expect(getAction.status).toBe(200);
+
+    const headAction = await fetch(`${base}/api/action/`, { method: 'HEAD' });
+    expect(headAction.status).toBe(200);
+
+    const postAction = await fetch(`${base}/api/action/`, {
+      method: 'POST',
+      headers: { 'x-api-version': '1' },
+    });
+    expect(postAction.status).toBe(200);
+    expect(await postAction.json()).toEqual({ delegated: true });
+
+    const getInvite = await fetch(`${base}/api/guild-invites/test-code`);
+    expect(getInvite.status).toBe(200);
+    expect(await getInvite.json()).toEqual({ code: 'test-code' });
+
+    const headInvite = await fetch(`${base}/api/guild-invites/test-code`, { method: 'HEAD' });
+    expect(headInvite.status).toBe(200);
+  });
+
+  it('GET /api/ranking은 Vary: x-api-version을 설정하고 미지원 버전에 426, 지원 버전에 200을 반환한다', async () => {
+    const base = await startTestApp();
+
+    const rejected = await fetch(`${base}/api/ranking`, {
+      headers: { 'x-api-version': '1' },
+    });
+    expect(rejected.status).toBe(426);
+    expect(rejected.headers.get('vary')?.toLowerCase()).toContain('x-api-version');
+    expect(await rejected.json()).toEqual({
+      error: 'api_version_unsupported',
+      minApiVersion: 2,
+      currentApiVersion: 2,
+      server: APP_VERSION,
+    });
+
+    const accepted = await fetch(`${base}/api/ranking`, {
+      headers: { 'x-api-version': '2' },
+    });
+    expect(accepted.status).toBe(200);
+    expect(accepted.headers.get('vary')?.toLowerCase()).toContain('x-api-version');
+    expect(await accepted.json()).toEqual({ items: [] });
   });
 });

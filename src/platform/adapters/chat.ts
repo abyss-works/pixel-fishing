@@ -12,12 +12,11 @@ export interface BlockedUser { uid: string; nick: string | null }
 async function callChat<T>(path: string, init?: RequestInit): Promise<T | { error: ChatActionError }> {
   let res: Response;
   try {
+    const headers = new Headers(init?.headers);
+    headers.set(API_VERSION_HEADER, String(API_CONTRACT_VERSION));
     res = await fetch(path, {
       ...init,
-      headers: {
-        [API_VERSION_HEADER]: String(API_CONTRACT_VERSION),
-        ...(init?.headers as Record<string, string> | undefined),
-      },
+      headers,
     });
   } catch {
     return { error: 'failed' };

@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { WebSocket } from 'ws';
 import { attachLive, embeddedLiveEnabled, parsePositiveIntEnv } from './live.js';
 import type { LiveOptions, LiveServer } from './live.js';
+import { evaluateClientCompatibility } from './clientBuild.js';
 import { InProcessLiveBus } from './realtimeBus.js';
 import { createSharedCooldown, createSharedSlidingRateLimiter } from './rateLimit.js';
 import {
@@ -2815,5 +2816,41 @@ describe('연결 상한·동시 업그레이드 보호·게스트 격리·2-평�
       { build: 'test-build', version: '0.0.0', apiVersion: '1' },
       { build: 'test-build', version: '0.0.0', apiVersion: '2' },
     ]);
+  });
+
+  it('evaluateClientCompatibility 연동 시 apiVersion 생략·미지원 버전은 계정·게스트 모두 4001로 닫고 지원 버전 재연결은 hello를 받는다', async () => {
+    const cutoverEnv = { DEPLOY_ENV: 'production', MIN_SUPPORTED_API_VERSION: '2' };
+    const { urlFor } = await start({
+      stale: (client) => !evaluateClientCompatibility(client, cutoverEnv, 2).ok,
+    });
+
+    // 1) apiVersion 생략(이행기 기본값 1) -> 4001로 닫힌다
+    const legacyMember = connect(urlFor(BUILD), 'u-cutover');
+    expect(await legacyMember.closed).toBe(LIVE_CLOSE_OUTDATED);
+    expect(legacyMember.messages).toEqual([]);
+
+    const legacyGuest = connect(urlFor(BUILD), 'guest:g-cutover');
+    expect(await legacyGuest.closed).toBe(LIVE_CLOSE_OUTDATED);
+    expect(legacyGuest.messages).toEqual([]);
+
+    // 2) 컷오버 경계: apiVersion=1은 계정·게스트 모두 4001로 닫힌다
+    const v1Member = connect(urlFor(BUILD, { apiVersion: '1' }), 'u-cutover');
+    expect(await v1Member.closed).toBe(LIVE_CLOSE_OUTDATED);
+    expect(v1Member.messages).toEqual([]);
+
+    const v1Guest = connect(urlFor(BUILD, { apiVersion: '1' }), 'guest:g-cutover');
+    expect(await v1Guest.closed).toBe(LIVE_CLOSE_OUTDATED);
+    expect(v1Guest.messages).toEqual([]);
+
+    // 3) 4001 거부 이후 지원 버전(apiVersion=2)으로 재연결하면 계정·게스트 모두 hello를 받는다
+    const v2Member = connect(urlFor(BUILD, { apiVersion: '2' }), 'u-cutover');
+    expect(await v2Member.next()).toMatchObject({ t: 'hello', you: 'u-cutover' });
+    v2Member.ws.close(1000);
+    await v2Member.closed;
+
+    const v2Guest = connect(urlFor(BUILD, { apiVersion: '2' }), 'guest:g-cutover');
+    expect(await v2Guest.next()).toMatchObject({ t: 'hello', you: 'g-cutover' });
+    v2Guest.ws.close(1000);
+    await v2Guest.closed;
   });
 });

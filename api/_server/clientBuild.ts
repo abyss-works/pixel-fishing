@@ -71,11 +71,17 @@ export function resolveApiVersionConfig(
     minSupportedApiVersion = parsedMin;
   }
   const rawMinClient = env.MIN_CLIENT_VERSION?.trim();
-  const minClientVersion = rawMinClient && parseSemver(rawMinClient) ? rawMinClient : null;
+  let minClientVersion: string | null = null;
+  if (rawMinClient !== undefined && rawMinClient !== '') {
+    if (!parseSemver(rawMinClient)) {
+      throw new Error(`Invalid MIN_CLIENT_VERSION: "${rawMinClient}" (expected semver X.Y.Z)`);
+    }
+    minClientVersion = rawMinClient;
+  }
   return { currentApiVersion, minSupportedApiVersion, minClientVersion };
 }
 
-/** 서버 기동 시 API 계약 버전 환경 변수(MIN_SUPPORTED_API_VERSION)의 유효성을 즉시 검증한다 */
+/** 서버 기동 시 API 계약 버전 환경 변수(MIN_SUPPORTED_API_VERSION·MIN_CLIENT_VERSION)의 유효성을 즉시 검증한다 */
 export function assertValidApiVersionConfig(
   env: NodeJS.ProcessEnv = process.env,
   currentApiVersion: number = API_CONTRACT_VERSION,
@@ -158,12 +164,17 @@ function matchesPathPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
+function normalizeApiPath(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, '') : path;
+}
+
 /** 헤더 없이 호출되는 헬스·비콘·인증·관리자·크론·위젯·공개 초대 미리보기 경로는 계약 버전 미들웨어에서 제외한다 */
 export function isApiVersionExemptPath(method: string, path: string): boolean {
   const upper = method.toUpperCase();
-  if (path === '/api/action' && (upper === 'GET' || upper === 'HEAD')) return true;
-  if (API_VERSION_EXEMPT_PREFIXES.some(prefix => matchesPathPrefix(path, prefix))) return true;
-  if (upper === 'GET' && path.startsWith('/api/guild-invites/')) return true;
+  const normalizedPath = normalizeApiPath(path);
+  if (normalizedPath === '/api/action' && (upper === 'GET' || upper === 'HEAD')) return true;
+  if (API_VERSION_EXEMPT_PREFIXES.some(prefix => matchesPathPrefix(normalizedPath, prefix))) return true;
+  if ((upper === 'GET' || upper === 'HEAD') && normalizedPath.startsWith('/api/guild-invites/')) return true;
   return false;
 }
 
@@ -205,9 +216,9 @@ export function apiVersionGate(
   currentApiVersion: number = API_CONTRACT_VERSION,
 ): RequestHandler {
   return (req, res, next) => {
-    const path = `${req.baseUrl}${req.path}`;
+    const normalizedPath = normalizeApiPath(`${req.baseUrl}${req.path}`);
     const method = req.method.toUpperCase();
-    if (isApiVersionExemptPath(method, path) || (path === '/api/action' && method === 'POST')) {
+    if (isApiVersionExemptPath(method, normalizedPath) || (normalizedPath === '/api/action' && method === 'POST')) {
       next();
       return;
     }
