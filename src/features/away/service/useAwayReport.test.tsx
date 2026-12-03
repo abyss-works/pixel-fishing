@@ -7,7 +7,7 @@ const readAwayReport = vi.hoisted(() => vi.fn());
 const watchAway = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/api', () => ({ liveAvailable: true, readAwayReport, watchAway }));
 
-import { useAwayReport } from './useAwayReport';
+import { LOCK_RETRY_DELAY_MS, MAX_LOCK_RETRIES, useAwayReport } from './useAwayReport';
 
 let back: (awayMs: number) => void = () => {};
 const stop = vi.fn();
@@ -69,11 +69,16 @@ describe('useAwayReport', () => {
 
   it('숨김 복귀 시 서버 방치 큐를 선행 소모하고 이벤트 조회가 0건이어도 정산 요약으로 카드를 띄운다', async () => {
     const settled = { catches: 12, awayMs: 10 * 60_000 } as never;
-    const settleIdle = vi.fn().mockResolvedValue({ type: 'idleSettled', catches: 12, summary: settled });
+    const settleIdle = vi.fn()
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 0 })
+      .mockResolvedValue({ type: 'idleSettled', catches: 12, summary: settled });
     readAwayReport.mockResolvedValue({ catches: 0 });
     const onLine = vi.fn();
 
-    const { result } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: false }));
+    const { result } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: true }));
+    await waitFor(() => expect(settleIdle).toHaveBeenCalledTimes(1));
+    settleIdle.mockClear();
+
     act(() => back(10 * 60_000));
     await waitFor(() => expect(result.current.report).toBe(settled));
     expect(settleIdle).toHaveBeenCalledWith(true);
@@ -97,13 +102,17 @@ describe('useAwayReport', () => {
     const partial2 = { catches: 8000, awayMs: 40 * 60_000 } as never;
     const finalSummary = { catches: 9500, awayMs: 60 * 60_000 } as never;
     const settleIdle = vi.fn()
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 0 })
       .mockResolvedValueOnce({ type: 'idleSettled', catches: 4000, hasMore: true, summary: partial1 })
       .mockResolvedValueOnce({ type: 'idleSettled', catches: 4000, hasMore: true, summary: partial2 })
       .mockResolvedValueOnce({ type: 'idleSettled', catches: 1500, hasMore: false, summary: finalSummary });
     readAwayReport.mockResolvedValue({ catches: 0 });
     const onLine = vi.fn();
 
-    const { result } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: false }));
+    const { result } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: true }));
+    await waitFor(() => expect(settleIdle).toHaveBeenCalledTimes(1));
+    settleIdle.mockClear();
+
     act(() => back(60 * 60_000));
 
     await waitFor(() => expect(result.current.report).toBe(finalSummary));
@@ -164,21 +173,29 @@ describe('useAwayReport', () => {
     }
   });
 
-  it('locked 응답이 재시도 상한(5회)을 초과하면 추가 호출 없이 안전 종료한다', async () => {
+  it('locked 응답이 재시도 상한(10회)을 초과하면 추가 호출 없이 안전 종료한다', async () => {
     vi.useFakeTimers();
     try {
-      const settleIdle = vi.fn().mockResolvedValue({ type: 'idleSettled', catches: 0, locked: true });
+      const settleIdle = vi.fn()
+        .mockResolvedValueOnce({ type: 'idleSettled', catches: 0 })
+        .mockResolvedValue({ type: 'idleSettled', catches: 0, locked: true });
       readAwayReport.mockResolvedValue({ catches: 0 });
       const onLine = vi.fn();
 
-      const { result } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: false }));
+      const { result } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: true }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(settleIdle).toHaveBeenCalledTimes(1);
+      settleIdle.mockClear();
+
       act(() => back(10 * 60_000));
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(300 * 10);
+        await vi.advanceTimersByTimeAsync(LOCK_RETRY_DELAY_MS * (MAX_LOCK_RETRIES + 5));
       });
 
-      expect(settleIdle).toHaveBeenCalledTimes(6);
+      expect(settleIdle).toHaveBeenCalledTimes(MAX_LOCK_RETRIES + 1);
       expect(readAwayReport).not.toHaveBeenCalled();
       expect(onLine).not.toHaveBeenCalled();
       expect(result.current.report).toBeNull();
@@ -193,12 +210,18 @@ describe('useAwayReport', () => {
       let resolveFirst!: (v: unknown) => void;
       const firstPromise = new Promise(resolve => { resolveFirst = resolve; });
       const settleIdle = vi.fn()
+        .mockResolvedValueOnce({ type: 'idleSettled', catches: 0 })
         .mockReturnValueOnce(firstPromise)
         .mockResolvedValue({ type: 'idleSettled', catches: 50, summary: { catches: 50, awayMs: 20 * 60_000 } });
       readAwayReport.mockResolvedValue({ catches: 50, awayMs: 20 * 60_000 });
       const onLine = vi.fn();
 
-      const { unmount } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: false }));
+      const { unmount } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: true }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      settleIdle.mockClear();
+
       act(() => back(20 * 60_000));
       expect(settleIdle).toHaveBeenCalledTimes(1);
 
@@ -247,12 +270,16 @@ describe('useAwayReport', () => {
     const stalePromise = new Promise(resolve => { resolveStale = resolve; });
     const freshSummary = { catches: 30, awayMs: 15 * 60_000 } as never;
     const settleIdle = vi.fn()
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 0 })
       .mockReturnValueOnce(stalePromise)
       .mockResolvedValueOnce({ type: 'idleSettled', catches: 30, summary: freshSummary });
     readAwayReport.mockResolvedValue({ catches: 0 });
     const onLine = vi.fn();
 
-    const { result } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: false }));
+    const { result } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: true }));
+    await waitFor(() => expect(settleIdle).toHaveBeenCalledTimes(1));
+    settleIdle.mockClear();
+
     act(() => back(10 * 60_000));
     expect(settleIdle).toHaveBeenCalledTimes(1);
 
@@ -270,5 +297,101 @@ describe('useAwayReport', () => {
     expect(result.current.report).toBe(freshSummary);
     expect(onLine).toHaveBeenCalledTimes(1);
     expect(onLine).toHaveBeenCalledWith(freshSummary, true);
+  });
+
+  it('ready가 false에서 true로 전이될 때 저장된 5분 이상 부재 복귀가 초기 로드 정산에 취소되지 않고 중복 정산 없이 표시된다', async () => {
+    let pendingLeftMs: number | null = 10 * 60_000;
+    watchAway.mockImplementation((cb: (ms: number) => void) => {
+      back = cb;
+      if (pendingLeftMs !== null) {
+        const ms = pendingLeftMs;
+        pendingLeftMs = null;
+        cb(ms);
+      }
+      return stop;
+    });
+
+    let resolveSettle!: (v: unknown) => void;
+    const settled = { catches: 15, awayMs: 10 * 60_000 } as never;
+    const settleIdle = vi.fn().mockImplementation(
+      () => new Promise(resolve => { resolveSettle = resolve; }),
+    );
+    readAwayReport.mockResolvedValue({ catches: 0 });
+    const onLine = vi.fn();
+
+    const { result, rerender } = renderHook(
+      ({ ready }: { ready: boolean }) => useAwayReport(onLine, { settleIdle, ready }),
+      { initialProps: { ready: false } },
+    );
+
+    // 세이브 로드 전(ready: false)에는 부재 시각을 소비하거나 정산을 시작하지 않는다
+    expect(watchAway).not.toHaveBeenCalled();
+    expect(pendingLeftMs).toBe(10 * 60_000);
+    expect(settleIdle).not.toHaveBeenCalled();
+
+    // 세이브 로드 완료(ready: true) 시 복귀 흐름이 즉시 시작되며 초기 정산이 이를 취소하거나 중복 호출하지 않는다
+    rerender({ ready: true });
+    expect(watchAway).toHaveBeenCalledTimes(1);
+    expect(pendingLeftMs).toBeNull();
+    expect(settleIdle).toHaveBeenCalledTimes(1);
+    expect(settleIdle).toHaveBeenCalledWith(true);
+
+    await act(async () => {
+      resolveSettle({ type: 'idleSettled', catches: 15, summary: settled });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(result.current.report).toBe(settled));
+    expect(settleIdle).toHaveBeenCalledTimes(1);
+    expect(readAwayReport).toHaveBeenCalledWith(10 * 60_000);
+    expect(onLine).toHaveBeenCalledTimes(1);
+    expect(onLine).toHaveBeenCalledWith(settled, true);
+  });
+
+  it('ready가 false에서 true로 전이될 때 부재 기록이 없거나 5분 미만이면 초기 로드 정산이 분할 큐를 끝까지 소모한다', async () => {
+    const finalSummary = { catches: 5200, awayMs: 40 * 60_000 } as never;
+
+    // 1) 부재 기록 없음
+    const settleNoLeft = vi.fn()
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 4000, hasMore: true })
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 1200, hasMore: false, summary: finalSummary });
+    const onLineNoLeft = vi.fn();
+    const first = renderHook(
+      ({ ready }: { ready: boolean }) => useAwayReport(onLineNoLeft, { settleIdle: settleNoLeft, ready }),
+      { initialProps: { ready: false } },
+    );
+    expect(settleNoLeft).not.toHaveBeenCalled();
+    first.rerender({ ready: true });
+    await waitFor(() => expect(first.result.current.report).toBe(finalSummary));
+    expect(settleNoLeft).toHaveBeenCalledTimes(2);
+    expect(settleNoLeft).toHaveBeenNthCalledWith(1, false);
+    expect(settleNoLeft).toHaveBeenNthCalledWith(2, false);
+    expect(onLineNoLeft).toHaveBeenCalledWith(finalSummary, true);
+    first.unmount();
+
+    // 2) 5분 미만 부재 기록 존재
+    watchAway.mockImplementation((cb: (ms: number) => void) => {
+      back = cb;
+      cb(5 * 60_000 - 1);
+      return stop;
+    });
+    const settleShort = vi.fn()
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 1200, hasMore: false, summary: finalSummary });
+    const onLineShort = vi.fn();
+    const second = renderHook(
+      ({ ready }: { ready: boolean }) => useAwayReport(onLineShort, { settleIdle: settleShort, ready }),
+      { initialProps: { ready: false } },
+    );
+    expect(settleShort).not.toHaveBeenCalled();
+    second.rerender({ ready: true });
+    await waitFor(() => expect(second.result.current.report).toBe(finalSummary));
+    expect(settleShort).toHaveBeenCalledTimes(1);
+    expect(settleShort).toHaveBeenCalledWith(false);
+    expect(onLineShort).toHaveBeenCalledWith(finalSummary, true);
+    second.unmount();
+  });
+
+  it('잠금 재시도 총 대기 창이 서버 단일 슬라이스 예산(2,000ms)을 덮는다', () => {
+    expect(MAX_LOCK_RETRIES * LOCK_RETRY_DELAY_MS).toBeGreaterThanOrEqual(2_000);
   });
 });

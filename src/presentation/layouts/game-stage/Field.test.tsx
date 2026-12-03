@@ -14,7 +14,17 @@ import * as liveService from '../../../features/live/service/useLive';
 import { resetKeyScopes } from '../../ui/hotkeys';
 
 const layout = vi.hoisted(() => ({ mobile: false }));
+const idleFlag = vi.hoisted(() => ({ enabled: false }));
 vi.mock('../useMobileLayout', () => ({ useMobileLayout: () => layout.mobile }));
+vi.mock('../../../features/away/service/useAwayReport', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../features/away/service/useAwayReport')>();
+  return {
+    ...actual,
+    get serverIdleAvailable() {
+      return idleFlag.enabled;
+    },
+  };
+});
 
 import Field from './Field';
 
@@ -32,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   layout.mobile = false;
+  idleFlag.enabled = false;
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -542,5 +553,109 @@ describe('Field 파워 부족 안내와 상태 띠 지속 표시', () => {
     } finally {
       slot.remove();
     }
+  });
+});
+
+describe('Field 방치 종료(stopIdle) 분할·잠금 재시도', () => {
+  it('stopIdle이 locked 경합 뒤 hasMore 분할 응답을 반환하면 끝까지 반복 호출한다', async () => {
+    idleFlag.enabled = true;
+    const stopResponses = [
+      { status: 'ok' as const, state: newState(), result: { type: 'idleSettled' as const, catches: 0, settledMs: 0, locked: true } },
+      { status: 'ok' as const, state: newState(), result: { type: 'idleSettled' as const, catches: 4000, settledMs: 600_000, hasMore: true } },
+      { status: 'ok' as const, state: newState(), result: { type: 'idleSettled' as const, catches: 500, settledMs: 120_000, hasMore: false } },
+    ];
+    let stopCalls = 0;
+    const dispatch = vi.fn().mockImplementation((action: { type: string }) => {
+      if (action.type === 'stopIdle') {
+        const next = stopResponses[stopCalls] ?? stopResponses[stopResponses.length - 1];
+        stopCalls += 1;
+        return Promise.resolve(next);
+      }
+      return { status: 'ok' as const, state: newState(), result: {} as never };
+    });
+
+    const { rerender } = render(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+      />,
+    );
+
+    // 낚시 시작(startIdle) 후 paused 전이로 낚시 취소(onIdleStop)
+    fireEvent.keyDown(document, { code: 'Space' });
+    rerender(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+        paused
+      />,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+
+    expect(stopCalls).toBe(3);
+  });
+
+  it('stopIdle 잠금 재시도 대기 중 언마운트되면 후속 호출을 중단한다', async () => {
+    idleFlag.enabled = true;
+    let stopCalls = 0;
+    const dispatch = vi.fn().mockImplementation((action: { type: string }) => {
+      if (action.type === 'stopIdle') {
+        stopCalls += 1;
+        return Promise.resolve({
+          status: 'ok' as const,
+          state: newState(),
+          result: { type: 'idleSettled' as const, catches: 0, settledMs: 0, locked: true },
+        });
+      }
+      return { status: 'ok' as const, state: newState(), result: {} as never };
+    });
+
+    const { rerender, unmount } = render(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+      />,
+    );
+
+    fireEvent.keyDown(document, { code: 'Space' });
+    rerender(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+        paused
+      />,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(stopCalls).toBe(1);
+
+    unmount();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(stopCalls).toBe(1);
   });
 });

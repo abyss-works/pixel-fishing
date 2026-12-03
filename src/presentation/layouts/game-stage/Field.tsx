@@ -27,6 +27,7 @@ import { setPipFishingPhase } from '../../../features/pip/service/pipLiveStore';
 import { alertEncounter } from '../../../features/bounty/service/encounterAlert';
 import { liveFrame, useLivePosition } from '../../../features/live/service/useLive';
 import { serverIdleAvailable } from '../../../features/away/service/useAwayReport';
+import { createStopIdleDrainer } from '../../../features/away/service/idleDrain';
 import type { DispatchResult, MaybePromise } from '../../../features/gameplay/service/types';
 import type { FieldCallbacks, FieldEvent } from '../../../game/runtime/fieldEngine';
 import { isTap, movePad, startPad } from '../../../game/runtime/movePad';
@@ -213,6 +214,7 @@ export default function Field({
   const schools = useSchools(region);
   const observer = useRef<ResizeObserver | null>(null);
   const [engine] = useState(() => new GameFieldEngine(region, game, schools, initialPos));
+  const [stopIdle] = useState(() => createStopIdleDrainer());
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
   const cardFx = useFxDirective('catch-card');
   useEffect(() => {
@@ -310,8 +312,11 @@ export default function Field({
       },
       onScene,
       onLeaveEventZone: () => onLeaveEventZoneRef.current?.(),
-      onIdleStart: spot => { if (serverIdleAvailable) void dispatch({ type: 'startIdle', spot }); },
-      onIdleStop: () => { if (serverIdleAvailable) void dispatch({ type: 'stopIdle' }); },
+      onIdleStart: spot => {
+        stopIdle.cancel();
+        if (serverIdleAvailable) void dispatch({ type: 'startIdle', spot });
+      },
+      onIdleStop: () => { if (serverIdleAvailable) void stopIdle.trigger(dispatch); },
       onFrame: elapsed => {
         reportCanvasFrame(elapsed);
         if (playerPosRef) playerPosRef.current = engine.getPosition();
@@ -323,7 +328,7 @@ export default function Field({
       },
     };
     engine.updateContext(game, dayPhaseNow === 'night', callbacks);
-  }, [engine, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
+  }, [engine, stopIdle, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
 
   useEffect(() => { engine.setSchools(schools); }, [engine, schools]);
 
@@ -354,7 +359,7 @@ export default function Field({
     engine.cancelFishing();
   }), [engine]);
   useEffect(() => { if (paused) engine.cancelFishing(); }, [engine, paused]);
-  useEffect(() => () => { observer.current?.disconnect(); engine.dispose(); }, [engine]);
+  useEffect(() => () => { stopIdle.cancel(); observer.current?.disconnect(); engine.dispose(); }, [engine, stopIdle]);
 
   const triggerManualAction = useCallback(() => {
     if (!locked && engine.getSnapshot().phase === 'bite') {
