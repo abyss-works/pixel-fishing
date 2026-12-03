@@ -92,6 +92,11 @@ describe('evaluateOpsAlerts', () => {
       ['idle-settle-slow', 'crit'],
       ['idle-queue-backlog', 'crit'],
     ]);
+
+    expect(evaluateOpsAlerts({
+      ...healthyInput(),
+      idleSettle: null,
+    })).toEqual([]);
   });
 });
 

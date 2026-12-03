@@ -673,7 +673,9 @@ export type AdminOpsAlertCode =
   | 'http-p95-high'
   | 'db-pool-pressure'
   | 'ws-abnormal-close'
-  | 'ws-upgrade-500';
+  | 'ws-upgrade-500'
+  | 'idle-settle-slow'
+  | 'idle-queue-backlog';
 
 /** 운영 임계 경보 한 건 */
 export interface AdminOpsAlert {
@@ -711,6 +713,18 @@ export interface AdminWsMetricsDayRow extends AdminWsMetricsCounts {
   day: string;
 }
 
+/** 방치 정산 관측 지표 요약(5분 롤링 윈도우) */
+export interface AdminIdleSettleMetrics {
+  runs: number;
+  maxDurationMs: number;
+  totalDurationMs: number;
+  totalCatches: number;
+  maxBagSize: number;
+  budgetSplits: number;
+  lockContentions: number;
+  pendingQueues: number;
+}
+
 /** 관리자 — 런타임·DB·HTTP·WebSocket 종합 운영 상태(Zero-PII) */
 export interface AdminOpsHealth {
   runtime: {
@@ -733,6 +747,7 @@ export interface AdminOpsHealth {
     summary: AdminWsMetricsCounts;
     daily: AdminWsMetricsDayRow[];
   };
+  idleSettle?: AdminIdleSettleMetrics;
   slowRequests: AdminSlowHttpRequest[];
   alerts: AdminOpsAlert[];
 }
