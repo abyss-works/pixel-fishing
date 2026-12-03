@@ -89,6 +89,9 @@ describe('GET /api/events 및 이벤트 1·2 액션', () => {
       trioById: {},
       championshipById: {},
       drawById: {},
+      trio: null,
+      championship: null,
+      draw: null,
     });
     expect((guestRes.body as { events: { id: string }[] }).events.map(e => e.id)).toEqual(
       expect.arrayContaining(['evt-trio-live', 'evt-champ-live']),
@@ -157,6 +160,11 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
         slots: Array<{ fishId: string; form: string; completed: boolean; completedAt: string | null }>;
         completedAt: string | null;
       }>;
+      trio: {
+        eventId: string;
+        slots: Array<{ fishId: string; form: string; completed: boolean; completedAt: string | null }>;
+        completedAt: string | null;
+      } | null;
     };
     const trioState = body.trioById['evt-trio-pond'];
     expect(trioState?.eventId).toBe('evt-trio-pond');
@@ -164,6 +172,7 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
     expect(trioState?.slots[0].completedAt).not.toBeNull();
     expect(trioState?.slots[1]).toMatchObject({ fishId: 'minnow', form: 'variant', completed: false, completedAt: null });
     expect(trioState?.completedAt).toBeNull();
+    expect(body.trio).toEqual(trioState);
   });
 
   it('이벤트 2(championship) 입퇴장·Lv20 페이싱·전용어획·저금통 정산·한정모자 지급·정규표 비오염을 검증한다', async () => {
@@ -280,6 +289,14 @@ function mockRngSeq(seq: readonly number[], fallback = 0.5): void {
           participantCount: 1,
           hatsGranted: [EVENT_HAT_IDS.normal],
         },
+      },
+      championship: {
+        eventId: 'evt-champ-live',
+        score: EVENT_FISH[0].score * 2,
+        catches: 2,
+        rank: 1,
+        participantCount: 1,
+        hatsGranted: [EVENT_HAT_IDS.normal],
       },
     });
 

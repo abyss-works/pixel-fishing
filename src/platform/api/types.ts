@@ -1158,6 +1158,10 @@ export interface EventsSnapshot {
   readonly trioById: Readonly<Record<string, EventTrioState>>;
   readonly championshipById: Readonly<Record<string, EventChampionshipState>>;
   readonly drawById: Readonly<Record<string, EventDrawState>>;
+  /** 롤링 배포 중 구버전 클라이언트 하위 호환용 대표 슬롯 — 서버가 항상 채워 돌려준다 */
+  readonly trio?: EventTrioState | null;
+  readonly championship?: EventChampionshipState | null;
+  readonly draw?: EventDrawState | null;
   readonly eventDex: EventDexSnapshot;
 }
 

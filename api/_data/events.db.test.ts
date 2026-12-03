@@ -1304,6 +1304,12 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
     expect(Object.keys(snap.championshipById).sort()).toEqual(['multi-champ-1', 'multi-champ-2']);
     expect(snap.championshipById['multi-champ-1']?.participantCount).toBe(2);
     expect(snap.championshipById['multi-champ-2']?.participantCount).toBe(0);
+    // 하위 호환 최상위 필드: 진행 중인 대표 1건을 ById 맵에서 그대로 채운다
+    expect(snap.trio).toEqual(snap.trioById[snap.trio?.eventId ?? '']);
+    expect(['multi-trio-1', 'multi-trio-2']).toContain(snap.trio?.eventId);
+    expect(snap.championship).toEqual(snap.championshipById['multi-champ-2']);
+    expect(snap.draw).toEqual(snap.drawById[snap.draw?.eventId ?? '']);
+    expect(['multi-draw-1', 'multi-draw-2']).toContain(snap.draw?.eventId);
   });
 
   it('costume·boatSkin 추첨 우편 발송·myDrawReward 반환과 추첨 완료 후 수정 잠금(already-drawn)을 검증한다', async () => {
@@ -1455,5 +1461,209 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
       active: false,
       config: { targets: [{ fishId: 'minnow', form: 'normal' }] },
     })).toBe('already-drawn');
+  });
+
+  it('선수권 활성 기간 중복 검사를 트랜잭션 advisory lock으로 직렬화해 동시 생성·활성화 경합을 차단한다', async () => {
+    await env.client.query(`update public.live_events set active = false`);
+
+    const waitAdvisoryWaiter = async (): Promise<boolean> => {
+      for (let i = 0; i < 60; i++) {
+        const res = await env.client.query<{ n: number }>(
+          `select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted`,
+        );
+        if (res.rows[0].n > 0) return true;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
+    };
+
+    // 1) 동시 createAdminEvent 경합: 첫 트랜잭션이 커밋 전에 두 번째 요청은 advisory lock 대기 후 championship-overlap으로 거부
+    let releaseFirst!: () => void;
+    let enteredFirst!: () => void;
+    const firstEntered = new Promise<void>(resolve => { enteredFirst = resolve; });
+    const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+
+    const firstTx = database.withTransaction(async tx => {
+      const created = await createAdminEvent(tx, {
+        id: 'race-champ-create-1',
+        kind: 'championship',
+        title: '경합 대회 1',
+        description: '선점',
+        startsAt: '2031-04-01T00:00:00.000Z',
+        endsAt: '2031-04-10T00:00:00.000Z',
+        active: true,
+        config: {},
+      });
+      enteredFirst();
+      await firstGate;
+      return created;
+    });
+
+    await firstEntered;
+    const secondCreate = createAdminEvent(database.db, {
+      id: 'race-champ-create-2',
+      kind: 'championship',
+      title: '경합 대회 2',
+      description: '겹침',
+      startsAt: '2031-04-05T00:00:00.000Z',
+      endsAt: '2031-04-15T00:00:00.000Z',
+      active: true,
+      config: {},
+    });
+
+    const createBlocked = await waitAdvisoryWaiter();
+    releaseFirst();
+
+    const [firstResult, secondResult] = await Promise.all([firstTx, secondCreate]);
+    expect(createBlocked).toBe(true);
+    expect(typeof firstResult).toBe('object');
+    expect(secondResult).toBe('championship-overlap');
+
+    // 2) 동시 updateAdminEvent 활성화 경합: 비활성 초안 두 건을 동시에 겹치는 기간으로 활성화하면 한 건만 성공한다
+    const draftA = await createAdminEvent(database.db, {
+      id: 'race-champ-upd-a',
+      kind: 'championship',
+      title: '초안 A',
+      description: '비활성',
+      startsAt: '2031-05-01T00:00:00.000Z',
+      endsAt: '2031-05-10T00:00:00.000Z',
+      active: false,
+      config: {},
+    });
+    const draftB = await createAdminEvent(database.db, {
+      id: 'race-champ-upd-b',
+      kind: 'championship',
+      title: '초안 B',
+      description: '비활성',
+      startsAt: '2031-05-05T00:00:00.000Z',
+      endsAt: '2031-05-15T00:00:00.000Z',
+      active: false,
+      config: {},
+    });
+    expect(typeof draftA).toBe('object');
+    expect(typeof draftB).toBe('object');
+
+    let releaseUpd!: () => void;
+    let enteredUpd!: () => void;
+    const updEntered = new Promise<void>(resolve => { enteredUpd = resolve; });
+    const updGate = new Promise<void>(resolve => { releaseUpd = resolve; });
+
+    const firstUpdateTx = database.withTransaction(async tx => {
+      const updated = await updateAdminEvent(tx, {
+        id: 'race-champ-upd-a',
+        title: '초안 A 활성',
+        description: '활성화',
+        startsAt: '2031-05-01T00:00:00.000Z',
+        endsAt: '2031-05-10T00:00:00.000Z',
+        active: true,
+        config: {},
+      });
+      enteredUpd();
+      await updGate;
+      return updated;
+    });
+
+    await updEntered;
+    const secondUpdate = updateAdminEvent(database.db, {
+      id: 'race-champ-upd-b',
+      title: '초안 B 활성',
+      description: '활성화',
+      startsAt: '2031-05-05T00:00:00.000Z',
+      endsAt: '2031-05-15T00:00:00.000Z',
+      active: true,
+      config: {},
+    });
+
+    const updateBlocked = await waitAdvisoryWaiter();
+    releaseUpd();
+
+    const [updFirst, updSecond] = await Promise.all([firstUpdateTx, secondUpdate]);
+    expect(updateBlocked).toBe(true);
+    expect(typeof updFirst === 'object' && updFirst !== null).toBe(true);
+    expect(updSecond).toBe('championship-overlap');
+
+    const activeCount = await env.client.query<{ n: number }>(
+      `select count(*)::int as n from public.live_events
+       where id in ('race-champ-create-1', 'race-champ-create-2', 'race-champ-upd-a', 'race-champ-upd-b')
+         and active = true`,
+    );
+    expect(activeCount.rows[0].n).toBe(2);
+  });
+
+  it('스냅샷 하위 호환 최상위 필드(trio·championship·draw)는 진행 중 우선, 없으면 가장 최근 종료(endsAt 기준), 예정만·게스트는 null을 반환한다', async () => {
+    const snapNow = '2031-06-15T05:00:00.000Z';
+    const member = await seedMember('호환대표');
+
+    await env.client.query(`update public.live_events set active = false`);
+
+    // trio: 종료 2건(더 일찍 시작했지만 더 늦게 종료된 이벤트가 대표로 선택되어야 한다)
+    await createAdminEvent(database.db, {
+      id: 'compat-trio-older-end',
+      kind: 'trio',
+      title: '먼저 끝난 포획',
+      description: '먼저 종료',
+      startsAt: '2031-06-05T00:00:00.000Z',
+      endsAt: '2031-06-08T00:00:00.000Z',
+      active: true,
+      config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
+    });
+    await createAdminEvent(database.db, {
+      id: 'compat-trio-latest-end',
+      kind: 'trio',
+      title: '가장 최근 종료 포획',
+      description: '최근 종료',
+      startsAt: '2031-06-02T00:00:00.000Z',
+      endsAt: '2031-06-12T00:00:00.000Z',
+      active: true,
+      config: { targets: [{ fishId: 'minnow', form: 'normal' }] },
+    });
+    // draw: 예정 이벤트만 존재 -> drawById에는 있지만 하위 호환 draw는 null
+    await createAdminEvent(database.db, {
+      id: 'compat-draw-upcoming',
+      kind: 'draw',
+      title: '예정 행운왕',
+      description: '예정',
+      startsAt: '2031-06-20T00:00:00.000Z',
+      endsAt: '2031-06-25T00:00:00.000Z',
+      active: true,
+      config: {},
+    });
+    // championship: 종료 1건 + 진행 중 1건 -> 진행 중이 우선
+    await createAdminEvent(database.db, {
+      id: 'compat-champ-ended',
+      kind: 'championship',
+      title: '종료 선수권',
+      description: '종료',
+      startsAt: '2031-06-05T00:00:00.000Z',
+      endsAt: '2031-06-10T00:00:00.000Z',
+      active: true,
+      config: {},
+    });
+    await createAdminEvent(database.db, {
+      id: 'compat-champ-live',
+      kind: 'championship',
+      title: '진행 선수권',
+      description: '진행',
+      startsAt: '2031-06-12T00:00:00.000Z',
+      endsAt: '2031-06-20T00:00:00.000Z',
+      active: true,
+      config: {},
+    });
+
+    const memberSnap = await loadEventsSnapshot(database.db, member, false, snapNow);
+    expect(Object.keys(memberSnap.trioById).sort()).toEqual(['compat-trio-latest-end', 'compat-trio-older-end']);
+    expect(memberSnap.trio).toEqual(memberSnap.trioById['compat-trio-latest-end']);
+    expect(Object.keys(memberSnap.championshipById).sort()).toEqual(['compat-champ-ended', 'compat-champ-live']);
+    expect(memberSnap.championship).toEqual(memberSnap.championshipById['compat-champ-live']);
+    expect(Object.keys(memberSnap.drawById)).toEqual(['compat-draw-upcoming']);
+    expect(memberSnap.draw).toBeNull();
+
+    const guestSnap = await loadEventsSnapshot(database.db, null, true, snapNow);
+    expect(guestSnap.trioById).toEqual({});
+    expect(guestSnap.championshipById).toEqual({});
+    expect(guestSnap.drawById).toEqual({});
+    expect(guestSnap.trio).toBeNull();
+    expect(guestSnap.championship).toBeNull();
+    expect(guestSnap.draw).toBeNull();
   });
 });

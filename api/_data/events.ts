@@ -12,6 +12,7 @@ import { fortuneScoreOf } from '../../src/game/rules/fortune.js';
 import type { FortuneKind } from '../../src/game/rules/fortune.js';
 import { ITEM_CAP } from '../../src/game/rules/logic.js';
 import { gameDayOf } from '../../src/game/rules/time.js';
+import { inTransaction } from '../_db/client.js';
 import type { Database, Executor } from '../_db/client.js';
 import { at, textArray } from './json.js';
 import { MAIL_GOLD_MAX, sendMails } from './mailbox.js';
@@ -167,6 +168,10 @@ export interface EventsSnapshot {
   readonly trioById: Readonly<Record<string, EventTrioState>>;
   readonly championshipById: Readonly<Record<string, EventChampionshipState>>;
   readonly drawById: Readonly<Record<string, EventDrawState>>;
+  /** 롤링 배포 중 구버전 클라이언트 하위 호환용 대표 슬롯(진행 중 우선, 없으면 가장 최근 종료, 게스트·없으면 null) */
+  readonly trio?: EventTrioState | null;
+  readonly championship?: EventChampionshipState | null;
+  readonly draw?: EventDrawState | null;
   readonly eventDex: EventDexSnapshot;
 }
 
@@ -1175,6 +1180,27 @@ export async function loadEventDexSnapshot(
   return { counts, appearances };
 }
 
+function pickRepresentativeEvent(
+  events: readonly LiveEventSummary[],
+  kind: LiveEventKind,
+  nowISO: string,
+): LiveEventSummary | null {
+  const nowMs = Date.parse(nowISO);
+  const ofKind = events.filter(e => e.kind === kind);
+  const active = ofKind.find(e => e.active && Date.parse(e.startsAt) <= nowMs && nowMs < Date.parse(e.endsAt));
+  if (active) return active;
+  let latestEnded: LiveEventSummary | null = null;
+  let latestEndedMs = -Infinity;
+  for (const ev of ofKind) {
+    const endMs = Date.parse(ev.endsAt);
+    if (endMs <= nowMs && endMs > latestEndedMs) {
+      latestEnded = ev;
+      latestEndedMs = endMs;
+    }
+  }
+  return latestEnded;
+}
+
 /** GET /api/events 응답용 전체 스냅샷을 조회한다. 게스트는 활성 요약 목록만 받고 개인·순위·PIN 정보는 숨긴다 */
 export async function loadEventsSnapshot(
   db: Executor,
@@ -1187,7 +1213,17 @@ export async function loadEventsSnapshot(
       listVisibleLiveEvents(db, nowISO),
       loadEventDexSnapshot(db, uid, isGuest, nowISO),
     ]);
-    return { now: nowISO, events, trioById: {}, championshipById: {}, drawById: {}, eventDex };
+    return {
+      now: nowISO,
+      events,
+      trioById: {},
+      championshipById: {},
+      drawById: {},
+      trio: null,
+      championship: null,
+      draw: null,
+      eventDex,
+    };
   }
   const events = await listVisibleLiveEvents(db, nowISO);
   const trioEvents = events.filter(e => e.kind === 'trio');
@@ -1205,7 +1241,20 @@ export async function loadEventsSnapshot(
   for (const state of champList) championshipById[state.eventId] = state;
   const drawById: Record<string, EventDrawState> = {};
   for (const state of drawList) drawById[state.eventId] = state;
-  return { now: nowISO, events, trioById, championshipById, drawById, eventDex };
+  const repTrio = pickRepresentativeEvent(events, 'trio', nowISO);
+  const repChamp = pickRepresentativeEvent(events, 'championship', nowISO);
+  const repDraw = pickRepresentativeEvent(events, 'draw', nowISO);
+  return {
+    now: nowISO,
+    events,
+    trioById,
+    championshipById,
+    drawById,
+    trio: repTrio ? (trioById[repTrio.id] ?? null) : null,
+    championship: repChamp ? (championshipById[repChamp.id] ?? null) : null,
+    draw: repDraw ? (drawById[repDraw.id] ?? null) : null,
+    eventDex,
+  };
 }
 
 /** 계정 정리에서 사용자의 라이브 이벤트 진행·점수·당첨 이력을 모두 지운다 */
@@ -1354,29 +1403,32 @@ export async function createAdminEvent(
   input: EventCreateDraft,
   now: Date = new Date(),
 ): Promise<AdminLiveEventRow | 'duplicate' | 'championship-overlap'> {
-  if (input.kind === 'championship' && input.active) {
-    if (await hasChampionshipOverlap(db, input.id, input.startsAt, input.endsAt)) {
-      return 'championship-overlap';
+  return inTransaction(db, async tx => {
+    if (input.kind === 'championship' && input.active) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('live_events:championship'))`);
+      if (await hasChampionshipOverlap(tx, input.id, input.startsAt, input.endsAt)) {
+        return 'championship-overlap';
+      }
     }
-  }
-  const nowSql = at(now.toISOString());
-  const { rows } = await db.execute<RawLiveEventRow>(sql`insert into public.live_events
-      (id, kind, title, description, starts_at, ends_at, active, config, created_at, updated_at)
-    values (
-      ${input.id},
-      ${input.kind},
-      ${input.title},
-      ${input.description},
-      ${at(input.startsAt)},
-      ${at(input.endsAt)},
-      ${input.active},
-      ${JSON.stringify(input.config)}::jsonb,
-      ${nowSql},
-      ${nowSql}
-    )
-    on conflict (id) do nothing
-    returning ${EVENT_COLS}`);
-  return rows[0] ? toAdminRow(rows[0]) : 'duplicate';
+    const nowSql = at(now.toISOString());
+    const { rows } = await tx.execute<RawLiveEventRow>(sql`insert into public.live_events
+        (id, kind, title, description, starts_at, ends_at, active, config, created_at, updated_at)
+      values (
+        ${input.id},
+        ${input.kind},
+        ${input.title},
+        ${input.description},
+        ${at(input.startsAt)},
+        ${at(input.endsAt)},
+        ${input.active},
+        ${JSON.stringify(input.config)}::jsonb,
+        ${nowSql},
+        ${nowSql}
+      )
+      on conflict (id) do nothing
+      returning ${EVENT_COLS}`);
+    return rows[0] ? toAdminRow(rows[0]) : 'duplicate';
+  });
 }
 
 /** 관리자용 라이브 이벤트를 수정한다. 없으면 null, 추첨 완료 후 기간·설정 변경이면 'already-drawn', 선수권 기간 중복이면 'championship-overlap'이다 */
@@ -1385,43 +1437,54 @@ export async function updateAdminEvent(
   input: EventUpdateDraft,
   now: Date = new Date(),
 ): Promise<AdminLiveEventRow | 'already-drawn' | 'championship-overlap' | null> {
-  const { rows: existingRows } = await db.execute<RawLiveEventRow>(sql`select ${EVENT_COLS}
-    from public.live_events
-    where id = ${input.id}
-    for update`);
-  const existingRaw = existingRows[0];
-  if (!existingRaw) return null;
-  const existing = toSummary(existingRaw);
-
-  const startsChanged = Date.parse(existing.startsAt) !== Date.parse(input.startsAt);
-  const endsChanged = Date.parse(existing.endsAt) !== Date.parse(input.endsAt);
-  const configChanged = canonicalJson(existing.config) !== canonicalJson(input.config);
-  if (startsChanged || endsChanged || configChanged) {
-    const { rows: drawRows } = await db.execute<{ ok: number }>(sql`select 1 as ok
-      from public.event_draws
-      where event_id = ${input.id}
-      limit 1`);
-    if (drawRows.length > 0) return 'already-drawn';
-  }
-
-  if (existing.kind === 'championship' && input.active) {
-    if (await hasChampionshipOverlap(db, input.id, input.startsAt, input.endsAt)) {
-      return 'championship-overlap';
+  return inTransaction(db, async tx => {
+    if (input.active) {
+      const { rows: kindRows } = await tx.execute<{ kind: LiveEventKind }>(sql`select kind
+        from public.live_events
+        where id = ${input.id}`);
+      if (!kindRows[0]) return null;
+      if (kindRows[0].kind === 'championship') {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('live_events:championship'))`);
+      }
     }
-  }
+    const { rows: existingRows } = await tx.execute<RawLiveEventRow>(sql`select ${EVENT_COLS}
+      from public.live_events
+      where id = ${input.id}
+      for update`);
+    const existingRaw = existingRows[0];
+    if (!existingRaw) return null;
+    const existing = toSummary(existingRaw);
 
-  const { rows } = await db.execute<RawLiveEventRow>(sql`update public.live_events
-    set
-      title = ${input.title},
-      description = ${input.description},
-      starts_at = ${at(input.startsAt)},
-      ends_at = ${at(input.endsAt)},
-      active = ${input.active},
-      config = ${JSON.stringify(input.config)}::jsonb,
-      updated_at = ${at(now.toISOString())}
-    where id = ${input.id}
-    returning ${EVENT_COLS}`);
-  return rows[0] ? toAdminRow(rows[0]) : null;
+    const startsChanged = Date.parse(existing.startsAt) !== Date.parse(input.startsAt);
+    const endsChanged = Date.parse(existing.endsAt) !== Date.parse(input.endsAt);
+    const configChanged = canonicalJson(existing.config) !== canonicalJson(input.config);
+    if (startsChanged || endsChanged || configChanged) {
+      const { rows: drawRows } = await tx.execute<{ ok: number }>(sql`select 1 as ok
+        from public.event_draws
+        where event_id = ${input.id}
+        limit 1`);
+      if (drawRows.length > 0) return 'already-drawn';
+    }
+
+    if (existing.kind === 'championship' && input.active) {
+      if (await hasChampionshipOverlap(tx, input.id, input.startsAt, input.endsAt)) {
+        return 'championship-overlap';
+      }
+    }
+
+    const { rows } = await tx.execute<RawLiveEventRow>(sql`update public.live_events
+      set
+        title = ${input.title},
+        description = ${input.description},
+        starts_at = ${at(input.startsAt)},
+        ends_at = ${at(input.endsAt)},
+        active = ${input.active},
+        config = ${JSON.stringify(input.config)}::jsonb,
+        updated_at = ${at(now.toISOString())}
+      where id = ${input.id}
+      returning ${EVENT_COLS}`);
+    return rows[0] ? toAdminRow(rows[0]) : null;
+  });
 }
 
 /** 라이브 이벤트를 즉시 마감한다. 시작 전 예약 이벤트도 ends_at > starts_at 제약을 지키며 마감한다. 없으면 null이다 */
