@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { GameState } from '../../../game/rules/logic';
 import type { GameAction } from '../../../game/rules/actions';
-import { REJECT_TEXT } from '../../../game/rules/logic';
 import type { RejectReason } from '../../../game/rules/rules';
-import { when } from '../../../shared/lib/when';
 import { selectEncounter } from '../../../features/bounty/model/challenge';
 import { useBountyAlerts } from '../../../features/bounty/service/useBountyAlerts';
 import { sendNotice } from '../../../features/display/model/toastPolicy';
@@ -499,22 +497,30 @@ export default function GameView(props: GameViewProps) {
     else if (target === 'achievements') setAchievementsOpen(true);
     else setMailboxOpen(true);
   };
-  // 승부 결과 확정 — 서버가 도감·진행도·도전권을 바꾼다. 실패는 감사만 남아 창을 그대로 둔다
+  // 승부 결과 확정 — 서버가 도감·진행도·도전권을 바꾼다. 승부 패배는 감사만 남아 창을 그대로 두고, 규칙 거부·통신 실패는 안전하게 닫는다
   const resolveEncounter = (r: EncounterResult) => {
     if (!encounter) return;
-    when(props.dispatch({ type: 'resolveChallenge', questId: encounter.quest.id,
-      success: r.success, hits: r.hits, misses: r.misses }), result => {
-      if (result.status === 'rejected') {
-        sendNotice(props.setToast, { kind: 'system.modalRejected', text: REJECT_TEXT[result.error] });
+    const target = encounter;
+    void settleAction(() => props.dispatch({
+      type: 'resolveChallenge',
+      questId: target.quest.id,
+      success: r.success,
+      hits: r.hits,
+      misses: r.misses,
+    })).then(settled => {
+      if (!settled.ok) {
+        if (settled.notice) {
+          sendNotice(props.setToast, { kind: 'system.modalRejected', text: settled.notice });
+        }
         setTracking(null);
         return;
       }
       if (r.success) {
-        const zoneName = zoneById(encounter.quest.zone)?.shortName ?? encounter.quest.zone;
+        const zoneName = zoneById(target.quest.zone)?.shortName ?? target.quest.zone;
         sendNotice(props.setToast, {
           kind: 'bounty.challengeResolved',
-          text: `${josa(encounter.named.name, '을/를')} 토벌했어요! ${zoneName}의 수배판에서 보상 받기를 눌러 주세요.`,
-          toastText: `${encounter.named.name} 토벌 성공!`,
+          text: `${josa(target.named.name, '을/를')} 토벌했어요! ${zoneName}의 수배판에서 보상 받기를 눌러 주세요.`,
+          toastText: `${target.named.name} 토벌 성공!`,
         });
         setTracking(null);
       }
@@ -769,7 +775,16 @@ export default function GameView(props: GameViewProps) {
                            onOpenBag={() => { closeAway(); setActiveTab('bag'); }} />
         )}
         {friendsOpen && <FriendsModal setToast={props.setToast} onClose={() => setFriendsOpen(false)} />}
-        {guildOpen && <GuildModal gold={game.gold} artifacts={game} setToast={props.setToast} onGoldChanged={props.onResync} onClose={() => setGuildOpen(false)} />}
+        {guildOpen && (
+          <GuildModal
+            gold={game.gold}
+            artifacts={game}
+            accountState={accountState}
+            setToast={props.setToast}
+            onGoldChanged={props.onResync}
+            onClose={() => setGuildOpen(false)}
+          />
+        )}
         {inviteReady && invite.code && (
           <GuildInviteDialog code={invite.code} inviteKey={invite.key} account={props.account} setToast={props.setToast}
                              onAccount={() => openAccount(false)} onClose={invite.clear} />

@@ -2,10 +2,9 @@
 // 운영(production) 및 미설정 환경에서는 항상 404로 차단한다.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { newState } from '../src/game/rules/logic.js';
-import { adminSessionUid, refreshAppSessionCookies, sessionOf } from './_auth/session.js';
+import { refreshAppSessionCookies, sessionOf } from './_auth/session.js';
 import { promoteGuestToTestAccount } from './_data/account.js';
 import { counterClearFragment } from './_data/achievements.js';
-import { isStaff } from './_data/admin.js';
 import { bountyClearAllFragments } from './_data/bounty.js';
 import { devClearUserCouponRedemptionsFragment } from './_data/codes.js';
 import { grantDevConsentFragment } from './_data/consent.js';
@@ -18,6 +17,7 @@ import { devClearUserWeeklyRankingFragment } from './_data/rank.js';
 import { ALWAYS_GUARD, devSetGuildEnhanceResetCountFragment, resetAccountSaveFragments } from './_data/save.js';
 import { database } from './_db/client.js';
 import { clearIdleQueue } from './_server/idleQueue.js';
+import { devToolsGranted } from './devAccess.js';
 import { ApiError, toApiError } from './errors.js';
 import { reportServerIssue } from './observability.js';
 
@@ -51,16 +51,13 @@ async function route(req: Req, res: Res): Promise<void> {
   if (req.method !== 'POST') throw new ApiError(405, 'method-not-allowed');
   if (!process.env.DATABASE_URL) throw new ApiError(500, 'server-config');
 
-  const { db, withTransaction } = database();
-  if (deployEnv === 'preview') {
-    const adminUid = await adminSessionUid(req.headers);
-    if (!adminUid || !await isStaff(db, adminUid)) {
-      throw new ApiError(403, 'forbidden');
-    }
-  }
-
   const user = await sessionOf(req.headers);
   if (!user) throw new ApiError(401, 'unauthorized');
+
+  const { db, withTransaction } = database();
+  if (!await devToolsGranted(db, user, deployEnv, req.headers)) {
+    throw new ApiError(403, 'forbidden');
+  }
   const uid = user.id;
 
   if (path === PROMOTE_PATH) {

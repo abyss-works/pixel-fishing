@@ -7,13 +7,15 @@ import type { GameState } from '../../../game/rules/logic';
 import type { FortuneKind } from '../../../game/rules/fortune';
 import { ARTIFACTS, artifactHasLevel, artifactsOfZone } from '../../../game/content/artifacts';
 import { zoneOfPort } from '../../../game/content/bounties';
+import { BASE_REGION } from '../../../game/content/places';
 import type { BaseId } from '../../../game/content/places';
 import type { SpotId } from '../../../game/content/spots';
 import { REJECT_TEXT } from '../../../game/rules/rules';
+import { allowConsentGate, blockConsentGate } from '../../account/service/consentGate';
 import type { DispatchResult, MaybePromise } from '../../gameplay/service/types';
 import { armForceEncounter } from '../../bounty/service/forceEncounter';
 import type { DebugCommandId, DevBountySnapshot } from '../../../game/rules/debug';
-import type { DevUiBridge } from '../model/bridge';
+import type { DevAccountInfo, DevOverlayTarget, DevUiBridge } from '../model/bridge';
 import { DEV_BASES, DEV_NAMED_LIST, DEV_SPOTS, spotPowerPlan } from '../model/catalogs';
 import type { SpotPowerMode } from '../model/catalogs';
 import { DEV_COMMANDS } from '../model/commands';
@@ -36,6 +38,10 @@ const QA_INVALIDATE_KEYS = [
   ['ranking'],
 ] as const;
 
+const ACCOUNT_OVERLAY_TARGETS = new Set<string>([
+  'guild', 'events', 'mail', 'friends', 'rank', 'fortune', 'fortunePopup', 'fortuneCalendar',
+]);
+
 export interface DevTeleportOptions {
   skipBoatCheck?: boolean;
 }
@@ -46,8 +52,11 @@ export interface DevTeleportHandlers {
 }
 
 export interface DevToolHandlers extends DevTeleportHandlers {
+  accountInfo?: DevAccountInfo;
   onAccountPromoted?: (email: string) => MaybePromise<void>;
   onAccountReset?: (state: GameState) => MaybePromise<void>;
+  onConsentRequired?: () => MaybePromise<void>;
+  onConsentGranted?: () => MaybePromise<void>;
   onReload?: () => void;
   bridgeRef?: { current: DevUiBridge | null };
   onAutoCollapse?: () => void;
@@ -156,15 +165,62 @@ export function useDevTools(
     );
   };
 
+  const execPromoteTestAccount = async (): Promise<boolean> => {
+    const info = handlersRef.current.accountInfo;
+    if (info && !info.isGuest) {
+      push(true, '이미 정식 계정 상태입니다.');
+      return true;
+    }
+    try {
+      const r = await api.dev.promoteTestAccount();
+      if (!r.ok) {
+        push(false, `테스트 정식 계정 승격 실패: ${r.msg}`);
+        return false;
+      }
+      if (handlersRef.current.accountInfo) {
+        handlersRef.current = {
+          ...handlersRef.current,
+          accountInfo: { ...handlersRef.current.accountInfo, isGuest: false, email: r.email },
+        };
+      }
+      await Promise.resolve(handlersRef.current.onAccountPromoted?.(r.email));
+      push(true, `테스트 정식 계정 승격 (${r.email})`);
+      return true;
+    } catch (e) {
+      push(false, `테스트 정식 계정 승격 실패: ${formatDispatchError(e)}`);
+      return false;
+    }
+  };
+
+  const ensureAccount = async (): Promise<boolean> => {
+    if (handlersRef.current.accountInfo?.isGuest) {
+      return execPromoteTestAccount();
+    }
+    return true;
+  };
+
   const execQa = async (req: DevQaRequest, label?: string): Promise<DevQaResponse> => {
     const title = label ?? req.op;
     try {
       const res = await api.dev.qa(req);
       if (res.ok) {
-        if (res.state !== undefined && res.version !== undefined) {
-          await Promise.resolve(handlersRef.current.onStateSynced?.({ state: res.state, version: res.version }));
+        if (req.op === 'consent.reset') {
+          blockConsentGate();
+          await Promise.resolve(handlersRef.current.onConsentRequired?.());
+        } else if (req.op === 'consent.grant') {
+          allowConsentGate();
+          if (handlersRef.current.onConsentGranted) {
+            await Promise.resolve(handlersRef.current.onConsentGranted());
+          } else if (handlersRef.current.onAccountPromoted) {
+            await Promise.resolve(handlersRef.current.onAccountPromoted(handlersRef.current.accountInfo?.email ?? ''));
+          }
+          await invalidateQaCaches();
+        } else {
+          if (res.state !== undefined && res.version !== undefined) {
+            await Promise.resolve(handlersRef.current.onStateSynced?.({ state: res.state, version: res.version }));
+          }
+          await invalidateQaCaches();
         }
-        await invalidateQaCaches();
         const message = res.msg ? `${title} — ${res.msg}` : title;
         push(true, message);
         handlersRef.current.setToast?.(message);
@@ -188,6 +244,7 @@ export function useDevTools(
     label: string,
     opts?: DevTeleportOptions,
   ): Promise<boolean> => {
+    if (BASE_REGION[base] !== 'village' && !await ensureAccount()) return false;
     const cb = handlersRef.current.onTeleportBase;
     if (!cb) {
       return send({ type: 'travel', to: { kind: 'base', id: base } }, `${label} 이동`);
@@ -207,6 +264,27 @@ export function useDevTools(
     label: string,
     opts?: DevTeleportOptions,
   ): Promise<boolean> => {
+    if (spot !== 'pond' && !await ensureAccount()) return false;
+    if (spot === 'championship') {
+      try {
+        const evRes = await api.dev.qa({ op: 'events.manage', kind: 'championship', action: 'create' });
+        if (evRes.ok) {
+          await invalidateQaCaches();
+          const message = evRes.msg ? `대회장 개설 — ${evRes.msg}` : '대회장 개설';
+          push(true, message);
+        } else if (evRes.error !== 'db-required') {
+          const failMessage = `대회장 개설 — ${evRes.msg || evRes.error}`;
+          push(false, failMessage);
+          handlersRef.current.setToast?.(failMessage);
+          return false;
+        }
+      } catch (e) {
+        const failMessage = `대회장 개설 — ${formatDispatchError(e)}`;
+        push(false, failMessage);
+        handlersRef.current.setToast?.(failMessage);
+        return false;
+      }
+    }
     const cb = handlersRef.current.onTeleportSpot;
     if (!cb) {
       push(false, `${label} — 이동 콜백 없음`);
@@ -222,7 +300,7 @@ export function useDevTools(
     }
   };
 
-  const runStep = async (step: BatchedPresetStep, presetLabel: string): Promise<boolean> => {
+  const runStep = async (step: BatchedPresetStep, presetLabel: string, skipBoatCheck = false): Promise<boolean> => {
     switch (step.kind) {
       case 'debug':
         return send({ type: 'debug', command: step.command, args: step.args }, labelOf(step.command));
@@ -233,7 +311,11 @@ export function useDevTools(
       case 'teleportBase':
         if (handlersRef.current.onTeleportBase) {
           try {
-            const ok = await Promise.resolve(handlersRef.current.onTeleportBase(step.base));
+            const ok = await Promise.resolve(
+              skipBoatCheck
+                ? handlersRef.current.onTeleportBase(step.base, { skipBoatCheck: true })
+                : handlersRef.current.onTeleportBase(step.base),
+            );
             push(ok, ok ? `거점 이동 (${step.base})` : `거점 이동 실패 (${step.base})`);
             return ok;
           } catch (e) {
@@ -305,8 +387,23 @@ export function useDevTools(
       guard(async () => {
         const plan = preset.plan(ctx);
         if (!plan.ok) { push(false, `${preset.label} — ${plan.blocked}`); return; }
+        const needsAccount = plan.steps.some(
+          step => (step.kind === 'teleportBase' && BASE_REGION[step.base] !== 'village')
+            || (step.kind === 'action' && step.action.type === 'acceptQuest'),
+        );
+        if (needsAccount && !await ensureAccount()) {
+          push(false, `${preset.label} — 중단`);
+          return;
+        }
+        let upgradedBoat = false;
         for (const step of groupPresetSteps(plan.steps)) {
-          if (!await runStep(step, preset.label)) { push(false, `${preset.label} — 중단`); return; }
+          if (!await runStep(step, preset.label, upgradedBoat)) { push(false, `${preset.label} — 중단`); return; }
+          if (
+            (step.kind === 'debug' && step.command === 'stats.set' && typeof step.args.boat === 'number')
+            || (step.kind === 'debugBatch' && step.steps.some(s => s.command === 'stats.set' && typeof s.args?.boat === 'number'))
+          ) {
+            upgradedBoat = true;
+          }
         }
         push(true, `${preset.label} 완료`);
       }),
@@ -383,6 +480,7 @@ export function useDevTools(
       const named = DEV_NAMED_LIST.find(n => n.questId === questId);
       const label = `${named?.name ?? questId} 결투 시작`;
       return runScenario(label, async () => {
+        if (!await ensureAccount()) return false;
         const pityOk = await send(
           { type: 'debug', command: 'namedPity.set', args: { questId, wounds, fails } },
           `${named?.name ?? questId} 결투 조건 설정 (상처 ${wounds}·실패 ${fails})`,
@@ -419,6 +517,7 @@ export function useDevTools(
       const baseLabel = base?.name ?? portId;
       const label = `${baseLabel} 유물 비교 세팅`;
       return runScenario(label, async () => {
+        if (!await ensureAccount()) return false;
         const zone = zoneOfPort(portId);
         if (!zone) {
           push(false, `${baseLabel}에는 수배 창구가 없다.`);
@@ -471,20 +570,44 @@ export function useDevTools(
         return true;
       }, { autoCollapse: true });
     },
-    promoteTestAccount: () =>
-      guard(async () => {
-        try {
-          const r = await api.dev.promoteTestAccount();
-          if (!r.ok) {
-            push(false, `테스트 정식 계정 승격 실패: ${r.msg}`);
-            return;
-          }
-          await Promise.resolve(handlersRef.current.onAccountPromoted?.(r.email));
-          push(true, `테스트 정식 계정 승격 (${r.email})`);
-        } catch (e) {
-          push(false, `테스트 정식 계정 승격 실패: ${formatDispatchError(e)}`);
+    launchGuildSandbox: (
+      role: 'none' | 'member' | 'leader',
+      memberCount?: number,
+      openAfter = false,
+    ) => {
+      const label = role === 'none'
+        ? '비소속으로 탈퇴'
+        : `샌드박스 길드 (${role === 'leader' ? '길드장' : '길드원'})`;
+      return runScenario(label, async () => {
+        if (!await ensureAccount()) return false;
+        const qaRes = await execQa(
+          {
+            op: 'guild.joinSandbox',
+            role,
+            ...(memberCount !== undefined ? { memberCount } : {}),
+          },
+          label,
+        );
+        if (!qaRes.ok) return false;
+        if (openAfter) handlersRef.current.bridgeRef?.current?.openOverlay('guild');
+        return true;
+      }, { autoCollapse: openAfter });
+    },
+    openModal: (target: DevOverlayTarget, arg?: string): Promise<boolean> =>
+      withBusy(async () => {
+        if (ACCOUNT_OVERLAY_TARGETS.has(target) && !await ensureAccount()) return false;
+        const bridge = handlersRef.current.bridgeRef?.current;
+        if (!bridge) {
+          push(false, `오버레이 열기 실패 (${target}) — 화면 브리지 미연결`);
+          return false;
         }
+        bridge.openOverlay(target, arg);
+        return true;
       }),
+    promoteTestAccount: async (): Promise<boolean> => {
+      if (busyCountRef.current > 0) return false;
+      return withBusy(execPromoteTestAccount);
+    },
     resetDevAccount: () =>
       guard(async () => {
         try {

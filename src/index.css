@@ -347,6 +347,8 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
   }
   .pf-btn.primary:active:not(:disabled),
   .pf-btn.primary.pressed {
+    color: #08111f;
+    border-color: var(--c-gold-dark);
     box-shadow: inset -1px -1px 0 rgba(255, 255, 255, 0.5), inset 1px 1px 0 rgba(0, 0, 0, 0.25);
   }
 
@@ -362,11 +364,11 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     box-shadow: none;
     color: var(--c-text-dim);
   }
-  .pf-btn.ghost:hover:not(:disabled) { color: var(--c-text); background: var(--c-surface-2); }
+  .pf-btn.ghost:hover:not(:disabled) { border-color: transparent; background: rgba(255, 255, 255, 0.06); color: var(--c-text); }
   .pf-btn.sm { min-height: 28px; padding: 4px 10px; font-size: var(--text-xs); }
   .pf-btn.xs { min-height: 20px; padding: 2px 6px; font-size: var(--text-2xs); box-shadow: none; }
-  .pf-btn.xs:active:not(:disabled),
-  .pf-btn.xs.pressed { border-color: var(--c-gold); color: var(--c-gold); box-shadow: none; }
+  .pf-btn.xs:not(.primary):active:not(:disabled),
+  .pf-btn.xs:not(.primary).pressed { border-color: var(--c-gold); color: var(--c-gold); box-shadow: none; }
   .pf-btn.accent { border-color: var(--c-accent); color: var(--c-accent); }
   .pf-btn.danger { border-color: var(--c-danger); color: var(--c-danger); }
 

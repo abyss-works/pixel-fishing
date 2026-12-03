@@ -712,16 +712,17 @@ describe('전시대 — 가방 ↔ 슬롯 이동 (인덱스가 곧 칸 번호)',
 describe('R18b: 세이브 마이그레이션', () => {
   // uid 생성기를 주입해 결정적으로 검증 (기본값은 crypto.randomUUID)
   let n = 0;
-  const uid = () => `m${++n}`;
+  const uid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
   const mig = (raw: unknown) => { n = 0; return migrate(raw, uid); };
 
   it('전시대는 칸 위치를 보존한다 — JSON 왕복의 null 구멍을 접지 않는다', () => {
-    const inst = mk('carp');
+    const validUid = '00000000-0000-4000-8000-000000000099';
+    const inst = { ...mk('carp'), uid: validUid };
     const raw = JSON.parse(JSON.stringify({ ...newState(), exhibit: [undefined, inst] }));
     expect(raw.exhibit[0]).toBeNull(); // JSON은 구멍을 null로 쓴다
     const st = mig(raw);
     expect(st.exhibit[0]).toBeUndefined();
-    expect(st.exhibit[1]).toMatchObject({ uid: inst.uid, fishId: 'carp' });
+    expect(st.exhibit[1]).toMatchObject({ uid: validUid, fishId: 'carp' });
     expect(st.exhibit.length).toBe(2);
   });
 
@@ -734,7 +735,7 @@ describe('R18b: 세이브 마이그레이션', () => {
     expect(st.boat).toBe(1);
     // 구 문자열 엔트리 → 개체. 문맥은 남아 있지 않으므로 "크기 미상"으로 합성한다
     expect(st.bag).toEqual([{
-      uid: 'm1', fishId: 'carp', form: 'normal',
+      uid: '00000000-0000-4000-8000-000000000001', fishId: 'carp', form: 'normal',
       size: null, caughtAt: null, spot: null, judgment: null, locked: false,
     }]);
     expect(dexRecord(st, 'carp', 'normal')).toEqual({ count: 9, maxSize: null, first: null });
@@ -849,16 +850,37 @@ describe('R18b: 세이브 마이그레이션', () => {
   });
 
   it('손상된 개체·도감 항목은 버리고 나머지는 살린다', () => {
+    const validUid = '00000000-0000-4000-8000-000000000099';
     const st = mig({
       v: 8, gold: 5, coupons: [], locked: [],
-      bag: [null, { form: 'variant' }, { uid: 'keep', fishId: 'carp', form: 'nonsense', size: 'big' }],
+      bag: [null, { form: 'variant' }, { uid: validUid, fishId: 'carp', form: 'nonsense', size: 'big' }],
       dex: { carp: { normal: { count: 0 } }, crucian: { normal: { count: 2 } }, bad: 3 },
     });
     expect(st.bag).toEqual([{
-      uid: 'keep', fishId: 'carp', form: 'normal', // 모르는 폼은 normal로 수렴
+      uid: validUid, fishId: 'carp', form: 'normal', // 모르는 폼은 normal로 수렴
       size: null, caughtAt: null, spot: null, judgment: null, locked: false,
     }]);
     expect(st.dex).toEqual({ crucian: { normal: { count: 2, maxSize: null, first: null } } });
+  });
+
+  it('비-UUID 개체 uid는 새 uid로 재발급하고 유효한 UUID는 보존한다', () => {
+    const validUid = '12345678-1234-4123-8123-1234567890AB';
+    const st = mig({
+      v: 10,
+      bag: [
+        { uid: 'legacy-1', fishId: 'carp', form: 'normal', size: 20, caughtAt: null, spot: null, judgment: null, locked: false },
+        { uid: validUid, fishId: 'crucian', form: 'variant', size: 15, caughtAt: null, spot: null, judgment: null, locked: true },
+        { uid: '', fishId: 'carp', form: 'normal', size: 10, caughtAt: null, spot: null, judgment: null, locked: false },
+      ],
+      exhibit: [
+        null,
+        { uid: 'u-old-exhibit', fishId: 'carp', form: 'normal', size: 25, caughtAt: null, spot: null, judgment: null, locked: false },
+      ],
+    });
+    expect(st.bag[0]?.uid).toBe('00000000-0000-4000-8000-000000000001');
+    expect(st.bag[1]?.uid).toBe(validUid);
+    expect(st.bag[2]?.uid).toBe('00000000-0000-4000-8000-000000000002');
+    expect(st.exhibit[1]?.uid).toBe('00000000-0000-4000-8000-000000000003');
   });
 
   it('미래 폼 키가 붙은 세이브를 열어도 그 기록은 살아남는다 (전방 호환)', () => {

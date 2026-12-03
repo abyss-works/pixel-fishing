@@ -46,7 +46,7 @@ import type { DevBountyProgressMode } from './_data/bounty.js';
 import { devInsertTestChat } from './_data/chat.js';
 import { devClearUserCouponRedemptions, devCreateTestCode } from './_data/codes.js';
 import { COMMIT_GUARD, commitAction, runFollowUps } from './_data/commit.js';
-import { devClearUserConsent } from './_data/consent.js';
+import { devClearUserConsent, grantDevConsentFragment } from './_data/consent.js';
 import {
   activeEventsOfKind,
   devManageEvent,
@@ -303,6 +303,10 @@ async function route(req: Req, res: Res): Promise<void> {
 
   switch (op) {
     case 'bounty.acceptGeneral': {
+      if (!user.email) {
+        sendDomainFail(res, 'account-only', '정식 계정에서만 의뢰를 진행할 수 있습니다.');
+        return;
+      }
       const zone = body.zone;
       const difficulty = body.difficulty;
       if (typeof zone !== 'string' || typeof difficulty !== 'string' || !GENERAL_DIFFICULTIES.has(difficulty as Exclude<BountyDifficulty, 'named'>)) {
@@ -342,6 +346,10 @@ async function route(req: Req, res: Res): Promise<void> {
     }
 
     case 'bounty.issueNamedTicket': {
+      if (!user.email) {
+        sendDomainFail(res, 'account-only', '정식 계정에서만 의뢰를 진행할 수 있습니다.');
+        return;
+      }
       const questId = body.questId;
       const wounds = body.wounds;
       const fails = body.fails;
@@ -1052,6 +1060,15 @@ async function route(req: Req, res: Res): Promise<void> {
       sendOk(res, {
         ok: true,
         msg: '약관 수락 기록을 초기화했습니다.',
+      });
+      return;
+    }
+
+    case 'consent.grant': {
+      await db.execute(grantDevConsentFragment(uid, nowISO));
+      sendOk(res, {
+        ok: true,
+        msg: '약관 수락 기록을 복구했습니다.',
       });
       return;
     }

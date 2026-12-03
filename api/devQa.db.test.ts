@@ -138,6 +138,67 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
     expect(clearCnt).toBe(3);
   });
 
+  it('게스트 계정이 bounty.acceptGeneral·bounty.issueNamedTicket을 호출하면 account-only로 거부하고 DB 행을 쓰지 않는다', async () => {
+    const guestUid = await seedUser(env.client, { uid: testUid(nextUid++) });
+
+    const acc = await callQa({ op: 'bounty.acceptGeneral', zone: 'pacific', difficulty: 'easy' }, { token: userToken(guestUid) });
+    expect(acc.status).toBe(200);
+    expect(acc.body).toEqual({
+      ok: false,
+      error: 'account-only',
+      msg: '정식 계정에서만 의뢰를 진행할 수 있습니다.',
+    });
+
+    const ticket = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: 'pacific-named-megalodon', wounds: 1 },
+      { token: userToken(guestUid) },
+    );
+    expect(ticket.status).toBe(200);
+    expect(ticket.body).toEqual({
+      ok: false,
+      error: 'account-only',
+      msg: '정식 계정에서만 의뢰를 진행할 수 있습니다.',
+    });
+
+    const progCnt = (await env.client.query<{ c: number }>(
+      `select count(*)::int as c from public.bounty_progress where user_id = $1`,
+      [guestUid],
+    )).rows[0].c;
+    const ticketCnt = (await env.client.query<{ c: number }>(
+      `select count(*)::int as c from public.bounty_tickets where user_id = $1`,
+      [guestUid],
+    )).rows[0].c;
+    expect(progCnt).toBe(0);
+    expect(ticketCnt).toBe(0);
+  });
+
+  it('consent.reset 후 consent.grant 호출 시 현재 약관 판의 동의 기록을 복구한다', async () => {
+    const prevDate = process.env.CONSENT_EFFECTIVE_DATE;
+    process.env.CONSENT_EFFECTIVE_DATE = '2020-01-01';
+    try {
+      const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-consent-grant@example.test' });
+      const { consentPolicy } = await import('./_auth/consentPolicy.js');
+      const { consentRequiredFor, hasAcceptedVersion } = await import('./_data/consent.js');
+      const { db } = database();
+      const policy = consentPolicy();
+
+      const resetRes = await callQa({ op: 'consent.reset' }, { token: userToken(uid) });
+      expect(resetRes.status).toBe(200);
+      expect(resetRes.body.ok).toBe(true);
+      expect(await hasAcceptedVersion(db, uid, policy.version)).toBe(false);
+      expect(await consentRequiredFor(db, { uid, guest: false }, policy, new Date())).toBe(true);
+
+      const grantRes = await callQa({ op: 'consent.grant' }, { token: userToken(uid) });
+      expect(grantRes.status).toBe(200);
+      expect(grantRes.body.ok).toBe(true);
+      expect(await hasAcceptedVersion(db, uid, policy.version)).toBe(true);
+      expect(await consentRequiredFor(db, { uid, guest: false }, policy, new Date())).toBe(false);
+    } finally {
+      if (prevDate === undefined) delete process.env.CONSENT_EFFECTIVE_DATE;
+      else process.env.CONSENT_EFFECTIVE_DATE = prevDate;
+    }
+  });
+
   it('idle.settleNow가 실제 방치 정산을 커밋하고 state·version·AwaySummary와 awaySettle 이벤트를 기록한다', async () => {
     const uid = await seedUser(env.client, {
       uid: testUid(nextUid++),

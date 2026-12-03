@@ -1001,6 +1001,7 @@ export type DevQaRequest =
   | { op: 'live.staffBadge'; show: boolean }
   | { op: 'integrity.action'; mode: 'get' | 'set' | 'reset'; stage?: 0 | 1 | 2 }
   | { op: 'consent.reset' }
+  | { op: 'consent.grant' }
   | { op: 'daily.resetAll' };
 
 export type DevQaResponse =

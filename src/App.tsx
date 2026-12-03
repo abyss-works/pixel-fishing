@@ -5,7 +5,9 @@ import type { BaseId, LocationRef, RegionId } from './game/content/places';
 import { spotById } from './game/content/spots';
 import type { SpotId } from './game/content/spots';
 import { boatGateText } from './game/content/boats';
+import { zoneOfPort } from './game/content/bounties';
 import { topZoneOfSpot, zoneById } from './game/content/zones';
+import { canEnterBase } from './game/rules/rules';
 import { minLevelOfPower } from './game/rules/stats';
 import { getSchoolDay } from './features/gameplay/service/schoolDay';
 import { settleAction, useGame } from './features/gameplay/service/useGame';
@@ -138,7 +140,19 @@ function AppContent() {
     });
   };
 
-  const teleportBase = async (base: BaseId, _opts?: { skipBoatCheck?: boolean }): Promise<boolean> => {
+  const teleportBase = async (base: BaseId, opts?: { skipBoatCheck?: boolean }): Promise<boolean> => {
+    if (!opts?.skipBoatCheck && !canEnterBase(game, base).ok) {
+      const zone = zoneOfPort(base);
+      const reqBoat = zone ? Math.max(1, zoneById(zone)?.entryBoat ?? 0) : 1;
+      const baseName = BASE_PACKS[base].name;
+      sendNotice(setToast, {
+        kind: 'travel.blocked',
+        text: `${baseName}에는 ${boatGateText(reqBoat)}이 필요해요.`,
+        toastText: `${baseName} 배 단계가 부족해요.`,
+        cooldownKey: `travel.blocked:tp-base:${base}`,
+      });
+      return false;
+    }
     const from = { scene, entryPos };
     const nextScene: SceneRef = { kind: 'base', id: base };
     place(nextScene);

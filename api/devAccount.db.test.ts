@@ -96,6 +96,28 @@ describe('개발 도구 계정 승격·초기화 환경·권한 차단', () => {
       expect((await callDev(path, { adminToken: userToken(adminUid) })).status).toBe(401);
     }
   });
+
+  it('preview에서 public.admins 등재 정식 계정은 관리자 쿠키 없이 reset-account 200을 통과하고 일반 회원은 403으로 차단된다', async () => {
+    process.env.DEPLOY_ENV = 'preview';
+    const adminUid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'dev-admin-direct@example.test',
+      admin: true,
+      state: { gold: 500 },
+    });
+    const memberUid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'dev-member-direct@example.test',
+      state: { gold: 500 },
+    });
+
+    const adminRes = await callDev('/api/dev/reset-account', { token: userToken(adminUid) });
+    expect(adminRes.status).toBe(200);
+
+    const memberRes = await callDev('/api/dev/reset-account', { token: userToken(memberUid) });
+    expect(memberRes.status).toBe(403);
+    expect(memberRes.body).toEqual({ error: 'forbidden' });
+  });
 });
 
 describe('POST /api/dev/promote-test', () => {

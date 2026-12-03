@@ -1154,13 +1154,15 @@ function safeEventReturn(v: unknown): LocationRef | null {
   return { kind: 'base', id: l.id as BaseId };
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // 개체 위생 — uid/fishId/form이 성립하지 않는 항목은 버린다 (손상 세이브·수입 방어)
 function safeInstance(raw: unknown, uid: () => string): FishInstance | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const i = raw as Partial<FishInstance>;
   if (typeof i.fishId !== 'string') return null;
   return {
-    uid: typeof i.uid === 'string' && i.uid ? i.uid : uid(),
+    uid: typeof i.uid === 'string' && UUID_RE.test(i.uid) ? i.uid : uid(),
     fishId: i.fishId,
     form: i.form === 'variant' ? 'variant' : 'normal',
     size: typeof i.size === 'number' ? i.size : null,
