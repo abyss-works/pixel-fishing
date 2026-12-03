@@ -68,6 +68,31 @@ describe('evaluateOpsAlerts', () => {
       ['ws-upgrade-500', 'crit'],
     ]);
   });
+
+  it('방치 정산 지연(warn >= 4000ms, crit >= 5000ms)과 대기 큐 적체(warn >= 500, crit >= 2000)를 판정한다', () => {
+    expect(evaluateOpsAlerts({
+      ...healthyInput(),
+      idleSettle: { runs: 10, maxDurationMs: 3_999, pendingQueues: 499 },
+    })).toEqual([]);
+
+    const warn = evaluateOpsAlerts({
+      ...healthyInput(),
+      idleSettle: { runs: 10, maxDurationMs: 4_000, pendingQueues: 500, budgetSplits: 3 },
+    });
+    expect(warn.map(a => [a.code, a.severity])).toEqual([
+      ['idle-settle-slow', 'warn'],
+      ['idle-queue-backlog', 'warn'],
+    ]);
+
+    const crit = evaluateOpsAlerts({
+      ...healthyInput(),
+      idleSettle: { runs: 10, maxDurationMs: 5_000, pendingQueues: 2_000, budgetSplits: 5 },
+    });
+    expect(crit.map(a => [a.code, a.severity])).toEqual([
+      ['idle-settle-slow', 'crit'],
+      ['idle-queue-backlog', 'crit'],
+    ]);
+  });
 });
 
 describe('createOpsAlertDispatcher', () => {

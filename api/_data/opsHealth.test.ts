@@ -116,4 +116,42 @@ describe('readOpsHealth', () => {
     expect(report.database.poolMax).toBe(20);
     expect(report.alerts.map(a => a.code)).toContain('db-pool-pressure');
   });
+
+  it('방치 정산 지연·대기 큐 지표가 임계를 넘으면 opsHealth 경보에 포함된다', async () => {
+    let callIdx = 0;
+    const execute = vi.fn(async () => {
+      callIdx += 1;
+      if (callIdx <= 2) return { rows: [] };
+      if (callIdx === 3) return { rows: [{ size_bytes: '4096' }] };
+      return { rows: [{ active_connections: '1' }] };
+    });
+    const db = { execute } as unknown as Executor;
+    const pool = { totalCount: 1, idleCount: 1, waitingCount: 0, options: { max: 10 } };
+
+    const report = await readOpsHealth(db, pool, {
+      days: 7,
+      onlineCount: 0,
+      slowRequests: [],
+      idleSettle: {
+        runs: 4,
+        maxDurationMs: 4_250,
+        totalDurationMs: 8_100,
+        totalCatches: 12_000,
+        maxBagSize: 6_000,
+        budgetSplits: 2,
+        lockContentions: 1,
+        pendingQueues: 600,
+      },
+    });
+
+    expect(report.idleSettle).toMatchObject({
+      runs: 4,
+      maxDurationMs: 4_250,
+      pendingQueues: 600,
+    });
+    expect(report.alerts.map(a => [a.code, a.severity])).toEqual([
+      ['idle-settle-slow', 'warn'],
+      ['idle-queue-backlog', 'warn'],
+    ]);
+  });
 });

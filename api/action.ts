@@ -19,6 +19,7 @@ import {
   advanceIdleQueue,
   clearIdleQueue,
   readIdleQueue,
+  recordIdleSettleMetrics,
   releaseIdleSettleLock,
   startIdleQueue,
   touchIdleQueueCatch,
@@ -59,7 +60,8 @@ import type { Coupon } from '../src/game/content/coupons.js';
 import { COUPONS } from '../src/game/content/coupons.js';
 import { applyAction, drawCatch, namedWeightBonus, pickScalars, prepareCatchDraw } from '../src/game/rules/actions.js';
 import type { ActionDeps, ApplyOutcome, GameAction, GameEvent, ReleasedFish, StatePatch, StateWrites } from '../src/game/rules/actions.js';
-import { AWAY_SETTLE_EVENT_TYPE } from '../src/game/rules/away.js';
+import { AWAY_SETTLE_EVENT_TYPE, mergeAwaySummaries } from '../src/game/rules/away.js';
+import type { AwaySummary } from '../src/game/rules/away.js';
 import { DEFAULT_MAX_IDLE_WINDOW_MS, settleIdleWindow } from '../src/game/rules/awaySettle.js';
 import type { IdleSettleResult } from '../src/game/rules/awaySettle.js';
 import { achievementBonusesOf, counterIncrementsForEvents, evaluateAchievements } from '../src/game/rules/achievements.js';
@@ -291,6 +293,10 @@ export const SKIP_DETAIL = new Set([
   'startIdle',
   'debugSnapshot',
 ]);
+
+export const IDLE_SETTLE_REQUEST_BUDGET_MS = 2_000;
+export const IDLE_SETTLE_MAX_CATCHES_PER_SLICE = 4_000;
+const IDLE_SETTLE_SLOW_LOG_MS = 1_000;
 
 export function isIdleSettleDisabled(): boolean {
   const v = process.env.IDLE_SETTLE_DISABLED;
@@ -720,6 +726,8 @@ async function route(req: Req, res: Res): Promise<void> {
     spotId: SpotId;
     startedAtMs: number;
     keepActive: boolean;
+    mergedSummary: AwaySummary;
+    startPerfMs: number;
   } | null = null;
   if (action.type === 'startIdle') {
     const startState = scalarState(row, loaded.counters, loaded.clearedNamed);
@@ -744,7 +752,7 @@ async function route(req: Req, res: Res): Promise<void> {
   try {
   if (action.type === 'stopIdle' || action.type === 'settleIdle') {
     const state = assemble(row, instances, records, loaded.counters, loaded.clearedNamed);
-    const noopIdleResponse = () => {
+    const noopIdleResponse = (extra?: { locked?: boolean; summary?: AwaySummary; hasMore?: boolean }) => {
       const readVer = Number(row.version);
       const patch: StatePatch = {
         version: readVer,
@@ -752,7 +760,10 @@ async function route(req: Req, res: Res): Promise<void> {
         scalars: pickScalars(state),
         writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
       };
-      res.status(200).json({ patch, result: { type: 'idleSettled', catches: 0, settledMs: 0 } });
+      res.status(200).json({
+        patch,
+        result: { type: 'idleSettled', catches: 0, settledMs: 0, ...(extra ?? {}) },
+      });
     };
     if (isIdleSettleDisabled()) {
       noopIdleResponse();
@@ -760,10 +771,12 @@ async function route(req: Req, res: Res): Promise<void> {
     }
     const lock = await acquireIdleSettleLock(uid);
     if (!lock.acquired) {
-      noopIdleResponse();
+      await recordIdleSettleMetrics({ lockContention: true });
+      noopIdleResponse({ locked: true });
       return;
     }
     idleSettleLockToken = lock.token;
+    const idleSettleStartMs = performance.now();
     const keepActive = action.type === 'settleIdle' && action.keepActive === true;
     const idleState = await readIdleQueue(uid);
     const nowMs = Date.parse(now);
@@ -780,8 +793,12 @@ async function route(req: Req, res: Res): Promise<void> {
         spotId: idleState.spotId,
         fromMs,
         toMs,
-        seed: `${uid}:${Number(row.version)}:${fromMs}:${toMs}`,
+        seed: `${uid}:${idleState.startedAtMs}`,
         maxWindowMs: DEFAULT_MAX_IDLE_WINDOW_MS,
+        budgetMs: IDLE_SETTLE_REQUEST_BUDGET_MS,
+        maxCatches: IDLE_SETTLE_MAX_CATCHES_PER_SLICE,
+        rngState: idleState.rngState ?? undefined,
+        startCatchIndex: idleState.catchIndex ?? 0,
         guild: guildEffects,
         bounty,
         guest: user.email === null,
@@ -791,28 +808,47 @@ async function route(req: Req, res: Res): Promise<void> {
       })
       : null;
     if (!settled || settled.catches === 0) {
+      if (settled) {
+        const durationMs = Math.max(0, Math.round(performance.now() - idleSettleStartMs));
+        await recordIdleSettleMetrics({
+          runs: 1,
+          durationMs,
+          catches: 0,
+          bagSize: state.bag.length,
+          budgetSplit: false,
+        });
+        if (durationMs >= IDLE_SETTLE_SLOW_LOG_MS) {
+          console.warn('[idle-settle]', {
+            action: action.type,
+            spotId: idleState!.spotId,
+            durationMs,
+            catches: 0,
+            bagSize: state.bag.length,
+            hasMore: false,
+          });
+        }
+      }
+      const prevSummary = idleState?.accumulatedSummary ?? undefined;
       if (idleState) {
         if (keepActive && toMs < idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS) {
-          await advanceIdleQueue(uid, { ...idleState, updatedAtMs: nowMs });
+          await advanceIdleQueue(uid, { ...idleState, accumulatedSummary: null, updatedAtMs: nowMs });
         } else {
           await clearIdleQueue(uid);
         }
       }
-      const readVer = Number(row.version);
-      const patch: StatePatch = {
-        version: readVer,
-        baseVersion: readVer,
-        scalars: pickScalars(state),
-        writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
-      };
-      res.status(200).json({ patch, result: { type: 'idleSettled', catches: 0, settledMs: 0 } });
+      noopIdleResponse(prevSummary ? { summary: prevSummary, hasMore: false } : undefined);
       return;
     }
+    const mergedSummary = mergeAwaySummaries(idleState?.accumulatedSummary, settled.summary) ?? settled.summary;
     idleSettled = {
       result: settled,
       spotId: idleState!.spotId,
       startedAtMs: idleState!.startedAtMs,
-      keepActive: keepActive && settled.settledAtMs < idleState!.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS,
+      keepActive: settled.hasMore
+        ? true
+        : (keepActive && settled.settledAtMs < idleState!.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS),
+      mergedSummary,
+      startPerfMs: idleSettleStartMs,
     };
     prevFortune = state.fortune;
     out = {
@@ -822,7 +858,8 @@ async function route(req: Req, res: Res): Promise<void> {
         type: 'idleSettled',
         catches: settled.catches,
         settledMs: settled.settledMs,
-        summary: settled.summary,
+        summary: mergedSummary,
+        hasMore: settled.hasMore,
       },
       events: [{ type: AWAY_SETTLE_EVENT_TYPE, payload: settled.compactEvent as unknown as Record<string, unknown> }],
       writes: settled.writes,
@@ -1160,18 +1197,49 @@ async function route(req: Req, res: Res): Promise<void> {
     }
   }
 
-  // 방치 일괄 소모가 DB에 확정된 뒤 Valkey 큐를 전진 또는 해제한다
+  // 방치 일괄 소모가 DB에 확정된 뒤 Valkey 큐를 전진 또는 해제하고 관측 지표를 기록한다
   if (idleSettled) {
-    if (idleSettled.keepActive) {
+    if (idleSettled.result.hasMore) {
       await advanceIdleQueue(uid, {
         spotId: idleSettled.spotId,
         startedAtMs: idleSettled.startedAtMs,
         lastProcessedAtMs: idleSettled.result.settledAtMs,
-        accumulatedSummary: idleSettled.result.summary,
+        accumulatedSummary: idleSettled.mergedSummary,
+        rngState: idleSettled.result.nextRngState,
+        catchIndex: idleSettled.result.nextCatchIndex,
+        updatedAtMs: Date.parse(nowISO),
+      });
+    } else if (idleSettled.keepActive) {
+      await advanceIdleQueue(uid, {
+        spotId: idleSettled.spotId,
+        startedAtMs: idleSettled.startedAtMs,
+        lastProcessedAtMs: idleSettled.result.settledAtMs,
+        accumulatedSummary: null,
+        rngState: idleSettled.result.nextRngState,
+        catchIndex: idleSettled.result.nextCatchIndex,
         updatedAtMs: Date.parse(nowISO),
       });
     } else {
       await clearIdleQueue(uid);
+    }
+    const durationMs = Math.max(0, Math.round(performance.now() - idleSettled.startPerfMs));
+    const bagSize = idleSettled.result.nextState.bag.length;
+    await recordIdleSettleMetrics({
+      runs: 1,
+      durationMs,
+      catches: idleSettled.result.catches,
+      bagSize,
+      budgetSplit: idleSettled.result.hasMore,
+    });
+    if (idleSettled.result.hasMore || durationMs >= IDLE_SETTLE_SLOW_LOG_MS) {
+      console.warn('[idle-settle]', {
+        action: action.type,
+        spotId: idleSettled.spotId,
+        durationMs,
+        catches: idleSettled.result.catches,
+        bagSize,
+        hasMore: idleSettled.result.hasMore,
+      });
     }
   } else if (action.type === 'catch' && action.spot !== 'championship' && !isIdleSettleDisabled()) {
     afterResponse(touchIdleQueueCatch(uid, action.spot, Date.parse(nowISO)).catch(() => {}));

@@ -1,22 +1,33 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   IDLE_QUEUE_TTL_SEC,
+  IDLE_SETTLE_METRICS_TTL_SEC,
   acquireIdleSettleLock,
   advanceIdleQueue,
   clearIdleQueue,
+  countPendingIdleQueues,
   idleQueueKey,
+  idleSettleLockKey,
+  idleSettleMetricsKey,
   readIdleQueue,
+  readIdleSettleMetrics,
+  recordIdleSettleMetrics,
   releaseIdleSettleLock,
   startIdleQueue,
   touchIdleQueueCatch,
 } from './idleQueue.js';
 import type { IdleQueueRedisLike } from './idleQueue.js';
 
-function createMemoryRedis(): IdleQueueRedisLike & { store: Map<string, { value: string; ttl: number }> } {
+function createMemoryRedis(): IdleQueueRedisLike & {
+  store: Map<string, { value: string; ttl: number }>;
+  hashes: Map<string, { fields: Map<string, string>; ttl: number }>;
+} {
   const store = new Map<string, { value: string; ttl: number }>();
+  const hashes = new Map<string, { fields: Map<string, string>; ttl: number }>();
   return {
     status: 'ready',
     store,
+    hashes,
     async get(key: string) {
       return store.get(key)?.value ?? null;
     },
@@ -26,7 +37,55 @@ function createMemoryRedis(): IdleQueueRedisLike & { store: Map<string, { value:
       return 'OK';
     },
     async del(key: string) {
-      return store.delete(key) ? 1 : 0;
+      const deletedStr = store.delete(key);
+      const deletedHash = hashes.delete(key);
+      return deletedStr || deletedHash ? 1 : 0;
+    },
+    async hgetall(key: string) {
+      const entry = hashes.get(key);
+      if (!entry) return {};
+      return Object.fromEntries(entry.fields.entries());
+    },
+    async hincrby(key: string, field: string, increment: number) {
+      let entry = hashes.get(key);
+      if (!entry) {
+        entry = { fields: new Map(), ttl: -1 };
+        hashes.set(key, entry);
+      }
+      const next = (Number(entry.fields.get(field) ?? '0') || 0) + increment;
+      entry.fields.set(field, String(next));
+      return next;
+    },
+    async hset(key: string, field: string, value: string | number) {
+      let entry = hashes.get(key);
+      if (!entry) {
+        entry = { fields: new Map(), ttl: -1 };
+        hashes.set(key, entry);
+      }
+      const isNew = !entry.fields.has(field);
+      entry.fields.set(field, String(value));
+      return isNew ? 1 : 0;
+    },
+    async expire(key: string, seconds: number) {
+      const h = hashes.get(key);
+      if (h) {
+        h.ttl = seconds;
+        return 1;
+      }
+      const s = store.get(key);
+      if (s) {
+        s.ttl = seconds;
+        return 1;
+      }
+      return 0;
+    },
+    async scan(cursor: string, _match: 'MATCH', pattern: string, _countToken: 'COUNT', count: number) {
+      const prefix = pattern.endsWith('*') ? pattern.slice(0, -1) : pattern;
+      const allKeys = [...store.keys()].filter(k => (pattern.endsWith('*') ? k.startsWith(prefix) : k === pattern));
+      const idx = Number(cursor) || 0;
+      const page = allKeys.slice(idx, idx + count);
+      const nextCursor = idx + count < allKeys.length ? String(idx + count) : '0';
+      return [nextCursor, page];
     },
   };
 }
@@ -123,5 +182,139 @@ describe('idleQueue (Valkey 무상태 방치 큐)', () => {
     const lock = await acquireIdleSettleLock('u1', { client: null });
     expect(lock).toEqual({ acquired: true, token: null });
     await expect(releaseIdleSettleLock('u1', lock.token, { client: null })).resolves.toBeUndefined();
+  });
+
+  it('체크포인트 필드(rngState, catchIndex)를 저장·복원하며 기존 JSON과 하위호환된다', async () => {
+    const client = createMemoryRedis();
+    const opts = { env: 'prod', client };
+
+    await advanceIdleQueue('u1', {
+      spotId: 'sea',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 5_000,
+      accumulatedSummary: null,
+      rngState: 0xdeadbeef,
+      catchIndex: 4_000,
+      updatedAtMs: 5_000,
+    }, opts);
+
+    expect(await readIdleQueue('u1', opts)).toEqual({
+      spotId: 'sea',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 5_000,
+      accumulatedSummary: null,
+      rngState: 0xdeadbeef,
+      catchIndex: 4_000,
+      updatedAtMs: 5_000,
+    });
+
+    // 구 포맷 JSON(체크포인트 필드 없음)도 정상 파싱한다
+    await client.set(idleQueueKey('u2', 'prod'), JSON.stringify({
+      spotId: 'pond',
+      startedAtMs: 2_000,
+      lastProcessedAtMs: 3_000,
+      accumulatedSummary: null,
+      updatedAtMs: 3_000,
+    }), 'EX', 60);
+    expect(await readIdleQueue('u2', opts)).toEqual({
+      spotId: 'pond',
+      startedAtMs: 2_000,
+      lastProcessedAtMs: 3_000,
+      accumulatedSummary: null,
+      updatedAtMs: 3_000,
+    });
+  });
+
+  it('Valkey 관측 지표를 비식별 수치로 누적·최댓값 유지하고 SCAN으로 대기 큐 수만 센다', async () => {
+    const client = createMemoryRedis();
+    const opts = { env: 'stage', client };
+
+    await startIdleQueue('u1', 'pond', 1_000, opts);
+    await startIdleQueue('u2', 'sea', 1_000, opts);
+    await acquireIdleSettleLock('u1', opts); // 잠금 키는 대기 큐 수에서 제외돼야 한다
+    expect(client.store.has(idleSettleLockKey('u1', 'stage'))).toBe(true);
+
+    await recordIdleSettleMetrics({ durationMs: 1_200, catches: 4_000, bagSize: 5_800, budgetSplit: true }, opts);
+    await recordIdleSettleMetrics({ durationMs: 450, catches: 1_200, bagSize: 6_000, budgetSplit: false }, opts);
+    await recordIdleSettleMetrics({ lockContention: true }, opts);
+
+    expect(client.hashes.get(idleSettleMetricsKey('stage'))?.ttl).toBe(IDLE_SETTLE_METRICS_TTL_SEC);
+
+    const metrics = await readIdleSettleMetrics(opts);
+    expect(metrics).toEqual({
+      runs: 2,
+      maxDurationMs: 1_200,
+      totalDurationMs: 1_650,
+      totalCatches: 5_200,
+      maxBagSize: 6_000,
+      budgetSplits: 1,
+      lockContentions: 1,
+      pendingQueues: 2,
+    });
+  });
+
+  it('countPendingIdleQueues는 SCAN 반복 상한을 지키고 중복 키·잠금 키를 제외한다', async () => {
+    let calls = 0;
+    const scanClient: IdleQueueRedisLike = {
+      status: 'ready',
+      get: async () => null,
+      set: async () => 'OK',
+      del: async () => 0,
+      scan: vi.fn(async (cursor: string): Promise<[string, string[]]> => {
+        calls += 1;
+        if (cursor === '0') {
+          return ['1', ['pf:prod:idle:u1', 'pf:prod:idle:lock:u1', 'pf:prod:idle:u2']];
+        }
+        // 무한 커서를 흉내내도 상한에서 멈추고 u1 중복은 1번만 센다
+        return [String(Number(cursor) + 1), ['pf:prod:idle:u1', `pf:prod:idle:u${calls + 2}`]];
+      }),
+    };
+
+    const count = await countPendingIdleQueues({ env: 'prod', client: scanClient, maxScanIterations: 3 });
+    expect(calls).toBe(3);
+    expect(count).toBe(4);
+  });
+
+  it('관측 지표 함수는 Valkey 미연결·오류 시 Fail-open으로 동작한다', async () => {
+    await expect(recordIdleSettleMetrics({ durationMs: 500, catches: 10 }, { client: null })).resolves.toBeUndefined();
+    expect(await readIdleSettleMetrics({ client: null })).toBeNull();
+    expect(await countPendingIdleQueues({ client: null })).toBe(0);
+
+    const broken: IdleQueueRedisLike = {
+      status: 'ready',
+      get: vi.fn().mockRejectedValue(new Error('down')),
+      set: vi.fn().mockRejectedValue(new Error('down')),
+      del: vi.fn().mockRejectedValue(new Error('down')),
+      hgetall: vi.fn().mockRejectedValue(new Error('down')),
+      hincrby: vi.fn().mockRejectedValue(new Error('down')),
+      hset: vi.fn().mockRejectedValue(new Error('down')),
+      expire: vi.fn().mockRejectedValue(new Error('down')),
+      scan: vi.fn().mockRejectedValue(new Error('down')),
+    };
+    await expect(recordIdleSettleMetrics({ durationMs: 500, catches: 10 }, { client: broken })).resolves.toBeUndefined();
+    expect(await readIdleSettleMetrics({ client: broken })).toBeNull();
+    expect(await countPendingIdleQueues({ client: broken })).toBe(0);
+  });
+
+  it('client.eval이 있으면 단일 Lua 스크립트로 관측 지표를 원자 갱신한다', async () => {
+    const evalMock = vi.fn(async () => 1);
+    const client: IdleQueueRedisLike = {
+      status: 'ready',
+      get: async () => null,
+      set: async () => 'OK',
+      del: async () => 0,
+      eval: evalMock,
+    };
+
+    await recordIdleSettleMetrics(
+      { durationMs: 1_850.6, catches: 4_000, bagSize: 6_000, budgetSplit: true },
+      { env: 'prod', client },
+    );
+
+    expect(evalMock).toHaveBeenCalledTimes(1);
+    const call = evalMock.mock.calls[0] as unknown[];
+    expect(call[1]).toBe(1);
+    expect(call[2]).toBe(idleSettleMetricsKey('prod'));
+    expect(call.slice(3)).toEqual([IDLE_SETTLE_METRICS_TTL_SEC, 1, 1_851, 4_000, 6_000, 1, 0]);
   });
 });
