@@ -2,12 +2,13 @@ import type { HTMLAttributes } from 'react';
 import { cx } from './cx';
 import { fmtNum } from './format';
 
-export type ProgressCountTone = 'gold' | 'guild' | 'accent' | 'orange' | 'danger' | 'dim';
+export type ProgressCountTone = 'gold' | 'guild' | 'accent' | 'mutation' | 'orange' | 'danger' | 'dim';
 
 const CURRENT_TONE: Record<ProgressCountTone, string> = {
   gold: 'text-gold',
   guild: 'text-guild',
   accent: 'text-accent',
+  mutation: 'text-mutation',
   orange: 'text-orange',
   danger: 'text-danger',
   dim: 'text-text-dim',

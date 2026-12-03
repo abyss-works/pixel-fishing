@@ -6,7 +6,7 @@ import { selectNamedBountyCardData } from '../../bounty/model/panel';
 import { selectDexDetailData, selectDexGrid, selectNamedDetail, selectNamedDex } from './catalog';
 
 describe('도감 조회 데이터', () => {
-  it('폼별 발견 수와 존·수역 어종, 일반 도감 진행도를 구성한다', () => {
+  it('폼별 발견 수와 존·수역 어종, 활성 폼 도감 진행도를 구성한다', () => {
     const game = newState();
     const fish = FISH[0];
     game.dex[fish.id] = { normal: { count: 2, maxSize: 20, first: null } };
@@ -18,7 +18,7 @@ describe('도감 조회 데이터', () => {
     expect(data.foundCount).toBe(1);
     expect(data.fishCount).toBe(FISH.length);
     expect(data.zones.find(row => row.id === zone)?.foundCount).toBeGreaterThanOrEqual(1);
-    expect(spotEntry.normalProgress).toEqual({
+    expect(spotEntry.progress).toEqual({
       found: 1,
       total: spotEntry.fishes.length,
       completed: spotEntry.fishes.length === 1,
@@ -27,20 +27,31 @@ describe('도감 조회 데이터', () => {
       .toMatchObject({ fish, discovered: true, count: 2 });
   });
 
-  it('해역의 일반 폼 어종을 모두 발견하면 normalProgress.completed가 참이 되고, 돌연변이만 있으면 거짓이다', () => {
-    const spotFish = FISH.filter(f => f.spot === 'pond');
-    const variantOnly = newState();
-    for (const f of spotFish) variantOnly.dex[f.id] = { variant: { count: 1, maxSize: 10, first: null } };
-    const variantGrid = selectDexGrid(variantOnly, 'village', 'variant');
-    expect(variantGrid.spots.find(s => s.spot.id === 'pond')?.normalProgress).toEqual({
-      found: 0, total: spotFish.length, completed: false,
+  it('일반과 돌연변이 폼 각각에 대해 해역별 progress(found, total, completed)를 독립적으로 집계한다', () => {
+    const pondFish = FISH.filter(f => f.spot === 'pond');
+    const riverFish = FISH.filter(f => f.spot === 'river');
+    const game = newState();
+    for (const f of pondFish) game.dex[f.id] = { normal: { count: 1, maxSize: 10, first: null } };
+    for (const f of riverFish) game.dex[f.id] = { variant: { count: 1, maxSize: 10, first: null } };
+    game.dex[pondFish[0].id] = {
+      ...game.dex[pondFish[0].id],
+      variant: { count: 1, maxSize: 10, first: null },
+    };
+
+    const normalGrid = selectDexGrid(game, 'village', 'normal');
+    expect(normalGrid.spots.find(s => s.spot.id === 'pond')?.progress).toEqual({
+      found: pondFish.length, total: pondFish.length, completed: true,
+    });
+    expect(normalGrid.spots.find(s => s.spot.id === 'river')?.progress).toEqual({
+      found: 0, total: riverFish.length, completed: false,
     });
 
-    const completed = newState();
-    for (const f of spotFish) completed.dex[f.id] = { normal: { count: 1, maxSize: 10, first: null } };
-    const baseGrid = selectDexGrid(completed, 'village', 'normal');
-    expect(baseGrid.spots.find(s => s.spot.id === 'pond')?.normalProgress).toEqual({
-      found: spotFish.length, total: spotFish.length, completed: true,
+    const variantGrid = selectDexGrid(game, 'village', 'variant');
+    expect(variantGrid.spots.find(s => s.spot.id === 'pond')?.progress).toEqual({
+      found: 1, total: pondFish.length, completed: pondFish.length === 1,
+    });
+    expect(variantGrid.spots.find(s => s.spot.id === 'river')?.progress).toEqual({
+      found: riverFish.length, total: riverFish.length, completed: true,
     });
   });
 

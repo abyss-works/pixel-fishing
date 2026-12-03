@@ -62,22 +62,21 @@ export default function DexGrid({ game, form, onToggleForm, sub, onSub }: {
         activeKey={sub}
         onSelect={onSub}
       />
-      {data.spots.map(({ spot: s, normalProgress, fishes }) => {
+      {data.spots.map(({ spot: s, progress, fishes }) => {
+        const progressTone = form === 'variant' ? 'mutation' : 'gold';
         return (
           <div key={s.id} className="mt-2">
-            <Subheading className="border-b border-line pb-1 flex items-center justify-between gap-2">
+            <Subheading className="border-b border-line pb-1 min-h-6 flex items-center justify-between gap-2">
               <span>{s.name}</span>
-              {form === 'normal' && (
-                <span className="inline-flex items-center gap-1.5 text-xs">
-                  <ProgressCount current={normalProgress.found} target={normalProgress.total} tight />
-                  {normalProgress.completed && (
-                    <Badge tone="gold" size="xs" inline>
-                      <PixelIcon glyph="check" size={10} />
-                      완성
-                    </Badge>
-                  )}
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1.5 text-xs">
+                <ProgressCount current={progress.found} target={progress.total} tone={progressTone} tight />
+                {progress.completed && (
+                  <Badge tone={progressTone} size="xs" inline>
+                    <PixelIcon glyph="check" size={10} />
+                    완성
+                  </Badge>
+                )}
+              </span>
             </Subheading>
             <div className="grid grid-cols-3 gap-2">
               {fishes.map(({ fish: f, discovered: ok, count, name, price }) => {
