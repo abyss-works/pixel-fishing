@@ -9,13 +9,13 @@ import {
   nextDexRec, pruneAutoLockedIds, sizeParams, zoneDexMissing,
 } from './logic.js';
 import type { Fish, FishInstance, FormId, GameState } from './logic.js';
-import { EXHIBIT_SLOTS, NAMED_DUEL_WOUND_CAP } from './balance.js';
+import { EXHIBIT_SLOTS } from './balance.js';
 import { settleCooking, slotEndsAt } from './cooking.js';
 import { achievementBonusesOf, achievementProgress, evaluateAchievements } from './achievements.js';
 import { bagCapacityOf, createPlayerContext } from './effects.js';
 import { NO_GUILD_EFFECTS } from './guild.js';
 import { canWearBoatSkin, canWearCostume, canWearHat, canWearOutfit } from './rules.js';
-import { NAMED_PITY_MAX_RELIEF, namedPityCeiling, newNamedPity } from './pity.js';
+import { duelWoundCapOf, NAMED_PITY_MAX_RELIEF, namedPityCeiling, newNamedPity } from './pity.js';
 import { endedFirstCatch, newFirstCatch } from './firstCatch.js';
 import { fortuneEntryOf, fortuneScoreOf, fortuneScoreRange } from './fortune.js';
 import type { FortuneKind } from './fortune.js';
@@ -934,7 +934,7 @@ function setNamedPity(state: GameState, args: Record<string, unknown>, now: stri
       : base.misses;
   const nextWounds = { ...base.wounds };
   if (typeof questId === 'string' && typeof wounds === 'number') {
-    const clamped = Math.max(0, Math.min(NAMED_DUEL_WOUND_CAP, Math.round(wounds)));
+    const clamped = Math.max(0, Math.min(duelWoundCapOf(questId), Math.round(wounds)));
     if (clamped === 0) delete nextWounds[questId];
     else nextWounds[questId] = clamped;
   }

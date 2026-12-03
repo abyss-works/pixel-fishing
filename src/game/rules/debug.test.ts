@@ -18,7 +18,7 @@ import { TUTORIAL_IDS } from '../content/tutorials';
 import { achievementBonusesOf } from './achievements';
 import { bagCapacityOf, createPlayerContext } from './effects';
 import { NO_GUILD_EFFECTS } from './guild';
-import { namedPityCeiling, SPECIES_PITY_K } from './pity';
+import { duelWoundCapOf, namedPityCeiling, SPECIES_PITY_K } from './pity';
 import { powerZones } from './stats';
 
 const deps: ActionDeps = {
@@ -665,22 +665,103 @@ describe('천장·온보딩·가방·전시대 (pity / namedPity / firstCatch / 
     expect(resetAll.state.pity).toEqual({});
   });
 
-  it('namedPity.set은 상처(0..3), 실패(0..2), 천장 직전, 전체 초기화를 적용한다', () => {
-    const out = debug(seed(), 'namedPity.set', {
+  it('namedPity.set은 구역별 상처 상한(체력-3), 실패(0..2), 천장 직전, 전체 초기화를 적용한다', () => {
+    const pacific = debug(seed(), 'namedPity.set', {
       questId: 'pacific-named-megalodon',
       wounds: 9,
       fails: 5,
       missesMode: 'almostCeiling',
     });
-    if (!out.ok) throw new Error(out.error);
-    expect(out.state.namedPity.day).toBe('2026-10-16');
-    expect(out.state.namedPity.fails).toBe(2);
-    expect(out.state.namedPity.wounds['pacific-named-megalodon']).toBe(3);
-    expect(out.state.namedPity.misses).toBe(namedPityCeiling(2) - 1);
+    if (!pacific.ok) throw new Error(pacific.error);
+    expect(pacific.state.namedPity.day).toBe('2026-10-16');
+    expect(pacific.state.namedPity.fails).toBe(2);
+    expect(pacific.state.namedPity.wounds['pacific-named-megalodon']).toBe(2);
+    expect(pacific.state.namedPity.misses).toBe(namedPityCeiling(2) - 1);
 
-    const cleared = debug(out.state, 'namedPity.set', { resetAll: true });
+    const seasia = debug(pacific.state, 'namedPity.set', {
+      questId: 'seasia-named-leviathan',
+      wounds: 5,
+    });
+    if (!seasia.ok) throw new Error(seasia.error);
+    expect(seasia.state.namedPity.wounds['seasia-named-leviathan']).toBe(3);
+
+    const northExact = debug(seasia.state, 'namedPity.set', {
+      questId: 'northatlantic-named-guabancex',
+      wounds: 7,
+    });
+    if (!northExact.ok) throw new Error(northExact.error);
+    expect(northExact.state.namedPity.wounds['northatlantic-named-guabancex']).toBe(7);
+
+    const northClamped = debug(northExact.state, 'namedPity.set', {
+      questId: 'northatlantic-named-guabancex',
+      wounds: 9,
+    });
+    if (!northClamped.ok) throw new Error(northClamped.error);
+    expect(northClamped.state.namedPity.wounds['northatlantic-named-guabancex']).toBe(7);
+
+    const arcticExact = debug(northClamped.state, 'namedPity.set', {
+      questId: 'arctic-named-kalupiruk',
+      wounds: 8,
+    });
+    if (!arcticExact.ok) throw new Error(arcticExact.error);
+    expect(arcticExact.state.namedPity.wounds['arctic-named-kalupiruk']).toBe(8);
+
+    const arcticClamped = debug(arcticExact.state, 'namedPity.set', {
+      questId: 'arctic-named-kalupiruk',
+      wounds: 10,
+    });
+    if (!arcticClamped.ok) throw new Error(arcticClamped.error);
+    expect(arcticClamped.state.namedPity.wounds['arctic-named-kalupiruk']).toBe(8);
+
+    expect(duelWoundCapOf('pacific-easy-common')).toBe(0);
+    expect(debug(arcticClamped.state, 'namedPity.set', {
+      questId: 'pacific-easy-common',
+      wounds: 2,
+    })).toEqual({ ok: false, error: 'bad-request' });
+
+    const cleared = debug(arcticClamped.state, 'namedPity.set', { resetAll: true });
     if (!cleared.ok) throw new Error(cleared.error);
     expect(cleared.state.namedPity).toEqual({ day: '', misses: 0, fails: 0, wounds: {} });
+  });
+
+  it('namedPity.set은 wounds나 fails가 생략되면 오늘 기존 값을 보존하고 다른 날이면 0에서 시작한다', () => {
+    const withWound = debug(seed(), 'namedPity.set', {
+      questId: 'northatlantic-named-guabancex',
+      wounds: 6,
+    });
+    if (!withWound.ok) throw new Error(withWound.error);
+    expect(withWound.state.namedPity.wounds['northatlantic-named-guabancex']).toBe(6);
+    expect(withWound.state.namedPity.fails).toBe(0);
+
+    const failsOnly = debug(withWound.state, 'namedPity.set', {
+      questId: 'northatlantic-named-guabancex',
+      wounds: undefined,
+      fails: 2,
+    });
+    if (!failsOnly.ok) throw new Error(failsOnly.error);
+    expect(failsOnly.state.namedPity.wounds['northatlantic-named-guabancex']).toBe(6);
+    expect(failsOnly.state.namedPity.fails).toBe(2);
+
+    const woundsOnly = debug(failsOnly.state, 'namedPity.set', {
+      questId: 'northatlantic-named-guabancex',
+      wounds: 5,
+      fails: undefined,
+    });
+    if (!woundsOnly.ok) throw new Error(woundsOnly.error);
+    expect(woundsOnly.state.namedPity.wounds['northatlantic-named-guabancex']).toBe(5);
+    expect(woundsOnly.state.namedPity.fails).toBe(2);
+
+    const stale = seed({
+      namedPity: {
+        day: '2026-10-15',
+        misses: 10,
+        fails: 1,
+        wounds: { 'northatlantic-named-guabancex': 6 },
+      },
+    });
+    const nextDay = debug(stale, 'namedPity.set', { fails: 2 });
+    if (!nextDay.ok) throw new Error(nextDay.error);
+    expect(nextDay.state.namedPity).toEqual({ day: '2026-10-16', misses: 0, fails: 2, wounds: {} });
   });
 
   it('firstCatch.set은 첫 경험 보장을 초기화하거나 비활성화한다', () => {
