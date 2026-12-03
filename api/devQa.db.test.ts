@@ -1,5 +1,7 @@
 // 스테이징·로컬 개발 QA 샌드박스 API(/api/dev/qa) 실제 Postgres 통합 검증.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ensureDevDummyUsers } from './_data/account.js';
+import { database } from './_db/client.js';
 import type { DevQaResponse } from './devQa.js';
 import { adminSessionHeaders, seedUser, sessionHeaders, startActionEnv, testUid, userToken } from './_dbTest/actionHarness.js';
 import type { ActionEnv } from './_dbTest/actionHarness.js';
@@ -336,5 +338,211 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
     expect(Number(saveRow.version)).toBe(6);
     expect(saveRow.data.fortune).toBeNull();
     expect(saveRow.data.potions).toEqual({});
+  });
+});
+
+describe('POST /api/dev/qa 픽스처 소유권 격리 및 더미 계정 충돌 회귀', () => {
+  it('events.manage는 비테스트 활성 trio 이벤트와 진행 기록을 보존하고 qa-trio만 생성·종료·정리한다', async () => {
+    const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-event-iso@example.test' });
+    const realEventId = 'live-real-trio';
+    const qaEventId = 'qa-trio';
+    const startsAt = new Date(Date.now() - 3_600_000).toISOString();
+    const endsAt = new Date(Date.now() + 10 * 86_400_000).toISOString();
+
+    try {
+      await env.client.query(
+        `insert into public.live_events (id, kind, title, description, starts_at, ends_at, active, config)
+         values ($1, 'trio', '실제 삼총사 이벤트', '운영 이벤트', $2::timestamptz, $3::timestamptz, true, '{}'::jsonb)`,
+        [realEventId, startsAt, endsAt],
+      );
+      const origEvent = (await env.client.query<{ ends_at: Date; active: boolean }>(
+        `select ends_at, active from public.live_events where id = $1`,
+        [realEventId],
+      )).rows[0];
+      await env.client.query(
+        `insert into public.event_trio_progress (event_id, user_id, counts)
+         values ($1, $2::uuid, '{"carp:normal": 1}'::jsonb)`,
+        [realEventId, uid],
+      );
+
+      // seedAlmost는 전용 qa-trio에만 시딩해야 한다
+      const seedRes = await callQa({ op: 'events.manage', kind: 'trio', action: 'seedAlmost' }, { token: userToken(uid) });
+      expect(seedRes.status).toBe(200);
+      expect(seedRes.body.ok).toBe(true);
+      if (seedRes.body.ok) expect(seedRes.body.data?.eventId).toBe(qaEventId);
+
+      const qaProg = (await env.client.query<{ event_id: string }>(
+        `select event_id from public.event_trio_progress where user_id = $1 order by event_id`,
+        [uid],
+      )).rows.map(r => r.event_id);
+      expect(qaProg).toEqual([realEventId, qaEventId]);
+
+      // end는 qa-trio만 종료시키고 live-real-trio는 그대로 둔다
+      const endRes = await callQa({ op: 'events.manage', kind: 'trio', action: 'end' }, { token: userToken(uid) });
+      expect(endRes.status).toBe(200);
+      expect(endRes.body.ok).toBe(true);
+      if (endRes.body.ok) expect(endRes.body.data?.eventId).toBe(qaEventId);
+
+      const afterEndReal = (await env.client.query<{ ends_at: Date; active: boolean }>(
+        `select ends_at, active from public.live_events where id = $1`,
+        [realEventId],
+      )).rows[0];
+      expect(afterEndReal.active).toBe(true);
+      expect(afterEndReal.ends_at.getTime()).toBe(origEvent.ends_at.getTime());
+
+      const afterEndQa = (await env.client.query<{ ends_at: Date }>(
+        `select ends_at from public.live_events where id = $1`,
+        [qaEventId],
+      )).rows[0];
+      expect(afterEndQa.ends_at.getTime()).toBeLessThan(Date.now());
+
+      // clear는 qa-trio와 그 진행 행만 삭제하고 live-real-trio와 진행 행은 보존한다
+      const clearRes = await callQa({ op: 'events.manage', kind: 'trio', action: 'clear' }, { token: userToken(uid) });
+      expect(clearRes.status).toBe(200);
+      expect(clearRes.body.ok).toBe(true);
+
+      const qaEventRows = (await env.client.query(`select id from public.live_events where id = $1`, [qaEventId])).rows;
+      expect(qaEventRows).toHaveLength(0);
+
+      const realEventRows = (await env.client.query<{ ends_at: Date; active: boolean }>(
+        `select ends_at, active from public.live_events where id = $1`,
+        [realEventId],
+      )).rows;
+      expect(realEventRows).toHaveLength(1);
+      expect(realEventRows[0].active).toBe(true);
+      expect(realEventRows[0].ends_at.getTime()).toBe(origEvent.ends_at.getTime());
+
+      const remainProg = (await env.client.query<{ event_id: string; counts: Record<string, number> }>(
+        `select event_id, counts from public.event_trio_progress where user_id = $1`,
+        [uid],
+      )).rows;
+      expect(remainProg).toHaveLength(1);
+      expect(remainProg[0].event_id).toBe(realEventId);
+      expect(remainProg[0].counts['carp:normal']).toBe(1);
+
+      // qa-trio가 없는 상태에서 end를 호출해도 live-real-trio를 건드리지 않는다
+      const endMissingRes = await callQa({ op: 'events.manage', kind: 'trio', action: 'end' }, { token: userToken(uid) });
+      expect(endMissingRes.status).toBe(200);
+      expect(endMissingRes.body.ok).toBe(true);
+      if (endMissingRes.body.ok) expect(endMissingRes.body.data?.eventId).toBeUndefined();
+      const stillActiveReal = (await env.client.query<{ ends_at: Date }>(
+        `select ends_at from public.live_events where id = $1`,
+        [realEventId],
+      )).rows[0];
+      expect(stillActiveReal.ends_at.getTime()).toBe(origEvent.ends_at.getTime());
+    } finally {
+      await env.client.query(`delete from public.event_trio_progress where event_id = any($1::text[])`, [[realEventId, qaEventId]]);
+      await env.client.query(`delete from public.event_draws where event_id = any($1::text[])`, [[realEventId, qaEventId]]);
+      await env.client.query(`delete from public.live_events where id = any($1::text[])`, [[realEventId, qaEventId]]);
+    }
+  });
+
+  it('guild.seedPublic은 동일 이름의 일반 길드를 보존하고 서로 다른 두 사용자의 guild.joinSandbox 길드가 공존한다', async () => {
+    const ownerUid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-guild-real-owner@example.test' });
+    const uidA = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-guild-user-a@example.test' });
+    const uidB = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-guild-user-b@example.test' });
+    let realGuildId: string | null = null;
+    const createdGuildIds: string[] = [];
+
+    try {
+      const inserted = (await env.client.query<{ id: string }>(
+        `insert into public.guilds (name, code, join_mode)
+         values ('테스트자유단', 'REALG001', 'open')
+         returning id::text as id`,
+      )).rows[0];
+      realGuildId = inserted.id;
+      await env.client.query(
+        `insert into public.guild_members (guild_id, user_id, role) values ($1::uuid, $2::uuid, 'leader')`,
+        [realGuildId, ownerUid],
+      );
+
+      // seedPublic 시딩과 정리 모두 일반 유저의 '테스트자유단'을 삭제하지 않아야 한다
+      const seedRes = await callQa({ op: 'guild.seedPublic' }, { token: userToken(uidA) });
+      expect(seedRes.status).toBe(200);
+      expect(seedRes.body.ok).toBe(true);
+
+      const ownerMemberAfterSeed = (await env.client.query<{ guild_id: string; name: string }>(
+        `select m.guild_id::text as guild_id, g.name
+         from public.guild_members m join public.guilds g on g.id = m.guild_id
+         where m.user_id = $1::uuid and m.left_at is null`,
+        [ownerUid],
+      )).rows;
+      expect(ownerMemberAfterSeed).toEqual([{ guild_id: realGuildId, name: '테스트자유단' }]);
+
+      const cleanRes = await callQa({ op: 'guild.seedPublic', clean: true }, { token: userToken(uidA) });
+      expect(cleanRes.status).toBe(200);
+      expect(cleanRes.body.ok).toBe(true);
+
+      const ownerMemberAfterClean = (await env.client.query<{ guild_id: string; name: string }>(
+        `select m.guild_id::text as guild_id, g.name
+         from public.guild_members m join public.guilds g on g.id = m.guild_id
+         where m.user_id = $1::uuid and m.left_at is null`,
+        [ownerUid],
+      )).rows;
+      expect(ownerMemberAfterClean).toEqual([{ guild_id: realGuildId, name: '테스트자유단' }]);
+
+      // 두 사용자가 각각 leader 샌드박스 길드를 만들어도 동시에 공존해야 한다
+      const joinA = await callQa({ op: 'guild.joinSandbox', role: 'leader', memberCount: 3 }, { token: userToken(uidA) });
+      expect(joinA.status).toBe(200);
+      expect(joinA.body.ok).toBe(true);
+      const guildIdA = joinA.body.ok ? String(joinA.body.data?.guildId ?? '') : '';
+      const guildNameA = joinA.body.ok ? String(joinA.body.data?.guildName ?? '') : '';
+      expect(guildIdA).not.toBe('');
+      createdGuildIds.push(guildIdA);
+
+      const joinB = await callQa({ op: 'guild.joinSandbox', role: 'leader', memberCount: 3 }, { token: userToken(uidB) });
+      expect(joinB.status).toBe(200);
+      expect(joinB.body.ok).toBe(true);
+      const guildIdB = joinB.body.ok ? String(joinB.body.data?.guildId ?? '') : '';
+      const guildNameB = joinB.body.ok ? String(joinB.body.data?.guildName ?? '') : '';
+      expect(guildIdB).not.toBe('');
+      createdGuildIds.push(guildIdB);
+
+      expect(guildIdA).not.toBe(guildIdB);
+      expect(guildNameA).not.toBe(guildNameB);
+
+      const bothActive = (await env.client.query<{ user_id: string; guild_id: string; role: string }>(
+        `select user_id::text as user_id, guild_id::text as guild_id, role
+         from public.guild_members
+         where user_id = any($1::uuid[]) and left_at is null`,
+        [[uidA, uidB]],
+      )).rows;
+      expect(bothActive).toHaveLength(2);
+      expect(bothActive.find(r => r.user_id === uidA)).toEqual({ user_id: uidA, guild_id: guildIdA, role: 'leader' });
+      expect(bothActive.find(r => r.user_id === uidB)).toEqual({ user_id: uidB, guild_id: guildIdB, role: 'leader' });
+    } finally {
+      await callQa({ op: 'guild.seedPublic', clean: true }, { token: userToken(uidA) });
+      await callQa({ op: 'guild.joinSandbox', role: 'none' }, { token: userToken(uidA) });
+      await callQa({ op: 'guild.joinSandbox', role: 'none' }, { token: userToken(uidB) });
+      const cleanupIds = [realGuildId, ...createdGuildIds].filter((id): id is string => Boolean(id));
+      if (cleanupIds.length > 0) {
+        await env.client.query(`delete from public.guilds where id = any($1::uuid[])`, [cleanupIds]);
+      }
+    }
+  });
+
+  it('ensureDevDummyUsers는 같은 UUID에 다른 이메일을 가진 기존 auth.users 행을 반환 목록에서 제외한다', async () => {
+    const collidingId = '00000000-0000-4000-8000-000000000115';
+    const collidingEmail = 'unrelated-collision@example.test';
+    try {
+      await env.client.query(`delete from auth.users where id = $1::uuid`, [collidingId]);
+      await env.client.query(
+        `insert into auth.users (id, email, email_verified, is_anonymous)
+         values ($1::uuid, $2, true, false)`,
+        [collidingId, collidingEmail],
+      );
+
+      const bots = await ensureDevDummyUsers(database().db, 15);
+      expect(bots.some(b => b.id === collidingId)).toBe(false);
+      expect(bots).toHaveLength(14);
+
+      const row = (await env.client.query<{ email: string }>(
+        `select email from auth.users where id = $1::uuid`,
+        [collidingId],
+      )).rows[0];
+      expect(row.email).toBe(collidingEmail);
+    } finally {
+      await env.client.query(`delete from auth.users where id = $1::uuid`, [collidingId]);
+    }
   });
 });

@@ -1769,6 +1769,7 @@ export async function devManageEvent(
   nowISO: string,
 ): Promise<{ msg: string; eventId?: string }> {
   const nowMs = Date.parse(nowISO);
+  const qaId = DEV_EVENT_META[kind].id;
 
   if (action === 'create') {
     const ev = await upsertDevEvent(db, kind, nowISO);
@@ -1776,15 +1777,11 @@ export async function devManageEvent(
   }
 
   if (action === 'end') {
-    const active = await activeEventOfKind(db, kind, nowISO);
-    let targetId = active?.id ?? null;
+    const { rows } = await db.execute<{ id: string }>(sql`
+      select id from public.live_events where id = ${qaId} and kind = ${kind}`);
+    const targetId = rows[0]?.id ?? null;
     if (!targetId) {
-      const { rows } = await db.execute<{ id: string }>(sql`
-        select id from public.live_events where id = ${DEV_EVENT_META[kind].id}`);
-      targetId = rows[0]?.id ?? null;
-    }
-    if (!targetId) {
-      return { msg: `종료할 ${kind} 이벤트가 없습니다.` };
+      return { msg: `종료할 ${kind} 테스트 이벤트가 없습니다.` };
     }
     const endedAt = new Date(nowMs - 60_000).toISOString();
     await db.execute(sql`update public.live_events
@@ -1792,29 +1789,20 @@ export async function devManageEvent(
         starts_at = least(starts_at, ${at(endedAt)} - interval '1 millisecond'),
         ends_at = ${at(endedAt)},
         updated_at = ${at(nowISO)}
-      where id = ${targetId}`);
-    return { msg: `${kind} 이벤트를 종료·정산 상태로 전환했습니다.`, eventId: targetId };
+      where id = ${targetId} and kind = ${kind}`);
+    return { msg: `${kind} 테스트 이벤트를 종료·정산 상태로 전환했습니다.`, eventId: targetId };
   }
 
   if (action === 'clear') {
-    await db.execute(sql`delete from public.live_events where kind = ${kind} and title like '%[QA]%'`);
-    if (kind === 'trio') {
-      await db.execute(sql`delete from public.event_trio_progress where user_id = ${uid}::uuid`);
-      await db.execute(sql`delete from public.event_draws
-        where user_id = ${uid}::uuid
-          and event_id in (select id from public.live_events where kind = 'trio')`);
-    } else if (kind === 'championship') {
-      await db.execute(sql`delete from public.event_championship_scores where user_id = ${uid}::uuid`);
-    } else {
-      await db.execute(sql`delete from public.event_draws
-        where user_id = ${uid}::uuid
-          and event_id in (select id from public.live_events where kind = 'draw')`);
-    }
+    await db.execute(sql`delete from public.event_trio_progress where event_id = ${qaId}`);
+    await db.execute(sql`delete from public.event_championship_scores where event_id = ${qaId}`);
+    await db.execute(sql`delete from public.event_draws where event_id = ${qaId}`);
+    await db.execute(sql`delete from public.live_events where id = ${qaId} and kind = ${kind}`);
     return { msg: `${kind} 테스트 이벤트와 진행 기록을 정리했습니다.` };
   }
 
   // seedAlmost | seedComplete
-  const event = (await activeEventOfKind(db, kind, nowISO)) ?? (await upsertDevEvent(db, kind, nowISO));
+  const event = await upsertDevEvent(db, kind, nowISO);
   const complete = action === 'seedComplete';
 
   if (kind === 'trio') {

@@ -7,7 +7,7 @@ import type { Database, Executor } from '../_db/client.js';
 import { deleteUserBounty } from './bounty.js';
 import { deleteUserCouponRedemptions } from './codes.js';
 import { deleteUserEventRows } from './events.js';
-import { at } from './json.js';
+import { at, uuidArray } from './json.js';
 import { deleteUserMails } from './mailbox.js';
 import { deleteUserProfile } from './profile.js';
 import { deleteUserActivity } from './activity.js';
@@ -251,5 +251,11 @@ export async function ensureDevDummyUsers(db: Executor, count: number): Promise<
   await db.execute(sql`insert into auth.users (id, email, email_verified, is_anonymous)
     values ${sql.join(values, sql`, `)}
     on conflict do nothing`);
-  return bots;
+  const { rows } = await db.execute<{ id: string; email: string | null }>(sql`
+    select id::text as id, email
+    from auth.users
+    where id = any(${uuidArray(bots.map(b => b.id))})
+      and is_anonymous = false`);
+  const verified = new Map(rows.map(r => [r.id, (r.email ?? '').toLowerCase()]));
+  return bots.filter(b => verified.get(b.id) === b.email.toLowerCase());
 }

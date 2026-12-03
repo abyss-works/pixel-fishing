@@ -651,7 +651,7 @@ async function route(req: Req, res: Res): Promise<void> {
     case 'guild.seedPublic': {
       const clean = body.clean === true;
       const botIds = clean ? [] : await ensureBots(db, 14);
-      const result = await devSeedPublicGuilds(db, botIds, clean);
+      const result = await devSeedPublicGuilds(withTransaction, botIds, clean);
       sendOk(res, {
         ok: true,
         msg: clean
@@ -669,7 +669,7 @@ async function route(req: Req, res: Res): Promise<void> {
       if (memberCount !== undefined && !isFiniteNumber(memberCount)) throw new ApiError(400, 'bad-request');
       const typedRole = role as 'none' | 'member' | 'leader';
       const botIds = typedRole === 'none' ? [] : await ensureBots(db, 9);
-      const result = await devJoinSandboxGuild(db, uid, botIds, typedRole, memberCount);
+      const result = await devJoinSandboxGuild(withTransaction, uid, botIds, typedRole, memberCount);
       sendOk(res, {
         ok: true,
         msg: typedRole === 'none'
@@ -684,7 +684,7 @@ async function route(req: Req, res: Res): Promise<void> {
       const count = body.count;
       if (!isFiniteNumber(count)) throw new ApiError(400, 'bad-request');
       const botIds = await ensureBots(db, 9);
-      const changed = await devAddDummyGuildMembers(db, uid, botIds, count);
+      const changed = await devAddDummyGuildMembers(withTransaction, uid, botIds, count);
       sendOk(res, {
         ok: true,
         msg: count >= 0
@@ -910,7 +910,17 @@ async function route(req: Req, res: Res): Promise<void> {
         sendDomainFail(res, 'no-guild', '소속 길드가 없어 길드 채팅을 보낼 수 없습니다.');
         return;
       }
-      const senderUid = staff ? uid : (await ensureBots(db, 1))[0];
+      let senderUid: string;
+      if (staff) {
+        senderUid = uid;
+      } else {
+        const bots = await ensureBots(db, 1);
+        if (bots.length === 0) {
+          sendDomainFail(res, 'no-bot', '사용 가능한 테스트 봇 계정이 없습니다.');
+          return;
+        }
+        senderUid = bots[0];
+      }
       const safeText = typeof text === 'string' && text.trim().length > 0 ? text.trim() : '[QA] 테스트 채팅 메시지';
       const inserted = await devInsertTestChat(db, senderUid, typedChannel, guildId, safeText, nowISO);
       try {
@@ -944,7 +954,7 @@ async function route(req: Req, res: Res): Promise<void> {
       const p = await presenceOf(uid).catch(() => null);
       try {
         broadcastCatchFx(uid, { fishId: 'tuna', form: 'variant' });
-        if (p && isKnownLocation({ kind: 'region', id: p.region })) {
+        if (bots[0] && p && isKnownLocation({ kind: 'region', id: p.region })) {
           const pos = p.bob ?? { x: p.x, y: p.y };
           notifyUser(uid, {
             t: 'catchFx',
