@@ -3,6 +3,7 @@
 import { sql } from 'drizzle-orm';
 import type { Executor } from '../_db/client.js';
 import type { SlowHttpRequest } from '../_server/httpMetrics.js';
+import { readIdleSettleMetrics, type IdleSettleMetricsSnapshot } from '../_server/idleQueue.js';
 import { evaluateOpsAlerts, type OpsAlert } from '../_server/opsAlerts.js';
 import { readHttpMetrics, type HttpMetricsCounts } from './httpMetrics.js';
 import { readWsMetrics, type WsMetricsCounts, type WsMetricsDayRow } from './wsMetrics.js';
@@ -20,6 +21,7 @@ export interface OpsHealthOptions {
   slowRequests: readonly SlowHttpRequest[];
   recentHttp?: HttpMetricsCounts | null;
   recentWs?: WsMetricsCounts | null;
+  idleSettle?: IdleSettleMetricsSnapshot | null;
   runtime?: {
     uptimeSec: number;
     rssMb: number;
@@ -55,6 +57,7 @@ export interface OpsHealthReport {
     summary: WsMetricsCounts;
     daily: WsMetricsDayRow[];
   };
+  idleSettle?: IdleSettleMetricsSnapshot;
   slowRequests: SlowHttpRequest[];
   alerts: OpsAlert[];
 }
@@ -92,11 +95,12 @@ export async function readOpsHealth(
   pool: PoolStatsSource | null | undefined,
   opts: OpsHealthOptions,
 ): Promise<OpsHealthReport> {
-  const [httpReport, wsReport, dbSizeBytes, activeConnections] = await Promise.all([
+  const [httpReport, wsReport, dbSizeBytes, activeConnections, idleSettle] = await Promise.all([
     readHttpMetrics(db, opts.days),
     readWsMetrics(db, opts.days),
     readDbSizeBytes(db),
     readActiveConnections(db),
+    opts.idleSettle !== undefined ? Promise.resolve(opts.idleSettle) : readIdleSettleMetrics(),
   ]);
 
   const mem = process.memoryUsage();
@@ -127,6 +131,7 @@ export async function readOpsHealth(
       max: poolMax,
     },
     ws: alertWs,
+    idleSettle,
   });
 
   return {
@@ -145,6 +150,7 @@ export async function readOpsHealth(
       summary: wsReport.summary,
       daily: wsReport.daily,
     },
+    ...(idleSettle ? { idleSettle } : {}),
     slowRequests: opts.slowRequests.slice(0, MAX_SLOW_LIST),
     alerts,
   };
