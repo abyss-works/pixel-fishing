@@ -306,4 +306,20 @@ describe('mergeAwaySummaries', () => {
     const earlier = mergeAwaySummaries({ ...s1, bagFullAfterMs: 20 * 60_000 }, s2)!;
     expect(earlier.bagFullAfterMs).toBe(20 * 60_000);
   });
+
+  it('앞 슬라이스에서 새 도감으로 등록된 어종이 뒤 슬라이스에서 더 큰 크기로 잡히면 newFish.maxSize가 갱신된다', () => {
+    const s1 = summarizeAway(
+      [catchAt(10, 'mackerel', { isNew: true, size: 18 })],
+      { from: T0, to: at(60), awayMs: HOUR },
+    );
+    const s2 = summarizeAway(
+      [catchAt(70, 'mackerel', { isNew: false, size: 34 })],
+      { from: at(60), to: at(120), awayMs: HOUR },
+    );
+    const merged = mergeAwaySummaries(s1, s2)!;
+    expect(merged.newFish).toEqual([
+      { fishId: 'mackerel', form: 'normal', rarity: 'common', maxSize: 34 },
+    ]);
+    expect(merged.maxSizes).toEqual({ 'mackerel:normal': 34 });
+  });
 });

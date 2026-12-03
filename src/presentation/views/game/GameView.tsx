@@ -91,6 +91,7 @@ import AwayNotice from '../overlays/away/AwayNotice';
 import AwayReportModal from '../overlays/away/AwayReportModal';
 import { awayLineText } from '../overlays/away/awayText';
 import { serverIdleAvailable, useAwayReport } from '../../../features/away/service/useAwayReport';
+import { createStopIdleDrainer } from '../../../features/away/service/idleDrain';
 import PresenceChip from '../overlays/live/PresenceChip';
 import ChatBar from '../overlays/live/ChatBar';
 import NoticeModal from '../overlays/live/NoticeModal';
@@ -254,6 +255,8 @@ export default function GameView(props: GameViewProps) {
   const [manageAccountOpen, setManageAccountOpen] = useState(false);
   const inviteReady = invite.code !== null && props.syncState === 'on' && !accountOpen && props.blocker == null;
   // 방치 결과 보고 — 돌아오거나 재접속하면 서버 방치 큐를 소모한 뒤 메시지 창에 한 줄, 알림 카드를 띄운다
+  const stopIdleDrainer = useMemo(() => createStopIdleDrainer(), []);
+  useEffect(() => () => { stopIdleDrainer.cancel(); }, [stopIdleDrainer]);
   const settleIdle = useCallback(async (keepActive: boolean) => {
     try {
       const res = await props.dispatch({ type: 'settleIdle', keepActive, supportsSlice: true });
@@ -470,6 +473,7 @@ export default function GameView(props: GameViewProps) {
   const ferryMove = async () => {
     if (!trip) return;
     const b = boardingOf(trip.to);
+    if (serverIdleAvailable && stopIdleDrainer.active) await stopIdleDrainer.waitUntilIdle();
     const settled = await settleAction(() => props.dispatch({ type: 'travel', to: { kind: 'region', id: b.region } }));
     if (settled.ok) {
       props.onPlace({ kind: 'region', id: b.region }, b.at);
@@ -542,6 +546,7 @@ export default function GameView(props: GameViewProps) {
   const runEventZoneMove = async () => {
     if (!eventTrip) return;
     if (eventTrip.mode === 'enter') {
+      if (serverIdleAvailable && stopIdleDrainer.active) await stopIdleDrainer.waitUntilIdle();
       const settled = await settleAction(() => props.dispatch({ type: 'enterEventZone', eventId: eventTrip.eventId }));
       if (settled.ok) {
         const pos = playerPosRef.current ?? props.entryPos;
@@ -655,7 +660,8 @@ export default function GameView(props: GameViewProps) {
           <Field key={scene.id} region={scene.id} game={game} dispatch={props.dispatch} setToast={props.setToast}
                  onScene={go} onLeaveEventZone={leaveEventZone} guest={isConfirmedGuest(props.account, props.accountChecked)} onGuestBlocked={onGuestBlocked} paused={encounter !== null || props.blocker != null}
                  initialPos={props.entryPos ?? undefined} playerPosRef={playerPosRef} placeSeq={props.placeSeq}
-                 locked={transitionLocked} statusSlot={statusSlot} catchSlot={catchSlot} uid={props.uid} saveVersion={props.saveVersion} />
+                 locked={transitionLocked} statusSlot={statusSlot} catchSlot={catchSlot} uid={props.uid} saveVersion={props.saveVersion}
+                 stopIdleDrainer={stopIdleDrainer} />
         )}
 
         <HudLayout game={game} bagBonus={bagBonus} scene={scene} log={log} covered={covered}

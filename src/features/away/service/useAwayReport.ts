@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { liveAvailable, readAwayReport, watchAway } from '../../../platform/api';
+import { liveAvailable, readAwayReport, restoreAwayLeft, watchAway } from '../../../platform/api';
 import { awayReportDue } from '../../../game/rules/away';
 import type { AwaySummary } from '../../../game/rules/away';
 import {
@@ -76,6 +76,7 @@ export function useAwayReport(
     let handledByReturn = false;
     const stop = watchAway(awayMs => {
       if (!awayReportDue(awayMs)) return;
+      const leftAtMs = Date.now() - awayMs;
       const keepActive = !initialWatchCheck;
       handledByReturn = true;
       bootSettledRef.current = true;
@@ -84,7 +85,12 @@ export function useAwayReport(
         let settled: AwaySummary | null = null;
         if (settleRef.current) {
           const outcome = await drainSettleIdle(keepActive, token);
-          if (token.cancelled || outcome.status !== 'done') return;
+          if (token.cancelled) return;
+          if (outcome.status === 'incomplete') {
+            restoreAwayLeft(leftAtMs);
+            return;
+          }
+          if (outcome.status !== 'done') return;
           settled = outcome.summary;
         }
         const fromEvents = await readAwayReport(awayMs).catch(() => null);
