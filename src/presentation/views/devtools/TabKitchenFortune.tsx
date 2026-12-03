@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { FortuneTier } from '../../../game/rules/fortune';
 import type { GameState } from '../../../game/rules/logic';
+import type { RarityId } from '../../../game/content/rarity';
 import type {
   DevAccountInfo,
   DevOverlayTarget,
@@ -21,15 +22,17 @@ import {
   fortuneScore,
 } from '../../../features/fortune/model/fortune';
 import Badge from '../../ui/Badge';
-import Button from '../../ui/Button';
-import Divider from '../../ui/Divider';
-import Field from '../../ui/Field';
-import Inset from '../../ui/Inset';
 import Note from '../../ui/Note';
-import PillButton from '../../ui/PillButton';
 import Select from '../../ui/Select';
 import TextInput from '../../ui/TextInput';
-import TitledCell from '../../ui/TitledCell';
+import {
+  DevChipButton,
+  DevChipRow,
+  DevLabel,
+  DevSection,
+  DevSubBlock,
+  matchesDevQuery,
+} from './DevSection';
 
 export interface TabKitchenFortuneProps {
   game: GameState;
@@ -42,7 +45,6 @@ export interface TabKitchenFortuneProps {
 }
 
 const ENERGY_STORED_UNIT = 10;
-
 const DEFAULT_SCORE_RANGE: readonly [number, number] = [81, 100];
 
 const FORTUNE_SCORE_BANDS: Readonly<Record<FortuneTier, Readonly<Record<3 | 5, readonly [number, number]>>>> = {
@@ -51,8 +53,22 @@ const FORTUNE_SCORE_BANDS: Readonly<Record<FortuneTier, Readonly<Record<3 | 5, r
   3: { 3: [97, 100], 5: [97, 100] },
 };
 
-function matchesKitchenQuery(text: string, q: string): boolean {
-  return !q || text.toLowerCase().includes(q);
+type ItemTone = 'dim' | 'accent' | 'epic' | 'gold';
+
+interface SingleItemOption {
+  id: string;
+  name: string;
+  group: 'energy' | 'lunch' | 'bait' | 'potion';
+  badgeLabel: string;
+  tone: ItemTone;
+  isEnergy: boolean;
+}
+
+function energyToneOf(rarity: RarityId): ItemTone {
+  if (rarity === 'legendary') return 'gold';
+  if (rarity === 'epic') return 'epic';
+  if (rarity === 'rare') return 'accent';
+  return 'dim';
 }
 
 function formatScreenEnergy(stored: number): string {
@@ -71,7 +87,7 @@ function formatSlotRemaining(endsAt: string): string {
   return min > 0 ? `${min}분 ${sec}초 남음` : `${sec}초 남음`;
 }
 
-function KitchenFortuneSlotRow({
+function KitchenSlotRow({
   slot,
   label,
   recipes,
@@ -94,11 +110,11 @@ function KitchenFortuneSlotRow({
 }) {
   const activeRecipe = activeId ? recipes.find(r => r.id === activeId) : undefined;
   return (
-    <Inset tone="deep" border={activeId ? 'gold' : 'line-dim'} className="p-2 flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-2 text-xs">
+    <div className="bg-bg border border-line-dim px-2.5 py-2 flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
         <span className="text-text font-medium">{label}</span>
         {activeId ? (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <Badge tone="gold" size="2xs">{activeRecipe?.name ?? activeId}</Badge>
             {activeEndsAt && (
               <span className="text-2xs text-text-dim">{formatSlotRemaining(activeEndsAt)}</span>
@@ -108,7 +124,7 @@ function KitchenFortuneSlotRow({
           <span className="text-2xs text-text-dim">비어 있음</span>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Select
           compact="sm"
           className="flex-1 min-w-32"
@@ -120,10 +136,7 @@ function KitchenFortuneSlotRow({
             <option key={r.id} value={r.id}>{r.name}</option>
           ))}
         </Select>
-        <Button
-          type="button"
-          size="xs"
-          variant="primary"
+        <DevChipButton
           disabled={busy || !picked}
           onClick={() =>
             void tools.runCommand(
@@ -133,29 +146,28 @@ function KitchenFortuneSlotRow({
             )}
         >
           장착
-        </Button>
-        <PillButton
-          type="button"
+        </DevChipButton>
+        <DevChipButton
           disabled={busy || !activeId}
           onClick={() =>
             void tools.runCommand('slots.set', { slot, remainingSec: 10 }, `${label} 만료 10초 전`)}
         >
-          만료 10초 전 당기기
-        </PillButton>
-        <PillButton
-          type="button"
+          10초 전
+        </DevChipButton>
+        <DevChipButton
+          variant="ghost"
           disabled={busy || !activeId}
           onClick={() =>
             void tools.runCommand('slots.set', { slot, itemId: null }, `${label} 해제`)}
         >
-          슬롯 해제
-        </PillButton>
+          해제
+        </DevChipButton>
       </div>
-    </Inset>
+    </div>
   );
 }
 
-/** 5구역: 부엌과 운세 — 생명의 기운·요리·비약, 조리 대기열·슬롯, 오늘의 운세 21종 & 점괘첩 */
+/** 5구역: 부엌과 운세 */
 export default function TabKitchenFortune({
   game,
   tools,
@@ -168,29 +180,61 @@ export default function TabKitchenFortune({
   const lunches = useMemo(() => DEV_RECIPES.filter(r => r.kind === 'lunch'), []);
   const baits = useMemo(() => DEV_RECIPES.filter(r => r.kind === 'bait'), []);
 
+  const singleItems = useMemo<readonly SingleItemOption[]>(() => [
+    ...DEV_ENERGIES.map(e => ({
+      id: e.id,
+      name: e.name,
+      group: 'energy' as const,
+      badgeLabel: e.name.replace(' 생명의 기운', ''),
+      tone: energyToneOf(e.rarity),
+      isEnergy: true,
+    })),
+    ...lunches.map(r => ({
+      id: r.id,
+      name: r.name,
+      group: 'lunch' as const,
+      badgeLabel: '도시락',
+      tone: 'dim' as const,
+      isEnergy: false,
+    })),
+    ...baits.map(r => ({
+      id: r.id,
+      name: r.name,
+      group: 'bait' as const,
+      badgeLabel: '미끼',
+      tone: 'accent' as const,
+      isEnergy: false,
+    })),
+    ...DEV_POTIONS.map(p => ({
+      id: p.id,
+      name: p.name,
+      group: 'potion' as const,
+      badgeLabel: '비약',
+      tone: 'gold' as const,
+      isEnergy: false,
+    })),
+  ], [lunches, baits]);
+
+  const [pickedItemId, setPickedItemId] = useState(() => DEV_ENERGIES[2]?.id ?? singleItems[0]?.id ?? '');
   const [lunchPick, setLunchPick] = useState(() => lunches[0]?.id ?? '');
   const [bait1Pick, setBait1Pick] = useState(() => baits[0]?.id ?? '');
   const [bait2Pick, setBait2Pick] = useState(() => baits[1]?.id ?? baits[0]?.id ?? '');
   const [fortuneKey, setFortuneKey] = useState(() => DEV_FORTUNES[0]?.key ?? 'fish:3');
   const [scoreRaw, setScoreRaw] = useState('');
 
-  const q = query.trim().toLowerCase();
-
-  const visibleLunches = useMemo(
-    () => lunches.filter(r => matchesKitchenQuery(`${r.name} ${r.id} 도시락`, q)),
-    [lunches, q],
-  );
-  const visibleBaits = useMemo(
-    () => baits.filter(r => matchesKitchenQuery(`${r.name} ${r.id} 미끼`, q)),
-    [baits, q],
+  const selectedItem = useMemo(
+    () => singleItems.find(item => item.id === pickedItemId) ?? singleItems[0],
+    [singleItems, pickedItemId],
   );
 
   const today = currentGameDay(new Date().toISOString());
+  const primaryPotion = DEV_POTIONS[0];
+  const anyPotionActiveToday = DEV_POTIONS.some(p => game.potions[p.id] === today);
+
   const selectedFortune = useMemo(
     () => DEV_FORTUNES.find(f => f.key === fortuneKey) ?? DEV_FORTUNES[0],
     [fortuneKey],
   );
-
   const scoreRange = selectedFortune
     ? FORTUNE_SCORE_BANDS[selectedFortune.tier][selectedFortune.index]
     : DEFAULT_SCORE_RANGE;
@@ -206,6 +250,48 @@ export default function TabKitchenFortune({
     return { valid: true as const, value: n };
   }, [scoreRaw, scoreMin, scoreMax]);
 
+  const bulkKeywords = useMemo(
+    () => [
+      '재료 요리 일괄 지급 생명의 기운 일반 희귀 영웅 전설 도시락 미끼 비약 작은 바다 영약 당일 복용 해제 개별 품목',
+      ...DEV_ENERGIES.map(e => e.name),
+      ...DEV_RECIPES.map(r => r.name),
+      ...DEV_POTIONS.map(p => p.name),
+    ].join(' '),
+    [],
+  );
+  const cookingKeywords = '조리 상태 완료 5초 전 취소 대기열 버프 활성 슬롯 도시락 미끼 장착 해제 10초 전 구 미끼 환불 안내 창 영수증';
+  const fortuneKeywords = useMemo(
+    () => [
+      '오늘의 운세 점괘첩 21종 출석 달력 팝업 재열기 시딩 이력 비우기 점수',
+      ...DEV_FORTUNES.map(f => `${f.name} ${f.summary}`),
+    ].join(' '),
+    [],
+  );
+
+  const showBulk = matchesDevQuery(query, bulkKeywords);
+  const showCooking = matchesDevQuery(query, cookingKeywords);
+  const showFortune = matchesDevQuery(query, fortuneKeywords);
+
+  const runBatchGrant = (label: string, entries: readonly { id: string }[], count: number) => {
+    if (entries.length === 0) return;
+    const preset: DevPreset = {
+      id: `dev-kitchen-bulk-${label}`,
+      label,
+      hint: label,
+      zone: 'all',
+      tags: [],
+      plan: () => ({
+        ok: true,
+        steps: entries.map(entry => ({
+          kind: 'debug',
+          command: 'items.grant',
+          args: { itemId: entry.id, count },
+        })),
+      }),
+    };
+    void tools.runPreset(preset, { game });
+  };
+
   const setItemZero = async (itemId: string, label: string) => {
     const bounty = await tools.captureBounty();
     const nextItems = { ...game.items };
@@ -218,20 +304,40 @@ export default function TabKitchenFortune({
     );
   };
 
-  const grantBatch = (label: string, items: readonly DevRecipeCatalogItem[], count: number) => {
-    if (items.length === 0) return;
+  const cancelCooking = async () => {
+    if (!game.cooking && game.cookingQueue.length === 0) return;
+    if (!game.cooking) {
+      await tools.runCommand('cooking.set', { clearQueue: true }, '조리 대기열 취소');
+      return;
+    }
+    const bounty = await tools.captureBounty();
+    const nextSnapshot: GameState = { ...game, cooking: null, cookingQueue: [] };
+    await tools.runCommand(
+      'snapshot.restore',
+      bounty ? { snapshot: nextSnapshot, bounty } : { snapshot: nextSnapshot },
+      '진행 조리 및 대기열 취소',
+    );
+  };
+
+  const releaseAllPotions = () => {
+    if (DEV_POTIONS.length === 0) return;
+    if (DEV_POTIONS.length === 1) {
+      const p = DEV_POTIONS[0];
+      void tools.runCommand('potion.set', { id: p.id, active: false }, `${p.name} 당일 복용 해제`);
+      return;
+    }
     const preset: DevPreset = {
-      id: `dev-kitchen-bulk-${label}`,
-      label,
-      hint: label,
+      id: 'dev-kitchen-potion-release',
+      label: '당일 비약 해제',
+      hint: '당일 비약 복용 상태 해제',
       zone: 'all',
       tags: [],
       plan: () => ({
         ok: true,
-        steps: items.map(r => ({
+        steps: DEV_POTIONS.map(p => ({
           kind: 'debug',
-          command: 'items.grant',
-          args: { itemId: r.id, count },
+          command: 'potion.set',
+          args: { id: p.id, active: false },
         })),
       }),
     };
@@ -246,315 +352,273 @@ export default function TabKitchenFortune({
       if (collapse) onAutoCollapse();
       return;
     }
-    tools.pushLog(false, `오버레이 브리지 미연결 (${target})`);
+    tools.pushLog(false, `오버레이 브리지가 연결되어 있지 않습니다 (${target})`);
   };
 
   const cookingRecipeName = game.cooking
     ? (DEV_RECIPES.find(r => r.id === game.cooking?.recipe)?.name ?? game.cooking.recipe)
     : null;
 
+  const selectedStock = selectedItem ? (game.items[selectedItem.id] ?? 0) : 0;
+
   return (
     <div className="flex flex-col gap-3">
-      {/* 1. 생명의 기운 · 요리 · 비약 */}
-      <TitledCell title="생명의 기운 · 요리 · 비약">
-        <Inset className="p-2.5 flex flex-col gap-2.5">
-          {/* 생명의 기운 4등급 */}
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs text-gold font-medium">생명의 기운 (화면 단위)</span>
-            <div className="grid grid-cols-1 gap-1.5">
-              {DEV_ENERGIES.map(energy => {
-                const stored = game.items[energy.id] ?? 0;
-                const tone =
-                  energy.rarity === 'legendary' ? 'gold'
-                    : energy.rarity === 'epic' ? 'mutation'
-                      : energy.rarity === 'rare' ? 'accent'
-                        : 'dim';
-                return (
-                  <Inset key={energy.id} tone="deep" border="line-dim" className="px-2 py-1.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <Badge tone={tone} size="xs">{energy.name.replace(' 생명의 기운', '')}</Badge>
-                      <span className="text-xs text-text">{formatScreenEnergy(stored)}</span>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <PillButton
-                        type="button"
-                        disabled={tools.busy}
-                        onClick={() =>
-                          void tools.runCommand('items.grant', { itemId: energy.id, count: 100 }, `${energy.name} +100`)}
-                      >
-                        +100
-                      </PillButton>
-                      <PillButton
-                        type="button"
-                        disabled={tools.busy}
-                        onClick={() =>
-                          void tools.runCommand('items.grant', { itemId: energy.id, count: 1000 }, `${energy.name} +1000`)}
-                      >
-                        +1000
-                      </PillButton>
-                      <PillButton
-                        type="button"
-                        disabled={tools.busy || stored <= 0}
-                        onClick={() => void setItemZero(energy.id, `${energy.name} 0으로 초기화`)}
-                      >
-                        0
-                      </PillButton>
-                    </div>
-                  </Inset>
-                );
-              })}
-            </div>
-          </div>
-
-          <Divider className="my-0" />
-
-          {/* 도시락 6종 */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-gold font-medium">도시락 ({visibleLunches.length}/{lunches.length}종)</span>
-              <Button
-                type="button"
-                size="xs"
+      {showBulk && (
+        <DevSection
+          title="재료와 요리 일괄 지급"
+          right={
+            <Badge tone={anyPotionActiveToday ? 'gold' : 'dim'} size="xs">
+              {anyPotionActiveToday ? '당일 비약 복용 중' : '당일 비약 미복용'}
+            </Badge>
+          }
+          hint="부엌 재료, 요리, 비약을 한 줄에서 바로 지급하거나 품목별로 수량을 맞출 수 있습니다."
+        >
+          <DevChipRow>
+            <DevChipButton
+              disabled={tools.busy}
+              onClick={() => runBatchGrant('생명의 기운 4등급 +100', DEV_ENERGIES, 100)}
+            >
+              생명의 기운 4등급 +100
+            </DevChipButton>
+            <DevChipButton
+              disabled={tools.busy}
+              onClick={() => runBatchGrant('도시락 6종 +5', lunches, 5)}
+            >
+              도시락 6종 +5
+            </DevChipButton>
+            <DevChipButton
+              disabled={tools.busy}
+              onClick={() => runBatchGrant('미끼 6종 +5', baits, 5)}
+            >
+              미끼 6종 +5
+            </DevChipButton>
+            {primaryPotion && (
+              <DevChipButton
                 disabled={tools.busy}
-                onClick={() => grantBatch('도시락 전체 +5', lunches, 5)}
+                onClick={() =>
+                  void tools.runCommand(
+                    'items.grant',
+                    { itemId: primaryPotion.id, count: 5 },
+                    `${primaryPotion.name} +5`,
+                  )}
               >
-                도시락 일괄 +5
-              </Button>
-            </div>
-            <div className="grid grid-cols-2 gap-1">
-              {visibleLunches.map(r => (
-                <Inset key={r.id} tone="deep" border="line-dim" className="px-2 py-1 flex items-center justify-between gap-1">
-                  <span className="text-2xs text-text truncate">
-                    {r.name} <b className="text-gold">({game.items[r.id] ?? 0})</b>
+                작은 바다 영약 +5
+              </DevChipButton>
+            )}
+            <DevChipButton
+              variant="ghost"
+              disabled={tools.busy || !anyPotionActiveToday}
+              onClick={releaseAllPotions}
+            >
+              당일 비약 해제
+            </DevChipButton>
+          </DevChipRow>
+
+          <DevChipRow className="text-2xs">
+            <DevLabel>기운 보유</DevLabel>
+            {DEV_ENERGIES.map(energy => (
+              <Badge key={energy.id} tone={energyToneOf(energy.rarity)} size="xs" inline>
+                <span>{energy.name.replace(' 생명의 기운', '')}</span>
+                <span className="pf-accent">{formatScreenEnergy(game.items[energy.id] ?? 0)}</span>
+              </Badge>
+            ))}
+          </DevChipRow>
+
+          {selectedItem && (
+            <DevSubBlock
+              title="개별 품목 지급"
+              right={
+                <Badge tone={selectedItem.tone} size="xs" inline>
+                  <span>{selectedItem.badgeLabel}</span>
+                  <span className="pf-accent">
+                    {selectedItem.isEnergy ? formatScreenEnergy(selectedStock) : `${selectedStock}개`}
                   </span>
-                  <PillButton
-                    type="button"
-                    disabled={tools.busy}
-                    onClick={() =>
-                      void tools.runCommand('items.grant', { itemId: r.id, count: 5 }, `${r.name} +5`)}
-                  >
-                    +5
-                  </PillButton>
-                </Inset>
-              ))}
-            </div>
-          </div>
-
-          {/* 미끼 6종 */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-gold font-medium">미끼 ({visibleBaits.length}/{baits.length}종)</span>
-              <Button
-                type="button"
-                size="xs"
-                disabled={tools.busy}
-                onClick={() => grantBatch('미끼 전체 +5', baits, 5)}
-              >
-                미끼 일괄 +5
-              </Button>
-            </div>
-            <div className="grid grid-cols-2 gap-1">
-              {visibleBaits.map(r => (
-                <Inset key={r.id} tone="deep" border="line-dim" className="px-2 py-1 flex items-center justify-between gap-1">
-                  <span className="text-2xs text-text truncate">
-                    {r.name} <b className="text-gold">({game.items[r.id] ?? 0})</b>
-                  </span>
-                  <PillButton
-                    type="button"
-                    disabled={tools.busy}
-                    onClick={() =>
-                      void tools.runCommand('items.grant', { itemId: r.id, count: 5 }, `${r.name} +5`)}
-                  >
-                    +5
-                  </PillButton>
-                </Inset>
-              ))}
-            </div>
-          </div>
-
-          <Divider className="my-0" />
-
-          {/* 비약 (작은 바다 영약) */}
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs text-gold font-medium">비약</span>
-            {DEV_POTIONS.map(potion => {
-              const stock = game.items[potion.id] ?? 0;
-              const activeToday = game.potions[potion.id] === today;
-              return (
-                <Inset
-                  key={potion.id}
-                  tone="deep"
-                  border={activeToday ? 'gold' : 'line-dim'}
-                  className="p-2 flex flex-col gap-1.5"
+                </Badge>
+              }
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Select
+                  compact="sm"
+                  className="flex-1 min-w-40"
+                  aria-label="개별 부엌 품목 선택"
+                  value={selectedItem.id}
+                  onChange={e => setPickedItemId(e.target.value)}
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-text font-medium">
-                      {potion.name} <span className="text-text-dim">({stock}개)</span>
-                    </span>
-                    <Badge tone={activeToday ? 'gold' : 'dim'} size="2xs">
-                      {activeToday ? '오늘 복용 활성' : '미복용'}
-                    </Badge>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1">
-                    <PillButton
-                      type="button"
-                      disabled={tools.busy}
-                      onClick={() =>
-                        void tools.runCommand('items.grant', { itemId: potion.id, count: 5 }, `${potion.name} +5 지급`)}
-                    >
-                      +5 지급
-                    </PillButton>
-                    <PillButton
-                      type="button"
-                      active={!activeToday}
-                      disabled={tools.busy}
-                      onClick={() =>
-                        void tools.runCommand('potion.set', { id: potion.id, active: false }, `${potion.name} 복용 해제`)}
-                    >
-                      오늘 복용 상태 해제
-                    </PillButton>
-                    <PillButton
-                      type="button"
-                      active={activeToday}
-                      disabled={tools.busy}
-                      onClick={() =>
-                        void tools.runCommand('potion.set', { id: potion.id, active: true }, `${potion.name} 복용 활성`)}
-                    >
-                      오늘 복용 활성
-                    </PillButton>
-                  </div>
-                </Inset>
-              );
-            })}
-          </div>
-        </Inset>
-      </TitledCell>
+                  <optgroup label="생명의 기운">
+                    {DEV_ENERGIES.map(e => (
+                      <option key={e.id} value={e.id}>
+                        {e.name} ({formatScreenEnergy(game.items[e.id] ?? 0)})
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="도시락">
+                    {lunches.map(r => (
+                      <option key={r.id} value={r.id}>
+                        {r.name} ({game.items[r.id] ?? 0}개)
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="미끼">
+                    {baits.map(r => (
+                      <option key={r.id} value={r.id}>
+                        {r.name} ({game.items[r.id] ?? 0}개)
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="비약">
+                    {DEV_POTIONS.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({game.items[p.id] ?? 0}개)
+                      </option>
+                    ))}
+                  </optgroup>
+                </Select>
+                <DevChipButton
+                  disabled={tools.busy}
+                  onClick={() =>
+                    void tools.runCommand(
+                      'items.grant',
+                      { itemId: selectedItem.id, count: selectedItem.isEnergy ? 10 : 1 },
+                      `${selectedItem.name} +1`,
+                    )}
+                >
+                  +1
+                </DevChipButton>
+                <DevChipButton
+                  disabled={tools.busy}
+                  onClick={() =>
+                    void tools.runCommand(
+                      'items.grant',
+                      { itemId: selectedItem.id, count: selectedItem.isEnergy ? 100 : 10 },
+                      `${selectedItem.name} +10`,
+                    )}
+                >
+                  +10
+                </DevChipButton>
+                <DevChipButton
+                  variant="ghost"
+                  disabled={tools.busy || selectedStock <= 0}
+                  onClick={() => void setItemZero(selectedItem.id, `${selectedItem.name} 0으로 초기화`)}
+                >
+                  0
+                </DevChipButton>
+              </div>
+            </DevSubBlock>
+          )}
+        </DevSection>
+      )}
 
-      {/* 2. 조리 대기열 & 활성 슬롯 & 구 미끼 환불 */}
-      <TitledCell title="조리 대기열 & 활성 슬롯">
-        <Inset className="p-2.5 flex flex-col gap-2">
-          <Inset tone="deep" border="line-dim" className="p-2 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-text-dim">
-                진행 조리: <b className="text-text">{cookingRecipeName ? `${cookingRecipeName} ×${game.cooking?.count}` : '없음'}</b>
-              </span>
-              <Badge tone={game.cookingQueue.length > 0 ? 'accent' : 'dim'} size="2xs">
-                대기열 {game.cookingQueue.length}건
+      {showCooking && (
+        <DevSection
+          title="조리 상태와 버프 슬롯"
+          right={
+            <div className="flex items-center gap-1.5">
+              <Badge tone={cookingRecipeName ? 'gold' : 'dim'} size="xs">
+                {cookingRecipeName ? `${cookingRecipeName} x${game.cooking?.count}` : '조리 없음'}
+              </Badge>
+              <Badge tone={game.cookingQueue.length > 0 ? 'accent' : 'dim'} size="xs">
+                대기 {game.cookingQueue.length}건
               </Badge>
             </div>
-            <div className="flex flex-wrap items-center gap-1">
-              <Button
-                type="button"
-                size="xs"
-                variant="primary"
-                disabled={tools.busy || !game.cooking}
-                onClick={() =>
-                  void tools.runCommand('cooking.set', { finishAll: true }, '조리 즉시 전체 완료')}
-              >
-                즉시 전체 완료
-              </Button>
-              <PillButton
-                type="button"
-                disabled={tools.busy || !game.cooking}
-                onClick={() =>
-                  void tools.runCommand('cooking.set', { almostDoneSec: 5 }, '조리 완료 5초 전 당기기')}
-              >
-                완료 5초 전 당기기
-              </PillButton>
-              <PillButton
-                type="button"
-                disabled={tools.busy || game.cookingQueue.length === 0}
-                onClick={() =>
-                  void tools.runCommand('cooking.set', { clearQueue: true }, '조리 대기열 비우기')}
-              >
-                대기열 비우기
-              </PillButton>
-            </div>
-          </Inset>
-
-          <KitchenFortuneSlotRow
-            slot="lunch"
-            label="도시락 슬롯"
-            recipes={lunches}
-            activeId={game.slots.lunch?.id ?? null}
-            activeEndsAt={game.slots.lunch?.endsAt ?? null}
-            picked={lunchPick}
-            onPick={setLunchPick}
-            busy={tools.busy}
-            tools={tools}
-          />
-          <KitchenFortuneSlotRow
-            slot="bait"
-            label="미끼 슬롯 1"
-            recipes={baits}
-            activeId={game.slots.bait?.id ?? null}
-            activeEndsAt={game.slots.bait?.endsAt ?? null}
-            picked={bait1Pick}
-            onPick={setBait1Pick}
-            busy={tools.busy}
-            tools={tools}
-          />
-          <KitchenFortuneSlotRow
-            slot="bait2"
-            label="미끼 슬롯 2"
-            recipes={baits}
-            activeId={game.slots.bait2?.id ?? null}
-            activeEndsAt={game.slots.bait2?.endsAt ?? null}
-            picked={bait2Pick}
-            onPick={setBait2Pick}
-            busy={tools.busy}
-            tools={tools}
-          />
-
-          <Divider className="my-0" />
-
-          {/* 구 미끼 환불 안내 창 */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-text-dim">구 미끼 환불 안내</span>
-              <Badge tone={game.baitRefund ? 'gold' : 'dim'} size="2xs">
-                {game.baitRefund ? `${game.baitRefund.gold.toLocaleString('ko-KR')}G 영수증` : '없음'}
-              </Badge>
-            </div>
-            <div className="flex items-center gap-1">
-              <PillButton
-                type="button"
+          }
+        >
+          <DevChipRow>
+            <DevChipButton
+              disabled={tools.busy || !game.cooking}
+              onClick={() =>
+                void tools.runCommand('cooking.set', { finishAll: true }, '조리 즉시 완료')}
+            >
+              조리 완료
+            </DevChipButton>
+            <DevChipButton
+              disabled={tools.busy || !game.cooking}
+              onClick={() =>
+                void tools.runCommand('cooking.set', { almostDoneSec: 5 }, '조리 완료 5초 전')}
+            >
+              완료 5초 전
+            </DevChipButton>
+            <DevChipButton
+              variant="ghost"
+              disabled={tools.busy || (!game.cooking && game.cookingQueue.length === 0)}
+              onClick={() => void cancelCooking()}
+            >
+              취소
+            </DevChipButton>
+            <DevChipButton
+              disabled={tools.busy}
+              onClick={() =>
+                void tools.runCommand('baitRefund.set', { active: true }, '구 미끼 환불 안내 창 주입')}
+            >
+              구 미끼 환불 안내 창
+            </DevChipButton>
+            {game.baitRefund && (
+              <DevChipButton
+                variant="ghost"
                 disabled={tools.busy}
                 onClick={() =>
-                  void tools.runCommand('baitRefund.set', { active: true }, '미끼 환불 영수증 주입')}
+                  void tools.runCommand('baitRefund.set', { active: false }, '구 미끼 환불 안내 제거')}
               >
-                환불 영수증 주입
-              </PillButton>
-              <PillButton
-                type="button"
-                disabled={tools.busy || !game.baitRefund}
-                onClick={() =>
-                  void tools.runCommand('baitRefund.set', { active: false }, '미끼 환불 영수증 제거')}
-              >
-                제거
-              </PillButton>
+                환불 안내 제거
+              </DevChipButton>
+            )}
+          </DevChipRow>
+
+          <DevSubBlock title="버프 슬롯 3칸">
+            <div className="flex flex-col gap-1.5">
+              <KitchenSlotRow
+                slot="lunch"
+                label="도시락 슬롯"
+                recipes={lunches}
+                activeId={game.slots.lunch?.id ?? null}
+                activeEndsAt={game.slots.lunch?.endsAt ?? null}
+                picked={lunchPick}
+                onPick={setLunchPick}
+                busy={tools.busy}
+                tools={tools}
+              />
+              <KitchenSlotRow
+                slot="bait"
+                label="미끼 슬롯 1"
+                recipes={baits}
+                activeId={game.slots.bait?.id ?? null}
+                activeEndsAt={game.slots.bait?.endsAt ?? null}
+                picked={bait1Pick}
+                onPick={setBait1Pick}
+                busy={tools.busy}
+                tools={tools}
+              />
+              <KitchenSlotRow
+                slot="bait2"
+                label="미끼 슬롯 2"
+                recipes={baits}
+                activeId={game.slots.bait2?.id ?? null}
+                activeEndsAt={game.slots.bait2?.endsAt ?? null}
+                picked={bait2Pick}
+                onPick={setBait2Pick}
+                busy={tools.busy}
+                tools={tools}
+              />
             </div>
-          </div>
-        </Inset>
-      </TitledCell>
+          </DevSubBlock>
+        </DevSection>
+      )}
 
-      {/* 3. 오늘의 운세 (21종) & 점괘첩 */}
-      <TitledCell title={`오늘의 운세 (${DEV_FORTUNES.length}종) & 점괘첩`}>
-        <Inset className="p-2.5 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-text-dim">
-              현재 운세:{' '}
-              <b className="text-gold">
-                {game.fortune
-                  ? `${fortuneName(game.fortune)} (${fortuneScore(game.fortune, accountInfo.uid ?? '')}점)`
-                  : '없음'}
-              </b>
-            </span>
-          </div>
-
-          <Field label="운세 선택 (21종)">
+      {showFortune && (
+        <DevSection
+          title="오늘의 운세와 점괘첩"
+          right={
+            <Badge tone={game.fortune ? 'gold' : 'dim'} size="xs">
+              {game.fortune
+                ? `${fortuneName(game.fortune)} (${fortuneScore(game.fortune, accountInfo.uid ?? '')}점)`
+                : '운세 없음'}
+            </Badge>
+          }
+          hint="운세 21종을 지정하고 점괘첩 수집 기록과 월별 출석을 바로 시험할 수 있습니다."
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
             <Select
               compact="sm"
+              className="flex-1 min-w-44"
               aria-label="오늘의 운세 선택"
               value={selectedFortune?.key ?? ''}
               onChange={e => setFortuneKey(e.target.value)}
@@ -565,26 +629,16 @@ export default function TabKitchenFortune({
                 </option>
               ))}
             </Select>
-          </Field>
-
-          <Field
-            label={`점수 직접 지정 (${scoreRange[0]}~${scoreRange[1]}, 비우면 자동)`}
-            error={!parsedScore.valid ? `${scoreRange[0]}~${scoreRange[1]} 사이의 정수를 입력하세요.` : undefined}
-          >
             <TextInput
               compact="sm"
+              className="w-24"
               inputMode="numeric"
               aria-label="운세 점수 입력"
-              placeholder={`예: ${scoreRange[0]}~${scoreRange[1]}`}
+              placeholder={`${scoreRange[0]}~${scoreRange[1]}점`}
               value={scoreRaw}
               onChange={e => setScoreRaw(e.target.value)}
             />
-          </Field>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              type="button"
-              size="sm"
+            <DevChipButton
               variant="primary"
               disabled={tools.busy || !selectedFortune || !parsedScore.valid}
               onClick={() => {
@@ -597,65 +651,67 @@ export default function TabKitchenFortune({
                 void tools.runCommand('fortune.set', args, `운세 적용 (${selectedFortune.name})`);
               }}
             >
-              즉시 적용
-            </Button>
-            <Button
-              type="button"
-              size="xs"
+              적용
+            </DevChipButton>
+          </div>
+
+          {!parsedScore.valid && (
+            <p className="text-2xs text-danger">
+              {scoreRange[0]}부터 {scoreRange[1]} 사이의 정수를 입력해 주세요.
+            </p>
+          )}
+
+          <DevChipRow>
+            <DevChipButton
               disabled={tools.busy}
               onClick={() => triggerOverlay('fortunePopup', true)}
             >
-              운세 팝업 다시 열기
-            </Button>
-            <Button
-              type="button"
-              size="xs"
+              운세 팝업 재열기
+            </DevChipButton>
+            <DevChipButton
               variant="ghost"
               disabled={tools.busy}
               onClick={() => triggerOverlay('fortuneCalendar', false)}
             >
               운세 달력 열기
-            </Button>
-          </div>
+            </DevChipButton>
+            <DevChipButton
+              disabled={tools.busy}
+              onClick={() =>
+                void tools.runQa({ op: 'fortune.seedMonth', days: 10 }, '월별 출석 시딩')}
+            >
+              월별 출석 시딩
+            </DevChipButton>
+            <DevChipButton
+              disabled={tools.busy}
+              onClick={() =>
+                void tools.runQa({ op: 'fortune.seedAll21' }, '점괘첩 21종 채우기')}
+            >
+              점괘첩 21종 채우기
+            </DevChipButton>
+            <DevChipButton
+              variant="ghost"
+              disabled={tools.busy}
+              onClick={() =>
+                void tools.runQa({ op: 'fortune.clearHistory' }, '운세 이력 비우기')}
+            >
+              운세 이력 비우기
+            </DevChipButton>
+          </DevChipRow>
 
-          <Divider className="my-0.5" />
+          {accountInfo.isGuest && (
+            <Note size="2xs" className="my-0">
+              운세 이력과 월별 출석 시딩은 정식 계정에서 서버에 저장됩니다.
+            </Note>
+          )}
+        </DevSection>
+      )}
 
-          <div className="flex flex-col gap-1">
-            <span className="text-xs text-text-dim">점괘첩 · 출석 시딩</span>
-            <div className="flex flex-wrap items-center gap-1">
-              <PillButton
-                type="button"
-                disabled={tools.busy}
-                onClick={() =>
-                  void tools.runQa({ op: 'fortune.seedMonth', days: 10 }, '이번 달 10일 출석 시딩')}
-              >
-                이번 달 10일 출석 시딩
-              </PillButton>
-              <PillButton
-                type="button"
-                disabled={tools.busy}
-                onClick={() =>
-                  void tools.runQa({ op: 'fortune.seedAll21' }, '점괘첩 21종 전체 수집')}
-              >
-                점괘첩 21종 전체 수집
-              </PillButton>
-              <PillButton
-                type="button"
-                disabled={tools.busy}
-                onClick={() =>
-                  void tools.runQa({ op: 'fortune.clearHistory' }, '운세 이력 비우기')}
-              >
-                운세 이력 비우기
-              </PillButton>
-            </div>
-            {accountInfo.isGuest && (
-              <Note size="2xs" className="my-0">
-                운세 이력 시딩은 서버 저장 계정에서 동작합니다.
-              </Note>
-            )}
-          </div>
-        </Inset>
-      </TitledCell>
+      {!showBulk && !showCooking && !showFortune && (
+        <p className="py-6 text-center text-xs text-text-dim">
+          검색 조건에 맞는 부엌과 운세 항목이 없습니다.
+        </p>
+      )}
     </div>
   );
 }

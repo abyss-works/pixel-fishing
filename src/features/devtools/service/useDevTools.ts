@@ -150,10 +150,10 @@ export function useDevTools(
     try {
       const r = await Promise.resolve(dispatchRef.current(action));
       if (r.status === 'ok') { push(true, label); return true; }
-      push(false, `${label} — ${REJECT_TEXT[r.error]}`);
+      push(false, `${label}: ${REJECT_TEXT[r.error]}`);
       return false;
     } catch (e) {
-      push(false, `${label} — ${formatDispatchError(e)}`);
+      push(false, `${label}: ${formatDispatchError(e)}`);
       return false;
     }
   };
@@ -221,18 +221,18 @@ export function useDevTools(
           }
           await invalidateQaCaches();
         }
-        const message = res.msg ? `${title} — ${res.msg}` : title;
+        const message = res.msg ? `${title}: ${res.msg}` : title;
         push(true, message);
         handlersRef.current.setToast?.(message);
         return res;
       }
-      const failMessage = `${title} — ${res.msg || res.error}`;
+      const failMessage = `${title}: ${res.msg || res.error}`;
       push(false, failMessage);
       handlersRef.current.setToast?.(failMessage);
       return res;
     } catch (e) {
       const msg = formatDispatchError(e);
-      const failMessage = `${title} — ${msg}`;
+      const failMessage = `${title}: ${msg}`;
       push(false, failMessage);
       handlersRef.current.setToast?.(failMessage);
       return { ok: false, error: 'network', msg };
@@ -254,7 +254,7 @@ export function useDevTools(
       push(ok, ok ? `${label} 이동` : `${label} 이동 불가`);
       return ok;
     } catch (e) {
-      push(false, `${label} 이동 — ${formatDispatchError(e)}`);
+      push(false, `${label} 이동: ${formatDispatchError(e)}`);
       return false;
     }
   };
@@ -270,16 +270,16 @@ export function useDevTools(
         const evRes = await api.dev.qa({ op: 'events.manage', kind: 'championship', action: 'create' });
         if (evRes.ok) {
           await invalidateQaCaches();
-          const message = evRes.msg ? `대회장 개설 — ${evRes.msg}` : '대회장 개설';
+          const message = evRes.msg ? `대회장 개설: ${evRes.msg}` : '대회장 개설';
           push(true, message);
         } else if (evRes.error !== 'db-required') {
-          const failMessage = `대회장 개설 — ${evRes.msg || evRes.error}`;
+          const failMessage = `대회장 개설: ${evRes.msg || evRes.error}`;
           push(false, failMessage);
           handlersRef.current.setToast?.(failMessage);
           return false;
         }
       } catch (e) {
-        const failMessage = `대회장 개설 — ${formatDispatchError(e)}`;
+        const failMessage = `대회장 개설: ${formatDispatchError(e)}`;
         push(false, failMessage);
         handlersRef.current.setToast?.(failMessage);
         return false;
@@ -287,7 +287,7 @@ export function useDevTools(
     }
     const cb = handlersRef.current.onTeleportSpot;
     if (!cb) {
-      push(false, `${label} — 이동 콜백 없음`);
+      push(false, `${label}: 이동 콜백 없음`);
       return false;
     }
     try {
@@ -295,7 +295,7 @@ export function useDevTools(
       push(ok, ok ? `${label} 이동` : `${label} 이동 불가`);
       return ok;
     } catch (e) {
-      push(false, `${label} 이동 — ${formatDispatchError(e)}`);
+      push(false, `${label} 이동: ${formatDispatchError(e)}`);
       return false;
     }
   };
@@ -319,7 +319,7 @@ export function useDevTools(
             push(ok, ok ? `거점 이동 (${step.base})` : `거점 이동 실패 (${step.base})`);
             return ok;
           } catch (e) {
-            push(false, `거점 이동 (${step.base}) — ${formatDispatchError(e)}`);
+            push(false, `거점 이동 (${step.base}): ${formatDispatchError(e)}`);
             return false;
           }
         }
@@ -345,7 +345,7 @@ export function useDevTools(
           if (opts?.autoCollapse) handlersRef.current.onAutoCollapse?.();
         }
       } catch (e) {
-        push(false, `${label} — ${formatDispatchError(e)}`);
+        push(false, `${label}: ${formatDispatchError(e)}`);
       }
     });
   };
@@ -366,7 +366,7 @@ export function useDevTools(
           return r.result.bounty;
         }
       } catch (e) {
-        push(false, `스냅샷 수배 기록 조회 — ${formatDispatchError(e)}`);
+        push(false, `스냅샷 수배 기록 조회: ${formatDispatchError(e)}`);
       }
       return undefined;
     },
@@ -386,18 +386,18 @@ export function useDevTools(
     runPreset: (preset: DevPreset, ctx: PresetContext) =>
       guard(async () => {
         const plan = preset.plan(ctx);
-        if (!plan.ok) { push(false, `${preset.label} — ${plan.blocked}`); return; }
+        if (!plan.ok) { push(false, `${preset.label}: ${plan.blocked}`); return; }
         const needsAccount = plan.steps.some(
           step => (step.kind === 'teleportBase' && BASE_REGION[step.base] !== 'village')
             || (step.kind === 'action' && step.action.type === 'acceptQuest'),
         );
         if (needsAccount && !await ensureAccount()) {
-          push(false, `${preset.label} — 중단`);
+          push(false, `${preset.label}: 중단`);
           return;
         }
         let upgradedBoat = false;
         for (const step of groupPresetSteps(plan.steps)) {
-          if (!await runStep(step, preset.label, upgradedBoat)) { push(false, `${preset.label} — 중단`); return; }
+          if (!await runStep(step, preset.label, upgradedBoat)) { push(false, `${preset.label}: 중단`); return; }
           if (
             (step.kind === 'debug' && step.command === 'stats.set' && typeof step.args.boat === 'number')
             || (step.kind === 'debugBatch' && step.steps.some(s => s.command === 'stats.set' && typeof s.args?.boat === 'number'))
@@ -466,7 +466,7 @@ export function useDevTools(
       return runScenario(`${spotName} 파워 (${mode})`, async () => {
         const curGame = resolveGame(gameOverride);
         if (!curGame) {
-          push(false, `${spotName} 파워 계산 실패 — 현재 게임 상태 없음`);
+          push(false, `${spotName} 파워 계산 실패: 현재 게임 상태 없음`);
           return false;
         }
         const plan = spotPowerPlan(curGame, spotId, mode);
@@ -483,7 +483,7 @@ export function useDevTools(
         if (!await ensureAccount()) return false;
         const pityOk = await send(
           { type: 'debug', command: 'namedPity.set', args: { questId, wounds, fails } },
-          `${named?.name ?? questId} 결투 조건 설정 (상처 ${wounds}·실패 ${fails})`,
+          `${named?.name ?? questId} 결투 조건 설정 (상처 ${wounds}, 실패 ${fails})`,
         );
         if (!pityOk) return false;
         const qaRes = await execQa(
@@ -598,7 +598,7 @@ export function useDevTools(
         if (ACCOUNT_OVERLAY_TARGETS.has(target) && !await ensureAccount()) return false;
         const bridge = handlersRef.current.bridgeRef?.current;
         if (!bridge) {
-          push(false, `오버레이 열기 실패 (${target}) — 화면 브리지 미연결`);
+          push(false, `오버레이 열기 실패 (${target}): 화면 브리지 미연결`);
           return false;
         }
         bridge.openOverlay(target, arg);

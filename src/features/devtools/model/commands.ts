@@ -102,7 +102,7 @@ const devArtifactOrAllOptions = (): DevOption[] => [
 ];
 
 const boatOptions = (): DevOption[] =>
-  BOATS.map(b => ({ value: String(b.tier), label: `${b.tier} · ${b.name}` }));
+  BOATS.map(b => ({ value: String(b.tier), label: `${b.tier}단계 ${b.name}` }));
 
 const namedOptions = (): DevOption[] => [
   { value: 'all', label: `전체 네임드 (${NAMED.length}종)` },
@@ -110,13 +110,13 @@ const namedOptions = (): DevOption[] => [
 ];
 
 const itemOptions = (): DevOption[] => [
-  { value: ENERGY_ITEM_IDS.common, label: '기운 · 일반 생명의 기운' },
-  { value: ENERGY_ITEM_IDS.rare, label: '기운 · 희귀 생명의 기운' },
-  { value: ENERGY_ITEM_IDS.epic, label: '기운 · 영웅 생명의 기운' },
-  { value: ENERGY_ITEM_IDS.legendary, label: '기운 · 전설 생명의 기운' },
-  ...RECIPES.map(r => ({ value: r.id, label: `${r.kind === 'lunch' ? '도시락' : '미끼'} · ${r.name}` })),
-  ...POTIONS.map(p => ({ value: p.id, label: `비약 · ${p.name}` })),
-  ...ARTIFACTS.map(a => ({ value: a.materialId, label: `재료 · ${a.materialName} (${a.name})` })),
+  { value: ENERGY_ITEM_IDS.common, label: '기운: 일반 생명의 기운' },
+  { value: ENERGY_ITEM_IDS.rare, label: '기운: 희귀 생명의 기운' },
+  { value: ENERGY_ITEM_IDS.epic, label: '기운: 영웅 생명의 기운' },
+  { value: ENERGY_ITEM_IDS.legendary, label: '기운: 전설 생명의 기운' },
+  ...RECIPES.map(r => ({ value: r.id, label: `${r.kind === 'lunch' ? '도시락' : '미끼'}: ${r.name}` })),
+  ...POTIONS.map(p => ({ value: p.id, label: `비약: ${p.name}` })),
+  ...ARTIFACTS.map(a => ({ value: a.materialId, label: `재료: ${a.materialName} (${a.name})` })),
 ];
 
 const hatOptions = (): DevOption[] => [
@@ -129,21 +129,21 @@ const hatOptions = (): DevOption[] => [
 
 const counterKeyOptions = (): DevOption[] => {
   const base: DevOption[] = [
-    ...ACHIEVEMENT_COUNTER_KEYS.map(k => ({ value: k, label: `기본 · ${k}` })),
-    { value: 'manual.total', label: '수동 · 전체 포획 (manual.total)' },
-    { value: 'manual.legendary.total', label: '수동 · 전설 포획 (manual.legendary.total)' },
-    { value: 'manual.variant.total', label: '수동 · 돌연변이 포획 (manual.variant.total)' },
+    ...ACHIEVEMENT_COUNTER_KEYS.map(k => ({ value: k, label: `기본 / ${k}` })),
+    { value: 'manual.total', label: '수동 / 전체 포획 (manual.total)' },
+    { value: 'manual.legendary.total', label: '수동 / 전설 포획 (manual.legendary.total)' },
+    { value: 'manual.variant.total', label: '수동 / 돌연변이 포획 (manual.variant.total)' },
   ];
   const zoneOpts: DevOption[] = ZONE_IDS.flatMap(z => {
     const label = zoneById(z)?.shortName ?? z;
     return [
-      { value: `manual.total.${z}`, label: `수동 구역 · ${label} 전체 (manual.total.${z})` },
-      { value: `manual.variant.${z}`, label: `수동 구역 · ${label} 변이 (manual.variant.${z})` },
+      { value: `manual.total.${z}`, label: `수동 구역 / ${label} 전체 (manual.total.${z})` },
+      { value: `manual.variant.${z}`, label: `수동 구역 / ${label} 변이 (manual.variant.${z})` },
     ];
   });
   const legOpts: DevOption[] = FISH.filter(f => f.rarity === 'legendary').map(f => ({
     value: `manual.legendary.${f.id}`,
-    label: `수동 전설 · ${f.name} (manual.legendary.${f.id})`,
+    label: `수동 전설 / ${f.name} (manual.legendary.${f.id})`,
   }));
   return [...base, ...zoneOpts, ...legOpts];
 };
@@ -157,7 +157,7 @@ const fishOptions = (): DevOption[] =>
   FISH.map(f => {
     const z = topZoneOfSpot(f.spot);
     const zLabel = z ? (zoneById(z)?.shortName ?? z) : f.spot;
-    return { value: f.id, label: `${f.name} (${zLabel} · ${RARITY[f.rarity].name})` };
+    return { value: f.id, label: `${f.name} (${zLabel}, ${RARITY[f.rarity].name})` };
   });
 
 /** 거점 메타 목록 */
@@ -201,7 +201,7 @@ export const devNamedLocations = (): DevNamedLocation[] =>
       name: n.name,
       zone,
       spot: n.spot ?? null,
-      place: spotLabel ? `${zoneLabel} · ${spotLabel} 전용` : `${zoneLabel} 전역`,
+      place: spotLabel ? `${zoneLabel} (${spotLabel} 전용)` : `${zoneLabel} 전역`,
     };
   });
 
@@ -224,7 +224,7 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
   },
   {
     id: 'items.grant', group: 'gear', label: '아이템 지급',
-    hint: '기운은 화면 단위(1 = 개체 1마리분), 요리·재료는 개수 그대로 지급한다.',
+    hint: '기운은 화면 단위(1 = 개체 1마리분), 요리와 재료는 개수 그대로 지급한다.',
     params: [
       { key: 'itemId', label: '아이템', kind: 'select', options: itemOptions, defaultValue: ENERGY_ITEM_IDS.common, required: true },
       { key: 'count', label: '수량', kind: 'int', placeholder: '1' },
@@ -235,14 +235,14 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
     hint: '진행 중인 조리의 대기 시간을 끝내고 보관함으로 옮긴다.', params: [],
   },
   {
-    id: 'artifact.set', group: 'gear', label: '유물·레벨 설정',
+    id: 'artifact.set', group: 'gear', label: '유물 레벨 설정',
     hint: '레벨 0은 회수, 1~5는 보유 및 레벨 설정(전설은 Lv1 고정).',
     params: [
       { key: 'artifact', label: '유물', kind: 'select', options: devArtifactOrAllOptions, defaultValue: 'all', required: true },
       {
         key: 'level', label: '레벨', kind: 'select', defaultValue: '5', required: true,
         options: () => [
-          { value: '0', label: '0 · 미보유(회수)' },
+          { value: '0', label: '0 (미보유 회수)' },
           { value: '1', label: 'Lv1' },
           { value: '2', label: 'Lv2' },
           { value: '3', label: 'Lv3' },
@@ -253,7 +253,7 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
     ],
   },
   {
-    id: 'hat.set', group: 'gear', label: '모자 해금·회수',
+    id: 'hat.set', group: 'gear', label: '모자 해금 및 회수',
     hint: `모자 ${HATS.length}종 또는 전체를 해금하거나 회수한다.`,
     params: [
       { key: 'hat', label: '모자', kind: 'select', options: hatOptions, defaultValue: 'all', required: true },
@@ -268,7 +268,7 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
   },
   {
     id: 'bag.spawn', group: 'gear', label: '가방 개체 생성',
-    hint: '고른 어종·폼·크기의 물고기를 가방에 넣는다.',
+    hint: '고른 어종, 폼, 크기의 물고기를 가방에 넣는다.',
     params: [
       { key: 'fishId', label: '어종', kind: 'select', options: fishOptions, defaultValue: FISH[0]?.id, required: true },
       {
@@ -303,7 +303,7 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
     ],
   },
   {
-    id: 'achievement.evaluate', group: 'gear', label: '업적 재평가·상태 지정',
+    id: 'achievement.evaluate', group: 'gear', label: '업적 재평가 및 상태 지정',
     hint: '업적을 현재 상태로 재평가하거나 수령 가능/완료/초기화 상태로 둔다.',
     params: [
       { key: 'id', label: '업적', kind: 'select', options: achievementOptions, defaultValue: 'all', required: true },
@@ -322,7 +322,7 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
   // ---- 도감·네임드 ----
   {
     id: 'dex.fill', group: 'dex', label: '도감 채우기',
-    hint: '마을 포함 구역 또는 전체 도감을 일반·돌연변이·대어·네임드 기준으로 채운다.',
+    hint: '마을 포함 구역 또는 전체 도감을 일반, 돌연변이, 대어, 네임드 기준으로 채운다.',
     params: [
       { key: 'zone', label: '구역', kind: 'select', options: devAllZoneOptions, defaultValue: 'all', required: true },
       {
@@ -334,7 +334,7 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
         ],
       },
       { key: 'big', label: '대어(월척) 기준 크기 설정', kind: 'bool', defaultValue: false },
-      { key: 'includeNamed', label: '네임드 도감·토벌 기록 포함', kind: 'bool', defaultValue: true },
+      { key: 'includeNamed', label: '네임드 도감 및 토벌 기록 포함', kind: 'bool', defaultValue: true },
     ],
   },
   {
@@ -342,7 +342,7 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
     hint: '지정 구역 또는 전체 도감 records 행을 지운다.',
     params: [
       { key: 'zone', label: '구역', kind: 'select', options: devAllZoneOptions, defaultValue: 'village', required: true },
-      { key: 'includeNamed', label: '네임드 도감·토벌 기록 포함', kind: 'bool', defaultValue: false },
+      { key: 'includeNamed', label: '네임드 도감 및 토벌 기록 포함', kind: 'bool', defaultValue: false },
     ],
   },
   {
@@ -407,37 +407,37 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
   // ---- 전용 QA 스튜디오 UI 제어 명령 ----
   {
     id: 'cooking.set', group: 'gear', label: '조리 상태 조정',
-    hint: '진행 중 조리 완료·완료 직전 이동·대기열 비우기를 수행한다.',
+    hint: '진행 중 조리 완료, 완료 직전 이동, 대기열 비우기를 수행한다.',
     params: [],
     hiddenInForm: true,
   },
   {
     id: 'slots.set', group: 'gear', label: '요리 슬롯 설정',
-    hint: '도시락·미끼 슬롯을 장착·해제하거나 남은 시간을 조정한다.',
+    hint: '도시락과 미끼 슬롯을 장착하거나 해제하고 남은 시간을 조정한다.',
     params: [],
     hiddenInForm: true,
   },
   {
-    id: 'outfit.set', group: 'gear', label: '의상 해금·착용',
+    id: 'outfit.set', group: 'gear', label: '의상 해금 및 착용',
     hint: '의상 보유 목록과 착용 상태를 바꾼다.',
     params: [],
     hiddenInForm: true,
   },
   {
-    id: 'costume.set', group: 'gear', label: '코스튬 해금·착용',
+    id: 'costume.set', group: 'gear', label: '코스튬 해금 및 착용',
     hint: '전신 코스튬 보유 목록과 착용 상태를 바꾼다.',
     params: [],
     hiddenInForm: true,
   },
   {
-    id: 'boatSkin.set', group: 'gear', label: '배 스킨 해금·착용',
+    id: 'boatSkin.set', group: 'gear', label: '배 스킨 해금 및 착용',
     hint: '배 스킨 보유 목록과 착용 상태를 바꾼다.',
     params: [],
     hiddenInForm: true,
   },
   {
     id: 'look.set', group: 'gear', label: '외형 설정',
-    hint: '웃옷·바지 색상 및 보유 외형을 적용한다.',
+    hint: '웃옷과 바지 색상 및 보유 외형을 적용한다.',
     params: [],
     hiddenInForm: true,
   },
@@ -473,13 +473,13 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
   },
   {
     id: 'pity.set', group: 'dex', label: '어종 천장 설정',
-    hint: '어종 천장 누적을 거의 도달·도달·초기화한다.',
+    hint: '어종 천장 누적을 거의 도달, 도달, 초기화 상태로 설정한다.',
     params: [],
     hiddenInForm: true,
   },
   {
-    id: 'namedPity.set', group: 'bounty', label: '네임드 천장·상처 설정',
-    hint: '오늘 네임드 조우 천장·실패·상처를 조정한다.',
+    id: 'namedPity.set', group: 'bounty', label: '네임드 천장 및 상처 설정',
+    hint: '오늘 네임드 조우 천장, 실패, 상처를 조정한다.',
     params: [],
     hiddenInForm: true,
   },

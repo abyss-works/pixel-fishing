@@ -18,7 +18,7 @@ export interface DevSnapshotEntry {
 
 export function formatSnapshotSummary(state: GameState): string {
   const dex = dexSpeciesCount(state);
-  return `배 ${state.boat} · Lv.${state.rod} · ${state.gold.toLocaleString('ko-KR')}G · 도감 ${dex}종 · 가방 ${state.bag.length}`;
+  return `배 ${state.boat} / Lv.${state.rod} / ${state.gold.toLocaleString('ko-KR')}G / 도감 ${dex}종 / 가방 ${state.bag.length}`;
 }
 
 export function buildSnapshotEntry(

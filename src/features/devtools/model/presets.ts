@@ -58,7 +58,7 @@ function namedReady(quest: BountyQuest): DevPreset {
   return {
     id: `named-ready:${quest.id}`,
     label: `${name} 네임드 직전`,
-    hint: `${area} 항구로 이동해 클리어·진행·흔적을 정리하고 도감을 채운 뒤 네임드를 수주하고 강제 조우를 건다.`,
+    hint: `${area} 항구로 이동해 클리어, 진행, 흔적을 정리하고 도감을 채운 뒤 네임드를 수주하고 강제 조우를 건다.`,
     zone,
     tags: ['네임드', name, area],
     plan: ({ game }) => {
@@ -102,8 +102,8 @@ function relicReady(artifact: Artifact): DevPreset {
 export const STAGE_PRESETS: readonly DevPreset[] = [
   {
     id: 'starter-pond',
-    label: '초반 · 마을 연못 스타터',
-    hint: '배 0단계(맨발)·낚싯대 Lv1·명성 0·골드 500으로 정확히 맞추고 집으로 이동한다.',
+    label: '초반: 마을 연못 스타터',
+    hint: '배 0단계(맨발), 낚싯대 Lv1, 명성 0, 골드 500으로 정확히 맞추고 집으로 이동한다.',
     zone: 'village',
     tags: ['스타터', '초반', '마을', '연못', '초기', '하향'],
     plan: () => ({
@@ -116,8 +116,8 @@ export const STAGE_PRESETS: readonly DevPreset[] = [
   },
   {
     id: 'mid-indian-kitchen',
-    label: '중반 · 인도양 부엌 해금',
-    hint: '배 5단계(증기선)·낚싯대 Lv26·골드 1천만·기운 4종·대표 도시락/미끼를 세팅하고 콜롬보항으로 이동한다.',
+    label: '중반: 인도양 부엌 해금',
+    hint: '배 5단계(증기선), 낚싯대 Lv26, 골드 1천만, 기운 4종, 대표 도시락/미끼를 세팅하고 콜롬보항으로 이동한다.',
     zone: 'indian',
     tags: ['중반', '인도양', '콜롬보', '부엌', '요리', '기운', '미끼', '도시락'],
     plan: () => ({
@@ -142,8 +142,8 @@ export const STAGE_PRESETS: readonly DevPreset[] = [
   },
   {
     id: 'late-arctic-icebreaker',
-    label: '후반 · 북극해 극지쇄빙선',
-    hint: '배 10단계(극지쇄빙선)·낚싯대 Lv77·골드 50억·기운 4종·비약·북극해 도감을 세팅하고 니올레순항으로 이동한다.',
+    label: '후반: 북극해 극지쇄빙선',
+    hint: '배 10단계(극지쇄빙선), 낚싯대 Lv77, 골드 50억, 기운 4종, 비약, 북극해 도감을 세팅하고 니올레순항으로 이동한다.',
     zone: 'arctic',
     tags: ['후반', '북극해', '니올레순', '스발바르', '그린란드', '극지쇄빙선', 'QA'],
     plan: () => ({
@@ -170,8 +170,8 @@ export const STAGE_PRESETS: readonly DevPreset[] = [
   },
   {
     id: 'all-clear',
-    label: '엔드 · 전 구역 완주 풀세팅',
-    hint: `배 ${MAX_BOAT}단계·낚싯대 Lv80·명성 400만·전체 ${FISH.length}종 도감·네임드 ${NAMED.length}종·유물 ${ARTIFACTS.length}종 Lv5·전 치장을 해금하고 니올레순항으로 이동한다.`,
+    label: '엔드: 전 구역 완주 풀세팅',
+    hint: `배 ${MAX_BOAT}단계, 낚싯대 Lv80, 명성 400만, 전체 ${FISH.length}종 도감, 네임드 ${NAMED.length}종, 유물 ${ARTIFACTS.length}종 Lv5, 전 치장을 해금하고 니올레순항으로 이동한다.`,
     zone: 'all',
     tags: ['완주', '엔드', '전체', '도감', '네임드', '유물', '모자', '코스튬', '배스킨', '북극해'],
     plan: () => ({
@@ -200,7 +200,7 @@ const QA_PRESETS: readonly DevPreset[] = [
   {
     id: 'qa-v020-package',
     label: 'v0.20.0 신콘텐츠 QA 패키지',
-    hint: '배 9단계·낚싯대 Lv65·골드 10억·기운 4종·요리·북대서양 도감 채우기 후 리스본항으로 이동한다.',
+    hint: '배 9단계, 낚싯대 Lv65, 골드 10억, 기운 4종, 요리, 북대서양 도감 채우기 후 리스본항으로 이동한다.',
     zone: 'northatlantic',
     tags: ['v0.20.0', '북대서양', '리스본', '아조레스', '버뮤다', 'QA', '신콘텐츠'],
     plan: () => ({
@@ -227,7 +227,7 @@ const QA_PRESETS: readonly DevPreset[] = [
   {
     id: 'qa-southatlantic-package',
     label: '남대서양(1-5) QA 패키지',
-    hint: '배 8단계·낚싯대 Lv55·골드 5억·남대서양 도감을 세팅하고 월비스베이항으로 이동한다.',
+    hint: '배 8단계, 낚싯대 Lv55, 골드 5억, 남대서양 도감을 세팅하고 월비스베이항으로 이동한다.',
     zone: 'southatlantic',
     tags: ['남대서양', '월비스베이', '용승대', '세인트헬레나', 'QA'],
     plan: () => ({
@@ -246,8 +246,8 @@ const QA_PRESETS: readonly DevPreset[] = [
   },
   {
     id: 'qa-cooking-full',
-    label: '요리·기운 풀 세팅',
-    hint: '요리 해금(배 5단계)·기운 4종·대표 도시락/미끼를 채우고 집으로 이동한다.',
+    label: '요리와 기운 풀 세팅',
+    hint: '요리 해금(배 5단계), 기운 4종, 대표 도시락/미끼를 채우고 집으로 이동한다.',
     zone: 'indian',
     tags: ['요리', '기운', '부엌', '미끼', '도시락', '달빛'],
     plan: () => ({
@@ -272,8 +272,8 @@ const QA_PRESETS: readonly DevPreset[] = [
   },
   {
     id: 'qa-dex-complete-all',
-    label: '전 구역 도감·네임드·유물 완주',
-    hint: `전체 ${FISH.length}종 일반/돌연변이(대어)·네임드 ${NAMED.length}종·유물 ${ARTIFACTS.length}종 Lv5를 한 번에 연다.`,
+    label: '전 구역 도감, 네임드, 유물 완주',
+    hint: `전체 ${FISH.length}종 일반/돌연변이(대어), 네임드 ${NAMED.length}종, 유물 ${ARTIFACTS.length}종 Lv5를 한 번에 연다.`,
     zone: 'all',
     tags: ['도감', '돌연변이', '네임드', '유물', '업적', '전체'],
     plan: () => ({
@@ -288,7 +288,7 @@ const QA_PRESETS: readonly DevPreset[] = [
   {
     id: 'qa-village-complete',
     label: '마을 도감(일반+변이) 완주',
-    hint: `마을 ${VILLAGE_FISH_COUNT}종의 일반·돌연변이(대어) 도감을 채우고 집으로 이동한다.`,
+    hint: `마을 ${VILLAGE_FISH_COUNT}종의 일반과 돌연변이(대어) 도감을 채우고 집으로 이동한다.`,
     zone: 'village',
     tags: ['마을', '연못', '강', '도감'],
     plan: () => ({

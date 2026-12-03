@@ -3,14 +3,11 @@ import type { GameState } from '../../../game/rules/logic';
 import type { DevBountySnapshot } from '../../../game/rules/debug';
 import type { DevSnapshotEntry } from '../../../features/devtools/model/snapshots';
 import { useDevSnapshots } from '../../../features/devtools/service/useDevSnapshots';
-import Button from '../../ui/Button';
-import Inset from '../../ui/Inset';
-import Note from '../../ui/Note';
-import Panel from '../../ui/Panel';
+import Badge from '../../ui/Badge';
 import TextInput from '../../ui/TextInput';
+import { DevChipButton, DevChipRow, DevSection } from './DevSection';
 
-// 원클릭 테스트 스냅샷 — 현재 상태(도감·가방·전시·토벌·수배 진행·도전권·업적 카운터)를 로컬에 백업하고,
-// 테스트 뒤 snapshot.restore 명령으로 정규화 표까지 한 트랜잭션으로 복원한다.
+// 원클릭 테스트 스냅샷: 현재 상태를 로컬에 백업하고 복원 명령으로 되돌린다.
 export default function SnapshotPanel({ game, busy, onRestore, onSaved, onCaptureBounty }: {
   game: GameState;
   busy: boolean;
@@ -33,38 +30,55 @@ export default function SnapshotPanel({ game, busy, onRestore, onSaved, onCaptur
   };
 
   return (
-    <Panel title="원클릭 테스트 스냅샷 (최대 5개)" className="gap-2">
-      <Note size="2xs" className="my-0">
-        테스트 전에 현재 계정을 백업해 두면, 복원 시 도감·가방·토벌 기록·업적 카운터까지 한 번에 되돌린다.
-      </Note>
-      <div className="flex items-center gap-2">
-        <TextInput value={label}
-                   placeholder="스냅샷 이름 (선택)"
-                   aria-label="스냅샷 이름"
-                   onChange={e => setLabel(e.target.value)} />
-        <Button size="sm" disabled={busy} onClick={handleSave}>현재 상태 저장</Button>
+    <DevSection
+      title="원클릭 테스트 스냅샷"
+      right={<Badge tone={snapshots.length > 0 ? 'accent' : 'dim'} size="xs">{snapshots.length} / 5개</Badge>}
+      hint="테스트 전 현재 계정을 저장해 두면 도감, 가방, 토벌 기록, 업적 카운터까지 한 번에 되돌릴 수 있습니다."
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <TextInput
+          compact="sm"
+          className="flex-1 min-w-36"
+          value={label}
+          placeholder="스냅샷 이름 (선택)"
+          aria-label="스냅샷 이름"
+          onChange={e => setLabel(e.target.value)}
+        />
+        <DevChipButton disabled={busy} onClick={handleSave}>
+          현재 상태 저장
+        </DevChipButton>
       </div>
+
       {snapshots.length === 0 ? (
-        <Note size="xs" className="my-0">저장된 스냅샷이 없다.</Note>
+        <p className="text-2xs text-text-dim">저장된 스냅샷이 없습니다.</p>
       ) : (
         <div className="flex flex-col gap-1.5">
           {snapshots.map(entry => (
-            <Inset key={entry.id} className="p-2 flex flex-col gap-1">
+            <div
+              key={entry.id}
+              className="bg-bg border border-line-dim px-2.5 py-2 flex flex-col gap-1"
+            >
               <div className="flex items-center justify-between gap-2">
                 <b className="text-xs text-gold truncate">{entry.label}</b>
-                <span className="text-2xs text-text-dim shrink-0">
+                <span className="text-2xs text-text-dim shrink-0 pf-accent">
                   {entry.savedAt.slice(5, 16).replace('T', ' ')}
                 </span>
               </div>
-              <span className="text-2xs text-text-dim">{entry.summary}</span>
-              <div className="flex items-center gap-1.5 justify-end">
-                <Button size="sm" disabled={busy} onClick={() => onRestore(entry)}>복원</Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => remove(entry.id)}>삭제</Button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-2xs text-text-dim min-w-0 flex-1">{entry.summary}</span>
+                <DevChipRow className="shrink-0">
+                  <DevChipButton disabled={busy} onClick={() => onRestore(entry)}>
+                    복원
+                  </DevChipButton>
+                  <DevChipButton variant="ghost" disabled={busy} onClick={() => remove(entry.id)}>
+                    삭제
+                  </DevChipButton>
+                </DevChipRow>
               </div>
-            </Inset>
+            </div>
           ))}
         </div>
       )}
-    </Panel>
+    </DevSection>
   );
 }

@@ -33,7 +33,7 @@ const renderPanel = (env: string, extraProps: Partial<Parameters<typeof DevTools
 
 const showStudio = (env: string, extraProps: Partial<Parameters<typeof DevTools>[0]> = {}) => {
   const res = renderPanel(env, extraProps);
-  fireEvent.click(screen.getByRole('button', { name: '개발 도구' }));
+  fireEvent.click(screen.getByRole('button', { name: '스튜디오 F9' }));
   return res;
 };
 
@@ -61,13 +61,14 @@ describe('개발 도구 운영 가드', () => {
 describe('4종 모드 전환 · 단축키 · 도킹', () => {
   it('런처 클릭·F9·Esc로 스튜디오 ↔ 미니 QA 바 ↔ 접힘 상태를 전환한다', () => {
     renderPanel('preview');
-    // 초기 collapsed: 열쇠 런처만 노출
-    expect(screen.getByRole('button', { name: '개발 도구' })).toBeInTheDocument();
+    // 초기 mini: 상단 미니 QA 바 즉시 노출
+    expect(screen.getByRole('region', { name: '미니 QA 바' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: '테스트 스튜디오' })).toBeNull();
 
-    // F9 -> studio 열림
+    // F9 -> studio 열림 (상단 미니 QA 바 공존)
     fireEvent.keyDown(document, { key: 'F9' });
     expect(screen.getByRole('dialog', { name: '테스트 스튜디오' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '미니 QA 바' })).toBeInTheDocument();
     expect(localStorage.getItem(PANEL_MODE_KEY)).toBe('studio');
 
     // F9 -> mini 바 전환
@@ -85,7 +86,7 @@ describe('4종 모드 전환 · 단축키 · 도킹', () => {
     expect(screen.queryByRole('dialog', { name: '테스트 스튜디오' })).toBeNull();
     expect(screen.getByRole('region', { name: '미니 QA 바' })).toBeInTheDocument();
 
-    // 미니 바 접기 -> collapsed 런처 복귀
+    // 미니 바 접기 -> collapsed 칩 복귀
     fireEvent.click(screen.getByRole('button', { name: '미니 바 접기' }));
     expect(screen.queryByRole('region', { name: '미니 QA 바' })).toBeNull();
     expect(screen.getByRole('button', { name: '개발 도구' })).toBeInTheDocument();
@@ -119,11 +120,11 @@ describe('8개 구역 탭 전환 및 핵심 기능', () => {
 
     const cases: [string, RegExp][] = [
       ['원클릭 시나리오', /핵심 QA 원클릭 시나리오/],
-      ['이동과 스탯', /스탯 · 명성 파워 보너스/],
+      ['이동과 스탯', /스탯과 명성 파워 보너스/],
       ['낚시와 방치', /방치 시뮬레이터/],
       ['수배와 유물', /네임드 결투 테스트기/],
-      ['부엌과 운세', /생명의 기운 · 요리 · 비약/],
-      ['옷장과 업적', /옷장 전체 제어/],
+      ['부엌과 운세', /재료와 요리 일괄 지급/],
+      ['옷장과 업적', /옷장과 외형 치장/],
       ['길드와 소셜', /길드 1인 샌드박스/],
       ['이벤트와 시스템', /라이브 이벤트 3종 샌드박스/],
     ];
@@ -188,7 +189,7 @@ describe('8개 구역 탭 전환 및 핵심 기능', () => {
     const select = screen.getByLabelText('오늘의 운세 선택') as HTMLSelectElement;
     expect(select.options).toHaveLength(21);
     fireEvent.change(select, { target: { value: 'grand-catch:5' } });
-    fireEvent.click(screen.getByRole('button', { name: '즉시 적용' }));
+    fireEvent.click(within(select.parentElement!).getByRole('button', { name: '적용' }));
     await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
       type: 'debug',
       command: 'fortune.set',
@@ -266,11 +267,11 @@ describe('8개 구역 탭 전환 및 핵심 기능', () => {
     })));
 
     // 계정 도구 3종
-    fireEvent.click(screen.getByRole('button', { name: '테스트 정식 계정 승격(약관 자동 동의)' }));
+    fireEvent.click(screen.getByRole('button', { name: '정식 계정 승격' }));
     await waitFor(() => expect(onAccountPromoted).toHaveBeenCalledWith('qa-stage@pixel-fishing.test'));
     expect(screen.getByLabelText('실행 기록')).toHaveTextContent('테스트 정식 계정 승격 (qa-stage@pixel-fishing.test)');
 
-    fireEvent.click(screen.getByRole('button', { name: '테스트 정식 계정 승격(약관 자동 동의)' }));
+    fireEvent.click(screen.getByRole('button', { name: '정식 계정 승격' }));
     await waitFor(() => expect(promoteSpy).toHaveBeenCalledTimes(2));
     expect(screen.getByLabelText('실행 기록')).toHaveTextContent('테스트 정식 계정 승격 실패: already permanent');
 
@@ -285,8 +286,8 @@ describe('8개 구역 탭 전환 및 핵심 기능', () => {
     // 평소에는 1줄 접힘 상태
     expect(screen.queryByLabelText('실행 기록 목록')).toBeNull();
 
-    // 펼치기 클릭 시 전체 로그 목록 표시
-    fireEvent.click(screen.getByRole('button', { name: '펼치기' }));
+    // 이력 버튼 클릭 시 전체 로그 목록 표시
+    fireEvent.click(screen.getByRole('button', { name: /^이력 \d+/ }));
     const logList = screen.getByLabelText('실행 기록 목록');
     expect(logList).toHaveTextContent('새 게스트 시작');
     expect(logList).toHaveTextContent('현재 계정 초기화 (v3)');
@@ -294,7 +295,7 @@ describe('8개 구역 탭 전환 및 핵심 기능', () => {
 
     // 비우기 클릭 시 0건으로 초기화
     fireEvent.click(screen.getByRole('button', { name: '비우기' }));
-    expect(screen.getByLabelText('실행 기록')).toHaveTextContent('0건');
+    expect(screen.getByLabelText('실행 기록')).toHaveTextContent('이력 0');
   });
 
   it('이사 코드 대화상자는 스튜디오 밖 devtools 층에 열리고 토스트는 해요체를 쓴다', async () => {
