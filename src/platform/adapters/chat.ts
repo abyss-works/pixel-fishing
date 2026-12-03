@@ -2,7 +2,7 @@
 // 차단 목록 읽기는 HTTP 상태·Retry-After를 유지한 AppError를 던져 상위 재시도 정책을 탄다.
 import { API_CONTRACT_VERSION, API_VERSION_HEADER } from '../../shared/lib/apiVersion';
 import {
-  networkError, notifyConsentRequired, readConsentRequired, throwConsentRequired, throwRequestFailure, unauthorizedError,
+  networkError, notifyConsentRequired, readConsentRequired, requestFailure, throwConsentRequired, throwRequestFailure, unauthorizedError,
 } from './requestFailure';
 
 /** 신고·차단이 실패한 이유. guest는 계정(이메일) 유저가 아니다, missing은 대상 메시지·계정이 없다 */
@@ -22,6 +22,7 @@ async function callChat<T>(path: string, init?: RequestInit): Promise<T | { erro
   } catch {
     return { error: 'failed' };
   }
+  if (res.status === 426) throw requestFailure(res, 'chat action failed');
   if (res.status === 403) {
     if (await readConsentRequired(res)) {
       notifyConsentRequired();

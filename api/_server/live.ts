@@ -26,6 +26,7 @@ import { topZoneOf, zoneById } from '../../src/game/content/zones.js';
 import type { ZoneId } from '../../src/game/content/zones.js';
 import { gameDayOf, gameDayStartISO } from '../../src/game/rules/time.js';
 import { LIVE_API_VERSION_PARAM } from '../../src/shared/lib/apiVersion.js';
+import { assertValidApiVersionConfig } from './clientBuild.js';
 import type { CatchFxPayload } from './livePresence.js';
 import { isPrerenderRequest } from './prerender.js';
 import type { SharedCooldown, SharedRateLimiter } from './rateLimit.js';
@@ -283,6 +284,7 @@ function reject503(socket: Duplex): void {
 
 /** HTTP 서버에 실시간 채널을 붙인다 */
 export function attachLive(server: Server, opts: LiveOptions): LiveServer {
+  assertValidApiVersionConfig();
   const idleMs = opts.idleMs ?? LIVE_IDLE_MS;
   const positionSaveMs = opts.positionSaveMs ?? POSITION_SAVE_MS;
   const maxConnectionsPerPod = opts.maxConnectionsPerPod ?? LIVE_MAX_CONNECTIONS_PER_POD;

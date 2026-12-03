@@ -59,8 +59,6 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
-            - name: API_CONTRACT_VERSION
-              value: "1"
             - name: MIN_SUPPORTED_API_VERSION
               value: "1"
           ports:

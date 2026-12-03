@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_VERSION } from '../../src/version.js';
 import {
   apiVersionGate,
+  assertValidApiVersionConfig,
   evaluateApiContractOnly,
   evaluateClientCompatibility,
   isApiVersionExemptPath,
@@ -17,7 +18,7 @@ function bumpVersion(ver: string, part: 'major' | 'minor' | 'patch', delta: numb
   return `${maj}.${min}.${pat + delta}`;
 }
 
-describe('resolveApiVersionConfig', () => {
+describe('resolveApiVersionConfig / assertValidApiVersionConfig', () => {
   it('환경 변수가 비어 있으면 기본값(current=1, min=1, minClientVersion=null)을 반환한다', () => {
     expect(resolveApiVersionConfig({})).toEqual({
       currentApiVersion: 1,
@@ -26,18 +27,44 @@ describe('resolveApiVersionConfig', () => {
     });
   });
 
-  it('MIN_SUPPORTED_API_VERSION이 생략되면 N-1 호환 기본값을 계산하고 current를 넘지 않게 제한한다', () => {
+  it('런타임 환경 변수 API_CONTRACT_VERSION은 컴파일된 계약 버전을 덮어쓰지 않는다', () => {
     expect(resolveApiVersionConfig({ API_CONTRACT_VERSION: '2' })).toEqual({
+      currentApiVersion: 1,
+      minSupportedApiVersion: 1,
+      minClientVersion: null,
+    });
+    expect(resolveApiVersionConfig({ API_CONTRACT_VERSION: '99' })).toEqual({
+      currentApiVersion: 1,
+      minSupportedApiVersion: 1,
+      minClientVersion: null,
+    });
+  });
+
+  it('MIN_SUPPORTED_API_VERSION이 생략되면 N-1 호환 기본값을 계산한다', () => {
+    expect(resolveApiVersionConfig({}, 2)).toEqual({
       currentApiVersion: 2,
       minSupportedApiVersion: 1,
       minClientVersion: null,
     });
-    expect(resolveApiVersionConfig({ API_CONTRACT_VERSION: '3' })).toEqual({
+    expect(resolveApiVersionConfig({}, 3)).toEqual({
       currentApiVersion: 3,
       minSupportedApiVersion: 2,
       minClientVersion: null,
     });
-    expect(resolveApiVersionConfig({ API_CONTRACT_VERSION: '2', MIN_SUPPORTED_API_VERSION: '5' })).toEqual({
+    expect(resolveApiVersionConfig({ MIN_SUPPORTED_API_VERSION: '  ' }, 3)).toEqual({
+      currentApiVersion: 3,
+      minSupportedApiVersion: 2,
+      minClientVersion: null,
+    });
+  });
+
+  it('MIN_SUPPORTED_API_VERSION이 비정수·0·음수이거나 현재 계약 버전을 넘으면 예외를 던진다', () => {
+    for (const raw of ['abc', '0', '-1', '1.5', '2']) {
+      expect(() => resolveApiVersionConfig({ MIN_SUPPORTED_API_VERSION: raw })).toThrow(/MIN_SUPPORTED_API_VERSION/);
+      expect(() => assertValidApiVersionConfig({ MIN_SUPPORTED_API_VERSION: raw })).toThrow(/MIN_SUPPORTED_API_VERSION/);
+    }
+    expect(() => resolveApiVersionConfig({ MIN_SUPPORTED_API_VERSION: '3' }, 2)).toThrow(/MIN_SUPPORTED_API_VERSION/);
+    expect(assertValidApiVersionConfig({ MIN_SUPPORTED_API_VERSION: '2' }, 2)).toEqual({
       currentApiVersion: 2,
       minSupportedApiVersion: 2,
       minClientVersion: null,
@@ -67,35 +94,30 @@ describe('evaluateClientCompatibility / staleClient', () => {
       expect(staleClient({ build: 'old-build', version: '0.0.1', apiVersion: '1' })).toBe(false);
     });
 
-    it('N-1 호환: API_CONTRACT_VERSION=2에서 MIN_SUPPORTED_API_VERSION 미설정 시 v1·v2 모두 통과한다', () => {
-      vi.stubEnv('DEPLOY_ENV', 'production');
-      vi.stubEnv('API_CONTRACT_VERSION', '2');
-      expect(evaluateClientCompatibility({ version: APP_VERSION, apiVersion: '1' })).toEqual({ ok: true });
-      expect(evaluateClientCompatibility({ version: APP_VERSION, apiVersion: '2' })).toEqual({ ok: true });
+    it('N-1 호환: currentApiVersion=2에서 MIN_SUPPORTED_API_VERSION 미설정 시 v1·v2 모두 통과한다', () => {
+      const env = { DEPLOY_ENV: 'production' };
+      expect(evaluateClientCompatibility({ version: APP_VERSION, apiVersion: '1' }, env, 2)).toEqual({ ok: true });
+      expect(evaluateClientCompatibility({ version: APP_VERSION, apiVersion: '2' }, env, 2)).toEqual({ ok: true });
       // 헤더 없는 이행기 열린 탭도 계약 버전 1로 취급해 통과한다
-      expect(evaluateClientCompatibility({ version: APP_VERSION })).toEqual({ ok: true });
+      expect(evaluateClientCompatibility({ version: APP_VERSION }, env, 2)).toEqual({ ok: true });
     });
 
-    it('호환 종료(cutover): API_CONTRACT_VERSION=2, MIN_SUPPORTED_API_VERSION=2이면 v1·생략은 api_version_unsupported로 거부하고 v2는 통과한다', () => {
-      vi.stubEnv('DEPLOY_ENV', 'production');
-      vi.stubEnv('API_CONTRACT_VERSION', '2');
-      vi.stubEnv('MIN_SUPPORTED_API_VERSION', '2');
+    it('호환 종료(cutover): currentApiVersion=2, MIN_SUPPORTED_API_VERSION=2이면 v1·생략은 api_version_unsupported로 거부하고 v2는 통과한다', () => {
+      const env = { DEPLOY_ENV: 'production', MIN_SUPPORTED_API_VERSION: '2' };
 
-      expect(evaluateClientCompatibility({ version: APP_VERSION, apiVersion: '1' })).toEqual({
+      expect(evaluateClientCompatibility({ version: APP_VERSION, apiVersion: '1' }, env, 2)).toEqual({
         ok: false,
         reason: 'api_version_unsupported',
         minApiVersion: 2,
         currentApiVersion: 2,
       });
-      expect(evaluateClientCompatibility({ version: APP_VERSION })).toEqual({
+      expect(evaluateClientCompatibility({ version: APP_VERSION }, env, 2)).toEqual({
         ok: false,
         reason: 'api_version_unsupported',
         minApiVersion: 2,
         currentApiVersion: 2,
       });
-      expect(staleClient({ version: APP_VERSION, apiVersion: '1' })).toBe(true);
-      expect(evaluateClientCompatibility({ version: APP_VERSION, apiVersion: '2' })).toEqual({ ok: true });
-      expect(staleClient({ version: APP_VERSION, apiVersion: '2' })).toBe(false);
+      expect(evaluateClientCompatibility({ version: APP_VERSION, apiVersion: '2' }, env, 2)).toEqual({ ok: true });
     });
 
     it('MIN_CLIENT_VERSION이 설정되면 미만 클라이언트 버전을 client_upgrade_required로 거부하고 이상은 통과한다', () => {
@@ -163,21 +185,20 @@ describe('evaluateClientCompatibility / staleClient', () => {
         serverVersion: APP_VERSION,
       });
 
-      vi.stubEnv('API_CONTRACT_VERSION', '2');
-      vi.stubEnv('MIN_SUPPORTED_API_VERSION', '2');
-      expect(evaluateClientCompatibility({ build: expectedBuild, version: APP_VERSION, apiVersion: '1' })).toEqual({
+      const cutoverEnv = { DEPLOY_ENV: 'preview', BUILD_ID: expectedBuild, MIN_SUPPORTED_API_VERSION: '2' };
+      expect(evaluateClientCompatibility({ build: expectedBuild, version: APP_VERSION, apiVersion: '1' }, cutoverEnv, 2)).toEqual({
         ok: false,
         reason: 'api_version_unsupported',
         minApiVersion: 2,
         currentApiVersion: 2,
       });
-      expect(evaluateClientCompatibility({ build: expectedBuild, version: APP_VERSION })).toEqual({
+      expect(evaluateClientCompatibility({ build: expectedBuild, version: APP_VERSION }, cutoverEnv, 2)).toEqual({
         ok: false,
         reason: 'api_version_unsupported',
         minApiVersion: 2,
         currentApiVersion: 2,
       });
-      expect(evaluateClientCompatibility({ build: expectedBuild, version: APP_VERSION, apiVersion: '2' })).toEqual({ ok: true });
+      expect(evaluateClientCompatibility({ build: expectedBuild, version: APP_VERSION, apiVersion: '2' }, cutoverEnv, 2)).toEqual({ ok: true });
     });
   });
 });
@@ -185,8 +206,8 @@ describe('evaluateClientCompatibility / staleClient', () => {
 describe('evaluateApiContractOnly / isApiVersionExemptPath / apiVersionGate', () => {
   it('evaluateApiContractOnly는 헤더 생략 시 1로 간주하고 최소 지원 버전과 비교한다', () => {
     expect(evaluateApiContractOnly(undefined, {})).toEqual({ ok: true });
-    expect(evaluateApiContractOnly('1', { API_CONTRACT_VERSION: '2' })).toEqual({ ok: true });
-    expect(evaluateApiContractOnly(undefined, { API_CONTRACT_VERSION: '2', MIN_SUPPORTED_API_VERSION: '2' })).toEqual({
+    expect(evaluateApiContractOnly('1', {}, 2)).toEqual({ ok: true });
+    expect(evaluateApiContractOnly(undefined, { MIN_SUPPORTED_API_VERSION: '2' }, 2)).toEqual({
       ok: false,
       reason: 'api_version_unsupported',
       minApiVersion: 2,
@@ -218,19 +239,32 @@ describe('evaluateApiContractOnly / isApiVersionExemptPath / apiVersionGate', ()
     expect(isApiVersionExemptPath('POST', '/api/friends')).toBe(false);
   });
 
-  it('apiVersionGate는 일반 API의 미지원 버전을 426 JSON으로 차단하고 제외 경로와 POST /api/action은 통과시킨다', () => {
-    const gate = apiVersionGate({ API_CONTRACT_VERSION: '2', MIN_SUPPORTED_API_VERSION: '2' });
-    const run = (method: string, path: string, headers: Record<string, string> = {}) => {
+  it('apiVersionGate는 일반 API에 Vary: x-api-version을 붙이고 미지원 버전을 426 JSON으로 차단하며 제외 경로와 POST /api/action은 통과시킨다', () => {
+    const gate = apiVersionGate({ MIN_SUPPORTED_API_VERSION: '2' }, 2);
+    const run = (
+      method: string,
+      path: string,
+      headers: Record<string, string> = {},
+      initialVary?: string,
+    ) => {
       let nextCalled = false;
       let statusCode = 0;
       let body: unknown = null;
+      const resHeaders: Record<string, string> = initialVary ? { vary: initialVary } : {};
+      const varyCalls: string[] = [];
       const req = { method, baseUrl: '/api', path: path.replace(/^\/api/, ''), headers };
       const res = {
+        vary(field: string) {
+          varyCalls.push(field);
+          return res;
+        },
+        getHeader(name: string) { return resHeaders[name.toLowerCase()]; },
+        setHeader(name: string, value: string) { resHeaders[name.toLowerCase()] = value; return res; },
         status(code: number) { statusCode = code; return res; },
         json(b: unknown) { body = b; return res; },
       };
       gate(req as never, res as never, () => { nextCalled = true; });
-      return { nextCalled, statusCode, body };
+      return { nextCalled, statusCode, body, varyCalls };
     };
 
     expect(run('GET', '/api/me', { 'x-api-version': '1' })).toEqual({
@@ -242,13 +276,33 @@ describe('evaluateApiContractOnly / isApiVersionExemptPath / apiVersionGate', ()
         currentApiVersion: 2,
         server: APP_VERSION,
       },
+      varyCalls: ['x-api-version'],
     });
-    expect(run('GET', '/api/me', { 'x-api-version': '2' }).nextCalled).toBe(true);
-    expect(run('GET', '/api/action').nextCalled).toBe(true);
-    expect(run('POST', '/api/action', { 'x-api-version': '1' }).nextCalled).toBe(true);
-    expect(run('POST', '/api/client-metrics').nextCalled).toBe(true);
-    expect(run('GET', '/api/guild-invites/ABCD2345').nextCalled).toBe(true);
-    expect(run('GET', '/api/widget/summary').nextCalled).toBe(true);
-    expect(run('GET', '/api/admin/live').nextCalled).toBe(true);
+    expect(run('GET', '/api/rank', { 'x-api-version': '2' })).toMatchObject({
+      nextCalled: true,
+      varyCalls: ['x-api-version'],
+    });
+    expect(run('GET', '/api/action')).toMatchObject({ nextCalled: true, varyCalls: [] });
+    expect(run('POST', '/api/action', { 'x-api-version': '1' })).toMatchObject({ nextCalled: true, varyCalls: [] });
+    expect(run('POST', '/api/client-metrics')).toMatchObject({ nextCalled: true, varyCalls: [] });
+    expect(run('GET', '/api/guild-invites/ABCD2345')).toMatchObject({ nextCalled: true, varyCalls: [] });
+    expect(run('GET', '/api/widget/summary')).toMatchObject({ nextCalled: true, varyCalls: [] });
+    expect(run('GET', '/api/admin/live')).toMatchObject({ nextCalled: true, varyCalls: [] });
+  });
+
+  it('apiVersionGate는 res.vary가 없는 응답 객체에서도 기존 Vary 헤더를 보존하며 x-api-version을 병합한다', () => {
+    const gate = apiVersionGate({});
+    const resHeaders: Record<string, string> = { vary: 'Accept-Encoding' };
+    let nextCalled = false;
+    const req = { method: 'GET', baseUrl: '/api', path: '/rank', headers: { 'x-api-version': '1' } };
+    const res = {
+      getHeader(name: string) { return resHeaders[name.toLowerCase()]; },
+      setHeader(name: string, value: string) { resHeaders[name.toLowerCase()] = value; return res; },
+      status() { return res; },
+      json() { return res; },
+    };
+    gate(req as never, res as never, () => { nextCalled = true; });
+    expect(nextCalled).toBe(true);
+    expect(resHeaders.vary).toBe('Accept-Encoding, x-api-version');
   });
 });

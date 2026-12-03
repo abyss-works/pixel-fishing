@@ -53,7 +53,7 @@ import { saveLastPosition } from '../_data/position.js';
 import { flushWsMetrics } from '../_data/wsMetrics.js';
 import { reportServerIssue } from '../observability.js';
 import { applyKeepAlive } from './keepAlive.js';
-import { apiVersionGate, staleClient } from './clientBuild.js';
+import { apiVersionGate, assertValidApiVersionConfig, staleClient } from './clientBuild.js';
 import { createClientMetrics, provideClientMetricsRecorder } from './clientMetrics.js';
 import { consentGate, liveConsentAdmit } from './consentGate.js';
 import { createDrainGuard } from './drain.js';
@@ -81,6 +81,7 @@ type NodeHandler = (req: never, res: never) => Promise<void>;
 
 const staticDir = fileURLToPath(new URL('../dist/', import.meta.url));
 const origin = new URL(process.env.BETTER_AUTH_URL as string).origin;
+assertValidApiVersionConfig();
 const podId = process.env.POD_NAME?.trim() || process.env.HOSTNAME?.trim() || randomUUID();
 const embeddedLive = embeddedLiveEnabled();
 const embeddedAdmin = process.env.ENABLE_EMBEDDED_ADMIN === 'true';

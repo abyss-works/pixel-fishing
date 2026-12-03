@@ -261,11 +261,13 @@ export async function signOutAccount(): Promise<void> {
   await authClient.signOut();
 }
 
+const OUTDATED_MSG = '새 버전이 배포되었어요. 새로고침한 뒤 다시 시도해 주세요.';
 // 본인 탈퇴 — 서버 함수(/api/account)가 계정 행과 인증 계정을 지운다. 지운 뒤 이 기기의 세션을 끝낸다
 const DELETE_MSG: Record<number, string> = {
   401: '로그인 정보를 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.',
   403: '관리자 계정은 여기서 삭제할 수 없어요.',
   404: '이미 삭제된 계정이에요.',
+  426: OUTDATED_MSG,
 };
 export async function deleteOwnAccount(): Promise<AuthResult> {
   if (!authClient) return NOT_CLOUD;
@@ -280,6 +282,7 @@ export async function deleteOwnAccount(): Promise<AuthResult> {
   } catch {
     return { ok: false, msg: '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
   }
+  if (res.status === 426) return { ok: false, msg: OUTDATED_MSG, code: 'outdated' };
   if (!res.ok) return { ok: false, msg: DELETE_MSG[res.status] ?? `잠시 뒤 다시 시도해 주세요. (${res.status})` };
   // 인증 계정이 이미 없어 서버 로그아웃이 실패할 수 있다 — 쿠키를 지우는 것이 목적이라 결과는 보지 않는다
   await authClient.signOut().catch(() => {});
@@ -331,6 +334,7 @@ export async function acceptAccountConsent(version: string): Promise<AcceptConse
     return { ok: false, code: 'network' };
   }
   if (!res.ok) {
+    if (res.status === 426) return { ok: false, code: 'outdated', status: 426 };
     const body = await res.json().catch(() => null) as { error?: unknown } | null;
     const bodyCode = typeof body?.error === 'string' ? body.error : undefined;
     if (res.status === 429) return { ok: false, code: bodyCode ?? 'rate-limited', status: 429 };

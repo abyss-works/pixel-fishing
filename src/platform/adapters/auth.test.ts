@@ -247,6 +247,33 @@ describe('계정 약관 상태 조회 및 수락', () => {
     });
   });
 
+  it('HTTP 426 응답은 deleteOwnAccount·acceptAccountConsent·getAccountConsent에서 outdated/새로고침 안내로 구분한다', async () => {
+    vi.stubEnv('VITE_CLOUD', '1');
+    vi.resetModules();
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'api_version_unsupported' }), {
+      status: 426,
+      headers: { 'content-type': 'application/json' },
+    }));
+    const { createHttpApi } = await import('./httpApi');
+    const auth = createHttpApi().auth;
+
+    await expect(auth.deleteAccount()).resolves.toEqual({
+      ok: false,
+      msg: '새 버전이 배포되었어요. 새로고침한 뒤 다시 시도해 주세요.',
+      code: 'outdated',
+    });
+    await expect(auth.acceptConsent('2026-11-25')).resolves.toEqual({
+      ok: false,
+      code: 'outdated',
+      status: 426,
+    });
+    await expect(auth.getAccountConsent()).rejects.toMatchObject({
+      name: 'AppError',
+      kind: 'outdated',
+      context: { status: 426 },
+    });
+  });
+
   it('localApi 스텁은 2026-11-25 수락 불필요 상태를 반환한다', async () => {
     const auth = createLocalApi().auth;
     await expect(auth.getAccountConsent()).resolves.toEqual({

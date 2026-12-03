@@ -409,6 +409,7 @@ class DevHttpError extends Error {
 }
 
 function devAccountError(status: number, code?: string): { msg: string; code?: string } {
+  if (status === 426) return { msg: '새 버전이 배포되었어요. 새로고침한 뒤 다시 시도해 주세요.', code: 'outdated' };
   if (status === 429) return { msg: RATE_LIMIT_MESSAGE, code: 'rate-limited' };
   if (status === 401) return { msg: '로그인 정보를 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.', code: code ?? 'unauthorized' };
   if (status === 403) return { msg: '스테이징 관리자 권한이 필요해요. 관리자 Google 계정으로 로그인한 뒤 다시 시도해 주세요.', code: code ?? 'forbidden' };

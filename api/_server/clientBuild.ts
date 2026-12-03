@@ -52,31 +52,53 @@ function compareSemver(
   return a[2] - b[2];
 }
 
-/** 환경 변수에서 현재 API 계약 버전, 최소 지원 계약 버전(기본 N-1), 선택적 최소 클라이언트 버전을 해석한다 */
-export function resolveApiVersionConfig(env: NodeJS.ProcessEnv = process.env): ApiVersionConfig {
-  const currentApiVersion = parseApiContractVersion(env.API_CONTRACT_VERSION) ?? API_CONTRACT_VERSION;
-  const rawMin = parseApiContractVersion(env.MIN_SUPPORTED_API_VERSION) ?? defaultMinSupportedApiVersion(currentApiVersion);
-  const minSupportedApiVersion = Math.min(rawMin, currentApiVersion);
+/** 환경 변수에서 최소 지원 계약 버전(기본 N-1)과 선택적 최소 클라이언트 버전을 해석한다. 현재 계약 버전은 컴파일 상수를 쓴다 */
+export function resolveApiVersionConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  currentApiVersion: number = API_CONTRACT_VERSION,
+): ApiVersionConfig {
+  const rawMinEnv = env.MIN_SUPPORTED_API_VERSION?.trim();
+  let minSupportedApiVersion: number;
+  if (rawMinEnv === undefined || rawMinEnv === '') {
+    minSupportedApiVersion = defaultMinSupportedApiVersion(currentApiVersion);
+  } else {
+    const parsedMin = parseApiContractVersion(rawMinEnv);
+    if (parsedMin === null || parsedMin > currentApiVersion) {
+      throw new Error(
+        `Invalid MIN_SUPPORTED_API_VERSION="${rawMinEnv}": expected an integer between 1 and ${currentApiVersion}`,
+      );
+    }
+    minSupportedApiVersion = parsedMin;
+  }
   const rawMinClient = env.MIN_CLIENT_VERSION?.trim();
   const minClientVersion = rawMinClient && parseSemver(rawMinClient) ? rawMinClient : null;
   return { currentApiVersion, minSupportedApiVersion, minClientVersion };
+}
+
+/** 서버 기동 시 API 계약 버전 환경 변수(MIN_SUPPORTED_API_VERSION)의 유효성을 즉시 검증한다 */
+export function assertValidApiVersionConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  currentApiVersion: number = API_CONTRACT_VERSION,
+): ApiVersionConfig {
+  return resolveApiVersionConfig(env, currentApiVersion);
 }
 
 /** API 계약 버전 헤더만 단독으로 판정한다. 헤더가 생략된 이행기 요청은 계약 버전 1로 본다 */
 export function evaluateApiContractOnly(
   apiVersion: string | string[] | undefined,
   env: NodeJS.ProcessEnv = process.env,
+  currentApiVersion: number = API_CONTRACT_VERSION,
 ): ApiContractCheckResult {
-  const { currentApiVersion, minSupportedApiVersion } = resolveApiVersionConfig(env);
+  const { currentApiVersion: current, minSupportedApiVersion } = resolveApiVersionConfig(env, currentApiVersion);
   if (apiVersion !== undefined) {
     const parsed = parseApiContractVersion(apiVersion);
     if (parsed === null || parsed < minSupportedApiVersion) {
-      return { ok: false, reason: 'api_version_unsupported', minApiVersion: minSupportedApiVersion, currentApiVersion };
+      return { ok: false, reason: 'api_version_unsupported', minApiVersion: minSupportedApiVersion, currentApiVersion: current };
     }
     return { ok: true };
   }
   if (1 < minSupportedApiVersion) {
-    return { ok: false, reason: 'api_version_unsupported', minApiVersion: minSupportedApiVersion, currentApiVersion };
+    return { ok: false, reason: 'api_version_unsupported', minApiVersion: minSupportedApiVersion, currentApiVersion: current };
   }
   return { ok: true };
 }
@@ -89,9 +111,10 @@ export function evaluateApiContractOnly(
 export function evaluateClientCompatibility(
   input: ClientBuild,
   env: NodeJS.ProcessEnv = process.env,
+  currentApiVersion: number = API_CONTRACT_VERSION,
 ): ClientCompatibilityResult {
   if (env.DEPLOY_ENV !== 'production') {
-    const contract = evaluateApiContractOnly(input.apiVersion, env);
+    const contract = evaluateApiContractOnly(input.apiVersion, env, currentApiVersion);
     if (!contract.ok) return contract;
     const expectedBuild = env.BUILD_ID ?? 'dev';
     if (firstHeader(input.build) !== expectedBuild) {
@@ -105,10 +128,10 @@ export function evaluateClientCompatibility(
     return { ok: false, reason: 'client_upgrade_required', serverVersion: APP_VERSION };
   }
 
-  const contract = evaluateApiContractOnly(input.apiVersion, env);
+  const contract = evaluateApiContractOnly(input.apiVersion, env, currentApiVersion);
   if (!contract.ok) return contract;
 
-  const { minClientVersion } = resolveApiVersionConfig(env);
+  const { minClientVersion } = resolveApiVersionConfig(env, currentApiVersion);
   if (minClientVersion !== null) {
     const minSemver = parseSemver(minClientVersion);
     if (minSemver && compareSemver(clientSemver, minSemver) < 0) {
@@ -144,12 +167,43 @@ export function isApiVersionExemptPath(method: string, path: string): boolean {
   return false;
 }
 
+function appendVaryHeader(
+  res: {
+    vary?: (field: string) => unknown;
+    getHeader?: (name: string) => number | string | string[] | undefined;
+    setHeader?: (name: string, value: string | string[]) => unknown;
+  },
+  header: string,
+): void {
+  if (typeof res.vary === 'function') {
+    res.vary(header);
+    return;
+  }
+  if (typeof res.setHeader !== 'function') return;
+  const existing = typeof res.getHeader === 'function' ? res.getHeader('vary') : undefined;
+  const rawList = Array.isArray(existing)
+    ? existing.join(',')
+    : typeof existing === 'string'
+      ? existing
+      : '';
+  const items = rawList
+    .split(',')
+    .map(v => v.trim())
+    .filter(Boolean);
+  if (items.some(v => v === '*' || v.toLowerCase() === header.toLowerCase())) return;
+  items.push(header);
+  res.setHeader('Vary', items.join(', '));
+}
+
 /**
  * `/api` 전역 계약 버전 검사 미들웨어.
  * 제외 경로와 `POST /api/action`(핸들러 내부에서 전체 클라이언트 호환성 판정 수행)을 제외한 모든 경로에서
- * 최소 지원 계약 버전 미만 요청을 426 `api_version_unsupported`로 차단한다.
+ * 공유 캐시 오염 방지를 위해 `Vary: x-api-version`을 붙이고, 최소 지원 계약 버전 미만 요청을 426 `api_version_unsupported`로 차단한다.
  */
-export function apiVersionGate(env?: NodeJS.ProcessEnv): RequestHandler {
+export function apiVersionGate(
+  env?: NodeJS.ProcessEnv,
+  currentApiVersion: number = API_CONTRACT_VERSION,
+): RequestHandler {
   return (req, res, next) => {
     const path = `${req.baseUrl}${req.path}`;
     const method = req.method.toUpperCase();
@@ -157,7 +211,8 @@ export function apiVersionGate(env?: NodeJS.ProcessEnv): RequestHandler {
       next();
       return;
     }
-    const verdict = evaluateApiContractOnly(req.headers[API_VERSION_HEADER], env ?? process.env);
+    appendVaryHeader(res, API_VERSION_HEADER);
+    const verdict = evaluateApiContractOnly(req.headers[API_VERSION_HEADER], env ?? process.env, currentApiVersion);
     if (!verdict.ok) {
       res.status(426).json({
         error: verdict.reason,

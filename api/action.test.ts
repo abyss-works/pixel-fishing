@@ -108,7 +108,7 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
       }
     });
 
-    it('운영: N-1 호환(API_CONTRACT_VERSION=2, 최소 지원 기본값 1)에서는 v1·v2 모두 통과한다', async () => {
+    it('운영: 런타임 API_CONTRACT_VERSION 환경 변수가 있어도 컴파일 상수 기준으로 v1·v2 요청을 통과시킨다', async () => {
       vi.stubEnv('DEPLOY_ENV', 'production');
       vi.stubEnv('API_CONTRACT_VERSION', '2');
       for (const apiVersion of ['1', '2']) {
@@ -122,21 +122,19 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
       }
     });
 
-    it('운영: 최소 지원 API 계약 버전 미만이면 426 api_version_unsupported를 반환한다', async () => {
+    it('운영: 잘못되었거나 최소 지원 API 계약 버전 미만이면 426 api_version_unsupported를 반환한다', async () => {
       vi.stubEnv('DEPLOY_ENV', 'production');
-      vi.stubEnv('API_CONTRACT_VERSION', '2');
-      vi.stubEnv('MIN_SUPPORTED_API_VERSION', '2');
       for (const headers of [
-        { 'x-client-version': APP_VERSION, 'x-api-version': '1' },
-        { 'x-client-version': APP_VERSION },
+        { 'x-client-version': APP_VERSION, 'x-api-version': '0' },
+        { 'x-client-version': APP_VERSION, 'x-api-version': 'abc' },
       ]) {
         const res = mkRes();
         await handler({ method: 'POST', headers } as never, res as never);
         expect(res.statusCode).toBe(426);
         expect(res.body).toEqual({
           error: 'api_version_unsupported',
-          minApiVersion: 2,
-          currentApiVersion: 2,
+          minApiVersion: 1,
+          currentApiVersion: 1,
           server: APP_VERSION,
         });
       }
@@ -166,18 +164,16 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
       expect(res.statusCode).toBe(426);
       expect(res.body).toEqual({ error: 'client_upgrade_required', version: APP_VERSION, server: APP_VERSION });
 
-      vi.stubEnv('API_CONTRACT_VERSION', '2');
-      vi.stubEnv('MIN_SUPPORTED_API_VERSION', '2');
       const res2 = mkRes();
       await handler({
         method: 'POST',
-        headers: { 'x-build-id': 'dev', 'x-client-version': APP_VERSION, 'x-api-version': '1' },
+        headers: { 'x-build-id': 'dev', 'x-client-version': APP_VERSION, 'x-api-version': '0' },
       } as never, res2 as never);
       expect(res2.statusCode).toBe(426);
       expect(res2.body).toEqual({
         error: 'api_version_unsupported',
-        minApiVersion: 2,
-        currentApiVersion: 2,
+        minApiVersion: 1,
+        currentApiVersion: 1,
         server: APP_VERSION,
       });
     });

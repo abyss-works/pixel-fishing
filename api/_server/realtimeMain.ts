@@ -17,7 +17,7 @@ import { flushWsMetrics } from '../_data/wsMetrics.js';
 import { database } from '../_db/client.js';
 import { reportServerIssue } from '../observability.js';
 import { afterResponse, settleAfterResponse } from './afterResponse.js';
-import { staleClient } from './clientBuild.js';
+import { assertValidApiVersionConfig, staleClient } from './clientBuild.js';
 import { liveConsentAdmit } from './consentGate.js';
 import { createDrainGuard } from './drain.js';
 import { applyKeepAlive } from './keepAlive.js';
@@ -30,6 +30,7 @@ import { checkStageLiveUpgrade } from './stageGate.js';
 import { createWsMetrics } from './wsMetrics.js';
 
 const origin = new URL(process.env.BETTER_AUTH_URL as string).origin;
+assertValidApiVersionConfig();
 const podId = process.env.POD_NAME?.trim() || randomUUID();
 
 const bus = createLiveBus();
