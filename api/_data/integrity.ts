@@ -7,7 +7,7 @@ import { catalogFishById } from '../../src/game/content/catalog.js';
 import { RARITY_ORDER, rarityShareOf } from '../../src/game/rules/logic.js';
 import type { RarityId } from '../../src/game/rules/logic.js';
 import type { SpotId } from '../../src/game/content/spots.js';
-import { emptyIntegrityState, sanitizeIntegrityState } from '../../src/game/rules/integrity.js';
+import { emptyIntegrityState, parseIntegrityConfig, sanitizeIntegrityState } from '../../src/game/rules/integrity.js';
 import type { IntegrityEvaluation, IntegrityState, ZoneDispersionSignal } from '../../src/game/rules/integrity.js';
 import { at } from './json.js';
 import { isCatchEventSql } from './telemetry.js';
@@ -135,6 +135,58 @@ export async function resetIntegrityState(db: Executor, uid: string, nowISO: str
 export async function deleteUserIntegrity(db: Executor, uid: string): Promise<void> {
   await db.execute(sql`delete from public.integrity_events where user_id = ${uid}`);
   await db.execute(sql`delete from public.integrity_states where user_id = ${uid}`);
+}
+
+/** 개발 전용 — 계정의 현재 가중치 단계·압력·표본 수를 읽는다 */
+export async function devGetIntegrity(
+  db: Executor,
+  uid: string,
+): Promise<{ stage: number; pressure: number; samples: number }> {
+  const { rows } = await db.execute<{ stage: number; pressure: number; samples: unknown }>(
+    sql`select stage, pressure, samples from public.integrity_states where user_id = ${uid}`,
+  );
+  if (rows.length === 0) return { stage: 0, pressure: 0, samples: 0 };
+  const row = rows[0];
+  return {
+    stage: Number(row.stage),
+    pressure: Number(row.pressure),
+    samples: Array.isArray(row.samples) ? row.samples.length : 0,
+  };
+}
+
+/** 개발 전용 — 계정의 가중치 구간(0·1·2)과 해당 구간의 압력을 즉시 설정한다 */
+export async function devSetIntegrityStage(
+  db: Executor,
+  uid: string,
+  stage: 0 | 1 | 2,
+  nowISO: string,
+): Promise<void> {
+  const config = parseIntegrityConfig(process.env.DRAW_WEIGHTING_CONFIG);
+  const pressure = stage === 0
+    ? 0
+    : stage === 1
+      ? (config ? config.midPressure : 1)
+      : (config ? config.highPressure : 2);
+  await db.execute(sql`insert into public.integrity_states (user_id, pressure, stage, samples, updated_at)
+    values (${uid}, ${pressure}, ${stage}, '[]'::jsonb, ${at(nowISO)})
+    on conflict (user_id) do update set
+      pressure = excluded.pressure,
+      stage = excluded.stage,
+      samples = '[]'::jsonb,
+      updated_at = excluded.updated_at`);
+}
+
+/** 개발 전용 — 계정의 가중치 상태와 이력을 단일 문장으로 초기화하는 SQL 조각 */
+export function devResetIntegrityFragment(uid: string): SQL {
+  return sql`with cleared_events as (
+    delete from public.integrity_events where user_id = ${uid}
+  )
+  delete from public.integrity_states where user_id = ${uid}`;
+}
+
+/** 개발 전용 — 계정의 가중치 상태와 이력을 초기화한다 */
+export async function devResetIntegrity(db: Executor, uid: string): Promise<void> {
+  await db.execute(devResetIntegrityFragment(uid));
 }
 
 export interface IntegrityStageAccount {

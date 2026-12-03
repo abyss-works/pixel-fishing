@@ -1,4 +1,4 @@
-// 개발 도구 20개 debug 명령 + debugBatch + debugSnapshot + 페이싱 면제의 실제 Postgres 영속화 및 재로딩 일치 회귀 테스트.
+// 개발 도구 37개 debug 명령 + debugBatch + debugSnapshot + 페이싱 면제의 실제 Postgres 영속화 및 재로딩 일치 회귀 테스트.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { artifactById } from '../src/game/content/artifacts.js';
 import { ENERGY_ITEM_IDS, toStoredEnergy } from '../src/game/content/cooking.js';
@@ -8,7 +8,7 @@ import { HATS } from '../src/game/content/wardrobe.js';
 import { DEBUG_COMMAND_IDS } from '../src/game/rules/debug.js';
 import { newState } from '../src/game/rules/logic.js';
 import type { GameState } from '../src/game/rules/logic.js';
-import { gameDayStartISO, previousGameDayISO } from '../src/game/rules/time.js';
+import { gameDayOf, gameDayStartISO, previousGameDayISO } from '../src/game/rules/time.js';
 import { database } from './_db/client.js';
 import { readSnapshotBounty } from './_data/bounty.js';
 import { readOwnBounty, readOwnState } from './_data/me.js';
@@ -86,11 +86,13 @@ describe('debug 페이싱 면제 & 운영 차단', () => {
   });
 });
 
-describe('20개 debug 명령 전수 DB 영속화 및 재로딩 일치', () => {
-  it('20개 전 debug 명령이 DB 테이블에 정확히 영속화되고 readOwnState로 재로딩 시 일치한다', async () => {
+describe('37개 debug 명령 전수 DB 영속화 및 재로딩 일치', () => {
+  it('37개 전 debug 명령이 DB 테이블에 정확히 영속화되고 readOwnState로 재로딩 시 일치한다', async () => {
     const uid = await seed({
       state: {
         cooking: { id: 'cook-debug-1', recipe: 'cook-lunch-rare', count: 2, bonus: [false, true], startedAt: NOW },
+        cookingQueue: [{ id: 'cook-debug-q1', recipe: 'cook-bait-night', count: 1, bonus: [false] }],
+        coupons: ['STATIC-TEST-1'],
         location: { kind: 'base', id: 'harbor' },
       },
     });
@@ -108,27 +110,34 @@ describe('20개 debug 명령 전수 DB 영속화 및 재로딩 일치', () => {
     executed.add('items.grant');
     expect((await call('items.grant', { itemId: ENERGY_ITEM_IDS.common, count: 15 })).status).toBe(200);
 
-    // 3. cooking.finish
+    // 3. cooking.set (완료 직전 시프트 + 대기열 비우기)
+    executed.add('cooking.set');
+    expect((await call('cooking.set', { almostDoneSec: 5, clearQueue: true })).status).toBe(200);
+    const afterCookingSet = await curData();
+    expect(afterCookingSet.cookingQueue).toEqual([]);
+    expect(Date.parse(afterCookingSet.cooking!.startedAt)).toBeLessThan(Date.parse(NOW));
+
+    // 4. cooking.finish
     executed.add('cooking.finish');
     expect((await call('cooking.finish')).status).toBe(200);
 
-    // 4. bag.spawn
+    // 5. bag.spawn
     executed.add('bag.spawn');
     expect((await call('bag.spawn', { fishId: 'carp', form: 'variant', big: true, count: 2 })).status).toBe(200);
 
-    // 5. bounty.grantMaterial
+    // 6. bounty.grantMaterial
     executed.add('bounty.grantMaterial');
     expect((await call('bounty.grantMaterial', { artifact: 'wreck-compass', count: 3 })).status).toBe(200);
 
-    // 6. dex.completeZone
+    // 7. dex.completeZone
     executed.add('dex.completeZone');
     expect((await call('dex.completeZone', { zone: 'pacific' })).status).toBe(200);
 
-    // 7. dex.fill (includeNamed: true — 일반·변이·네임드 모두 records에 채우며 오늘 한도 비소모)
+    // 8. dex.fill (includeNamed: true — 일반·변이·네임드 모두 records에 채우며 오늘 한도 비소모)
     executed.add('dex.fill');
     expect((await call('dex.fill', { zone: 'northatlantic', form: 'both', big: true, includeNamed: true })).status).toBe(200);
 
-    // 8. named.unlock (기본값: 오늘 일일 한도 비소모)
+    // 9. named.unlock (기본값: 오늘 일일 한도 비소모)
     executed.add('named.unlock');
     expect((await call('named.unlock', { namedId: 'leviathan' })).status).toBe(200);
 
@@ -147,26 +156,130 @@ describe('20개 debug 명령 전수 DB 영속화 및 재로딩 일치', () => {
     const bountyBeforeCap = await readOwnBounty(db, uid, gameDayStartISO(NOW));
     expect(bountyBeforeCap.clears).toEqual([]); // 일일 한도 비소모
 
-    // 9. artifact.set (전부 Lv5 → 0으로 회수 시 artifact-all claimable 회수)
+    // 10. artifact.set (전부 Lv5 → 0으로 회수 시 artifact-all claimable 회수)
     executed.add('artifact.set');
     expect((await call('artifact.set', { artifact: 'all', level: 5 })).status).toBe(200);
     expect((await curData()).achievements['artifact-all']).toBe('claimable');
     expect((await call('artifact.set', { artifact: 'wreck-compass', level: 0 })).status).toBe(200);
     expect((await curData()).achievements['artifact-all']).toBeUndefined();
 
-    // 10. hat.set (전체 해금 → 하나 회수)
+    // 11. hat.set (전체 해금 → 하나 회수)
     executed.add('hat.set');
     expect((await call('hat.set', { hat: 'all', owned: true })).status).toBe(200);
     expect((await curData()).hats).toHaveLength(HATS.length);
     expect((await call('hat.set', { hat: HATS[0].id, owned: false })).status).toBe(200);
     expect((await curData()).hats).not.toContain(HATS[0].id);
 
-    // 11. achievement.setCounter
+    // 12. outfit.set
+    executed.add('outfit.set');
+    expect((await call('outfit.set', { id: 'raincoat', owned: true, wear: true })).status).toBe(200);
+    expect((await curData()).outfits).toContain('raincoat');
+    expect((await curData()).look.outfit).toBe('raincoat');
+
+    // 13. costume.set
+    executed.add('costume.set');
+    expect((await call('costume.set', { id: 'snowman', owned: true, wear: true })).status).toBe(200);
+    expect((await curData()).costumes).toContain('snowman');
+    expect((await curData()).look.costume).toBe('snowman');
+
+    // 14. boatSkin.set
+    executed.add('boatSkin.set');
+    expect((await call('boatSkin.set', { id: 'angler-raft', owned: true, wear: true })).status).toBe(200);
+    expect((await curData()).boatSkins).toContain('angler-raft');
+    expect((await curData()).look.boatSkin).toBe('angler-raft');
+
+    // 15. look.set
+    executed.add('look.set');
+    expect((await call('look.set', { shirt: 3, pants: 4, costume: null })).status).toBe(200);
+    expect((await curData()).look).toMatchObject({ shirt: 3, pants: 4, outfit: 'raincoat', costume: null, boatSkin: 'angler-raft' });
+
+    // 16. slots.set
+    executed.add('slots.set');
+    expect((await call('slots.set', { slot: 'lunch', itemId: 'cook-lunch-rare', remainingSec: 60 })).status).toBe(200);
+    expect((await curData()).slots.lunch).toEqual({
+      id: 'cook-lunch-rare',
+      endsAt: new Date(Date.parse(NOW) + 60_000).toISOString(),
+    });
+
+    // 17. potion.set
+    executed.add('potion.set');
+    expect((await call('potion.set', { id: 'luck-small', active: true })).status).toBe(200);
+    expect((await curData()).potions?.['luck-small']).toBe(gameDayOf(NOW));
+
+    // 18. baitRefund.set
+    executed.add('baitRefund.set');
+    expect((await call('baitRefund.set', { active: true })).status).toBe(200);
+    expect((await curData()).baitRefund).toEqual({ gold: 12500, items: { 'bait-common': 100, 'bait-rare': 50 } });
+
+    // 19. pity.set
+    executed.add('pity.set');
+    expect((await call('pity.set', { fishId: 'carp', mode: 'ready' })).status).toBe(200);
+    expect((await curData()).pity.carp).toBe(1.62);
+
+    // 20. namedPity.set
+    executed.add('namedPity.set');
+    expect((await call('namedPity.set', {
+      questId: 'pacific-named-megalodon', wounds: 2, fails: 1, missesMode: 'almostCeiling',
+    })).status).toBe(200);
+    expect((await curData()).namedPity).toMatchObject({
+      day: gameDayOf(NOW),
+      fails: 1,
+      wounds: { 'pacific-named-megalodon': 2 },
+    });
+    expect((await curData()).namedPity.misses).toBeGreaterThan(0);
+
+    // 21. firstCatch.set
+    executed.add('firstCatch.set');
+    expect((await call('firstCatch.set', { reset: false })).status).toBe(200);
+    expect((await curData()).firstCatch).toEqual({
+      pond: { n: 0, active: false },
+      river: { n: 0, active: false },
+    });
+
+    // 22. tutorial.set
+    executed.add('tutorial.set');
+    expect((await call('tutorial.set', { id: 'village', seen: true })).status).toBe(200);
+    expect((await curData()).tutorials).toContain('village');
+
+    // 23. coupons.clearStatic
+    executed.add('coupons.clearStatic');
+    expect((await curData()).coupons).toEqual(['STATIC-TEST-1']);
+    expect((await call('coupons.clearStatic')).status).toBe(200);
+    expect((await curData()).coupons).toEqual([]);
+
+    // 24. fortune.set
+    executed.add('fortune.set');
+    expect((await call('fortune.set', { kind: 'grand-catch', index: 5, score: 99 })).status).toBe(200);
+    expect((await curData()).fortune).toEqual({
+      day: gameDayOf(NOW),
+      kind: 'grand-catch',
+      index: 5,
+      score: 99,
+    });
+
+    // 25. bag.fillBoundary
+    executed.add('bag.fillBoundary');
+    expect((await call('bag.fillBoundary', { mode: 'almostFull', spotId: 'pond' })).status).toBe(200);
+    expect((await readOwnState(db, uid)).instances.filter(i => i.slot === null).length).toBeGreaterThan(2);
+
+    // 26. bag.clear
+    executed.add('bag.clear');
+    expect((await call('bag.clear', { includeLocked: true })).status).toBe(200);
+    expect((await readOwnState(db, uid)).instances.filter(i => i.slot === null)).toHaveLength(0);
+
+    // 27. exhibit.set (3칸 채우기 → 비우기)
+    executed.add('exhibit.set');
+    expect((await call('exhibit.set', { mode: 'fill3' })).status).toBe(200);
+    expect((await readOwnState(db, uid)).instances.filter(i => i.slot !== null)).toHaveLength(3);
+    expect((await call('exhibit.set', { mode: 'clear' })).status).toBe(200);
+    expect((await readOwnState(db, uid)).instances.filter(i => i.slot !== null)).toHaveLength(0);
+
+    // 28. achievement.setCounter
     executed.add('achievement.setCounter');
     expect((await call('achievement.setCounter', { key: 'sell.gold', value: 123456 })).status).toBe(200);
     expect((await readOwnState(db, uid)).counters['sell.gold']).toBe(123456);
 
-    // 12. achievement.resetCounters (도감이 채워져 있어도 resetAchievements=true 시 claimable로 되돌리지 않고 DB에 {}를 영속화)
+    // 29. achievement.resetCounters (도감이 채워져 있어도 resetAchievements=true 시 claimable로 되돌리지 않고 DB에 {}를 영속화)
     executed.add('achievement.resetCounters');
     const resetRes = await call('achievement.resetCounters', { resetAchievements: true });
     expect(resetRes.status).toBe(200);
@@ -178,19 +291,19 @@ describe('20개 debug 명령 전수 DB 영속화 및 재로딩 일치', () => {
     )).rows[0].achievements;
     expect(persistedAchievements).toEqual({});
 
-    // 13. achievement.evaluate
+    // 30. achievement.evaluate
     executed.add('achievement.evaluate');
     expect((await call('achievement.evaluate', { id: 'spot-basic-sea', status: 'claimed' })).status).toBe(200);
     expect((await curData()).achievements['spot-basic-sea']).toBe('claimed');
 
-    // 14. named.reset
+    // 31. named.reset
     executed.add('named.reset');
     expect((await call('named.reset', { namedId: 'leviathan' })).status).toBe(200);
     stateNow = await readOwnState(db, uid);
     expect(stateNow.clearedNamed).not.toContain('seasia-named-leviathan');
     expect(stateNow.records.some(r => r.fish_id === 'leviathan')).toBe(false);
 
-    // 15. dex.reset
+    // 32. dex.reset
     executed.add('dex.reset');
     expect((await call('dex.reset', { zone: 'northatlantic', includeNamed: true })).status).toBe(200);
     stateNow = await readOwnState(db, uid);
@@ -222,22 +335,22 @@ describe('20개 debug 명령 전수 DB 영속화 및 재로딩 일치', () => {
       clearedNamed: ['pacific-named-megalodon', 'seasia-named-leviathan'],
     };
 
-    // 16. bounty.expireTickets
+    // 33. bounty.expireTickets
     executed.add('bounty.expireTickets');
     expect((await call('bounty.expireTickets')).status).toBe(200);
     expect(Date.parse((await readSnapshotBounty(db, uid)).tickets[0].issuedAt)).toBeLessThan(Date.parse(gameDayStartISO(NOW)));
 
-    // 17. bounty.clearTickets
+    // 34. bounty.clearTickets
     executed.add('bounty.clearTickets');
     expect((await call('bounty.clearTickets')).status).toBe(200);
     expect((await readSnapshotBounty(db, uid)).tickets).toEqual([]);
 
-    // 18. bounty.clearProgress
+    // 35. bounty.clearProgress
     executed.add('bounty.clearProgress');
     expect((await call('bounty.clearProgress')).status).toBe(200);
     expect((await readSnapshotBounty(db, uid)).progress).toEqual([]);
 
-    // 19. bounty.resetToday (kind='named' 시 오늘 네임드만 지우고 어제 네임드는 유지하며 응답 clearedNamed가 DB와 즉시 일치)
+    // 36. bounty.resetToday (kind='named' 시 오늘 네임드만 지우고 어제 네임드는 유지하며 응답 clearedNamed가 DB와 즉시 일치)
     executed.add('bounty.resetToday');
     const resetNamedRes = await call('bounty.resetToday', { kind: 'named' });
     expect(resetNamedRes.status).toBe(200);
@@ -247,7 +360,7 @@ describe('20개 debug 명령 전수 DB 영속화 및 재로딩 일치', () => {
     const afterNamedResetBounty = await readSnapshotBounty(db, uid);
     expect(afterNamedResetBounty.clears.some(c => c.kind === 'general')).toBe(true);
 
-    // 20. snapshot.restore (수배 행 전체를 원본 시각 그대로 복원)
+    // 37. snapshot.restore (수배 행 전체를 원본 시각 그대로 복원)
     executed.add('snapshot.restore');
     expect((await call('snapshot.restore', { snapshot: savedStateSnapshot, bounty: capturedBounty })).status).toBe(200);
     const reloadedState = await readOwnState(db, uid);
@@ -267,7 +380,7 @@ describe('20개 debug 명령 전수 DB 영속화 및 재로딩 일치', () => {
     expect(legacyBounty.clears).toEqual([{ kind: 'general', cleared_at: expect.any(String) }]);
     expect((await readOwnState(db, uid)).clearedNamed.sort()).toEqual(['pacific-named-megalodon', 'seasia-named-leviathan']);
 
-    // 20개 전 명령 누락 없이 검증됨을 확인
+    // 37개 전 명령 누락 없이 검증됨을 확인
     expect([...executed].sort()).toEqual([...DEBUG_COMMAND_IDS].sort());
   });
 

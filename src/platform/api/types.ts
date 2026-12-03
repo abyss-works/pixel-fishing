@@ -6,7 +6,9 @@ import type { DailyFortune, FortuneKind } from '../../game/rules/fortune';
 import type { BoatSkinSource, CostumeSource, HatSource, Look } from '../../game/content/wardrobe';
 import type { ChatLine, NoticeItem } from '../../game/rules/live';
 import type { GuildBonusId, GuildEffects, GuildJoinMode, GuildLogKind, GuildRole } from '../../game/rules/guild';
-import type { BountyKind } from '../../game/content/bounties';
+import type { BountyDifficulty, BountyKind, BountyZone } from '../../game/content/bounties';
+import type { SpotId } from '../../game/content/spots';
+import type { AwaySummary } from '../../game/rules/away';
 import type { MaybePromise } from '../../shared/lib/when';
 
 export type { MaybePromise } from '../../shared/lib/when';
@@ -965,12 +967,54 @@ export interface ResetDevAccountResult {
   version: number;
 }
 
+export type DevQaRequest =
+  | { op: 'bounty.acceptGeneral'; zone: BountyZone; difficulty: Exclude<BountyDifficulty, 'named'> }
+  | { op: 'bounty.setProgress'; questId: string; mode: 'zero' | 'almost' | 'complete' | 'expire' }
+  | { op: 'bounty.issueNamedTicket'; questId: string; wounds?: number; fails?: number }
+  | { op: 'bounty.setNamedClearCount'; questId: string; count: number }
+  | { op: 'idle.settleNow'; spotId: SpotId; durationMin: number }
+  | { op: 'idle.rewindQueue'; spotId: SpotId; durationMin: number }
+  | { op: 'idle.status' }
+  | { op: 'idle.clear' }
+  | { op: 'fortune.seedMonth'; days: number }
+  | { op: 'fortune.seedAll21' }
+  | { op: 'fortune.clearHistory' }
+  | { op: 'guild.seedPublic'; clean?: boolean }
+  | { op: 'guild.joinSandbox'; role: 'none' | 'member' | 'leader'; memberCount?: number }
+  | { op: 'guild.addDummyMembers'; count: number }
+  | { op: 'guild.seedRequests'; count: number }
+  | { op: 'guild.setLevel'; level: number }
+  | { op: 'guild.setBonuses'; rank: number }
+  | { op: 'guild.resetLimits' }
+  | { op: 'guild.createInvite'; expired?: boolean }
+  | { op: 'friends.seed'; mode: 'incoming' | 'accepted' | 'outgoing' | 'clear' }
+  | { op: 'blocks.seed'; mode: 'add' | 'clear' }
+  | { op: 'mail.sendTest'; preset: 'notice' | 'rewards' | 'cosmetics' | 'boatSkin' }
+  | { op: 'mail.clearMine' }
+  | { op: 'codes.resetMine' }
+  | { op: 'codes.createTest'; kind: 'coupon-active' | 'coupon-expired' | 'relief' }
+  | { op: 'events.manage'; kind: LiveEventKind; action: 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear' }
+  | { op: 'rank.injectWeekly'; fame?: number; sellGold?: number; seedDummies?: boolean }
+  | { op: 'live.notice'; mode: 'post' | 'clear'; text?: string }
+  | { op: 'live.chat'; channel: 'global' | 'local' | 'guild'; text?: string; staff?: boolean }
+  | { op: 'live.catchFx' }
+  | { op: 'live.staffBadge'; show: boolean }
+  | { op: 'integrity.action'; mode: 'get' | 'set' | 'reset'; stage?: 0 | 1 | 2 }
+  | { op: 'consent.reset' }
+  | { op: 'daily.resetAll' };
+
+export type DevQaResponse =
+  | { ok: true; msg: string; state?: GameState; version?: number; summary?: AwaySummary; data?: Record<string, unknown> }
+  | { ok: false; error: string; msg: string };
+
 /** 스테이징·로컬 개발 계정 도구 API. 운영 환경에서는 서버가 404로 차단한다 */
 export interface DevApi {
   /** 현재 게스트 계정의 세이브를 유지한 채 스테이징 테스트 정식 계정으로 승격한다 */
   promoteTestAccount(): Promise<PromoteTestResult>;
   /** 현재 계정의 세이브·수배·업적·운세를 초기 상태로 되돌린다 */
   resetDevAccount(): Promise<ResetDevAccountResult>;
+  /** 스테이징·로컬 QA 시나리오 서버 보조 명령을 실행한다 */
+  qa(req: DevQaRequest): Promise<DevQaResponse>;
 }
 
 export interface ApiClient {

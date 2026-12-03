@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { BASE_PACKS, HARBORS, LIVE_REGIONS, V_POND, V_SCHOOLS, boardingOf, resumePoint, schoolsOf } from './game/world';
+import { BASE_PACKS, HARBORS, LIVE_REGIONS, REGION_PACKS, V_POND, V_SCHOOLS, boardingOf, resumePoint, schoolsOf } from './game/world';
 import type { Point, SceneRef } from './game/world';
 import type { BaseId, LocationRef, RegionId } from './game/content/places';
 import { spotById } from './game/content/spots';
@@ -26,6 +26,7 @@ import ConsentModal from './presentation/views/overlays/account/ConsentModal';
 import RestrictedModal from './presentation/views/overlays/account/RestrictedModal';
 import LoadingOverlay from './presentation/views/overlays/update/LoadingOverlay';
 import { DevEnvContext, devEnvOf } from './presentation/views/devtools/devEnv';
+import type { DevAccountInfo, DevBlockerPreview, DevUiBridge } from './features/devtools/model/bridge';
 import { BUILD_LABEL, DEPLOY_ENV } from './buildId';
 import { QueryProvider } from './core/QueryProvider';
 import { initClientMetrics, markWindowClaim } from './platform/api';
@@ -48,6 +49,9 @@ const DEV_TOOLS_BUILD =
   typeof __DEPLOY_ENV__ !== 'undefined' &&
   (__DEPLOY_ENV__ === 'preview' || __DEPLOY_ENV__ === 'development' || __DEPLOY_ENV__ === 'local');
 const DEV_ENV = DEV_TOOLS_BUILD ? devEnvOf(DEPLOY_ENV) : null;
+const DEV_PREVIEW_CONSENT = DEV_TOOLS_BUILD
+  ? { required: true, version: '2026-11-25', effectiveAt: '2026-11-25T00:00:00.000Z' }
+  : null;
 const LazyDevTools = DEV_TOOLS_BUILD ? lazy(() => import('./presentation/views/devtools/DevTools')) : null;
 const LazyEnvBadge = DEV_TOOLS_BUILD ? lazy(() => import('./presentation/views/devtools/EnvBadge')) : null;
 
@@ -60,12 +64,20 @@ function AppContent() {
     blocker, loading, consentPrompt, acceptConsent, retryLoadConsent,
     guestProgress, adoptAccount, resync, applyDevReset, refreshAccountStatus, saveVersion,
   } = useGame({ setToast });
+  const [previewBlocker, setPreviewBlocker] = useState<DevBlockerPreview | null>(null);
+  const devBridgeRef = useRef<DevUiBridge | null>(null);
+  const activePreviewBlocker: DevBlockerPreview | null = DEV_TOOLS_BUILD ? previewBlocker : null;
   useEffect(() => {
-    setMirrorEnv({ blocked: blocker !== null, loading });
-  }, [blocker, loading, setMirrorEnv]);
+    setMirrorEnv({ blocked: blocker !== null || activePreviewBlocker !== null, loading });
+  }, [blocker, activePreviewBlocker, loading, setMirrorEnv]);
   const { account, accountChecked, accountFailed, uid, onAuthChanged } = useAccount({
     game, setToast, adoptAccount,
   });
+  const accountInfo: DevAccountInfo = {
+    isGuest: accountChecked && account === null,
+    email: account,
+    uid,
+  };
 
   const [scene, setScene] = useState<SceneRef>(() => sceneOf(game.location, game.boat));
   const region: RegionId = scene.kind === 'region' ? scene.id : BASE_PACKS[scene.id].region;
@@ -126,7 +138,7 @@ function AppContent() {
     });
   };
 
-  const teleportBase = async (base: BaseId): Promise<boolean> => {
+  const teleportBase = async (base: BaseId, _opts?: { skipBoatCheck?: boolean }): Promise<boolean> => {
     const from = { scene, entryPos };
     const nextScene: SceneRef = { kind: 'base', id: base };
     place(nextScene);
@@ -140,12 +152,31 @@ function AppContent() {
     return false;
   };
 
-  const teleportSpot = async (spotId: SpotId): Promise<boolean> => {
+  const teleportSpot = async (spotId: SpotId, opts?: { skipBoatCheck?: boolean }): Promise<boolean> => {
     const spot = spotById(spotId);
     if (!spot) return false;
+    if (spotId === 'championship') {
+      const settled = await settleAction(() => dispatch({ type: 'enterEventZone' }));
+      if (settled.ok) {
+        place({ kind: 'region', id: 'championship' }, REGION_PACKS.championship.spawn);
+        sendNotice(setToast, {
+          kind: 'travel.routineMove',
+          text: `${REGION_PACKS.championship.name}에 도착했어요.`,
+        });
+        return true;
+      }
+      if (settled.notice) {
+        sendNotice(setToast, {
+          kind: 'travel.blocked',
+          text: settled.notice,
+          cooldownKey: 'travel.blocked:tp-championship',
+        });
+      }
+      return false;
+    }
     const zone = topZoneOfSpot(spotId);
     const reqBoat = Math.max(spot.boatTier, (zone && zoneById(zone)?.entryBoat) ?? 0);
-    if (game.boat < reqBoat) {
+    if (!opts?.skipBoatCheck && game.boat < reqBoat) {
       sendNotice(setToast, {
         kind: 'travel.blocked',
         text: `${spot.name} 해역에는 ${boatGateText(reqBoat)}이 필요해요.`,
@@ -191,6 +222,7 @@ function AppContent() {
         log={log} syncLabel={syncLabel} syncState={sync} guestProgress={guestProgress}
         account={account} accountChecked={accountChecked} accountFailed={accountFailed} uid={uid} nickname={nickname} profileStatus={profileStatus}
         onRename={rename} onAuthChanged={onAuthChanged} onResync={resync} saveVersion={saveVersion}
+        devBridgeRef={DEV_TOOLS_BUILD ? devBridgeRef : undefined}
         blocker={
           blocker === 'restricted' ? (
             <RestrictedModal account={account} uid={uid} />
@@ -204,7 +236,34 @@ function AppContent() {
               onAccept={acceptConsent}
               onRetryLoad={retryLoadConsent}
             />
-          ) : blocker === 'update' ? <UpdateModal /> : blocker === 'replaced' ? <SessionReplacedModal onContinue={() => { markWindowClaim(); window.location.reload(); }} /> : blocker === 'rate-limited' ? <RateLimitModal /> : blocker === 'unsaved' ? <UnsavedModal /> : loading ? <LoadingOverlay /> : null
+          ) : blocker === 'update' ? (
+            <UpdateModal />
+          ) : blocker === 'replaced' ? (
+            <SessionReplacedModal onContinue={() => { markWindowClaim(); window.location.reload(); }} />
+          ) : blocker === 'rate-limited' ? (
+            <RateLimitModal />
+          ) : blocker === 'unsaved' ? (
+            <UnsavedModal />
+          ) : DEV_TOOLS_BUILD && activePreviewBlocker === 'restricted' ? (
+            <RestrictedModal account={account} uid={uid} />
+          ) : DEV_TOOLS_BUILD && activePreviewBlocker === 'consent' ? (
+            <ConsentModal
+              consent={DEV_PREVIEW_CONSENT}
+              mismatch={false}
+              error={null}
+              busy={false}
+              entry={false}
+              onAccept={() => setPreviewBlocker(null)}
+            />
+          ) : DEV_TOOLS_BUILD && activePreviewBlocker === 'update' ? (
+            <UpdateModal />
+          ) : DEV_TOOLS_BUILD && activePreviewBlocker === 'replaced' ? (
+            <SessionReplacedModal onContinue={() => setPreviewBlocker(null)} />
+          ) : DEV_TOOLS_BUILD && activePreviewBlocker === 'rate-limited' ? (
+            <RateLimitModal />
+          ) : loading ? (
+            <LoadingOverlay />
+          ) : null
         }
         badge={DEV_ENV && LazyEnvBadge ? (
           <Suspense fallback={null}>
@@ -229,6 +288,14 @@ function AppContent() {
                 await refreshAccountStatus();
               }}
               onAccountReset={applyDevReset}
+              bridgeRef={devBridgeRef}
+              accountInfo={accountInfo}
+              previewBlocker={previewBlocker}
+              onPreviewBlocker={setPreviewBlocker}
+              onStateSynced={async (nextState) => {
+                if (nextState) await applyDevReset(nextState);
+                else await resync();
+              }}
             />
           </DevEnvContext.Provider>
         </Suspense>

@@ -12,6 +12,7 @@ import { FISH } from '../../../game/content/fish';
 import { NAMED } from '../../../game/content/named';
 import { BASE_REGION } from '../../../game/content/places';
 import type { BaseId } from '../../../game/content/places';
+import { POTIONS } from '../../../game/content/potions';
 import { RARITY } from '../../../game/content/rarity';
 import { SPOTS } from '../../../game/content/spots';
 import type { SpotId } from '../../../game/content/spots';
@@ -87,7 +88,7 @@ export const devZoneFilterOptions = (): DevOption[] => [
 
 /** 도감 채우기/초기화용 구역 선택지 */
 export const devAllZoneOptions = (): DevOption[] => [
-  { value: 'all', label: '전체 구역 (120종)' },
+  { value: 'all', label: `전체 구역 (${FISH.length}종)` },
   ...ZONE_IDS.map(z => ({ value: z, label: zoneById(z)?.shortName ?? z })),
 ];
 
@@ -96,7 +97,7 @@ export const devArtifactOptions = (): DevOption[] =>
   ARTIFACTS.map(a => ({ value: a.id, label: `${a.name} (${zoneById(a.zone)?.shortName ?? a.zone})` }));
 
 const devArtifactOrAllOptions = (): DevOption[] => [
-  { value: 'all', label: '전체 유물 (8종)' },
+  { value: 'all', label: `전체 유물 (${ARTIFACTS.length}종)` },
   ...devArtifactOptions(),
 ];
 
@@ -104,7 +105,7 @@ const boatOptions = (): DevOption[] =>
   BOATS.map(b => ({ value: String(b.tier), label: `${b.tier} · ${b.name}` }));
 
 const namedOptions = (): DevOption[] => [
-  { value: 'all', label: '전체 네임드 (8종)' },
+  { value: 'all', label: `전체 네임드 (${NAMED.length}종)` },
   ...NAMED.map(n => ({ value: n.id, label: `${n.name} (${zoneById(n.zones[0])?.shortName ?? n.zones[0]})` })),
 ];
 
@@ -114,6 +115,7 @@ const itemOptions = (): DevOption[] => [
   { value: ENERGY_ITEM_IDS.epic, label: '기운 · 영웅 생명의 기운' },
   { value: ENERGY_ITEM_IDS.legendary, label: '기운 · 전설 생명의 기운' },
   ...RECIPES.map(r => ({ value: r.id, label: `${r.kind === 'lunch' ? '도시락' : '미끼'} · ${r.name}` })),
+  ...POTIONS.map(p => ({ value: p.id, label: `비약 · ${p.name}` })),
   ...ARTIFACTS.map(a => ({ value: a.materialId, label: `재료 · ${a.materialName} (${a.name})` })),
 ];
 
@@ -158,7 +160,7 @@ const fishOptions = (): DevOption[] =>
     return { value: f.id, label: `${f.name} (${zLabel} · ${RARITY[f.rarity].name})` };
   });
 
-/** 거점 7곳 메타 목록 */
+/** 거점 메타 목록 */
 export const devBaseTargets = (): DevBaseTarget[] =>
   (Object.keys(BASE_REGION) as BaseId[]).map(id => {
     const bZone = zoneOfPort(id);
@@ -173,7 +175,7 @@ export const devBaseTargets = (): DevBaseTarget[] =>
     };
   });
 
-/** 해역 15곳 메타 목록 */
+/** 해역 메타 목록 */
 export const devSpotTargets = (): DevSpotTarget[] =>
   SPOTS.map(s => {
     const zone = topZoneOfSpot(s.id) ?? 'village';
@@ -188,7 +190,7 @@ export const devSpotTargets = (): DevSpotTarget[] =>
     };
   });
 
-/** 네임드 8종 출현 해역 동적 안내 목록 */
+/** 네임드 출현 해역 동적 안내 목록 */
 export const devNamedLocations = (): DevNamedLocation[] =>
   NAMED.map(n => {
     const zone = n.zones[0];
@@ -399,6 +401,109 @@ export const DEV_COMMANDS: readonly DevCommand[] = [
   {
     id: 'snapshot.restore', group: 'account', label: '스냅샷 복원',
     hint: '저장된 스냅샷으로 게임 상태와 정규화 표를 복원한다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  // ---- 전용 QA 스튜디오 UI 제어 명령 ----
+  {
+    id: 'cooking.set', group: 'gear', label: '조리 상태 조정',
+    hint: '진행 중 조리 완료·완료 직전 이동·대기열 비우기를 수행한다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'slots.set', group: 'gear', label: '요리 슬롯 설정',
+    hint: '도시락·미끼 슬롯을 장착·해제하거나 남은 시간을 조정한다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'outfit.set', group: 'gear', label: '의상 해금·착용',
+    hint: '의상 보유 목록과 착용 상태를 바꾼다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'costume.set', group: 'gear', label: '코스튬 해금·착용',
+    hint: '전신 코스튬 보유 목록과 착용 상태를 바꾼다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'boatSkin.set', group: 'gear', label: '배 스킨 해금·착용',
+    hint: '배 스킨 보유 목록과 착용 상태를 바꾼다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'look.set', group: 'gear', label: '외형 설정',
+    hint: '웃옷·바지 색상 및 보유 외형을 적용한다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'potion.set', group: 'gear', label: '비약 활성 전환',
+    hint: '오늘 게임 날짜 기준 비약 활성 상태를 켜거나 끈다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'fortune.set', group: 'gear', label: '오늘의 운세 설정',
+    hint: '오늘의 운세 종류와 강도를 직접 지정한다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'bag.clear', group: 'gear', label: '가방 비우기',
+    hint: '가방 개체를 비운다(잠금 포함 선택).',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'bag.fillBoundary', group: 'gear', label: '가방 경계 채우기',
+    hint: '가방 용량 경계(cap-1, cap, 전체 잠금)를 채운다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'exhibit.set', group: 'gear', label: '전시대 설정',
+    hint: '전시대 3칸을 채우거나 비운다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'pity.set', group: 'dex', label: '어종 천장 설정',
+    hint: '어종 천장 누적을 거의 도달·도달·초기화한다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'namedPity.set', group: 'bounty', label: '네임드 천장·상처 설정',
+    hint: '오늘 네임드 조우 천장·실패·상처를 조정한다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'baitRefund.set', group: 'account', label: '미끼 환불 안내 전환',
+    hint: '이전 미끼 환불 영수증 안내를 켜거나 끈다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'firstCatch.set', group: 'account', label: '첫 경험 보장 설정',
+    hint: '새 계정 첫 경험 보장 상태를 초기화하거나 종료한다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'tutorial.set', group: 'account', label: '튜토리얼 기록 설정',
+    hint: '튜토리얼 시청 기록을 설정하거나 지운다.',
+    params: [],
+    hiddenInForm: true,
+  },
+  {
+    id: 'coupons.clearStatic', group: 'account', label: '정적 쿠폰 기록 초기화',
+    hint: '사용한 정적 쿠폰 목록을 비운다.',
     params: [],
     hiddenInForm: true,
   },

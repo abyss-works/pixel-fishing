@@ -3,17 +3,22 @@ import { describe, it, expect } from 'vitest';
 import { applyAction, prepareCatchDraw } from './actions';
 import type { ActionDeps } from './actions';
 import {
-  isBigSize, licenseConditions, newState, zoneDexMissing,
+  isBigSize, licenseConditions, migrate, newState, zoneDexMissing,
 } from './logic';
+import { EXHIBIT_SLOTS } from './balance';
 import type { GameState } from './logic';
-import { DEBUG_COMMAND_IDS, DEBUG_TABLE_COMMANDS } from './debug';
+import { DEBUG_COMMAND_IDS, DEBUG_TABLE_COMMANDS, parseFortuneSetArgs } from './debug';
 import { ARTIFACT_MAX_LEVEL, artifactById } from '../content/artifacts';
 import { artifactLevelOf } from './artifactLevel';
 import { FISH, fishById } from '../content/fish';
 import { NAMED } from '../content/named';
-import { HATS } from '../content/wardrobe';
+import { BOAT_SKINS, COSTUMES, HATS, OUTFITS } from '../content/wardrobe';
 import { ENERGY_ITEM_IDS, toStoredEnergy } from '../content/cooking';
+import { TUTORIAL_IDS } from '../content/tutorials';
 import { achievementBonusesOf } from './achievements';
+import { bagCapacityOf, createPlayerContext } from './effects';
+import { NO_GUILD_EFFECTS } from './guild';
+import { namedPityCeiling, SPECIES_PITY_K } from './pity';
 import { powerZones } from './stats';
 
 const deps: ActionDeps = {
@@ -50,6 +55,16 @@ describe('stats.set', () => {
     const out = debug(seed({ gold: 1, fame: 2 }), 'stats.set', { fame: 300000, boat: 2 });
     if (!out.ok) throw new Error(out.error);
     expect(out.state).toMatchObject({ gold: 1, fame: 300000, boat: 2 });
+  });
+
+  it('0(골드/명성/배)과 1(낚싯대) 포함 하향 절대값 덮어쓰기가 정확히 동작한다', () => {
+    const out = debug(
+      seed({ gold: 999999, fame: 500000, boat: 9, rod: 65 }),
+      'stats.set',
+      { gold: 0, fame: 0, boat: 0, rod: 1 },
+    );
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state).toMatchObject({ gold: 0, fame: 0, boat: 0, rod: 1 });
   });
 
   it('빈 입력·음수·소수 낚싯대·범위 밖 배는 bad-request', () => {
@@ -432,5 +447,306 @@ describe('catch forcePhase (요청 단위 낮/밤 강제 전환)', () => {
     if (out.result.type === 'catch') {
       expect(fishById(out.result.fishId)?.night).toBe(true);
     }
+  });
+});
+
+describe('외형·코스튬·배 스킨·look 설정 (outfit.set / costume.set / boatSkin.set / look.set)', () => {
+  it('outfit.set은 구매 의상을 해금·착용·회수하고 회수 시 착용 중이면 base로 복귀한다', () => {
+    const all = debug(seed(), 'outfit.set', { id: 'all', owned: true });
+    if (!all.ok) throw new Error(all.error);
+    expect(all.state.outfits).toHaveLength(OUTFITS.filter(o => o.id !== 'base').length);
+    expect(all.state.outfits).not.toContain('base');
+
+    const worn = debug(seed(), 'outfit.set', { id: 'raincoat', owned: true, wear: true });
+    if (!worn.ok) throw new Error(worn.error);
+    expect(worn.state.outfits).toContain('raincoat');
+    expect(worn.state.look.outfit).toBe('raincoat');
+
+    const revoked = debug(worn.state, 'outfit.set', { id: 'raincoat', owned: false });
+    if (!revoked.ok) throw new Error(revoked.error);
+    expect(revoked.state.outfits).not.toContain('raincoat');
+    expect(revoked.state.look.outfit).toBe('base');
+
+    expect(debug(seed(), 'outfit.set', { id: 'unknown', owned: true })).toEqual({ ok: false, error: 'bad-request' });
+  });
+
+  it('costume.set은 코스튬을 해금·착용·해제·회수한다', () => {
+    const all = debug(seed(), 'costume.set', { id: 'all', owned: true });
+    if (!all.ok) throw new Error(all.error);
+    expect(all.state.costumes).toHaveLength(COSTUMES.length);
+
+    const worn = debug(seed(), 'costume.set', { id: 'snowman', owned: true, wear: true });
+    if (!worn.ok) throw new Error(worn.error);
+    expect(worn.state.costumes).toContain('snowman');
+    expect(worn.state.look.costume).toBe('snowman');
+
+    const unequipped = debug(worn.state, 'costume.set', { id: 'snowman', owned: true, wear: false });
+    if (!unequipped.ok) throw new Error(unequipped.error);
+    expect(unequipped.state.costumes).toContain('snowman');
+    expect(unequipped.state.look.costume).toBeNull();
+
+    const revoked = debug(worn.state, 'costume.set', { id: 'snowman', owned: false });
+    if (!revoked.ok) throw new Error(revoked.error);
+    expect(revoked.state.costumes).not.toContain('snowman');
+    expect(revoked.state.look.costume).toBeNull();
+  });
+
+  it('boatSkin.set은 배 스킨을 해금·착용·회수하며 착용 시 배 0단계면 1단계로 올린다', () => {
+    const worn = debug(seed({ boat: 0 }), 'boatSkin.set', { id: 'angler-raft', owned: true, wear: true });
+    if (!worn.ok) throw new Error(worn.error);
+    expect(worn.state.boatSkins).toEqual(BOAT_SKINS.map(s => s.id));
+    expect(worn.state.boat).toBe(1);
+    expect(worn.state.look.boatSkin).toBe('angler-raft');
+
+    const revoked = debug(worn.state, 'boatSkin.set', { id: 'angler-raft', owned: false });
+    if (!revoked.ok) throw new Error(revoked.error);
+    expect(revoked.state.boatSkins).toEqual([]);
+    expect(revoked.state.look.boatSkin).toBeNull();
+  });
+
+  it('look.set은 유효한 팔레트와 보유 외형만 반영하고 미보유·잘못된 값은 거부한다', () => {
+    const base = seed({
+      boat: 1,
+      hats: ['cap-red'],
+      outfits: ['uniform'],
+      costumes: ['snowman'],
+      boatSkins: ['angler-raft'],
+    });
+    const out = debug(base, 'look.set', {
+      shirt: 3,
+      pants: 2,
+      hat: 'cap-red',
+      outfit: 'uniform',
+      costume: 'snowman',
+      boatSkin: 'angler-raft',
+    });
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.look).toEqual({
+      shirt: 3,
+      pants: 2,
+      hat: 'cap-red',
+      outfit: 'uniform',
+      costume: 'snowman',
+      boatSkin: 'angler-raft',
+    });
+
+    expect(debug(seed(), 'look.set', {})).toEqual({ ok: false, error: 'bad-request' });
+    expect(debug(seed(), 'look.set', { shirt: 999 })).toEqual({ ok: false, error: 'bad-request' });
+    expect(debug(seed(), 'look.set', { hat: 'cap-red' })).toEqual({ ok: false, error: 'bad-request' });
+    expect(debug(seed(), 'look.set', { outfit: 'uniform' })).toEqual({ ok: false, error: 'bad-request' });
+    expect(debug(seed(), 'look.set', { costume: 'snowman' })).toEqual({ ok: false, error: 'bad-request' });
+    expect(debug(seed({ boat: 0, boatSkins: ['angler-raft'] }), 'look.set', { boatSkin: 'angler-raft' }))
+      .toEqual({ ok: false, error: 'bad-request' });
+  });
+});
+
+describe('버프·조리·슬롯·환불·운세 (potion.set / cooking.set / slots.set / baitRefund.set / fortune.set)', () => {
+  it('potion.set은 유효한 비약의 오늘 활성 상태를 켜고 끈다', () => {
+    const on = debug(seed(), 'potion.set', { id: 'luck-small', active: true });
+    if (!on.ok) throw new Error(on.error);
+    expect(on.state.potions['luck-small']).toBe('2026-10-16');
+
+    const off = debug(on.state, 'potion.set', { id: 'luck-small', active: false });
+    if (!off.ok) throw new Error(off.error);
+    expect(off.state.potions['luck-small']).toBeUndefined();
+
+    expect(debug(seed(), 'potion.set', { id: 'nope', active: true })).toEqual({ ok: false, error: 'bad-request' });
+  });
+
+  it('cooking.set은 finishAll, almostDoneSec, clearQueue를 처리한다', () => {
+    const cookingState = seed({
+      cooking: { id: 'c1', recipe: 'cook-lunch-rare', count: 2, bonus: [false, false], startedAt: '2026-10-16T03:00:00.000Z' },
+      cookingQueue: [{ id: 'q1', recipe: 'cook-lunch-mutation', count: 1, bonus: [false] }],
+    });
+
+    const cleared = debug(cookingState, 'cooking.set', { clearQueue: true });
+    if (!cleared.ok) throw new Error(cleared.error);
+    expect(cleared.state.cooking).not.toBeNull();
+    expect(cleared.state.cookingQueue).toEqual([]);
+
+    // cook-lunch-rare 2개 = 6분(360,000ms), almostDoneSec: 5 → startedAt = now - 355,000ms
+    const almost = debug(cookingState, 'cooking.set', { almostDoneSec: 5 });
+    if (!almost.ok) throw new Error(almost.error);
+    expect(Date.parse(almost.state.cooking!.startedAt)).toBe(Date.parse(deps.now) - (360_000 - 5_000));
+
+    const done = debug(cookingState, 'cooking.set', { finishAll: true });
+    if (!done.ok) throw new Error(done.error);
+    expect(done.state.cooking).toBeNull();
+    expect(done.state.cookingQueue).toEqual([]);
+    expect(done.state.items['cook-lunch-rare']).toBe(2);
+    expect(done.state.items['cook-lunch-mutation']).toBe(1);
+  });
+
+  it('slots.set은 지정 슬롯 장착·해제·남은 시간 시프트와 전체 해제를 처리한다', () => {
+    const equipped = debug(seed(), 'slots.set', { slot: 'lunch', itemId: 'cook-lunch-bite', remainingSec: 90 });
+    if (!equipped.ok) throw new Error(equipped.error);
+    expect(equipped.state.slots.lunch).toEqual({
+      id: 'cook-lunch-bite',
+      endsAt: new Date(Date.parse(deps.now) + 90_000).toISOString(),
+    });
+
+    const bait2 = debug(equipped.state, 'slots.set', { slot: 'bait2', itemId: 'cook-bait-night' });
+    if (!bait2.ok) throw new Error(bait2.error);
+    expect(bait2.state.slots.bait2?.id).toBe('cook-bait-night');
+
+    const shifted = debug(bait2.state, 'slots.set', { slot: 'all', remainingSec: 15 });
+    if (!shifted.ok) throw new Error(shifted.error);
+    const expectedEnd = new Date(Date.parse(deps.now) + 15_000).toISOString();
+    expect(shifted.state.slots.lunch?.endsAt).toBe(expectedEnd);
+    expect(shifted.state.slots.bait2?.endsAt).toBe(expectedEnd);
+
+    const cleared = debug(shifted.state, 'slots.set', { slot: 'all', itemId: null });
+    if (!cleared.ok) throw new Error(cleared.error);
+    expect(cleared.state.slots).toEqual({ lunch: null, bait: null });
+
+    expect(debug(seed(), 'slots.set', { slot: 'lunch', itemId: 'cook-bait-night' })).toEqual({ ok: false, error: 'bad-request' });
+  });
+
+  it('baitRefund.set은 샘플 환불 영수증을 켜고 끄며 migrate에서도 유지된다', () => {
+    const on = debug(seed(), 'baitRefund.set', { active: true });
+    if (!on.ok) throw new Error(on.error);
+    expect(on.state.baitRefund).not.toBeNull();
+    expect(on.state.baitRefund!.gold).toBe(12500);
+    expect(migrate(on.state).baitRefund).toEqual(on.state.baitRefund);
+
+    const off = debug(on.state, 'baitRefund.set', { active: false });
+    if (!off.ok) throw new Error(off.error);
+    expect(off.state.baitRefund).toBeNull();
+  });
+
+  it('fortune.set은 reduceDebug와 debugBatch에서 동작하고 3등급 index 규칙을 지킨다', () => {
+    const set = debug(seed(), 'fortune.set', { kind: 'energy', index: 3, score: 92 });
+    if (!set.ok) throw new Error(set.error);
+    expect(set.state.fortune).toEqual({ day: '2026-10-16', kind: 'energy', index: 3, score: 92 });
+
+    const tier3 = debug(seed(), 'fortune.set', { kind: 'golden-scale' });
+    if (!tier3.ok) throw new Error(tier3.error);
+    expect(tier3.state.fortune?.kind).toBe('golden-scale');
+    expect(tier3.state.fortune?.index).toBe(5);
+    expect(parseFortuneSetArgs({ kind: 'golden-scale', index: 3 })).toBeNull();
+    expect(debug(seed(), 'fortune.set', { kind: 'golden-scale', index: 3 })).toEqual({ ok: false, error: 'bad-request' });
+
+    const batch = applyAction(seed(), {
+      type: 'debugBatch',
+      steps: [
+        { command: 'stats.set', args: { gold: 100 } },
+        { command: 'fortune.set', args: { kind: 'mirage' } },
+      ],
+    }, deps);
+    if (!batch.ok) throw new Error(batch.error);
+    expect(batch.state.gold).toBe(100);
+    expect(batch.state.fortune?.kind).toBe('mirage');
+    expect(batch.state.fortune?.index).toBe(5);
+  });
+});
+
+describe('천장·온보딩·가방·전시대 (pity / namedPity / firstCatch / tutorial / coupons / bag / exhibit)', () => {
+  it('pity.set은 almost(1.59), ready(1.62), reset을 단일 어종 및 전체에 적용한다', () => {
+    const almost = debug(seed(), 'pity.set', { fishId: 'crucian', mode: 'almost' });
+    if (!almost.ok) throw new Error(almost.error);
+    expect(almost.state.pity.crucian).toBe(1.59);
+    expect(almost.state.pity.crucian).toBeLessThan(SPECIES_PITY_K);
+
+    const ready = debug(almost.state, 'pity.set', { fishId: 'crucian', mode: 'ready' });
+    if (!ready.ok) throw new Error(ready.error);
+    expect(ready.state.pity.crucian).toBe(1.62);
+    expect(ready.state.pity.crucian).toBeGreaterThan(SPECIES_PITY_K);
+
+    const allReady = debug(seed(), 'pity.set', { fishId: 'all', mode: 'ready' });
+    if (!allReady.ok) throw new Error(allReady.error);
+    expect(Object.keys(allReady.state.pity)).toHaveLength(FISH.length);
+
+    const resetOne = debug(allReady.state, 'pity.set', { fishId: 'crucian', mode: 'reset' });
+    if (!resetOne.ok) throw new Error(resetOne.error);
+    expect(resetOne.state.pity.crucian).toBeUndefined();
+
+    const resetAll = debug(allReady.state, 'pity.set', { fishId: 'all', mode: 'reset' });
+    if (!resetAll.ok) throw new Error(resetAll.error);
+    expect(resetAll.state.pity).toEqual({});
+  });
+
+  it('namedPity.set은 상처(0..3), 실패(0..2), 천장 직전, 전체 초기화를 적용한다', () => {
+    const out = debug(seed(), 'namedPity.set', {
+      questId: 'pacific-named-megalodon',
+      wounds: 9,
+      fails: 5,
+      missesMode: 'almostCeiling',
+    });
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.namedPity.day).toBe('2026-10-16');
+    expect(out.state.namedPity.fails).toBe(2);
+    expect(out.state.namedPity.wounds['pacific-named-megalodon']).toBe(3);
+    expect(out.state.namedPity.misses).toBe(namedPityCeiling(2) - 1);
+
+    const cleared = debug(out.state, 'namedPity.set', { resetAll: true });
+    if (!cleared.ok) throw new Error(cleared.error);
+    expect(cleared.state.namedPity).toEqual({ day: '', misses: 0, fails: 0, wounds: {} });
+  });
+
+  it('firstCatch.set은 첫 경험 보장을 초기화하거나 비활성화한다', () => {
+    const off = debug(seed(), 'firstCatch.set', { reset: false });
+    if (!off.ok) throw new Error(off.error);
+    expect(off.state.firstCatch.pond.active).toBe(false);
+    expect(off.state.firstCatch.river.active).toBe(false);
+
+    const on = debug(off.state, 'firstCatch.set', { reset: true });
+    if (!on.ok) throw new Error(on.error);
+    expect(on.state.firstCatch).toEqual(newState().firstCatch);
+  });
+
+  it('tutorial.set과 coupons.clearStatic은 튜토리얼 본 목록과 정적 쿠폰을 갱신한다', () => {
+    const allSeen = debug(seed(), 'tutorial.set', { id: 'all', seen: true });
+    if (!allSeen.ok) throw new Error(allSeen.error);
+    expect(allSeen.state.tutorials).toEqual([...TUTORIAL_IDS]);
+
+    const unseen = debug(allSeen.state, 'tutorial.set', { id: 'sea', seen: false });
+    if (!unseen.ok) throw new Error(unseen.error);
+    expect(unseen.state.tutorials).not.toContain('sea');
+
+    const clearedCoupons = debug(seed({ coupons: ['WELCOME', 'TEST'] }), 'coupons.clearStatic', {});
+    if (!clearedCoupons.ok) throw new Error(clearedCoupons.error);
+    expect(clearedCoupons.state.coupons).toEqual([]);
+  });
+
+  it('bag.clear와 bag.fillBoundary는 가방 상한 경계와 잠금 개체를 정확히 다룬다', () => {
+    let seq = 0;
+    const base = seed({ boat: 0 });
+    const cap = bagCapacityOf(
+      createPlayerContext({ state: base, guild: NO_GUILD_EFFECTS, now: deps.now, achievements: achievementBonusesOf(base) }),
+      0,
+    ).value;
+
+    const almost = debug(base, 'bag.fillBoundary', { mode: 'almostFull', spotId: 'pond' }, { newUid: () => `b-${++seq}` });
+    if (!almost.ok) throw new Error(almost.error);
+    expect(almost.state.bag).toHaveLength(cap - 1);
+    expect(almost.state.bag.every(i => i.spot === 'pond' && !i.locked)).toBe(true);
+
+    const lockedFull = debug(almost.state, 'bag.fillBoundary', { mode: 'lockedFull', spotId: 'pond' }, { newUid: () => `b-${++seq}` });
+    if (!lockedFull.ok) throw new Error(lockedFull.error);
+    expect(lockedFull.state.bag).toHaveLength(cap);
+    expect(lockedFull.state.bag.every(i => i.locked)).toBe(true);
+
+    const clearUnlocked = debug(lockedFull.state, 'bag.clear', { includeLocked: false });
+    if (!clearUnlocked.ok) throw new Error(clearUnlocked.error);
+    expect(clearUnlocked.state.bag).toHaveLength(cap);
+
+    const clearAll = debug(lockedFull.state, 'bag.clear', { includeLocked: true });
+    if (!clearAll.ok) throw new Error(clearAll.error);
+    expect(clearAll.state.bag).toHaveLength(0);
+    expect(clearAll.writes.instancesRemoved).toHaveLength(cap);
+  });
+
+  it('exhibit.set은 전시대 3칸을 채우거나 비운다', () => {
+    let seq = 0;
+    const filled = debug(seed(), 'exhibit.set', { mode: 'fill3' }, { newUid: () => `ex-${++seq}` });
+    if (!filled.ok) throw new Error(filled.error);
+    expect(filled.state.exhibit).toHaveLength(EXHIBIT_SLOTS);
+    expect(filled.state.exhibit.filter(Boolean)).toHaveLength(EXHIBIT_SLOTS);
+    expect(filled.writes.instancesAdded.map(a => a.slot)).toEqual([0, 1, 2]);
+
+    const cleared = debug(filled.state, 'exhibit.set', { mode: 'clear' });
+    if (!cleared.ok) throw new Error(cleared.error);
+    expect(cleared.state.exhibit).toEqual([]);
+    expect(cleared.writes.instancesRemoved).toHaveLength(EXHIBIT_SLOTS);
   });
 });

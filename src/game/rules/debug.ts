@@ -6,17 +6,34 @@
 // 상대 import에는 .js 확장자를 쓴다 — Node 순수 ESM 서버가 직접 불러온다.
 import {
   applyRelief, LICENSE_GRADES, MAX_BOAT, addItem, isBigSize, makeInstance, migrate,
-  nextDexRec, sizeParams, zoneDexMissing,
+  nextDexRec, pruneAutoLockedIds, sizeParams, zoneDexMissing,
 } from './logic.js';
-import type { Fish, FormId, GameState } from './logic.js';
-import { settleCooking } from './cooking.js';
-import { achievementProgress, evaluateAchievements } from './achievements.js';
+import type { Fish, FishInstance, FormId, GameState } from './logic.js';
+import { EXHIBIT_SLOTS, NAMED_DUEL_WOUND_CAP } from './balance.js';
+import { settleCooking, slotEndsAt } from './cooking.js';
+import { achievementBonusesOf, achievementProgress, evaluateAchievements } from './achievements.js';
+import { bagCapacityOf, createPlayerContext } from './effects.js';
+import { NO_GUILD_EFFECTS } from './guild.js';
+import { canWearBoatSkin, canWearCostume, canWearHat, canWearOutfit } from './rules.js';
+import { NAMED_PITY_MAX_RELIEF, namedPityCeiling, newNamedPity } from './pity.js';
+import { endedFirstCatch, newFirstCatch } from './firstCatch.js';
+import { fortuneEntryOf, fortuneScoreOf, fortuneScoreRange } from './fortune.js';
+import type { FortuneKind } from './fortune.js';
+import { gameDayOf } from './time.js';
 import { BOUNTIES, BOUNTY_ZONES, bountyById, bountyKindOf, isBountyKind } from '../content/bounties.js';
 import type { BountyKind, BountyZone } from '../content/bounties.js';
 import { ARTIFACT_MAX_LEVEL, ARTIFACTS, artifactById, artifactHasLevel } from '../content/artifacts.js';
 import { FISH, fishById } from '../content/fish.js';
 import { NAMED, namedById } from '../content/named.js';
-import { HATS, hatById } from '../content/wardrobe.js';
+import {
+  BOAT_SKINS, COSTUMES, HATS, OUTFITS, PANTS_COLORS, SHIRT_COLORS,
+  boatSkinById, costumeById, hatById, inPalette, isStarterOutfit, outfitById,
+} from '../content/wardrobe.js';
+import { isPotionId } from '../content/potions.js';
+import { TUTORIAL_IDS, isTutorialId } from '../content/tutorials.js';
+import type { TutorialId } from '../content/tutorials.js';
+import { spotById } from '../content/spots.js';
+import type { SpotId } from '../content/spots.js';
 import { ZONE_IDS, topZoneOf, topZoneOfSpot, zoneById, zoneOfSpot } from '../content/zones.js';
 import type { ZoneId } from '../content/zones.js';
 import {
@@ -38,13 +55,30 @@ const STATE_COMMANDS = [
   'named.reset',
   'items.grant',
   'cooking.finish',
+  'cooking.set',
+  'slots.set',
   'artifact.set',
   'hat.set',
+  'outfit.set',
+  'costume.set',
+  'boatSkin.set',
+  'look.set',
+  'potion.set',
+  'baitRefund.set',
+  'pity.set',
+  'namedPity.set',
+  'firstCatch.set',
+  'tutorial.set',
+  'coupons.clearStatic',
   'achievement.setCounter',
   'achievement.resetCounters',
   'achievement.evaluate',
   'bag.spawn',
+  'bag.clear',
+  'bag.fillBoundary',
+  'exhibit.set',
   'bounty.grantMaterial',
+  'fortune.set',
   'snapshot.restore',
 ] as const;
 
@@ -558,6 +592,467 @@ export function parseBountyResetKind(args: Record<string, unknown>): BountyReset
   return null;
 }
 
+const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const resolveGameDay = (now: string, today: string): string =>
+  (Number.isFinite(Date.parse(now)) ? gameDayOf(now) : today);
+
+/** 개발 도구 fortune.set 인자 검증 — 12종 kind, 3등급은 index 생략 시 5 허용(3 거부), 1·2등급은 3|5 필수, 선택 score는 해당 강도 구간 정수만 허용 */
+export function parseFortuneSetArgs(args: unknown): { kind: FortuneKind; index: 3 | 5; score?: number } | null {
+  if (!isPlainRecord(args) || typeof args.kind !== 'string') return null;
+  const tier5 = fortuneEntryOf(args.kind as FortuneKind, 5);
+  if (!tier5) return null;
+  let index: 3 | 5 | null = null;
+  if (tier5.tier === 3) {
+    if (args.index === undefined || args.index === 5) index = 5;
+  } else if (args.index === 3 || args.index === 5) {
+    index = args.index;
+  }
+  if (!index) return null;
+  if (args.score !== undefined) {
+    const [min, max] = fortuneScoreRange(tier5.kind, index);
+    if (typeof args.score !== 'number' || !Number.isInteger(args.score) || args.score < min || args.score > max) {
+      return null;
+    }
+    return { kind: tier5.kind, index, score: args.score };
+  }
+  return { kind: tier5.kind, index };
+}
+
+/** outfit.set — 구매 의상 보유 목록 갱신, 선택 착용, 회수 시 착용 중이면 기본 의상으로 복귀 */
+function setOutfit(state: GameState, args: Record<string, unknown>): GameState | null {
+  const raw = args.id;
+  if (typeof raw !== 'string') return null;
+  const owned = args.owned === undefined ? true : args.owned;
+  if (typeof owned !== 'boolean') return null;
+  const wear = args.wear;
+  if (wear !== undefined && typeof wear !== 'boolean') return null;
+  if (!owned && wear === true) return null;
+
+  const purchasable = OUTFITS.filter(o => !isStarterOutfit(o.id));
+  let targets = purchasable;
+  if (raw !== 'all') {
+    const found = outfitById(raw);
+    if (!found) return null;
+    targets = isStarterOutfit(found.id) ? [] : [found];
+  }
+
+  const targetIds = new Set(targets.map(o => o.id));
+  let outfits: string[];
+  if (owned) {
+    outfits = [...state.outfits];
+    for (const o of targets) {
+      if (!outfits.includes(o.id)) outfits.push(o.id);
+    }
+  } else {
+    outfits = state.outfits.filter(id => !targetIds.has(id));
+  }
+
+  let nextOutfit = state.look.outfit;
+  if (wear === true && raw !== 'all') nextOutfit = raw;
+  else if (wear === false && (raw === 'all' || nextOutfit === raw)) nextOutfit = 'base';
+  if (nextOutfit !== 'base' && !outfits.includes(nextOutfit)) nextOutfit = 'base';
+
+  const look = nextOutfit === state.look.outfit ? state.look : { ...state.look, outfit: nextOutfit };
+  return { ...state, outfits, look };
+}
+
+/** costume.set — 코스튬 보유 목록 갱신 및 착용·해제 */
+function setCostume(state: GameState, args: Record<string, unknown>): GameState | null {
+  const raw = args.id;
+  if (typeof raw !== 'string') return null;
+  const owned = args.owned === undefined ? true : args.owned;
+  if (typeof owned !== 'boolean') return null;
+  const wear = args.wear;
+  if (wear !== undefined && typeof wear !== 'boolean') return null;
+  if (!owned && wear === true) return null;
+
+  const targets = raw === 'all' ? COSTUMES : (() => {
+    const c = costumeById(raw);
+    return c ? [c] : null;
+  })();
+  if (!targets) return null;
+
+  const targetIds = new Set(targets.map(c => c.id));
+  let costumes: string[];
+  if (owned) {
+    costumes = [...state.costumes];
+    for (const c of targets) {
+      if (!costumes.includes(c.id)) costumes.push(c.id);
+    }
+  } else {
+    costumes = state.costumes.filter(id => !targetIds.has(id));
+  }
+
+  let nextCostume = state.look.costume;
+  if (wear === true && raw !== 'all') nextCostume = raw;
+  else if (wear === false && (raw === 'all' || nextCostume === raw)) nextCostume = null;
+  if (nextCostume !== null && !costumes.includes(nextCostume)) nextCostume = null;
+
+  const look = nextCostume === state.look.costume ? state.look : { ...state.look, costume: nextCostume };
+  return { ...state, costumes, look };
+}
+
+/** boatSkin.set — 배 스킨 보유 목록 갱신 및 착용(배 0단계면 1단계로 승격)·해제 */
+function setBoatSkin(state: GameState, args: Record<string, unknown>): GameState | null {
+  const raw = args.id;
+  if (typeof raw !== 'string') return null;
+  const owned = args.owned === undefined ? true : args.owned;
+  if (typeof owned !== 'boolean') return null;
+  const wear = args.wear;
+  if (wear !== undefined && typeof wear !== 'boolean') return null;
+  if (!owned && wear === true) return null;
+
+  const targets = raw === 'all' ? BOAT_SKINS : (() => {
+    const s = boatSkinById(raw);
+    return s ? [s] : null;
+  })();
+  if (!targets) return null;
+
+  const targetIds = new Set(targets.map(s => s.id));
+  let boatSkins: string[];
+  if (owned) {
+    boatSkins = [...state.boatSkins];
+    for (const s of targets) {
+      if (!boatSkins.includes(s.id)) boatSkins.push(s.id);
+    }
+  } else {
+    boatSkins = state.boatSkins.filter(id => !targetIds.has(id));
+  }
+
+  let boat = state.boat;
+  let nextSkin = state.look.boatSkin;
+  if (wear === true && raw !== 'all') {
+    nextSkin = raw;
+    if (boat < 1) boat = 1;
+  } else if (wear === false && (raw === 'all' || nextSkin === raw)) {
+    nextSkin = null;
+  }
+  if (nextSkin !== null && !boatSkins.includes(nextSkin)) nextSkin = null;
+
+  const look = nextSkin === state.look.boatSkin ? state.look : { ...state.look, boatSkin: nextSkin };
+  return { ...state, boat, boatSkins, look };
+}
+
+/** look.set — 유효한 팔레트와 보유 외형을 직접 반영한다 */
+function setLook(state: GameState, args: Record<string, unknown>): GameState | null {
+  const next = { ...state.look };
+  let touched = false;
+  if (args.shirt !== undefined) {
+    if (!inPalette(args.shirt, SHIRT_COLORS)) return null;
+    next.shirt = args.shirt;
+    touched = true;
+  }
+  if (args.pants !== undefined) {
+    if (!inPalette(args.pants, PANTS_COLORS)) return null;
+    next.pants = args.pants;
+    touched = true;
+  }
+  if (args.hat !== undefined) {
+    if (!canWearHat(state, args.hat).ok) return null;
+    next.hat = args.hat as string | null;
+    touched = true;
+  }
+  if (args.outfit !== undefined) {
+    if (!canWearOutfit(state, args.outfit).ok) return null;
+    next.outfit = args.outfit as string;
+    touched = true;
+  }
+  if (args.costume !== undefined) {
+    if (!canWearCostume(state, args.costume).ok) return null;
+    next.costume = args.costume as string | null;
+    touched = true;
+  }
+  if (args.boatSkin !== undefined) {
+    if (!canWearBoatSkin(state, args.boatSkin).ok) return null;
+    next.boatSkin = args.boatSkin as string | null;
+    touched = true;
+  }
+  if (!touched) return null;
+  return { ...state, look: next };
+}
+
+/** potion.set — 지정 비약의 오늘 게임 날짜 활성 상태를 켜거나 끈다 */
+function setPotion(state: GameState, args: Record<string, unknown>, now: string, today: string): GameState | null {
+  const id = args.id;
+  const active = args.active;
+  if (!isPotionId(id) || typeof active !== 'boolean') return null;
+  const potions = { ...state.potions };
+  if (active) potions[id] = resolveGameDay(now, today);
+  else delete potions[id];
+  return { ...state, potions };
+}
+
+/** cooking.set — 진행 중 조리 완료·완료 직전 시프트·대기열 비우기 */
+function setCooking(state: GameState, args: Record<string, unknown>, now: string): GameState | null {
+  const { finishAll, almostDoneSec, clearQueue } = args;
+  if (finishAll !== undefined && typeof finishAll !== 'boolean') return null;
+  if (almostDoneSec !== undefined && (typeof almostDoneSec !== 'number' || !Number.isFinite(almostDoneSec) || almostDoneSec < 0)) {
+    return null;
+  }
+  if (clearQueue !== undefined && typeof clearQueue !== 'boolean') return null;
+  if (finishAll === undefined && almostDoneSec === undefined && clearQueue === undefined) return null;
+
+  if (finishAll === true) return finishCooking(state, now);
+
+  let cur = state;
+  if (clearQueue === true) cur = { ...cur, cookingQueue: [] };
+  if (almostDoneSec !== undefined && cur.cooking) {
+    const recipe = recipeById(cur.cooking.recipe);
+    if (recipe) {
+      const waitMs = recipeWaitMs(recipe) * cur.cooking.count;
+      const nowMs = Number.isFinite(Date.parse(now)) ? Date.parse(now) : Date.now();
+      const startedAt = new Date(nowMs - Math.max(0, waitMs - almostDoneSec * 1000)).toISOString();
+      cur = { ...cur, cooking: { ...cur.cooking, startedAt } };
+    }
+  }
+  return cur;
+}
+
+/** slots.set — 지정 슬롯에 요리 장착/해제 또는 남은 시간 시프트 */
+function setSlots(state: GameState, args: Record<string, unknown>, now: string): GameState | null {
+  const slot = args.slot;
+  if (slot !== 'lunch' && slot !== 'bait' && slot !== 'bait2' && slot !== 'all') return null;
+  const itemId = args.itemId;
+  const remainingSec = args.remainingSec;
+  if (itemId !== undefined && itemId !== null && typeof itemId !== 'string') return null;
+  if (remainingSec !== undefined && (typeof remainingSec !== 'number' || !Number.isFinite(remainingSec) || remainingSec < 0)) {
+    return null;
+  }
+  if (itemId === undefined && remainingSec === undefined) return null;
+
+  const nowMs = Number.isFinite(Date.parse(now)) ? Date.parse(now) : Date.now();
+  const shiftedEnd = remainingSec !== undefined ? new Date(nowMs + remainingSec * 1000).toISOString() : null;
+
+  if (slot === 'all') {
+    if (typeof itemId === 'string') return null;
+    if (itemId === null) return { ...state, slots: { lunch: null, bait: null } };
+    if (shiftedEnd === null) return null;
+    const nextSlots: GameState['slots'] = {
+      lunch: state.slots.lunch ? { ...state.slots.lunch, endsAt: shiftedEnd } : null,
+      bait: state.slots.bait ? { ...state.slots.bait, endsAt: shiftedEnd } : null,
+      ...(state.slots.bait2 ? { bait2: { ...state.slots.bait2, endsAt: shiftedEnd } } : {}),
+    };
+    return { ...state, slots: nextSlots };
+  }
+
+  const nextSlots: GameState['slots'] = { ...state.slots };
+  if (itemId === null) {
+    if (slot === 'bait2') delete nextSlots.bait2;
+    else nextSlots[slot] = null;
+    return { ...state, slots: nextSlots };
+  }
+  if (typeof itemId === 'string') {
+    const recipe = recipeById(itemId);
+    if (!recipe) return null;
+    if (slot === 'lunch' && recipe.kind !== 'lunch') return null;
+    if ((slot === 'bait' || slot === 'bait2') && recipe.kind !== 'bait') return null;
+    const endsAt = shiftedEnd ?? slotEndsAt(recipe, now, state);
+    nextSlots[slot] = { id: recipe.id, endsAt };
+    return { ...state, slots: nextSlots };
+  }
+  if (shiftedEnd !== null) {
+    const existing = nextSlots[slot];
+    if (existing) nextSlots[slot] = { ...existing, endsAt: shiftedEnd };
+    return { ...state, slots: nextSlots };
+  }
+  return null;
+}
+
+const SAMPLE_BAIT_REFUND = {
+  gold: 12_500,
+  items: { 'bait-common': 100, 'bait-rare': 50 },
+} as const;
+
+/** baitRefund.set — 이전 미끼 환불 영수증 안내를 켜거나 끈다 */
+function setBaitRefund(state: GameState, args: Record<string, unknown>): GameState | null {
+  if (typeof args.active !== 'boolean') return null;
+  return {
+    ...state,
+    baitRefund: args.active ? { gold: SAMPLE_BAIT_REFUND.gold, items: { ...SAMPLE_BAIT_REFUND.items } } : null,
+  };
+}
+
+/** pity.set — 어종 천장 누적을 거의 도달(1.59)·도달(1.62)·초기화로 설정한다 */
+function setPity(state: GameState, args: Record<string, unknown>): GameState | null {
+  const fishId = args.fishId;
+  const mode = args.mode;
+  if (typeof fishId !== 'string') return null;
+  if (mode !== 'almost' && mode !== 'ready' && mode !== 'reset') return null;
+  if (fishId !== 'all' && !fishById(fishId)) return null;
+
+  if (mode === 'reset') {
+    if (fishId === 'all') return { ...state, pity: {} };
+    const next = { ...state.pity };
+    delete next[fishId];
+    return { ...state, pity: next };
+  }
+  const value = mode === 'almost' ? 1.59 : 1.62;
+  const next = { ...state.pity };
+  if (fishId === 'all') {
+    for (const f of FISH) next[f.id] = value;
+  } else {
+    next[fishId] = value;
+  }
+  return { ...state, pity: next };
+}
+
+/** namedPity.set — 네임드 조우 천장과 상처를 오늘 게임 날짜 기준으로 갱신한다 */
+function setNamedPity(state: GameState, args: Record<string, unknown>, now: string, today: string): GameState | null {
+  if (args.resetAll !== undefined && typeof args.resetAll !== 'boolean') return null;
+  if (args.resetAll === true) return { ...state, namedPity: newNamedPity() };
+
+  const questId = args.questId;
+  const wounds = args.wounds;
+  const fails = args.fails;
+  const missesMode = args.missesMode;
+  if (questId === undefined && wounds === undefined && fails === undefined && missesMode === undefined) return null;
+
+  if (questId !== undefined) {
+    if (typeof questId !== 'string' || bountyById(questId)?.difficulty !== 'named') return null;
+  }
+  if (wounds !== undefined) {
+    if (typeof questId !== 'string') return null;
+    if (typeof wounds !== 'number' || !Number.isFinite(wounds)) return null;
+  }
+  if (fails !== undefined && (typeof fails !== 'number' || !Number.isFinite(fails))) return null;
+  if (missesMode !== undefined && missesMode !== 'reset' && missesMode !== 'almostCeiling') return null;
+
+  const day = resolveGameDay(now, today);
+  const base = state.namedPity.day === day
+    ? state.namedPity
+    : { day, misses: 0, fails: 0, wounds: {} as Record<string, number> };
+
+  const nextFails = fails !== undefined
+    ? Math.max(0, Math.min(NAMED_PITY_MAX_RELIEF, Math.round(fails)))
+    : base.fails;
+  const nextMisses = missesMode === 'reset'
+    ? 0
+    : missesMode === 'almostCeiling'
+      ? Math.max(0, namedPityCeiling(nextFails) - 1)
+      : base.misses;
+  const nextWounds = { ...base.wounds };
+  if (typeof questId === 'string' && typeof wounds === 'number') {
+    const clamped = Math.max(0, Math.min(NAMED_DUEL_WOUND_CAP, Math.round(wounds)));
+    if (clamped === 0) delete nextWounds[questId];
+    else nextWounds[questId] = clamped;
+  }
+  return { ...state, namedPity: { day, misses: nextMisses, fails: nextFails, wounds: nextWounds } };
+}
+
+/** firstCatch.set — 첫 경험 보장을 초기 상태 또는 비활성화로 설정한다 */
+function setFirstCatch(state: GameState, args: Record<string, unknown>): GameState | null {
+  if (typeof args.reset !== 'boolean') return null;
+  return { ...state, firstCatch: args.reset ? newFirstCatch() : endedFirstCatch() };
+}
+
+/** tutorial.set — 본 튜토리얼 목록에 지정 항목(또는 전체)을 추가·제거한다 */
+function setTutorial(state: GameState, args: Record<string, unknown>): GameState | null {
+  const id = args.id;
+  const seen = args.seen;
+  if (typeof seen !== 'boolean') return null;
+  if (id !== 'all' && !isTutorialId(id)) return null;
+  const targets: readonly TutorialId[] = id === 'all' ? TUTORIAL_IDS : [id];
+  const tutorials = seen
+    ? [...state.tutorials, ...targets.filter(t => !state.tutorials.includes(t))]
+    : state.tutorials.filter(t => !targets.includes(t));
+  return { ...state, tutorials };
+}
+
+/** bag.clear — 가방 비우기(includeLocked가 false면 잠금 개체 유지) */
+function clearBag(state: GameState, args: Record<string, unknown>): GameState | null {
+  if (args.includeLocked !== undefined && typeof args.includeLocked !== 'boolean') return null;
+  const includeLocked = args.includeLocked === true;
+  const bag = includeLocked ? [] : state.bag.filter(i => i.locked);
+  const kept = new Set(bag.map(i => i.uid));
+  const removed = new Set(state.bag.filter(i => !kept.has(i.uid)).map(i => i.uid));
+  const autoLockedIds = removed.size > 0 ? pruneAutoLockedIds(state.autoLockedIds, removed) : state.autoLockedIds;
+  return { ...state, bag, autoLockedIds };
+}
+
+/** bag.fillBoundary — 현재 가방 상한 기준 cap-1 또는 cap 마리까지 채운다(lockedFull은 전부 잠금) */
+function fillBagBoundary(
+  state: GameState, args: Record<string, unknown>, now: string, newUid: () => string,
+): GameState | null {
+  const mode = args.mode;
+  if (mode !== 'almostFull' && mode !== 'exactFull' && mode !== 'lockedFull') return null;
+  let pool: readonly Fish[];
+  if (args.spotId !== undefined) {
+    if (typeof args.spotId !== 'string' || !spotById(args.spotId as SpotId)) return null;
+    pool = FISH.filter(f => f.spot === args.spotId);
+    if (pool.length === 0) return null;
+  } else {
+    const pond = FISH.filter(f => f.spot === 'pond');
+    pool = pond.length > 0 ? pond : FISH;
+  }
+
+  const ctx = createPlayerContext({
+    state,
+    guild: NO_GUILD_EFFECTS,
+    now,
+    achievements: achievementBonusesOf(state),
+  });
+  const cap = bagCapacityOf(ctx, 0).value;
+  const target = mode === 'almostFull' ? Math.max(0, cap - 1) : cap;
+  const lockAll = mode === 'lockedFull';
+
+  let bag: FishInstance[] = lockAll
+    ? state.bag.map(i => (i.locked ? i : { ...i, locked: true }))
+    : [...state.bag];
+  let autoLockedIds = state.autoLockedIds;
+  if (bag.length > target) {
+    const removed = new Set(bag.slice(target).map(i => i.uid));
+    bag = bag.slice(0, target);
+    autoLockedIds = pruneAutoLockedIds(autoLockedIds, removed);
+  }
+  const need = target - bag.length;
+  for (let i = 0; i < need; i++) {
+    const fish = pool[i % pool.length];
+    const size = Math.round(sizeParams(fish).mean * 10) / 10;
+    const inst = makeInstance(fish, { form: 'normal', size }, {
+      uid: newUid(), now, spot: fish.spot, judgment: 'normal',
+    });
+    bag.push(lockAll ? { ...inst, locked: true } : inst);
+  }
+  return { ...state, bag, autoLockedIds };
+}
+
+/** exhibit.set — 전시대 3칸 채우기 또는 비우기 */
+function setExhibit(
+  state: GameState, args: Record<string, unknown>, now: string, newUid: () => string,
+): GameState | null {
+  const mode = args.mode;
+  if (mode !== 'fill3' && mode !== 'clear') return null;
+  if (mode === 'clear') return { ...state, exhibit: [] };
+
+  const legendaries = FISH.filter(f => f.rarity === 'legendary');
+  const pool = legendaries.length >= EXHIBIT_SLOTS ? legendaries : FISH;
+  const exhibit: FishInstance[] = [];
+  for (let slot = 0; slot < EXHIBIT_SLOTS; slot++) {
+    const existing = state.exhibit[slot];
+    if (existing) {
+      exhibit[slot] = existing;
+      continue;
+    }
+    const fish = pool[slot % pool.length];
+    const size = bigSizeFor(fish);
+    exhibit[slot] = makeInstance(fish, { form: 'normal', size }, {
+      uid: newUid(), now, spot: fish.spot, judgment: 'perfect',
+    });
+  }
+  return { ...state, exhibit };
+}
+
+/** fortune.set — 오늘의 운세를 지정 점괘로 설정한다 */
+function setFortune(state: GameState, args: Record<string, unknown>, now: string, today: string): GameState | null {
+  const parsed = parseFortuneSetArgs(args);
+  if (!parsed) return null;
+  const day = resolveGameDay(now, today);
+  const score = parsed.score ?? fortuneScoreOf({ day, kind: parsed.kind, index: parsed.index });
+  return { ...state, fortune: { day, kind: parsed.kind, index: parsed.index, score } };
+}
+
 /** 명령 하나를 적용한다. 모르는 명령·잘못된 인자는 null(= bad-request) */
 export function reduceDebug(
   state: GameState,
@@ -590,10 +1085,36 @@ export function reduceDebug(
       return grantItems(state, args);
     case 'cooking.finish':
       return finishCooking(state, now);
+    case 'cooking.set':
+      return setCooking(state, args, now);
+    case 'slots.set':
+      return setSlots(state, args, now);
     case 'artifact.set':
       return setArtifact(state, args);
     case 'hat.set':
       return setHat(state, args);
+    case 'outfit.set':
+      return setOutfit(state, args);
+    case 'costume.set':
+      return setCostume(state, args);
+    case 'boatSkin.set':
+      return setBoatSkin(state, args);
+    case 'look.set':
+      return setLook(state, args);
+    case 'potion.set':
+      return setPotion(state, args, now, today);
+    case 'baitRefund.set':
+      return setBaitRefund(state, args);
+    case 'pity.set':
+      return setPity(state, args);
+    case 'namedPity.set':
+      return setNamedPity(state, args, now, today);
+    case 'firstCatch.set':
+      return setFirstCatch(state, args);
+    case 'tutorial.set':
+      return setTutorial(state, args);
+    case 'coupons.clearStatic':
+      return { ...state, coupons: [] };
     case 'achievement.setCounter':
       return setAchievementCounter(state, args);
     case 'achievement.resetCounters':
@@ -602,12 +1123,20 @@ export function reduceDebug(
       return evaluateDebugAchievements(state, args);
     case 'bag.spawn':
       return spawnBagFish(state, args, now, newUid);
+    case 'bag.clear':
+      return clearBag(state, args);
+    case 'bag.fillBoundary':
+      return fillBagBoundary(state, args, now, newUid);
+    case 'exhibit.set':
+      return setExhibit(state, args, now, newUid);
     case 'bounty.grantMaterial': {
       const art = typeof args.artifact === 'string' ? artifactById(args.artifact) : undefined;
       const count = args.count === undefined ? 1 : args.count; // 개수를 주지 않으면 1개
       if (!art || typeof count !== 'number' || !Number.isInteger(count) || count <= 0) return null;
       return addItem(state, art.materialId, count);
     }
+    case 'fortune.set':
+      return setFortune(state, args, now, today);
     case 'snapshot.restore':
       return restoreSnapshot(args, newUid);
     default:

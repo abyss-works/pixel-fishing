@@ -12,6 +12,7 @@ import admin from '../admin.js';
 import awayReport from '../awayReport.js';
 import clientMetricsHandler from '../clientMetrics.js';
 import devAccount from '../devAccount.js';
+import devQa from '../devQa.js';
 import events from '../events.js';
 import { blocksHandler, chatReportHandler } from '../chat.js';
 import mail from '../mail.js';
@@ -111,6 +112,7 @@ const routes: Record<string, NodeHandler> = {
   '/api/client-metrics': clientMetricsHandler,
   '/api/dev/promote-test': devAccount,
   '/api/dev/reset-account': devAccount,
+  '/api/dev/qa': devQa,
   '/api/events': events,
   // 차단 목록이 바뀌면 실시간 채널이 그 사용자에게 보내는 채팅을 바로 다시 거른다
   '/api/blocks': blocks,

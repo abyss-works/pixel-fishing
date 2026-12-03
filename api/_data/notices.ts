@@ -247,3 +247,42 @@ export async function deleteNotice(db: Executor, id: number): Promise<boolean> {
   const res = await db.execute(sql`delete from public.notices where id = ${id}`);
   return (res.rowCount ?? 0) > 0;
 }
+
+// ---------- 개발 샌드박스 전용 헬퍼 ----------
+
+const DEV_NOTICE_TTL_MS = 86_400_000;
+
+/** 개발 샌드박스용 — [QA] 접두사 24시간 테스트 공지를 등록하거나 [QA] 테스트 공지를 모두 삭제한다 */
+export async function devManageTestNotice(
+  db: Executor,
+  mode: 'post' | 'clear',
+  text: string | undefined,
+  nowISO: string,
+): Promise<number> {
+  if (mode === 'clear') {
+    const res = await db.execute(sql`delete from public.notices where title like '[QA]%'`);
+    return res.rowCount ?? 0;
+  }
+
+  const trimmed = (text ?? '').trim();
+  const rawTitle = trimmed.length > 0
+    ? (trimmed.startsWith('[QA]') ? trimmed : `[QA] ${trimmed}`)
+    : '[QA] 개발 샌드박스 테스트 공지';
+  const title = [...rawTitle].slice(0, 80).join('');
+  const rawBody = trimmed.length > 0 ? trimmed : '개발 샌드박스에서 등록한 24시간 테스트 공지입니다.';
+  const body = [...rawBody].slice(0, 600).join('');
+  const endsAtISO = new Date(Date.parse(nowISO) + DEV_NOTICE_TTL_MS).toISOString();
+
+  const res = await db.execute(sql`insert into public.notices
+      (title, body, starts_at, ends_at, created_by, created_at, updated_at)
+    values (
+      ${title},
+      ${body},
+      ${at(nowISO)},
+      ${at(endsAtISO)},
+      null,
+      ${at(nowISO)},
+      ${at(nowISO)}
+    )`);
+  return res.rowCount ?? 1;
+}

@@ -68,13 +68,15 @@ import TutorialModal from '../overlays/tutorial/TutorialModal';
 import AlertPromptModal from '../overlays/alerts/AlertPromptModal';
 import BaitRefundModal from '../overlays/bait-refund/BaitRefundModal';
 import { useBaitRefund } from '../../../features/inventory/service/baitRefund';
-import { useWhatsNewPending } from '../../../features/announcements/service/whatsNew';
+import { reopenWhatsNew, useWhatsNewPending } from '../../../features/announcements/service/whatsNew';
 import FortuneModal from '../overlays/fortune/FortuneModal';
 import FortuneCalendarModal from '../overlays/fortune/FortuneCalendarModal';
 import ActiveEffectsModal from '../overlays/effects/ActiveEffectsModal';
 import { setBagSection } from './tabs/bag/bagView';
-import { useFortuneModal } from '../../../features/fortune/service/fortuneModal';
-import { useTutorialPending, useTutorialTrigger } from '../../../features/tutorial/service/tutorial';
+import { queueFortuneModal, resetFortuneModalSession, useFortuneModal } from '../../../features/fortune/service/fortuneModal';
+import { resetTutorialSession, useTutorialPending, useTutorialTrigger } from '../../../features/tutorial/service/tutorial';
+import type { TutorialId } from '../../../game/content/tutorials';
+import type { DevUiBridge } from '../../../features/devtools/model/bridge';
 import { useBagFullAlert } from '../../../features/alerts/service/bagFullAlert';
 import { selectBagStatus } from '../../../features/inventory/model/selectors';
 import { resolveLiveRegion } from '../../../features/live/model/live';
@@ -152,6 +154,13 @@ interface GameViewProps {
   blocker?: ReactNode;
   /** 스테이지 아래 가운데에 놓을 환경 배지 — 앱 최상위가 개발 환경과 함께 공급한다 */
   badge?: ReactNode;
+  /** 개발 도구 패널과 GameView를 잇는 선택적 UI 브리지 참조 */
+  devBridgeRef?: { current: DevUiBridge | null };
+}
+
+function DevTutorialTrigger({ id }: { id: TutorialId }) {
+  useTutorialTrigger(id, true);
+  return null;
 }
 
 // 길드에 들어가 있지 않으면 길드 채널 토글을 회색으로 둔다
@@ -262,6 +271,65 @@ export default function GameView(props: GameViewProps) {
   }), { settleIdle, ready: saveReady && serverIdleAvailable });
   const [awayOpen, setAwayOpen] = useState(false);
   const closeAway = () => { setAwayOpen(false); away.dismiss(); };
+  const [devTutorial, setDevTutorial] = useState<{ id: TutorialId; seq: number } | null>(null);
+  const { devBridgeRef } = props;
+  const bridgeActionsRef = useRef<DevUiBridge | null>(null);
+  useEffect(() => {
+    bridgeActionsRef.current = {
+      openEncounter: questId => setTracking(questId),
+      openAwayReport: (summary, mode = 'notice') => {
+        away.injectReport(summary);
+        setAwayOpen(mode === 'modal');
+      },
+      openFacility: panel => setActionPanel(panel),
+      openOverlay: (target, arg) => {
+        switch (target) {
+          case 'guild':
+            setGuildOpen(true);
+            break;
+          case 'quests':
+            setQuestsOpen(true);
+            break;
+          case 'fortunePopup': {
+            resetFortuneModalSession();
+            queueFortuneModal(game.fortune ?? {
+              day: new Date().toISOString().slice(0, 10),
+              kind: 'fish',
+              index: 5,
+              score: 88,
+            });
+            break;
+          }
+          case 'fortuneCalendar':
+            setFortuneOpen(true);
+            break;
+          case 'whatsNew':
+            reopenWhatsNew();
+            break;
+          case 'tutorial': {
+            resetTutorialSession();
+            const id: TutorialId = (arg === 'village' || arg === 'sea' || arg === 'bounty-quests' || arg === 'bounty-named')
+              ? arg
+              : (atSea ? 'sea' : 'village');
+            setDevTutorial(prev => ({ id, seq: (prev?.seq ?? 0) + 1 }));
+            break;
+          }
+        }
+      },
+    };
+  });
+  useEffect(() => {
+    if (!devBridgeRef) return;
+    devBridgeRef.current = {
+      openEncounter: questId => bridgeActionsRef.current?.openEncounter(questId),
+      openAwayReport: (summary, mode) => bridgeActionsRef.current?.openAwayReport(summary, mode),
+      openFacility: panel => bridgeActionsRef.current?.openFacility(panel),
+      openOverlay: (target, arg) => bridgeActionsRef.current?.openOverlay(target, arg),
+    };
+    return () => {
+      devBridgeRef.current = null;
+    };
+  }, [devBridgeRef]);
   const log = chat.enabled
     ? mergeMessages(
         mergeMessages(
@@ -755,6 +823,7 @@ export default function GameView(props: GameViewProps) {
         <WhatsNewModal game={game} ready={saveReady} />
         {baitRefund.notice && <BaitRefundModal notice={baitRefund.notice} onClose={baitRefund.close} />}
         {fortune.fortune && <FortuneModal fortune={fortune.fortune} onClose={fortune.close} />}
+        {devTutorial && <DevTutorialTrigger key={devTutorial.seq} id={devTutorial.id} />}
         <TutorialModal seen={game.tutorials} ready={saveReady} after={baitRefund.pending || fortune.pending} dispatch={props.dispatch} />
         {tutorialTriggersReady && (
           <AlertPromptModal ready={saveReady} after={whatsNewPending || baitRefund.pending || fortune.pending || tutorialPending || inviteReady || accountOpen} setToast={props.setToast} />

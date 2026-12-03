@@ -5,8 +5,9 @@ import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { Executor } from '../_db/client.js';
 import type { DebugTablePlan } from '../action.js';
-import type { BountyKind, BountyQuest } from '../../src/game/content/bounties.js';
-import { bountyById, bountyKindOf, isBountyKind } from '../../src/game/content/bounties.js';
+import type { BountyKind, BountyQuest, BountyZone } from '../../src/game/content/bounties.js';
+import { BOUNTIES, bountyById, bountyKindOf, isBountyKind, portOfZone } from '../../src/game/content/bounties.js';
+import { gameDayStartISO, previousGameDayISO } from '../../src/game/rules/time.js';
 import type {
   BountyClearSnapshot, BountyProgressSnapshot, BountyTicketSnapshot, DevBountySnapshot,
 } from '../../src/game/rules/debug.js';
@@ -276,4 +277,124 @@ export function bountyClearAllFragments(uid: string): SQL[] {
 /** 계정 정리에서 사용자의 도전권·진행·수주·라이선스 행을 모두 지운다 */
 export async function deleteUserBounty(db: Executor, uid: string): Promise<void> {
   for (const frag of bountyClearAllFragments(uid)) await db.execute(frag);
+}
+
+const DAY_MS = 86_400_000;
+
+/** 전날 게임 날짜 경계(KST 06:00) 이전 시각을 돌려준다 */
+function expiredBountyISO(nowISO: string): string {
+  return new Date(Date.parse(gameDayStartISO(nowISO)) - DAY_MS - 60_000).toISOString();
+}
+
+export type DevBountyProgressMode = 'zero' | 'almost' | 'complete' | 'expire';
+
+/** 개발 전용 — 기존 진행 중인 일반 의뢰를 교체하고 지정 일반 의뢰를 즉시 수주한다 */
+export async function devBountyAcceptGeneral(
+  db: Executor,
+  uid: string,
+  zone: BountyZone,
+  questId: string,
+  nowISO: string,
+): Promise<void> {
+  const port = portOfZone(zone) ?? zone;
+  await db.execute(sql`delete from public.bounty_progress
+    where user_id = ${uid} and quest_id not like '%-named-%'`);
+  await db.execute(sql`insert into public.bounty_accepts (user_id, zone, port, quest_id, accepted_at)
+    values (${uid}, ${zone}, ${port}, ${questId}, ${at(nowISO)})`);
+  await db.execute(sql`insert into public.bounty_progress (user_id, zone, quest_id, progress, started_at, updated_at)
+    values (${uid}, ${zone}, ${questId}, 0, ${at(nowISO)}, ${at(nowISO)})
+    on conflict (user_id, quest_id) do update
+      set zone = excluded.zone, progress = 0, started_at = excluded.started_at, updated_at = excluded.updated_at`);
+}
+
+/** 개발 전용 — 진행 중인 의뢰의 진행도를 설정하거나 시작 시각을 전날 경계 이전으로 밀어 만료시킨다 */
+export async function devBountySetProgress(
+  db: Executor,
+  uid: string,
+  questId: string,
+  mode: DevBountyProgressMode,
+  targetCount: number,
+  nowISO: string,
+): Promise<boolean> {
+  if (mode === 'expire') {
+    const expiredISO = expiredBountyISO(nowISO);
+    const res = await db.execute(sql`update public.bounty_progress
+      set started_at = ${at(expiredISO)}, updated_at = ${at(nowISO)}
+      where user_id = ${uid} and quest_id = ${questId}`);
+    return (res.rowCount ?? 0) > 0;
+  }
+  const safeTarget = Math.max(0, Number.isFinite(targetCount) ? Math.floor(targetCount) : 0);
+  const nextProgress = mode === 'zero'
+    ? 0
+    : mode === 'almost'
+      ? Math.max(0, safeTarget - 1)
+      : safeTarget;
+  const res = await db.execute(sql`update public.bounty_progress
+    set progress = ${nextProgress}, updated_at = ${at(nowISO)}
+    where user_id = ${uid} and quest_id = ${questId}`);
+  return (res.rowCount ?? 0) > 0;
+}
+
+/** 개발 전용 — 오늘 네임드 일일 한도를 풀고 기존 네임드 진행·도전권을 정리한 뒤 지정 네임드 도전권을 즉시 발급한다 */
+export async function devBountyIssueNamedTicket(
+  db: Executor,
+  uid: string,
+  zone: BountyZone,
+  questId: string,
+  nowISO: string,
+): Promise<void> {
+  const dayStartISO = gameDayStartISO(nowISO);
+  await db.execute(sql`delete from public.bounty_clears
+    where user_id = ${uid} and kind = 'named' and cleared_at >= ${at(dayStartISO)}`);
+  await db.execute(sql`delete from public.bounty_tickets where user_id = ${uid}`);
+  await db.execute(sql`delete from public.bounty_progress
+    where user_id = ${uid} and (quest_id like '%-named-%' or quest_id = ${questId})`);
+  await db.execute(sql`insert into public.bounty_progress (user_id, zone, quest_id, progress, started_at, updated_at)
+    values (${uid}, ${zone}, ${questId}, 0, ${at(nowISO)}, ${at(nowISO)})
+    on conflict (user_id, quest_id) do update
+      set zone = excluded.zone, progress = 0, started_at = excluded.started_at, updated_at = excluded.updated_at`);
+  await db.execute(sql`insert into public.bounty_tickets (user_id, quest_id, issued_at)
+    values (${uid}, ${questId}, ${at(nowISO)})
+    on conflict (user_id, quest_id) do update set issued_at = excluded.issued_at`);
+}
+
+/** 개발 전용 — 지정 네임드의 기존 클리어 기록을 교체해 직전 게임 날짜 시각으로 정확히 count건(0..20)을 채운다 */
+export async function devBountySetNamedClearCount(
+  db: Executor,
+  uid: string,
+  questId: string,
+  count: number,
+  nowISO: string,
+): Promise<void> {
+  const clamped = Math.max(0, Math.min(20, Number.isFinite(count) ? Math.floor(count) : 0));
+  await db.execute(sql`delete from public.bounty_clears
+    where user_id = ${uid} and kind = 'named' and quest_id = ${questId}`);
+  if (clamped === 0) return;
+  const baseMs = Date.parse(previousGameDayISO(nowISO));
+  const values = Array.from({ length: clamped }, (_, i) => {
+    const clearedAt = new Date(baseMs - i * 1000).toISOString();
+    return sql`(${uid}, 'named', ${questId}, ${at(clearedAt)})`;
+  });
+  await db.execute(sql`insert into public.bounty_clears (user_id, kind, quest_id, cleared_at)
+    values ${sql.join(values, sql`, `)}`);
+}
+
+/** 개발 전용 — 오늘 클리어 이력을 비우고 미완료 진행 의뢰와 도전권을 전날 경계 이전으로 이동한다 */
+export async function devBountyShiftDailyReset(
+  db: Executor,
+  uid: string,
+  nowISO: string,
+): Promise<void> {
+  const dayStartISO = gameDayStartISO(nowISO);
+  const expiredISO = expiredBountyISO(nowISO);
+  const questCounts = jsonParam(BOUNTIES.map(q => ({ quest_id: q.id, count: q.count })));
+  await db.execute(sql`delete from public.bounty_clears
+    where user_id = ${uid} and cleared_at >= ${at(dayStartISO)}`);
+  await db.execute(sql`update public.bounty_progress p
+    set started_at = ${at(expiredISO)}, updated_at = ${at(nowISO)}
+    from json_to_recordset(${questCounts}) as q(quest_id text, count int)
+    where p.user_id = ${uid} and p.quest_id = q.quest_id and p.progress < q.count`);
+  await db.execute(sql`update public.bounty_tickets
+    set issued_at = ${at(expiredISO)}
+    where user_id = ${uid}`);
 }

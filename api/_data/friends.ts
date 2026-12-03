@@ -1,6 +1,7 @@
 // 친구(friends) 소유 모듈 — 요청·수락·삭제와 목록 조회. 두 사람 사이 관계는 행 하나다(방향 무관).
 import { sql } from 'drizzle-orm';
 import type { Executor } from '../_db/client.js';
+import { at, uuidArray } from './json.js';
 
 /** 닉네임(대소문자 무시)으로 계정(게스트 제외)을 찾는다 */
 export async function accountByNickname(db: Executor, nickname: string): Promise<string | null> {
@@ -82,6 +83,61 @@ export async function listFriends(db: Executor, me: string): Promise<FriendRow[]
 /** 계정 정리에서 그 사용자의 친구 관계와 요청을 모두 지운다 */
 export async function deleteUserFriends(db: Executor, uid: string): Promise<void> {
   await db.execute(sql`delete from public.friends where requester_id = ${uid} or addressee_id = ${uid}`);
+}
+
+/** 개발 샌드박스용 — 지정 대상과의 양방향 친구·요청 행을 제거한다 */
+export async function devRemoveFriendsBetween(db: Executor, uid: string, targets: readonly string[]): Promise<void> {
+  if (targets.length === 0) return;
+  await db.execute(sql`delete from public.friends
+    where (requester_id = ${uid}::uuid and addressee_id = any(${uuidArray(targets)}))
+       or (addressee_id = ${uid}::uuid and requester_id = any(${uuidArray(targets)}))`);
+}
+
+/** 개발 샌드박스용 — 테스트 봇과의 친구 관계(받은 요청·수락됨·보낸 요청)를 시딩하거나 uid 관련 친구 행을 정리한다 */
+export async function devSeedFriends(
+  db: Executor,
+  uid: string,
+  botIds: string[],
+  mode: 'incoming' | 'accepted' | 'outgoing' | 'clear',
+): Promise<number> {
+  if (mode === 'clear') {
+    const res = await db.execute(sql`delete from public.friends where requester_id = ${uid} or addressee_id = ${uid}`);
+    return res.rowCount ?? 0;
+  }
+
+  const targets = [...new Set(botIds.filter(id => id !== uid))];
+  if (targets.length === 0) return 0;
+
+  await devRemoveFriendsBetween(db, uid, targets);
+
+  const nowISO = new Date().toISOString();
+  const notBlocked = sql`where not exists (
+    select 1 from public.blocks bl
+    where (bl.user_id = ${uid}::uuid and bl.blocked_id = b)
+       or (bl.user_id = b and bl.blocked_id = ${uid}::uuid)
+  )`;
+  if (mode === 'incoming') {
+    const res = await db.execute(sql`insert into public.friends (requester_id, addressee_id, created_at, accepted_at)
+      select b, ${uid}::uuid, ${at(nowISO)}, null
+      from unnest(${uuidArray(targets)}) as b
+      ${notBlocked}
+      on conflict do nothing`);
+    return res.rowCount ?? 0;
+  }
+  if (mode === 'outgoing') {
+    const res = await db.execute(sql`insert into public.friends (requester_id, addressee_id, created_at, accepted_at)
+      select ${uid}::uuid, b, ${at(nowISO)}, null
+      from unnest(${uuidArray(targets)}) as b
+      ${notBlocked}
+      on conflict do nothing`);
+    return res.rowCount ?? 0;
+  }
+  const res = await db.execute(sql`insert into public.friends (requester_id, addressee_id, created_at, accepted_at)
+    select b, ${uid}::uuid, ${at(nowISO)}, ${at(nowISO)}
+    from unnest(${uuidArray(targets)}) as b
+    ${notBlocked}
+    on conflict do nothing`);
+  return res.rowCount ?? 0;
 }
 
 /**

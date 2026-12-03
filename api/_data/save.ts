@@ -271,3 +271,25 @@ export async function setRestricted(db: Executor, uid: string, restricted: boole
 export async function updateLastSpot(db: Executor, uid: string, spotId: string): Promise<void> {
   await db.execute(sql`update public.saves_current set last_spot = ${spotId} where user_id = ${uid}`);
 }
+
+/** 개발 전용 — saves_current.last_catch_at 갱신 SQL 조각 */
+export function devSetLastCatchAtFragment(uid: string, iso: string | null): SQL {
+  const value = iso === null ? sql`null` : at(iso);
+  return sql`update public.saves_current set last_catch_at = ${value} where user_id = ${uid}`;
+}
+
+/** 개발 전용 — saves_current.last_catch_at 직접 갱신 */
+export async function devSetLastCatchAt(db: Executor, uid: string, iso: string | null): Promise<void> {
+  await db.execute(devSetLastCatchAtFragment(uid, iso));
+}
+
+/** 개발 전용 — saves_current.guild_enhance_reset_count 갱신 SQL 조각 */
+export function devSetGuildEnhanceResetCountFragment(uid: string, count: number): SQL {
+  const safeCount = Math.max(0, Number.isFinite(count) ? Math.floor(count) : 0);
+  return sql`update public.saves_current set guild_enhance_reset_count = ${safeCount} where user_id = ${uid}`;
+}
+
+/** 개발 전용 — saves_current.guild_enhance_reset_count 직접 갱신 */
+export async function devSetGuildEnhanceResetCount(db: Executor, uid: string, count: number): Promise<void> {
+  await db.execute(devSetGuildEnhanceResetCountFragment(uid, count));
+}

@@ -7,8 +7,17 @@ import { promoteGuestToTestAccount } from './_data/account.js';
 import { counterClearFragment } from './_data/achievements.js';
 import { isStaff } from './_data/admin.js';
 import { bountyClearAllFragments } from './_data/bounty.js';
-import { ALWAYS_GUARD, resetAccountSaveFragments } from './_data/save.js';
+import { devClearUserCouponRedemptionsFragment } from './_data/codes.js';
+import { grantDevConsentFragment } from './_data/consent.js';
+import { devClearUserEvents } from './_data/events.js';
+import { devClearFortunesFragment } from './_data/fortune.js';
+import { devCleanUserGuildData } from './_data/guilds.js';
+import { devResetIntegrityFragment } from './_data/integrity.js';
+import { devClearUserMailsFragment } from './_data/mailbox.js';
+import { devClearUserWeeklyRankingFragment } from './_data/rank.js';
+import { ALWAYS_GUARD, devSetGuildEnhanceResetCountFragment, resetAccountSaveFragments } from './_data/save.js';
 import { database } from './_db/client.js';
+import { clearIdleQueue } from './_server/idleQueue.js';
 import { ApiError, toApiError } from './errors.js';
 import { reportServerIssue } from './observability.js';
 
@@ -55,7 +64,12 @@ async function route(req: Req, res: Res): Promise<void> {
   const uid = user.id;
 
   if (path === PROMOTE_PATH) {
-    const outcome = await promoteGuestToTestAccount(withTransaction, uid).catch(e => {
+    const consentNow = new Date().toISOString();
+    const outcome = await promoteGuestToTestAccount(
+      withTransaction,
+      uid,
+      targetUid => [grantDevConsentFragment(targetUid, consentNow)],
+    ).catch(e => {
       throw new ApiError(500, 'db-write', { uid }, { cause: e });
     });
     if (outcome.status === 'missing') throw new ApiError(404, 'account-missing');
@@ -70,16 +84,30 @@ async function route(req: Req, res: Res): Promise<void> {
   const initial = newState();
   const nowISO = new Date().toISOString();
   const { upsertSave, clears } = resetAccountSaveFragments(uid, initial, nowISO);
-  const fragments = [...clears, ...bountyClearAllFragments(uid), counterClearFragment(ALWAYS_GUARD, uid)];
+  const fragments = [
+    ...clears,
+    ...bountyClearAllFragments(uid),
+    counterClearFragment(ALWAYS_GUARD, uid),
+    devClearFortunesFragment(uid),
+    devClearUserMailsFragment(uid),
+    devClearUserCouponRedemptionsFragment(uid),
+    devClearUserWeeklyRankingFragment(uid),
+    devResetIntegrityFragment(uid),
+    devSetGuildEnhanceResetCountFragment(uid, 0),
+  ];
   const version = await withTransaction(async tx => {
     const { rows } = await tx.execute<{ version: string | number }>(upsertSave);
     for (const frag of fragments) {
       if (frag) await tx.execute(frag);
     }
+    await devCleanUserGuildData(tx, uid);
+    await devClearUserEvents(tx, uid);
     return Number(rows[0].version);
   }).catch(e => {
     throw new ApiError(500, 'db-write', { uid }, { cause: e });
   });
+
+  await clearIdleQueue(uid);
 
   res.status(200).json({ state: initial, version });
 }

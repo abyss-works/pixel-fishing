@@ -1,5 +1,7 @@
 // 쿠폰·지원 코드(coupons·coupon_redemptions·reliefs) 쓰기 소유 모듈.
+import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import { isAttachableItemId, itemStorageAmount } from '../../src/game/content/itemCatalog.js';
 import { ITEM_CAP } from '../../src/game/rules/logic.js';
 import type { Executor } from '../_db/client.js';
@@ -420,4 +422,65 @@ export async function consumeRelief(db: Executor, code: string, uid: string): Pr
     sql`update public.reliefs set active = false, claimed_by = ${uid}
       where code = ${code} and active returning gold, fame, rod, boat, dex`);
   return toGrant(rows[0]);
+}
+
+// ---------- 개발 샌드박스 전용 헬퍼 ----------
+
+/** 개발 샌드박스용 — 사용자의 쿠폰 사용 이력 삭제 SQL 조각을 돌려준다 */
+export function devClearUserCouponRedemptionsFragment(uid: string): SQL {
+  return sql`delete from public.coupon_redemptions where user_id = ${uid}::uuid`;
+}
+
+/** 개발 샌드박스용 — 사용자의 쿠폰 사용 이력을 모두 지운다 */
+export async function devClearUserCouponRedemptions(db: Executor, uid: string): Promise<void> {
+  await db.execute(devClearUserCouponRedemptionsFragment(uid));
+}
+
+/** 개발 샌드박스용 — 테스트 쿠폰(활성·만료) 또는 지원 코드 1건을 생성해 코드를 돌려준다 */
+export async function devCreateTestCode(
+  db: Executor,
+  kind: 'coupon-active' | 'coupon-expired' | 'relief',
+  nowISO: string,
+): Promise<{ code: string }> {
+  const nowMs = Date.parse(nowISO);
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const suffix = randomBytes(3).toString('hex').toUpperCase().slice(0, 4);
+    if (kind === 'relief') {
+      const code = `QA-RELIEF-${suffix}`;
+      const { rows } = await db.execute<{ code: string }>(sql`
+        insert into public.reliefs (code, gold, fame, rod, boat, dex, active, created_at)
+        values (${code}, 50000, 1000, 5, 1, '{}'::jsonb, true, ${at(nowISO)})
+        on conflict (code) do nothing
+        returning code`);
+      if (rows[0]?.code) return { code: rows[0].code };
+      continue;
+    }
+
+    const activeKind = kind === 'coupon-active';
+    const code = activeKind ? `QA-TEST-${suffix}` : `QA-EXP-${suffix}`;
+    const startsAt = new Date(nowMs - (activeKind ? 3_600_000 : 2 * 86_400_000)).toISOString();
+    const endsAt = new Date(nowMs + (activeKind ? 7 * 86_400_000 : -3_600_000)).toISOString();
+    const items: MailItemAttachment[] = activeKind ? [{ id: 'luck-small', qty: 1 }] : [];
+    const description = activeKind ? '[QA] 테스트 활성 쿠폰' : '[QA] 테스트 만료 쿠폰';
+
+    const { rows } = await db.execute<{ code: string }>(sql`
+      insert into public.coupons (code, gold, items, description, active, starts_at, ends_at, max_redemptions, per_account_limit)
+      values (
+        ${code},
+        10000,
+        ${JSON.stringify(items)}::jsonb,
+        ${description},
+        true,
+        ${at(startsAt)},
+        ${at(endsAt)},
+        null,
+        1
+      )
+      on conflict (code) do nothing
+      returning code`);
+    if (rows[0]?.code) return { code: rows[0].code };
+  }
+
+  throw new Error(`failed to create dev test code: ${kind}`);
 }

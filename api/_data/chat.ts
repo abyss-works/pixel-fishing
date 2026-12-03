@@ -239,3 +239,34 @@ export async function deleteUserChat(db: Executor, uid: string): Promise<void> {
   await db.execute(sql`delete from public.chat_messages where user_id = ${uid}`);
   await db.execute(sql`delete from public.chat_reports where user_id = ${uid}`);
 }
+
+// ---------- 개발 샌드박스 전용 헬퍼 ----------
+
+/** 개발 샌드박스용 — 지정 채널(전체·지역·길드)에 테스트 채팅 메시지 1건을 삽입한다 */
+export async function devInsertTestChat(
+  db: Executor,
+  senderUid: string,
+  channel: 'global' | 'local' | 'guild',
+  guildId: string | null,
+  text: string,
+  nowISO: string,
+): Promise<{ id: string }> {
+  const trimmed = text.trim();
+  const safeText = [...(trimmed.length > 0 ? trimmed : '[QA] 테스트 채팅 메시지')].slice(0, 100).join('');
+  const dbGuildId = channel === 'guild' ? guildId : null;
+  const dbRegion = channel === 'local' ? 'village' : null;
+
+  const { rows } = await db.execute<{ id: string }>(sql`
+    insert into public.chat_messages (user_id, nick, text, channel, region, guild_id, created_at)
+    values (
+      ${senderUid}::uuid,
+      coalesce((select p.nickname from public.profiles p where p.user_id = ${senderUid}::uuid), '테스트어부'),
+      ${safeText},
+      ${channel},
+      ${dbRegion},
+      ${dbGuildId}::uuid,
+      ${at(nowISO)}
+    )
+    returning id::text as id`);
+  return { id: rows[0].id };
+}
