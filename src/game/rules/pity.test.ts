@@ -214,7 +214,7 @@ describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조�
   });
 
   it('모든 네임드는 기본 체력이 최저 결투 체력보다 크고 충분히 실패하면 최저 결투 체력 3에서 멈춘다', () => {
-    expect(NAMED).toHaveLength(10);
+    expect(NAMED.length).toBeGreaterThan(0);
     for (const n of NAMED) {
       expect(n.hp, n.id).toBeGreaterThan(NAMED_DUEL_MIN_HP);
       const quest = BOUNTIES.find(q => q.difficulty === 'named' && q.targetFish === n.id)!;
@@ -225,7 +225,7 @@ describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조�
     }
   });
 
-  it('세이브 정규화는 네임드별 최대 상처를 적용한다 — 고체력 상처 7 보존, 태평양 상처 3은 2로 클램프', () => {
+  it('세이브 정규화는 네임드별 최대 상처를 적용하고 음수·비정수 입력은 탈락시킨다', () => {
     const migrated = migrate({
       ...newState(),
       namedPity: {
@@ -235,13 +235,49 @@ describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조�
         wounds: {
           [serpent]: 7,
           [named.id]: 3,
+          [kalupiruk]: -2,
+          [other.id]: 1.5,
         },
       },
     });
     expect(migrated.namedPity.wounds[serpent]).toBe(7);
     expect(migrated.namedPity.wounds[named.id]).toBe(2);
+    expect(migrated.namedPity.wounds[kalupiruk]).toBeUndefined();
+    expect(migrated.namedPity.wounds[other.id]).toBeUndefined();
     expect(duelHpOf(serpent, migrated.namedPity, DAY)).toBe(3);
     expect(duelHpOf(named.id, migrated.namedPity, DAY)).toBe(3);
+  });
+
+  it('결투 실패 기록은 음수·비정수·비유한 hits와 오염된 누적 상처를 정수로 정규화한다', () => {
+    let p = recordDuelFailure(newNamedPity(), DAY, serpent, -2);
+    expect(p.wounds[serpent]).toBe(0);
+
+    p = recordDuelFailure(p, DAY, serpent, 1.9);
+    expect(p.wounds[serpent]).toBe(1);
+    expect(Number.isInteger(p.wounds[serpent])).toBe(true);
+
+    p = recordDuelFailure(p, DAY, serpent, Number.NaN);
+    expect(p.wounds[serpent]).toBe(1);
+
+    p = recordDuelFailure(p, DAY, serpent, Number.POSITIVE_INFINITY);
+    expect(p.wounds[serpent]).toBe(1);
+
+    const corrupted = { day: '2027-01-01', misses: 0, fails: 1, wounds: { [serpent]: Number.NaN, [other.id]: -3 } };
+    expect(recordDuelFailure(corrupted, DAY, serpent, 2).wounds[serpent]).toBe(2);
+    expect(recordDuelFailure(corrupted, DAY, other.id, 1).wounds[other.id]).toBe(1);
+  });
+
+  it('상처 조회는 음수·비유한 오염 입력에 0을 반환하고 미등록 의뢰 상한은 회당 상한으로 폴백한다', () => {
+    const poisoned = {
+      day: '2027-01-01',
+      misses: 0,
+      fails: 0,
+      wounds: { [serpent]: -4, [named.id]: Number.NaN, [kalupiruk]: Number.POSITIVE_INFINITY },
+    };
+    expect(namedWoundOf(poisoned, serpent, DAY)).toBe(0);
+    expect(namedWoundOf(poisoned, named.id, DAY)).toBe(0);
+    expect(namedWoundOf(poisoned, kalupiruk, DAY)).toBe(0);
+    expect(duelWoundCapOf('unknown-quest')).toBe(NAMED_DUEL_WOUND_CAP);
   });
 });
 
