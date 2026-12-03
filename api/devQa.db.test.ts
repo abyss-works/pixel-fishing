@@ -138,6 +138,104 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
     expect(clearCnt).toBe(3);
   });
 
+  it('bounty.issueNamedTicket은 미지정 상처·실패를 보존하고 북대서양(7)·북극해(8) 네임드 상처 상한까지 저장한다', async () => {
+    const today = gameDayOf(new Date().toISOString());
+    const northQuest = 'northatlantic-named-gloucester-serpent';
+    const arcticQuest = 'arctic-named-kalupiruk';
+    const uid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'qa-bounty-wounds@example.test',
+      version: 5,
+      state: {
+        boat: 10,
+        rod: 10,
+        namedPity: {
+          day: today,
+          misses: 17,
+          fails: 1,
+          wounds: { [northQuest]: 6 },
+        },
+      },
+    });
+
+    const readNamedPity = async () => (await env.client.query<{
+      version: string;
+      pity: { day: string; misses: number; fails: number; wounds: Record<string, number> };
+    }>(
+      `select version::text as version, data->'namedPity' as pity from public.saves_current where user_id = $1`,
+      [uid],
+    )).rows[0];
+
+    // 1) wounds·fails 모두 생략 시 기존 누적 상처(6)·실패(1)·세이브 버전을 그대로 보존한다
+    const keepBoth = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: northQuest },
+      { token: userToken(uid) },
+    );
+    expect(keepBoth.status).toBe(200);
+    expect(keepBoth.body.ok).toBe(true);
+    if (keepBoth.body.ok) {
+      expect(keepBoth.body.state).toBeUndefined();
+      expect(keepBoth.body.version).toBeUndefined();
+    }
+    const afterKeepBoth = await readNamedPity();
+    expect(Number(afterKeepBoth.version)).toBe(5);
+    expect(afterKeepBoth.pity).toMatchObject({
+      day: today,
+      misses: 17,
+      fails: 1,
+      wounds: { [northQuest]: 6 },
+    });
+
+    // 2) wounds 생략 + fails만 지정 시 기존 누적 상처(6)를 보존하고 fails만 갱신한다
+    const failsOnly = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: northQuest, fails: 2 },
+      { token: userToken(uid) },
+    );
+    expect(failsOnly.status).toBe(200);
+    expect(failsOnly.body.ok).toBe(true);
+    if (failsOnly.body.ok) {
+      expect(failsOnly.body.version).toBe(6);
+      expect(failsOnly.body.state?.namedPity.fails).toBe(2);
+      expect(failsOnly.body.state?.namedPity.wounds[northQuest]).toBe(6);
+    }
+
+    // 3) 북대서양 네임드에 wounds: 7 명시 시 3으로 잘리지 않고 7이 저장되며 fails(2)는 보존된다
+    const northMax = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: northQuest, wounds: 7 },
+      { token: userToken(uid) },
+    );
+    expect(northMax.status).toBe(200);
+    expect(northMax.body.ok).toBe(true);
+    if (northMax.body.ok) {
+      expect(northMax.body.state?.namedPity.fails).toBe(2);
+      expect(northMax.body.state?.namedPity.wounds[northQuest]).toBe(7);
+    }
+    expect((await readNamedPity()).pity.wounds[northQuest]).toBe(7);
+
+    // 4) 북극해 네임드에 wounds: 8 명시 시 3으로 잘리지 않고 8이 저장되고, 상한 초과는 8로 클램프된다
+    const arcticMax = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: arcticQuest, wounds: 8 },
+      { token: userToken(uid) },
+    );
+    expect(arcticMax.status).toBe(200);
+    expect(arcticMax.body.ok).toBe(true);
+    if (arcticMax.body.ok) {
+      expect(arcticMax.body.state?.namedPity.wounds[arcticQuest]).toBe(8);
+      expect(arcticMax.body.state?.namedPity.wounds[northQuest]).toBe(7);
+    }
+    expect((await readNamedPity()).pity.wounds[arcticQuest]).toBe(8);
+
+    const arcticOver = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: arcticQuest, wounds: 12 },
+      { token: userToken(uid) },
+    );
+    expect(arcticOver.status).toBe(200);
+    expect(arcticOver.body.ok).toBe(true);
+    if (arcticOver.body.ok) {
+      expect(arcticOver.body.state?.namedPity.wounds[arcticQuest]).toBe(8);
+    }
+  });
+
   it('idle.settleNow가 실제 방치 정산을 커밋하고 state·version·AwaySummary와 awaySettle 이벤트를 기록한다', async () => {
     const uid = await seedUser(env.client, {
       uid: testUid(nextUid++),
