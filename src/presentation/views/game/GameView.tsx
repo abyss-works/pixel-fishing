@@ -257,8 +257,8 @@ export default function GameView(props: GameViewProps) {
   const settleIdle = useCallback(async (keepActive: boolean) => {
     try {
       const res = await props.dispatch({ type: 'settleIdle', keepActive });
-      if (res.status === 'ok' && res.result.type === 'idleSettled' && res.result.summary) {
-        return res.result.summary as import('../../../game/rules/away').AwaySummary;
+      if (res.status === 'ok' && res.result.type === 'idleSettled') {
+        return res.result;
       }
     } catch { /* 정산 실패는 다음 복귀에서 재시도 */ }
     return null;
