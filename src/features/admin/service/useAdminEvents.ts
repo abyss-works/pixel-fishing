@@ -8,15 +8,23 @@ import { readAdminEventDraws, readAdminEvents, writeAdminEvent } from './queries
 import { adminKeys } from './queryKeys';
 import { useAdminQuery } from './useAdminQuery';
 
-/** 라이브 이벤트 목록과 선택한 이벤트의 추첨 확정 내역을 조회하고, 조기 종료 및 추첨 실행 뒤 캐시를 무효화한다 */
+type CreateEventPayload = Omit<Extract<AdminLiveEventRequest, { op: 'create' }>, 'op'>;
+type UpdateEventPayload = Omit<Extract<AdminLiveEventRequest, { op: 'update' }>, 'op'>;
+
+/** 특정 라이브 이벤트의 추첨 확정 내역을 단독 조회한다 */
+export function useAdminEventDraws(granted: boolean, eventId: string | null) {
+  return useAdminQuery(
+    adminKeys.eventDraws(eventId ?? ''),
+    () => readAdminEventDraws(eventId!),
+    granted && eventId !== null,
+  );
+}
+
+/** 라이브 이벤트 목록과 선택한 이벤트의 추첨 확정 내역을 조회하고, 생성과 수정 및 조기 종료와 추첨 실행 뒤 캐시를 무효화한다 */
 export function useAdminEvents(granted: boolean, selectedEventId: string | null) {
   const client = useQueryClient();
   const eventsQuery = useAdminQuery(adminKeys.events(), readAdminEvents, granted);
-  const drawsQuery = useAdminQuery(
-    adminKeys.eventDraws(selectedEventId ?? ''),
-    () => readAdminEventDraws(selectedEventId!),
-    granted && selectedEventId !== null,
-  );
+  const drawsQuery = useAdminEventDraws(granted, selectedEventId);
 
   const writeEvent = async (request: AdminLiveEventRequest) => {
     const result = await writeAdminEvent(request);
@@ -30,6 +38,10 @@ export function useAdminEvents(granted: boolean, selectedEventId: string | null)
     ]);
     return result;
   };
+
+  const createEvent = (request: CreateEventPayload) => writeEvent({ op: 'create', ...request });
+
+  const updateEvent = (request: UpdateEventPayload) => writeEvent({ op: 'update', ...request });
 
   const endEvent = (id: string) => writeEvent({ op: 'end', id });
 
@@ -45,6 +57,8 @@ export function useAdminEvents(granted: boolean, selectedEventId: string | null)
     eventsQuery,
     drawsQuery,
     writeEvent,
+    createEvent,
+    updateEvent,
     endEvent,
     drawEvent,
     refresh,

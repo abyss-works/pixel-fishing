@@ -64,5 +64,6 @@ export type {
   AdminWsMetricsCounts,
   AdminWsMetricsDayRow,
   BalanceLive,
+  EventDrawRewardKind,
   LiveEventKind,
 } from '../../../platform/api';
