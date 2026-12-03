@@ -1,22 +1,55 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-git_dir="$(git rev-parse --git-dir)"
-common_dir="$(git rev-parse --git-common-dir)"
 branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
 
-if [ "$git_dir" = ".git" ] || [ "$git_dir" = "$common_dir" ]; then
-  if [ "$branch" = "dev" ] || [ "$branch" = "main" ]; then
-    if [ "${ALLOW_MAIN_CHECKOUT_COMMIT:-0}" != "1" ] && ! git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
-      echo "pre-commit: 메인 체크아웃의 '${branch}' 브랜치 직접 커밋은 차단됩니다. 격리 워크트리를 사용하세요. (비상 시 ALLOW_MAIN_CHECKOUT_COMMIT=1)" >&2
-      exit 1
-    fi
-  fi
+if [ "$branch" = "dev" ] || [ "$branch" = "main" ]; then
+  echo "pre-commit: '${branch}' 브랜치 직접 커밋은 금지되어 있습니다. 작업 브랜치를 생성해 커밋한 뒤 GitHub PR로 병합하세요." >&2
+  exit 1
 fi
 
-FORBIDDEN_PATTERN='(file:///|/home/[a-zA-Z0-9_-]+/|/Users/[a-zA-Z0-9_-]+/|BEGIN [A-Z ]*PRIVATE KEY)'
-if matches="$(git diff --cached -U0 -- . ':(exclude).githooks' ':(exclude).github/workflows/ci.yml' | grep -E '^\+' | grep -vE '^\+\+\+ ' | grep -En "$FORBIDDEN_PATTERN" || true)" && [ -n "$matches" ]; then
-  echo "pre-commit: 공개 저장소에 로컬 절대경로나 비밀 키를 커밋할 수 없습니다." >&2
-  echo "$matches" >&2
+P_FILE="file"""":///"
+P_HOME="/""home/[a-zA-Z0-9_-]+/"
+P_USERS="/""Users/[a-zA-Z0-9_-]+/"
+P_KEY="BEGIN [A-Z ]*""PRIVATE KEY"
+P_GHP="ghp""_[A-Za-z0-9]{10,}"
+P_GPAT="github_pat""_[A-Za-z0-9_]{10,}"
+
+RULE_NAMES=(
+  "file-uri"
+  "unix-home-path"
+  "macos-users-path"
+  "private-key"
+  "github-classic-token"
+  "github-fine-token"
+)
+RULE_PATTERNS=(
+  "$P_FILE"
+  "$P_HOME"
+  "$P_USERS"
+  "$P_KEY"
+  "$P_GHP"
+  "$P_GPAT"
+)
+
+violations=()
+while IFS= read -r -d '' file; do
+  added_lines="$(git diff --cached -U0 -- "$file" | grep -E '^\+' | grep -vE '^\+\+\+ ' || true)"
+  if [ -z "$added_lines" ]; then
+    continue
+  fi
+  for idx in "${!RULE_NAMES[@]}"; do
+    count="$(printf '%s\n' "$added_lines" | grep -Ec "${RULE_PATTERNS[$idx]}" || true)"
+    if [ "$count" -gt 0 ]; then
+      violations+=("${file}: ${RULE_NAMES[$idx]} (${count}건)")
+    fi
+  done
+done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+
+if [ "${#violations[@]}" -gt 0 ]; then
+  echo "pre-commit: 공개 저장소에 로컬 절대경로·비밀 키·토큰을 커밋할 수 없습니다." >&2
+  for v in "${violations[@]}"; do
+    echo "  - ${v}" >&2
+  done
   exit 1
 fi

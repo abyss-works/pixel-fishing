@@ -1,20 +1,25 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, dev]
   pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
-# dev는 새 푸시가 오면 이전 실행을 취소한다 — 선형 병합이라 다음 실행이 그 커밋을 포함한다. main은 취소하지 않는다.
+# dev와 PR은 새 커밋/이벤트가 오면 이전 실행을 취소한다. main은 취소하지 않는다.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/dev' }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'pull_request' }}
 
-# 검사는 서로 기다리지 않도록 세 작업으로 나눈다. main의 이미지 작업은 셋이 모두 통과해야 시작한다.
+# 검사는 서로 기다리지 않도록 병렬로 실행한다. main의 이미지 작업은 검사가 모두 통과해야 시작한다.
 # dev의 이미지 작업은 검사와 함께 시작하고, 스테이징 태그 커밋(stage-tag)만 검사와 두 이미지를 모두 기다린다.
 jobs:
   # 단위 테스트는 파일을 둘로 나눠 동시에 돌린다. 한 파일은 한쪽에서만 돌고, 이 작업을 기다리는 작업은 두 쪽이 모두 통과해야 진행한다.
   unit:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -31,6 +36,7 @@ jobs:
       - run: pnpm test --shard=${{ matrix.shard }}/2
 
   db:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +50,7 @@ jobs:
       - run: pnpm run test:db
 
   static:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +63,7 @@ jobs:
       - run: pnpm exec tsc -b
       - run: pnpm exec tsc -b api/tsconfig.json
       - run: pnpm run lint
-      - run: pnpm run build && pnpm run build:admin && pnpm run build:admin:server
+      - run: pnpm run build && pnpm run build:admin && pnpm run build:admin:server && pnpm run build:server
       - name: Validate Kustomize manifests
         run: |
           KUBECONFORM_VERSION=v0.8.0
@@ -78,34 +85,277 @@ jobs:
           "
 
   governance:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Check public boundary in commit messages and diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
         run: |
-          PATTERN='(file:///|/home/[a-zA-Z0-9_-]+/|/Users/[a-zA-Z0-9_-]+/|BEGIN [A-Z ]*PRIVATE KEY)'
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
-            HEAD="${{ github.event.pull_request.head.sha }}"
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            BASE="${PR_BASE_SHA}"
+            HEAD="${PR_HEAD_SHA}"
+            if [ -z "${BASE}" ] || [ -z "${HEAD}" ]; then
+              echo "governance: pull_request base/head SHA가 비어 있습니다." >&2
+              exit 1
+            fi
+            git rev-parse --verify "${BASE}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "${BASE}"
+            git rev-parse --verify "${HEAD}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
+            git rev-parse --verify "${BASE}^{commit}" >/dev/null
+            git rev-parse --verify "${HEAD}^{commit}" >/dev/null
+            LOG_RANGE="${BASE}..${HEAD}"
+            DIFF_RANGE="${BASE}...${HEAD}"
           else
-            BASE="${{ github.event.before }}"
-            HEAD="${{ github.sha }}"
+            BASE="${PUSH_BEFORE}"
+            HEAD="${PUSH_SHA}"
+            git rev-parse --verify "${HEAD}^{commit}" >/dev/null
+            if [ -z "${BASE}" ] || [ "${BASE}" = "0000000000000000000000000000000000000000" ]; then
+              git rev-parse --verify "${HEAD}~1^{commit}" >/dev/null
+              LOG_RANGE="${HEAD}~1..${HEAD}"
+              DIFF_RANGE="${HEAD}~1..${HEAD}"
+            else
+              git rev-parse --verify "${BASE}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "${BASE}"
+              git rev-parse --verify "${BASE}^{commit}" >/dev/null
+              LOG_RANGE="${BASE}..${HEAD}"
+              DIFF_RANGE="${BASE}..${HEAD}"
+            fi
           fi
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
-            RANGE="${HEAD}~1..${HEAD}"
+
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "${tmpdir}"' EXIT
+          git log --format=%B "${LOG_RANGE}" > "${tmpdir}/commits.txt"
+          git diff "${DIFF_RANGE}" > "${tmpdir}/diff.txt"
+
+          COMMITS_FILE="${tmpdir}/commits.txt" DIFF_FILE="${tmpdir}/diff.txt" node -e '
+            const fs = require("node:fs");
+            const rules = [
+              { name: "file-uri", re: new RegExp(["file", ":///"].join("")) },
+              { name: "unix-home-path", re: new RegExp(["/", "home/", "[a-zA-Z0-9_-]+/"].join("")) },
+              { name: "macos-users-path", re: new RegExp(["/", "Users/", "[a-zA-Z0-9_-]+/"].join("")) },
+              { name: "private-key", re: new RegExp(["BEGIN ", "[A-Z ]*", "PRIVATE KEY"].join("")) },
+              { name: "github-classic-token", re: new RegExp(["ghp", "_[A-Za-z0-9]{10,}"].join("")) },
+              { name: "github-fine-token", re: new RegExp(["github_pat", "_[A-Za-z0-9_]{10,}"].join("")) },
+              {
+                name: "postgres-credentials",
+                re: new RegExp(["postgres", "(?:ql)?://[^:@\\s\x27\"`]+:[^@\\s\x27\"`]+@"].join("")),
+                ignore: (line) =>
+                  line.includes("${") ||
+                  /@(?:localhost|127\.0\.0\.1|db\.example\.test|example\.com)\b/.test(line) ||
+                  line.includes("test-only-password"),
+              },
+            ];
+
+            const violations = [];
+
+            const commits = fs.readFileSync(process.env.COMMITS_FILE, "utf8").split("\n");
+            for (let idx = 0; idx < commits.length; idx += 1) {
+              const line = commits[idx];
+              for (const rule of rules) {
+                if (rule.re.test(line) && !(rule.ignore && rule.ignore(line))) {
+                  violations.push(`commit message line ${idx + 1}: matched ${rule.name}`);
+                }
+              }
+            }
+
+            let currentFile = "<unknown>";
+            const diffLines = fs.readFileSync(process.env.DIFF_FILE, "utf8").split("\n");
+            for (const line of diffLines) {
+              if (line.startsWith("+++ b/")) {
+                currentFile = line.slice(6);
+                continue;
+              }
+              if (!line.startsWith("+") || line.startsWith("+++ ")) continue;
+              const body = line.slice(1);
+              for (const rule of rules) {
+                if (rule.re.test(body) && !(rule.ignore && rule.ignore(body))) {
+                  violations.push(`${currentFile}: matched ${rule.name}`);
+                }
+              }
+            }
+
+            if (violations.length > 0) {
+              console.error("공개 저장소 경계 위반이 감지되었습니다:");
+              for (const v of violations) console.error(`- ${v}`);
+              process.exit(1);
+            }
+            console.log("Public boundary governance check passed.");
+          '
+
+  pr-policy:
+    name: pr-policy
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch main and PR commits
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          git rev-parse --verify "${PR_BASE_SHA}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "${PR_BASE_SHA}"
+          git rev-parse --verify "${PR_HEAD_SHA}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
+      - name: Run PR policy check
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          has_script=0
+          has_policy=0
+          git cat-file -e "${PR_BASE_SHA}:.github/scripts/pr-policy-check.mjs" 2>/dev/null && has_script=1 || true
+          git cat-file -e "${PR_BASE_SHA}:.github/pr-policy.json" 2>/dev/null && has_policy=1 || true
+
+          if [ "${has_script}" -eq 1 ] && [ "${has_policy}" -eq 1 ]; then
+            trusted_dir="/tmp/pr-policy-trusted"
+            rm -rf "${trusted_dir}"
+            mkdir -p "${trusted_dir}"
+            trap 'rm -rf "${trusted_dir}"' EXIT
+            git show "${PR_BASE_SHA}:.github/scripts/pr-policy-check.mjs" > "${trusted_dir}/pr-policy-check.mjs"
+            git show "${PR_BASE_SHA}:.github/pr-policy.json" > "${trusted_dir}/pr-policy.json"
+            POLICY_PATH="${trusted_dir}/pr-policy.json" node "${trusted_dir}/pr-policy-check.mjs" --policy "${trusted_dir}/pr-policy.json"
+          elif [ "${has_script}" -eq 0 ] && [ "${has_policy}" -eq 0 ]; then
+            echo "pr-policy: base commit lacks policy files (bootstrap PR); falling back to workspace head version."
+            node .github/scripts/pr-policy-check.mjs
           else
-            RANGE="${BASE}..${HEAD}"
-          fi
-          if git log --format=%B "$RANGE" | grep -E "$PATTERN"; then
-            echo "공개 저장소 경계 위반: 로컬 절대경로 또는 비밀 키 패턴이 감지되었습니다." >&2
+            echo "pr-policy: partial policy files on base commit (${PR_BASE_SHA}); failing closed." >&2
             exit 1
           fi
-          if git diff "$RANGE" -- . ':(exclude).githooks' ':(exclude).github/workflows/ci.yml' | grep -E '^\+' | grep -vE '^\+\+\+ ' | grep -E "$PATTERN"; then
-            echo "공개 저장소 경계 위반: 로컬 절대경로 또는 비밀 키 패턴이 감지되었습니다." >&2
-            exit 1
-          fi
+
+  release-gate:
+    name: release-gate
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify release version and production manifest parity
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const versionTs = fs.readFileSync("src/version.ts", "utf8");
+            const match = versionTs.match(/export const APP_VERSION\s*=\s*[\x27"]([^\x27"]+)[\x27"]/);
+            if (!match) {
+              console.error("release-gate: APP_VERSION not found in src/version.ts");
+              process.exit(1);
+            }
+            const appVersion = match[1];
+            if (pkg.version !== appVersion) {
+              console.error(`release-gate: package.json version (${pkg.version}) !== src/version.ts APP_VERSION (${appVersion})`);
+              process.exit(1);
+            }
+
+            const expectedTag = `v${pkg.version}`;
+            const kustomization = fs.readFileSync("k8s/prod/kustomization.yaml", "utf8");
+            const requiredImages = [
+              "ghcr.io/abyss-works/pixel-fishing",
+              "ghcr.io/abyss-works/pixel-fishing-admin",
+            ];
+            for (const image of requiredImages) {
+              const escaped = image.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+              const re = new RegExp(`-\\s+name:\\s+${escaped}\\s*\\n\\s+newTag:\\s+(\\S+)`, "m");
+              const found = kustomization.match(re);
+              if (!found || found[1] !== expectedTag) {
+                console.error(`release-gate: k8s/prod/kustomization.yaml ${image} newTag must be ${expectedTag} (got ${found ? found[1] : "missing"})`);
+                process.exit(1);
+              }
+            }
+
+            const prodDeployment = fs.readFileSync("k8s/prod/deployment.yaml", "utf8");
+            const sentryBlock = prodDeployment.match(/name:\s*SENTRY_DSN\s*\n\s*value:\s*(.*)/);
+            if (sentryBlock) {
+              const val = sentryBlock[1].trim().replace(/^[\x27"]|[\x27"]$/g, "");
+              if (!val || /placeholder|replace|your_|change_me|todo|example\.com/i.test(val)) {
+                console.error("release-gate: k8s/prod/deployment.yaml contains an empty or placeholder SENTRY_DSN value.");
+                process.exit(1);
+              }
+            }
+
+            console.log(`Release gate passed for ${expectedTag}.`);
+          '
+
+  gate:
+    name: gate
+    needs: [unit, db, static, governance, pr-policy, release-gate]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate unified gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_REF: ${{ github.ref }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_COMMIT_MSG: ${{ github.event.head_commit.message }}
+          HEAD_COMMIT_AUTHOR: ${{ github.event.head_commit.author.name }}
+          ACTOR: ${{ github.actor }}
+          RESULT_UNIT: ${{ needs.unit.result }}
+          RESULT_DB: ${{ needs.db.result }}
+          RESULT_STATIC: ${{ needs.static.result }}
+          RESULT_GOVERNANCE: ${{ needs.governance.result }}
+          RESULT_PR_POLICY: ${{ needs.pr-policy.result }}
+          RESULT_RELEASE_GATE: ${{ needs.release-gate.result }}
+        run: |
+          node -e '
+            const eventName = process.env.EVENT_NAME || "";
+            const ref = process.env.WORKFLOW_REF || "";
+            const baseRef = process.env.BASE_REF || "";
+            const headCommitMsg = process.env.HEAD_COMMIT_MSG || "";
+            const headCommitAuthor = process.env.HEAD_COMMIT_AUTHOR || "";
+            const actor = process.env.ACTOR || "";
+            const isStageTagBotPush =
+              eventName === "push" &&
+              ref === "refs/heads/dev" &&
+              headCommitMsg.startsWith("ci(k8s):") &&
+              (headCommitAuthor === "github-actions" || actor.endsWith("[bot]"));
+            if (isStageTagBotPush) {
+              console.log("Skipping gate for stage-tag automation commit.");
+              process.exit(0);
+            }
+
+            const required = [
+              ["unit", process.env.RESULT_UNIT],
+              ["db", process.env.RESULT_DB],
+              ["static", process.env.RESULT_STATIC],
+              ["governance", process.env.RESULT_GOVERNANCE],
+            ];
+            if (eventName === "pull_request") {
+              required.push(["pr-policy", process.env.RESULT_PR_POLICY]);
+              if (baseRef === "main") {
+                required.push(["release-gate", process.env.RESULT_RELEASE_GATE]);
+              }
+            }
+
+            const failed = required.filter(([, result]) => result !== "success");
+            for (const [name, result] of required) {
+              console.log(`${name}: ${result}`);
+            }
+            if (failed.length > 0) {
+              console.error("Unified gate failed:", failed.map(([n, r]) => `${n}=${r}`).join(", "));
+              process.exit(1);
+            }
+            console.log("Unified gate passed.");
+          '
 
   # main 푸시마다 운영 이미지를 빌드해 올린다. ArgoCD가 k8s/prod의 태그를 보고 배포한다.
   image:
@@ -177,7 +427,7 @@ jobs:
 
   # dev 푸시마다 스테이징 관리자 이미지를 빌드해 올린다. 검사를 기다리지 않는다 — 검사에 실패하면 stage-tag가 태그를 바꾸지 않아 배포되지 않는다.
   stage-admin-image:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && !(startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -207,7 +457,7 @@ jobs:
 
   # dev 푸시마다 스테이징 게임 이미지를 빌드해 올린다. 관리자 이미지와 함께, 검사를 기다리지 않고 시작한다.
   stage-image:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && !(startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -237,7 +487,7 @@ jobs:
   # 검사 셋과 두 이미지가 모두 통과한 뒤에만 k8s/stage의 두 이미지 태그를 한 커밋으로 갱신한다. ArgoCD가 dev의 k8s/stage를 보고 배포한다.
   stage-tag:
     needs: [unit, db, static, governance, stage-image, stage-admin-image]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && !(startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     concurrency:
       group: stage-tag
@@ -245,7 +495,16 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Mint GitHub App token (optional)
+        id: app-token
+        if: ${{ vars.STAGE_TAG_APP_ID != '' }}
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.STAGE_TAG_APP_ID }}
+          private-key: ${{ secrets.STAGE_TAG_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
       - name: Stage image tag
         run: echo "TAG=dev-${GITHUB_SHA::7}" >> "${GITHUB_ENV}"
       # 태그는 dev의 최신 사람 커밋을 빌드한 실행만 갱신한다. 그사이 더 새 커밋이 들어왔으면 그 실행이 갱신하므로 건너뛴다.
