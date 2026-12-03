@@ -892,12 +892,12 @@ describe('R18: 저장(클라우드 단일 소스) + 레거시 브리지', () => 
     expect(localStorage.getItem('pf-fish-art')).toBe('v2');
   });
 
-  it('이사 코드는 설정 탭에 없다 — 개발 도구 패널의 계정·스냅샷 묶음에 있다', async () => {
+  it('이사 코드는 설정 탭에 없다 — 개발 도구 스튜디오의 이벤트와 시스템 구역에 있다', async () => {
     render(<App />);
     clickTab('설정');
     expect(screen.queryByRole('button', { name: /이사 코드/ })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
-    fireEvent.click(screen.getByRole('button', { name: '계정·스냅샷' }));
+    fireEvent.click(screen.getByRole('button', { name: '이벤트와 시스템' }));
     expect(screen.getByRole('button', { name: '이사 코드 내보내기' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '이사 코드 불러오기' })).toBeInTheDocument();
   });
@@ -1598,40 +1598,40 @@ describe('환경 배지', () => {
   });
 });
 
-// 개발 도구 — 게임 화면 위 플로팅 패널(비운영 빌드에서 로컬 오리진 또는 서버 판정). 사이드바는 항상 5탭이다.
+// 개발 도구 — 게임 화면 위 8구역 테스트 스튜디오·미니 QA 바(비운영 빌드에서 로컬 오리진 또는 서버 판정). 사이드바는 항상 5탭이다.
 describe('개발 도구 패널', () => {
-  it('로컬 오리진에서는 ?admin 없이도 버튼과 F9로 패널을 열고 닫는다 — 사이드바 탭은 늘지 않는다', async () => {
+  it('로컬 오리진에서는 ?admin 없이도 버튼과 F9로 스튜디오와 미니 QA 바를 전환한다 — 사이드바 탭은 늘지 않는다', async () => {
     seed();
     render(<App />);
     expect(document.querySelectorAll('.pf-tabbar button')).toHaveLength(TAB_ORDER.length);
-    const toggle = await screen.findByRole('button', { name: '개발 도구' });
+    await screen.findByRole('button', { name: '개발 도구' });
     fireEvent.keyDown(document, { key: 'F9' });
-    expect(screen.getByText('개발 도구')).toBeInTheDocument();
-    expect(screen.getByText('메갈로돈 네임드 직전')).toBeInTheDocument();
+    expect(screen.getByText('테스트 스튜디오')).toBeInTheDocument();
+    expect(screen.getByText('핵심 QA 원클릭 시나리오')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'F9' });
-    expect(screen.queryByText('메갈로돈 네임드 직전')).not.toBeInTheDocument();
-    fireEvent.click(toggle);
-    fireEvent.click(screen.getByRole('button', { name: '계정·스냅샷' }));
+    expect(screen.queryByText('핵심 QA 원클릭 시나리오')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '미니 QA 바' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '스튜디오 F9' }));
+    fireEvent.click(screen.getByRole('button', { name: '이벤트와 시스템' }));
     expect(screen.getByLabelText('대시보드 열기').getAttribute('href')).toBe('/admin/#/admin/overview');
   });
 
-  it('장비·아이템·업적 묶음의 스탯 설정은 debug 명령으로 상태를 바꾼다 (로컬 게이트웨이)', async () => {
+  it('이동과 스탯 구역의 스탯 적용은 debug 명령으로 상태를 바꾼다 (로컬 게이트웨이)', async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
-    fireEvent.click(screen.getByRole('button', { name: '장비·아이템·업적' }));
-    fireEvent.change(screen.getByLabelText('스탯 설정 골드'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: '스탯 설정' }));
-    expect(await screen.findByLabelText('실행 기록')).toHaveTextContent('스탯 설정');
-    // 입력칸 placeholder는 현재 값이다 — 상태가 바뀌면 따라 바뀐다
-    expect(screen.getByLabelText('스탯 설정 골드')).toHaveAttribute('placeholder', '123456');
+    fireEvent.click(screen.getByRole('button', { name: '이동과 스탯' }));
+    fireEvent.change(screen.getByLabelText('골드 수량'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: '스탯 적용' }));
+    expect(await screen.findByLabelText('실행 기록')).toHaveTextContent('스탯 적용');
+    expect((screen.getByLabelText('골드 수량') as HTMLInputElement).value).toBe('123456');
   });
 
-  it('패널은 머리줄을 끌어 옮기고 위치를 기억한다 — 묶음을 바꿔도 크기가 그대로다', async () => {
+  it('스튜디오는 머리줄을 끌어 옮기고 위치를 기억한다 — 8개 구역을 바꿔도 크기가 그대로다', async () => {
     seed();
     render(<App />);
     await screen.findByRole('button', { name: '개발 도구' });
     fireEvent.keyDown(document, { key: 'F9' });
-    const panel = screen.getByRole('dialog', { name: '개발 도구' });
+    const panel = screen.getByRole('dialog', { name: '테스트 스튜디오' });
     const box = () => ({ left: panel.style.left, top: panel.style.top, w: panel.style.width, h: panel.style.height });
     const before = box();
     const handle = screen.getByText('F9 · 끌어서 이동');
@@ -1640,20 +1640,24 @@ describe('개발 도구 패널', () => {
     fireEvent.pointerUp(handle, { clientX: 400, clientY: 130, pointerId: 1 });
     expect(parseFloat(box().top)).toBe(parseFloat(before.top) + 100);
     expect(JSON.parse(localStorage.getItem('pf-devtools-pos')!)).toMatchObject({ y: parseFloat(before.top) + 100 });
-    for (const name of ['이동·시간', '도감·네임드', '장비·아이템·업적', '수배', '계정·스냅샷']) {
-      fireEvent.click(screen.getByRole('button', { name }));
+    const nav = screen.getByRole('navigation', { name: '테스트 스튜디오 구역' });
+    for (const name of ['이동과 스탯', '낚시와 방치', '수배와 유물', '부엌과 운세', '옷장과 업적', '길드와 소셜', '이벤트와 시스템']) {
+      fireEvent.click(within(nav).getByRole('button', { name }));
       expect([box().w, box().h]).toEqual([before.w, before.h]);
     }
   });
 
-  it('네임드 직전 프리셋은 오프라인에서 DB 전용 수배 명령을 거부하고, QA 패키지 프리셋은 항구로 자동 이동한다', async () => {
+  it('네임드 결투 시나리오는 오프라인에서 DB 전용 안내를 기록하고, QA 패키지 프리셋은 항구로 자동 이동한다', async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
-    fireEvent.click(screen.getByRole('button', { name: '메갈로돈 네임드 직전' }));
-    expect(await screen.findByLabelText('실행 기록')).toHaveTextContent('로컬 모드(DB 없음)에서는 수배 DB 도구를 쓸 수 없어요.');
+    fireEvent.click(screen.getByRole('button', { name: '결투 창 바로 열기' }));
+    expect(await screen.findByLabelText('실행 기록')).toHaveTextContent('DB 서버 연결이 필요한 기능이에요.');
 
-    fireEvent.click(screen.getByRole('button', { name: 'v0.20.0 신콘텐츠 QA 패키지' }));
-    await waitFor(() => expect(screen.getByLabelText('실행 기록')).toHaveTextContent('거점 이동 (lisbon)'));
+    const presetRow = screen.getByText('v0.20.0 신콘텐츠 QA 패키지').closest('div')!.parentElement!.parentElement!;
+    fireEvent.click(within(presetRow).getByRole('button', { name: '적용' }));
+    await waitFor(() => expect(screen.getByLabelText('실행 기록')).toHaveTextContent('v0.20.0 신콘텐츠 QA 패키지 완료'));
+    fireEvent.click(screen.getByRole('button', { name: '펼치기' }));
+    expect(screen.getByLabelText('실행 기록 목록')).toHaveTextContent('거점 이동 (lisbon)');
     expect(screen.getByLabelText('항구')).toBeInTheDocument();
   });
 });
