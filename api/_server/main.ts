@@ -34,7 +34,10 @@ import integrityZone from '../cron/integrity-zone.js';
 import purgeAnon from '../cron/purge-anon.js';
 import { adminAuth, appAuth, sessionOf } from '../_auth/session.js';
 import { afterResponse, settleAfterResponse } from './afterResponse.js';
-import { attachLive, embeddedLiveEnabled } from './live.js';
+import {
+  LIVE_MAX_CONNECTIONS_PER_POD, LIVE_MAX_GUEST_CONNECTIONS_PER_POD, LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD,
+} from '../../src/game/rules/live.js';
+import { attachLive, embeddedLiveEnabled, parsePositiveIntEnv } from './live.js';
 import { liveUserOf } from './liveAuth.js';
 import { provideBroadcastCatchFx, provideIsUserOnline, provideNotify, provideNotifyAll, provideNotifyGuild, provideOnline, providePresence, provideSetBoat, provideSetFame, provideSetNick } from './livePresence.js';
 import { widgetHub } from './widgetHub.js';
@@ -243,6 +246,10 @@ if (embeddedLive) {
     stale: staleClient,
     gate: checkStageLiveUpgrade,
     admit: liveConsentAdmit,
+    admitCacheMs: 60_000,
+    maxConnectionsPerPod: parsePositiveIntEnv(process.env.LIVE_MAX_CONNECTIONS_PER_POD, LIVE_MAX_CONNECTIONS_PER_POD),
+    maxGuestConnectionsPerPod: parsePositiveIntEnv(process.env.LIVE_MAX_GUEST_CONNECTIONS_PER_POD, LIVE_MAX_GUEST_CONNECTIONS_PER_POD),
+    maxInFlightUpgradesPerPod: parsePositiveIntEnv(process.env.LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD, LIVE_MAX_IN_FLIGHT_UPGRADES_PER_POD),
     authenticate: async (req) => {
       const session = await sessionOf(req.headers);
       if (!session) return null;

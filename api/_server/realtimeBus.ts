@@ -6,6 +6,13 @@ import type { CatchFxPayload } from './livePresence.js';
 /** 서버 간에 공유하는 접속 스냅샷. idleSince는 서버 epoch ms 기준 방치 시작 시각이고, 클라이언트로 보낼 때는 idleMs로 바꾼다 */
 export type BusPresence = Presence & { idleSince?: number };
 
+export interface ConnSlot {
+  connId: string;
+  podId: string;
+  connectedAtMs: number;
+  guest: boolean;
+}
+
 export interface RelayBroadcastPayload {
   sourcePodId: string;
   fromUid: string;
@@ -13,6 +20,11 @@ export interface RelayBroadcastPayload {
   room?: 'global' | 'local' | 'guild';
   region?: string | null;
   guildId?: string | null;
+  plane?: 'roster' | 'aoi';
+  presenceRegion?: string | null;
+  senderX?: number;
+  senderY?: number;
+  senderGuild?: string | null;
 }
 
 export interface OnlineEntry {
@@ -46,6 +58,7 @@ export type LiveBusEvent =
   | { t: 'setGuild'; uid: string; guild: string | null; name: string | null; sourcePodId?: string }
   | { t: 'broadcastCatchFx'; uid: string; payload: CatchFxPayload; sourcePodId?: string }
   | { t: 'disconnectWidget'; uid: string; sourcePodId?: string }
+  | { t: 'evictConn'; uid: string; connId: string; targetPodId: string; sourcePodId?: string }
   | ({ t: 'relayBroadcast' } & RelayBroadcastPayload);
 
 export type LiveBusHandler = (event: LiveBusEvent) => void;
@@ -88,15 +101,26 @@ export interface LiveBus {
   publishPodMetrics(podId: string, metrics: PodMetricsSnapshot): Promise<void>;
   removePodMetrics(podId: string): Promise<void>;
   listPodMetrics(): Promise<PodMetricsSnapshot[]>;
+  /** 계정·게스트의 연결 슬롯을 등록하고 상한 초과 시 가장 오래된 초과 슬롯 목록을 돌려준다 */
+  registerConn?(uid: string, slot: ConnSlot, maxConns: number): Promise<ConnSlot[]>;
+  /** 종료된 연결 슬롯을 제거한다 */
+  unregisterConn?(uid: string, connId: string): Promise<void>;
+  /** 활성 연결을 가진 계정의 연결 슬롯 TTL을 연장한다 */
+  touchConnSlots?(uid: string, ttlSec?: number): Promise<void>;
+  /** 대상 파드에 특정 연결 슬롯 종료를 요청한다 */
+  evictConn?(uid: string, connId: string, targetPodId: string, sourcePodId?: string): Promise<void>;
   subscribe(handler: LiveBusHandler): () => void;
   close(): Promise<void>;
 }
+
+const CONN_SLOT_STALE_MS = 24 * 60 * 60 * 1000;
 
 /** 단일 프로세스 인메모리 LiveBus 구현 */
 export class InProcessLiveBus implements LiveBus {
   private readonly handlers = new Set<LiveBusHandler>();
   private readonly presences = new Map<string, { presence: Presence; podId?: string }>();
   private readonly onlineEntries = new Map<string, OnlineEntry>();
+  private readonly connSlots = new Map<string, Map<string, ConnSlot>>();
   private readonly alertLocks = new Map<string, number>();
   private readonly podMetrics = new Map<string, PodMetricsSnapshot>();
 
@@ -226,6 +250,56 @@ export class InProcessLiveBus implements LiveBus {
     return [...this.podMetrics.values()];
   }
 
+  async registerConn(uid: string, slot: ConnSlot, maxConns: number): Promise<ConnSlot[]> {
+    let slots = this.connSlots.get(uid);
+    if (!slots) {
+      slots = new Map();
+      this.connSlots.set(uid, slots);
+    }
+    slots.set(slot.connId, slot);
+    const active: ConnSlot[] = [];
+    for (const [id, entry] of slots) {
+      if (id !== slot.connId && slot.connectedAtMs - entry.connectedAtMs > CONN_SLOT_STALE_MS) {
+        slots.delete(id);
+      } else {
+        active.push(entry);
+      }
+    }
+    active.sort((a, b) => {
+      const aNew = a.connId === slot.connId;
+      const bNew = b.connId === slot.connId;
+      if (aNew !== bNew) return aNew ? 1 : -1;
+      return a.connectedAtMs - b.connectedAtMs || a.connId.localeCompare(b.connId);
+    });
+    const limit = Math.max(1, Math.floor(maxConns));
+    const evicted = active.length > limit ? active.slice(0, active.length - limit) : [];
+    for (const item of evicted) {
+      slots.delete(item.connId);
+    }
+    return evicted;
+  }
+
+  async unregisterConn(uid: string, connId: string): Promise<void> {
+    const slots = this.connSlots.get(uid);
+    if (!slots) return;
+    slots.delete(connId);
+    if (slots.size === 0) this.connSlots.delete(uid);
+  }
+
+  async touchConnSlots(_uid: string, _ttlSec?: number): Promise<void> {
+    // 인메모리 구현은 만료 타이머가 없으므로 별도 연장이 필요하지 않다
+  }
+
+  async evictConn(uid: string, connId: string, targetPodId: string, sourcePodId?: string): Promise<void> {
+    this.emit({
+      t: 'evictConn',
+      uid,
+      connId,
+      targetPodId,
+      ...(sourcePodId !== undefined ? { sourcePodId } : {}),
+    });
+  }
+
   subscribe(handler: LiveBusHandler): () => void {
     this.handlers.add(handler);
     return () => {
@@ -237,6 +311,7 @@ export class InProcessLiveBus implements LiveBus {
     this.handlers.clear();
     this.presences.clear();
     this.onlineEntries.clear();
+    this.connSlots.clear();
     this.alertLocks.clear();
     this.podMetrics.clear();
   }
