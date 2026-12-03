@@ -482,4 +482,100 @@ describe('idleQueue (Valkey 무상태 방치 큐)', () => {
     expect(await freezeIdleQueue('u2', 10_000, opts)).toBe(true);
     expect(await readIdleQueue('u2', opts)).toBeNull();
   });
+
+  it('advanceIdleQueue 세대 일치 갱신 시 동시 기록된 frozenAtMs를 지우지 않고 더 이른 시각으로 보존한다 (폴백·eval)', async () => {
+    // 1) 폴백(get/set) 경로
+    const fallbackClient = createMemoryRedis();
+    const fallbackOpts = { env: 'prod', client: fallbackClient };
+
+    await startIdleQueue('u1', 'pond', 1_000, fallbackOpts);
+    expect(await freezeIdleQueue('u1', 6_000, fallbackOpts)).toBe(true);
+
+    // 슬라이스 진행 중 frozenAtMs: null로 세대 일치 갱신을 시도해도 기존 frozenAtMs(6_000)가 보존된다
+    expect(await advanceIdleQueue('u1', {
+      spotId: 'pond',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 3_000,
+      accumulatedSummary: null,
+      frozenAtMs: null,
+      updatedAtMs: 7_000,
+    }, { ...fallbackOpts, expectedStartedAtMs: 1_000 })).toBe(true);
+    expect(await readIdleQueue('u1', fallbackOpts)).toMatchObject({
+      lastProcessedAtMs: 3_000,
+      frozenAtMs: 6_000,
+    });
+
+    // 더 늦은 frozenAtMs(9_000)로 갱신해도 더 이른 기존 6_000을 보존한다
+    expect(await advanceIdleQueue('u1', {
+      spotId: 'pond',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 4_000,
+      accumulatedSummary: null,
+      frozenAtMs: 9_000,
+      updatedAtMs: 9_000,
+    }, { ...fallbackOpts, expectedStartedAtMs: 1_000 })).toBe(true);
+    expect((await readIdleQueue('u1', fallbackOpts))?.frozenAtMs).toBe(6_000);
+
+    // 더 이른 frozenAtMs(5_000)는 반영된다
+    expect(await advanceIdleQueue('u1', {
+      spotId: 'pond',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 4_500,
+      accumulatedSummary: null,
+      frozenAtMs: 5_000,
+      updatedAtMs: 9_500,
+    }, { ...fallbackOpts, expectedStartedAtMs: 1_000 })).toBe(true);
+    expect((await readIdleQueue('u1', fallbackOpts))?.frozenAtMs).toBe(5_000);
+
+    // 2) eval(Lua) 경로
+    const base = createMemoryRedis();
+    const evalMock = vi.fn(async (script: string, _numkeys: number, ...args: (string | number)[]) => {
+      const key = String(args[0]);
+      const expected = Number(args[1]);
+      const raw = base.store.get(key)?.value;
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw) as { startedAtMs?: unknown; frozenAtMs?: unknown };
+      if (Number(parsed.startedAtMs) !== expected) return 0;
+      let payload = String(args[2]);
+      const curFrozen = typeof parsed.frozenAtMs === 'number' && Number.isFinite(parsed.frozenAtMs) && parsed.frozenAtMs > 0
+        ? parsed.frozenAtMs
+        : null;
+      const baseWithoutFrozen = args[4] !== undefined ? String(args[4]) : null;
+      const nextFrozen = Number(args[5] ?? 0);
+      if (script.includes('frozenAtMs') && curFrozen !== null && baseWithoutFrozen && (nextFrozen <= 0 || curFrozen < nextFrozen)) {
+        payload = `${baseWithoutFrozen.slice(0, -1)},"frozenAtMs":${curFrozen}}`;
+      }
+      base.store.set(key, { value: payload, ttl: Number(args[3]) });
+      return 1;
+    });
+    const evalClient: IdleQueueRedisLike = { ...base, eval: evalMock };
+    const evalOpts = { env: 'prod', client: evalClient };
+
+    await startIdleQueue('u2', 'pond', 10_000, evalOpts);
+    expect(await freezeIdleQueue('u2', 16_000, evalOpts)).toBe(true);
+
+    expect(await advanceIdleQueue('u2', {
+      spotId: 'pond',
+      startedAtMs: 10_000,
+      lastProcessedAtMs: 13_000,
+      accumulatedSummary: null,
+      frozenAtMs: null,
+      updatedAtMs: 17_000,
+    }, { ...evalOpts, expectedStartedAtMs: 10_000 })).toBe(true);
+    expect(await readIdleQueue('u2', evalOpts)).toMatchObject({
+      lastProcessedAtMs: 13_000,
+      frozenAtMs: 16_000,
+    });
+
+    // 더 늦은 frozenAtMs(19_000)로 갱신해도 기존 16_000이 보존된다
+    expect(await advanceIdleQueue('u2', {
+      spotId: 'pond',
+      startedAtMs: 10_000,
+      lastProcessedAtMs: 14_000,
+      accumulatedSummary: null,
+      frozenAtMs: 19_000,
+      updatedAtMs: 19_000,
+    }, { ...evalOpts, expectedStartedAtMs: 10_000 })).toBe(true);
+    expect((await readIdleQueue('u2', evalOpts))?.frozenAtMs).toBe(16_000);
+  });
 });

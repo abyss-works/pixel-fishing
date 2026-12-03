@@ -1000,4 +1000,32 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
       vi.useRealTimers();
     }
   });
+
+  it('게스트는 마을 해역 startIdle은 200으로 허용하고 비마을 해역은 403 guest-village-only로 거부한 뒤 settleIdle로 정산한다', async () => {
+    const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
+    vi.useFakeTimers({ now: nowMs, toFake: ['Date'] });
+
+    try {
+      mocks.sessionOf.mockResolvedValue({ id: UID, email: null });
+
+      const villageStart = await callIdleAction({ type: 'startIdle', spot: 'pond' });
+      expect(villageStart.statusCode).toBe(200);
+      const startedQueue = await readIdleQueue(UID, { env: 'local', client: mocks.redis });
+      expect(startedQueue).toMatchObject({ spotId: 'pond', startedAtMs: nowMs });
+
+      const seaStart = await callIdleAction({ type: 'startIdle', spot: 'sea' });
+      expect(seaStart.statusCode).toBe(403);
+      expect(seaStart.body).toEqual({ error: 'guest-village-only' });
+      expect((await readIdleQueue(UID, { env: 'local', client: mocks.redis }))?.spotId).toBe('pond');
+
+      vi.setSystemTime(nowMs + 10 * 60 * 1000);
+      const settleRes = await callIdleAction({ type: 'settleIdle', keepActive: false });
+      expect(settleRes.statusCode).toBe(200);
+      const result = (settleRes.body as { result: { catches: number } }).result;
+      expect(result.catches).toBeGreaterThan(0);
+      expect(await readIdleQueue(UID, { env: 'local', client: mocks.redis })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

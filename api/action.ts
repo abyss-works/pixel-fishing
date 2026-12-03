@@ -402,9 +402,7 @@ async function route(req: Req, res: Res): Promise<void> {
   // 게스트(계정을 연결하지 않은 익명 계정)는 허용 목록의 액션만 받는다. 상태를 읽기 전에 거른다.
   // 방치 정산 킬스위치가 켜져 있으면 게스트의 방치 액션도 아래 no-op 경로에서 200으로 흡수한다.
   if (user.email === null && !idleSettleDisabled) {
-    const verdict = action.type === 'settleIdle' || action.type === 'stopIdle'
-      ? 'ok'
-      : guestActionVerdict(action);
+    const verdict = guestActionVerdict(action);
     if (verdict !== 'ok') throw new ApiError(403, verdict);
   }
 

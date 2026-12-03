@@ -182,7 +182,15 @@ local ok, parsed = pcall(cjson.decode, raw)
 if not ok or type(parsed) ~= 'table' or tonumber(parsed.startedAtMs) ~= tonumber(ARGV[1]) then
   return 0
 end
-redis.call('set', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+local payload = ARGV[2]
+local curFrozen = tonumber(parsed.frozenAtMs)
+local nextFrozen = tonumber(ARGV[5]) or 0
+if curFrozen and curFrozen > 0 and curFrozen == curFrozen and curFrozen ~= math.huge then
+  if nextFrozen <= 0 or curFrozen < nextFrozen then
+    payload = string.sub(ARGV[4], 1, -2) .. ',"frozenAtMs":' .. cjson.encode(curFrozen) .. '}'
+  end
+end
+redis.call('set', KEYS[1], payload, 'EX', tonumber(ARGV[3]))
 return 1
 `;
 
@@ -196,6 +204,18 @@ end
 redis.call('del', KEYS[1])
 return 1
 `;
+
+function isPositiveFiniteMs(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0;
+}
+
+function preserveEarlierFrozenAtMs(cur: IdleQueueState, next: IdleQueueState): IdleQueueState {
+  if (!isPositiveFiniteMs(cur.frozenAtMs)) return next;
+  if (!isPositiveFiniteMs(next.frozenAtMs) || cur.frozenAtMs < next.frozenAtMs) {
+    return { ...next, frozenAtMs: cur.frozenAtMs };
+  }
+  return next;
+}
 
 /** 방치 큐의 마지막 처리 시각과 누적 요약을 갱신한다 */
 export async function advanceIdleQueue(
@@ -211,6 +231,9 @@ export async function advanceIdleQueue(
   try {
     if (opts?.expectedStartedAtMs !== undefined) {
       if (typeof client.eval === 'function') {
+        const { frozenAtMs: _omitted, ...rest } = next;
+        const baseWithoutFrozen = JSON.stringify(rest);
+        const nextFrozen = isPositiveFiniteMs(next.frozenAtMs) ? next.frozenAtMs : 0;
         const res = await client.eval(
           ADVANCE_IF_GENERATION_LUA,
           1,
@@ -218,11 +241,16 @@ export async function advanceIdleQueue(
           opts.expectedStartedAtMs,
           serialized,
           IDLE_QUEUE_TTL_SEC,
+          baseWithoutFrozen,
+          nextFrozen,
         );
         return Number(res) === 1;
       }
       const cur = parseIdleQueueState(await client.get(key));
       if (!cur || cur.startedAtMs !== opts.expectedStartedAtMs) return false;
+      const merged = preserveEarlierFrozenAtMs(cur, next);
+      await client.set(key, JSON.stringify(merged), 'EX', IDLE_QUEUE_TTL_SEC);
+      return true;
     }
     await client.set(key, serialized, 'EX', IDLE_QUEUE_TTL_SEC);
     return true;
