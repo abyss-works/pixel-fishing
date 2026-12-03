@@ -5,6 +5,7 @@ import { Client } from 'pg';
 import type { FishInstance, GameState } from '../../src/game/rules/logic.js';
 import { newState } from '../../src/game/rules/logic.js';
 import { APP_VERSION } from '../../src/version.js';
+import { API_CONTRACT_VERSION, API_VERSION_HEADER } from '../../src/shared/lib/apiVersion.js';
 import { ADMIN_COOKIE_PREFIX, adminSecret } from '../_auth/auth.js';
 import { pendingAfterResponse } from './serverShim.js';
 import { createTestDatabase } from './testDatabase.js';
@@ -78,6 +79,7 @@ export async function callAction(token: string | null, body: unknown, opts: {
   const headers: Record<string, string> = {
     'x-build-id': opts.buildId ?? 'dev',
     'x-client-version': APP_VERSION,
+    [API_VERSION_HEADER]: String(API_CONTRACT_VERSION),
     ...opts.headers,
     ...baseHeaders,
     ...(mergedCookie ? { cookie: mergedCookie } : {}),

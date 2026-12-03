@@ -51,6 +51,7 @@ export type AcceptConsentError =
   | 'account-only'
   | 'unauthorized'
   | 'bad-request'
+  | 'outdated'
   | 'rate-limited'
   | 'network'
   | 'server'

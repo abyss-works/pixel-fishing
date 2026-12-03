@@ -2,6 +2,7 @@
 // 로컬 모드(클라우드 미설정)에는 길드 기능이 없어 부르는 쪽이 조회하지 않는다. 세션이 아직 없으면 실패로 던진다(조회가 다시 시도한다).
 // 초대 링크(/g/코드#키)로 열린 첫 화면은 부팅 때 주소에서 코드와 키를 꺼내 들고 주소를 첫 화면으로 되돌린다.
 import { AppError } from '../../core/errors';
+import { API_CONTRACT_VERSION, API_VERSION_HEADER } from '../../shared/lib/apiVersion';
 import { GUILD_LINK_PREFIX, normalizeGuildCode, normalizeGuildInviteKey } from '../../game/rules/guild';
 import type { PublicGuildSort } from '../../game/rules/guild';
 import { isCloud } from './auth';
@@ -18,7 +19,9 @@ const NO_GUILD: GuildState = { guild: null, request: null };
 /** 내 길드와, 길드가 없으면 내가 넣어 둔 가입 신청. 로컬 모드면 모두 null */
 export async function readGuild(): Promise<GuildState> {
   if (!isCloud) return NO_GUILD;
-  const res = await fetch('/api/guilds/me');
+  const res = await fetch('/api/guilds/me', {
+    headers: { [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+  });
   if (res.status === 401) throw new AppError('unauthorized', 'guild read before session');
   if (!res.ok) await throwRequestFailure(res, 'guild read failed');
   const body = await res.json() as Partial<GuildState>;
@@ -43,7 +46,9 @@ const invitesPath = (guildId: string) => `/api/guilds/${encodeURIComponent(guild
 /** 유효한 초대 키 목록. 길드원은 자기 키, 길드장은 그 길드의 모든 키를 본다 */
 export async function readGuildInviteKeys(guildId: string): Promise<GuildInviteKeyView[]> {
   if (!isCloud) return [];
-  const res = await fetch(invitesPath(guildId));
+  const res = await fetch(invitesPath(guildId), {
+    headers: { [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+  });
   if (res.status === 401) throw new AppError('unauthorized', 'guild invite keys read before session');
   if (!res.ok) await throwRequestFailure(res, 'guild invite keys read failed');
   const body = await res.json() as { invites?: GuildInviteKeyView[] };
@@ -52,8 +57,11 @@ export async function readGuildInviteKeys(guildId: string): Promise<GuildInviteK
 
 /** 초대 키 발급. 키 평문은 이 응답에만 있다. 동시 유효 상한(invite-limit)은 거절 값으로 돌려준다 */
 export async function createGuildInviteKey(guildId: string): Promise<GuildInviteKeyIssueResult> {
-  const res = await fetch(invitesPath(guildId), { method: 'POST' });
-  if (res.status >= 500) throw requestFailure(res, 'guild invite key create failed');
+  const res = await fetch(invitesPath(guildId), {
+    method: 'POST',
+    headers: { [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+  });
+  if (res.status >= 500 || res.status === 426) throw requestFailure(res, 'guild invite key create failed');
   const body = await res.json().catch(() => ({})) as Partial<GuildInviteKeyCreated> & { error?: string };
   if (isRateLimited(res) && typeof body.error !== 'string') throw requestFailure(res, 'guild invite key create failed');
   if (res.status === 403 && body.error === CONSENT_REQUIRED_CODE) throwConsentRequired('guild invite key create failed', { status: 403 });
@@ -63,8 +71,11 @@ export async function createGuildInviteKey(guildId: string): Promise<GuildInvite
 
 /** 초대 키 폐기. 만든 사람이나 길드장만 폐기한다 */
 export async function revokeGuildInviteKey(guildId: string, inviteId: string): Promise<GuildInviteKeyRevokeResult> {
-  const res = await fetch(`${invitesPath(guildId)}/${encodeURIComponent(inviteId)}`, { method: 'DELETE' });
-  if (res.status >= 500) throw requestFailure(res, 'guild invite key revoke failed');
+  const res = await fetch(`${invitesPath(guildId)}/${encodeURIComponent(inviteId)}`, {
+    method: 'DELETE',
+    headers: { [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+  });
+  if (res.status >= 500 || res.status === 426) throw requestFailure(res, 'guild invite key revoke failed');
   const body = await res.json().catch(() => ({})) as { error?: string };
   if (isRateLimited(res) && typeof body.error !== 'string') throw requestFailure(res, 'guild invite key revoke failed');
   if (res.status === 403 && body.error === CONSENT_REQUIRED_CODE) throwConsentRequired('guild invite key revoke failed', { status: 403 });
@@ -80,15 +91,19 @@ export async function readPublicGuilds(opts: { q?: string; sort?: PublicGuildSor
   if (q) params.set('q', q);
   if (opts.sort) params.set('sort', opts.sort);
   const qs = params.toString();
-  const res = await fetch(`/api/guilds/public${qs ? `?${qs}` : ''}`);
+  const res = await fetch(`/api/guilds/public${qs ? `?${qs}` : ''}`, {
+    headers: { [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+  });
   if (res.status === 401) throw new AppError('unauthorized', 'public guilds read before session');
   if (!res.ok) await throwRequestFailure(res, 'public guilds read failed');
   const body = await res.json() as { guilds?: PublicGuildItem[] };
   return body.guilds ?? [];
 }
 
+const apiHeaders = () => ({ [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) });
 const json = (method: string, body: unknown): RequestInit =>
-  ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  ({ method, headers: { 'content-type': 'application/json', ...apiHeaders() }, body: JSON.stringify(body) });
+const methodOnly = (method: string): RequestInit => ({ method, headers: apiHeaders() });
 
 function request(op: GuildOp): [string, RequestInit] {
   const guild = (id: string) => `/api/guilds/${encodeURIComponent(id)}`;
@@ -103,21 +118,21 @@ function request(op: GuildOp): [string, RequestInit] {
       if (op.pitch !== undefined) body.pitch = op.pitch;
       return [guild(op.guildId), json('PATCH', body)];
     }
-    case 'approve': return [`${guild(op.guildId)}/requests/${encodeURIComponent(op.uid)}/approval`, { method: 'POST' }];
-    case 'reject': return [`${guild(op.guildId)}/requests/${encodeURIComponent(op.uid)}`, { method: 'DELETE' }];
-    case 'cancelRequest': return ['/api/guild-requests/me', { method: 'DELETE' }];
-    case 'remove': return [`${guild(op.guildId)}/members/${encodeURIComponent(op.uid)}`, { method: 'DELETE' }];
+    case 'approve': return [`${guild(op.guildId)}/requests/${encodeURIComponent(op.uid)}/approval`, methodOnly('POST')];
+    case 'reject': return [`${guild(op.guildId)}/requests/${encodeURIComponent(op.uid)}`, methodOnly('DELETE')];
+    case 'cancelRequest': return ['/api/guild-requests/me', methodOnly('DELETE')];
+    case 'remove': return [`${guild(op.guildId)}/members/${encodeURIComponent(op.uid)}`, methodOnly('DELETE')];
     case 'handover': return [`${guild(op.guildId)}/leader`, json('PUT', { uid: op.uid })];
     case 'donate': return [`${guild(op.guildId)}/bonuses/${encodeURIComponent(op.bonus)}/donations`, json('POST', { amount: op.amount })];
-    case 'enhance': return [`${guild(op.guildId)}/bonuses/${encodeURIComponent(op.bonus)}/enhancements`, { method: 'POST' }];
-    case 'resetEnhancements': return [`${guild(op.guildId)}/enhancements/reset`, { method: 'POST' }];
+    case 'enhance': return [`${guild(op.guildId)}/bonuses/${encodeURIComponent(op.bonus)}/enhancements`, methodOnly('POST')];
+    case 'resetEnhancements': return [`${guild(op.guildId)}/enhancements/reset`, methodOnly('POST')];
   }
 }
 
 /** 길드 요청. 서버가 거절하면 오류 코드를 돌려주고, 연결 실패는 던진다. 들어오기는 들어갔는지 신청이 됐는지를 싣는다 */
 export async function guildAction(op: GuildOp): Promise<GuildOpResult> {
   const res = await fetch(...request(op));
-  if (res.status >= 500) throw requestFailure(res, 'guild action failed');
+  if (res.status >= 500 || res.status === 426) throw requestFailure(res, 'guild action failed');
   const body = await res.json().catch(() => ({})) as {
     error?: string; result?: string; gold?: number; recovered?: number; enhanceResetCount?: number;
   };

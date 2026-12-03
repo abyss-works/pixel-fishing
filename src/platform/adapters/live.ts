@@ -7,6 +7,7 @@ import type { ClientMessage, ServerMessage } from '../../game/rules/live.js';
 import { AppError, fail } from '../../core/errors';
 import { BUILD_ID } from '../../buildId';
 import { APP_VERSION } from '../../version';
+import { API_CONTRACT_VERSION, LIVE_API_VERSION_PARAM } from '../../shared/lib/apiVersion';
 import { CONSENT_REQUIRED_CODE, notifyConsentRequired } from './requestFailure';
 import { recordLiveClose } from '../clientMetrics';
 
@@ -25,9 +26,13 @@ export const LIVE_RETRY_MAX_MS = 30_000;
 
 type SocketCtor = new (url: string) => WebSocket;
 
-/** 연결 주소 — 서버가 낡은 빌드를 가르도록 배포 식별자와 릴리즈 버전을 싣는다(HTTP 액션의 헤더와 같은 값) */
+/** 연결 주소 — 서버가 낡은 빌드를 가르도록 배포 식별자·릴리즈 버전·API 계약 버전을 싣는다(HTTP 액션의 헤더와 같은 값) */
 export function liveUrl(): string {
-  const query = new URLSearchParams({ build: BUILD_ID, version: APP_VERSION });
+  const query = new URLSearchParams({
+    build: BUILD_ID,
+    version: APP_VERSION,
+    [LIVE_API_VERSION_PARAM]: String(API_CONTRACT_VERSION),
+  });
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${LIVE_PATH}?${query}`;
 }
 

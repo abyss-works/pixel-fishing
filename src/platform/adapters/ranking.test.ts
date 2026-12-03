@@ -18,7 +18,7 @@ describe('readRanking', () => {
       const payload = { board, window: 'all', periodSupported: false, resetAt: null, top: [], me: null };
       fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
       await expect(readRanking(board)).resolves.toEqual(payload);
-      expect(fetchMock).toHaveBeenLastCalledWith(`/api/rank?board=${board}`);
+      expect(fetchMock).toHaveBeenLastCalledWith(`/api/rank?board=${board}`, { headers: { 'x-api-version': '1' } });
     }
   });
 
@@ -33,7 +33,7 @@ describe('readRanking', () => {
     };
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
     await expect(readRanking('fame', undefined, 'weekly')).resolves.toEqual(payload);
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/rank?board=fame&window=weekly');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/rank?board=fame&window=weekly', { headers: { 'x-api-version': '1' } });
 
     const allPayload = {
       board: 'namedClears',
@@ -45,14 +45,14 @@ describe('readRanking', () => {
     };
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(allPayload), { status: 200 }));
     await expect(readRanking('namedClears', undefined, 'all')).resolves.toEqual(allPayload);
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/rank?board=namedClears&window=all');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/rank?board=namedClears&window=all', { headers: { 'x-api-version': '1' } });
   });
 
   it('어종 순위는 어종 id를 붙인다', async () => {
     const payload = { board: 'species', fishId: 'carp', window: 'all', periodSupported: false, resetAt: null, top: [], me: null };
     fetchMock.mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 }));
     await readRanking('species', 'carp');
-    expect(fetchMock).toHaveBeenCalledWith('/api/rank?board=species&fish=carp');
+    expect(fetchMock).toHaveBeenCalledWith('/api/rank?board=species&fish=carp', { headers: { 'x-api-version': '1' } });
   });
 
   it('실패 응답은 오류로 던진다', async () => {

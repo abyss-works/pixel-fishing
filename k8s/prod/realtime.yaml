@@ -59,6 +59,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            - name: MIN_SUPPORTED_API_VERSION
+              value: "1"
           ports:
             - containerPort: 3000
           lifecycle:

@@ -188,7 +188,7 @@ describe('계정 약관 상태 조회 및 수락', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { createHttpApi } = await import('./httpApi');
     await expect(createHttpApi().auth.getAccountConsent()).resolves.toEqual(consent);
-    expect(fetchMock).toHaveBeenCalledWith('/api/account');
+    expect(fetchMock).toHaveBeenCalledWith('/api/account', { headers: { 'x-api-version': '1' } });
   });
 
   it('클라우드 GET /api/account 401·429·비정상 응답을 구분해 던진다', async () => {
@@ -227,7 +227,7 @@ describe('계정 약관 상태 조회 및 수락', () => {
     });
     expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/account/consents', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-api-version': '1' },
       body: JSON.stringify({ version: '2026-11-25', ageConfirmed: true }),
     });
 
@@ -244,6 +244,33 @@ describe('계정 약관 상태 조회 및 수락', () => {
     await expect(auth.acceptConsent('2026-11-25')).resolves.toEqual({
       ok: false,
       code: 'network',
+    });
+  });
+
+  it('HTTP 426 응답은 deleteOwnAccount·acceptAccountConsent·getAccountConsent에서 outdated/새로고침 안내로 구분한다', async () => {
+    vi.stubEnv('VITE_CLOUD', '1');
+    vi.resetModules();
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'api_version_unsupported' }), {
+      status: 426,
+      headers: { 'content-type': 'application/json' },
+    }));
+    const { createHttpApi } = await import('./httpApi');
+    const auth = createHttpApi().auth;
+
+    await expect(auth.deleteAccount()).resolves.toEqual({
+      ok: false,
+      msg: '새 버전이 배포되었어요. 새로고침한 뒤 다시 시도해 주세요.',
+      code: 'outdated',
+    });
+    await expect(auth.acceptConsent('2026-11-25')).resolves.toEqual({
+      ok: false,
+      code: 'outdated',
+      status: 426,
+    });
+    await expect(auth.getAccountConsent()).rejects.toMatchObject({
+      name: 'AppError',
+      kind: 'outdated',
+      context: { status: 426 },
     });
   });
 
