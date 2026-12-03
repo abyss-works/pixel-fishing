@@ -6,7 +6,7 @@ import type { Executor } from '../_db/client.js';
 import { FORTUNE_CATALOG, fortuneScoreOf } from '../../src/game/rules/fortune.js';
 import type { DailyFortune, FortuneKind } from '../../src/game/rules/fortune.js';
 import { gameDayOf } from '../../src/game/rules/time.js';
-import { textArray, uuidArray } from './json.js';
+import { textArray } from './json.js';
 
 export interface FortuneDiscoveredEntry {
   kind: FortuneKind;
@@ -186,30 +186,28 @@ export async function devClearTodayFortune(db: Executor, uid: string, today: str
   await db.execute(sql`delete from public.daily_fortunes where user_id = ${uid} and day = ${today}`);
 }
 
-/** 개발 전용 — 행운왕(draw) 테스트 이벤트의 단계별 출석·점수와 더미 응모자 운세를 시딩한다 */
+/** 개발 샌드박스 행운왕(draw) 이벤트 전용 기준일 — 실제 플레이 운세 날짜와 겹치지 않는다 */
+export const DEV_DRAW_EVENT_DAYS = ['2000-01-01', '2000-01-02', '2000-01-03', '2000-01-04', '2000-01-05'] as const;
+
+/** 개발 전용 — 행운왕(draw) 테스트 이벤트 전용 기준일의 운세 행을 모두 정리한다 */
+export async function devClearDrawEventFortunes(db: Executor): Promise<void> {
+  await db.execute(sql`delete from public.daily_fortunes where day = any(${textArray(DEV_DRAW_EVENT_DAYS)})`);
+}
+
+/** 개발 전용 — 행운왕(draw) 테스트 이벤트 전용 기준일의 단계별 출석·점수와 더미 응모자 운세를 시딩한다 */
 export async function devSeedDrawEventFortunes(
   db: Executor,
   uid: string,
   botIds: readonly string[],
-  days: readonly string[],
   complete: boolean,
-  nowISO: string,
 ): Promise<{ attendedDays: number; totalDays: number }> {
-  const today = gameDayOf(nowISO);
-  const visible = [...new Set(days.filter(d => d <= today))].sort();
-  const visibleDays = visible.length > 0 ? visible : [today];
+  await devClearDrawEventFortunes(db);
   const dummies = [...new Set(botIds.filter(id => id !== uid))].slice(0, 4);
-
-  await db.execute(sql`delete from public.daily_fortunes
-    where user_id = any(${uuidArray([uid, ...dummies])})
-      and day = any(${textArray(visibleDays)})`);
 
   const highCatalog = FORTUNE_CATALOG.filter(e => e.index === 5);
   const midCatalog = FORTUNE_CATALOG.filter(e => e.index === 3);
 
-  const uidDays = complete
-    ? visibleDays
-    : (visibleDays.length > 1 ? visibleDays.slice(0, visibleDays.length - 1) : visibleDays);
+  const uidDays: readonly string[] = complete ? DEV_DRAW_EVENT_DAYS : DEV_DRAW_EVENT_DAYS.slice(0, 4);
   const uidPool = complete ? highCatalog : FORTUNE_CATALOG;
   const uidRows = uidDays.map((day, i) => {
     const entry = uidPool[i % uidPool.length];
@@ -222,12 +220,12 @@ export async function devSeedDrawEventFortunes(
   });
   await upsertDevFortunes(db, uid, uidRows);
 
-  const botCompleteDays = visibleDays.length > 1 ? visibleDays.slice(0, visibleDays.length - 1) : visibleDays;
+  const botCompleteDays = DEV_DRAW_EVENT_DAYS.slice(0, 4);
   for (let bIdx = 0; bIdx < dummies.length; bIdx++) {
     const botId = dummies[bIdx];
     const botDays = complete
       ? botCompleteDays
-      : visibleDays.slice(0, Math.min(visibleDays.length, Math.max(1, visibleDays.length - (bIdx % 2 === 0 ? 1 : 2))));
+      : DEV_DRAW_EVENT_DAYS.slice(0, bIdx % 2 === 0 ? 4 : 3);
     const botPool = complete ? midCatalog : FORTUNE_CATALOG;
     const botRows = botDays.map((day, i) => {
       const entry = botPool[(bIdx * 3 + i) % botPool.length];
@@ -241,5 +239,5 @@ export async function devSeedDrawEventFortunes(
     await upsertDevFortunes(db, botId, botRows);
   }
 
-  return { attendedDays: uidDays.length, totalDays: days.length };
+  return { attendedDays: uidDays.length, totalDays: DEV_DRAW_EVENT_DAYS.length };
 }

@@ -882,6 +882,10 @@ const DEV_PUBLIC_GUILD_SPECS: readonly {
 ];
 
 const DEV_PUBLIC_GUILD_IDS: readonly string[] = DEV_PUBLIC_GUILD_SPECS.map(s => s.id);
+const ALL_DEV_BOT_IDS: readonly string[] = Array.from(
+  { length: 15 },
+  (_, i) => `00000000-0000-4000-8000-0000000001${String(i + 1).padStart(2, '0')}`,
+);
 const DEV_SANDBOX_MEMBER_GUILD = '테스트함대';
 const DEV_SANDBOX_LEADER_GUILD = '내테스트단';
 const DEV_LEVEL_SENTINEL_DAY = '2000-01-01';
@@ -987,11 +991,33 @@ async function detachUserFromActiveGuild(tx: Executor, uid: string, nowISO: stri
     where guild_id = ${active.id} and user_id = ${uid}`);
 }
 
-/** 봇이 픽스처 길드에만 속한 경우 회수해 사용 가능 상태로 만들고 일반 길드 소속이면 건드리지 않는다 */
+/** 공개 픽스처 길드 행을 잠그고 일반 사용자가 활성 소속된 공개 픽스처 길드 ID 집합을 반환한다 */
+async function occupiedPublicFixtureIds(tx: Executor): Promise<Set<string>> {
+  await tx.execute(sql`select id::text as id from public.guilds
+    where id = any(${uuidArray(DEV_PUBLIC_GUILD_IDS)}) for update`);
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select distinct m.guild_id::text as id
+    from public.guild_members m
+    where m.guild_id = any(${uuidArray(DEV_PUBLIC_GUILD_IDS)})
+      and m.left_at is null
+      and not (m.user_id = any(${uuidArray(ALL_DEV_BOT_IDS)}))`);
+  return new Set(rows.map(r => r.id));
+}
+
+/** 봇이 픽스처 길드에만 속한 경우 회수해 사용 가능 상태로 만들고 일반 길드·실사용자 소속 공개 길드이면 건드리지 않는다 */
 async function reclaimFixtureBot(tx: Executor, botId: string, nowISO: string): Promise<boolean> {
   const currentGuildId = await guildIdOf(tx, botId);
   if (!currentGuildId) return true;
   if (!isDevFixtureGuildId(currentGuildId)) return false;
+  if (DEV_PUBLIC_GUILD_IDS.includes(currentGuildId)) {
+    const { rows } = await tx.execute(sql`
+      select 1 from public.guild_members
+      where guild_id = ${currentGuildId}
+        and left_at is null
+        and not (user_id = any(${uuidArray(ALL_DEV_BOT_IDS)}))
+      limit 1`);
+    if (rows.length > 0) return false;
+  }
   await detachUserFromActiveGuild(tx, botId, nowISO);
   return true;
 }
@@ -1013,15 +1039,23 @@ export async function devSeedPublicGuilds(
   clean = false,
 ): Promise<{ count: number }> {
   return withTransaction(async tx => {
+    const occupied = await occupiedPublicFixtureIds(tx);
+    const mutableIds = DEV_PUBLIC_GUILD_IDS.filter(id => !occupied.has(id));
     if (clean) {
-      const res = await tx.execute(sql`delete from public.guilds where id = any(${uuidArray(DEV_PUBLIC_GUILD_IDS)})`);
+      if (mutableIds.length === 0) return { count: 0 };
+      const res = await tx.execute(sql`delete from public.guilds where id = any(${uuidArray(mutableIds)})`);
       return { count: res.rowCount ?? 0 };
     }
 
-    await tx.execute(sql`delete from public.guilds where id = any(${uuidArray(DEV_PUBLIC_GUILD_IDS)})`);
+    if (mutableIds.length > 0) {
+      await tx.execute(sql`delete from public.guilds where id = any(${uuidArray(mutableIds)})`);
+    }
+    const specsToSeed = DEV_PUBLIC_GUILD_SPECS.filter(s => !occupied.has(s.id));
+    if (specsToSeed.length === 0) return { count: 0 };
+
     const uniqueBots = [...new Set(botIds)];
     const nowISO = new Date().toISOString();
-    const needed = DEV_PUBLIC_GUILD_SPECS.reduce((sum, s) => sum + (s.fillToCap ? GUILD_MAX_MEMBERS : 1), 0);
+    const needed = specsToSeed.reduce((sum, s) => sum + (s.fillToCap ? GUILD_MAX_MEMBERS : 1), 0);
     const free = await freeBotIds(tx, uniqueBots);
     const pool: string[] = [...free];
     if (pool.length < needed) {
@@ -1039,7 +1073,7 @@ export async function devSeedPublicGuilds(
     let cursor = 0;
     let created = 0;
 
-    for (const spec of DEV_PUBLIC_GUILD_SPECS) {
+    for (const spec of specsToSeed) {
       if (cursor >= pool.length) break;
       const leaderId = pool[cursor++];
       const fallbackNames = Array.from({ length: 8 }, (_, i) => `${spec.fallbackPrefix}${i + 1}`);
@@ -1075,10 +1109,13 @@ export async function devJoinSandboxGuild(
 ): Promise<{ guildId: string | null; guildName: string | null }> {
   return withTransaction(async tx => {
     const nowISO = new Date().toISOString();
-    await detachUserFromActiveGuild(tx, uid, nowISO);
     const ownFixtureIds = [sandboxGuildIdFor(uid, 'member'), sandboxGuildIdFor(uid, 'leader')];
-    await tx.execute(sql`delete from public.guilds where id = any(${uuidArray(ownFixtureIds)})`);
-    if (role === 'none') return { guildId: null, guildName: null };
+
+    if (role === 'none') {
+      await detachUserFromActiveGuild(tx, uid, nowISO);
+      await tx.execute(sql`delete from public.guilds where id = any(${uuidArray(ownFixtureIds)})`);
+      return { guildId: null, guildName: null };
+    }
 
     const uniqueBots = [...new Set(botIds.filter(id => id !== uid))];
     const hex4 = createHash('sha256').update(uid).digest('hex').slice(0, 4);
@@ -1096,6 +1133,9 @@ export async function devJoinSandboxGuild(
         }
       }
       if (!leaderBot) return { guildId: null, guildName: null };
+
+      await detachUserFromActiveGuild(tx, uid, nowISO);
+      await tx.execute(sql`delete from public.guilds where id = any(${uuidArray(ownFixtureIds)})`);
 
       const guildId = sandboxGuildIdFor(uid, 'member');
       const fallbackNames = [`함대${hex4}`, ...Array.from({ length: 8 }, (_, i) => `함대${hex4}_${i + 1}`)];
@@ -1136,6 +1176,9 @@ export async function devJoinSandboxGuild(
     }
 
     // role === 'leader'
+    await detachUserFromActiveGuild(tx, uid, nowISO);
+    await tx.execute(sql`delete from public.guilds where id = any(${uuidArray(ownFixtureIds)})`);
+
     const guildId = sandboxGuildIdFor(uid, 'leader');
     const fallbackNames = [`내단${hex4}`, ...Array.from({ length: 8 }, (_, i) => `내단${hex4}_${i + 1}`)];
     const guild = await insertDevGuildRow(

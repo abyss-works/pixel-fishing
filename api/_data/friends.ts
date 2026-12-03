@@ -85,6 +85,14 @@ export async function deleteUserFriends(db: Executor, uid: string): Promise<void
   await db.execute(sql`delete from public.friends where requester_id = ${uid} or addressee_id = ${uid}`);
 }
 
+/** 개발 샌드박스용 — 지정 대상과의 양방향 친구·요청 행을 제거한다 */
+export async function devRemoveFriendsBetween(db: Executor, uid: string, targets: readonly string[]): Promise<void> {
+  if (targets.length === 0) return;
+  await db.execute(sql`delete from public.friends
+    where (requester_id = ${uid}::uuid and addressee_id = any(${uuidArray(targets)}))
+       or (addressee_id = ${uid}::uuid and requester_id = any(${uuidArray(targets)}))`);
+}
+
 /** 개발 샌드박스용 — 테스트 봇과의 친구 관계(받은 요청·수락됨·보낸 요청)를 시딩하거나 uid 관련 친구 행을 정리한다 */
 export async function devSeedFriends(
   db: Executor,
@@ -100,15 +108,19 @@ export async function devSeedFriends(
   const targets = [...new Set(botIds.filter(id => id !== uid))];
   if (targets.length === 0) return 0;
 
-  await db.execute(sql`delete from public.friends
-    where (requester_id = ${uid} and addressee_id = any(${uuidArray(targets)}))
-       or (addressee_id = ${uid} and requester_id = any(${uuidArray(targets)}))`);
+  await devRemoveFriendsBetween(db, uid, targets);
 
   const nowISO = new Date().toISOString();
+  const notBlocked = sql`where not exists (
+    select 1 from public.blocks bl
+    where (bl.user_id = ${uid}::uuid and bl.blocked_id = b)
+       or (bl.user_id = b and bl.blocked_id = ${uid}::uuid)
+  )`;
   if (mode === 'incoming') {
     const res = await db.execute(sql`insert into public.friends (requester_id, addressee_id, created_at, accepted_at)
       select b, ${uid}::uuid, ${at(nowISO)}, null
       from unnest(${uuidArray(targets)}) as b
+      ${notBlocked}
       on conflict do nothing`);
     return res.rowCount ?? 0;
   }
@@ -116,12 +128,14 @@ export async function devSeedFriends(
     const res = await db.execute(sql`insert into public.friends (requester_id, addressee_id, created_at, accepted_at)
       select ${uid}::uuid, b, ${at(nowISO)}, null
       from unnest(${uuidArray(targets)}) as b
+      ${notBlocked}
       on conflict do nothing`);
     return res.rowCount ?? 0;
   }
   const res = await db.execute(sql`insert into public.friends (requester_id, addressee_id, created_at, accepted_at)
     select b, ${uid}::uuid, ${at(nowISO)}, ${at(nowISO)}
     from unnest(${uuidArray(targets)}) as b
+    ${notBlocked}
     on conflict do nothing`);
   return res.rowCount ?? 0;
 }

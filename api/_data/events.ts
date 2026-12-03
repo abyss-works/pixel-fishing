@@ -14,7 +14,7 @@ import { ITEM_CAP } from '../../src/game/rules/logic.js';
 import { gameDayOf } from '../../src/game/rules/time.js';
 import type { Database, Executor } from '../_db/client.js';
 import { at, textArray } from './json.js';
-import { devSeedDrawEventFortunes } from './fortune.js';
+import { DEV_DRAW_EVENT_DAYS, devClearDrawEventFortunes, devSeedDrawEventFortunes } from './fortune.js';
 import { MAIL_GOLD_MAX, sendMails } from './mailbox.js';
 import type { MailItemAttachment } from './mailbox.js';
 
@@ -1729,25 +1729,23 @@ const DEV_EVENT_META: Readonly<Record<LiveEventKind, { id: string; title: string
 };
 
 const DEV_CHAMP_DUMMY_SCORES = [4_200, 2_800, 1_900, 950, 450] as const;
-
-function buildQaDrawDays(nowISO: string): string[] {
-  const today = gameDayOf(nowISO);
-  const todayMs = Date.parse(`${today}T00:00:00.000Z`);
-  return Array.from({ length: 5 }, (_, i) => new Date(todayMs - (4 - i) * DAY_MS).toISOString().slice(0, 10));
-}
+const DEV_DRAW_START_ISO = '2000-01-01T00:00:00.000Z';
 
 async function clearQaEventRecords(tx: Executor, qaId: string): Promise<void> {
   await tx.execute(sql`delete from public.event_trio_progress where event_id = ${qaId}`);
   await tx.execute(sql`delete from public.event_championship_scores where event_id = ${qaId}`);
   await tx.execute(sql`delete from public.event_draws where event_id = ${qaId}`);
+  if (qaId === DEV_EVENT_META.draw.id) {
+    await devClearDrawEventFortunes(tx);
+  }
 }
 
 async function upsertDevEvent(tx: Executor, kind: LiveEventKind, nowISO: string): Promise<LiveEventSummary> {
   const meta = DEV_EVENT_META[kind];
   const nowMs = Date.parse(nowISO);
-  const startsAt = new Date(nowMs - (kind === 'draw' ? 4 * DAY_MS : DAY_MS)).toISOString();
+  const startsAt = kind === 'draw' ? DEV_DRAW_START_ISO : new Date(nowMs - DAY_MS).toISOString();
   const endsAt = new Date(nowMs + (kind === 'draw' ? 2 * DAY_MS : 7 * DAY_MS)).toISOString();
-  const config = kind === 'draw' ? { days: buildQaDrawDays(nowISO) } : {};
+  const config = kind === 'draw' ? { days: [...DEV_DRAW_EVENT_DAYS] } : {};
   const { rows } = await tx.execute<RawLiveEventRow>(sql`
     insert into public.live_events (id, kind, title, description, starts_at, ends_at, active, config, created_at, updated_at)
     values (
@@ -1874,16 +1872,16 @@ export async function devManageEvent(
     if (isExistingActive && existing) {
       let activeSummary = toSummaryAt(existing, nowMs);
       if (kind === 'draw') {
-        const today = gameDayOf(nowISO);
-        const visibleCount = eventDaysInRange(activeSummary.startsAt, activeSummary.endsAt, activeSummary.config)
-          .filter(d => d <= today).length;
-        if (visibleCount < 2) {
-          const expandedStart = new Date(nowMs - 4 * DAY_MS).toISOString();
-          const expandedConfig = { days: buildQaDrawDays(nowISO) };
+        const rawDays = activeSummary.config.days;
+        const matchesDrawDays = Array.isArray(rawDays)
+          && rawDays.length === DEV_DRAW_EVENT_DAYS.length
+          && DEV_DRAW_EVENT_DAYS.every((d, i) => rawDays[i] === d);
+        if (!matchesDrawDays) {
+          const expandedConfig = { days: [...DEV_DRAW_EVENT_DAYS] };
           const { rows: updatedRows } = await tx.execute<RawLiveEventRow>(sql`
             update public.live_events
             set
-              starts_at = least(starts_at, ${at(expandedStart)}),
+              starts_at = least(starts_at, ${at(DEV_DRAW_START_ISO)}),
               config = ${JSON.stringify(expandedConfig)}::jsonb,
               updated_at = ${at(nowISO)}
             where id = ${qaId} and kind = ${kind}
@@ -2009,9 +2007,7 @@ export async function devManageEvent(
       };
     }
 
-    const days = eventDaysInRange(event.startsAt, event.endsAt, event.config);
-    const targetDays = days.length > 0 ? days : buildQaDrawDays(nowISO);
-    const seeded = await devSeedDrawEventFortunes(tx, uid, botIds, targetDays, complete, nowISO);
+    const seeded = await devSeedDrawEventFortunes(tx, uid, botIds, complete);
     return {
       msg: complete
         ? `행운왕 ${seeded.attendedDays}/${seeded.totalDays}일 만근·1위 및 더미 응모자를 주입했습니다.`

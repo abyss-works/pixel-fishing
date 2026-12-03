@@ -678,6 +678,10 @@ async function route(req: Req, res: Res): Promise<void> {
       const typedRole = role as 'none' | 'member' | 'leader';
       const botIds = typedRole === 'none' ? [] : await ensureBots(db, 9);
       const result = await devJoinSandboxGuild(withTransaction, uid, botIds, typedRole, memberCount);
+      if (typedRole !== 'none' && !result.guildId) {
+        sendDomainFail(res, 'no-bot', '사용 가능한 테스트 봇 계정이 없어 샌드박스 길드를 만들지 못했습니다.');
+        return;
+      }
       sendOk(res, {
         ok: true,
         msg: typedRole === 'none'
@@ -800,7 +804,7 @@ async function route(req: Req, res: Res): Promise<void> {
       if (typeof mode !== 'string' || !BLOCK_MODES.has(mode)) throw new ApiError(400, 'bad-request');
       const typedMode = mode as 'add' | 'clear';
       const botIds = typedMode === 'clear' ? [] : await ensureBots(db, 2);
-      const count = await devSeedBlocks(db, uid, botIds, typedMode);
+      const count = await devSeedBlocks(withTransaction, uid, botIds, typedMode);
       sendOk(res, {
         ok: true,
         msg: `차단 목록 시딩 완료 (${typedMode}, ${count}건)`,

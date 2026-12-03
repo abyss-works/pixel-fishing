@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { gameDayOf } from '../src/game/rules/time.js';
 import { ensureDevDummyUsers } from './_data/account.js';
+import { devJoinSandboxGuild } from './_data/guilds.js';
 import { database } from './_db/client.js';
 import type { DevQaResponse } from './devQa.js';
 import { adminSessionHeaders, seedUser, sessionHeaders, startActionEnv, testUid, userToken } from './_dbTest/actionHarness.js';
@@ -675,13 +676,21 @@ describe('POST /api/dev/qa 픽스처 소유권 격리 및 더미 계정 충돌 �
     }
   });
 
-  it('행운왕(draw) seedAlmost는 오늘 제외 부분 출석, seedComplete는 오늘 포함 전일 만근 출석과 더미 응모자를 구분 시딩한다', async () => {
+  it('행운왕(draw)은 전용 기준일(2000-01-01..05)로 단계별 시딩하고 오늘 일반 운세를 보존하며 clear 시 전용 기준일 행을 정리한다', async () => {
     const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-draw-seed@example.test' });
     const qaId = 'qa-draw';
     const today = gameDayOf(new Date().toISOString());
+    const drawDays = ['2000-01-01', '2000-01-02', '2000-01-03', '2000-01-04', '2000-01-05'];
     const botIds = Array.from({ length: 9 }, (_, i) => `00000000-0000-4000-8000-0000000001${String(i + 1).padStart(2, '0')}`);
 
     try {
+      await env.client.query(
+        `insert into public.daily_fortunes (user_id, day, kind, index, score)
+         values ($1::uuid, $2, 'gold', 5, 97)
+         on conflict (user_id, day) do update set kind = excluded.kind, index = excluded.index, score = excluded.score`,
+        [uid, today],
+      );
+
       const almostRes = await callQa({ op: 'events.manage', kind: 'draw', action: 'seedAlmost' }, { token: userToken(uid) });
       expect(almostRes.status).toBe(200);
       expect(almostRes.body.ok).toBe(true);
@@ -690,20 +699,17 @@ describe('POST /api/dev/qa 픽스처 소유권 격리 및 더미 계정 충돌 �
         `select config from public.live_events where id = $1`,
         [qaId],
       )).rows[0];
-      const eventDays = drawEv.config.days ?? [];
-      expect(eventDays.length).toBeGreaterThanOrEqual(5);
-      expect(eventDays).toContain(today);
+      expect(drawEv.config.days).toEqual(drawDays);
 
       const almostMyDays = (await env.client.query<{ day: string }>(
         `select day from public.daily_fortunes where user_id = $1::uuid and day = any($2::text[]) order by day`,
-        [uid, eventDays],
+        [uid, drawDays],
       )).rows.map(r => r.day);
-      expect(almostMyDays).toHaveLength(eventDays.length - 1);
-      expect(almostMyDays).not.toContain(today);
+      expect(almostMyDays).toEqual(drawDays.slice(0, 4));
 
       const almostDummyCnt = (await env.client.query<{ c: number }>(
         `select count(*)::int as c from public.daily_fortunes where user_id = any($1::uuid[]) and day = any($2::text[])`,
-        [botIds, eventDays],
+        [botIds, drawDays],
       )).rows[0].c;
       expect(almostDummyCnt).toBeGreaterThan(0);
 
@@ -713,10 +719,9 @@ describe('POST /api/dev/qa 픽스처 소유권 격리 및 더미 계정 충돌 �
 
       const completeMyRows = (await env.client.query<{ day: string; index: number }>(
         `select day, index from public.daily_fortunes where user_id = $1::uuid and day = any($2::text[]) order by day`,
-        [uid, eventDays],
+        [uid, drawDays],
       )).rows;
-      expect(completeMyRows).toHaveLength(eventDays.length);
-      expect(completeMyRows.map(r => r.day)).toContain(today);
+      expect(completeMyRows.map(r => r.day)).toEqual(drawDays);
       expect(completeMyRows.every(r => Number(r.index) === 5)).toBe(true);
 
       const completeDummyStats = (await env.client.query<{ user_id: string; c: number; max_idx: number }>(
@@ -724,14 +729,162 @@ describe('POST /api/dev/qa 픽스처 소유권 격리 및 더미 계정 충돌 �
          from public.daily_fortunes
          where user_id = any($1::uuid[]) and day = any($2::text[])
          group by user_id`,
-        [botIds, eventDays],
+        [botIds, drawDays],
       )).rows;
       expect(completeDummyStats.length).toBeGreaterThan(0);
-      expect(completeDummyStats.every(r => r.c === eventDays.length - 1 && r.max_idx === 3)).toBe(true);
+      expect(completeDummyStats.every(r => r.c === 4 && r.max_idx === 3)).toBe(true);
+
+      // 오늘 날짜의 일반 운세 행은 그대로 유지돼야 한다
+      const todayRowAfterSeed = (await env.client.query<{ kind: string; score: number }>(
+        `select kind, score from public.daily_fortunes where user_id = $1::uuid and day = $2`,
+        [uid, today],
+      )).rows;
+      expect(todayRowAfterSeed).toEqual([{ kind: 'gold', score: 97 }]);
+
+      // clear 후 전용 기준일 행은 모두 정리되고 오늘 일반 운세 행은 그대로 남아야 한다
+      const clearRes = await callQa({ op: 'events.manage', kind: 'draw', action: 'clear' }, { token: userToken(uid) });
+      expect(clearRes.status).toBe(200);
+      expect(clearRes.body.ok).toBe(true);
+
+      const remainDrawDays = (await env.client.query<{ c: number }>(
+        `select count(*)::int as c from public.daily_fortunes where day = any($1::text[])`,
+        [drawDays],
+      )).rows[0].c;
+      expect(remainDrawDays).toBe(0);
+
+      const todayRowAfterClear = (await env.client.query<{ kind: string; score: number }>(
+        `select kind, score from public.daily_fortunes where user_id = $1::uuid and day = $2`,
+        [uid, today],
+      )).rows;
+      expect(todayRowAfterClear).toEqual([{ kind: 'gold', score: 97 }]);
     } finally {
-      await env.client.query(`delete from public.daily_fortunes where user_id = any($1::uuid[])`, [[uid, ...botIds]]);
+      await env.client.query(`delete from public.daily_fortunes where user_id = any($1::uuid[]) or day = any($2::text[])`, [[uid, ...botIds], drawDays]);
       await env.client.query(`delete from public.event_draws where event_id = $1`, [qaId]);
       await env.client.query(`delete from public.live_events where id = $1`, [qaId]);
+    }
+  });
+
+  it('devJoinSandboxGuild(member)는 리더 봇을 확보할 수 없으면 호출자의 기존 일반 길드와 소속을 그대로 보존한다', async () => {
+    const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-no-leader-bot@example.test' });
+    let realGuildId: string | null = null;
+
+    try {
+      const inserted = (await env.client.query<{ id: string }>(
+        `insert into public.guilds (name, code, join_mode)
+         values ('기존일반길드', 'REALG003', 'approval')
+         returning id::text as id`,
+      )).rows[0];
+      realGuildId = inserted.id;
+      await env.client.query(
+        `insert into public.guild_members (guild_id, user_id, role) values ($1::uuid, $2::uuid, 'leader')`,
+        [realGuildId, uid],
+      );
+
+      const res = await devJoinSandboxGuild(database().withTransaction, uid, [], 'member');
+      expect(res).toEqual({ guildId: null, guildName: null });
+
+      const membership = (await env.client.query<{ guild_id: string; role: string }>(
+        `select guild_id::text as guild_id, role from public.guild_members
+         where user_id = $1::uuid and left_at is null`,
+        [uid],
+      )).rows;
+      expect(membership).toEqual([{ guild_id: realGuildId, role: 'leader' }]);
+    } finally {
+      if (realGuildId) {
+        await env.client.query(`delete from public.guilds where id = $1::uuid`, [realGuildId]);
+      }
+    }
+  });
+
+  it('일반 사용자가 공개 테스트 길드(테스트자유단)에 소속된 상태에서는 guild.seedPublic과 clean이 해당 길드와 소속을 삭제하지 않는다', async () => {
+    const adminUid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-pub-seeder@example.test' });
+    const memberUid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-pub-joiner@example.test' });
+    const openPublicGuildId = '00000000-0000-4000-8000-000000000201';
+
+    try {
+      expect((await callQa({ op: 'guild.seedPublic' }, { token: userToken(adminUid) })).body.ok).toBe(true);
+      await env.client.query(
+        `insert into public.guild_members (guild_id, user_id, role) values ($1::uuid, $2::uuid, 'member')`,
+        [openPublicGuildId, memberUid],
+      );
+
+      expect((await callQa({ op: 'guild.seedPublic' }, { token: userToken(adminUid) })).body.ok).toBe(true);
+      const afterReseed = (await env.client.query<{ guild_id: string }>(
+        `select guild_id::text as guild_id from public.guild_members where user_id = $1::uuid and left_at is null`,
+        [memberUid],
+      )).rows;
+      expect(afterReseed).toEqual([{ guild_id: openPublicGuildId }]);
+
+      expect((await callQa({ op: 'guild.seedPublic', clean: true }, { token: userToken(adminUid) })).body.ok).toBe(true);
+      const afterClean = (await env.client.query<{ guild_id: string }>(
+        `select guild_id::text as guild_id from public.guild_members where user_id = $1::uuid and left_at is null`,
+        [memberUid],
+      )).rows;
+      expect(afterClean).toEqual([{ guild_id: openPublicGuildId }]);
+
+      const guildStillExists = (await env.client.query(
+        `select id from public.guilds where id = $1::uuid`,
+        [openPublicGuildId],
+      )).rows;
+      expect(guildStillExists).toHaveLength(1);
+    } finally {
+      await env.client.query(`delete from public.guild_members where user_id = $1::uuid`, [memberUid]);
+      await callQa({ op: 'guild.seedPublic', clean: true }, { token: userToken(adminUid) });
+    }
+  });
+
+  it('friends.seed는 차단된 봇을 제외하고 blocks.seed(add)는 기존 친구 관계를 제거해 친구·차단 상호 배제를 유지한다', async () => {
+    const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-friend-block@example.test' });
+    const blockedBots = [
+      '00000000-0000-4000-8000-000000000101',
+      '00000000-0000-4000-8000-000000000102',
+    ];
+
+    try {
+      // 1) 먼저 봇 1, 2를 차단한 상태에서 friends.seed(incoming/accepted/outgoing)를 실행해도 차단된 봇은 친구 행이 생기지 않는다
+      expect((await callQa({ op: 'blocks.seed', mode: 'add' }, { token: userToken(uid) })).body.ok).toBe(true);
+
+      for (const mode of ['incoming', 'accepted', 'outgoing'] as const) {
+        expect((await callQa({ op: 'friends.seed', mode }, { token: userToken(uid) })).body.ok).toBe(true);
+        const overlapping = (await env.client.query(
+          `select 1 from public.friends
+           where (requester_id = $1::uuid and addressee_id = any($2::uuid[]))
+              or (addressee_id = $1::uuid and requester_id = any($2::uuid[]))`,
+          [uid, blockedBots],
+        )).rows;
+        expect(overlapping, `mode=${mode}`).toHaveLength(0);
+      }
+
+      // 2) 차단을 비우고 봇 1, 2, 3과 친구 관계를 맺은 뒤 blocks.seed(add)를 실행하면 봇 1, 2와의 친구 행이 제거된다
+      expect((await callQa({ op: 'blocks.seed', mode: 'clear' }, { token: userToken(uid) })).body.ok).toBe(true);
+      expect((await callQa({ op: 'friends.seed', mode: 'accepted' }, { token: userToken(uid) })).body.ok).toBe(true);
+
+      const beforeBlockFriends = (await env.client.query<{ c: number }>(
+        `select count(*)::int as c from public.friends
+         where (requester_id = $1::uuid and addressee_id = any($2::uuid[]))
+            or (addressee_id = $1::uuid and requester_id = any($2::uuid[]))`,
+        [uid, blockedBots],
+      )).rows[0].c;
+      expect(beforeBlockFriends).toBe(2);
+
+      expect((await callQa({ op: 'blocks.seed', mode: 'add' }, { token: userToken(uid) })).body.ok).toBe(true);
+
+      const afterBlockFriends = (await env.client.query<{ c: number }>(
+        `select count(*)::int as c from public.friends
+         where (requester_id = $1::uuid and addressee_id = any($2::uuid[]))
+            or (addressee_id = $1::uuid and requester_id = any($2::uuid[]))`,
+        [uid, blockedBots],
+      )).rows[0].c;
+      expect(afterBlockFriends).toBe(0);
+
+      const blockCount = (await env.client.query<{ c: number }>(
+        `select count(*)::int as c from public.blocks where user_id = $1::uuid and blocked_id = any($2::uuid[])`,
+        [uid, blockedBots],
+      )).rows[0].c;
+      expect(blockCount).toBe(2);
+    } finally {
+      await env.client.query(`delete from public.friends where requester_id = $1::uuid or addressee_id = $1::uuid`, [uid]);
+      await env.client.query(`delete from public.blocks where user_id = $1::uuid or blocked_id = $1::uuid`, [uid]);
     }
   });
 });
