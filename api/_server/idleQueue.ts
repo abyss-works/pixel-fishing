@@ -7,8 +7,10 @@ import { getRedisClient, warnRedisOnce } from './redisClient.js';
 
 /** Valkey 방치 키 TTL — 20시간 상한 + 1시간 여유 */
 export const IDLE_QUEUE_TTL_SEC = Math.ceil(DEFAULT_MAX_IDLE_WINDOW_MS / 1000) + 3600;
-/** 방치 정산 관측 지표 집계 창 TTL(초) — 5분 단위 롤링 윈도우 */
+/** 방치 정산 관측 지표 집계 창 TTL(초) — 5분 단위 고정 윈도우 */
 export const IDLE_SETTLE_METRICS_TTL_SEC = 300;
+/** 방치 정산 관측 지표 조회 타임아웃(ms) */
+export const IDLE_SETTLE_METRICS_TIMEOUT_MS = 2_000;
 const IDLE_QUEUE_SCAN_COUNT = 200;
 const DEFAULT_MAX_IDLE_QUEUE_SCAN_ITERATIONS = 50;
 
@@ -182,6 +184,11 @@ local ok, parsed = pcall(cjson.decode, raw)
 if not ok or type(parsed) ~= 'table' or tonumber(parsed.startedAtMs) ~= tonumber(ARGV[1]) then
   return 0
 end
+local curProcessed = tonumber(parsed.lastProcessedAtMs) or 0
+local nextProcessed = tonumber(ARGV[6]) or 0
+if nextProcessed < curProcessed then return 0 end
+local expectedProcessed = tonumber(ARGV[7]) or -1
+if expectedProcessed >= 0 and curProcessed ~= expectedProcessed then return 0 end
 local payload = ARGV[2]
 local curFrozen = tonumber(parsed.frozenAtMs)
 local nextFrozen = tonumber(ARGV[5]) or 0
@@ -221,7 +228,7 @@ function preserveEarlierFrozenAtMs(cur: IdleQueueState, next: IdleQueueState): I
 export async function advanceIdleQueue(
   uid: string,
   next: IdleQueueState,
-  opts?: IdleQueueOptions & { expectedStartedAtMs?: number },
+  opts?: IdleQueueOptions & { expectedStartedAtMs?: number; expectedLastProcessedAtMs?: number },
 ): Promise<boolean> {
   if (next.spotId === 'championship') return false;
   const client = resolveClient(opts);
@@ -243,11 +250,15 @@ export async function advanceIdleQueue(
           IDLE_QUEUE_TTL_SEC,
           baseWithoutFrozen,
           nextFrozen,
+          next.lastProcessedAtMs,
+          opts.expectedLastProcessedAtMs ?? -1,
         );
         return Number(res) === 1;
       }
       const cur = parseIdleQueueState(await client.get(key));
       if (!cur || cur.startedAtMs !== opts.expectedStartedAtMs) return false;
+      if (next.lastProcessedAtMs < cur.lastProcessedAtMs) return false;
+      if (opts.expectedLastProcessedAtMs !== undefined && cur.lastProcessedAtMs !== opts.expectedLastProcessedAtMs) return false;
       const merged = preserveEarlierFrozenAtMs(cur, next);
       await client.set(key, JSON.stringify(merged), 'EX', IDLE_QUEUE_TTL_SEC);
       return true;
@@ -275,7 +286,11 @@ export async function touchIdleQueueCatch(
     ...current,
     lastProcessedAtMs: catchAtMs,
     updatedAtMs: catchAtMs,
-  }, { ...opts, expectedStartedAtMs: current.startedAtMs });
+  }, {
+    ...opts,
+    expectedStartedAtMs: current.startedAtMs,
+    expectedLastProcessedAtMs: current.lastProcessedAtMs,
+  });
 }
 
 const FREEZE_IDLE_QUEUE_LUA = `
@@ -290,6 +305,7 @@ local reqFrozen = tonumber(ARGV[1])
 local maxWindow = tonumber(ARGV[2])
 local ttl = tonumber(ARGV[3])
 if not reqFrozen or not maxWindow or not ttl then return 0 end
+if startedAt > reqFrozen then return 0 end
 local cap = math.min(reqFrozen, startedAt + maxWindow)
 local curFrozen = tonumber(parsed.frozenAtMs)
 local nextFrozen = cap
@@ -335,6 +351,7 @@ export async function freezeIdleQueue(
   }
   const current = await readIdleQueue(uid, opts);
   if (!current) return false;
+  if (current.startedAtMs > frozenAtMs) return false;
   const capMs = Math.min(frozenAtMs, current.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS);
   const nextFrozenAtMs = typeof current.frozenAtMs === 'number'
     ? Math.min(current.frozenAtMs, capMs)
@@ -589,5 +606,23 @@ export async function readIdleSettleMetrics(
   } catch (err) {
     warnRedisOnce('idle-settle-metrics-read', err);
     return null;
+  }
+}
+
+/** 제한 시간 안에 방치 정산 관측 지표를 조회한다(초과·오류 시 null Fail-open) */
+export async function readIdleSettleMetricsWithTimeout(
+  opts?: IdleQueueOptions & { maxScanIterations?: number; timeoutMs?: number },
+): Promise<IdleSettleMetricsSnapshot | null> {
+  const timeoutMs = opts?.timeoutMs ?? IDLE_SETTLE_METRICS_TIMEOUT_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      readIdleSettleMetrics(opts).catch(() => null),
+      new Promise<null>(resolve => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }

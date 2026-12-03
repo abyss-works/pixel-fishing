@@ -3,7 +3,7 @@
 import { sql } from 'drizzle-orm';
 import type { Executor } from '../_db/client.js';
 import type { SlowHttpRequest } from '../_server/httpMetrics.js';
-import { readIdleSettleMetrics, type IdleSettleMetricsSnapshot } from '../_server/idleQueue.js';
+import { readIdleSettleMetricsWithTimeout, type IdleSettleMetricsSnapshot } from '../_server/idleQueue.js';
 import { evaluateOpsAlerts, type OpsAlert } from '../_server/opsAlerts.js';
 import { readHttpMetrics, type HttpMetricsCounts } from './httpMetrics.js';
 import { readWsMetrics, type WsMetricsCounts, type WsMetricsDayRow } from './wsMetrics.js';
@@ -63,22 +63,7 @@ export interface OpsHealthReport {
 }
 
 const MAX_SLOW_LIST = 20;
-const IDLE_SETTLE_METRICS_TIMEOUT_MS = 2_000;
 const roundMb = (bytes: number): number => Math.round((bytes / 1_048_576) * 10) / 10;
-
-async function readIdleSettleMetricsWithTimeout(): Promise<IdleSettleMetricsSnapshot | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      readIdleSettleMetrics().catch(() => null),
-      new Promise<null>(resolve => {
-        timer = setTimeout(() => resolve(null), IDLE_SETTLE_METRICS_TIMEOUT_MS);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-}
 
 async function readDbSizeBytes(db: Executor): Promise<number | null> {
   try {

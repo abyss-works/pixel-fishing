@@ -1,10 +1,23 @@
 // 운영 상태(opsHealth) 데이터 계층 단위 테스트 — DB 크기·활성 연결 fallback·임계 경보·Zero-PII를 검증한다.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Executor } from '../_db/client.js';
-import * as idleQueue from '../_server/idleQueue.js';
+import type { IdleSettleMetricsSnapshot } from '../_server/idleQueue.js';
+
+const { readIdleSettleMetricsWithTimeoutMock } = vi.hoisted(() => ({
+  readIdleSettleMetricsWithTimeoutMock: vi.fn<() => Promise<IdleSettleMetricsSnapshot | null>>(async () => null),
+}));
+
+vi.mock('../_server/idleQueue.js', () => ({
+  readIdleSettleMetricsWithTimeout: readIdleSettleMetricsWithTimeoutMock,
+}));
+
 import { readOpsHealth } from './opsHealth.js';
 
 describe('readOpsHealth', () => {
+  beforeEach(() => {
+    readIdleSettleMetricsWithTimeoutMock.mockReset();
+    readIdleSettleMetricsWithTimeoutMock.mockResolvedValue(null);
+  });
   it('런타임·DB 풀·DB 크기·pg_stat_activity·HTTP/WS 요약·슬로우 요청·경보를 조합한다', async () => {
     let callIdx = 0;
     const execute = vi.fn(async () => {
@@ -156,14 +169,8 @@ describe('readOpsHealth', () => {
     ]);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.useRealTimers();
-  });
-
-  it('readIdleSettleMetrics가 2,000ms를 초과하면 null로 Fail-open 처리하고 타이머를 정리한다', async () => {
-    vi.useFakeTimers();
-    vi.spyOn(idleQueue, 'readIdleSettleMetrics').mockImplementation(() => new Promise(() => {}));
+  it('방치 정산 관측 지표 조회가 타임아웃·실패로 null을 반환하면 idleSettle을 생략하고 정상 응답한다', async () => {
+    readIdleSettleMetricsWithTimeoutMock.mockResolvedValueOnce(null);
 
     let callIdx = 0;
     const execute = vi.fn(async () => {
@@ -175,15 +182,15 @@ describe('readOpsHealth', () => {
     const db = { execute } as unknown as Executor;
     const pool = { totalCount: 1, idleCount: 1, waitingCount: 0, options: { max: 10 } };
 
-    const pending = readOpsHealth(db, pool, {
+    const report = await readOpsHealth(db, pool, {
       days: 7,
       onlineCount: 0,
       slowRequests: [],
     });
 
-    await vi.advanceTimersByTimeAsync(2_000);
-    const report = await pending;
+    expect(readIdleSettleMetricsWithTimeoutMock).toHaveBeenCalledTimes(1);
     expect(report.idleSettle).toBeUndefined();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(report.database.dbSizeBytes).toBe(4096);
+    expect(report.alerts).toEqual([]);
   });
 });

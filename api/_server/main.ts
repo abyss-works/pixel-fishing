@@ -55,7 +55,7 @@ import { createClientMetrics, provideClientMetricsRecorder } from './clientMetri
 import { consentGate, liveConsentAdmit } from './consentGate.js';
 import { createDrainGuard } from './drain.js';
 import { createHttpMetrics } from './httpMetrics.js';
-import { readIdleSettleMetrics } from './idleQueue.js';
+import { readIdleSettleMetricsWithTimeout } from './idleQueue.js';
 import { legalPages } from './legalPages.js';
 import { notFound } from './notFound.js';
 import { createOpsAlertDispatcher, evaluateOpsAlerts } from './opsAlerts.js';
@@ -361,20 +361,7 @@ provideWidgetDisconnect(uid => {
 });
 
 function startOpsAlertTimer(): ReturnType<typeof setInterval> {
-  const IDLE_SETTLE_METRICS_TIMEOUT_MS = 2_000;
   let opsAlertEvalInFlight = false;
-  const readIdleSettleWithTimeout = (): Promise<Awaited<ReturnType<typeof readIdleSettleMetrics>>> => {
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    const timeout = new Promise<null>(resolve => {
-      timeoutId = setTimeout(() => resolve(null), IDLE_SETTLE_METRICS_TIMEOUT_MS);
-    });
-    return Promise.race([
-      readIdleSettleMetrics().catch(() => null),
-      timeout,
-    ]).finally(() => {
-      if (timeoutId !== null) clearTimeout(timeoutId);
-    });
-  };
   const timer = setInterval(() => {
     if (opsAlertEvalInFlight) return;
     opsAlertEvalInFlight = true;
@@ -383,7 +370,7 @@ function startOpsAlertTimer(): ReturnType<typeof setInterval> {
         const http = httpMetrics.recentWindowSummary();
         const ws = wsMetrics.recentSnapshot();
         const { pool } = database();
-        const idleSettle = await readIdleSettleWithTimeout();
+        const idleSettle = await readIdleSettleMetricsWithTimeout();
         const alerts = evaluateOpsAlerts({
           http: {
             total: http.total,
