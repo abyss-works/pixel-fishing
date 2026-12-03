@@ -5,6 +5,10 @@ import type { GameState } from '../src/game/rules/logic.js';
 import { newState } from '../src/game/rules/logic.js';
 import { endedFirstCatch } from '../src/game/rules/firstCatch.js';
 import { settleIdleWindow } from '../src/game/rules/awaySettle.js';
+import { AUTO_ENERGY_BOAT, ENERGY_ITEM_IDS } from '../src/game/content/cooking.js';
+import { achievementBonusesOf } from '../src/game/rules/achievements.js';
+import { bagCapacityOf, createPlayerContext } from '../src/game/rules/effects.js';
+import { NO_GUILD_EFFECTS } from '../src/game/rules/guild.js';
 import { APP_VERSION } from '../src/version.js';
 import type { IdleQueueRedisLike } from './_server/idleQueue.js';
 import { settleAfterResponse } from './_server/afterResponse.js';
@@ -95,6 +99,14 @@ const mocks = vi.hoisted(() => ({
   dbState: null as FakeDbState | null,
   commitAction: vi.fn(),
   loadContext: vi.fn(),
+  sessionOf: vi.fn(async (): Promise<{ id: string; email: string | null } | null> => ({
+    id: 'u-idle-1',
+    email: 'angler@example.test',
+  })),
+  activeEventOfKind: vi.fn(async (): Promise<{ id: string; config: Record<string, unknown> } | null> => null),
+  activeEventsOfKind: vi.fn(async (): Promise<{ id: string; config: Record<string, unknown> }[]> => []),
+  recordDailyFortuneFragment: vi.fn(() => null),
+  runAdvanceProgressDeltas: vi.fn(async () => 1),
 }));
 
 vi.mock('./_server/redisClient.js', () => ({
@@ -110,14 +122,15 @@ vi.mock('./_db/client.js', () => ({
 }));
 
 vi.mock('./_auth/session.js', () => ({
-  sessionOf: vi.fn(async () => ({ id: 'u-idle-1', email: 'angler@example.test' })),
+  sessionOf: (...args: unknown[]) => mocks.sessionOf(...(args as [])),
 }));
 
 vi.mock('./_data/events.js', async importOriginal => {
   const actual = await importOriginal<typeof import('./_data/events.js')>();
   return {
     ...actual,
-    activeEventsOfKind: vi.fn(async () => []),
+    activeEventOfKind: (...args: unknown[]) => mocks.activeEventOfKind(...(args as [])),
+    activeEventsOfKind: (...args: unknown[]) => mocks.activeEventsOfKind(...(args as [])),
   };
 });
 
@@ -126,6 +139,7 @@ vi.mock('./_data/load.js', async importOriginal => {
   return {
     ...actual,
     loadContext: (...args: unknown[]) => mocks.loadContext(...args),
+    loadRecords: vi.fn(async () => []),
   };
 });
 
@@ -175,7 +189,7 @@ vi.mock('./_data/rank.js', () => ({
 }));
 
 vi.mock('./_data/fortune.js', () => ({
-  recordDailyFortuneFragment: () => null,
+  recordDailyFortuneFragment: (...args: unknown[]) => mocks.recordDailyFortuneFragment(...(args as [])),
   upsertDailyFortuneFragment: () => null,
 }));
 
@@ -189,6 +203,7 @@ vi.mock('./_data/bounty.js', async importOriginal => {
   return {
     ...actual,
     expiredCleanup: () => [],
+    runAdvanceProgressDeltas: (...args: unknown[]) => mocks.runAdvanceProgressDeltas(...(args as [])),
     ticketRowsFragment: () => null,
     ticketFragment: () => null,
   };
@@ -292,6 +307,14 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
       lastSpot: null,
       commitCalls: 0,
     };
+
+    mocks.loadContext.mockReset();
+    mocks.commitAction.mockReset();
+    mocks.sessionOf.mockReset().mockResolvedValue({ id: UID, email: 'angler@example.test' });
+    mocks.activeEventOfKind.mockReset().mockResolvedValue(null);
+    mocks.activeEventsOfKind.mockReset().mockResolvedValue([]);
+    mocks.recordDailyFortuneFragment.mockReset().mockReturnValue(null);
+    mocks.runAdvanceProgressDeltas.mockReset().mockResolvedValue(1);
 
     mocks.loadContext.mockImplementation(async () => buildLoadedFromDb(mocks.dbState!));
     mocks.commitAction.mockImplementation(async (_db: unknown, write: {
@@ -752,6 +775,227 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
       expect(result.catches).toBeGreaterThan(0);
       expect(result.hasMore).toBe(false);
       expect(await readIdleQueue(UID, { env: 'local', client: mocks.redis })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('startIdle 신세대 등록과 진행 중 settleIdle 구세대 경합 시 신세대 세션이 덮어쓰이거나 삭제되지 않는다', async () => {
+    const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
+    vi.useFakeTimers({ now: nowMs, toFake: ['Date'] });
+
+    try {
+      const oldStartedAtMs = nowMs - 10 * 60 * 1000;
+      await advanceIdleQueue(UID, {
+        spotId: 'pond',
+        startedAtMs: oldStartedAtMs,
+        lastProcessedAtMs: oldStartedAtMs,
+        accumulatedSummary: null,
+        updatedAtMs: oldStartedAtMs,
+      }, { env: 'local', client: mocks.redis });
+
+      // settleIdle 커밋 직전에 신세대 startIdle(sea)이 끼어드는 경합 시뮬레이션
+      const origCommit = mocks.commitAction.getMockImplementation()!;
+      const newStartedAtMs = nowMs + 5_000;
+      mocks.commitAction.mockImplementationOnce(async (...args: unknown[]) => {
+        vi.setSystemTime(newStartedAtMs);
+        const startRes = await callIdleAction({ type: 'startIdle', spot: 'sea' });
+        expect(startRes.statusCode).toBe(200);
+        return origCommit(...args);
+      });
+
+      const settleRes = await callIdleAction({ type: 'settleIdle', keepActive: false });
+      expect(settleRes.statusCode).toBe(200);
+
+      // 구세대 settleIdle의 clearIdleQueue가 신세대 startIdle 세션을 지우거나 덮어쓰지 않아야 한다
+      const q = await readIdleQueue(UID, { env: 'local', client: mocks.redis });
+      expect(q).toMatchObject({
+        spotId: 'sea',
+        startedAtMs: newStartedAtMs,
+        lastProcessedAtMs: newStartedAtMs,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('1차 분할 슬라이스 뒤 travel·enterEventZone이 실행되어도 큐가 동결되어 잔여 포획을 이동 시점까지 정산한 뒤 해제한다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
+    vi.useFakeTimers({ now: nowMs, toFake: ['Date'] });
+
+    try {
+      const startedAtMs = nowMs - 14 * 60 * 60 * 1000;
+      mocks.dbState!.state = {
+        ...mocks.dbState!.state,
+        location: { kind: 'region', id: 'village' },
+      };
+      await advanceIdleQueue(UID, {
+        spotId: 'pond',
+        startedAtMs,
+        lastProcessedAtMs: startedAtMs,
+        accumulatedSummary: null,
+        updatedAtMs: startedAtMs,
+      }, { env: 'local', client: mocks.redis });
+
+      const first = await callIdleAction({ type: 'settleIdle', keepActive: true, supportsSlice: true });
+      expect(first.statusCode).toBe(200);
+      const r1 = (first.body as { result: { hasMore?: boolean; catches: number } }).result;
+      expect(r1.hasMore).toBe(true);
+
+      // 이동 시 큐가 삭제되지 않고 이동 시각(nowMs)으로 동결된다
+      const travelRes = await callIdleAction({ type: 'travel', to: { kind: 'base', id: 'home' } });
+      expect(travelRes.statusCode).toBe(200);
+      await settleAfterResponse();
+      const frozenQueue = await readIdleQueue(UID, { env: 'local', client: mocks.redis });
+      expect(frozenQueue).not.toBeNull();
+      expect(frozenQueue!.frozenAtMs).toBe(nowMs);
+
+      // 이동 후 2시간이 지나도 동결 상한(nowMs)까지만 잔여 포획을 정산하고, keepActive: true여도 완료 시 큐를 해제한다
+      vi.setSystemTime(nowMs + 2 * 60 * 60 * 1000);
+      let done = false;
+      let guard = 0;
+      let totalCatches = r1.catches;
+      while (!done && guard < 10) {
+        guard += 1;
+        const next = await callIdleAction({ type: 'settleIdle', keepActive: true, supportsSlice: true });
+        expect(next.statusCode).toBe(200);
+        const nr = (next.body as { result: { catches: number; hasMore?: boolean } }).result;
+        totalCatches += nr.catches;
+        done = nr.hasMore !== true;
+      }
+      expect(done).toBe(true);
+      expect(totalCatches).toBeGreaterThan(r1.catches);
+      expect(Date.parse(mocks.dbState!.lastCatchAt!)).toBeLessThanOrEqual(nowMs);
+      expect(await readIdleQueue(UID, { env: 'local', client: mocks.redis })).toBeNull();
+
+      // enterEventZone 진입도 미정산 큐를 삭제하지 않고 동결 보존한다
+      const eventNowMs = nowMs + 3 * 60 * 60 * 1000;
+      vi.setSystemTime(eventNowMs);
+      mocks.activeEventOfKind.mockResolvedValueOnce({ id: 'evt-champ-1', config: {} });
+      await advanceIdleQueue(UID, {
+        spotId: 'pond',
+        startedAtMs: eventNowMs - 10 * 60 * 1000,
+        lastProcessedAtMs: eventNowMs - 10 * 60 * 1000,
+        accumulatedSummary: null,
+        updatedAtMs: eventNowMs - 10 * 60 * 1000,
+      }, { env: 'local', client: mocks.redis });
+
+      const enterRes = await callIdleAction({ type: 'enterEventZone' });
+      expect(enterRes.statusCode).toBe(200);
+      await settleAfterResponse();
+      const eventFrozen = await readIdleQueue(UID, { env: 'local', client: mocks.redis });
+      expect(eventFrozen).not.toBeNull();
+      expect(eventFrozen!.frozenAtMs).toBe(eventNowMs);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('settleIdle 실행 시 loadContext에 bountyDayStart가 전달되고 활성 일반 의뢰 진행도가 반영된다', async () => {
+    const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
+    vi.useFakeTimers({ now: nowMs, toFake: ['Date'] });
+
+    try {
+      const startedAtMs = nowMs - 20 * 60 * 1000;
+      mocks.loadContext.mockImplementation(async () => ({
+        ...buildLoadedFromDb(mocks.dbState!),
+        bounty: {
+          clears: [],
+          progress: [{ quest_id: 'pacific-easy-common', progress: 0, started_at: new Date(startedAtMs).toISOString() }],
+          tickets: [],
+        },
+      }));
+      await advanceIdleQueue(UID, {
+        spotId: 'sea',
+        startedAtMs,
+        lastProcessedAtMs: startedAtMs,
+        accumulatedSummary: null,
+        updatedAtMs: startedAtMs,
+      }, { env: 'local', client: mocks.redis });
+
+      const res = await callIdleAction({ type: 'settleIdle', keepActive: false });
+      expect(res.statusCode).toBe(200);
+      const loadOpts = mocks.loadContext.mock.calls[0]?.[2] as { bountyDayStart?: string | null } | undefined;
+      expect(typeof loadOpts?.bountyDayStart).toBe('string');
+      expect(mocks.runAdvanceProgressDeltas).toHaveBeenCalledWith(
+        expect.anything(),
+        UID,
+        expect.objectContaining({ 'pacific-easy-common': expect.any(Number) }),
+        expect.any(String),
+      );
+      expect((res.body as { result: { bountyProgressed?: boolean } }).result.bountyProgressed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('비인증 요청은 401로 거부하고, 게스트 settleIdle은 200 허용하되 정식 계정 전용 효과와 자동 기운 얻기를 적용하지 않는다', async () => {
+    const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
+    vi.useFakeTimers({ now: nowMs, toFake: ['Date'] });
+
+    try {
+      const startedAtMs = nowMs - 15 * 60 * 1000;
+      await advanceIdleQueue(UID, {
+        spotId: 'pond',
+        startedAtMs,
+        lastProcessedAtMs: startedAtMs,
+        accumulatedSummary: null,
+        updatedAtMs: startedAtMs,
+      }, { env: 'local', client: mocks.redis });
+
+      // 1) 비인증 요청: 401 거부, DB·큐 쓰기 0건
+      mocks.sessionOf.mockResolvedValueOnce(null);
+      const unauth = await callIdleAction({ type: 'settleIdle' });
+      expect(unauth.statusCode).toBe(401);
+      expect(mocks.loadContext).not.toHaveBeenCalled();
+      expect(mocks.dbState!.commitCalls).toBe(0);
+      expect((await readIdleQueue(UID, { env: 'local', client: mocks.redis }))?.lastProcessedAtMs).toBe(startedAtMs);
+
+      // 2) 게스트(가공 플랜트선 + 만재 가방): 200 허용, trio/daily_fortunes 미실행, 자동 기운 얻기 미적용(자동 방생만 수행)
+      const guestState = {
+        ...mocks.dbState!.state,
+        boat: AUTO_ENERGY_BOAT,
+        rod: 10,
+        energyTargets: { pond: true },
+        fortune: null,
+      };
+      const cap = bagCapacityOf(
+        createPlayerContext({
+          state: guestState,
+          guild: NO_GUILD_EFFECTS,
+          now: new Date(nowMs).toISOString(),
+          achievements: achievementBonusesOf(guestState),
+        }),
+        0,
+      ).value;
+      guestState.bag = Array.from({ length: cap }, (_, i) => ({
+        uid: `fill-${i}`,
+        fishId: 'crucian',
+        form: 'normal' as const,
+        size: 10,
+        caughtAt: new Date(startedAtMs - 1000).toISOString(),
+        spot: 'pond' as const,
+        judgment: 'auto' as const,
+        locked: false,
+      }));
+      mocks.dbState!.state = guestState;
+
+      mocks.sessionOf.mockResolvedValueOnce({ id: UID, email: null });
+      const guestRes = await callIdleAction({ type: 'settleIdle', keepActive: false });
+      expect(guestRes.statusCode).toBe(200);
+
+      const guestResult = (guestRes.body as {
+        result: { catches: number; summary?: AwaySummary };
+      }).result;
+      expect(guestResult.catches).toBeGreaterThan(0);
+      expect(mocks.activeEventsOfKind).not.toHaveBeenCalled();
+      expect(mocks.recordDailyFortuneFragment).not.toHaveBeenCalled();
+      expect(guestResult.summary?.extracted.count).toBe(0);
+      expect(guestResult.summary?.released.count).toBeGreaterThan(0);
+      for (const itemId of Object.values(ENERGY_ITEM_IDS)) {
+        expect(mocks.dbState!.state.items[itemId] ?? 0).toBe(0);
+      }
     } finally {
       vi.useRealTimers();
     }

@@ -18,6 +18,7 @@ import {
   acquireIdleSettleLock,
   advanceIdleQueue,
   clearIdleQueue,
+  freezeIdleQueue,
   readIdleQueue,
   recordIdleSettleMetrics,
   releaseIdleSettleLock,
@@ -401,7 +402,9 @@ async function route(req: Req, res: Res): Promise<void> {
   // 게스트(계정을 연결하지 않은 익명 계정)는 허용 목록의 액션만 받는다. 상태를 읽기 전에 거른다.
   // 방치 정산 킬스위치가 켜져 있으면 게스트의 방치 액션도 아래 no-op 경로에서 200으로 흡수한다.
   if (user.email === null && !idleSettleDisabled) {
-    const verdict = guestActionVerdict(action);
+    const verdict = action.type === 'settleIdle' || action.type === 'stopIdle'
+      ? 'ok'
+      : guestActionVerdict(action);
     if (verdict !== 'ok') throw new ApiError(403, verdict);
   }
 
@@ -411,12 +414,15 @@ async function route(req: Req, res: Res): Promise<void> {
   // 풀 조회로 돌아간다 (saves 아카이브는 풀 스냅샷이 계약이라 빈 가방 스냅샷을 남기면 안 된다).
   const idleSettleBypass = isIdleSettleDisabled() && (action.type === 'stopIdle' || action.type === 'settleIdle');
   const wantsBounty = !idleSettleBypass && BOUNTY_ACTIONS.has(action.type)
-    && (action.type === 'catch' ? action.spot !== 'championship' : typeof (action as { questId?: unknown }).questId === 'string');
+    && (action.type === 'catch'
+      ? action.spot !== 'championship'
+      : (action.type === 'stopIdle' || action.type === 'settleIdle' || typeof (action as { questId?: unknown }).questId === 'string'));
   const wantsGuild = !idleSettleBypass && GUILD_ACTIONS.has(action.type)
     && !(action.type === 'catch' && action.spot === 'championship');
   // 하루의 경계 — 의뢰 배정·만료·클리어 한도가 모두 이 게임 날짜(KST 06:00)를 쓴다. 한 요청 안에서는 한 시각으로 정한다
   const requestISO = new Date().toISOString();
   const dayStart = gameDayStartISO(requestISO);
+  const requestStartPerfMs = performance.now();
   const loaded = await step('db-read', { uid, action: action.type }, () => loadContext(db, uid, {
     skipDetailType: SKIP_DETAIL.has(action.type) || idleSettleBypass, snapshotEvery: SNAPSHOT_EVERY,
     bountyDayStart: wantsBounty ? dayStart : null, guild: wantsGuild,
@@ -725,6 +731,7 @@ async function route(req: Req, res: Res): Promise<void> {
     result: IdleSettleResult;
     spotId: SpotId;
     startedAtMs: number;
+    frozenAtMs: number | null;
     keepActive: boolean;
     mergedSummary: AwaySummary;
     startPerfMs: number;
@@ -786,9 +793,17 @@ async function route(req: Req, res: Res): Promise<void> {
     const fromMs = idleState
       ? Math.max(idleState.lastProcessedAtMs, safeLastCatchMs)
       : nowMs;
+    const hasFrozenCap = typeof idleState?.frozenAtMs === 'number' && Number.isFinite(idleState.frozenAtMs) && idleState.frozenAtMs > 0;
     const toMs = idleState
-      ? Math.min(nowMs, idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS)
+      ? Math.min(
+        nowMs,
+        idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS,
+        ...(hasFrozenCap ? [idleState.frozenAtMs!] : []),
+      )
       : nowMs;
+    const isFrozen = typeof idleState?.frozenAtMs === 'number' && Number.isFinite(idleState.frozenAtMs);
+    const setupElapsedMs = Math.max(0, performance.now() - requestStartPerfMs);
+    const sliceBudgetMs = Math.max(200, IDLE_SETTLE_REQUEST_BUDGET_MS - setupElapsedMs);
     const settled = idleState && idleState.spotId !== 'championship' && toMs > fromMs
       ? await settleIdleWindow({
         state,
@@ -797,7 +812,7 @@ async function route(req: Req, res: Res): Promise<void> {
         toMs,
         seed: checkpointStale ? `${uid}:${idleState.startedAtMs}:${fromMs}` : `${uid}:${idleState.startedAtMs}`,
         maxWindowMs: DEFAULT_MAX_IDLE_WINDOW_MS,
-        budgetMs: IDLE_SETTLE_REQUEST_BUDGET_MS,
+        budgetMs: sliceBudgetMs,
         maxCatches: IDLE_SETTLE_MAX_CATCHES_PER_SLICE,
         rngState: checkpointStale ? undefined : (idleState.rngState ?? undefined),
         startCatchIndex: checkpointStale ? 0 : (idleState.catchIndex ?? 0),
@@ -832,10 +847,14 @@ async function route(req: Req, res: Res): Promise<void> {
       }
       const prevSummary = checkpointStale ? undefined : (idleState?.accumulatedSummary ?? undefined);
       if (idleState) {
-        if (keepActive && toMs < idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS) {
-          await advanceIdleQueue(uid, { ...idleState, accumulatedSummary: null, updatedAtMs: nowMs });
+        if (!isFrozen && keepActive && toMs < idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS) {
+          await advanceIdleQueue(
+            uid,
+            { ...idleState, accumulatedSummary: null, updatedAtMs: nowMs },
+            { expectedStartedAtMs: idleState.startedAtMs },
+          );
         } else {
-          await clearIdleQueue(uid);
+          await clearIdleQueue(uid, { expectedStartedAtMs: idleState.startedAtMs });
         }
       }
       noopIdleResponse(prevSummary ? { summary: prevSummary, hasMore: false } : undefined);
@@ -847,9 +866,10 @@ async function route(req: Req, res: Res): Promise<void> {
       result: settled,
       spotId: idleState!.spotId,
       startedAtMs: idleState!.startedAtMs,
+      frozenAtMs: isFrozen ? idleState!.frozenAtMs! : null,
       keepActive: settled.hasMore
         ? true
-        : (keepActive && settled.settledAtMs < idleState!.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS),
+        : (!isFrozen && keepActive && settled.settledAtMs < idleState!.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS),
       mergedSummary,
       startPerfMs: idleSettleStartMs,
     };
@@ -1210,8 +1230,9 @@ async function route(req: Req, res: Res): Promise<void> {
         accumulatedSummary: idleSettled.mergedSummary,
         rngState: idleSettled.result.nextRngState,
         catchIndex: idleSettled.result.nextCatchIndex,
+        frozenAtMs: idleSettled.frozenAtMs,
         updatedAtMs: Date.parse(nowISO),
-      });
+      }, { expectedStartedAtMs: idleSettled.startedAtMs });
     } else if (idleSettled.keepActive) {
       await advanceIdleQueue(uid, {
         spotId: idleSettled.spotId,
@@ -1221,9 +1242,9 @@ async function route(req: Req, res: Res): Promise<void> {
         rngState: idleSettled.result.nextRngState,
         catchIndex: idleSettled.result.nextCatchIndex,
         updatedAtMs: Date.parse(nowISO),
-      });
+      }, { expectedStartedAtMs: idleSettled.startedAtMs });
     } else {
-      await clearIdleQueue(uid);
+      await clearIdleQueue(uid, { expectedStartedAtMs: idleSettled.startedAtMs });
     }
     const durationMs = Math.max(0, Math.round(performance.now() - idleSettled.startPerfMs));
     const bagSize = idleSettled.result.nextState.bag.length;
@@ -1247,7 +1268,7 @@ async function route(req: Req, res: Res): Promise<void> {
   } else if (action.type === 'catch' && action.spot !== 'championship' && !isIdleSettleDisabled()) {
     afterResponse(touchIdleQueueCatch(uid, action.spot, Date.parse(nowISO)).catch(() => {}));
   } else if (action.type === 'travel' || action.type === 'enterEventZone') {
-    afterResponse(clearIdleQueue(uid).catch(() => {}));
+    afterResponse(freezeIdleQueue(uid, Date.parse(nowISO)).catch(() => {}));
   }
 
   // 캐치의 일반 의뢰 진행도는 증분이라 자가 치유가 없다. 응답 전에 반영하되, 실패가 확정된 캐치를 되돌리지는 않게 보고만 한다.

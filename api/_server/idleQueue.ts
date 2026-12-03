@@ -41,6 +41,8 @@ export interface IdleQueueState {
   rngState?: number | null;
   /** 분할 재개용 다음 캐치 인덱스 */
   catchIndex?: number;
+  /** 이동·이벤트 구역 진입으로 방치 누적을 멈춘 상한 시각 */
+  frozenAtMs?: number | null;
   updatedAtMs: number;
 }
 
@@ -123,6 +125,11 @@ function parseIdleQueueState(raw: string | null): IdleQueueState | null {
     if (typeof parsed.catchIndex === 'number' && Number.isInteger(parsed.catchIndex) && parsed.catchIndex >= 0) {
       state.catchIndex = parsed.catchIndex;
     }
+    if (typeof parsed.frozenAtMs === 'number' && Number.isFinite(parsed.frozenAtMs) && parsed.frozenAtMs > 0) {
+      state.frozenAtMs = parsed.frozenAtMs;
+    } else if (parsed.frozenAtMs === null) {
+      state.frozenAtMs = null;
+    }
     return state;
   } catch {
     return null;
@@ -168,17 +175,56 @@ export async function startIdleQueue(
   }
 }
 
+const ADVANCE_IF_GENERATION_LUA = `
+local raw = redis.call('get', KEYS[1])
+if not raw then return 0 end
+local ok, parsed = pcall(cjson.decode, raw)
+if not ok or type(parsed) ~= 'table' or tonumber(parsed.startedAtMs) ~= tonumber(ARGV[1]) then
+  return 0
+end
+redis.call('set', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+return 1
+`;
+
+const CLEAR_IF_GENERATION_LUA = `
+local raw = redis.call('get', KEYS[1])
+if not raw then return 0 end
+local ok, parsed = pcall(cjson.decode, raw)
+if not ok or type(parsed) ~= 'table' or tonumber(parsed.startedAtMs) ~= tonumber(ARGV[1]) then
+  return 0
+end
+redis.call('del', KEYS[1])
+return 1
+`;
+
 /** 방치 큐의 마지막 처리 시각과 누적 요약을 갱신한다 */
 export async function advanceIdleQueue(
   uid: string,
   next: IdleQueueState,
-  opts?: IdleQueueOptions,
+  opts?: IdleQueueOptions & { expectedStartedAtMs?: number },
 ): Promise<boolean> {
   if (next.spotId === 'championship') return false;
   const client = resolveClient(opts);
   if (!client) return false;
+  const key = idleQueueKey(uid, opts?.env);
+  const serialized = JSON.stringify(next);
   try {
-    await client.set(idleQueueKey(uid, opts?.env), JSON.stringify(next), 'EX', IDLE_QUEUE_TTL_SEC);
+    if (opts?.expectedStartedAtMs !== undefined) {
+      if (typeof client.eval === 'function') {
+        const res = await client.eval(
+          ADVANCE_IF_GENERATION_LUA,
+          1,
+          key,
+          opts.expectedStartedAtMs,
+          serialized,
+          IDLE_QUEUE_TTL_SEC,
+        );
+        return Number(res) === 1;
+      }
+      const cur = parseIdleQueueState(await client.get(key));
+      if (!cur || cur.startedAtMs !== opts.expectedStartedAtMs) return false;
+    }
+    await client.set(key, serialized, 'EX', IDLE_QUEUE_TTL_SEC);
     return true;
   } catch (err) {
     warnRedisOnce('idle-queue-advance', err);
@@ -201,15 +247,53 @@ export async function touchIdleQueueCatch(
     ...current,
     lastProcessedAtMs: catchAtMs,
     updatedAtMs: catchAtMs,
-  }, opts);
+  }, { ...opts, expectedStartedAtMs: current.startedAtMs });
+}
+
+/** 이동·이벤트 구역 진입 시 미정산 구간이 남아 있으면 상한만 동결하고, 잔여가 없으면 큐를 정리한다 */
+export async function freezeIdleQueue(
+  uid: string,
+  frozenAtMs: number,
+  opts?: IdleQueueOptions,
+): Promise<boolean> {
+  const current = await readIdleQueue(uid, opts);
+  if (!current) return false;
+  const capMs = Math.min(frozenAtMs, current.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS);
+  const nextFrozenAtMs = typeof current.frozenAtMs === 'number'
+    ? Math.min(current.frozenAtMs, capMs)
+    : capMs;
+  if (nextFrozenAtMs > current.lastProcessedAtMs || current.accumulatedSummary != null) {
+    return advanceIdleQueue(
+      uid,
+      {
+        ...current,
+        frozenAtMs: nextFrozenAtMs,
+        updatedAtMs: frozenAtMs,
+      },
+      { ...opts, expectedStartedAtMs: current.startedAtMs },
+    );
+  }
+  return clearIdleQueue(uid, { ...opts, expectedStartedAtMs: current.startedAtMs });
 }
 
 /** 이동·거점 진입·줄 거두기·종료 시 활성 방치 상태를 해제한다 */
-export async function clearIdleQueue(uid: string, opts?: IdleQueueOptions): Promise<boolean> {
+export async function clearIdleQueue(
+  uid: string,
+  opts?: IdleQueueOptions & { expectedStartedAtMs?: number },
+): Promise<boolean> {
   const client = resolveClient(opts);
   if (!client) return false;
+  const key = idleQueueKey(uid, opts?.env);
   try {
-    await client.del(idleQueueKey(uid, opts?.env));
+    if (opts?.expectedStartedAtMs !== undefined) {
+      if (typeof client.eval === 'function') {
+        const res = await client.eval(CLEAR_IF_GENERATION_LUA, 1, key, opts.expectedStartedAtMs);
+        return Number(res) === 1;
+      }
+      const cur = parseIdleQueueState(await client.get(key));
+      if (!cur || cur.startedAtMs !== opts.expectedStartedAtMs) return false;
+    }
+    await client.del(key);
     return true;
   } catch (err) {
     warnRedisOnce('idle-queue-clear', err);
