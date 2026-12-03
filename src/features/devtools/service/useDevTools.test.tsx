@@ -359,6 +359,7 @@ describe('useDevTools + HttpGameGateway + 서버 페이싱 통합', () => {
           openEncounter,
           openAwayReport: vi.fn(),
           openFacility: vi.fn(),
+          openOverlay: vi.fn(),
         },
       },
       onAutoCollapse,
