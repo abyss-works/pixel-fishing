@@ -103,6 +103,7 @@ export class SoundEngine {
   private activeSfxNodes = new Set<AudioScheduledSourceNode>();
   private lastSfxAt = new Map<SfxKey, number>();
   private consecutiveResumeFailures = 0;
+  private activated = false;
   private gestureListening = false;
   private lifecycleAttached = false;
   private windowBlurred = false;
@@ -122,7 +123,26 @@ export class SoundEngine {
     this.hasFocus = deps.hasFocus ?? defaultHasFocus;
     this.windowBlurred = !this.hasFocus();
     this.settings = deps.initialSettings ? { ...deps.initialSettings } : { ...getSoundSettings() };
+  }
+
+  /** 게임 사운드 진입점이 마운트될 때 엔진을 활성화하고 창·탭 생명주기 리스너를 1회 등록한다 */
+  activate(): void {
+    if (this.disposed || this.activated) return;
+    this.activated = true;
+    this.windowBlurred = !this.hasFocus();
     this.attachLifecycleListeners();
+  }
+
+  /** 테스트 격리용 — 진행 중인 재생과 전역 리스너를 정리하고 미활성화 초기 상태로 되돌린다 */
+  deactivate(): void {
+    if (this.disposed) return;
+    this.activated = false;
+    this.stopBgm(true);
+    this.silenceSfx();
+    this.detachGestureListeners();
+    this.detachLifecycleListeners();
+    this.teardownContext('uninitialized');
+    this.settings = { ...getSoundSettings() };
   }
 
   getState(): SoundEngineState {
@@ -145,7 +165,7 @@ export class SoundEngine {
     if (!this.isBackgrounded()) {
       this.pausedByVisibility = false;
     }
-    if (!this.settings.bgmEnabled || this.isBackgrounded() || this.state === 'bg-muted') return;
+    if (!this.activated || !this.settings.bgmEnabled || this.isBackgrounded() || this.state === 'bg-muted') return;
     void this.switchBgmTrack(track);
   }
 
@@ -164,7 +184,7 @@ export class SoundEngine {
 
     this.syncChannelGains();
 
-    if (next.bgmEnabled && !this.isBackgrounded()) {
+    if (this.activated && next.bgmEnabled && !this.isBackgrounded()) {
       if (!this.activeVoice) {
         void this.ensureAndPlayBgm(false);
       } else if (this.state === 'bg-muted') {
@@ -175,7 +195,7 @@ export class SoundEngine {
 
   /** 효과음 재생 요청 — 꺼짐·백그라운드·쿨다운·미해제 컨텍스트 상태에서는 재생하지 않고 대기열도 남기지 않는다 */
   playSfx(key: SfxKey, arg?: number): boolean {
-    if (this.disposed) return false;
+    if (this.disposed || !this.activated) return false;
     if (!this.settings.sfxEnabled || this.settings.sfxVolume <= 0) return false;
     if (this.isBackgrounded() || this.state === 'bg-muted') return false;
 
@@ -211,6 +231,7 @@ export class SoundEngine {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.activated = false;
     this.stopBgm(true);
     this.silenceSfx();
     this.detachGestureListeners();
@@ -746,7 +767,7 @@ export class SoundEngine {
   }
 
   private handleForegroundReturn(): void {
-    if (this.disposed || this.isBackgrounded()) return;
+    if (!this.activated || this.disposed || this.isBackgrounded()) return;
 
     if (this.state === 'uninitialized') {
       if (this.settings.bgmEnabled) {
@@ -826,7 +847,7 @@ export class SoundEngine {
   };
 
   private readonly onUserGesture = (): void => {
-    if (this.disposed || this.isHidden()) return;
+    if (!this.activated || this.disposed || this.isHidden()) return;
     this.windowBlurred = false;
     if (this.state === 'bg-muted') {
       this.handleForegroundReturn();
@@ -903,24 +924,34 @@ export class SoundEngine {
   }
 }
 
-export const soundEngine = new SoundEngine();
+let defaultSoundEngine: SoundEngine | null = null;
+
+/** 기본 단일 오디오 엔진을 필요 시점에 지연 생성해 반환한다 */
+export function getSoundEngine(): SoundEngine {
+  if (!defaultSoundEngine) {
+    defaultSoundEngine = new SoundEngine();
+  }
+  return defaultSoundEngine;
+}
 
 let syncUnsubscribe: (() => void) | null = null;
 
-/** 기기 설정 저장소 변경을 단일 오디오 엔진에 구독해 동기화한다 */
+/** 기기 설정 저장소 변경을 단일 오디오 엔진에 구독해 동기화하고 엔진을 활성화한다 */
 export function ensureSoundEngineSync(): void {
+  const engine = getSoundEngine();
+  engine.activate();
   if (syncUnsubscribe) return;
-  soundEngine.syncSettings(getSoundSettings());
+  engine.syncSettings(getSoundSettings());
   syncUnsubscribe = subscribeSoundSettings(() => {
-    soundEngine.syncSettings(getSoundSettings());
+    engine.syncSettings(getSoundSettings());
   });
 }
 
-/** 테스트 격리용 — 구독을 끊고 엔진을 재생성 없이 초기 상태로 되돌리거나 재동기화한다 */
+/** 테스트 격리용 — 구독을 끊고 생성된 기본 엔진을 미활성화 초기 상태로 되돌린다 */
 export function resetSoundEngineSync(): void {
   if (syncUnsubscribe) {
     syncUnsubscribe();
     syncUnsubscribe = null;
   }
-  soundEngine.syncSettings(getSoundSettings());
+  defaultSoundEngine?.deactivate();
 }

@@ -291,6 +291,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       hasFocus: () => true,
       initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
+    engine.activate();
   });
 
   afterEach(() => {
@@ -474,6 +475,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       initialSettings: { bgmEnabled: true, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
 
+    iosEngine.activate();
     iosEngine.syncSettings({ bgmEnabled: true, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 });
     await flushMicrotasks();
     expect(iosEngine.getState()).toBe('suspended-awaiting-gesture');
@@ -515,6 +517,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       initialSettings: { bgmEnabled: false, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
 
+    flakyEngine.activate();
     flakyEngine.syncSettings({ bgmEnabled: false, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 });
     flakyEngine.playSfx('cast'); // 1회 실패
     await flushMicrotasks();
@@ -556,6 +559,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
 
+    bgmEngine.activate();
     bgmEngine.syncSettings({ bgmEnabled: true, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 });
     await flushMicrotasks();
 
@@ -697,6 +701,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
 
+    blurredEngine.activate();
     blurredEngine.syncSettings({ bgmEnabled: true, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 });
     await flushMicrotasks();
 
@@ -732,6 +737,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
 
+    hiddenEngine.activate();
     hiddenEngine.syncSettings({ bgmEnabled: true, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 });
     await flushMicrotasks();
     expect(hiddenEngine.getState()).toBe('uninitialized');
@@ -762,6 +768,7 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
       initialSettings: { bgmEnabled: false, sfxEnabled: false, bgmVolume: 0.5, sfxVolume: 0.5 },
     });
 
+    focusedEngine.activate();
     focusedEngine.syncSettings({ bgmEnabled: true, sfxEnabled: true, bgmVolume: 0.5, sfxVolume: 0.5 });
     await flushMicrotasks();
 
@@ -769,5 +776,119 @@ describe('SoundEngine 오디오 생명주기 및 합성 검증', () => {
     expect(focusedContexts[0].bufferSources).toHaveLength(1);
     expect(focusedEngine.playSfx('cast')).toBe(true);
     focusedEngine.dispose();
+  });
+});
+
+describe('SoundEngine 활성화 게이트 — 모듈 로드·생성 격리', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetSoundSettings();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetSoundSettings();
+  });
+
+  it('localStorage 배경음이 켜져 있어도 활성화(ensureSoundEngineSync) 전에는 모듈 로드·생성 후 전경 이벤트·포인터 입력으로 BGM을 초기화·재생하지 않는다', async () => {
+    localStorage.setItem(SOUND_KEYS.bgmEnabled, 'on');
+    reloadSoundSettings();
+
+    const instanceContexts: FakeAudioContext[] = [];
+    const instanceFetch = vi.fn(async () => ({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(16),
+    }));
+    const idleEngine = new SoundEngine({
+      createAudioContext: () => {
+        const ctx = new FakeAudioContext();
+        instanceContexts.push(ctx);
+        return ctx as unknown as AudioContext;
+      },
+      fetchImpl: instanceFetch as unknown as typeof fetch,
+      isHidden: () => false,
+      hasFocus: () => true,
+    });
+
+    const moduleContexts: FakeAudioContext[] = [];
+    const globalAudioContext = vi.fn(function () {
+      const ctx = new FakeAudioContext();
+      moduleContexts.push(ctx);
+      return ctx;
+    });
+    const globalFetch = vi.fn(async () => ({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(16),
+    }));
+    vi.stubGlobal('AudioContext', globalAudioContext);
+    vi.stubGlobal('fetch', globalFetch);
+    vi.resetModules();
+
+    const mod = await import('./soundEngine');
+    try {
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('pageshow'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pointerdown'));
+      await flushMicrotasks();
+
+      expect(idleEngine.getState()).toBe('uninitialized');
+      expect(instanceContexts).toHaveLength(0);
+      expect(instanceFetch).not.toHaveBeenCalled();
+
+      expect(globalAudioContext).not.toHaveBeenCalled();
+      expect(moduleContexts).toHaveLength(0);
+      expect(globalFetch).not.toHaveBeenCalled();
+    } finally {
+      idleEngine.dispose();
+      mod.resetSoundEngineSync();
+    }
+  });
+
+  it('ensureSoundEngineSync 호출 후에는 전경 복귀 이벤트 시 BGM 초기화와 재생이 정상 동작한다', async () => {
+    localStorage.setItem(SOUND_KEYS.bgmEnabled, 'on');
+
+    const moduleContexts: FakeAudioContext[] = [];
+    const globalAudioContext = vi.fn(function () {
+      const ctx = new FakeAudioContext();
+      moduleContexts.push(ctx);
+      return ctx;
+    });
+    const globalFetch = vi.fn(async () => ({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(16),
+    }));
+    vi.stubGlobal('AudioContext', globalAudioContext);
+    vi.stubGlobal('fetch', globalFetch);
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    vi.resetModules();
+
+    const mod = await import('./soundEngine');
+    try {
+      // 활성화 전 전경 이벤트는 무시한다
+      window.dispatchEvent(new Event('focus'));
+      await flushMicrotasks();
+      expect(globalAudioContext).not.toHaveBeenCalled();
+      expect(globalFetch).not.toHaveBeenCalled();
+
+      // 게임 마운트에서 동기화 활성화 — 아직 비포커스이므로 uninitialized 유지
+      mod.ensureSoundEngineSync();
+      await flushMicrotasks();
+      expect(globalAudioContext).not.toHaveBeenCalled();
+      expect(globalFetch).not.toHaveBeenCalled();
+
+      // 전경 복귀(focus) 시 BGM 초기화·재생이 정상 동작한다
+      hasFocusSpy.mockReturnValue(true);
+      window.dispatchEvent(new Event('focus'));
+      await flushMicrotasks();
+
+      expect(globalAudioContext).toHaveBeenCalledTimes(1);
+      expect(globalFetch).toHaveBeenCalledWith(BGM_ASSET_PATH);
+      expect(moduleContexts[0].bufferSources).toHaveLength(1);
+    } finally {
+      mod.resetSoundEngineSync();
+    }
   });
 });
