@@ -2,7 +2,6 @@
 // DB 진실(오늘 클리어 횟수·수주 중 의뢰·진행도)은 서버가 deps.bounty로 주입한다
 // (deps.relief 선례). 로컬 dev엔 주입이 없어 수주·납품이 닫혀 있다.
 import { describe, it, expect } from 'vitest';
-import { NAMED_DUEL_WOUND_CAP } from './balance';
 import { applyAction } from './actions';
 import type { ActionDeps } from './actions';
 import { newState } from './logic';
@@ -509,9 +508,27 @@ describe('resolveChallenge', () => {
       act({ success: false, hits: 5, misses: 3 }), full());
     if (!out.ok) throw new Error(out.error);
     expect(out.state).toEqual({ ...st, namedPity: { day: gameDayOf(NOW), misses: 0, fails: 1,
-      wounds: { 'pacific-named-megalodon': NAMED_DUEL_WOUND_CAP } } });
+      wounds: { 'pacific-named-megalodon': 2 } } });
     expect(out.events).toEqual([{ type: 'resolveChallenge',
       payload: { questId: 'pacific-named-megalodon', success: false, hits: 5, misses: 3 } }]);
+  });
+
+  it('고체력 네임드는 여러 실패로 상처가 누적되어 최저 체력 3으로 승리할 수 있고, 승리하면 상처가 초기화된다', () => {
+    const q = 'northatlantic-named-gloucester-serpent';
+    const highDeps = () => deps({
+      ...dyn,
+      bounty: ctx({ active: [q], tickets: [{ questId: q, issuedAt: '2026-10-09T00:30:00.000Z' }] }),
+    });
+    let st = ready();
+    for (const expectedWound of [3, 6, 7]) {
+      const fail = applyAction(st, act({ questId: q, success: false, hits: 5, misses: 3 }), highDeps());
+      if (!fail.ok) throw new Error(fail.error);
+      expect(fail.state.namedPity.wounds[q]).toBe(expectedWound);
+      st = fail.state;
+    }
+    const win = applyAction(st, act({ questId: q, success: true, hits: 3, misses: 0 }), highDeps());
+    if (!win.ok) throw new Error(win.error);
+    expect(win.state.namedPity.wounds[q]).toBeUndefined();
   });
 });
 

@@ -3,12 +3,12 @@ import { describe, it, expect } from 'vitest';
 import {
   SPECIES_PITY_K, PITY_DONE, NAMED_PITY_CATCHES,
   speciesPityCandidates, resolveSpeciesPity, accrueSpeciesPity, settleSpeciesPity,
-  namedPityCeiling, newNamedPity, drawNamedEncounter, recordDuelFailure, clearDuelWound, namedWoundOf,
+  namedPityCeiling, newNamedPity, drawNamedEncounter, recordDuelFailure, clearDuelWound, namedWoundOf, duelWoundCapOf,
 } from './pity';
-import { NAMED_DUEL_WOUND_CAP } from './balance';
+import { NAMED_DUEL_MIN_HP, NAMED_DUEL_WOUND_CAP } from './balance';
 import { challengeHpOf, duelHpOf } from './challenge';
 import { NAMED } from '../content/named';
-import { drawRows, fishDrawShares, newState } from './logic';
+import { drawRows, fishDrawShares, migrate, newState } from './logic';
 import { applyAction } from './actions';
 import type { ActionDeps } from './actions';
 import type { BountyCtx } from './rules';
@@ -145,23 +145,65 @@ describe('네임드 조우 천장', () => {
 });
 
 describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조우 체력을 깎는다', () => {
-  const named = BOUNTIES.find(q => q.difficulty === 'named' && q.zone === 'pacific')!;
+  const named = BOUNTIES.find(q => q.id === 'pacific-named-megalodon')!;
   const other = BOUNTIES.find(q => q.difficulty === 'named' && q.zone === 'seasia')!;
+  const serpent = 'northatlantic-named-gloucester-serpent';
+  const kalupiruk = 'arctic-named-kalupiruk';
   const hp = challengeHpOf(named.id)!;
 
-  it('실패한 결투의 히트를 네임드별로 쌓고, 상한에서 멈춘다', () => {
-    let p = recordDuelFailure(newNamedPity(), DAY, named.id, 2);
-    expect(namedWoundOf(p, named.id, DAY)).toBe(2);
+  it('실패한 결투의 히트를 네임드별로 쌓고, 최저 결투 체력에 맞는 최대 상처에서 멈춘다', () => {
+    let p = recordDuelFailure(newNamedPity(), DAY, named.id, 1);
+    expect(namedWoundOf(p, named.id, DAY)).toBe(1);
     expect(namedWoundOf(p, other.id, DAY)).toBe(0);
     p = recordDuelFailure(p, NIGHT, named.id, 4);
-    expect(namedWoundOf(p, named.id, NIGHT)).toBe(NAMED_DUEL_WOUND_CAP);
+    expect(namedWoundOf(p, named.id, NIGHT)).toBe(2);
+    expect(duelHpOf(named.id, p, NIGHT)).toBe(NAMED_DUEL_MIN_HP);
   });
 
-  it('결투 체력은 네임드 체력에서 그날의 상처를 뺀 값이고, 게임 날짜가 바뀌면 다시 가득 찬다', () => {
+  it('태평양 네임드(체력 5)는 1회 4히트 실패 시 상처가 2로 클램프되고 결투 체력은 3이다', () => {
     const p = recordDuelFailure(newNamedPity(), DAY, named.id, 4);
-    expect(duelHpOf(named.id, p, DAY)).toBe(hp - NAMED_DUEL_WOUND_CAP);
+    expect(namedWoundOf(p, named.id, DAY)).toBe(2);
+    expect(duelHpOf(named.id, p, DAY)).toBe(3);
     expect(duelHpOf(named.id, p, NEXT_DAY)).toBe(hp);
     expect(duelHpOf(named.id, newNamedPity(), DAY)).toBe(hp);
+  });
+
+  it('고체력 네임드는 회당 상한만큼씩 여러 실패에 걸쳐 누적되어 최저 결투 체력 3에서 멈춘다', () => {
+    // 글로스터 바다뱀 (hp 10, 최대 상처 7)
+    let p = recordDuelFailure(newNamedPity(), DAY, serpent, 5);
+    expect(namedWoundOf(p, serpent, DAY)).toBe(NAMED_DUEL_WOUND_CAP);
+    expect(duelHpOf(serpent, p, DAY)).toBe(7);
+
+    p = recordDuelFailure(p, DAY, serpent, 5);
+    expect(namedWoundOf(p, serpent, DAY)).toBe(6);
+    expect(duelHpOf(serpent, p, DAY)).toBe(4);
+
+    p = recordDuelFailure(p, DAY, serpent, 5);
+    expect(namedWoundOf(p, serpent, DAY)).toBe(7);
+    expect(duelHpOf(serpent, p, DAY)).toBe(3);
+
+    p = recordDuelFailure(p, DAY, serpent, 5);
+    expect(namedWoundOf(p, serpent, DAY)).toBe(7);
+    expect(duelHpOf(serpent, p, DAY)).toBe(3);
+
+    // 칼루피룩 (hp 11, 최대 상처 8)
+    let k = recordDuelFailure(newNamedPity(), DAY, kalupiruk, 5);
+    expect(namedWoundOf(k, kalupiruk, DAY)).toBe(NAMED_DUEL_WOUND_CAP);
+    expect(duelHpOf(kalupiruk, k, DAY)).toBe(8);
+
+    k = recordDuelFailure(k, DAY, kalupiruk, 5);
+    expect(namedWoundOf(k, kalupiruk, DAY)).toBe(6);
+    expect(duelHpOf(kalupiruk, k, DAY)).toBe(5);
+
+    k = recordDuelFailure(k, DAY, kalupiruk, 5);
+    expect(namedWoundOf(k, kalupiruk, DAY)).toBe(8);
+    expect(duelHpOf(kalupiruk, k, DAY)).toBe(3);
+  });
+
+  it('0히트 실패 시에도 해당 의뢰 키의 상처 0이 유지된다', () => {
+    const p = recordDuelFailure(newNamedPity(), DAY, serpent, 0);
+    expect(p.wounds).toEqual({ [serpent]: 0 });
+    expect(namedWoundOf(p, serpent, DAY)).toBe(0);
   });
 
   it('토벌에 성공하면 그 네임드의 상처를 지운다', () => {
@@ -171,8 +213,35 @@ describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조�
     expect(namedWoundOf(cleared, other.id, DAY)).toBe(1);
   });
 
-  it('모든 네임드는 상처가 상한까지 쌓여도 체력이 1 이상 남는다', () => {
-    for (const n of NAMED) expect(n.hp - NAMED_DUEL_WOUND_CAP, n.id).toBeGreaterThanOrEqual(1);
+  it('모든 네임드는 기본 체력이 최저 결투 체력보다 크고 충분히 실패하면 최저 결투 체력 3에서 멈춘다', () => {
+    expect(NAMED).toHaveLength(10);
+    for (const n of NAMED) {
+      expect(n.hp, n.id).toBeGreaterThan(NAMED_DUEL_MIN_HP);
+      const quest = BOUNTIES.find(q => q.difficulty === 'named' && q.targetFish === n.id)!;
+      expect(duelWoundCapOf(quest.id), n.id).toBe(n.hp - NAMED_DUEL_MIN_HP);
+      let p = newNamedPity();
+      for (let i = 0; i < 5; i++) p = recordDuelFailure(p, DAY, quest.id, 5);
+      expect(duelHpOf(quest.id, p, DAY), n.id).toBe(NAMED_DUEL_MIN_HP);
+    }
+  });
+
+  it('세이브 정규화는 네임드별 최대 상처를 적용한다 — 고체력 상처 7 보존, 태평양 상처 3은 2로 클램프', () => {
+    const migrated = migrate({
+      ...newState(),
+      namedPity: {
+        day: '2027-01-01',
+        misses: 0,
+        fails: 3,
+        wounds: {
+          [serpent]: 7,
+          [named.id]: 3,
+        },
+      },
+    });
+    expect(migrated.namedPity.wounds[serpent]).toBe(7);
+    expect(migrated.namedPity.wounds[named.id]).toBe(2);
+    expect(duelHpOf(serpent, migrated.namedPity, DAY)).toBe(3);
+    expect(duelHpOf(named.id, migrated.namedPity, DAY)).toBe(3);
   });
 });
 

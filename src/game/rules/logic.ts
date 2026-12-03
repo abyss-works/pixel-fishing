@@ -6,7 +6,7 @@
 import {
   JUDGMENT_MULT, ROD, upgradeCost,
   MUTATION_WEIGHTS, SIZE_MEAN_BASE, SIZE_MEAN_PER_PRICE, SIZE_STD_RATIO, BIG_CATCH_PERCENTILE,
-  VARIANT_PRICE_MULT, NAMED_ENCOUNTER_WEIGHTS, EXHIBIT_SLOTS, NIGHT_FISH_WEIGHT, NAMED_DUEL_WOUND_CAP,
+  VARIANT_PRICE_MULT, NAMED_ENCOUNTER_WEIGHTS, EXHIBIT_SLOTS, NIGHT_FISH_WEIGHT,
 } from './balance.js';
 import { RARITY, RARITY_ORDER } from '../content/rarity.js';
 import type { RarityId } from '../content/rarity.js';
@@ -34,6 +34,7 @@ import { isAchievementCounterKey } from '../content/achievements.js';
 import type { AchievementCounters, AchievementMap } from '../content/achievements.js';
 import { canBuyBoat, canFish, canUpgradeRod } from './rules.js';
 import type { DayPhase } from './time.js';
+import { duelWoundCapOf } from './pity.js';
 import type { NamedPity, SpeciesPity } from './pity.js';
 import {
   FIRST_CATCH_SPOT_CAPS, FIRST_CATCH_SPOTS,
@@ -993,7 +994,10 @@ function safeNamedPity(v: unknown): NamedPity {
   const count = (n: unknown) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : 0);
   const wounds: Record<string, number> = {};
   for (const [questId, n] of Object.entries(safeRecord<unknown>(r.wounds))) {
-    if (typeof n === 'number' && Number.isInteger(n) && n > 0) wounds[questId] = Math.min(n, NAMED_DUEL_WOUND_CAP);
+    if (typeof n === 'number' && Number.isInteger(n) && n > 0) {
+      const clamped = Math.min(n, duelWoundCapOf(questId));
+      if (clamped > 0) wounds[questId] = clamped;
+    }
   }
   return { day: typeof r.day === 'string' ? r.day : '', misses: count(r.misses), fails: count(r.fails), wounds };
 }

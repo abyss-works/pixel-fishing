@@ -79,9 +79,12 @@ export const NAMED_ENCOUNTER_WEIGHTS = { named: 1, none: 999 } as const;
 // 화면은 결투(왕복 커서·옮겨 가는 존)다.
 // 존 폭은 고정 관대값이다(자리만 옮긴다 — 수역 게이트와 무관, 어렵게 하지 않는다).
 export const CHALLENGE_MISS_LIMIT = 3; // 이만큼 실패하면 탈락 — 모든 네임드 공통
-// 네임드 상처 상한 — 그날 실패한 결투에서 맞힌 히트가 그 네임드에 쌓여 다음 조우의 체력을 깎는다. 이 값까지만 쌓인다.
-// 결투 속도는 그대로라, 체력이 줄면 최고 속도로 맞혀야 하는 횟수가 함께 준다. 모든 네임드의 체력은 이 값보다 커야 한다.
+// 네임드 결투 1회 실패당 상처 증가 상한 — 실패한 결투에서 맞힌 히트가 다음 조우 체력을 깎는 상처로 쌓일 때 회당 이 값까지만 오른다.
+// 결투 속도는 그대로라, 체력이 줄면 최고 속도로 맞혀야 하는 횟수가 함께 준다.
 export const NAMED_DUEL_WOUND_CAP = 3;
+// 전 구역 네임드 결투 시작 최저 체력 — 상처가 여러 실패에 걸쳐 누적되어도 시작 체력은 이 값 아래로 내려가지 않는다.
+// 모든 네임드의 기본 체력은 이 값보다 커야 한다.
+export const NAMED_DUEL_MIN_HP = 3;
 export const CHALLENGE_YELLOW = 0.3;
 export const CHALLENGE_RED = 0.1;
 

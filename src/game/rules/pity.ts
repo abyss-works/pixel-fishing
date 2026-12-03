@@ -13,8 +13,10 @@ import type { DrawOptions, FormId } from './logic.js';
 import { gameDayOf } from './time.js';
 import type { DayPhase } from './time.js';
 import type { SpotId } from '../content/spots.js';
-import { NAMED_DUEL_WOUND_CAP, NAMED_ENCOUNTER_WEIGHTS } from './balance.js';
+import { NAMED_DUEL_MIN_HP, NAMED_DUEL_WOUND_CAP, NAMED_ENCOUNTER_WEIGHTS } from './balance.js';
+import { bountyById } from '../content/bounties.js';
 import type { BountyQuest } from '../content/bounties.js';
+import { namedById } from '../content/named.js';
 
 /** 천장이 구제하는 운 나쁜 하위 비율 — 어종 천장과 네임드 조우 천장이 같은 기준을 쓴다 */
 export const PITY_RESCUE_SHARE = 0.2;
@@ -77,7 +79,7 @@ export interface NamedPity {
   day: string;    // 게임 날짜 — 바뀌면 아래 값이 초기화된다
   misses: number; // 마지막 조우 뒤 후보가 있었던 캐치의 빗나감 수
   fails: number;  // 그날 결투 실패 수
-  /** 의뢰 id → 그날 실패한 결투에서 맞힌 히트 누적(NAMED_DUEL_WOUND_CAP까지). 다음 조우 체력에서 뺀다 */
+  /** 의뢰 id → 그날 실패한 결투에서 맞힌 히트 누적(회당 NAMED_DUEL_WOUND_CAP, 총 duelWoundCapOf까지). 다음 조우 체력에서 뺀다 */
   wounds: Record<string, number>;
 }
 export const newNamedPity = (): NamedPity => ({ day: '', misses: 0, fails: 0, wounds: {} });
@@ -110,10 +112,21 @@ export function drawNamedEncounter(
     : { quest: null, pity: { ...cur, misses: cur.misses + 1 }, byCeiling: false };
 }
 
-/** 결투 실패 반영 — 그날 다음 조우의 천장이 줄고, 그 결투에서 맞힌 히트가 그 네임드의 상처로 쌓인다 */
+/** 그 네임드 의뢰에 쌓일 수 있는 최대 상처 — 네임드 체력에서 결투 시작 최저 체력을 뺀 값(미등록 키는 회당 상한 폴백) */
+export function duelWoundCapOf(questId: string): number {
+  const quest = bountyById(questId);
+  if (quest?.difficulty === 'named' && quest.targetFish) {
+    const named = namedById(quest.targetFish);
+    if (named) return Math.max(0, named.hp - NAMED_DUEL_MIN_HP);
+  }
+  return NAMED_DUEL_WOUND_CAP;
+}
+
+/** 결투 실패 반영 — 그날 다음 조우의 천장이 줄고, 그 결투에서 맞힌 히트가 회당 상한 내에서 그 네임드의 상처로 쌓인다 */
 export function recordDuelFailure(p: NamedPity, nowIso: string, questId: string, hits: number): NamedPity {
   const cur = onDay(p, nowIso);
-  const wound = Math.min((cur.wounds[questId] ?? 0) + Math.max(0, hits), NAMED_DUEL_WOUND_CAP);
+  const step = Math.min(Math.max(0, hits), NAMED_DUEL_WOUND_CAP);
+  const wound = Math.min((cur.wounds[questId] ?? 0) + step, duelWoundCapOf(questId));
   return { ...cur, fails: cur.fails + 1, wounds: { ...cur.wounds, [questId]: wound } };
 }
 
@@ -123,7 +136,7 @@ export function clearDuelWound(p: NamedPity, questId: string): NamedPity {
   return { ...p, wounds: rest };
 }
 
-/** 그 네임드에 그날 남은 상처. 게임 날짜가 바뀌었으면 0이다 */
+/** 그 네임드에 그날 남은 상처. 게임 날짜가 바뀌었으면 0이고 최대 상처를 넘지 않는다 */
 export function namedWoundOf(p: NamedPity, questId: string, nowIso: string): number {
-  return onDay(p, nowIso).wounds[questId] ?? 0;
+  return Math.min(onDay(p, nowIso).wounds[questId] ?? 0, duelWoundCapOf(questId));
 }

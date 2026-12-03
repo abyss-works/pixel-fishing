@@ -32,6 +32,17 @@ describe('selectEncounter', () => {
     expect(e.hp).toBe(e.maxHp - 2);
   });
 
+  it('고체력 네임드도 다회 실패 누적 시 최저 결투 체력 3까지 내려간다', () => {
+    const highQuest = 'northatlantic-named-gloucester-serpent';
+    let pity = newNamedPity();
+    pity = recordDuelFailure(pity, NOW, highQuest, 5);
+    pity = recordDuelFailure(pity, NOW, highQuest, 5);
+    pity = recordDuelFailure(pity, NOW, highQuest, 5);
+    const e = selectEncounter(seed({ namedPity: pity }), highQuest, NOW)!;
+    expect(e.maxHp).toBe(10);
+    expect(e.hp).toBe(3);
+  });
+
   it('해구의 이빨이 있으면 가속 배수가 줄어든다', () => {
     expect(selectEncounter(seed({ artifacts: ['abyss-angler'] }), QUEST, NOW)?.speedupScale).toBeCloseTo(1 - 0.1 * 1.005, 10);
   });
