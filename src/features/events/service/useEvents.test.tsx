@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventsSnapshot } from '../../../platform/api';
 import { allowConsentGate, blockConsentGate, resetConsentGate } from '../../account/service/consentGate';
 import { sessionKey } from '../../account/service/session';
+import { markEventResultRevealed } from '../model/events';
 
 const apiMock = vi.hoisted(() => ({
   readEvents: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock('../../../platform/api', async importOriginal => {
   };
 });
 
-import { useEvents } from './useEvents';
+import { useEvents, useRevealedEventIds } from './useEvents';
 
 function makeWrapper(uid: string | null = 'u1') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -41,18 +42,23 @@ describe('useEvents', () => {
   beforeEach(() => {
     apiMock.isConfigured = true;
     apiMock.readEvents.mockReset();
+    window.localStorage.removeItem('pf-event-revealed-v1');
     resetConsentGate();
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    window.localStorage.removeItem('pf-event-revealed-v1');
+    cleanup();
+  });
 
   it('세션과 약관 게이트가 열리면 이벤트 스냅샷을 불러온다', async () => {
     const snap: EventsSnapshot = {
       now: '2026-12-01T12:00:00.000Z',
       events: [],
-      trio: null,
-      championship: null,
-      draw: null,
+      trioById: {},
+      championshipById: {},
+      drawById: {},
+      eventDex: { counts: {}, appearances: {} },
     };
     apiMock.readEvents.mockResolvedValue(snap);
     allowConsentGate();
@@ -87,5 +93,32 @@ describe('useEvents', () => {
     expect(result.current.snap).toBeNull();
     expect(result.current.offline).toBe(true);
     expect(result.current.failed).toBe(false);
+  });
+
+  it('markEventResultRevealed 호출 시 useRevealedEventIds와 useEvents 구독자가 즉시 갱신된다', async () => {
+    const snap: EventsSnapshot = {
+      now: '2026-12-01T12:00:00.000Z',
+      events: [],
+      trioById: {},
+      championshipById: {},
+      drawById: {},
+      eventDex: { counts: {}, appearances: {} },
+    };
+    apiMock.readEvents.mockResolvedValue(snap);
+    allowConsentGate();
+
+    const { result: idsHook } = renderHook(() => useRevealedEventIds());
+    const { result: evHook } = renderHook(() => useEvents(), { wrapper: makeWrapper() });
+    await waitFor(() => expect(evHook.current.loaded).toBe(true));
+
+    expect(idsHook.current).toEqual([]);
+    expect(evHook.current.revealedIds).toEqual([]);
+
+    act(() => {
+      markEventResultRevealed('ev-trio');
+    });
+
+    expect(idsHook.current).toEqual(['ev-trio']);
+    expect(evHook.current.revealedIds).toEqual(['ev-trio']);
   });
 });

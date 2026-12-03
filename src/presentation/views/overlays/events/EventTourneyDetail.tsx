@@ -22,40 +22,60 @@ import FishSprite from '../../../ui/fish/FishSprite';
 import { DIM_CARD, RARITY_CARD, RarityDot, RarityText } from '../../../ui/fish/RarityTag';
 import { fmtGold, fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
+import EventResultStage from './EventResultStage';
 import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
 type TourneyTab = 'rank' | 'settle' | 'dex';
 
-function TourneyRankTab({ view }: { view: EventChampionshipView }) {
+function TourneySpecBox() {
+  return (
+    <Inset tone="deep" className="p-2.5 flex flex-col gap-1.5 text-xs">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-bold text-text">표준 장비</span>
+        <Badge size="2xs">낚싯대 Lv.{EVENT2_STANDARD_SPEC_VIEW.rodLevel}</Badge>
+        <Badge size="2xs">파워 {EVENT2_STANDARD_SPEC_VIEW.power}</Badge>
+        <Badge size="2xs">입질 {EVENT2_STANDARD_SPEC_VIEW.biteRangeText}</Badge>
+        <Badge size="2xs">방치 {EVENT2_STANDARD_SPEC_VIEW.idleBoost}배</Badge>
+        <Badge size="2xs" tone="mutation">돌연변이 {EVENT2_STANDARD_SPEC_VIEW.variantEv}배</Badge>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-bold text-text">점수 기준</span>
+        {EVENT_SCORE_TIERS.map(t => (
+          <span key={t.rarity} className="inline-flex items-center gap-1">
+            <RarityText rarity={t.rarity} />
+            <span className="pf-accent text-gold">{t.score}</span>
+          </span>
+        ))}
+        <span className="text-mutation font-bold">돌연변이 2배</span>
+      </div>
+    </Inset>
+  );
+}
+
+function TourneyRankTab({
+  view,
+  onPullSfx,
+}: {
+  view: EventChampionshipView;
+  onPullSfx?: () => void;
+}) {
+  if (view.resultStage) {
+    return (
+      <EventResultStage stage={view.resultStage} onPullSfx={onPullSfx}>
+        <EventRankRows rows={view.rows} myRow={view.myRow} />
+        <TourneySpecBox />
+      </EventResultStage>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-2.5">
       <Note size="xs" className="my-0">
-        {view.status === 'ended'
-          ? '최종 순위가 확정됐고, 남은 보상은 정산 탭에서 받을 수 있어요.'
-          : '모두 같은 표준 장비로 낚은 누적 점수로 순위를 겨뤄요.'}
+        모두 같은 표준 장비로 낚은 누적 점수로 순위를 겨뤄요.
       </Note>
       <EventPodium podium={view.podium} />
       <EventRankRows rows={view.rows} myRow={view.myRow} />
-      <Inset tone="deep" className="p-2.5 flex flex-col gap-1.5 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-bold text-text">표준 장비</span>
-          <Badge size="2xs">낚싯대 Lv.{EVENT2_STANDARD_SPEC_VIEW.rodLevel}</Badge>
-          <Badge size="2xs">파워 {EVENT2_STANDARD_SPEC_VIEW.power}</Badge>
-          <Badge size="2xs">입질 {EVENT2_STANDARD_SPEC_VIEW.biteRangeText}</Badge>
-          <Badge size="2xs">방치 {EVENT2_STANDARD_SPEC_VIEW.idleBoost}배</Badge>
-          <Badge size="2xs" tone="mutation">돌연변이 {EVENT2_STANDARD_SPEC_VIEW.variantEv}배</Badge>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-bold text-text">점수 기준</span>
-          {EVENT_SCORE_TIERS.map(t => (
-            <span key={t.rarity} className="inline-flex items-center gap-1">
-              <RarityText rarity={t.rarity} />
-              <span className="pf-accent text-gold">{t.score}</span>
-            </span>
-          ))}
-          <span className="text-mutation font-bold">돌연변이 2배</span>
-        </div>
-      </Inset>
+      <TourneySpecBox />
     </div>
   );
 }
@@ -258,13 +278,14 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
   );
 }
 
-/** 이벤트 2(강태공 선수권 대회) 상세 화면 */
+/** 강태공 선수권 대회 상세 화면 */
 export default function EventTourneyDetail({
   view,
   busy,
   onEnterZone,
   onLeaveZone,
   onSettle,
+  onPullSfx,
   onBack,
 }: {
   view: EventChampionshipView;
@@ -272,6 +293,7 @@ export default function EventTourneyDetail({
   onEnterZone: () => void;
   onLeaveZone: () => void;
   onSettle: () => void;
+  onPullSfx?: () => void;
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<TourneyTab>('rank');
@@ -313,7 +335,7 @@ export default function EventTourneyDetail({
       />
 
       <div className={`flex-1 min-h-0 flex flex-col gap-2.5 pr-1 ${SCROLL_Y}`}>
-        {tab === 'rank' && <TourneyRankTab view={view} />}
+        {tab === 'rank' && <TourneyRankTab view={view} onPullSfx={onPullSfx} />}
         {tab === 'settle' && <TourneySettleTab view={view} busy={busy} onSettle={onSettle} />}
         {tab === 'dex' && <TourneyDexTab view={view} />}
       </div>

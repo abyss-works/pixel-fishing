@@ -1,16 +1,13 @@
 import { useState } from 'react';
-import {
-  isEventResultRevealed,
-  markEventResultRevealed,
-  type EventDrawDayBoardMyView,
-  type EventDrawDayBoardRowView,
-  type EventDrawDayBoardView,
-  type EventDrawDayView,
-  type EventDrawView,
+import type {
+  EventDrawDayBoardMyView,
+  EventDrawDayBoardRowView,
+  EventDrawDayBoardView,
+  EventDrawDayView,
+  EventDrawView,
 } from '../../../../features/events/model/events';
 import { fortuneShortName } from '../../../../features/fortune/model/fortune';
 import Badge from '../../../ui/Badge';
-import Button from '../../../ui/Button';
 import Inset from '../../../ui/Inset';
 import Note from '../../../ui/Note';
 import PersonSprite from '../../../ui/PersonSprite';
@@ -20,8 +17,8 @@ import { cx } from '../../../ui/cx';
 import { fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import { FortuneMotifIcon } from '../fortune/fortuneParts';
-import EventBobberReveal from './EventBobberReveal';
-import { EventDepthHeader, EventPodium, EventRankRows, EventRewardPinBlock } from './eventParts';
+import EventResultStage from './EventResultStage';
+import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
 type LuckTab = 'rank' | 'board';
 
@@ -36,76 +33,16 @@ function initialLuckDay(view: EventDrawView): EventDrawDayView | null {
 
 function LuckRankTab({
   view,
-  revealed,
-  onReveal,
-  onReplay,
+  onPullSfx,
 }: {
   view: EventDrawView;
-  revealed: boolean;
-  onReveal: () => void;
-  onReplay: () => void;
+  onPullSfx?: () => void;
 }) {
-  if (view.drawn && !revealed) {
+  if (view.resultStage) {
     return (
-      <div className="flex flex-col gap-2.5">
-        <EventBobberReveal onReveal={onReveal} />
-      </div>
-    );
-  }
-
-  if (view.drawn && revealed) {
-    const tieDrawn = view.tieCount > 1;
-    return (
-      <div className="flex flex-col gap-2.5">
-        <Note size="xs" className="my-0">
-          {tieDrawn
-            ? '공동 1위 후보 가운데 추첨으로 최종 1위가 정해졌어요.'
-            : '집계 기록으로 이번 회차 단독 1위가 확정됐어요.'}
-        </Note>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-            <span className="text-xs font-bold text-text">최종 발표</span>
-            {view.eligibleCount > 0 && (
-              <span className="text-2xs text-text-dim whitespace-nowrap">
-                총 {fmtNum(view.eligibleCount)}명 참여
-              </span>
-            )}
-            {tieDrawn && <Badge tone="gold" size="2xs">동점 추첨 선정</Badge>}
-          </div>
-          <Button size="xs" onClick={onReplay}>다시 보기</Button>
-        </div>
-        {view.winners.length > 0 && (
-          <Inset tone="base" className="p-2.5 flex flex-wrap items-center gap-2" aria-label="당첨자 발표">
-            {view.winners.map((w, idx) => (
-              <Inset
-                key={`${w.rank}-${w.nickname}-${idx}`}
-                tone="light"
-                border={w.me ? 'accent' : 'gold'}
-                className="px-2.5 py-1.5 flex items-center gap-2"
-              >
-                <PersonSprite look={w.look} scale={2} ariaLabel={w.nickname} />
-                <span className={cx('text-xs font-bold', w.me ? 'text-accent' : 'text-text')}>
-                  {w.nickname}
-                </span>
-                {w.me && <Badge tone="accent" size="2xs">나</Badge>}
-              </Inset>
-            ))}
-          </Inset>
-        )}
-        <EventPodium podium={view.podium} scoreIcon="clover" />
-        {view.won && (
-          <Inset tone="light" border="gold" className="p-3 flex flex-col items-center gap-2.5 text-center">
-            <div className="inline-flex items-center gap-1.5 text-sm font-bold text-gold break-keep">
-              <PixelIcon glyph="trophy" size={16} className="shrink-0" />
-              <span>천하제일 행운왕 1위를 축하해요! 보상은 우편함에서 확인해 주세요.</span>
-            </div>
-            {view.rewardPin && (
-              <EventRewardPinBlock rewardPin={view.rewardPin} expiryText={view.expiryText} />
-            )}
-          </Inset>
-        )}
+      <EventResultStage stage={view.resultStage} onPullSfx={onPullSfx}>
         <EventRankRows rows={view.rows} myRow={view.myRow} scoreIcon="clover" />
-      </div>
+      </EventResultStage>
     );
   }
 
@@ -302,21 +239,17 @@ function LuckBoardTab({ view }: { view: EventDrawView }) {
   );
 }
 
-/** 이벤트 3(천하제일 행운왕) 상세 화면 */
+/** 행운왕 추첨형 이벤트 상세 화면 */
 export default function EventLuckDetail({
   view,
+  onPullSfx,
   onBack,
 }: {
   view: EventDrawView;
+  onPullSfx?: () => void;
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<LuckTab>('rank');
-  const [revealed, setRevealed] = useState(() => isEventResultRevealed(view.eventId));
-
-  const handleReveal = () => {
-    markEventResultRevealed(view.eventId);
-    setRevealed(true);
-  };
 
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
@@ -340,12 +273,7 @@ export default function EventLuckDetail({
 
       <div className={`flex-1 min-h-0 flex flex-col gap-2.5 pr-1 ${SCROLL_Y}`}>
         {tab === 'rank' ? (
-          <LuckRankTab
-            view={view}
-            revealed={revealed}
-            onReveal={handleReveal}
-            onReplay={() => setRevealed(false)}
-          />
+          <LuckRankTab view={view} onPullSfx={onPullSfx} />
         ) : (
           <LuckBoardTab view={view} />
         )}
