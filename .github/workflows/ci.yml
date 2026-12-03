@@ -19,7 +19,7 @@ concurrency:
 jobs:
   # 단위 테스트는 파일을 둘로 나눠 동시에 돌린다. 한 파일은 한쪽에서만 돌고, 이 작업을 기다리는 작업은 두 쪽이 모두 통과해야 진행한다.
   unit:
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):')) }}
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -36,7 +36,7 @@ jobs:
       - run: pnpm test --shard=${{ matrix.shard }}/2
 
   db:
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):')) }}
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
       - run: pnpm run test:db
 
   static:
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):')) }}
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +85,7 @@ jobs:
           "
 
   governance:
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):')) }}
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -287,7 +287,7 @@ jobs:
             if (sentryBlock) {
               const val = sentryBlock[1].trim().replace(/^[\x27"]|[\x27"]$/g, "");
               if (!val || /placeholder|replace|your_|change_me|todo|example\.com/i.test(val)) {
-                console.error(`release-gate: unexpected placeholder SENTRY_DSN in k8s/prod/deployment.yaml (${val || "<empty>"})`);
+                console.error("release-gate: k8s/prod/deployment.yaml contains an empty or placeholder SENTRY_DSN value.");
                 process.exit(1);
               }
             }
@@ -307,6 +307,8 @@ jobs:
           WORKFLOW_REF: ${{ github.ref }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_COMMIT_MSG: ${{ github.event.head_commit.message }}
+          HEAD_COMMIT_AUTHOR: ${{ github.event.head_commit.author.name }}
+          ACTOR: ${{ github.actor }}
           RESULT_UNIT: ${{ needs.unit.result }}
           RESULT_DB: ${{ needs.db.result }}
           RESULT_STATIC: ${{ needs.static.result }}
@@ -319,7 +321,14 @@ jobs:
             const ref = process.env.WORKFLOW_REF || "";
             const baseRef = process.env.BASE_REF || "";
             const headCommitMsg = process.env.HEAD_COMMIT_MSG || "";
-            if (eventName === "push" && ref === "refs/heads/dev" && headCommitMsg.startsWith("ci(k8s):")) {
+            const headCommitAuthor = process.env.HEAD_COMMIT_AUTHOR || "";
+            const actor = process.env.ACTOR || "";
+            const isStageTagBotPush =
+              eventName === "push" &&
+              ref === "refs/heads/dev" &&
+              headCommitMsg.startsWith("ci(k8s):") &&
+              (headCommitAuthor === "github-actions" || actor.endsWith("[bot]"));
+            if (isStageTagBotPush) {
               console.log("Skipping gate for stage-tag automation commit.");
               process.exit(0);
             }
@@ -418,7 +427,7 @@ jobs:
 
   # dev 푸시마다 스테이징 관리자 이미지를 빌드해 올린다. 검사를 기다리지 않는다 — 검사에 실패하면 stage-tag가 태그를 바꾸지 않아 배포되지 않는다.
   stage-admin-image:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && !startsWith(github.event.head_commit.message, 'ci(k8s):')
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && !(startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -448,7 +457,7 @@ jobs:
 
   # dev 푸시마다 스테이징 게임 이미지를 빌드해 올린다. 관리자 이미지와 함께, 검사를 기다리지 않고 시작한다.
   stage-image:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && !startsWith(github.event.head_commit.message, 'ci(k8s):')
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && !(startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -478,7 +487,7 @@ jobs:
   # 검사 셋과 두 이미지가 모두 통과한 뒤에만 k8s/stage의 두 이미지 태그를 한 커밋으로 갱신한다. ArgoCD가 dev의 k8s/stage를 보고 배포한다.
   stage-tag:
     needs: [unit, db, static, governance, stage-image, stage-admin-image]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && !startsWith(github.event.head_commit.message, 'ci(k8s):')
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && !(startsWith(github.event.head_commit.message, 'ci(k8s):') && (github.event.head_commit.author.name == 'github-actions' || endsWith(github.actor, '[bot]'))) }}
     runs-on: ubuntu-latest
     concurrency:
       group: stage-tag
@@ -514,7 +523,7 @@ jobs:
           git config user.email "actions@github.com"
           git add k8s/stage/kustomization.yaml
           git commit -F - <<EOF
-          ci(k8s): 스테이징 이미지 태그를 ${TAG}로 갱신 [skip ci]
+          ci(k8s): 스테이징 이미지 태그를 ${TAG}로 갱신
 
           - k8s/stage/kustomization.yaml: 스테이징 이미지 태그를 ${TAG}로 지정한다.
           EOF

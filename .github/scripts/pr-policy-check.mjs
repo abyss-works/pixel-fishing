@@ -56,7 +56,7 @@ export function matchGlob(filePath, pattern) {
   }
   regex += '$';
 
-  return new RegExp(regex).test(normalizedPath);
+  return new RegExp(regex, 's').test(normalizedPath);
 }
 
 /**
@@ -83,9 +83,12 @@ export function classifyPath(filePath, policy) {
   return 'yellow';
 }
 
-function canEditGeneratedFiles(input, isExternal) {
+function canEditGeneratedFiles(input, isExternal, touchedPathSet) {
   const headRef = input.headRef ?? '';
   if (!isExternal && headRef === 'main' && input.baseRef === 'dev') {
+    return true;
+  }
+  if (!isExternal && touchedPathSet.has('package.json') && touchedPathSet.has('src/version.ts')) {
     return true;
   }
   return (
@@ -217,9 +220,9 @@ export function evaluatePrPolicy(input, policy) {
   }
 
   const touchedGenerated = touchedPaths.filter((p) => generatedSet.has(p));
-  if (touchedGenerated.length > 0 && !canEditGeneratedFiles(input, isExternal)) {
+  if (touchedGenerated.length > 0 && !canEditGeneratedFiles(input, isExternal, touchedPathSet)) {
     errors.push(
-      `Generated file(s) cannot be edited on branch '${input.headRef}': ${touchedGenerated.join(', ')}. Use a release or hotfix branch.`,
+      `Generated file(s) cannot be edited on branch '${input.headRef}': ${touchedGenerated.join(', ')}. Use a release, hotfix, or version-bump PR.`,
     );
   }
 
@@ -287,12 +290,25 @@ export function parseNumstatTotal(raw) {
   return total;
 }
 
+function escapeMarkdownLine(value) {
+  return String(value ?? '').replace(/[\r\n]+/g, ' ');
+}
+
+function formatMarkdownCode(value) {
+  const sanitized = escapeMarkdownLine(value).replaceAll('|', '\\|');
+  const runs = sanitized.match(/`+/g);
+  const maxRun = runs ? Math.max(...runs.map((r) => r.length)) : 0;
+  const fence = '`'.repeat(maxRun + 1);
+  const needsPadding = sanitized.startsWith('`') || sanitized.endsWith('`');
+  return needsPadding ? `${fence} ${sanitized} ${fence}` : `${fence}${sanitized}${fence}`;
+}
+
 export function formatStepSummary(input, result) {
   const lines = [
     '## PR Policy Check',
     '',
-    `- **Author**: \`${input.author}\` (${result.isExternal ? 'external' : 'internal'}, \`${input.authorAssociation}\`)`,
-    `- **Branch**: \`${input.headRef}\` -> \`${input.baseRef}\``,
+    `- **Author**: ${formatMarkdownCode(input.author)} (${result.isExternal ? 'external' : 'internal'}, ${formatMarkdownCode(input.authorAssociation)})`,
+    `- **Branch**: ${formatMarkdownCode(input.headRef)} -> ${formatMarkdownCode(input.baseRef)}`,
     `- **Diff**: ${result.fileCount} files, ${result.totalChangedLines} changed lines`,
     `- **Status**: ${result.ok ? 'PASS' : 'FAIL'}`,
     '',
@@ -306,7 +322,7 @@ export function formatStepSummary(input, result) {
     lines.push('| --- | --- |');
     for (const filePath of flagged) {
       const kind = guardSet.has(filePath) ? 'Guard Test (Red)' : 'Red Zone';
-      lines.push(`| \`${filePath}\` | ${kind} |`);
+      lines.push(`| ${formatMarkdownCode(filePath)} | ${kind} |`);
     }
     lines.push('');
   }
@@ -314,7 +330,7 @@ export function formatStepSummary(input, result) {
   if (result.warnings.length > 0) {
     lines.push('### Warnings', '');
     for (const warning of result.warnings) {
-      lines.push(`- ${warning}`);
+      lines.push(`- ${escapeMarkdownLine(warning)}`);
     }
     lines.push('');
   }
@@ -322,7 +338,7 @@ export function formatStepSummary(input, result) {
   if (result.errors.length > 0) {
     lines.push('### Policy Violations', '');
     for (const error of result.errors) {
-      lines.push(`- ${error}`);
+      lines.push(`- ${escapeMarkdownLine(error)}`);
     }
     lines.push('');
   }

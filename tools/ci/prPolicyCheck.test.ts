@@ -395,6 +395,65 @@ describe('evaluatePrPolicy', () => {
     );
     expect(externalMainToDev.ok).toBe(false);
     expect(externalMainToDev.errors.some((e: string) => e.includes('Generated file'))).toBe(true);
+
+    const internalVersionBumpPr = evaluatePrPolicy(
+      makeInput({
+        baseRef: 'dev',
+        headRef: 'fix/urgent-patch',
+        fileStatuses: [
+          { status: 'M', path: 'package.json' },
+          { status: 'M', path: 'src/version.ts' },
+          { status: 'M', path: 'CHANGELOG.md' },
+          { status: 'M', path: 'src/game/content/patchnotes.ts' },
+        ],
+      }),
+      policy,
+    );
+    expect(internalVersionBumpPr.ok).toBe(true);
+
+    const internalPartialBump = evaluatePrPolicy(
+      makeInput({
+        baseRef: 'dev',
+        headRef: 'fix/partial-bump',
+        fileStatuses: [
+          { status: 'M', path: 'package.json' },
+          { status: 'M', path: 'CHANGELOG.md' },
+        ],
+      }),
+      policy,
+    );
+    expect(internalPartialBump.ok).toBe(false);
+    expect(internalPartialBump.errors.some((e: string) => e.includes('Generated file'))).toBe(true);
+
+    const externalVersionBump = evaluatePrPolicy(
+      makeInput({
+        author: 'wsk0715',
+        authorAssociation: 'NONE',
+        isFork: true,
+        baseRef: 'dev',
+        headRef: 'fix/external-bump',
+        fileStatuses: [
+          { status: 'M', path: 'package.json' },
+          { status: 'M', path: 'src/version.ts' },
+          { status: 'M', path: 'CHANGELOG.md' },
+        ],
+      }),
+      policy,
+    );
+    expect(externalVersionBump.ok).toBe(false);
+    expect(externalVersionBump.errors.some((e: string) => e.includes('Generated file'))).toBe(true);
+  });
+
+  it('escapes backticks, pipes, and newlines in step summary Markdown', () => {
+    const input = makeInput({
+      headRef: 'feat/evil`branch|name\n## injected',
+      fileStatuses: [{ status: 'M', path: '.github/weird`file|name\nline.yml' }],
+    });
+    const result = evaluatePrPolicy(input, policy);
+    const summary = formatStepSummary(input, result);
+    expect(summary).not.toContain('\n## injected');
+    expect(summary).toContain('``feat/evil`branch\\|name ## injected``');
+    expect(summary).toContain('| ``.github/weird`file\\|name line.yml`` | Red Zone |');
   });
 });
 
