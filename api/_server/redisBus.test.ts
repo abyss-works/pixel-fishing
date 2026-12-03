@@ -401,14 +401,19 @@ describe('RedisLiveBus', () => {
     ]));
 
     expect(await bus.registerConn('u1', { connId: 'c1', podId: 'pod-a', connectedAtMs: base + 10, guest: false }, 2)).toEqual([]);
-    expect(client.expire).toHaveBeenCalledWith(key, 3600);
+    expect(client.expire).toHaveBeenCalledWith(key, 86_400);
     expect(hashes.get(key)?.has('old')).toBe(false);
     expect(hashes.get(key)?.has('broken')).toBe(false);
 
     expect(await bus.registerConn('u1', { connId: 'c2', podId: 'pod-b', connectedAtMs: base + 20, guest: false }, 2)).toEqual([]);
-    const evicted = await bus.registerConn('u1', { connId: 'c3', podId: 'pod-c', connectedAtMs: base + 30, guest: false }, 2);
+    // 노드 시계 오차로 새 슬롯(c3)이 더 이른 시각이어도 자기 자신 대신 기존 가장 오래된 슬롯(c1)이 퇴거된다
+    const evicted = await bus.registerConn('u1', { connId: 'c3', podId: 'pod-c', connectedAtMs: base + 5, guest: false }, 2);
     expect(evicted).toEqual([{ connId: 'c1', podId: 'pod-a', connectedAtMs: base + 10, guest: false }]);
     expect(hashes.get(key)?.has('c1')).toBe(false);
+    expect(hashes.get(key)?.has('c3')).toBe(true);
+
+    await bus.touchConnSlots('u1');
+    expect(client.expire).toHaveBeenLastCalledWith(key, 86_400);
 
     await bus.unregisterConn('u1', 'c2');
     expect(hashes.get(key)?.has('c2')).toBe(false);
@@ -420,16 +425,45 @@ describe('RedisLiveBus', () => {
     await bus.close();
   });
 
-  it('registerConn은 Redis 오류 시 예외를 던지지 않고 빈 배열로 Fail-open 처리한다', async () => {
+  it('client.eval이 제공되면 registerConn은 단일 Lua 스크립트로 원자 실행한다', async () => {
+    const { client, subscriber } = createMockRedisPair();
+    const evictedSlot = { connId: 'c1', podId: 'pod-a', connectedAtMs: 1000, guest: false };
+    const evalMock = vi.fn(async () => [JSON.stringify(evictedSlot)]);
+    const evalClient = { ...client, eval: evalMock };
+    const bus = new RedisLiveBus({ env: 'production', client: evalClient as never, subscriber: subscriber as never });
+
+    const newSlot = { connId: 'c2', podId: 'pod-b', connectedAtMs: 2000, guest: false };
+    const evicted = await bus.registerConn('u1', newSlot, 1);
+
+    expect(evicted).toEqual([evictedSlot]);
+    expect(evalMock).toHaveBeenCalledTimes(1);
+    expect(evalMock).toHaveBeenCalledWith(
+      expect.stringContaining("redis.call('HSET'"),
+      1,
+      'pf:production:bus:conns:u1',
+      'c2',
+      JSON.stringify(newSlot),
+      86_400,
+      2000,
+      86_400_000,
+      1,
+    );
+    expect(client.hset).not.toHaveBeenCalled();
+    await bus.close();
+  });
+
+  it('registerConn과 touchConnSlots는 Redis 오류 시 예외를 던지지 않고 Fail-open 처리한다', async () => {
     const { client, subscriber } = createMockRedisPair();
     client.hset.mockRejectedValueOnce(new Error('REDIS_DOWN'));
     client.hdel.mockRejectedValueOnce(new Error('REDIS_DOWN'));
+    client.expire.mockRejectedValueOnce(new Error('REDIS_DOWN'));
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const bus = new RedisLiveBus({ env: 'production', client: client as never, subscriber: subscriber as never });
 
     await expect(bus.registerConn('u1', { connId: 'c1', podId: 'pod-a', connectedAtMs: 1000, guest: false }, 4))
       .resolves.toEqual([]);
     await expect(bus.unregisterConn('u1', 'c1')).resolves.toBeUndefined();
+    await expect(bus.touchConnSlots('u1')).resolves.toBeUndefined();
 
     await bus.close();
     warnSpy.mockRestore();

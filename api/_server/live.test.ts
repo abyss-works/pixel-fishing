@@ -2565,13 +2565,16 @@ describe('연결 상한·동시 업그레이드 보호·게스트 격리·2-평�
     }
   });
 
-  it('ping은 admit을 호출하지 않고 admitCacheMs 동안 재조회를 생략하며 sessionTimer는 uid당 한 번만 touchSession을 부른다', async () => {
+  it('ping은 admit을 호출하지 않고 admitCacheMs 동안 재조회를 생략하며 sessionTimer는 uid당 한 번만 touchSession과 touchConnSlots를 부른다', async () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2030-04-01T00:00:00.000Z'));
       const admit = vi.fn(async () => true);
       const touchSession = vi.fn();
+      const bus = new InProcessLiveBus();
+      const touchConnSlotsSpy = vi.spyOn(bus, 'touchConnSlots');
       const { url } = await start({
+        bus,
         admit,
         admitCacheMs: 60_000,
         touchSession,
@@ -2590,10 +2593,12 @@ describe('연결 상한·동시 업그레이드 보호·게스트 격리·2-평�
       expect((await b.next()).t).toBe('join');
       expect(admit).toHaveBeenCalledTimes(3);
 
-      // 60초 경과 시 sessionTimer가 uid당 1회씩만 touchSession 호출 (u1 2개 연결 -> 1회, u2 -> 1회)
+      // 60초 경과 시 sessionTimer가 uid당 1회씩만 touchSession과 touchConnSlots 호출 (u1 2개 연결 -> 1회, u2 -> 1회)
       vi.advanceTimersByTime(60_000);
       expect(touchSession).toHaveBeenCalledTimes(2);
       expect(touchSession.mock.calls.map(c => c[0]).sort()).toEqual(['u1', 'u2']);
+      expect(touchConnSlotsSpy).toHaveBeenCalledTimes(2);
+      expect(touchConnSlotsSpy.mock.calls.map(c => c[0]).sort()).toEqual(['u1', 'u2']);
 
       // 캐시 만료 뒤 ping은 여전히 admit을 호출하지 않고, move만 admit을 다시 조회한다
       a1.ws.send(JSON.stringify({ t: 'ping' }));
@@ -2603,5 +2608,90 @@ describe('연결 상한·동시 업그레이드 보호·게스트 격리·2-평�
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('브로드캐스트 중 한 소켓의 ws.send가 동기 예외를 던져도 해당 소켓만 종료하고 나머지 수신자에게 정상 전달한다', async () => {
+    const { url, live } = await start();
+    const broken = connect(url, 'u1');
+    const healthy = connect(url, 'u2');
+    await broken.next();
+    await healthy.next();
+
+    const beforeFrames = live.stats().outboundFrames;
+    const origSend = WebSocket.prototype.send;
+    let threwOnce = false;
+    const sendSpy = vi.spyOn(WebSocket.prototype, 'send').mockImplementation(function (this: WebSocket, ...args: Parameters<WebSocket['send']>) {
+      if (!threwOnce) {
+        threwOnce = true;
+        throw new Error('simulated-socket-write-error');
+      }
+      return origSend.apply(this, args);
+    });
+    try {
+      live.sendToAll({ t: 'notices', notices: [] });
+      // 예외가 난 송신은 outboundFrames에 세지 않고 정상 송신 1건만 즉시 반영된다
+      expect(live.stats().outboundFrames).toBe(beforeFrames + 1);
+      expect(await broken.closed).toBe(1006);
+      expect(await healthy.next()).toEqual({ t: 'notices', notices: [] });
+    } finally {
+      sendSpy.mockRestore();
+    }
+  });
+
+  it('registerConn 대기 중 신규 연결이 닫혀도 반환된 초과 슬롯 퇴거와 bus.online 정리를 누락하지 않는다', async () => {
+    const bus = new InProcessLiveBus();
+    let releaseRegister!: (evicted: Array<{ connId: string; podId: string; connectedAtMs: number; guest: boolean }>) => void;
+    let firstConnId = '';
+    let registerCalls = 0;
+    const origRegister = bus.registerConn.bind(bus);
+    vi.spyOn(bus, 'registerConn').mockImplementation(async (uid, slot, maxConns) => {
+      registerCalls += 1;
+      if (registerCalls === 1) {
+        firstConnId = slot.connId;
+        return origRegister(uid, slot, maxConns);
+      }
+      return new Promise((resolve) => {
+        releaseRegister = resolve;
+      });
+    });
+    const unregisterSpy = vi.spyOn(bus, 'unregisterConn');
+
+    const { url } = await start({ bus, podId: 'pod-single', maxConnectionsPerAccount: 2 });
+    const c1 = connect(url, 'u1'); await c1.next();
+    const c2 = connect(url, 'u1'); await c2.next();
+
+    // c2가 registerConn 응답 전에 닫힌다
+    c2.ws.close(1000);
+    await c2.closed;
+
+    // 이제 registerConn이 c1 퇴거를 반환하면 c1이 4000으로 닫히고 마지막 연결 정리로 bus.online도 제거된다
+    releaseRegister([{ connId: firstConnId, podId: 'pod-single', connectedAtMs: 1, guest: false }]);
+    expect(await c1.closed).toBe(LIVE_CLOSE_REPLACED);
+    await vi.waitFor(async () => expect(await bus.isUserOnline('u1')).toBe(false));
+    expect(unregisterSpy).toHaveBeenCalled();
+  });
+
+  it('동일 계정의 다른 탭은 본인이 발생시킨 catchFx를 받지 않는다', async () => {
+    const { url, live } = await start();
+    const tab1 = connect(url, 'u1');
+    const tab2 = connect(url, 'u1');
+    const peer = connect(url, 'u2');
+    await tab1.next(); await tab2.next(); await peer.next();
+
+    tab1.ws.send(JSON.stringify({ t: 'move', region: 'world', zone: 'pacific', x: 100, y: 100, dir: 0, line: true }));
+    tab2.ws.send(JSON.stringify({ t: 'move', region: 'world', zone: 'pacific', x: 110, y: 100, dir: 0, line: false }));
+    peer.ws.send(JSON.stringify({ t: 'move', region: 'world', zone: 'pacific', x: 120, y: 100, dir: 0, line: false }));
+    await vi.waitFor(() => expect(live.presenceOf('u1')).not.toBeNull());
+    await vi.waitFor(() => expect(live.presenceOf('u2')).not.toBeNull());
+    await new Promise(r => setTimeout(r, 20));
+    tab1.messages.length = 0;
+    tab2.messages.length = 0;
+    peer.messages.length = 0;
+
+    live.broadcastCatchFx('u1', { fishId: 'tuna', form: 'normal' });
+    expect(await peer.next()).toMatchObject({ t: 'catchFx', uid: 'u1', fishId: 'tuna' });
+    await new Promise(r => setTimeout(r, 20));
+    expect(tab1.messages.filter(m => m.t === 'catchFx')).toEqual([]);
+    expect(tab2.messages.filter(m => m.t === 'catchFx')).toEqual([]);
   });
 });

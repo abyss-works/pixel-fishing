@@ -28,7 +28,7 @@ import { gameDayOf, gameDayStartISO } from '../../src/game/rules/time.js';
 import type { CatchFxPayload } from './livePresence.js';
 import { isPrerenderRequest } from './prerender.js';
 import type { SharedCooldown, SharedRateLimiter } from './rateLimit.js';
-import type { BusPresence, LiveBus, LiveBusEvent } from './realtimeBus.js';
+import type { BusPresence, ConnSlot, LiveBus, LiveBusEvent } from './realtimeBus.js';
 
 /** 양의 정수 환경 변수를 엄격히 파싱한다. 비어 있거나 형식이 잘못되면 기본값을 쓴다 */
 export function parsePositiveIntEnv(raw: string | undefined, fallback: number): number {
@@ -371,7 +371,14 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       counters.droppedBackpressure += 1;
       return false;
     }
-    ws.send(payload);
+    try {
+      ws.send(payload, (err) => {
+        if (err) ws.terminate();
+      });
+    } catch {
+      ws.terminate();
+      return false;
+    }
     counters.outboundFrames += 1;
     return true;
   };
@@ -437,7 +444,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     const data = JSON.stringify(msg);
     const isMove = msg.t === 'move';
     for (const [ws, c] of conns) {
-      if (ws === from || c.user.guest) continue;
+      if (ws === from || c.user.uid === sender.uid || c.user.guest) continue;
       if (sendFrame(ws, data, false) && isMove) counters.outboundMoveFrames += 1;
     }
     if (relay && bus) {
@@ -456,7 +463,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
     const data = JSON.stringify(msg);
     const isMove = msg.t === 'move';
     for (const [ws, c] of conns) {
-      if (ws === from || c.user.guest) continue;
+      if (ws === from || c.user.uid === sender.uid || c.user.guest) continue;
       if (matchesAoi(c, sender.presenceRegion, sender.x, sender.y, sender.guild)) {
         if (sendFrame(ws, data, volatile) && isMove) counters.outboundMoveFrames += 1;
       } else if (isMove) {
@@ -674,7 +681,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
   const sendLeave = (from: WebSocket, sender: LiveUser, uid: string): Promise<void> => {
     if (sender.guest) return Promise.resolve();
     const data = JSON.stringify({ t: 'leave', uid });
-    for (const [ws, c] of conns) if (ws !== from && !c.user.guest) sendFrame(ws, data, false);
+    for (const [ws, c] of conns) if (ws !== from && c.user.uid !== uid && !c.user.guest) sendFrame(ws, data, false);
     return bus ? bus.relayBroadcast({ sourcePodId: podId, fromUid: uid, msg: { t: 'leave', uid }, plane: 'roster' }).catch(() => {}) : Promise.resolve();
   };
   // 그 계정의 연결이 남았는지 확인하고, 마지막이면 떠남을 알리고 명부를 지운다.
@@ -726,6 +733,15 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       drop(ws, c, false, clearBusOnLast);
       ws.close(LIVE_CLOSE_REPLACED);
       return;
+    }
+  };
+  const applyEvictedSlots = (uid: string, evicted: readonly ConnSlot[]) => {
+    for (const slot of evicted) {
+      if (slot.podId === podId) {
+        closeLocalConnById(slot.connId, true);
+      } else {
+        void bus?.evictConn?.(uid, slot.connId, slot.podId, podId).catch(() => {});
+      }
     }
   };
 
@@ -820,10 +836,16 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
   // 저장소가 재연결되면 유지 중인 연결의 슬롯·온라인·프레즌스를 다시 세운다
   const unsubBusReady = bus ? bus.onReady(() => {
     if (!bus) return;
-    for (const c of conns.values()) {
+    for (const [ws, c] of conns) {
       if (bus.registerConn) {
         const cap = c.user.guest ? maxConnectionsPerGuest : maxConnectionsPerAccount;
         void bus.registerConn(c.user.uid, { connId: c.connId, podId, connectedAtMs: c.connectedAt, guest: c.user.guest }, cap)
+          .then((evicted) => {
+            applyEvictedSlots(c.user.uid, evicted);
+            if (conns.get(ws) !== c) {
+              void bus.unregisterConn?.(c.user.uid, c.connId).catch(() => {});
+            }
+          })
           .catch(() => {});
       }
       if (c.user.guest) continue;
@@ -945,16 +967,9 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
               if (bus.registerConn) {
                 void bus.registerConn(user.uid, { connId: conn.connId, podId, connectedAtMs: now, guest: user.guest }, cap)
                   .then((evicted) => {
+                    applyEvictedSlots(user.uid, evicted);
                     if (conns.get(ws) !== conn) {
                       void bus.unregisterConn?.(user.uid, conn.connId).catch(() => {});
-                      return;
-                    }
-                    for (const slot of evicted) {
-                      if (slot.podId === podId) {
-                        closeLocalConnById(slot.connId, false);
-                      } else {
-                        void bus.evictConn?.(user.uid, slot.connId, slot.podId, podId).catch(() => {});
-                      }
                     }
                   })
                   .catch(() => {});
@@ -1157,13 +1172,14 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
   }, opts.sweepMs ?? LIVE_PING_MS);
   timer.unref();
   const sessionTimer = setInterval(() => {
-    if (!opts.touchSession) return;
+    if (!opts.touchSession && !bus?.touchConnSlots) return;
     const nowISO = new Date().toISOString();
     const seen = new Set<string>();
     for (const c of conns.values()) {
       if (seen.has(c.user.uid)) continue;
       seen.add(c.user.uid);
-      opts.touchSession(c.user.uid, c.sessionStartedAt, nowISO);
+      opts.touchSession?.(c.user.uid, c.sessionStartedAt, nowISO);
+      if (bus?.touchConnSlots) void bus.touchConnSlots(c.user.uid).catch(() => {});
     }
   }, 60_000);
   sessionTimer.unref();

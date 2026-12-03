@@ -267,12 +267,16 @@ describe('실시간 서버 연결 상한 및 AoI 팬아웃 용량 검증', () =>
       }
     }
 
-    // m-0과 m-1은 AoI 인접이므로 서로의 이동 10회를 모두 수신한다
+    const expectedOutboundMoves = MOVES_PER_MEMBER * 2;
+    const expectedFilteredMoves = MEMBER_COUNT * MOVES_PER_MEMBER * (MEMBER_COUNT - 1) - expectedOutboundMoves;
+    // 모든 회원의 100회 이동이 서버에서 처리되고 AoI 인접 수신이 끝날 때까지 조건 대기한다
     await vi.waitFor(() => {
+      const st = live.stats();
+      expect(st.outboundMoveFrames).toBe(expectedOutboundMoves);
+      expect(st.filteredMoveFrames).toBe(expectedFilteredMoves);
       expect(openMembers[0].messages.filter(msg => msg.t === 'move' && msg.uid === 'member-1')).toHaveLength(MOVES_PER_MEMBER);
       expect(openMembers[1].messages.filter(msg => msg.t === 'move' && msg.uid === 'member-0')).toHaveLength(MOVES_PER_MEMBER);
     });
-    await new Promise(resolve => setTimeout(resolve, 40));
 
     // 모든 게스트는 move·join 프레임을 0건 수신한다
     for (const g of openGuests) {
@@ -287,8 +291,8 @@ describe('실시간 서버 연결 상한 및 AoI 팬아웃 용량 검증', () =>
     expect(finalStats.connectionsGuest).toBe(LIVE_MAX_GUEST_CONNECTIONS_PER_POD);
     expect(finalStats.connectionsMember).toBe(MEMBER_COUNT);
     expect(finalStats.connectionsByRegion.world).toBe(MEMBER_COUNT);
-    expect(finalStats.outboundMoveFrames).toBe(MOVES_PER_MEMBER * 2);
-    expect(finalStats.filteredMoveFrames).toBe(MEMBER_COUNT * MOVES_PER_MEMBER * (MEMBER_COUNT - 1) - MOVES_PER_MEMBER * 2);
+    expect(finalStats.outboundMoveFrames).toBe(expectedOutboundMoves);
+    expect(finalStats.filteredMoveFrames).toBe(expectedFilteredMoves);
     expect(finalStats.inFlightUpgrades).toBe(0);
   });
 });

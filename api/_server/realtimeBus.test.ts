@@ -53,6 +53,16 @@ describe('InProcessLiveBus 연결 슬롯·교차 퇴거', () => {
     await bus.close();
   });
 
+  it('방금 등록한 슬롯은 노드 시계 오차로 시각이 더 이르더라도 자기 자신이 퇴거되지 않는다', async () => {
+    const bus = new InProcessLiveBus();
+    const base = 1_700_000_000_000;
+    expect(await bus.registerConn('u1', slot('c-existing', 'pod-a', base + 5000), 1)).toEqual([]);
+    // 새 슬롯(c-new)이 시계 오차로 더 이른 시각을 가져도 기존 슬롯이 퇴거된다
+    expect(await bus.registerConn('u1', slot('c-new', 'pod-b', base + 1000), 1))
+      .toEqual([slot('c-existing', 'pod-a', base + 5000)]);
+    await bus.close();
+  });
+
   it('evictConn은 구독자에게 대상 파드와 연결 식별자를 전달한다', async () => {
     const bus = new InProcessLiveBus();
     const received: LiveBusEvent[] = [];

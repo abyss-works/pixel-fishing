@@ -105,6 +105,8 @@ export interface LiveBus {
   registerConn?(uid: string, slot: ConnSlot, maxConns: number): Promise<ConnSlot[]>;
   /** 종료된 연결 슬롯을 제거한다 */
   unregisterConn?(uid: string, connId: string): Promise<void>;
+  /** 활성 연결을 가진 계정의 연결 슬롯 TTL을 연장한다 */
+  touchConnSlots?(uid: string, ttlSec?: number): Promise<void>;
   /** 대상 파드에 특정 연결 슬롯 종료를 요청한다 */
   evictConn?(uid: string, connId: string, targetPodId: string, sourcePodId?: string): Promise<void>;
   subscribe(handler: LiveBusHandler): () => void;
@@ -257,13 +259,18 @@ export class InProcessLiveBus implements LiveBus {
     slots.set(slot.connId, slot);
     const active: ConnSlot[] = [];
     for (const [id, entry] of slots) {
-      if (slot.connectedAtMs - entry.connectedAtMs > CONN_SLOT_STALE_MS) {
+      if (id !== slot.connId && slot.connectedAtMs - entry.connectedAtMs > CONN_SLOT_STALE_MS) {
         slots.delete(id);
       } else {
         active.push(entry);
       }
     }
-    active.sort((a, b) => a.connectedAtMs - b.connectedAtMs || a.connId.localeCompare(b.connId));
+    active.sort((a, b) => {
+      const aNew = a.connId === slot.connId;
+      const bNew = b.connId === slot.connId;
+      if (aNew !== bNew) return aNew ? 1 : -1;
+      return a.connectedAtMs - b.connectedAtMs || a.connId.localeCompare(b.connId);
+    });
     const limit = Math.max(1, Math.floor(maxConns));
     const evicted = active.length > limit ? active.slice(0, active.length - limit) : [];
     for (const item of evicted) {
@@ -277,6 +284,10 @@ export class InProcessLiveBus implements LiveBus {
     if (!slots) return;
     slots.delete(connId);
     if (slots.size === 0) this.connSlots.delete(uid);
+  }
+
+  async touchConnSlots(_uid: string, _ttlSec?: number): Promise<void> {
+    // 인메모리 구현은 만료 타이머가 없으므로 별도 연장이 필요하지 않다
   }
 
   async evictConn(uid: string, connId: string, targetPodId: string, sourcePodId?: string): Promise<void> {
