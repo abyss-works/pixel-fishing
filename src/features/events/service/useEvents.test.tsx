@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventsSnapshot } from '../../../platform/api';
 import { allowConsentGate, blockConsentGate, resetConsentGate } from '../../account/service/consentGate';
 import { sessionKey } from '../../account/service/session';
-import { markEventResultRevealed } from '../model/events';
+import { markEventResultRevealed, resetRevealedEventsForTest } from '../model/events';
 
 const apiMock = vi.hoisted(() => ({
   readEvents: vi.fn(),
@@ -43,11 +43,13 @@ describe('useEvents', () => {
     apiMock.isConfigured = true;
     apiMock.readEvents.mockReset();
     window.localStorage.removeItem('pf-event-revealed-v1');
+    resetRevealedEventsForTest();
     resetConsentGate();
   });
 
   afterEach(() => {
     window.localStorage.removeItem('pf-event-revealed-v1');
+    resetRevealedEventsForTest();
     cleanup();
   });
 

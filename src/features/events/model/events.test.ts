@@ -22,6 +22,7 @@ import {
   isEventResultRevealed,
   markEventResultRevealed,
   remainingDaysText,
+  resetRevealedEventsForTest,
   selectEventChampionshipView,
   selectEventDrawView,
   selectEventList,
@@ -141,6 +142,7 @@ function stubMemoryStorage() {
 
 describe('events 모델 셀렉터', () => {
   afterEach(() => {
+    resetRevealedEventsForTest();
     vi.unstubAllGlobals();
   });
 
@@ -153,6 +155,8 @@ describe('events 모델 셀렉터', () => {
   it('formatDrawRewardLabel은 보상 6종을 한글 이름으로 변환한다', () => {
     expect(formatDrawRewardLabel(null)).toBeNull();
     expect(formatDrawRewardLabel({ kind: 'none', id: null, qty: 0, gold: 0 })).toBeNull();
+    expect(formatDrawRewardLabel({ kind: 'none', id: null, qty: 0, gold: -100 })).toBeNull();
+    expect(formatDrawRewardLabel({ kind: 'none', id: null, qty: 0, gold: 5000 })).toBe('5,000G');
     expect(formatDrawRewardLabel({ kind: 'gold', id: null, qty: 0, gold: 50000 })).toBe('50,000G');
     expect(formatDrawRewardLabel({ kind: 'item', id: 'luck-small', qty: 3, gold: 0 })).toBe('작은 바다 영약 3개');
     expect(formatDrawRewardLabel({ kind: 'item', id: 'luck-small', qty: 1, gold: 0 })).toBe('작은 바다 영약');
@@ -190,6 +194,52 @@ describe('events 모델 셀렉터', () => {
       ...settledSnap,
       drawById: { 'ev-draw': { ...DRAW_STATE, won: true, claimedAt: NOW } },
     }, 'account')).toBe(false);
+  });
+
+  it('trio 추첨 확정 후 PIN 없는 인게임 보상 당첨자는 결과 개봉 후에도 미수령 알림 점을 유지하고 수령 후 끈다', () => {
+    stubMemoryStorage();
+    const endedTrio: LiveEventSummary = { ...EV_TRIO, endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    const unclaimedSnap: EventsSnapshot = {
+      now: NOW,
+      events: [endedTrio],
+      trioById: {
+        'ev-trio': {
+          ...TRIO_STATE,
+          completedAt: NOW,
+          drawn: true,
+          drawnAt: NOW,
+          won: true,
+          rewardPin: null,
+          claimedAt: null,
+          myDrawReward: { kind: 'costume', id: 'angler-champion', qty: 1, gold: 0 },
+          winners: [
+            { rank: 1, nickname: '나야나', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: true },
+          ],
+        },
+      },
+      championshipById: {},
+      drawById: {},
+      eventDex: EMPTY_DEX,
+    };
+
+    markEventResultRevealed('ev-trio');
+    expect(hasEventsAlert(unclaimedSnap, 'account')).toBe(true);
+    expect(selectEventList(unclaimedSnap, 'account')[0]).toMatchObject({
+      hasAlert: true,
+      badges: [{ label: '종료', tone: 'dim' }, { label: '당첨 확정', tone: 'gold' }],
+    });
+
+    const claimedSnap: EventsSnapshot = {
+      ...unclaimedSnap,
+      trioById: {
+        'ev-trio': {
+          ...unclaimedSnap.trioById['ev-trio'],
+          claimedAt: NOW,
+        },
+      },
+    };
+    expect(hasEventsAlert(claimedSnap, 'account')).toBe(false);
+    expect(selectEventList(claimedSnap, 'account')[0].hasAlert).toBe(false);
   });
 
   it('참여자 미개봉 결과는 3종 모두 결과 확인 배지와 알림점을 켜고, 개봉 후 배지와 알림을 전환한다', () => {
@@ -630,6 +680,7 @@ describe('events 모델 셀렉터', () => {
 
 describe('로컬 이벤트 결과 개봉 저장 및 리액티브 구독 헬퍼', () => {
   afterEach(() => {
+    resetRevealedEventsForTest();
     vi.unstubAllGlobals();
   });
 
@@ -662,12 +713,60 @@ describe('로컬 이벤트 결과 개봉 저장 및 리액티브 구독 헬퍼',
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
-  it('localStorage가 예외를 던지거나 손상된 JSON이어도 안전하게 처리한다', () => {
+  it('localStorage.setItem이 예외를 던져도 메모리 폴백으로 개봉 상태와 참조 안정성을 유지하고 리스너에 알린다', () => {
     vi.stubGlobal('localStorage', {
       getItem: () => '{broken-json',
       setItem: () => { throw new Error('quota exceeded'); },
     });
+    const listener = vi.fn();
+    const unsub = subscribeRevealedEvents(listener);
+
     expect(isEventResultRevealed('ev-trio')).toBe(false);
     expect(() => markEventResultRevealed('ev-trio')).not.toThrow();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(isEventResultRevealed('ev-trio')).toBe(true);
+
+    const snap1 = getRevealedEventIdsSnapshot();
+    const snap2 = getRevealedEventIdsSnapshot();
+    expect(snap1).toEqual(['ev-trio']);
+    expect(snap2).toBe(snap1);
+
+    // 중복 호출은 리스너를 다시 부르지 않고 같은 참조를 유지한다
+    markEventResultRevealed('ev-trio');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(getRevealedEventIdsSnapshot()).toBe(snap1);
+
+    // 기존 저장소 값과 메모리 폴백 목록의 합집합을 참조 안정적으로 반환한다
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify(['ev-stored']),
+      setItem: () => { throw new Error('quota exceeded'); },
+    });
+    const unionSnap1 = getRevealedEventIdsSnapshot();
+    const unionSnap2 = getRevealedEventIdsSnapshot();
+    expect(unionSnap1).toEqual(['ev-stored', 'ev-trio']);
+    expect(unionSnap2).toBe(unionSnap1);
+
+    unsub();
+  });
+
+  it('localStorage가 null이어도 메모리 폴백으로 개봉 상태와 참조 안정성을 유지하고 리스너에 알린다', () => {
+    vi.stubGlobal('localStorage', null);
+    const listener = vi.fn();
+    const unsub = subscribeRevealedEvents(listener);
+
+    expect(isEventResultRevealed('ev-draw')).toBe(false);
+    markEventResultRevealed('ev-draw');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(isEventResultRevealed('ev-draw')).toBe(true);
+
+    const snap1 = getRevealedEventIdsSnapshot();
+    const snap2 = getRevealedEventIdsSnapshot();
+    expect(snap1).toEqual(['ev-draw']);
+    expect(snap2).toBe(snap1);
+
+    resetRevealedEventsForTest();
+    expect(getRevealedEventIdsSnapshot()).toEqual([]);
+
+    unsub();
   });
 });

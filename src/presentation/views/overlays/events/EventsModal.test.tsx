@@ -12,6 +12,7 @@ import type {
 } from '../../../../platform/api';
 import { allowConsentGate, resetConsentGate } from '../../../../features/account/service/consentGate';
 import { sessionKey } from '../../../../features/account/service/session';
+import { resetRevealedEventsForTest } from '../../../../features/events/model/events';
 
 const apiMock = vi.hoisted(() => ({
   readEvents: vi.fn(),
@@ -188,12 +189,14 @@ describe('EventsModal', () => {
     sfxMock.emitHitSound.mockReset();
     motionMock.reduced = false;
     window.localStorage.removeItem('pf-event-revealed-v1');
+    resetRevealedEventsForTest();
     allowConsentGate();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     window.localStorage.removeItem('pf-event-revealed-v1');
+    resetRevealedEventsForTest();
     resetConsentGate();
     cleanup();
   });

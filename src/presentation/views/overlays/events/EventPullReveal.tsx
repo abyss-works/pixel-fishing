@@ -500,7 +500,11 @@ export default function EventPullReveal({
   useEffect(() => {
     modeRef.current = mode;
     catchesRef.current = catches;
-  }, [mode, catches]);
+    if (reducedMotion && !pullingRef.current && !completedRef.current) {
+      const ctx = canvasRef.current?.getContext('2d') ?? null;
+      if (ctx) drawPullScene(ctx, 0, null, mode, catches);
+    }
+  }, [mode, catches, reducedMotion]);
 
   const finishReveal = useCallback(() => {
     if (completedRef.current) return;
@@ -525,10 +529,9 @@ export default function EventPullReveal({
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d') ?? null;
-    const durationMs = mode === 'single-winner' ? PULL_DURATION_SINGLE_MS : PULL_DURATION_MULTI_MS;
 
     if (reducedMotion) {
-      if (ctx) drawPullScene(ctx, 0, null, mode, catches);
+      if (ctx) drawPullScene(ctx, 0, null, modeRef.current, catchesRef.current);
       return;
     }
 
@@ -543,6 +546,7 @@ export default function EventPullReveal({
 
       if (pullingRef.current) {
         if (pullStartRef.current === null) pullStartRef.current = now;
+        const durationMs = modeRef.current === 'single-winner' ? PULL_DURATION_SINGLE_MS : PULL_DURATION_MULTI_MS;
         const progress = Math.min(1, (now - pullStartRef.current) / durationMs);
         if (ctx) drawPullScene(ctx, elapsedSec, progress, modeRef.current, catchesRef.current);
         if (progress >= 1) {
@@ -561,7 +565,7 @@ export default function EventPullReveal({
       active = false;
       window.cancelAnimationFrame(rafId);
     };
-  }, [catches, finishReveal, mode, reducedMotion]);
+  }, [finishReveal, reducedMotion]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

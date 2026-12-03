@@ -334,10 +334,11 @@ function formatCount(n: number): string {
 
 /** 추첨 보상 객체를 한글 표시 문구로 변환한다 */
 export function formatDrawRewardLabel(reward: EventMyDrawReward | null | undefined): string | null {
-  if (!reward || reward.kind === 'none') return null;
+  if (!reward) return null;
   const parts: string[] = [];
+  const gold = Math.floor(reward.gold);
   if (reward.kind === 'gold') {
-    if (reward.gold > 0) parts.push(`${formatCount(reward.gold)}G`);
+    if (gold > 0) parts.push(`${formatCount(gold)}G`);
   } else if (reward.kind === 'item') {
     const name = findStackableItem(reward.id)?.name ?? reward.id ?? '아이템';
     const qty = Math.max(1, Math.floor(reward.qty || 1));
@@ -352,8 +353,8 @@ export function formatDrawRewardLabel(reward: EventMyDrawReward | null | undefin
     const name = boatSkinById(reward.id)?.name ?? reward.id ?? '';
     if (name) parts.push(`배 스킨 ${name}`);
   }
-  if (reward.kind !== 'gold' && reward.gold > 0) {
-    parts.push(`${formatCount(reward.gold)}G`);
+  if (reward.kind !== 'gold' && gold > 0) {
+    parts.push(`${formatCount(gold)}G`);
   }
   return parts.length > 0 ? parts.join(', ') : null;
 }
@@ -511,9 +512,10 @@ export function selectEventList(
           badges.push({ label: '결과 확인', tone: 'gold' });
           hasAlert = account === 'account';
         } else if (resultReady) {
-          if (s?.won) {
+          const meWon = Boolean(s?.won);
+          if (meWon) {
             badges.push({ label: '당첨 확정', tone: 'gold' });
-            hasAlert = account === 'account' && Boolean(s.rewardPin && !s.claimedAt);
+            hasAlert = account === 'account' && Boolean(meWon && !s?.claimedAt);
           } else {
             badges.push({ label: '결과 발표', tone: 'gold' });
           }
@@ -584,7 +586,13 @@ export function selectEventList(
           badges.push({ label: '당첨 확정', tone: 'gold' });
           hasAlert = account === 'account' && !s.claimedAt;
         } else if (resultReady) {
-          badges.push({ label: s?.won ? '당첨 확정' : '결과 발표', tone: 'gold' });
+          const meWon = Boolean(s?.won);
+          if (meWon) {
+            badges.push({ label: '당첨 확정', tone: 'gold' });
+            hasAlert = account === 'account' && Boolean(meWon && !s?.claimedAt);
+          } else {
+            badges.push({ label: '결과 발표', tone: 'gold' });
+          }
         } else if (s?.completedAt) {
           badges.push({ label: '응모 완료', tone: 'accent' });
         } else {
@@ -1222,7 +1230,10 @@ export function selectEventDrawView(
 const EVENT_REVEALED_STORAGE_KEY = 'pf-event-revealed-v1';
 
 const revealedListeners = new Set<() => void>();
-let cachedRevealedRaw: string | null = null;
+const memoryRevealedIds = new Set<string>();
+let memoryRevealedVersion = 0;
+let cachedMemoryVersion = 0;
+let cachedRevealedRaw: string | null | undefined = undefined;
 let cachedRevealedIds: readonly string[] = [];
 
 function safeLocalStorage(): Storage | null {
@@ -1255,12 +1266,35 @@ function parseRevealedRaw(raw: string | null): readonly string[] {
   }
 }
 
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function mergeRevealedIds(storageIds: readonly string[]): readonly string[] {
+  if (memoryRevealedIds.size === 0) return storageIds;
+  const merged = [...storageIds];
+  for (const id of memoryRevealedIds) {
+    if (!merged.includes(id)) merged.push(id);
+  }
+  return merged;
+}
+
 /** 개봉 완료 이벤트 id 배열 스냅샷을 참조 안정적으로 돌려준다 */
 export function getRevealedEventIdsSnapshot(): readonly string[] {
   const raw = readRawRevealed();
-  if (raw === cachedRevealedRaw) return cachedRevealedIds;
+  if (raw === cachedRevealedRaw && memoryRevealedVersion === cachedMemoryVersion) {
+    return cachedRevealedIds;
+  }
+  const merged = mergeRevealedIds(parseRevealedRaw(raw));
   cachedRevealedRaw = raw;
-  cachedRevealedIds = parseRevealedRaw(raw);
+  cachedMemoryVersion = memoryRevealedVersion;
+  if (!sameStringArray(cachedRevealedIds, merged)) {
+    cachedRevealedIds = merged;
+  }
   return cachedRevealedIds;
 }
 
@@ -1286,18 +1320,38 @@ export function markEventResultRevealed(eventId: string): void {
   const next = [...ids, eventId];
   const nextRaw = JSON.stringify(next);
   const storage = safeLocalStorage();
+  let persisted = false;
   if (storage) {
     try {
       storage.setItem(EVENT_REVEALED_STORAGE_KEY, nextRaw);
-      cachedRevealedRaw = nextRaw;
-      cachedRevealedIds = next;
+      persisted = true;
     } catch {
-      // 저장소 쓰기 불가 환경에서는 무시한다
-      return;
+      // 저장소 쓰기 불가 환경에서는 메모리 폴백으로 개봉 상태를 유지한다
     }
-  } else {
+  }
+  if (persisted) {
+    if (memoryRevealedIds.size > 0) {
+      memoryRevealedIds.clear();
+      memoryRevealedVersion += 1;
+    }
     cachedRevealedRaw = nextRaw;
+    cachedMemoryVersion = memoryRevealedVersion;
+    cachedRevealedIds = next;
+  } else {
+    memoryRevealedIds.add(eventId);
+    memoryRevealedVersion += 1;
+    cachedRevealedRaw = readRawRevealed();
+    cachedMemoryVersion = memoryRevealedVersion;
     cachedRevealedIds = next;
   }
   for (const listener of revealedListeners) listener();
+}
+
+/** 테스트 격리를 위해 결과 개봉 캐시와 메모리 폴백 상태를 초기화한다 */
+export function resetRevealedEventsForTest(): void {
+  memoryRevealedIds.clear();
+  memoryRevealedVersion = 0;
+  cachedMemoryVersion = 0;
+  cachedRevealedRaw = undefined;
+  cachedRevealedIds = [];
 }
