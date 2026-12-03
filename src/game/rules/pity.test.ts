@@ -147,6 +147,7 @@ describe('네임드 조우 천장', () => {
 describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조우 체력을 깎는다', () => {
   const named = BOUNTIES.find(q => q.id === 'pacific-named-megalodon')!;
   const other = BOUNTIES.find(q => q.difficulty === 'named' && q.zone === 'seasia')!;
+  const general = BOUNTIES.find(q => q.difficulty !== 'named')!;
   const serpent = 'northatlantic-named-gloucester-serpent';
   const kalupiruk = 'arctic-named-kalupiruk';
   const hp = challengeHpOf(named.id)!;
@@ -225,7 +226,7 @@ describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조�
     }
   });
 
-  it('세이브 정규화는 네임드별 최대 상처를 적용하고 음수·비정수 입력은 탈락시킨다', () => {
+  it('세이브 정규화는 네임드별 최대 상처를 적용하고 음수·비정수·미등록·비네임드 입력은 탈락시킨다', () => {
     const migrated = migrate({
       ...newState(),
       namedPity: {
@@ -237,6 +238,8 @@ describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조�
           [named.id]: 3,
           [kalupiruk]: -2,
           [other.id]: 1.5,
+          [general.id]: 2,
+          'unknown-quest': 2,
         },
       },
     });
@@ -244,6 +247,8 @@ describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조�
     expect(migrated.namedPity.wounds[named.id]).toBe(2);
     expect(migrated.namedPity.wounds[kalupiruk]).toBeUndefined();
     expect(migrated.namedPity.wounds[other.id]).toBeUndefined();
+    expect(migrated.namedPity.wounds[general.id]).toBeUndefined();
+    expect(migrated.namedPity.wounds['unknown-quest']).toBeUndefined();
     expect(duelHpOf(serpent, migrated.namedPity, DAY)).toBe(3);
     expect(duelHpOf(named.id, migrated.namedPity, DAY)).toBe(3);
   });
@@ -267,17 +272,26 @@ describe('네임드 상처 — 그날 실패한 결투의 히트가 다음 조�
     expect(recordDuelFailure(corrupted, DAY, other.id, 1).wounds[other.id]).toBe(1);
   });
 
-  it('상처 조회는 음수·비유한 오염 입력에 0을 반환하고 미등록 의뢰 상한은 회당 상한으로 폴백한다', () => {
+  it('상처 조회는 음수·비유한 오염 입력에 0을 반환하고 미등록·비네임드 의뢰 상한은 0이다', () => {
     const poisoned = {
       day: '2027-01-01',
       misses: 0,
       fails: 0,
-      wounds: { [serpent]: -4, [named.id]: Number.NaN, [kalupiruk]: Number.POSITIVE_INFINITY },
+      wounds: {
+        [serpent]: -4,
+        [named.id]: Number.NaN,
+        [kalupiruk]: Number.POSITIVE_INFINITY,
+        [general.id]: 2,
+        'unknown-quest': 2,
+      },
     };
     expect(namedWoundOf(poisoned, serpent, DAY)).toBe(0);
     expect(namedWoundOf(poisoned, named.id, DAY)).toBe(0);
     expect(namedWoundOf(poisoned, kalupiruk, DAY)).toBe(0);
-    expect(duelWoundCapOf('unknown-quest')).toBe(NAMED_DUEL_WOUND_CAP);
+    expect(namedWoundOf(poisoned, general.id, DAY)).toBe(0);
+    expect(namedWoundOf(poisoned, 'unknown-quest', DAY)).toBe(0);
+    expect(duelWoundCapOf(general.id)).toBe(0);
+    expect(duelWoundCapOf('unknown-quest')).toBe(0);
   });
 });
 

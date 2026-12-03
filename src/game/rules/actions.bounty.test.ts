@@ -520,8 +520,8 @@ describe('resolveChallenge', () => {
       bounty: ctx({ active: [q], tickets: [{ questId: q, issuedAt: '2026-10-09T00:30:00.000Z' }] }),
     });
     let st = ready();
-    for (const expectedWound of [3, 6, 7]) {
-      const fail = applyAction(st, act({ questId: q, success: false, hits: 5, misses: 3 }), highDeps());
+    for (const [hits, expectedWound] of [[5, 3], [4, 6], [3, 7]] as const) {
+      const fail = applyAction(st, act({ questId: q, success: false, hits, misses: 3 }), highDeps());
       if (!fail.ok) throw new Error(fail.error);
       expect(fail.state.namedPity.wounds[q]).toBe(expectedWound);
       st = fail.state;

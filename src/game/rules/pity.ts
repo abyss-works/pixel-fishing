@@ -112,14 +112,14 @@ export function drawNamedEncounter(
     : { quest: null, pity: { ...cur, misses: cur.misses + 1 }, byCeiling: false };
 }
 
-/** 그 네임드 의뢰에 쌓일 수 있는 최대 상처 — 네임드 체력에서 결투 시작 최저 체력을 뺀 값(미등록 키는 회당 상한 폴백) */
+/** 그 네임드 의뢰에 쌓일 수 있는 최대 상처 — 네임드 체력에서 결투 시작 최저 체력을 뺀 값(미등록·비네임드 의뢰는 0) */
 export function duelWoundCapOf(questId: string): number {
   const quest = bountyById(questId);
   if (quest?.difficulty === 'named' && quest.targetFish) {
     const named = namedById(quest.targetFish);
     if (named) return Math.max(0, named.hp - NAMED_DUEL_MIN_HP);
   }
-  return NAMED_DUEL_WOUND_CAP;
+  return 0;
 }
 
 /** 결투 실패 반영 — 그날 다음 조우의 천장이 줄고, 그 결투에서 맞힌 히트가 회당 상한 내에서 그 네임드의 상처로 쌓인다 */
