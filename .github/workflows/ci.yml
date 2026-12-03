@@ -19,7 +19,7 @@ concurrency:
 jobs:
   # 단위 테스트는 파일을 둘로 나눠 동시에 돌린다. 한 파일은 한쪽에서만 돌고, 이 작업을 기다리는 작업은 두 쪽이 모두 통과해야 진행한다.
   unit:
-    if: !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):')) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -36,7 +36,7 @@ jobs:
       - run: pnpm test --shard=${{ matrix.shard }}/2
 
   db:
-    if: !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
       - run: pnpm run test:db
 
   static:
-    if: !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +85,7 @@ jobs:
           "
 
   governance:
-    if: !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):'))
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && startsWith(github.event.head_commit.message, 'ci(k8s):')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -304,7 +304,7 @@ jobs:
       - name: Evaluate unified gate
         env:
           EVENT_NAME: ${{ github.event_name }}
-          GITHUB_REF: ${{ github.ref }}
+          WORKFLOW_REF: ${{ github.ref }}
           BASE_REF: ${{ github.base_ref }}
           HEAD_COMMIT_MSG: ${{ github.event.head_commit.message }}
           RESULT_UNIT: ${{ needs.unit.result }}
@@ -316,7 +316,7 @@ jobs:
         run: |
           node -e '
             const eventName = process.env.EVENT_NAME || "";
-            const ref = process.env.GITHUB_REF || "";
+            const ref = process.env.WORKFLOW_REF || "";
             const baseRef = process.env.BASE_REF || "";
             const headCommitMsg = process.env.HEAD_COMMIT_MSG || "";
             if (eventName === "push" && ref === "refs/heads/dev" && headCommitMsg.startsWith("ci(k8s):")) {
