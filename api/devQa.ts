@@ -1,5 +1,6 @@
 // 스테이징·로컬 전용 개발 QA 샌드박스 API — 수배·방치·운세·길드·친구·우편·쿠폰·이벤트·랭킹·실시간·무결성 보조 명령 (Node 런타임).
 // 운영(production) 및 미설정 환경에서는 항상 404로 차단한다.
+import { randomUUID } from 'node:crypto';
 import type { SQL } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { bountyById, dailyQuestFor } from '../src/game/content/bounties.js';
@@ -24,7 +25,7 @@ import {
 import type { GuildEffects } from '../src/game/rules/guild.js';
 import { aggregateIntegrityEvaluations, parseIntegrityConfig } from '../src/game/rules/integrity.js';
 import type { ChatLine } from '../src/game/rules/live.js';
-import { canFish, migrate, newState } from '../src/game/rules/logic.js';
+import { canFish, ensureUuidInstances, migrate, newState } from '../src/game/rules/logic.js';
 import type { FishInstance, FormId, FormRecord, GameState } from '../src/game/rules/logic.js';
 import { gameDayOf, gameDayStartISO } from '../src/game/rules/time.js';
 import { sessionOf } from './_auth/session.js';
@@ -198,7 +199,7 @@ async function ensureLoadedSave(
   let records = loaded.records ?? [];
   if (!row) {
     const old = await latestLegacySave(db, uid);
-    const seed = migrate(old ?? newState());
+    const seed = ensureUuidInstances(migrate(old ?? newState(), randomUUID), randomUUID);
     const seeded = await seedState(withTransaction, uid, seed, new Date().toISOString());
     if (!seeded) {
       const again = await loadContext(db, uid, {

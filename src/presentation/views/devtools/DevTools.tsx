@@ -383,6 +383,7 @@ export default function DevTools({
             game={game}
             tools={tools}
             accountInfo={resolvedAccountInfo}
+            cachedGuild={tools.cachedGuild}
             query={query}
             onAutoCollapse={handleAutoCollapse}
             previewBlocker={previewBlocker}

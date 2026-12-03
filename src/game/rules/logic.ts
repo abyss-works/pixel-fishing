@@ -1162,7 +1162,7 @@ function safeInstance(raw: unknown, uid: () => string): FishInstance | null {
   const i = raw as Partial<FishInstance>;
   if (typeof i.fishId !== 'string') return null;
   return {
-    uid: typeof i.uid === 'string' && UUID_RE.test(i.uid) ? i.uid : uid(),
+    uid: typeof i.uid === 'string' && i.uid ? i.uid : uid(),
     fishId: i.fishId,
     form: i.form === 'variant' ? 'variant' : 'normal',
     size: typeof i.size === 'number' ? i.size : null,
@@ -1172,6 +1172,33 @@ function safeInstance(raw: unknown, uid: () => string): FishInstance | null {
       ? i.judgment : null,
     locked: i.locked === true,
   };
+}
+
+/** Postgres uuid 열 진입 경계용 정규화 — bag·exhibit 개체 중 UUID 형식이 아닌 uid만 재발급한다.
+ *  전시대(exhibit)의 희소 슬롯 인덱스를 보존하고, 모든 개체가 이미 유효 UUID면 원본 상태를 그대로 돌려준다. */
+export function ensureUuidInstances(
+  state: GameState,
+  newUid: () => string = () => crypto.randomUUID(),
+): GameState {
+  const bagNeedsFix = state.bag.some(inst => !UUID_RE.test(inst.uid));
+  let exhibitNeedsFix = false;
+  state.exhibit.forEach(inst => {
+    if (inst && !UUID_RE.test(inst.uid)) exhibitNeedsFix = true;
+  });
+  if (!bagNeedsFix && !exhibitNeedsFix) return state;
+
+  const bag = bagNeedsFix
+    ? state.bag.map(inst => (UUID_RE.test(inst.uid) ? inst : { ...inst, uid: newUid() }))
+    : state.bag;
+  let exhibit = state.exhibit;
+  if (exhibitNeedsFix) {
+    exhibit = [];
+    state.exhibit.forEach((inst, idx) => {
+      if (!inst) return;
+      exhibit[idx] = UUID_RE.test(inst.uid) ? inst : { ...inst, uid: newUid() };
+    });
+  }
+  return { ...state, bag, exhibit };
 }
 
 function safeInstances(v: unknown, uid: () => string): FishInstance[] {

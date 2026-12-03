@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { api } from '../../../platform/api';
-import type { DevQaRequest, DevQaResponse, ResetDevAccountResult } from '../../../platform/api/types';
+import type { DevQaRequest, DevQaResponse, GuildState, ResetDevAccountResult } from '../../../platform/api/types';
 import type { DebugStepInput, GameAction } from '../../../game/rules/actions';
 import type { GameState } from '../../../game/rules/logic';
 import type { FortuneKind } from '../../../game/rules/fortune';
@@ -14,6 +14,7 @@ import { REJECT_TEXT } from '../../../game/rules/rules';
 import { allowConsentGate, blockConsentGate } from '../../account/service/consentGate';
 import type { DispatchResult, MaybePromise } from '../../gameplay/service/types';
 import { armForceEncounter } from '../../bounty/service/forceEncounter';
+import { guildQueryKey } from '../../guild/service/useGuild';
 import type { DebugCommandId, DevBountySnapshot } from '../../../game/rules/debug';
 import type { DevAccountInfo, DevOverlayTarget, DevUiBridge } from '../model/bridge';
 import { DEV_BASES, DEV_NAMED_LIST, DEV_SPOTS, spotPowerPlan } from '../model/catalogs';
@@ -22,6 +23,12 @@ import { DEV_COMMANDS } from '../model/commands';
 import type { DevPreset, PresetContext, PresetStep } from '../model/presets';
 
 export interface DevLogEntry { id: number; ok: boolean; text: string }
+
+export type DevGuildRoleSummary = 'none' | 'member' | 'leader';
+
+export interface DevCachedGuildSummary {
+  role: DevGuildRoleSummary;
+}
 
 const LOG_MAX = 20;
 
@@ -353,10 +360,18 @@ export function useDevTools(
   const resolveGame = (gameOverride?: GameState): GameState | undefined =>
     gameOverride ?? handlersRef.current.getGame?.() ?? handlersRef.current.game;
 
+  const cachedGuildData = teleports.accountInfo?.uid
+    ? queryClient?.getQueryData<GuildState>(guildQueryKey(teleports.accountInfo.uid))
+    : undefined;
+  const cachedGuild: DevCachedGuildSummary | null = cachedGuildData !== undefined
+    ? { role: cachedGuildData.guild ? (cachedGuildData.guild.role === 'leader' ? 'leader' : 'member') : 'none' }
+    : null;
+
   return {
     log,
     busy,
     lastScenario,
+    cachedGuild,
     pushLog: push,
     clearLog: () => setLog([]),
     captureBounty: async (): Promise<DevBountySnapshot | undefined> => {

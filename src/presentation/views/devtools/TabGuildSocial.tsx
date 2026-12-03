@@ -1,14 +1,12 @@
-import { useContext, useState } from 'react';
-import { QueryClientContext } from '@tanstack/react-query';
+import { useState } from 'react';
 import type { GameState } from '../../../game/rules/logic';
-import type { GuildState } from '../../../platform/api/types';
 import type {
   DevAccountInfo,
   DevBlockerPreview,
   DevOverlayTarget,
   DevUiBridge,
 } from '../../../features/devtools/model/bridge';
-import type { useDevTools } from '../../../features/devtools/service/useDevTools';
+import type { DevCachedGuildSummary, useDevTools } from '../../../features/devtools/service/useDevTools';
 import Badge from '../../ui/Badge';
 import LinkButton from '../../ui/LinkButton';
 import { copyText } from '../../ui/copyText';
@@ -26,6 +24,7 @@ export interface TabGuildSocialProps {
   game: GameState;
   tools: ReturnType<typeof useDevTools>;
   accountInfo: DevAccountInfo;
+  cachedGuild?: DevCachedGuildSummary | null;
   query: string;
   onAutoCollapse: () => void;
   previewBlocker?: DevBlockerPreview | null;
@@ -85,25 +84,19 @@ function resolveInviteDisplay(
 export default function TabGuildSocial({
   tools,
   accountInfo,
+  cachedGuild = null,
   query,
   onAutoCollapse,
   openOverlay,
   bridgeRef,
 }: TabGuildSocialProps) {
-  const queryClient = useContext(QueryClientContext);
   const [lastRole, setLastRole] = useState<GuildRoleSnapshot | null>(null);
   const [activeLevel, setActiveLevel] = useState<number | null>(null);
   const [activeBonusRank, setActiveBonusRank] = useState<number | null>(null);
   const [inviteResult, setInviteResult] = useState<InviteKeyDisplay | null>(null);
   const [codeResult, setCodeResult] = useState<GeneratedCodeDisplay | null>(null);
 
-  const cachedGuild = accountInfo.uid
-    ? queryClient?.getQueryData<GuildState>(['guild', accountInfo.uid])
-    : undefined;
-  const resolvedRole: GuildRoleSnapshot | null = lastRole
-    ?? (cachedGuild !== undefined
-      ? (cachedGuild.guild ? (cachedGuild.guild.role === 'leader' ? 'leader' : 'member') : 'none')
-      : null);
+  const resolvedRole: GuildRoleSnapshot | null = lastRole ?? cachedGuild?.role ?? null;
   const guildStatusText = resolvedRole ? ROLE_LABELS[resolvedRole] : '길드 상태 확인';
 
   const showGuild = matchesDevQuery(
