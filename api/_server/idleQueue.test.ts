@@ -6,6 +6,7 @@ import {
   advanceIdleQueue,
   clearIdleQueue,
   countPendingIdleQueues,
+  freezeIdleQueue,
   idleQueueKey,
   idleSettleLockKey,
   idleSettleMetricsKey,
@@ -366,5 +367,119 @@ describe('idleQueue (Valkey 무상태 방치 큐)', () => {
     expect(call[1]).toBe(1);
     expect(call[2]).toBe(idleSettleMetricsKey('prod'));
     expect(call.slice(3)).toEqual([IDLE_SETTLE_METRICS_TTL_SEC, 1, 1_851, 4_000, 6_000, 1, 0]);
+  });
+
+  it('expectedStartedAtMs 폴백 경로는 세대가 일치할 때만 갱신·삭제하고 신세대 세션을 보존한다', async () => {
+    const client = createMemoryRedis();
+    const opts = { env: 'prod', client };
+
+    await startIdleQueue('u1', 'pond', 1_000, opts);
+    const matchedAdvance = await advanceIdleQueue('u1', {
+      spotId: 'pond',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 2_000,
+      accumulatedSummary: null,
+      updatedAtMs: 2_000,
+    }, { ...opts, expectedStartedAtMs: 1_000 });
+    expect(matchedAdvance).toBe(true);
+    expect((await readIdleQueue('u1', opts))?.lastProcessedAtMs).toBe(2_000);
+
+    // 신세대 세션 등록
+    await startIdleQueue('u1', 'sea', 5_000, opts);
+
+    // 구세대(1_000)의 갱신과 삭제는 거부되고 신세대(5_000)가 보존된다
+    const staleAdvance = await advanceIdleQueue('u1', {
+      spotId: 'pond',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 3_000,
+      accumulatedSummary: null,
+      updatedAtMs: 3_000,
+    }, { ...opts, expectedStartedAtMs: 1_000 });
+    expect(staleAdvance).toBe(false);
+    expect(await readIdleQueue('u1', opts)).toMatchObject({ spotId: 'sea', startedAtMs: 5_000, lastProcessedAtMs: 5_000 });
+
+    const staleClear = await clearIdleQueue('u1', { ...opts, expectedStartedAtMs: 1_000 });
+    expect(staleClear).toBe(false);
+    expect(await readIdleQueue('u1', opts)).toMatchObject({ spotId: 'sea', startedAtMs: 5_000 });
+
+    // 신세대(5_000)의 삭제는 성공한다
+    const matchedClear = await clearIdleQueue('u1', { ...opts, expectedStartedAtMs: 5_000 });
+    expect(matchedClear).toBe(true);
+    expect(await readIdleQueue('u1', opts)).toBeNull();
+  });
+
+  it('expectedStartedAtMs eval 경로는 Lua 스크립트로 원자 세대 검사를 수행한다', async () => {
+    const base = createMemoryRedis();
+    const evalMock = vi.fn(async (script: string, _numkeys: number, ...args: (string | number)[]) => {
+      const key = String(args[0]);
+      const expected = Number(args[1]);
+      const raw = base.store.get(key)?.value;
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw) as { startedAtMs?: unknown };
+      if (Number(parsed.startedAtMs) !== expected) return 0;
+      if (script.includes('del')) {
+        base.store.delete(key);
+      } else {
+        base.store.set(key, { value: String(args[2]), ttl: Number(args[3]) });
+      }
+      return 1;
+    });
+    const client: IdleQueueRedisLike = { ...base, eval: evalMock };
+    const opts = { env: 'prod', client };
+
+    await startIdleQueue('u1', 'pond', 10_000, opts);
+    expect(await advanceIdleQueue('u1', {
+      spotId: 'pond',
+      startedAtMs: 10_000,
+      lastProcessedAtMs: 12_000,
+      accumulatedSummary: null,
+      updatedAtMs: 12_000,
+    }, { ...opts, expectedStartedAtMs: 10_000 })).toBe(true);
+    expect(evalMock).toHaveBeenCalledTimes(1);
+
+    // 신세대 등록 후 구세대 advance·clear는 0 반환으로 거부된다
+    await startIdleQueue('u1', 'sea', 20_000, opts);
+    expect(await advanceIdleQueue('u1', {
+      spotId: 'pond',
+      startedAtMs: 10_000,
+      lastProcessedAtMs: 15_000,
+      accumulatedSummary: null,
+      updatedAtMs: 15_000,
+    }, { ...opts, expectedStartedAtMs: 10_000 })).toBe(false);
+    expect(await clearIdleQueue('u1', { ...opts, expectedStartedAtMs: 10_000 })).toBe(false);
+    expect(await readIdleQueue('u1', opts)).toMatchObject({ spotId: 'sea', startedAtMs: 20_000 });
+
+    // 신세대 삭제는 성공한다
+    expect(await clearIdleQueue('u1', { ...opts, expectedStartedAtMs: 20_000 })).toBe(true);
+    expect(await readIdleQueue('u1', opts)).toBeNull();
+  });
+
+  it('freezeIdleQueue는 미정산 구간이 있으면 frozenAtMs를 기록해 보존하고, 미정산 구간·누적 요약이 없으면 삭제한다', async () => {
+    const client = createMemoryRedis();
+    const opts = { env: 'prod', client };
+
+    // 활성 큐 없으면 false
+    expect(await freezeIdleQueue('u1', 5_000, opts)).toBe(false);
+
+    // 미정산 구간(lastProcessedAtMs < frozenAtMs)이 있으면 frozenAtMs를 기록해 보존한다
+    await startIdleQueue('u1', 'pond', 1_000, opts);
+    expect(await freezeIdleQueue('u1', 6_000, opts)).toBe(true);
+    const frozen1 = await readIdleQueue('u1', opts);
+    expect(frozen1).toMatchObject({
+      spotId: 'pond',
+      startedAtMs: 1_000,
+      lastProcessedAtMs: 1_000,
+      frozenAtMs: 6_000,
+      updatedAtMs: 6_000,
+    });
+
+    // 더 늦은 시각으로 재동결해도 기존 더 이른 frozenAtMs를 유지한다
+    expect(await freezeIdleQueue('u1', 9_000, opts)).toBe(true);
+    expect((await readIdleQueue('u1', opts))?.frozenAtMs).toBe(6_000);
+
+    // 미정산 구간이 없고 누적 요약도 없으면 즉시 삭제한다
+    await startIdleQueue('u2', 'pond', 10_000, opts);
+    expect(await freezeIdleQueue('u2', 10_000, opts)).toBe(true);
+    expect(await readIdleQueue('u2', opts)).toBeNull();
   });
 });
