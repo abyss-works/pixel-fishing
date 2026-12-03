@@ -302,6 +302,15 @@ function AppContent() {
                 await refreshAccountStatus();
               }}
               onAccountReset={applyDevReset}
+              onConsentRequired={retryLoadConsent}
+              onConsentGranted={async () => {
+                if (blocker === 'consent') {
+                  if (consentPrompt.consent) await acceptConsent();
+                  else retryLoadConsent();
+                }
+                await onAuthChanged();
+                await refreshAccountStatus();
+              }}
               bridgeRef={devBridgeRef}
               accountInfo={accountInfo}
               previewBlocker={previewBlocker}
