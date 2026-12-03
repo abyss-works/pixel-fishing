@@ -188,7 +188,7 @@ describe('계정 약관 상태 조회 및 수락', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { createHttpApi } = await import('./httpApi');
     await expect(createHttpApi().auth.getAccountConsent()).resolves.toEqual(consent);
-    expect(fetchMock).toHaveBeenCalledWith('/api/account');
+    expect(fetchMock).toHaveBeenCalledWith('/api/account', { headers: { 'x-api-version': '1' } });
   });
 
   it('클라우드 GET /api/account 401·429·비정상 응답을 구분해 던진다', async () => {
@@ -227,7 +227,7 @@ describe('계정 약관 상태 조회 및 수락', () => {
     });
     expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/account/consents', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-api-version': '1' },
       body: JSON.stringify({ version: '2026-11-25', ageConfirmed: true }),
     });
 

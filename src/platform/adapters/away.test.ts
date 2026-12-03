@@ -16,7 +16,7 @@ describe('readAwayReport', () => {
   it('비운 시간을 붙여 요약을 읽는다', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ catches: 3 }), { status: 200 }));
     await expect(readAwayReport(600_000)).resolves.toEqual({ catches: 3 });
-    expect(fetchMock).toHaveBeenCalledWith('/api/away-report?awayMs=600000');
+    expect(fetchMock).toHaveBeenCalledWith('/api/away-report?awayMs=600000', { headers: { 'x-api-version': '1' } });
   });
 
   it('실패 응답은 오류로 던진다', async () => {

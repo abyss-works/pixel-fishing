@@ -69,14 +69,15 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
     expect(getRes.statusCode).toBe(204);
   });
 
-  it('배포 식별자 불일치(또는 부재)면 426 — 낡은 탭 차단', async () => {
+  it('배포 식별자 불일치(또는 부재)면 426 client_upgrade_required — 낡은 탭 차단', async () => {
     const res = mkRes();
     await handler({ method: 'POST', headers: {} } as never, res as never);
     expect(res.statusCode).toBe(426);
-    expect(res.body).toEqual({ error: 'version-mismatch', server: APP_VERSION });
+    expect(res.body).toEqual({ error: 'client_upgrade_required', version: APP_VERSION, server: APP_VERSION });
     const res2 = mkRes();
-    await handler({ method: 'POST', headers: { 'x-build-id': 'other-deploy' } } as never, res2 as never);
+    await handler({ method: 'POST', headers: { 'x-build-id': 'other-deploy', 'x-api-version': '1' } } as never, res2 as never);
     expect(res2.statusCode).toBe(426);
+    expect(res2.body).toEqual({ error: 'client_upgrade_required', version: APP_VERSION, server: APP_VERSION });
   });
 
   it('릴리즈 버전이 같아도 배포가 다르면 426 — dev 빌드끼리 갈리는 게 요점', async () => {
@@ -84,34 +85,101 @@ describe('api/action 핸들러 규약 (Node 스타일 req/res)', () => {
     const res = mkRes();
     await handler({ method: 'POST', headers: { 'x-client-version': APP_VERSION } } as never, res as never);
     expect(res.statusCode).toBe(426);
+    expect(res.body).toEqual({ error: 'client_upgrade_required', version: APP_VERSION, server: APP_VERSION });
   });
 
-  describe('운영은 릴리즈 버전으로 낡은 탭을 가른다', () => {
-    afterEach(() => { delete process.env.DEPLOY_ENV; });
-
-    it('운영: 버전이 같으면 배포 식별자가 달라도 통과한다', async () => {
-      process.env.DEPLOY_ENV = 'production';
-      const res = mkRes();
-      await handler({ method: 'POST', headers: { 'x-build-id': 'other-deploy', 'x-client-version': APP_VERSION } } as never, res as never);
-      // 낡은 탭 판정을 지나 다음 관문(서버 설정)에서 멈춘다
-      expect(res.statusCode).toBe(500);
+  describe('운영·API 계약 버전 호환 판정', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
     });
 
-    it('운영: 버전이 다르거나 없으면 426이다', async () => {
-      process.env.DEPLOY_ENV = 'production';
-      for (const headers of [{ 'x-build-id': 'dev', 'x-client-version': '0.0.1' }, { 'x-build-id': 'dev' }]) {
+    it('운영: 호환 계약 버전과 유효한 릴리즈 버전이면 배포 식별자·패치 버전이 달라도 통과한다', async () => {
+      vi.stubEnv('DEPLOY_ENV', 'production');
+      for (const headers of [
+        { 'x-build-id': 'other-deploy', 'x-client-version': APP_VERSION, 'x-api-version': '1' },
+        { 'x-build-id': 'other-deploy', 'x-client-version': '0.0.1', 'x-api-version': '1' },
+        { 'x-build-id': 'other-deploy', 'x-client-version': APP_VERSION },
+      ]) {
         const res = mkRes();
         await handler({ method: 'POST', headers } as never, res as never);
-        expect(res.statusCode).toBe(426);
-        expect(res.body).toEqual({ error: 'version-mismatch', server: APP_VERSION });
+        // 낡은 탭 판정을 지나 다음 관문(서버 설정)에서 멈춘다
+        expect(res.statusCode).toBe(500);
+        expect(res.body).toEqual({ error: 'server-config' });
       }
     });
 
-    it('스테이징: 버전이 같아도 배포 식별자가 다르면 426이다', async () => {
-      process.env.DEPLOY_ENV = 'preview';
+    it('운영: N-1 호환(API_CONTRACT_VERSION=2, 최소 지원 기본값 1)에서는 v1·v2 모두 통과한다', async () => {
+      vi.stubEnv('DEPLOY_ENV', 'production');
+      vi.stubEnv('API_CONTRACT_VERSION', '2');
+      for (const apiVersion of ['1', '2']) {
+        const res = mkRes();
+        await handler({
+          method: 'POST',
+          headers: { 'x-client-version': APP_VERSION, 'x-api-version': apiVersion },
+        } as never, res as never);
+        expect(res.statusCode).toBe(500);
+        expect(res.body).toEqual({ error: 'server-config' });
+      }
+    });
+
+    it('운영: 최소 지원 API 계약 버전 미만이면 426 api_version_unsupported를 반환한다', async () => {
+      vi.stubEnv('DEPLOY_ENV', 'production');
+      vi.stubEnv('API_CONTRACT_VERSION', '2');
+      vi.stubEnv('MIN_SUPPORTED_API_VERSION', '2');
+      for (const headers of [
+        { 'x-client-version': APP_VERSION, 'x-api-version': '1' },
+        { 'x-client-version': APP_VERSION },
+      ]) {
+        const res = mkRes();
+        await handler({ method: 'POST', headers } as never, res as never);
+        expect(res.statusCode).toBe(426);
+        expect(res.body).toEqual({
+          error: 'api_version_unsupported',
+          minApiVersion: 2,
+          currentApiVersion: 2,
+          server: APP_VERSION,
+        });
+      }
+    });
+
+    it('운영: 릴리즈 버전 누락 또는 MIN_CLIENT_VERSION 미만이면 426 client_upgrade_required를 반환한다', async () => {
+      vi.stubEnv('DEPLOY_ENV', 'production');
+      vi.stubEnv('MIN_CLIENT_VERSION', APP_VERSION);
+      for (const headers of [
+        { 'x-build-id': 'dev', 'x-client-version': '0.0.1', 'x-api-version': '1' },
+        { 'x-build-id': 'dev', 'x-api-version': '1' },
+      ]) {
+        const res = mkRes();
+        await handler({ method: 'POST', headers } as never, res as never);
+        expect(res.statusCode).toBe(426);
+        expect(res.body).toEqual({ error: 'client_upgrade_required', version: APP_VERSION, server: APP_VERSION });
+      }
+    });
+
+    it('스테이징: 버전이 같아도 배포 식별자가 다르면 426 client_upgrade_required, 계약 버전 미만이면 426 api_version_unsupported다', async () => {
+      vi.stubEnv('DEPLOY_ENV', 'preview');
       const res = mkRes();
-      await handler({ method: 'POST', headers: { 'x-build-id': 'other-deploy', 'x-client-version': APP_VERSION } } as never, res as never);
+      await handler({
+        method: 'POST',
+        headers: { 'x-build-id': 'other-deploy', 'x-client-version': APP_VERSION, 'x-api-version': '1' },
+      } as never, res as never);
       expect(res.statusCode).toBe(426);
+      expect(res.body).toEqual({ error: 'client_upgrade_required', version: APP_VERSION, server: APP_VERSION });
+
+      vi.stubEnv('API_CONTRACT_VERSION', '2');
+      vi.stubEnv('MIN_SUPPORTED_API_VERSION', '2');
+      const res2 = mkRes();
+      await handler({
+        method: 'POST',
+        headers: { 'x-build-id': 'dev', 'x-client-version': APP_VERSION, 'x-api-version': '1' },
+      } as never, res2 as never);
+      expect(res2.statusCode).toBe(426);
+      expect(res2.body).toEqual({
+        error: 'api_version_unsupported',
+        minApiVersion: 2,
+        currentApiVersion: 2,
+        server: APP_VERSION,
+      });
     });
   });
 

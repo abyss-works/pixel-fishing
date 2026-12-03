@@ -2,6 +2,7 @@
 // VITE_CLOUD가 '1'이 아니면 authClient = null → 게임은 로컬 저장만으로 정상 동작 (오프라인 모드).
 import { createAuthClient } from 'better-auth/client';
 import { anonymousClient } from 'better-auth/client/plugins';
+import { API_CONTRACT_VERSION, API_VERSION_HEADER } from '../../shared/lib/apiVersion';
 import type { AcceptConsentResult, AccountLookup, AuthResult, ConfirmGoogleSwitchResult, ConsentStatus } from '../api/types';
 import { isRateLimitedError, networkError, rateLimitedError, requestFailure, serverError, unauthorizedError } from './requestFailure';
 
@@ -273,7 +274,7 @@ export async function deleteOwnAccount(): Promise<AuthResult> {
   try {
     res = await fetch('/api/account', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
       body: JSON.stringify({ op: 'delete' }),
     });
   } catch {
@@ -302,7 +303,9 @@ export async function getAccountConsent(): Promise<ConsentStatus> {
   if (!authClient) throw networkError('cloud not configured');
   let res: Response;
   try {
-    res = await fetch('/api/account');
+    res = await fetch('/api/account', {
+      headers: { [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+    });
   } catch (cause) {
     throw networkError('account consent request failed', cause);
   }
@@ -321,7 +324,7 @@ export async function acceptAccountConsent(version: string): Promise<AcceptConse
   try {
     res = await fetch('/api/account/consents', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
       body: JSON.stringify({ version, ageConfirmed: true }),
     });
   } catch {

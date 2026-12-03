@@ -2788,4 +2788,32 @@ describe('연결 상한·동시 업그레이드 보호·게스트 격리·2-평�
     expect(noPresence.messages).toEqual([]);
     expect(guest.messages).toEqual([]);
   });
+
+  it('연결 주소의 apiVersion 질의 파라미터를 stale 판정에 전달하고 미지원 버전은 LIVE_CLOSE_OUTDATED(4001)로 닫는다', async () => {
+    const received: Array<{ build: string | undefined; version: string | undefined; apiVersion?: string | undefined }> = [];
+    const { url } = await start({
+      stale: (client) => {
+        received.push(client);
+        return client.apiVersion !== '2';
+      },
+    });
+    const base = new URL(url);
+
+    const oldUrl = new URL(base);
+    oldUrl.searchParams.set('apiVersion', '1');
+    const oldClient = connect(oldUrl.toString(), 'u-old');
+    expect(await oldClient.closed).toBe(LIVE_CLOSE_OUTDATED);
+
+    const okUrl = new URL(base);
+    okUrl.searchParams.set('apiVersion', '2');
+    const okClient = connect(okUrl.toString(), 'u-ok');
+    expect((await okClient.next()).t).toBe('hello');
+    okClient.ws.close(1000);
+    await okClient.closed;
+
+    expect(received).toEqual([
+      { build: 'test-build', version: '0.0.0', apiVersion: '1' },
+      { build: 'test-build', version: '0.0.0', apiVersion: '2' },
+    ]);
+  });
 });

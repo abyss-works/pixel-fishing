@@ -71,8 +71,11 @@ export function isRateLimited(res: Response): boolean {
   return res.status === 429;
 }
 
-/** 실패한 응답의 AppError. 429는 rate-limited, 403 consent-required는 ConsentRequiredError, 그 밖은 network다 */
+/** 실패한 응답의 AppError. 426은 outdated, 429는 rate-limited, 403 consent-required는 ConsentRequiredError, 그 밖은 network다 */
 export function requestFailure(res: Response, message: string, code?: string): AppError {
+  if (res.status === 426) {
+    return new AppError('outdated', message, { status: 426 });
+  }
   if (res.status === 403 && code === CONSENT_REQUIRED_CODE) {
     return new ConsentRequiredError(message, { status: res.status });
   }

@@ -11,6 +11,7 @@ import type { GameGateway, GameProfile, DispatchResult } from '../api/types';
 import { AppError } from '../../core/errors';
 import { BUILD_ID } from '../../buildId';
 import { APP_VERSION } from '../../version';
+import { API_CONTRACT_VERSION, API_VERSION_HEADER } from '../../shared/lib/apiVersion';
 import { REJECT_TEXT } from '../../game/rules/rules';
 import type { RejectReason } from '../../game/rules/rules';
 import { getPhaseOverride } from './timeOverride';
@@ -181,8 +182,14 @@ export class HttpGameGateway implements GameGateway {
     }
     // 423 = 다른 창이 활성 창이 됐다 — 액션은 적용되지 않았다. 정책 표가 이 창을 막는다
     if (res.status === 423) throw new AppError('replaced', 'another window took over the session', { action: action.type });
-    if (res.status === 426) throw new AppError('outdated', 'client version mismatch',
-      { server: (body as { server?: string } | null)?.server });
+    if (res.status === 426) {
+      const server = typeof (body as { server?: unknown } | null)?.server === 'string'
+        ? (body as { server: string }).server
+        : typeof body?.version === 'string'
+          ? body.version
+          : undefined;
+      throw new AppError('outdated', 'client version mismatch', { server });
+    }
     if (res.status === 401) throw new AppError('unauthorized', 'session rejected');
     throw new AppError('server', `action failed (${res.status})`,
       { status: res.status, error: body?.error, action: action.type });
@@ -204,8 +211,9 @@ export class HttpGameGateway implements GameGateway {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          // 낡은 탭 차단(426) — 운영 서버는 릴리즈 버전을, 그 밖의 서버는 배포 식별자를 대조한다.
-          // 버전은 릴리즈 때만 올라가서 dev 배포 사이를 못 가르므로 둘 다 보낸다
+          // 낡은 탭 차단(426) — API 계약 버전, 릴리즈 버전, 배포 식별자를 함께 보낸다.
+          // 버전은 릴리즈 때만 올라가서 dev 배포 사이를 못 가르므로 모두 보낸다
+          [API_VERSION_HEADER]: String(API_CONTRACT_VERSION),
           'x-build-id': BUILD_ID,
           'x-client-version': APP_VERSION,
           'x-client-id': clientId(),

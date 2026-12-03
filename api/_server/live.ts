@@ -25,6 +25,7 @@ import type { RegionId } from '../../src/game/content/places.js';
 import { topZoneOf, zoneById } from '../../src/game/content/zones.js';
 import type { ZoneId } from '../../src/game/content/zones.js';
 import { gameDayOf, gameDayStartISO } from '../../src/game/rules/time.js';
+import { LIVE_API_VERSION_PARAM } from '../../src/shared/lib/apiVersion.js';
 import type { CatchFxPayload } from './livePresence.js';
 import { isPrerenderRequest } from './prerender.js';
 import type { SharedCooldown, SharedRateLimiter } from './rateLimit.js';
@@ -112,8 +113,8 @@ export interface LiveOptions {
   admit?: (user: LiveUser) => Promise<boolean>;
   /** 허용하는 `Origin` 헤더 값(서비스 주소의 origin) */
   origin: string;
-  /** 클라이언트 빌드가 서버와 다른지. 연결 주소의 `build`와 `version` 값을 받는다(보내지 않았으면 undefined) */
-  stale: (client: { build: string | undefined; version: string | undefined }) => boolean;
+  /** 클라이언트 빌드가 서버와 다른지. 연결 주소의 `build`·`version`·`apiVersion` 값을 받는다(보내지 않았으면 undefined) */
+  stale: (client: { build: string | undefined; version: string | undefined; apiVersion?: string | undefined }) => boolean;
   /** 서버 ping과 무응답 정리 주기. 기본값은 접속 확인 주기다 */
   sweepMs?: number;
   /** 받은 메시지가 없을 때 연결을 끊기까지의 시간 */
@@ -881,7 +882,11 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       // 낡은 빌드는 연결을 받지 않는다. 브라우저는 업그레이드 응답의 상태 코드를 읽을 수 없어 연결을 연 뒤 종료 코드로 알린다.
       // 이 연결은 접속 목록, 위치, 세션 기록 어디에도 들어가지 않는다
       const query = new URL(req.url ?? '/', 'http://x').searchParams;
-      if (opts.stale({ build: query.get('build') ?? undefined, version: query.get('version') ?? undefined })) {
+      if (opts.stale({
+        build: query.get('build') ?? undefined,
+        version: query.get('version') ?? undefined,
+        apiVersion: query.get(LIVE_API_VERSION_PARAM) ?? undefined,
+      })) {
         accept(req, socket, head, (ws) => { ws.close(LIVE_CLOSE_OUTDATED); });
         return;
       }

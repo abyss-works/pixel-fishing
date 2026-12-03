@@ -75,6 +75,33 @@ describe('requestFailure', () => {
     );
     expect(isConsentRequiredError(fromRes)).toBe(true);
   });
+
+  it('426(api_version_unsupported·client_upgrade_required)은 outdated AppError로 매핑한다', async () => {
+    const apiErr = requestFailure(
+      new Response(JSON.stringify({ error: 'api_version_unsupported', minApiVersion: 2, currentApiVersion: 2 }), { status: 426 }),
+      'me read failed',
+    );
+    expect(apiErr).toBeInstanceOf(AppError);
+    expect(apiErr.kind).toBe('outdated');
+    expect(apiErr.context).toEqual({ status: 426 });
+
+    const upgradeErr = await readRequestFailure(
+      new Response(JSON.stringify({ error: 'client_upgrade_required', version: '0.22.5' }), { status: 426 }),
+      'me read failed',
+    );
+    expect(upgradeErr).toBeInstanceOf(AppError);
+    expect(upgradeErr.kind).toBe('outdated');
+    expect(upgradeErr.context).toEqual({ status: 426 });
+
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'api_version_unsupported', minApiVersion: 2 }), {
+      status: 426,
+      headers: { 'content-type': 'application/json' },
+    }));
+    const meErr = await readMe('state').catch(e => e);
+    expect(meErr).toBeInstanceOf(AppError);
+    expect((meErr as AppError).kind).toBe('outdated');
+    expect((meErr as AppError).context).toEqual({ status: 426 });
+  });
 });
 
 describe('readMe의 403 consent-required 처리', () => {

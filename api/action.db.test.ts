@@ -120,7 +120,7 @@ describe('요청 경계', () => {
 
   it('배포 식별자가 다르면 426이다', async () => {
     expect(await callAction(null, { type: 'boot' }, { buildId: 'other' }))
-      .toMatchObject({ status: 426, body: { error: 'version-mismatch' } });
+      .toMatchObject({ status: 426, body: { error: 'client_upgrade_required' } });
   });
 
   it('토큰이 없으면 401이다', async () => {

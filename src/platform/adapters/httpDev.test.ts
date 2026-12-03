@@ -25,7 +25,10 @@ describe('HttpDev', () => {
       email: 'test-12345678@stage.invalid',
       isAnonymous: false,
     });
-    expect(fetchMock).toHaveBeenCalledWith('/api/dev/promote-test', { method: 'POST' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/dev/promote-test', {
+      method: 'POST',
+      headers: { 'x-api-version': '1' },
+    });
   });
 
   it('promoteTestAccount 성공 시 1.5초 세션 캐시를 무효화해 직후 currentAccount가 승격된 계정을 읽는다', async () => {
@@ -77,7 +80,10 @@ describe('HttpDev', () => {
 
     const { dev } = createHttpApi();
     await expect(dev.resetDevAccount()).resolves.toEqual({ state: initial, version: 9 });
-    expect(fetchMock).toHaveBeenCalledWith('/api/dev/reset-account', { method: 'POST' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/dev/reset-account', {
+      method: 'POST',
+      headers: { 'x-api-version': '1' },
+    });
   });
 
   it('resetDevAccount는 실패 시 오류 코드와 메시지를 포함한 예외를 던진다', async () => {

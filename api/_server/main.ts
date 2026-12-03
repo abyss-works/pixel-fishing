@@ -53,7 +53,7 @@ import { saveLastPosition } from '../_data/position.js';
 import { flushWsMetrics } from '../_data/wsMetrics.js';
 import { reportServerIssue } from '../observability.js';
 import { applyKeepAlive } from './keepAlive.js';
-import { staleClient } from './clientBuild.js';
+import { apiVersionGate, staleClient } from './clientBuild.js';
 import { createClientMetrics, provideClientMetricsRecorder } from './clientMetrics.js';
 import { consentGate, liveConsentAdmit } from './consentGate.js';
 import { createDrainGuard } from './drain.js';
@@ -179,6 +179,8 @@ if (embeddedAdmin) {
   app.post(['/api/admin/auth/sign-in/social', '/api/admin/auth/sign-out'], toNodeHandler(adminAuth()));
   app.get('/api/admin/auth/callback/google', toNodeHandler(adminAuth()));
 }
+// API 계약 버전 호환성 검사 — 제외 경로와 POST /api/action 외의 /api 요청에서 구 계약 버전을 426으로 차단한다.
+app.use('/api', apiVersionGate());
 // import 액션은 게임 상태 전체를 싣는다.
 app.use('/api', express.json({ limit: '5mb' }));
 // 수락이 필요한 계정의 게임 요청을 막는다. 열어 두는 경로는 consentGate의 허용 목록이 정한다.

@@ -1,5 +1,6 @@
 // 채팅 신고와 개인 차단 — 서버 함수(/api/blocks, /api/chat/messages/:id/reports)를 부른다. 채팅 쓰기와 받기는 실시간 채널이 맡는다.
 // 차단 목록 읽기는 HTTP 상태·Retry-After를 유지한 AppError를 던져 상위 재시도 정책을 탄다.
+import { API_CONTRACT_VERSION, API_VERSION_HEADER } from '../../shared/lib/apiVersion';
 import {
   networkError, notifyConsentRequired, readConsentRequired, throwConsentRequired, throwRequestFailure, unauthorizedError,
 } from './requestFailure';
@@ -11,7 +12,13 @@ export interface BlockedUser { uid: string; nick: string | null }
 async function callChat<T>(path: string, init?: RequestInit): Promise<T | { error: ChatActionError }> {
   let res: Response;
   try {
-    res = await fetch(path, init);
+    res = await fetch(path, {
+      ...init,
+      headers: {
+        [API_VERSION_HEADER]: String(API_CONTRACT_VERSION),
+        ...(init?.headers as Record<string, string> | undefined),
+      },
+    });
   } catch {
     return { error: 'failed' };
   }
@@ -31,7 +38,9 @@ async function callChat<T>(path: string, init?: RequestInit): Promise<T | { erro
 export async function readBlocks(): Promise<{ blocks: BlockedUser[] } | { error: ChatActionError }> {
   let res: Response;
   try {
-    res = await fetch('/api/blocks');
+    res = await fetch('/api/blocks', {
+      headers: { [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+    });
   } catch (cause) {
     throw networkError('blocks read failed', cause);
   }
