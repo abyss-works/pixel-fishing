@@ -496,9 +496,9 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       sender = { ws, user: c.user };
     }
     if (sender && !sender.user.guest) {
-      applyLocalSendToAll({ t: 'nick', uid, nick });
+      applyLocalSendToNonGuests({ t: 'nick', uid, nick });
     } else if (!sender && broadcastAllIfMissing) {
-      applyLocalSendToAll({ t: 'nick', uid, nick });
+      applyLocalSendToNonGuests({ t: 'nick', uid, nick });
     }
   };
   const applyLocalFame = (uid: string, fame: number) => {
@@ -774,6 +774,25 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
       }
       return;
     }
+    // 롤링 배포(N-1) 중 plane·presenceRegion 메타가 없는 구버전 파드 중계는 비게스트·비마을 활성 연결로 폴백한다
+    const legacyAoiFallback = (
+      event.plane === undefined
+      && event.presenceRegion === undefined
+      && (msg.t === 'move' || msg.t === 'stop' || msg.t === 'typing')
+    );
+    if (legacyAoiFallback) {
+      const isMove = msg.t === 'move';
+      const volatile = isMove || msg.t === 'typing';
+      for (const [ws, c] of conns) {
+        if (c.user.uid === fromUid || c.user.guest) continue;
+        if (c.presence !== null && c.presence.region !== 'village') {
+          if (sendFrame(ws, data, volatile) && isMove) counters.outboundMoveFrames += 1;
+        } else if (isMove) {
+          counters.filteredMoveFrames += 1;
+        }
+      }
+      return;
+    }
     if (event.plane === 'aoi' || msg.t === 'typing' || msg.t === 'stop') {
       const isMove = msg.t === 'move';
       const volatile = isMove || msg.t === 'typing';
@@ -866,8 +885,8 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
         accept(req, socket, head, (ws) => { ws.close(LIVE_CLOSE_OUTDATED); });
         return;
       }
-      // 인증·DB 조회 전에 파드 총량과 동시 업그레이드 상한을 먼저 차단한다
-      if (conns.size >= maxConnectionsPerPod) {
+      // 인증·DB 조회 전에 파드 총량(진행 중 포함)과 동시 업그레이드 상한을 먼저 차단한다
+      if (conns.size + inFlightUpgrades >= maxConnectionsPerPod) {
         counters.rejectCapPod += 1;
         reject503(socket);
         return;
@@ -886,17 +905,7 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
           const user = await opts.authenticate(req);
           if (!user) { rejectUpgrade(socket, 401); return; }
           if (socket.destroyed || !socket.writable) return;
-          if (opts.admit && !await opts.admit(user)) {
-            rejectUpgrade(socket, 403);
-            return;
-          }
-          if (socket.destroyed || !socket.writable) return;
-          // 인증·수락 직후 DB/버스 조회 전에 파드·게스트 상한을 한 번 더 차단한다
-          if (conns.size >= maxConnectionsPerPod) {
-            counters.rejectCapPod += 1;
-            reject503(socket);
-            return;
-          }
+          // 게스트 상한은 admit DB 조회 전에 먼저 차단해 불필요한 조회를 막는다
           if (user.guest) {
             if (guestCount + inFlightGuests >= maxGuestConnectionsPerPod) {
               counters.rejectCapGuest += 1;
@@ -905,6 +914,17 @@ export function attachLive(server: Server, opts: LiveOptions): LiveServer {
             }
             inFlightGuests += 1;
             guestReserved = true;
+          }
+          if (opts.admit && !await opts.admit(user)) {
+            rejectUpgrade(socket, 403);
+            return;
+          }
+          if (socket.destroyed || !socket.writable) return;
+          // 수락 확인 직후 DB/버스 조회 전에 파드 총량 상한을 한 번 더 차단한다
+          if (conns.size >= maxConnectionsPerPod) {
+            counters.rejectCapPod += 1;
+            reject503(socket);
+            return;
           }
           const effectiveInitRegion = user.guest ? (initRegion === 'village' ? 'village' : null) : initRegion;
           const [recentChat, recentLocalChat, blocked, guild, notices, busPresences] = await Promise.all([
