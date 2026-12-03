@@ -236,6 +236,82 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
     }
   });
 
+  it('bounty.issueNamedTicket은 production·미인가 preview 계정·관리자 세션 없는 게스트·미인증 호출을 거부하고 도전권과 세이브를 변경하지 않는다', async () => {
+    const today = gameDayOf(new Date().toISOString());
+    const northQuest = 'northatlantic-named-gloucester-serpent';
+    const initialPity = {
+      day: today,
+      misses: 9,
+      fails: 1,
+      wounds: { [northQuest]: 4 },
+    };
+    const adminUid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'qa-bounty-deny-admin@example.test',
+      admin: true,
+      version: 3,
+      state: { boat: 10, rod: 10, namedPity: initialPity },
+    });
+    const memberUid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'qa-bounty-deny-member@example.test',
+      version: 4,
+      state: { boat: 10, rod: 10, namedPity: initialPity },
+    });
+    const guestUid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      version: 5,
+      state: { boat: 10, rod: 10, namedPity: initialPity },
+    });
+
+    const assertUntouched = async (uid: string, expectedVersion: number) => {
+      const tickets = (await env.client.query(
+        `select quest_id from public.bounty_tickets where user_id = $1`,
+        [uid],
+      )).rows;
+      expect(tickets).toHaveLength(0);
+      const progress = (await env.client.query(
+        `select quest_id from public.bounty_progress where user_id = $1`,
+        [uid],
+      )).rows;
+      expect(progress).toHaveLength(0);
+      const save = (await env.client.query<{
+        version: string;
+        pity: { day: string; misses: number; fails: number; wounds: Record<string, number> };
+      }>(
+        `select version::text as version, data->'namedPity' as pity from public.saves_current where user_id = $1`,
+        [uid],
+      )).rows[0];
+      expect(Number(save.version)).toBe(expectedVersion);
+      expect(save.pity).toEqual(initialPity);
+    };
+
+    const payload = { op: 'bounty.issueNamedTicket', questId: northQuest, wounds: 7, fails: 2 };
+
+    // 1) production 환경에서는 관리자 세션·쿠키가 있어도 404로 차단한다
+    process.env.DEPLOY_ENV = 'production';
+    const prodRes = await callQa(payload, { token: userToken(adminUid), adminToken: userToken(adminUid) });
+    expect(prodRes.status).toBe(404);
+    expect(prodRes.body.error).toBe('not-found');
+    await assertUntouched(adminUid, 3);
+
+    // 2) preview 환경에서 비관리자 일반 계정은 403으로 차단한다
+    process.env.DEPLOY_ENV = 'preview';
+    const memberRes = await callQa(payload, { token: userToken(memberUid) });
+    expect(memberRes.status).toBe(403);
+    await assertUntouched(memberUid, 4);
+
+    // 3) preview 환경에서 승인된 관리자 세션이 없는 게스트는 403으로 차단한다
+    const guestRes = await callQa(payload, { token: userToken(guestUid) });
+    expect(guestRes.status).toBe(403);
+    await assertUntouched(guestUid, 5);
+
+    // 4) preview 환경에서 게임 세션이 없는 호출은 401로 차단한다
+    const unauthRes = await callQa(payload, { adminToken: userToken(adminUid) });
+    expect(unauthRes.status).toBe(401);
+    await assertUntouched(adminUid, 3);
+  });
+
   it('idle.settleNow가 실제 방치 정산을 커밋하고 state·version·AwaySummary와 awaySettle 이벤트를 기록한다', async () => {
     const uid = await seedUser(env.client, {
       uid: testUid(nextUid++),
