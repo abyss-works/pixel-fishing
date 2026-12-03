@@ -69,8 +69,6 @@ export interface SessionUser {
   id: string;
   /** 영구 계정의 이메일. 게스트는 null이다 */
   email: string | null;
-  /** 익명(게스트) 계정 여부 */
-  isAnonymous?: boolean;
 }
 
 /**
@@ -81,8 +79,7 @@ export async function sessionOf(headers: IncomingHttpHeaders): Promise<SessionUs
   const result = await appAuth().api.getSession({ headers: fromNodeHeaders(headers), query: { disableCookieCache: true } });
   if (!result) return null;
   const user = result.user as { id: string; email: string; isAnonymous?: boolean | null };
-  const isAnonymous = Boolean(user.isAnonymous || !user.email);
-  return { id: user.id, email: isAnonymous ? null : user.email, isAnonymous };
+  return { id: user.id, email: user.isAnonymous ? null : user.email };
 }
 
 /**
