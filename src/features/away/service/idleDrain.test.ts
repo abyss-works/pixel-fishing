@@ -207,4 +207,34 @@ describe('createStopIdleDrainer', () => {
     expect(okOutcome).toEqual({ status: 'done', summary: null });
     expect(okDispatch).toHaveBeenCalledTimes(1);
   });
+
+  it('waitUntilIdle은 진행 중인 다중 슬라이스 소모가 끝난 뒤 resolve되고 유휴 상태에서는 즉시 resolve된다', async () => {
+    let resolveFirst!: (res: DispatchResult) => void;
+    let resolveSecond!: (res: DispatchResult) => void;
+    const drainer = createStopIdleDrainer();
+
+    // 유휴 상태에서는 즉시 resolve
+    await expect(drainer.waitUntilIdle()).resolves.toBeUndefined();
+
+    const dispatch = vi.fn()
+      .mockImplementationOnce(() => new Promise<DispatchResult>(resolve => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise<DispatchResult>(resolve => { resolveSecond = resolve; }));
+
+    void drainer.trigger(dispatch);
+    expect(drainer.active).toBe(true);
+
+    let done = false;
+    const waiting = drainer.waitUntilIdle().then(() => { done = true; });
+    await Promise.resolve();
+    expect(done).toBe(false);
+
+    resolveFirst(okStop({ catches: 4000, hasMore: true }));
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
+    expect(done).toBe(false);
+
+    resolveSecond(okStop({ catches: 500, hasMore: false }));
+    await waiting;
+    expect(done).toBe(true);
+    expect(drainer.active).toBe(false);
+  });
 });

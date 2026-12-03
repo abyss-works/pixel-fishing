@@ -32,6 +32,8 @@ export interface DrainIdleOptions {
 export interface StopIdleDrainer {
   /** 방치 종료 응답을 분할·잠금 재시도 상한까지 끝까지 소모한다. 이미 진행 중이면 중복 실행을 무시한다 */
   trigger: (dispatch: (action: GameAction) => MaybePromise<DispatchResult>) => Promise<DrainOutcome | null>;
+  /** 진행 중인 방치 종료 루프가 끝나거나 취소될 때까지 기다린다. 진행 중이 아니면 즉시 완료한다 */
+  waitUntilIdle: () => Promise<void>;
   /** 진행 중인 방치 종료 루프와 대기 타이머를 취소한다 */
   cancel: () => void;
   /** 현재 방치 종료 루프가 실행 중인지 여부 */
@@ -129,10 +131,14 @@ export function createStopIdleDrainer(
   options?: Pick<DrainIdleOptions, 'lockRetryDelayMs' | 'maxSlices' | 'maxLockRetries'>,
 ): StopIdleDrainer {
   let activeToken: RunToken | null = null;
+  let activePromise: Promise<void> | null = null;
 
   return {
     get active() {
       return activeToken !== null;
+    },
+    waitUntilIdle() {
+      return activePromise ?? Promise.resolve();
     },
     cancel() {
       if (!activeToken) return;
@@ -143,7 +149,7 @@ export function createStopIdleDrainer(
       if (activeToken) return Promise.resolve(null);
       const token = createRunToken();
       activeToken = token;
-      return drainIdleAction(async () => {
+      const run = drainIdleAction(async () => {
         const res = await dispatch({ type: 'stopIdle', supportsSlice: true });
         if (res.status === 'ok' && res.result.type === 'idleSettled') {
           return res.result;
@@ -152,6 +158,11 @@ export function createStopIdleDrainer(
       }, { ...options, token }).finally(() => {
         if (activeToken === token) activeToken = null;
       });
+      const settled = run.then(() => undefined, () => undefined).finally(() => {
+        if (activePromise === settled) activePromise = null;
+      });
+      activePromise = settled;
+      return run;
     },
   };
 }

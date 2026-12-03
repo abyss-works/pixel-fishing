@@ -11,6 +11,7 @@ import type { SystemNoticeInput } from '../../../features/display/model/toastPol
 import * as soundEvents from '../../../features/sound/service/soundEvents';
 import { getFxDirective, resetFxPlayback } from '../../../features/display/service/fxPlayback';
 import * as liveService from '../../../features/live/service/useLive';
+import { createStopIdleDrainer } from '../../../features/away/service/idleDrain';
 import { resetKeyScopes } from '../../ui/hotkeys';
 
 const layout = vi.hoisted(() => ({ mobile: false }));
@@ -657,5 +658,71 @@ describe('Field 방치 종료(stopIdle) 분할·잠금 재시도', () => {
       await vi.advanceTimersByTimeAsync(2_000);
     });
     expect(stopCalls).toBe(1);
+  });
+
+  it('외부 stopIdleDrainer를 주입하면 1차 슬라이스 진행 중 Field가 언마운트되어도 2차 슬라이스까지 중단 없이 완료된다', async () => {
+    idleFlag.enabled = true;
+    const drainer = createStopIdleDrainer();
+    let resolveFirst!: (res: unknown) => void;
+    let stopCalls = 0;
+    const dispatch = vi.fn().mockImplementation((action: { type: string }) => {
+      if (action.type === 'stopIdle') {
+        stopCalls += 1;
+        if (stopCalls === 1) {
+          return new Promise(resolve => { resolveFirst = resolve; });
+        }
+        return Promise.resolve({
+          status: 'ok' as const,
+          state: newState(),
+          result: { type: 'idleSettled' as const, catches: 500, settledMs: 120_000, hasMore: false },
+        });
+      }
+      return { status: 'ok' as const, state: newState(), result: {} as never };
+    });
+
+    const { rerender, unmount } = render(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+        stopIdleDrainer={drainer}
+      />,
+    );
+
+    fireEvent.keyDown(document, { code: 'Space' });
+    rerender(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+        stopIdleDrainer={drainer}
+        paused
+      />,
+    );
+
+    expect(stopCalls).toBe(1);
+    expect(drainer.active).toBe(true);
+
+    // 1차 슬라이스 진행 중 Field 언마운트
+    unmount();
+    expect(drainer.active).toBe(true);
+
+    await act(async () => {
+      resolveFirst({
+        status: 'ok' as const,
+        state: newState(),
+        result: { type: 'idleSettled' as const, catches: 4000, settledMs: 600_000, hasMore: true },
+      });
+      await drainer.waitUntilIdle();
+    });
+
+    expect(stopCalls).toBe(2);
+    expect(drainer.active).toBe(false);
   });
 });

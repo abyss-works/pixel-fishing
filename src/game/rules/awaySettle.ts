@@ -299,6 +299,7 @@ function buildCompactEvent(spotId: SpotId, summary: AwaySummary): AwaySettleEven
     grades,
     variants: summary.variants.count,
     newFish: summary.newFish,
+    ...(summary.maxSizes ? { maxSizes: summary.maxSizes } : {}),
     released: summary.released,
     extracted: summary.extracted,
     bagFullAt,

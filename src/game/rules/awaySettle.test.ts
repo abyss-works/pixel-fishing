@@ -537,6 +537,83 @@ describe('settleIdleWindow', () => {
     expect(mergedSummary).toEqual(single.summary);
   }, 20_000);
 
+  it('도감이 비어 있는 초기 상태에서 분할 정산 시 슬라이스 1 최초 발견 어종의 슬라이스 2 최대 크기가 단일 실행과 완전 동치다', async () => {
+    const initialState: GameState = {
+      ...newState(),
+      dex: {},
+    };
+    const fromMs = T_DAY_START;
+    const toMs = fromMs + 40 * 10_000;
+    const seed = 'split-empty-dex-maxsize-parity';
+
+    const single = await settleIdleWindow({
+      state: initialState,
+      spotId: 'pond',
+      fromMs,
+      toMs,
+      seed,
+      rules: { cycleMs: 10_000 },
+    });
+    expect(single.catches).toBe(40);
+    expect(single.summary.newFish.length).toBeGreaterThan(0);
+
+    let cursorState = initialState;
+    let cursorMs = fromMs;
+    let rngState: number | undefined;
+    let catchIndex = 0;
+    let mergedSummary: AwaySummary | undefined;
+    const compactEvents: { type: typeof AWAY_SETTLE_EVENT_TYPE; at: string; payload: typeof single.compactEvent }[] = [];
+    let slices = 0;
+
+    while (true) {
+      const part = await settleIdleWindow({
+        state: cursorState,
+        spotId: 'pond',
+        fromMs: cursorMs,
+        toMs,
+        seed,
+        maxCatches: 10,
+        rngState,
+        startCatchIndex: catchIndex,
+        rules: { cycleMs: 10_000 },
+      });
+      slices += 1;
+      mergedSummary = mergeAwaySummaries(mergedSummary, part.summary);
+      compactEvents.push({ type: AWAY_SETTLE_EVENT_TYPE, at: part.summary.to, payload: part.compactEvent });
+      cursorState = part.nextState;
+      cursorMs = part.settledAtMs;
+      rngState = part.nextRngState;
+      catchIndex = part.nextCatchIndex;
+      if (!part.hasMore) break;
+    }
+
+    expect(slices).toBe(4);
+    expect(mergedSummary).toEqual(single.summary);
+
+    const restoredFromCompact = summarizeAway(compactEvents, {
+      from: single.summary.from,
+      to: single.summary.to,
+      awayMs: single.summary.awayMs,
+    });
+    expect(restoredFromCompact).toEqual(single.summary);
+
+    // 실제로 슬라이스 1에서 최초 발견된 어종 중 슬라이스 2 이후 더 큰 크기가 갱신된 항목이 존재함을 확인한다
+    const slice1 = await settleIdleWindow({
+      state: initialState,
+      spotId: 'pond',
+      fromMs,
+      toMs,
+      seed,
+      maxCatches: 10,
+      rules: { cycleMs: 10_000 },
+    });
+    const grewInLaterSlice = slice1.summary.newFish.some(nf => {
+      const finalNf = single.summary.newFish.find(x => x.fishId === nf.fishId && x.form === nf.form);
+      return finalNf !== undefined && finalNf.maxSize > nf.maxSize;
+    });
+    expect(grewInLaterSlice).toBe(true);
+  });
+
   it('budgetMs 예산 초과 시 최소 1캐치 처리 후 체크포인트로 중단하고 재개 시 남은 구간을 완결한다', async () => {
     const initialState = newState();
     const fromMs = T_DAY_START;

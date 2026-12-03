@@ -32,6 +32,13 @@ function writeLeft(at: number | null): void {
   } catch { /* 메모리 값만 남는다 */ }
 }
 
+/** 복귀 정산이 끝나지 못했을 때 떠난 시각 마커를 복구한다. 이미 더 이른 떠난 시각이 있으면 유지한다 */
+export function restoreAwayLeft(leftAtMs: number): void {
+  if (!Number.isFinite(leftAtMs) || leftAtMs <= 0) return;
+  const current = readLeft();
+  if (current === null || leftAtMs < current) writeLeft(leftAtMs);
+}
+
 /** 떠남·복귀를 지켜보다가 돌아오면 비운 시간(ms)을 알린다. 같은 부재는 한 번만 알린다. 반환값은 지켜보기를 멈춘다 */
 export function watchAway(onReturn: (awayMs: number) => void): () => void {
   const check = () => {

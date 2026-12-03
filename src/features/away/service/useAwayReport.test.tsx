@@ -4,8 +4,9 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const readAwayReport = vi.hoisted(() => vi.fn());
+const restoreAwayLeft = vi.hoisted(() => vi.fn());
 const watchAway = vi.hoisted(() => vi.fn());
-vi.mock('../../../platform/api', () => ({ liveAvailable: true, readAwayReport, watchAway }));
+vi.mock('../../../platform/api', () => ({ liveAvailable: true, readAwayReport, restoreAwayLeft, watchAway }));
 
 import { LOCK_RETRY_DELAY_MS, MAX_LOCK_RETRIES, useAwayReport } from './useAwayReport';
 
@@ -14,6 +15,7 @@ const stop = vi.fn();
 
 beforeEach(() => {
   readAwayReport.mockReset();
+  restoreAwayLeft.mockReset();
   watchAway.mockReset().mockImplementation((cb: (ms: number) => void) => { back = cb; return stop; });
 });
 afterEach(cleanup);
@@ -462,5 +464,35 @@ describe('useAwayReport', () => {
 
   it('잠금 재시도 총 대기 창이 서버 단일 슬라이스 예산(2,000ms)을 덮는다', () => {
     expect(MAX_LOCK_RETRIES * LOCK_RETRY_DELAY_MS).toBeGreaterThanOrEqual(2_000);
+  });
+
+  it('복귀 정산이 1차 슬라이스 뒤 2차 실패로 incomplete가 되면 부재 마커를 복구하고 후속 복귀에서 보고서를 정상 표시한다', async () => {
+    const finalSummary = { catches: 6500, awayMs: 30 * 60_000 } as never;
+    const settleIdle = vi.fn()
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 0 })
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 4000, hasMore: true })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 2500, hasMore: false, summary: finalSummary });
+    readAwayReport.mockResolvedValue({ catches: 0 });
+    const onLine = vi.fn();
+
+    const { result } = renderHook(() => useAwayReport(onLine, { settleIdle, ready: true }));
+    await waitFor(() => expect(settleIdle).toHaveBeenCalledTimes(1));
+    settleIdle.mockClear();
+
+    const nowBefore = Date.now();
+    act(() => back(30 * 60_000));
+    await waitFor(() => expect(restoreAwayLeft).toHaveBeenCalledTimes(1));
+    const restoredLeftAt = restoreAwayLeft.mock.calls[0][0] as number;
+    expect(restoredLeftAt).toBeGreaterThanOrEqual(nowBefore - 30 * 60_000 - 1_000);
+    expect(restoredLeftAt).toBeLessThanOrEqual(Date.now() - 30 * 60_000 + 1_000);
+    expect(result.current.report).toBeNull();
+    expect(onLine).not.toHaveBeenCalled();
+
+    // 후속 복귀에서 2차 슬라이스가 완료되면 보고서가 정상 표시된다
+    act(() => back(31 * 60_000));
+    await waitFor(() => expect(result.current.report).toBe(finalSummary));
+    expect(onLine).toHaveBeenCalledTimes(1);
+    expect(onLine).toHaveBeenCalledWith(finalSummary, true);
   });
 });
