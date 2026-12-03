@@ -313,9 +313,10 @@ describe('useAwayReport', () => {
 
     let resolveSettle!: (v: unknown) => void;
     const settled = { catches: 15, awayMs: 10 * 60_000 } as never;
-    const settleIdle = vi.fn().mockImplementation(
-      () => new Promise(resolve => { resolveSettle = resolve; }),
-    );
+    const nextSettled = { catches: 7, awayMs: 10 * 60_000 } as never;
+    const settleIdle = vi.fn()
+      .mockImplementationOnce(() => new Promise(resolve => { resolveSettle = resolve; }))
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 7, summary: nextSettled });
     readAwayReport.mockResolvedValue({ catches: 0 });
     const onLine = vi.fn();
 
@@ -329,12 +330,12 @@ describe('useAwayReport', () => {
     expect(pendingLeftMs).toBe(10 * 60_000);
     expect(settleIdle).not.toHaveBeenCalled();
 
-    // 세이브 로드 완료(ready: true) 시 복귀 흐름이 즉시 시작되며 초기 정산이 이를 취소하거나 중복 호출하지 않는다
+    // 세이브 로드 완료(ready: true) 시 동기 복귀는 keepActive=false로 큐를 해제하며 초기 정산 중복을 막는다
     rerender({ ready: true });
     expect(watchAway).toHaveBeenCalledTimes(1);
     expect(pendingLeftMs).toBeNull();
     expect(settleIdle).toHaveBeenCalledTimes(1);
-    expect(settleIdle).toHaveBeenCalledWith(true);
+    expect(settleIdle).toHaveBeenCalledWith(false);
 
     await act(async () => {
       resolveSettle({ type: 'idleSettled', catches: 15, summary: settled });
@@ -346,6 +347,74 @@ describe('useAwayReport', () => {
     expect(readAwayReport).toHaveBeenCalledWith(10 * 60_000);
     expect(onLine).toHaveBeenCalledTimes(1);
     expect(onLine).toHaveBeenCalledWith(settled, true);
+
+    // 같은 세션에서 발생한 후속 복귀는 keepActive=true로 진행 중인 방치 큐를 유지한다
+    act(() => back(10 * 60_000));
+    await waitFor(() => expect(result.current.report).toBe(nextSettled));
+    expect(settleIdle).toHaveBeenCalledTimes(2);
+    expect(settleIdle).toHaveBeenLastCalledWith(true);
+    expect(onLine).toHaveBeenCalledTimes(2);
+    expect(onLine).toHaveBeenLastCalledWith(nextSettled, true);
+  });
+
+  it('ready가 true에서 false로 바뀌면 진행 중인 분할 정산 루프와 대기 타이머를 즉시 취소한다', async () => {
+    vi.useFakeTimers();
+    try {
+      // 1) hasMore 분할 슬라이스 대기 중 ready가 false로 전환되면 후속 슬라이스를 중단한다
+      let resolveFirst!: (v: unknown) => void;
+      const firstPromise = new Promise(resolve => { resolveFirst = resolve; });
+      const settleSlice = vi.fn()
+        .mockReturnValueOnce(firstPromise)
+        .mockResolvedValue({ type: 'idleSettled', catches: 50, summary: { catches: 50, awayMs: 20 * 60_000 } });
+      const onLineSlice = vi.fn();
+      const first = renderHook(
+        ({ ready }: { ready: boolean }) => useAwayReport(onLineSlice, { settleIdle: settleSlice, ready }),
+        { initialProps: { ready: true } },
+      );
+      expect(settleSlice).toHaveBeenCalledTimes(1);
+
+      stop.mockClear();
+      first.rerender({ ready: false });
+      expect(stop).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        resolveFirst({ type: 'idleSettled', catches: 4000, hasMore: true });
+        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+
+      expect(settleSlice).toHaveBeenCalledTimes(1);
+      expect(onLineSlice).not.toHaveBeenCalled();
+      expect(first.result.current.report).toBeNull();
+      first.unmount();
+
+      // 2) locked 재시도 대기 중 ready가 false로 전환되면 대기 타이머를 취소하고 재시도하지 않는다
+      const settleLocked = vi.fn().mockResolvedValue({ type: 'idleSettled', catches: 0, locked: true });
+      const onLineLocked = vi.fn();
+      const second = renderHook(
+        ({ ready }: { ready: boolean }) => useAwayReport(onLineLocked, { settleIdle: settleLocked, ready }),
+        { initialProps: { ready: true } },
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(settleLocked).toHaveBeenCalledTimes(1);
+
+      stop.mockClear();
+      second.rerender({ ready: false });
+      expect(stop).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LOCK_RETRY_DELAY_MS * 3);
+      });
+
+      expect(settleLocked).toHaveBeenCalledTimes(1);
+      expect(onLineLocked).not.toHaveBeenCalled();
+      expect(second.result.current.report).toBeNull();
+      second.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ready가 false에서 true로 전이될 때 부재 기록이 없거나 5분 미만이면 초기 로드 정산이 분할 큐를 끝까지 소모한다', async () => {

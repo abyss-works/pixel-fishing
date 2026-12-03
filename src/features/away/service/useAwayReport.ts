@@ -66,27 +66,24 @@ export function useAwayReport(
     });
   }, []);
 
-  useEffect(() => () => {
-    activeTokenRef.current?.cancel();
-    activeTokenRef.current = null;
-  }, []);
-
   const ready = options?.ready ?? true;
 
   // 초기 상태 로드(ready) 완료 뒤 복귀 감시와 초기 미소모 큐 정산을 한 흐름으로 조정한다.
-  // 복귀 감시가 시작 시점에 5분 이상 부재를 즉시 감지하면 그 흐름이 정산까지 이어받아 초기 정산의 중복 실행과 취소를 막는다.
+  // 복귀 감시가 시작 시점에 5분 이상 부재를 즉시 감지하면 재접속 초기 정산(keepActive=false)으로 이어받아 중복 실행과 취소를 막는다.
   useEffect(() => {
     if (!ready) return;
+    let initialWatchCheck = true;
     let handledByReturn = false;
     const stop = watchAway(awayMs => {
       if (!awayReportDue(awayMs)) return;
+      const keepActive = !initialWatchCheck;
       handledByReturn = true;
       bootSettledRef.current = true;
       const token = startRun();
       const run = async () => {
         let settled: AwaySummary | null = null;
         if (settleRef.current) {
-          const outcome = await drainSettleIdle(true, token);
+          const outcome = await drainSettleIdle(keepActive, token);
           if (token.cancelled || outcome.status !== 'done') return;
           settled = outcome.summary;
         }
@@ -101,6 +98,7 @@ export function useAwayReport(
       };
       void run();
     });
+    initialWatchCheck = false;
 
     if (!handledByReturn && !bootSettledRef.current && settleRef.current) {
       bootSettledRef.current = true;
@@ -114,7 +112,11 @@ export function useAwayReport(
       });
     }
 
-    return stop;
+    return () => {
+      stop();
+      activeTokenRef.current?.cancel();
+      activeTokenRef.current = null;
+    };
   }, [ready, drainSettleIdle, startRun]);
 
   const dismiss = useCallback(() => setReport(null), []);
