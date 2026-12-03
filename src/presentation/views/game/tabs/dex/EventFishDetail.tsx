@@ -5,6 +5,7 @@ import {
   selectEventFishDetail,
   type EventDexSnapshot,
 } from '../../../../../features/dex/model/eventCatalog';
+import { cx } from '../../../../ui/cx';
 import ArrowButton from '../../../../ui/ArrowButton';
 import Inset from '../../../../ui/Inset';
 import KeyValueRow from '../../../../ui/KeyValueRow';
@@ -43,7 +44,7 @@ export default function EventFishDetail({
         <header className="mb-3 flex items-baseline gap-3 border-b border-line pb-2 pr-8">
           <PageTitle>{known ? current.name : '???'}</PageTitle>
           <span className="text-sm"><RarityText rarity={fish.rarity} /></span>
-          <span className="pf-accent ml-auto text-2xs text-text-dim">
+          <span className={cx('pf-accent ml-auto text-2xs', current.form === 'variant' ? 'text-mutation' : 'text-text-dim')}>
             {current.form === 'variant' ? '돌연변이' : '일반'} {i + 1}/{detail.forms.length}
           </span>
         </header>

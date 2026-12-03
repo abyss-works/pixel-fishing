@@ -66,7 +66,7 @@ export default function DexGrid({ game, form, onToggleForm, sub, onSub }: {
         const progressTone = form === 'variant' ? 'mutation' : 'gold';
         return (
           <div key={s.id} className="mt-2">
-            <Subheading className="border-b border-line pb-1 min-h-6 flex items-center justify-between gap-2">
+            <Subheading className="border-b border-line pb-1 min-h-7 flex items-center justify-between gap-2">
               <span>{s.name}</span>
               <span className="inline-flex items-center gap-1.5 text-xs">
                 <ProgressCount current={progress.found} target={progress.total} tone={progressTone} tight />

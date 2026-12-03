@@ -189,8 +189,16 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /거북복/ }));
     const dialog = screen.getByRole('dialog');
+    const variantFormLabel = within(dialog).getByText(/^돌연변이 2\/\d+$/);
+    expect(variantFormLabel).toHaveClass('text-mutation');
+    expect(variantFormLabel).not.toHaveClass('text-text-dim');
     expect(within(dialog).getByText('등장한 이벤트')).toBeInTheDocument();
     expect(within(dialog).getByText('제1회 강태공 선수권')).toBeInTheDocument();
     expect(within(dialog).getByText('2026년 11월 1일 ~ 2026년 11월 7일')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '이전 형태' }));
+    const normalFormLabel = within(dialog).getByText(/^일반 1\/\d+$/);
+    expect(normalFormLabel).toHaveClass('text-text-dim');
+    expect(normalFormLabel).not.toHaveClass('text-mutation');
   });
 });
