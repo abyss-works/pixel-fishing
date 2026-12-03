@@ -1,32 +1,49 @@
-# React + TypeScript + Vite
+# pixel-fishing
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Browser-based pixel-art fishing game built with React, TypeScript, Express, PostgreSQL, and Valkey/Redis.
 
-Currently, two official plugins are available:
+## Tech Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, TanStack Query
+- **Backend**: Express 5, Node.js 22 (ESM), PostgreSQL (Drizzle ORM), Valkey/Redis, Better Auth, WebSockets
+- **Testing & Linting**: Vitest, Testing Library, Testcontainers (PostgreSQL), Oxlint
+- **Deployment**: Docker, Kubernetes (Kustomize), GitHub Actions
 
-## React Compiler
+## Local Development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### Prerequisites
 
-## Expanding the Oxlint configuration
+- Node.js 22+
+- pnpm 11+
+- Docker (only required for PostgreSQL integration tests via `pnpm run test:db`)
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+### Install & Run
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+pnpm install --frozen-lockfile
+pnpm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/linter/rules) for the full list of rules and categories.
+### Verification Commands
+
+```bash
+pnpm test
+pnpm run lint
+npx tsc -b
+npx tsc -b api/tsconfig.json
+pnpm run build
+pnpm run build:server
+```
+
+To run database integration tests (requires Docker):
+
+```bash
+pnpm run test:db
+```
+
+## Repository Guides & Policies
+
+- [AGENTS.md](./AGENTS.md): Architecture, guard rules, directory boundaries, and agent workflow guide
+- [CONTRIBUTING.md](./CONTRIBUTING.md): Allowlist-only external contribution policy, scope limits, and PR checklist
+- [AI_POLICY.md](./AI_POLICY.md): Mandatory AI assistance disclosure and asset guidelines
+- [SECURITY.md](./SECURITY.md): Private vulnerability reporting instructions
