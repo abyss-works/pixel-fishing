@@ -11,7 +11,7 @@ export const PANEL_H = 860;
 export const STUDIO_W = 780;
 export const STUDIO_H = 600;
 export const DOCK_W = 560;
-export const MINI_BAR_CLEARANCE = 56;
+export const MINI_BAR_CLEARANCE = 68;
 
 export type DevPanelMode = 'collapsed' | 'mini' | 'studio' | 'dock-right';
 const VALID_MODES: readonly DevPanelMode[] = ['collapsed', 'mini', 'studio', 'dock-right'];
@@ -28,6 +28,7 @@ export interface DevTabProps {
   previewBlocker?: DevBlockerPreview | null;
   onPreviewBlocker?: (modal: DevBlockerPreview | null) => void;
   onOpenOverlay?: (target: DevOverlayTarget, arg?: string) => void;
+  docked?: boolean;
 }
 
 /** 머리줄 높이: 화면 아래로 끌어도 이만큼은 남아 다시 잡을 수 있다 */
@@ -37,13 +38,13 @@ const MARGIN = 16;
 export const defaultPanelPosition = (viewport: Size2, size: Size2): Point2 =>
   ({ x: Math.max(0, viewport.width - size.width - MARGIN), y: MARGIN });
 
-/** 중앙 스튜디오 창 기본 위치 (상단 미니 바 아래에 배치) */
-export function defaultStudioPosition(vw: number, vh: number, topClearance = MINI_BAR_CLEARANCE): Point2 {
-  const width = Math.min(STUDIO_W, Math.max(320, vw - MARGIN));
-  const height = Math.min(STUDIO_H, Math.max(320, vh - topClearance - MARGIN));
+/** 중앙 스튜디오 창 기본 위치 (하단 미니 바와 모바일 내비게이션 위에 배치) */
+export function defaultStudioPosition(vw: number, vh: number, bottomClearance = MINI_BAR_CLEARANCE): Point2 {
+  const width = Math.min(STUDIO_W, Math.max(280, vw - MARGIN));
+  const height = Math.min(STUDIO_H, Math.max(320, vh - bottomClearance - MARGIN));
   return {
     x: Math.max(0, Math.round((vw - width) / 2)),
-    y: Math.max(topClearance, Math.round(topClearance + (vh - topClearance - height) / 2)),
+    y: Math.max(8, Math.round((vh - bottomClearance - height) / 2)),
   };
 }
 
@@ -65,11 +66,11 @@ export function clampPos(
   return clampPanel(pos, viewport, size);
 }
 
-/** 중앙 스튜디오 창(780x600 상한) 위치를 상단 미니 바 아래 뷰포트 안에 가둔다 */
-export function clampStudioPos(pos: Point2, vw: number, vh: number, topClearance = MINI_BAR_CLEARANCE): Point2 {
-  const width = Math.min(STUDIO_W, Math.max(320, vw - MARGIN));
-  const height = Math.min(STUDIO_H, Math.max(320, vh - topClearance - MARGIN));
-  return clampPanel(pos, { width: vw, height: vh }, { width, height }, topClearance);
+/** 중앙 스튜디오 창(780x600 상한) 위치를 뷰포트 안에 가둔다 */
+export function clampStudioPos(pos: Point2, vw: number, vh: number, bottomClearance = MINI_BAR_CLEARANCE): Point2 {
+  const width = Math.min(STUDIO_W, Math.max(280, vw - MARGIN));
+  const height = Math.min(STUDIO_H, Math.max(320, vh - bottomClearance - MARGIN));
+  return clampPanel(pos, { width: vw, height: vh }, { width, height }, 8);
 }
 
 export function loadPanelPosition(): Point2 | null {

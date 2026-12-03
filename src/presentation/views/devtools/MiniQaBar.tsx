@@ -43,7 +43,7 @@ export interface MiniQaBarProps {
 const REGULAR_SPOTS = DEV_SPOTS.filter(s => !s.isEvent);
 const EVENT_SPOTS_LIST = DEV_SPOTS.filter(s => s.isEvent);
 
-// 스테이지 상단 고정 미니 테스트 바 (고정 배치와 계층 토큰은 상위 DevTools 셸이 소유한다)
+// 스테이지 하단 좌측 고정 미니 테스트 바 (고정 배치와 계층 토큰은 상위 DevTools 셸이 소유한다)
 export default function MiniQaBar({
   game,
   tools,

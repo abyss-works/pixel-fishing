@@ -18,6 +18,7 @@ import {
 } from '../../../features/bounty/service/forceEncounter';
 import { currentGameDay } from '../../../features/fortune/model/fortune';
 import Badge from '../../ui/Badge';
+import { cx } from '../../ui/cx';
 import DataTable from '../../ui/DataTable';
 import Note from '../../ui/Note';
 import Select from '../../ui/Select';
@@ -38,6 +39,7 @@ export interface TabBountyRelicProps {
   accountInfo: DevAccountInfo;
   query: string;
   onAutoCollapse: () => void;
+  docked?: boolean;
 }
 
 const WOUND_LEVELS = [0, 1, 2, 3] as const;
@@ -178,6 +180,7 @@ export default function TabBountyRelic({
   accountInfo,
   query,
   onAutoCollapse,
+  docked = false,
 }: TabBountyRelicProps) {
   const [namedQuestId, setNamedQuestId] = useState(() => DEV_NAMED_LIST[0]?.questId ?? '');
   const [wounds, setWounds] = useState<number>(0);
@@ -412,7 +415,7 @@ export default function TabBountyRelic({
           ) : undefined}
           hint="구역과 난이도를 고르면 항구 이동 없이 오늘 배정 의뢰를 수주하고 진행도를 조절합니다."
         >
-          <div className="grid grid-cols-2 mobile:grid-cols-1 gap-1.5">
+          <div className={cx('grid gap-1.5', docked ? 'grid-cols-1' : 'grid-cols-2 mobile:grid-cols-1')}>
             <Select
               compact="sm"
               aria-label="일일 의뢰 구역 선택"

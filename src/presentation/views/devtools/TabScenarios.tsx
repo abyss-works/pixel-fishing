@@ -13,6 +13,7 @@ import {
 import type { SpotPowerMode, SpotPowerStatus } from '../../../features/devtools/model/catalogs';
 import { DEV_PRESETS, STAGE_PRESETS, filterPresets } from '../../../features/devtools/model/presets';
 import Badge from '../../ui/Badge';
+import { cx } from '../../ui/cx';
 import Note from '../../ui/Note';
 import Select from '../../ui/Select';
 import ToggleChip from '../../ui/ToggleChip';
@@ -74,6 +75,7 @@ export default function TabScenarios({
   query,
   onAutoCollapse,
   onOpenOverlay,
+  docked = false,
 }: DevTabProps) {
   const [namedQuestId, setNamedQuestId] = useState<string>(
     () => DEV_NAMED_LIST[0]?.questId ?? 'pacific-named-megalodon',
@@ -225,7 +227,7 @@ export default function TabScenarios({
             <DevLabel>창을 여는 시나리오는 실행 후 미니 바로 접힙니다.</DevLabel>
           </div>
 
-          <div className="grid grid-cols-2 mobile:grid-cols-1 gap-2.5">
+          <div className={cx('grid gap-2.5', docked ? 'grid-cols-1' : 'grid-cols-2 mobile:grid-cols-1')}>
             {showNamedCard && (
               <DevSection
                 title="네임드 결투 바로 열기"
@@ -262,7 +264,7 @@ export default function TabScenarios({
                     ))}
                   </div>
                   <DevChipButton
-                    variant="primary"
+                    variant="accent"
                     disabled={tools.busy}
                     onClick={() => void tools.launchNamedDuel(namedQuestId, wounds, 0)}
                   >
@@ -334,7 +336,7 @@ export default function TabScenarios({
                 </Select>
                 <DevChipRow className="justify-end">
                   <DevChipButton
-                    variant="primary"
+                    variant="accent"
                     disabled={tools.busy}
                     onClick={() => void tools.launchRelicCompare(relicPortId)}
                   >
@@ -355,7 +357,7 @@ export default function TabScenarios({
                     {accountInfo.isGuest ? '실행 시 정식 계정으로 자동 승격합니다.' : '정식 계정으로 즉시 실행합니다.'}
                   </DevLabel>
                   <DevChipButton
-                    variant="primary"
+                    variant="accent"
                     disabled={tools.busy}
                     onClick={() => void handleGuildSandbox()}
                   >
@@ -400,7 +402,7 @@ export default function TabScenarios({
                     ))}
                   </div>
                   <DevChipButton
-                    variant="primary"
+                    variant="accent"
                     disabled={tools.busy}
                     onClick={() => void tools.launchAwayReport(awaySpotId, awayMinutes)}
                   >

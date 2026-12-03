@@ -24,6 +24,7 @@ import {
 import { useGameTime } from '../../../features/gameplay/service/useGameTime';
 import { setCanvasCover, useCanvasCover } from '../../layouts/game-stage/canvasCover';
 import Badge from '../../ui/Badge';
+import { cx } from '../../ui/cx';
 import Field from '../../ui/Field';
 import Note from '../../ui/Note';
 import NumberStepper from '../../ui/NumberStepper';
@@ -216,7 +217,7 @@ function MoveStatsTimeSection({
 }
 
 // 2구역: 이동과 스탯 (파워 요약 바, 원클릭 재화/명성/낚싯대/배 칩, 해역 파워 5단계 맞춤, 컴팩트 순간이동, 시간과 화면 덮개).
-export default function TabMoveStats({ game, tools, query }: DevTabProps) {
+export default function TabMoveStats({ game, tools, query, docked = false }: DevTabProps) {
   const statsKey = `${game.gold}:${game.fame}:${game.rod}:${game.boat}`;
   const [draft, setDraft] = useState<{
     key: string;
@@ -409,7 +410,7 @@ export default function TabMoveStats({ game, tools, query }: DevTabProps) {
 
           {/* 직접 입력 */}
           <DevSubBlock title="직접 수치 입력">
-            <div className="grid grid-cols-3 mobile:grid-cols-1 gap-2">
+            <div className={cx('grid gap-2', docked ? 'grid-cols-1' : 'grid-cols-3 mobile:grid-cols-1')}>
               <Field label="골드">
                 <NumberStepper
                   variant="side"

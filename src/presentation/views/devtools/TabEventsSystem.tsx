@@ -12,6 +12,7 @@ import type {
 import { DEV_TUTORIALS } from '../../../features/devtools/model/catalogs';
 import type { useDevTools } from '../../../features/devtools/service/useDevTools';
 import Badge from '../../ui/Badge';
+import { cx } from '../../ui/cx';
 import CheckToggle from '../../ui/CheckToggle';
 import Field from '../../ui/Field';
 import LinkButton from '../../ui/LinkButton';
@@ -44,6 +45,7 @@ export interface TabEventsSystemProps {
   bridgeRef?: { current: DevUiBridge | null };
   dispatch?: (action: GameAction) => MaybePromise<DispatchResult>;
   setToast?: Notify;
+  docked?: boolean;
 }
 
 type DevLiveEventKind = 'trio' | 'championship' | 'draw';
@@ -90,6 +92,7 @@ export default function TabEventsSystem({
   bridgeRef,
   dispatch,
   setToast,
+  docked = false,
 }: TabEventsSystemProps) {
   const [eventKind, setEventKind] = useState<DevLiveEventKind>('trio');
   const [weeklyFame, setWeeklyFame] = useState<number>(5000);
@@ -270,7 +273,7 @@ export default function TabEventsSystem({
 
       {showRanking && (
         <DevSection title="주간 랭킹">
-          <div className="grid grid-cols-2 mobile:grid-cols-1 gap-2">
+          <div className={cx('grid gap-2', docked ? 'grid-cols-1' : 'grid-cols-2 mobile:grid-cols-1')}>
             <Field label="주간 명성">
               <NumberStepper
                 variant="side"

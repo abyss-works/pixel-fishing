@@ -16,6 +16,7 @@ import {
 } from '../../../features/devtools/model/catalogs';
 import { timePhaseOf } from '../../../features/devtools/model/time';
 import Badge from '../../ui/Badge';
+import { cx } from '../../ui/cx';
 import Note from '../../ui/Note';
 import NumberStepper from '../../ui/NumberStepper';
 import Select from '../../ui/Select';
@@ -120,6 +121,7 @@ export default function TabFishingIdle({
   tools,
   accountInfo,
   query,
+  docked = false,
   dispatch,
   setToast,
 }: TabFishingIdleProps) {
@@ -645,7 +647,7 @@ export default function TabFishingIdle({
           )}
         >
           <DevSubBlock title={`가방 개체 생성 (${DEV_FISH_LIST.length}종)`} className="border-t-0 pt-0">
-            <div className="grid grid-cols-2 mobile:grid-cols-1 gap-1.5">
+            <div className={cx('grid gap-1.5', docked ? 'grid-cols-1' : 'grid-cols-2 mobile:grid-cols-1')}>
               <TextInput
                 compact="sm"
                 value={fishFilter}

@@ -49,15 +49,22 @@ import {
 import type { DevPanelMode, Point2, Size2 } from './panelPosition';
 
 const DEFAULT_ACCOUNT_INFO: DevAccountInfo = { isGuest: true, email: null, uid: null };
+const STUDIO_TOP_MARGIN = 8;
+const MOBILE_BREAKPOINT = 768;
 
 const viewport = (): Size2 => ({ width: window.innerWidth, height: window.innerHeight });
 
-const studioSize = (topClearance: number): Size2 => ({
-  width: Math.min(STUDIO_W, Math.max(280, window.innerWidth - 16)),
-  height: Math.min(STUDIO_H, Math.max(320, window.innerHeight - topClearance - 16)),
-});
+const studioSize = (bottomClearance: number): Size2 => {
+  const mobile = window.innerWidth < MOBILE_BREAKPOINT;
+  return {
+    width: Math.min(STUDIO_W, Math.max(280, window.innerWidth - 16)),
+    height: mobile
+      ? Math.max(280, window.innerHeight - 76)
+      : Math.min(STUDIO_H, Math.max(320, window.innerHeight - bottomClearance - 16)),
+  };
+};
 
-// 개발 도구 스튜디오: 상단 상시 미니 QA 바, 중앙 780x600 창, 우측 560px 도킹, 우상단 접힘 칩 4종 모드를 제공한다.
+// 개발 도구 스튜디오: 하단 상시 미니 QA 바, 중앙 780x600 창, 우측 560px 도킹, 우상단 접힘 칩 4종 모드를 제공한다.
 // 노출은 비운영 빌드에서 로컬 오리진이거나 서버가 내려 준 사용 판정이 참일 때만이고,
 // 서버 명령의 허용 판정은 서버가 따로 한다(운영 빌드에는 번들 및 렌더에서 완전히 빠진다).
 export default function DevTools({
@@ -103,16 +110,17 @@ export default function DevTools({
   const [section, setSection] = useState<DevSectionKey>('scenarios');
   const [query, setQuery] = useState('');
   const [logExpanded, setLogExpanded] = useState(false);
-  const [topClearance, setTopClearance] = useState<number>(MINI_BAR_CLEARANCE);
+  const [bottomClearance, setBottomClearance] = useState<number>(MINI_BAR_CLEARANCE);
   const [size, setSize] = useState<Size2>(() => studioSize(MINI_BAR_CLEARANCE));
   const [pos, setPos] = useState<Point2>(() => {
     const vp = viewport();
+    if (vp.width < MOBILE_BREAKPOINT) return { x: 8, y: STUDIO_TOP_MARGIN };
     const nextSize = studioSize(MINI_BAR_CLEARANCE);
     return clampPanel(
       loadPanelPosition() ?? defaultStudioPosition(vp.width, vp.height, MINI_BAR_CLEARANCE),
       vp,
       nextSize,
-      MINI_BAR_CLEARANCE,
+      STUDIO_TOP_MARGIN,
     );
   });
 
@@ -120,7 +128,7 @@ export default function DevTools({
   const gameRef = useRef(game);
   const posRef = useRef<Point2>(pos);
   const modeRef = useRef<DevPanelMode>(mode);
-  const clearanceRef = useRef<number>(topClearance);
+  const clearanceRef = useRef<number>(bottomClearance);
   const lastExpandedRef = useRef<'studio' | 'dock-right'>(
     mode === 'dock-right' ? 'dock-right' : 'studio',
   );
@@ -135,8 +143,8 @@ export default function DevTools({
   }, [pos]);
 
   useEffect(() => {
-    clearanceRef.current = topClearance;
-  }, [topClearance]);
+    clearanceRef.current = bottomClearance;
+  }, [bottomClearance]);
 
   useEffect(() => {
     modeRef.current = mode;
@@ -195,20 +203,22 @@ export default function DevTools({
     }
   }, { tier: HOTKEY_TIER.BLOCKER });
 
-  // 상단 미니 바 높이를 측정해 스튜디오 창이 미니 바와 겹치지 않도록 상단 여백을 맞춘다
+  // 하단 미니 바 높이를 측정해 스튜디오 창이 미니 바와 겹치지 않도록 하단 여백을 맞춘다
   useEffect(() => {
     if (!visible || mode === 'collapsed') return;
     const measure = () => {
-      const bottom = miniBarWrapRef.current?.getBoundingClientRect().bottom ?? 0;
-      const nextClearance = Math.max(MINI_BAR_CLEARANCE, bottom > 0 ? Math.ceil(bottom) + 6 : MINI_BAR_CLEARANCE);
+      const height = miniBarWrapRef.current?.getBoundingClientRect().height ?? 0;
+      const nextClearance = Math.max(MINI_BAR_CLEARANCE, height > 0 ? Math.ceil(height) + 16 : MINI_BAR_CLEARANCE);
       if (nextClearance !== clearanceRef.current) {
         clearanceRef.current = nextClearance;
-        setTopClearance(nextClearance);
+        setBottomClearance(nextClearance);
         const vp = viewport();
         const nextSize = studioSize(nextClearance);
         setSize(nextSize);
         setPos(prev => {
-          const clamped = clampPanel(prev, vp, nextSize, nextClearance);
+          const clamped = vp.width < MOBILE_BREAKPOINT
+            ? { x: 8, y: STUDIO_TOP_MARGIN }
+            : clampPanel(prev, vp, nextSize, STUDIO_TOP_MARGIN);
           posRef.current = clamped;
           return clamped;
         });
@@ -230,7 +240,9 @@ export default function DevTools({
       const nextSize = studioSize(clearance);
       setSize(nextSize);
       setPos(prev => {
-        const clamped = clampPanel(prev, vp, nextSize, clearance);
+        const clamped = vp.width < MOBILE_BREAKPOINT
+          ? { x: 8, y: STUDIO_TOP_MARGIN }
+          : clampPanel(prev, vp, nextSize, STUDIO_TOP_MARGIN);
         posRef.current = clamped;
         return clamped;
       });
@@ -271,7 +283,7 @@ export default function DevTools({
       { x: e.clientX - drag.current.dx, y: e.clientY - drag.current.dy },
       viewport(),
       size,
-      clearanceRef.current,
+      STUDIO_TOP_MARGIN,
     );
     posRef.current = next;
     setPos(next);
@@ -299,6 +311,7 @@ export default function DevTools({
             previewBlocker={previewBlocker}
             onPreviewBlocker={handlePreviewBlocker}
             onOpenOverlay={handleOpenOverlay}
+            docked={isDocked}
           />
         );
       case 'moveStats':
@@ -312,6 +325,7 @@ export default function DevTools({
             previewBlocker={previewBlocker}
             onPreviewBlocker={handlePreviewBlocker}
             onOpenOverlay={handleOpenOverlay}
+            docked={isDocked}
           />
         );
       case 'fishingIdle':
@@ -325,6 +339,7 @@ export default function DevTools({
             previewBlocker={previewBlocker}
             onPreviewBlocker={handlePreviewBlocker}
             onOpenOverlay={handleOpenOverlay}
+            docked={isDocked}
             dispatch={dispatch}
             setToast={setToast}
           />
@@ -337,6 +352,7 @@ export default function DevTools({
             accountInfo={resolvedAccountInfo}
             query={query}
             onAutoCollapse={handleAutoCollapse}
+            docked={isDocked}
           />
         );
       case 'kitchenFortune':
@@ -389,6 +405,7 @@ export default function DevTools({
             bridgeRef={bridgeRef}
             dispatch={dispatch}
             setToast={setToast}
+            docked={isDocked}
           />
         );
     }
@@ -413,7 +430,11 @@ export default function DevTools({
       {mode !== 'collapsed' && (
         <div
           ref={miniBarWrapRef}
-          className="fixed top-2 left-2 right-2 z-(--z-devtools) mx-auto max-w-[1220px] pointer-events-none"
+          className={cx(
+            'fixed bottom-2 left-2 z-(--z-devtools) max-w-[calc(100vw-340px)] pointer-events-none',
+            'mobile:left-2 mobile:right-2 mobile:bottom-[64px] mobile:max-w-none',
+            isStudioOpen && 'mobile:hidden',
+          )}
         >
           <MiniQaBar
             game={game}
@@ -434,14 +455,16 @@ export default function DevTools({
           aria-label="테스트 스튜디오"
           className={cx(
             'fixed z-(--z-devtools) border-gold-dark shadow-(--shadow-panel) flex flex-col text-sm overflow-hidden',
-            isDocked && 'right-2 top-14 bottom-2 w-[min(560px,calc(100vw-16px))]',
+            isDocked
+              ? 'right-2 top-2 bottom-[68px] w-[min(560px,calc(100vw-16px))] mobile:left-2 mobile:right-2 mobile:top-2 mobile:bottom-[64px] mobile:w-auto'
+              : 'max-h-[calc(100vh-80px)] mobile:top-2 mobile:bottom-[64px] mobile:max-h-[calc(100dvh-76px)]',
           )}
           style={
             isDocked
-              ? (topClearance > MINI_BAR_CLEARANCE ? { top: topClearance } : undefined)
+              ? (bottomClearance > MINI_BAR_CLEARANCE ? { bottom: bottomClearance } : undefined)
               : {
                   left: pos.x,
-                  top: Math.max(topClearance, pos.y),
+                  top: Math.max(STUDIO_TOP_MARGIN, pos.y),
                   width: size.width,
                   height: size.height,
                 }
@@ -458,20 +481,20 @@ export default function DevTools({
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
           >
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 shrink-0">
               <PixelIcon glyph="key" size={14} className="text-gold shrink-0" />
-              <span className="pf-accent text-sm font-bold text-gold whitespace-nowrap">QA STUDIO</span>
-              <kbd className="px-1.5 py-0.5 text-2xs bg-surface border border-line text-text-dim pf-accent shrink-0">
+              <span className="pf-accent text-sm font-bold text-gold shrink-0 whitespace-nowrap">QA STUDIO</span>
+              <kbd className="px-1.5 py-0.5 text-2xs bg-surface border border-line text-text-dim pf-accent shrink-0 mobile:hidden">
                 F9
               </kbd>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1 justify-end">
               <TextInput
                 compact="sm"
                 value={query}
                 placeholder="기능 검색"
                 aria-label="테스트 스튜디오 검색"
-                className="w-44 mobile:w-28"
+                className="min-w-0 flex-1 max-w-[200px] mobile:max-w-[140px]"
                 onChange={e => setQuery(e.target.value)}
               />
               {hasQuery && (
@@ -482,17 +505,19 @@ export default function DevTools({
                   tone="dim"
                   boxed
                   aria-label="지우기"
-                  className="min-h-[26px] min-w-[26px] px-1 border-line hover:border-accent hover:text-text"
+                  className="min-h-[26px] min-w-[26px] px-1 border-line hover:border-accent hover:text-text shrink-0"
                   onClick={() => setQuery('')}
                 />
               )}
               <DevChipButton
+                className="mobile:hidden shrink-0"
                 onClick={() => setModeAndSave(isDocked ? 'studio' : 'dock-right')}
               >
                 {isDocked ? '중앙 창' : '우측 도킹'}
               </DevChipButton>
               <DevChipButton
                 variant="ghost"
+                className="shrink-0"
                 onClick={() => setModeAndSave('mini')}
               >
                 미니 바
@@ -522,7 +547,7 @@ export default function DevTools({
                       className={cx(
                         'justify-start gap-2 px-2.5 py-2 w-full text-xs whitespace-nowrap',
                         active
-                          ? 'bg-surface-2 border-l-2 border-l-gold border-gold/50 text-gold font-bold'
+                          ? 'border-gold bg-surface-2 text-gold font-bold'
                           : 'bg-bg border-transparent text-text/85 font-medium hover:bg-surface-2/60 hover:text-text',
                         hasQuery && !matched && 'opacity-45',
                       )}
@@ -560,7 +585,7 @@ export default function DevTools({
                     : !latestLog
                       ? 'bg-line'
                       : latestLog.ok
-                        ? 'bg-special'
+                        ? 'bg-accent'
                         : 'bg-danger',
                 )}
               />
@@ -627,7 +652,7 @@ export default function DevTools({
                       >
                         <span
                           aria-hidden="true"
-                          className={cx('mt-1.5 w-1.5 h-1.5 shrink-0', entry.ok ? 'bg-special' : 'bg-danger')}
+                          className={cx('mt-1.5 w-1.5 h-1.5 shrink-0', entry.ok ? 'bg-accent' : 'bg-danger')}
                         />
                         <span>{entry.text}</span>
                       </li>
