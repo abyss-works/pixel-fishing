@@ -254,6 +254,14 @@ function sendDomainFail(res: Res, error: string, msg: string): void {
   res.status(200).json({ ok: false, error, msg } satisfies DevQaResponse);
 }
 
+function sendSandboxGuildFail(res: Res, error: 'no-guild' | 'not-sandbox-guild'): void {
+  sendDomainFail(
+    res,
+    error,
+    error === 'no-guild' ? '소속 길드가 없습니다.' : '본인 샌드박스 길드에서만 변경할 수 있습니다.',
+  );
+}
+
 export default async function handler(req: Req, res: Res): Promise<void> {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
@@ -684,13 +692,17 @@ async function route(req: Req, res: Res): Promise<void> {
       const count = body.count;
       if (!isFiniteNumber(count)) throw new ApiError(400, 'bad-request');
       const botIds = await ensureBots(db, 9);
-      const changed = await devAddDummyGuildMembers(withTransaction, uid, botIds, count);
+      const outcome = await devAddDummyGuildMembers(withTransaction, uid, botIds, count);
+      if (!outcome.ok) {
+        sendSandboxGuildFail(res, outcome.error);
+        return;
+      }
       sendOk(res, {
         ok: true,
         msg: count >= 0
-          ? `더미 길드원 ${changed}명을 추가했습니다.`
-          : `더미 길드원 ${changed}명을 제거했습니다.`,
-        data: { changed },
+          ? `더미 길드원 ${outcome.changed}명을 추가했습니다.`
+          : `더미 길드원 ${outcome.changed}명을 제거했습니다.`,
+        data: { changed: outcome.changed },
       });
       return;
     }
@@ -699,11 +711,15 @@ async function route(req: Req, res: Res): Promise<void> {
       const count = body.count;
       if (!isFiniteNumber(count)) throw new ApiError(400, 'bad-request');
       const botIds = await ensureBots(db, 9);
-      const seeded = await devSeedGuildJoinRequests(db, uid, botIds, count);
+      const outcome = await devSeedGuildJoinRequests(withTransaction, uid, botIds, count);
+      if (!outcome.ok) {
+        sendSandboxGuildFail(res, outcome.error);
+        return;
+      }
       sendOk(res, {
         ok: true,
-        msg: `길드 가입 신청 ${seeded}건을 생성했습니다.`,
-        data: { count: seeded },
+        msg: `길드 가입 신청 ${outcome.count}건을 생성했습니다.`,
+        data: { count: outcome.count },
       });
       return;
     }
@@ -711,15 +727,15 @@ async function route(req: Req, res: Res): Promise<void> {
     case 'guild.setLevel': {
       const level = body.level;
       if (!isFiniteNumber(level)) throw new ApiError(400, 'bad-request');
-      const result = await devSetGuildLevel(db, uid, level);
-      if (result.level === 0) {
-        sendDomainFail(res, 'no-guild', '소속 길드가 없습니다.');
+      const outcome = await devSetGuildLevel(withTransaction, uid, level);
+      if (!outcome.ok) {
+        sendSandboxGuildFail(res, outcome.error);
         return;
       }
       sendOk(res, {
         ok: true,
-        msg: `길드 레벨을 Lv.${result.level}로 설정했습니다.`,
-        data: result,
+        msg: `길드 레벨을 Lv.${outcome.level}로 설정했습니다.`,
+        data: { level: outcome.level, total: outcome.total },
       });
       return;
     }
@@ -727,22 +743,21 @@ async function route(req: Req, res: Res): Promise<void> {
     case 'guild.setBonuses': {
       const rank = body.rank;
       if (!isFiniteNumber(rank)) throw new ApiError(400, 'bad-request');
-      const gid = await guildIdOf(db, uid);
-      if (!gid) {
-        sendDomainFail(res, 'no-guild', '소속 길드가 없습니다.');
+      const outcome = await devSetGuildBonusRanks(withTransaction, uid, rank);
+      if (!outcome.ok) {
+        sendSandboxGuildFail(res, outcome.error);
         return;
       }
-      await devSetGuildBonusRanks(db, uid, rank);
       sendOk(res, {
         ok: true,
-        msg: `길드 보너스 단계를 ${Math.floor(rank)}단계로 설정했습니다.`,
-        data: { rank: Math.floor(rank) },
+        msg: `길드 보너스 단계를 ${outcome.rank}단계로 설정했습니다.`,
+        data: { rank: outcome.rank },
       });
       return;
     }
 
     case 'guild.resetLimits': {
-      await devResetGuildDailyLimits(db, uid, today);
+      await withTransaction(tx => devResetGuildDailyLimits(tx, uid, today));
       await devSetGuildEnhanceResetCount(db, uid, 0);
       sendOk(res, {
         ok: true,
@@ -753,15 +768,15 @@ async function route(req: Req, res: Res): Promise<void> {
 
     case 'guild.createInvite': {
       const expired = body.expired === true;
-      const invite = await devCreateTestInvite(db, uid, expired);
-      if (!invite) {
-        sendDomainFail(res, 'no-guild', '소속 길드가 없어 초대 키를 만들 수 없습니다.');
+      const outcome = await devCreateTestInvite(withTransaction, uid, expired);
+      if (!outcome.ok) {
+        sendSandboxGuildFail(res, outcome.error);
         return;
       }
       sendOk(res, {
         ok: true,
         msg: expired ? '만료된 테스트 초대 키를 발급했습니다.' : '유효한 테스트 초대 키를 발급했습니다.',
-        data: { code: invite.code, key: invite.key, expired },
+        data: { code: outcome.code, key: outcome.key, expired },
       });
       return;
     }
@@ -856,7 +871,7 @@ async function route(req: Req, res: Res): Promise<void> {
       const botIds = (typedAction === 'seedAlmost' || typedAction === 'seedComplete')
         ? await ensureBots(db, 9)
         : [];
-      const result = await devManageEvent(db, uid, botIds, typedKind, typedAction, nowISO);
+      const result = await devManageEvent(withTransaction, uid, botIds, typedKind, typedAction, nowISO);
       sendOk(res, {
         ok: true,
         msg: result.msg,

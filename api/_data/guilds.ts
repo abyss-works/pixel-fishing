@@ -898,6 +898,26 @@ function isDevFixtureGuildId(id: string): boolean {
   return DEV_PUBLIC_GUILD_IDS.includes(id) || id.startsWith('d3700001-') || id.startsWith('d3700002-');
 }
 
+/** 호출자가 소유한 샌드박스 길드인지 판별한다 */
+function isOwnedSandboxGuildId(uid: string, guildId: string): boolean {
+  return guildId === sandboxGuildIdFor(uid, 'member') || guildId === sandboxGuildIdFor(uid, 'leader');
+}
+
+export type DevSandboxGuildError = 'no-guild' | 'not-sandbox-guild';
+
+/** 호출자의 활성 길드가 본인 소유 샌드박스 길드인지 확인하고 길드 행을 잠근다 */
+async function lockOwnedSandboxGuild(
+  tx: Executor,
+  uid: string,
+): Promise<{ ok: true; guildId: string; members: GuildActor[] } | { ok: false; error: DevSandboxGuildError }> {
+  const guildId = await guildIdOf(tx, uid);
+  if (!guildId) return { ok: false, error: 'no-guild' };
+  if (!isOwnedSandboxGuildId(uid, guildId)) return { ok: false, error: 'not-sandbox-guild' };
+  const members = await lockMembers(tx, guildId);
+  if (!members?.some(m => m.uid === uid)) return { ok: false, error: 'no-guild' };
+  return { ok: true, guildId, members };
+}
+
 /** 개발용 길드 행을 고정 UUID로 삽입하며 이름 충돌 시 대체 이름으로 전환해 기존 길드를 보존한다 */
 async function insertDevGuildRow(
   db: Executor,
@@ -1156,28 +1176,27 @@ export async function devJoinSandboxGuild(
   });
 }
 
-/** 현재 활성 길드에 더미 길드원을 추가하거나(양수) 제거한다(음수). 길드 행 잠금 안에서 10명 상한을 준수한다 */
+/** 현재 활성 샌드박스 길드에 더미 길드원을 추가하거나(양수) 제거한다(음수). 길드 행 잠금 안에서 10명 상한을 준수한다 */
 export async function devAddDummyGuildMembers(
   withTransaction: Tx,
   uid: string,
   botIds: string[],
   count: number,
-): Promise<number> {
-  if (!Number.isFinite(count) || Math.trunc(count) === 0) return 0;
-  const uniqueBots = [...new Set(botIds.filter(id => id !== uid))];
-  if (uniqueBots.length === 0) return 0;
-
+): Promise<{ ok: true; changed: number } | { ok: false; error: DevSandboxGuildError }> {
   return withTransaction(async tx => {
-    const guildId = await guildIdOf(tx, uid);
-    if (!guildId) return 0;
-    const members = await lockMembers(tx, guildId);
-    if (!members?.some(m => m.uid === uid)) return 0;
+    const locked = await lockOwnedSandboxGuild(tx, uid);
+    if (!locked.ok) return locked;
+
+    const { guildId, members } = locked;
+    if (!Number.isFinite(count) || Math.trunc(count) === 0) return { ok: true, changed: 0 };
+    const uniqueBots = [...new Set(botIds.filter(id => id !== uid))];
+    if (uniqueBots.length === 0) return { ok: true, changed: 0 };
     const nowISO = new Date().toISOString();
 
     if (count > 0) {
       const slots = Math.max(0, GUILD_MAX_MEMBERS - members.length);
       const want = Math.min(slots, Math.floor(count));
-      if (want <= 0) return 0;
+      if (want <= 0) return { ok: true, changed: 0 };
 
       let added = 0;
       for (const botId of uniqueBots) {
@@ -1186,7 +1205,7 @@ export async function devAddDummyGuildMembers(
         await addMember(tx, guildId, botId, nowISO);
         added++;
       }
-      return added;
+      return { ok: true, changed: added };
     }
 
     const removeLimit = Math.abs(Math.trunc(count));
@@ -1199,7 +1218,7 @@ export async function devAddDummyGuildMembers(
         and user_id = any(${uuidArray(uniqueBots)})
       order by joined_at desc, user_id desc
       limit ${removeLimit}`);
-    if (victims.length === 0) return 0;
+    if (victims.length === 0) return { ok: true, changed: 0 };
 
     const victimIds = victims.map(v => v.uid);
     await tx.execute(sql`update public.guild_members set left_at = ${at(nowISO)}
@@ -1208,111 +1227,133 @@ export async function devAddDummyGuildMembers(
       where guild_id = ${guildId} and user_id = any(${uuidArray(victimIds)})`);
     await tx.execute(sql`delete from public.guild_invite_keys
       where guild_id = ${guildId} and user_id = any(${uuidArray(victimIds)})`);
-    return victimIds.length;
+    return { ok: true, changed: victimIds.length };
   });
 }
 
-/** 현재 활성 길드에 비소속 더미 봇의 가입 신청을 최대 count건 시딩한다 */
+/** 현재 활성 샌드박스 길드에 비소속 더미 봇의 가입 신청을 최대 count건 시딩한다 */
 export async function devSeedGuildJoinRequests(
-  db: Executor,
+  withTransaction: Tx,
   uid: string,
   botIds: string[],
   count: number,
-): Promise<number> {
-  const guildId = await guildIdOf(db, uid);
-  const want = Number.isFinite(count) ? Math.floor(count) : 0;
-  if (!guildId || want <= 0) return 0;
+): Promise<{ ok: true; count: number } | { ok: false; error: DevSandboxGuildError }> {
+  return withTransaction(async tx => {
+    const locked = await lockOwnedSandboxGuild(tx, uid);
+    if (!locked.ok) return locked;
 
-  const uniqueBots = [...new Set(botIds.filter(id => id !== uid))];
-  const free = await freeBotIds(db, uniqueBots);
-  if (free.length === 0) return 0;
+    const { guildId } = locked;
+    const want = Number.isFinite(count) ? Math.floor(count) : 0;
+    if (want <= 0) return { ok: true, count: 0 };
 
-  const { rows: existing } = await db.execute<{ uid: string }>(sql`
-    select user_id::text as uid from public.guild_join_requests
-    where guild_id = ${guildId} and user_id = any(${uuidArray(free)})`);
-  const existingSet = new Set(existing.map(r => r.uid));
-  const ordered = [
-    ...free.filter(id => !existingSet.has(id)),
-    ...free.filter(id => existingSet.has(id)),
-  ].slice(0, want);
+    const uniqueBots = [...new Set(botIds.filter(id => id !== uid))];
+    const free = await freeBotIds(tx, uniqueBots);
+    if (free.length === 0) return { ok: true, count: 0 };
 
-  const nowISO = new Date().toISOString();
-  for (const botId of ordered) {
-    await db.execute(sql`insert into public.guild_join_requests (user_id, guild_id, created_at)
-      values (${botId}, ${guildId}, ${at(nowISO)})
-      on conflict (user_id) do update set guild_id = excluded.guild_id, created_at = excluded.created_at`);
-  }
-  return ordered.length;
+    const { rows: existing } = await tx.execute<{ uid: string }>(sql`
+      select user_id::text as uid from public.guild_join_requests
+      where guild_id = ${guildId} and user_id = any(${uuidArray(free)})`);
+    const existingSet = new Set(existing.map(r => r.uid));
+    const ordered = [
+      ...free.filter(id => !existingSet.has(id)),
+      ...free.filter(id => existingSet.has(id)),
+    ].slice(0, want);
+
+    const nowISO = new Date().toISOString();
+    for (const botId of ordered) {
+      await tx.execute(sql`insert into public.guild_join_requests (user_id, guild_id, created_at)
+        values (${botId}, ${guildId}, ${at(nowISO)})
+        on conflict (user_id) do update set guild_id = excluded.guild_id, created_at = excluded.created_at`);
+    }
+    return { ok: true, count: ordered.length };
+  });
 }
 
-/** 현재 활성 길드의 누적 기여도를 지정 레벨(1~10)의 기준값으로 맞춘다 */
+/** 현재 활성 샌드박스 길드의 누적 기여도를 지정 레벨(1~10)의 기준값으로 맞춘다 */
 export async function devSetGuildLevel(
-  db: Executor,
+  withTransaction: Tx,
   uid: string,
   level: number,
-): Promise<{ level: number; total: number }> {
-  const guildId = await guildIdOf(db, uid);
-  if (!guildId) return { level: 0, total: 0 };
+): Promise<{ ok: true; level: number; total: number } | { ok: false; error: DevSandboxGuildError }> {
+  return withTransaction(async tx => {
+    const locked = await lockOwnedSandboxGuild(tx, uid);
+    if (!locked.ok) return locked;
 
-  const clamped = Math.max(1, Math.min(GUILD_MAX_LEVEL, Math.floor(Number.isFinite(level) ? level : 1)));
-  const total = GUILD_LEVEL_FLOORS[clamped - 1];
+    const { guildId } = locked;
+    const clamped = Math.max(1, Math.min(GUILD_MAX_LEVEL, Math.floor(Number.isFinite(level) ? level : 1)));
+    const total = GUILD_LEVEL_FLOORS[clamped - 1];
 
-  await db.execute(sql`delete from public.guild_contributions where guild_id = ${guildId}`);
-  if (total > 0) {
-    await db.execute(sql`insert into public.guild_contributions (guild_id, user_id, day, fame, clears)
-      values (${guildId}, ${uid}, ${DEV_LEVEL_SENTINEL_DAY}::date, 0, ${total})`);
-  }
-  return { level: clamped, total };
+    await tx.execute(sql`delete from public.guild_contributions where guild_id = ${guildId}`);
+    if (total > 0) {
+      await tx.execute(sql`insert into public.guild_contributions (guild_id, user_id, day, fame, clears)
+        values (${guildId}, ${uid}, ${DEV_LEVEL_SENTINEL_DAY}::date, 0, ${total})`);
+    }
+    return { ok: true, level: clamped, total };
+  });
 }
 
-/** 현재 활성 길드의 5대 보너스 기본 단계를 일괄 설정한다(rank <= 1이면 행 정리) */
-export async function devSetGuildBonusRanks(db: Executor, uid: string, rank: number): Promise<void> {
-  const guildId = await guildIdOf(db, uid);
-  if (!guildId) return;
+/** 현재 활성 샌드박스 길드의 5대 보너스 기본 단계를 일괄 설정한다(rank <= 1이면 행 정리) */
+export async function devSetGuildBonusRanks(
+  withTransaction: Tx,
+  uid: string,
+  rank: number,
+): Promise<{ ok: true; rank: number } | { ok: false; error: DevSandboxGuildError }> {
+  return withTransaction(async tx => {
+    const locked = await lockOwnedSandboxGuild(tx, uid);
+    if (!locked.ok) return locked;
 
-  const clamped = Math.min(GUILD_BONUS_MAX_RANK, Math.floor(Number.isFinite(rank) ? rank : 1));
-  if (clamped <= 1) {
-    await db.execute(sql`delete from public.guild_bonuses where guild_id = ${guildId}`);
-    return;
-  }
+    const { guildId } = locked;
+    const clamped = Math.max(0, Math.min(GUILD_BONUS_MAX_RANK, Math.floor(Number.isFinite(rank) ? rank : 1)));
+    if (clamped <= 1) {
+      await tx.execute(sql`delete from public.guild_bonuses where guild_id = ${guildId}`);
+      return { ok: true, rank: clamped };
+    }
 
-  await db.execute(sql`insert into public.guild_bonuses (guild_id, bonus, rank, pool)
-    select ${guildId}::uuid, b, ${clamped}::smallint, 0::bigint
-    from unnest(${textArray(GUILD_BONUS_IDS)}) as b
-    on conflict (guild_id, bonus) do update set rank = excluded.rank, pool = 0`);
+    await tx.execute(sql`insert into public.guild_bonuses (guild_id, bonus, rank, pool)
+      select ${guildId}::uuid, b, ${clamped}::smallint, 0::bigint
+      from unnest(${textArray(GUILD_BONUS_IDS)}) as b
+      on conflict (guild_id, bonus) do update set rank = excluded.rank, pool = 0`);
+    return { ok: true, rank: clamped };
+  });
 }
 
-/** 오늘 날짜의 개인 기여 행을 지우고 활성 길드의 이름 변경 제한 시각을 초기화한다 */
-export async function devResetGuildDailyLimits(db: Executor, uid: string, today: string): Promise<void> {
-  await db.execute(sql`delete from public.guild_contributions where user_id = ${uid} and day = ${today}::date`);
-  const guildId = await guildIdOf(db, uid);
-  if (guildId) {
-    await db.execute(sql`update public.guilds set renamed_at = null where id = ${guildId}`);
+/** 오늘 날짜의 본인 샌드박스 길드 기여 행을 지우고 활성 샌드박스 길드의 이름 변경 제한 시각을 초기화한다 */
+export async function devResetGuildDailyLimits(tx: Executor, uid: string, today: string): Promise<void> {
+  const ownedIds = [sandboxGuildIdFor(uid, 'member'), sandboxGuildIdFor(uid, 'leader')];
+  await tx.execute(sql`delete from public.guild_contributions
+    where user_id = ${uid} and day = ${today}::date and guild_id = any(${uuidArray(ownedIds)})`);
+  const guildId = await guildIdOf(tx, uid);
+  if (guildId && isOwnedSandboxGuildId(uid, guildId)) {
+    await tx.execute(sql`select 1 from public.guilds where id = ${guildId} for update`);
+    await tx.execute(sql`update public.guilds set renamed_at = null where id = ${guildId}`);
   }
 }
 
-/** 현재 활성 길드에 유효(또는 만료) 테스트 초대 키를 발급한다 */
+/** 현재 활성 샌드박스 길드에 유효(또는 만료) 테스트 초대 키를 발급한다 */
 export async function devCreateTestInvite(
-  db: Executor,
+  withTransaction: Tx,
   uid: string,
   expired = false,
-): Promise<{ code: string; key: string } | null> {
-  const { rows: [g] } = await db.execute<{ id: string; code: string }>(sql`
-    select g.id::text as id, g.code
-    from public.guild_members m
-    join public.guilds g on g.id = m.guild_id
-    where m.user_id = ${uid} and m.left_at is null`);
-  if (!g) return null;
+): Promise<{ ok: true; code: string; key: string } | { ok: false; error: DevSandboxGuildError }> {
+  return withTransaction(async tx => {
+    const locked = await lockOwnedSandboxGuild(tx, uid);
+    if (!locked.ok) return locked;
 
-  const key = randomBytes(16).toString('base64url');
-  const keyHash = createHash('sha256').update(key).digest('hex');
-  const createdAtISO = expired
-    ? new Date(Date.now() - GUILD_INVITE_KEY_TTL_MS - 3_600_000).toISOString()
-    : new Date().toISOString();
+    const { guildId } = locked;
+    const { rows: [g] } = await tx.execute<{ code: string }>(sql`
+      select code from public.guilds where id = ${guildId}`);
+    if (!g) return { ok: false, error: 'no-guild' };
 
-  await db.execute(sql`insert into public.guild_invite_keys (guild_id, user_id, key_hash, created_at)
-    values (${g.id}, ${uid}, ${keyHash}, ${at(createdAtISO)})`);
-  return { code: g.code, key };
+    const key = randomBytes(16).toString('base64url');
+    const keyHash = createHash('sha256').update(key).digest('hex');
+    const createdAtISO = expired
+      ? new Date(Date.now() - GUILD_INVITE_KEY_TTL_MS - 3_600_000).toISOString()
+      : new Date().toISOString();
+
+    await tx.execute(sql`insert into public.guild_invite_keys (guild_id, user_id, key_hash, created_at)
+      values (${guildId}, ${uid}, ${keyHash}, ${at(createdAtISO)})`);
+    return { ok: true, code: g.code, key };
+  });
 }
 
 /** 계정 완전 초기화용 — 활성·과거 길드 소속, 가입 신청, 자유 강화, 초대 키를 정리한다 */

@@ -6,6 +6,7 @@ import type { Executor } from '../_db/client.js';
 import { FORTUNE_CATALOG, fortuneScoreOf } from '../../src/game/rules/fortune.js';
 import type { DailyFortune, FortuneKind } from '../../src/game/rules/fortune.js';
 import { gameDayOf } from '../../src/game/rules/time.js';
+import { textArray, uuidArray } from './json.js';
 
 export interface FortuneDiscoveredEntry {
   kind: FortuneKind;
@@ -183,4 +184,62 @@ export async function devClearFortunes(db: Executor, uid: string): Promise<void>
 /** 개발 전용 — 사용자의 지정 게임 날짜 운세 이력 행 삭제 */
 export async function devClearTodayFortune(db: Executor, uid: string, today: string): Promise<void> {
   await db.execute(sql`delete from public.daily_fortunes where user_id = ${uid} and day = ${today}`);
+}
+
+/** 개발 전용 — 행운왕(draw) 테스트 이벤트의 단계별 출석·점수와 더미 응모자 운세를 시딩한다 */
+export async function devSeedDrawEventFortunes(
+  db: Executor,
+  uid: string,
+  botIds: readonly string[],
+  days: readonly string[],
+  complete: boolean,
+  nowISO: string,
+): Promise<{ attendedDays: number; totalDays: number }> {
+  const today = gameDayOf(nowISO);
+  const visible = [...new Set(days.filter(d => d <= today))].sort();
+  const visibleDays = visible.length > 0 ? visible : [today];
+  const dummies = [...new Set(botIds.filter(id => id !== uid))].slice(0, 4);
+
+  await db.execute(sql`delete from public.daily_fortunes
+    where user_id = any(${uuidArray([uid, ...dummies])})
+      and day = any(${textArray(visibleDays)})`);
+
+  const highCatalog = FORTUNE_CATALOG.filter(e => e.index === 5);
+  const midCatalog = FORTUNE_CATALOG.filter(e => e.index === 3);
+
+  const uidDays = complete
+    ? visibleDays
+    : (visibleDays.length > 1 ? visibleDays.slice(0, visibleDays.length - 1) : visibleDays);
+  const uidPool = complete ? highCatalog : FORTUNE_CATALOG;
+  const uidRows = uidDays.map((day, i) => {
+    const entry = uidPool[i % uidPool.length];
+    return {
+      day,
+      kind: entry.kind,
+      index: entry.index,
+      score: fortuneScoreOf({ day, kind: entry.kind, index: entry.index }, uid),
+    };
+  });
+  await upsertDevFortunes(db, uid, uidRows);
+
+  const botCompleteDays = visibleDays.length > 1 ? visibleDays.slice(0, visibleDays.length - 1) : visibleDays;
+  for (let bIdx = 0; bIdx < dummies.length; bIdx++) {
+    const botId = dummies[bIdx];
+    const botDays = complete
+      ? botCompleteDays
+      : visibleDays.slice(0, Math.min(visibleDays.length, Math.max(1, visibleDays.length - (bIdx % 2 === 0 ? 1 : 2))));
+    const botPool = complete ? midCatalog : FORTUNE_CATALOG;
+    const botRows = botDays.map((day, i) => {
+      const entry = botPool[(bIdx * 3 + i) % botPool.length];
+      return {
+        day,
+        kind: entry.kind,
+        index: entry.index,
+        score: fortuneScoreOf({ day, kind: entry.kind, index: entry.index }, botId),
+      };
+    });
+    await upsertDevFortunes(db, botId, botRows);
+  }
+
+  return { attendedDays: uidDays.length, totalDays: days.length };
 }

@@ -1,5 +1,6 @@
 // 스테이징·로컬 개발 QA 샌드박스 API(/api/dev/qa) 실제 Postgres 통합 검증.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { gameDayOf } from '../src/game/rules/time.js';
 import { ensureDevDummyUsers } from './_data/account.js';
 import { database } from './_db/client.js';
 import type { DevQaResponse } from './devQa.js';
@@ -543,6 +544,194 @@ describe('POST /api/dev/qa 픽스처 소유권 격리 및 더미 계정 충돌 �
       expect(row.email).toBe(collidingEmail);
     } finally {
       await env.client.query(`delete from auth.users where id = $1::uuid`, [collidingId]);
+    }
+  });
+
+  it('비샌드박스 일반 길드 소속 사용자의 길드 변경 보조 명령은 not-sandbox-guild로 차단하고 일반 길드를 보존한다', async () => {
+    const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-non-sandbox@example.test' });
+    let realGuildId: string | null = null;
+
+    try {
+      const inserted = (await env.client.query<{ id: string }>(
+        `insert into public.guilds (name, code, join_mode)
+         values ('일반길드보존', 'REALG002', 'approval')
+         returning id::text as id`,
+      )).rows[0];
+      realGuildId = inserted.id;
+      await env.client.query(
+        `insert into public.guild_members (guild_id, user_id, role) values ($1::uuid, $2::uuid, 'leader')`,
+        [realGuildId, uid],
+      );
+
+      const ops = [
+        { op: 'guild.setLevel', level: 5 },
+        { op: 'guild.setBonuses', rank: 3 },
+        { op: 'guild.addDummyMembers', count: 2 },
+        { op: 'guild.seedRequests', count: 2 },
+        { op: 'guild.createInvite', expired: false },
+      ];
+      for (const payload of ops) {
+        const res = await callQa(payload, { token: userToken(uid) });
+        expect(res.status, payload.op).toBe(200);
+        expect(res.body.ok, payload.op).toBe(false);
+        if (!res.body.ok) {
+          expect(res.body.error, payload.op).toBe('not-sandbox-guild');
+        }
+      }
+
+      const counts = (await env.client.query<{
+        contrib: number;
+        bonuses: number;
+        members: number;
+        requests: number;
+        invites: number;
+      }>(
+        `select
+           (select count(*)::int from public.guild_contributions where guild_id = $1::uuid) as contrib,
+           (select count(*)::int from public.guild_bonuses where guild_id = $1::uuid) as bonuses,
+           (select count(*)::int from public.guild_members where guild_id = $1::uuid and left_at is null) as members,
+           (select count(*)::int from public.guild_join_requests where guild_id = $1::uuid) as requests,
+           (select count(*)::int from public.guild_invite_keys where guild_id = $1::uuid) as invites`,
+        [realGuildId],
+      )).rows[0];
+      expect(counts).toEqual({ contrib: 0, bonuses: 0, members: 1, requests: 0, invites: 0 });
+    } finally {
+      if (realGuildId) {
+        await env.client.query(`delete from public.guilds where id = $1::uuid`, [realGuildId]);
+      }
+    }
+  });
+
+  it('trio seedComplete 직후 end는 starts_at <= completed_at < ends_at를 유지하고, 반복 시딩 시 starts_at을 유지하며, 종료 후 재시딩은 이전 완료를 비운다', async () => {
+    const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-trio-timing@example.test' });
+    const qaId = 'qa-trio';
+
+    try {
+      const firstSeed = await callQa({ op: 'events.manage', kind: 'trio', action: 'seedComplete' }, { token: userToken(uid) });
+      expect(firstSeed.status).toBe(200);
+      expect(firstSeed.body.ok).toBe(true);
+
+      const firstEv = (await env.client.query<{ starts_at: Date; ends_at: Date }>(
+        `select starts_at, ends_at from public.live_events where id = $1`,
+        [qaId],
+      )).rows[0];
+
+      await new Promise(resolve => setTimeout(resolve, 15));
+
+      const secondSeed = await callQa({ op: 'events.manage', kind: 'trio', action: 'seedComplete' }, { token: userToken(uid) });
+      expect(secondSeed.status).toBe(200);
+      expect(secondSeed.body.ok).toBe(true);
+
+      const secondEv = (await env.client.query<{ starts_at: Date }>(
+        `select starts_at from public.live_events where id = $1`,
+        [qaId],
+      )).rows[0];
+      expect(secondEv.starts_at.getTime()).toBe(firstEv.starts_at.getTime());
+
+      const endRes = await callQa({ op: 'events.manage', kind: 'trio', action: 'end' }, { token: userToken(uid) });
+      expect(endRes.status).toBe(200);
+      expect(endRes.body.ok).toBe(true);
+
+      const endedEv = (await env.client.query<{ starts_at: Date; ends_at: Date }>(
+        `select starts_at, ends_at from public.live_events where id = $1`,
+        [qaId],
+      )).rows[0];
+      const progAfterEnd = (await env.client.query<{ completed_at: Date | null; updated_at: Date; counts: Record<string, number> }>(
+        `select completed_at, updated_at, counts from public.event_trio_progress where event_id = $1 and user_id = $2::uuid`,
+        [qaId, uid],
+      )).rows[0];
+
+      expect(progAfterEnd.completed_at).not.toBeNull();
+      expect(progAfterEnd.completed_at!.getTime()).toBeGreaterThanOrEqual(endedEv.starts_at.getTime());
+      expect(progAfterEnd.completed_at!.getTime()).toBeLessThan(endedEv.ends_at.getTime());
+      expect(progAfterEnd.updated_at.getTime()).toBeLessThan(endedEv.ends_at.getTime());
+      for (const [k, v] of Object.entries(progAfterEnd.counts)) {
+        if (k.endsWith(':at')) {
+          expect(v).toBeLessThan(endedEv.ends_at.getTime());
+        }
+      }
+
+      // 종료된 상태에서 seedAlmost 호출 시 이전 완료 상태가 정리되고 새 활성 이벤트로 열려야 한다
+      const reopenRes = await callQa({ op: 'events.manage', kind: 'trio', action: 'seedAlmost' }, { token: userToken(uid) });
+      expect(reopenRes.status).toBe(200);
+      expect(reopenRes.body.ok).toBe(true);
+
+      const reopenedEv = (await env.client.query<{ ends_at: Date; active: boolean }>(
+        `select ends_at, active from public.live_events where id = $1`,
+        [qaId],
+      )).rows[0];
+      expect(reopenedEv.active).toBe(true);
+      expect(reopenedEv.ends_at.getTime()).toBeGreaterThan(Date.now());
+
+      const reopenedProg = (await env.client.query<{ completed_at: Date | null }>(
+        `select completed_at from public.event_trio_progress where event_id = $1 and user_id = $2::uuid`,
+        [qaId, uid],
+      )).rows[0];
+      expect(reopenedProg.completed_at).toBeNull();
+    } finally {
+      await env.client.query(`delete from public.event_trio_progress where event_id = $1`, [qaId]);
+      await env.client.query(`delete from public.event_draws where event_id = $1`, [qaId]);
+      await env.client.query(`delete from public.live_events where id = $1`, [qaId]);
+    }
+  });
+
+  it('행운왕(draw) seedAlmost는 오늘 제외 부분 출석, seedComplete는 오늘 포함 전일 만근 출석과 더미 응모자를 구분 시딩한다', async () => {
+    const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-draw-seed@example.test' });
+    const qaId = 'qa-draw';
+    const today = gameDayOf(new Date().toISOString());
+    const botIds = Array.from({ length: 9 }, (_, i) => `00000000-0000-4000-8000-0000000001${String(i + 1).padStart(2, '0')}`);
+
+    try {
+      const almostRes = await callQa({ op: 'events.manage', kind: 'draw', action: 'seedAlmost' }, { token: userToken(uid) });
+      expect(almostRes.status).toBe(200);
+      expect(almostRes.body.ok).toBe(true);
+
+      const drawEv = (await env.client.query<{ config: { days?: string[] } }>(
+        `select config from public.live_events where id = $1`,
+        [qaId],
+      )).rows[0];
+      const eventDays = drawEv.config.days ?? [];
+      expect(eventDays.length).toBeGreaterThanOrEqual(5);
+      expect(eventDays).toContain(today);
+
+      const almostMyDays = (await env.client.query<{ day: string }>(
+        `select day from public.daily_fortunes where user_id = $1::uuid and day = any($2::text[]) order by day`,
+        [uid, eventDays],
+      )).rows.map(r => r.day);
+      expect(almostMyDays).toHaveLength(eventDays.length - 1);
+      expect(almostMyDays).not.toContain(today);
+
+      const almostDummyCnt = (await env.client.query<{ c: number }>(
+        `select count(*)::int as c from public.daily_fortunes where user_id = any($1::uuid[]) and day = any($2::text[])`,
+        [botIds, eventDays],
+      )).rows[0].c;
+      expect(almostDummyCnt).toBeGreaterThan(0);
+
+      const completeRes = await callQa({ op: 'events.manage', kind: 'draw', action: 'seedComplete' }, { token: userToken(uid) });
+      expect(completeRes.status).toBe(200);
+      expect(completeRes.body.ok).toBe(true);
+
+      const completeMyRows = (await env.client.query<{ day: string; index: number }>(
+        `select day, index from public.daily_fortunes where user_id = $1::uuid and day = any($2::text[]) order by day`,
+        [uid, eventDays],
+      )).rows;
+      expect(completeMyRows).toHaveLength(eventDays.length);
+      expect(completeMyRows.map(r => r.day)).toContain(today);
+      expect(completeMyRows.every(r => Number(r.index) === 5)).toBe(true);
+
+      const completeDummyStats = (await env.client.query<{ user_id: string; c: number; max_idx: number }>(
+        `select user_id::text as user_id, count(*)::int as c, max(index)::int as max_idx
+         from public.daily_fortunes
+         where user_id = any($1::uuid[]) and day = any($2::text[])
+         group by user_id`,
+        [botIds, eventDays],
+      )).rows;
+      expect(completeDummyStats.length).toBeGreaterThan(0);
+      expect(completeDummyStats.every(r => r.c === eventDays.length - 1 && r.max_idx === 3)).toBe(true);
+    } finally {
+      await env.client.query(`delete from public.daily_fortunes where user_id = any($1::uuid[])`, [[uid, ...botIds]]);
+      await env.client.query(`delete from public.event_draws where event_id = $1`, [qaId]);
+      await env.client.query(`delete from public.live_events where id = $1`, [qaId]);
     }
   });
 });
