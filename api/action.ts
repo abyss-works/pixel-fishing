@@ -812,13 +812,13 @@ async function route(req: Req, res: Res): Promise<void> {
     if (!settled || settled.catches === 0) {
       if (settled) {
         const durationMs = Math.max(0, Math.round(performance.now() - idleSettleStartMs));
-        await recordIdleSettleMetrics({
+        afterResponse(recordIdleSettleMetrics({
           runs: 1,
           durationMs,
           catches: 0,
           bagSize: state.bag.length,
           budgetSplit: false,
-        });
+        }).catch(() => {}));
         if (durationMs >= IDLE_SETTLE_SLOW_LOG_MS) {
           console.warn('[idle-settle]', {
             action: action.type,
@@ -1227,13 +1227,13 @@ async function route(req: Req, res: Res): Promise<void> {
     }
     const durationMs = Math.max(0, Math.round(performance.now() - idleSettled.startPerfMs));
     const bagSize = idleSettled.result.nextState.bag.length;
-    await recordIdleSettleMetrics({
+    afterResponse(recordIdleSettleMetrics({
       runs: 1,
       durationMs,
       catches: idleSettled.result.catches,
       bagSize,
       budgetSplit: idleSettled.result.hasMore,
-    });
+    }).catch(() => {}));
     if (idleSettled.result.hasMore || durationMs >= IDLE_SETTLE_SLOW_LOG_MS) {
       console.warn('[idle-settle]', {
         action: action.type,
@@ -1445,6 +1445,14 @@ async function route(req: Req, res: Res): Promise<void> {
     res.status(200).json({ state: out.state, result: out.result, version: nextVersion });
     emitWidgetEvents();
     return;
+  }
+  if (
+    idleSettled
+    && idleSettled.result.hasMore
+    && (action.type === 'settleIdle' || action.type === 'stopIdle')
+    && action.supportsSlice !== true
+  ) {
+    throw new ApiError(426, 'version-mismatch', { body: { server: APP_VERSION } });
   }
   const patch: StatePatch = {
     version: nextVersion, baseVersion: readVersion,

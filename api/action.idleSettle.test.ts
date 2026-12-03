@@ -5,6 +5,7 @@ import type { GameState } from '../src/game/rules/logic.js';
 import { newState } from '../src/game/rules/logic.js';
 import { endedFirstCatch } from '../src/game/rules/firstCatch.js';
 import { settleIdleWindow } from '../src/game/rules/awaySettle.js';
+import { APP_VERSION } from '../src/version.js';
 import type { IdleQueueRedisLike } from './_server/idleQueue.js';
 import { settleAfterResponse } from './_server/afterResponse.js';
 
@@ -393,7 +394,7 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
 
       while (hasMore && slices < 10) {
         slices += 1;
-        const res = await callIdleAction({ type: 'settleIdle', keepActive: false });
+        const res = await callIdleAction({ type: 'settleIdle', keepActive: false, supportsSlice: true });
         expect(res.statusCode).toBe(200);
         const result = (res.body as {
           result: { catches: number; settledMs: number; hasMore?: boolean; summary?: AwaySummary };
@@ -424,6 +425,7 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
       expect(hasMore).toBe(false);
       expect(lastSummary?.catches).toBe(totalSliceCatches);
 
+      await settleAfterResponse();
       const metrics = await readIdleSettleMetrics({ env: 'local', client: mocks.redis });
       expect(metrics).toMatchObject({
         runs: slices,
@@ -457,7 +459,7 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
         updatedAtMs: startedAtMs,
       }, { env: 'local', client: mocks.redis });
 
-      const first = await callIdleAction({ type: 'stopIdle' });
+      const first = await callIdleAction({ type: 'stopIdle', supportsSlice: true });
       expect(first.statusCode).toBe(200);
       const firstResult = (first.body as {
         result: { catches: number; hasMore?: boolean; summary?: AwaySummary };
@@ -474,7 +476,7 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
       let guard = 0;
       while (!done && guard < 10) {
         guard += 1;
-        const next = await callIdleAction({ type: 'stopIdle' });
+        const next = await callIdleAction({ type: 'stopIdle', supportsSlice: true });
         expect(next.statusCode).toBe(200);
         done = (next.body as { result: { hasMore?: boolean } }).result.hasMore !== true;
       }
@@ -532,7 +534,7 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
       }, { env: 'local', client: mocks.redis });
 
       // 1차 슬라이스 커밋
-      const slice1 = await callIdleAction({ type: 'settleIdle' });
+      const slice1 = await callIdleAction({ type: 'settleIdle', supportsSlice: true });
       expect(slice1.statusCode).toBe(200);
       const r1 = (slice1.body as { result: { catches: number; hasMore?: boolean } }).result;
       expect(r1.hasMore).toBe(true);
@@ -549,7 +551,7 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
       }, { env: 'local', client: mocks.redis });
 
       // 2차 요청은 DB의 last_catch_at(= committedAfterSlice1)부터 시작하므로 [startedAtMs, committedAfterSlice1] 구간을 중복 정산하지 않는다
-      const slice2 = await callIdleAction({ type: 'settleIdle' });
+      const slice2 = await callIdleAction({ type: 'settleIdle', supportsSlice: true });
       expect(slice2.statusCode).toBe(200);
       const r2 = (slice2.body as { result: { catches: number; settledMs: number; hasMore?: boolean } }).result;
       expect(r2.catches).toBeGreaterThan(0);
@@ -687,6 +689,69 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
         catches: 0,
         settledMs: 0,
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('분할 미지원 구 클라이언트(supportsSlice 미지정)가 단일 슬라이스를 초과하면 체크포인트 커밋·큐 전진 뒤 426을 반환한다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
+    vi.useFakeTimers({ now: nowMs, toFake: ['Date'] });
+
+    try {
+      const startedAtMs = nowMs - 14 * 60 * 60 * 1000;
+      await advanceIdleQueue(UID, {
+        spotId: 'pond',
+        startedAtMs,
+        lastProcessedAtMs: startedAtMs,
+        accumulatedSummary: null,
+        updatedAtMs: startedAtMs,
+      }, { env: 'local', client: mocks.redis });
+
+      const res = await callIdleAction({ type: 'settleIdle', keepActive: false });
+      expect(res.statusCode).toBe(426);
+      expect(res.body).toEqual({ error: 'version-mismatch', server: APP_VERSION });
+
+      // DB 체크포인트와 Valkey 큐 전진은 이미 안전하게 커밋됐고 분산 잠금도 해제돼야 한다
+      expect(mocks.dbState!.commitCalls).toBe(1);
+      const committedMs = Date.parse(mocks.dbState!.lastCatchAt!);
+      expect(committedMs).toBeGreaterThan(startedAtMs);
+      const q = await readIdleQueue(UID, { env: 'local', client: mocks.redis });
+      expect(q).not.toBeNull();
+      expect(q!.lastProcessedAtMs).toBe(committedMs);
+      expect(q!.accumulatedSummary?.catches).toBeGreaterThan(0);
+
+      // 잠금이 해제돼 새 클라이언트가 이어서 정산할 수 있다
+      const followUp = await callIdleAction({ type: 'settleIdle', keepActive: false, supportsSlice: true });
+      expect(followUp.statusCode).toBe(200);
+      expect((followUp.body as { result: { catches: number; locked?: boolean } }).result.locked).toBeUndefined();
+      expect((followUp.body as { result: { catches: number } }).result.catches).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('분할 미지원 구 클라이언트(supportsSlice 미지정)라도 단일 슬라이스 내에서 완료되면 200으로 정상 응답한다', async () => {
+    const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
+    vi.useFakeTimers({ now: nowMs, toFake: ['Date'] });
+
+    try {
+      const startedAtMs = nowMs - 10 * 60 * 1000;
+      await advanceIdleQueue(UID, {
+        spotId: 'pond',
+        startedAtMs,
+        lastProcessedAtMs: startedAtMs,
+        accumulatedSummary: null,
+        updatedAtMs: startedAtMs,
+      }, { env: 'local', client: mocks.redis });
+
+      const res = await callIdleAction({ type: 'stopIdle' });
+      expect(res.statusCode).toBe(200);
+      const result = (res.body as { result: { catches: number; hasMore?: boolean } }).result;
+      expect(result.catches).toBeGreaterThan(0);
+      expect(result.hasMore).toBe(false);
+      expect(await readIdleQueue(UID, { env: 'local', client: mocks.redis })).toBeNull();
     } finally {
       vi.useRealTimers();
     }

@@ -88,8 +88,8 @@ const schemas = {
   leaveEventZone: z.object({ type: z.literal('leaveEventZone') }),
   settleEventReward: z.object({ type: z.literal('settleEventReward'), eventId: z.string().optional() }),
   startIdle: z.object({ type: z.literal('startIdle'), spot: z.string() }),
-  stopIdle: z.object({ type: z.literal('stopIdle') }),
-  settleIdle: z.object({ type: z.literal('settleIdle'), keepActive: z.boolean().optional() }),
+  stopIdle: z.object({ type: z.literal('stopIdle'), supportsSlice: z.boolean().optional() }),
+  settleIdle: z.object({ type: z.literal('settleIdle'), keepActive: z.boolean().optional(), supportsSlice: z.boolean().optional() }),
   import: z.object({ type: z.literal('import'), save: z.unknown() }),
 };
 

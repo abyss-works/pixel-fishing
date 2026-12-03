@@ -361,7 +361,20 @@ provideWidgetDisconnect(uid => {
 });
 
 function startOpsAlertTimer(): ReturnType<typeof setInterval> {
+  const IDLE_SETTLE_METRICS_TIMEOUT_MS = 2_000;
   let opsAlertEvalInFlight = false;
+  const readIdleSettleWithTimeout = (): Promise<Awaited<ReturnType<typeof readIdleSettleMetrics>>> => {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const timeout = new Promise<null>(resolve => {
+      timeoutId = setTimeout(() => resolve(null), IDLE_SETTLE_METRICS_TIMEOUT_MS);
+    });
+    return Promise.race([
+      readIdleSettleMetrics().catch(() => null),
+      timeout,
+    ]).finally(() => {
+      if (timeoutId !== null) clearTimeout(timeoutId);
+    });
+  };
   const timer = setInterval(() => {
     if (opsAlertEvalInFlight) return;
     opsAlertEvalInFlight = true;
@@ -370,7 +383,7 @@ function startOpsAlertTimer(): ReturnType<typeof setInterval> {
         const http = httpMetrics.recentWindowSummary();
         const ws = wsMetrics.recentSnapshot();
         const { pool } = database();
-        const idleSettle = await readIdleSettleMetrics().catch(() => null);
+        const idleSettle = await readIdleSettleWithTimeout();
         const alerts = evaluateOpsAlerts({
           http: {
             total: http.total,

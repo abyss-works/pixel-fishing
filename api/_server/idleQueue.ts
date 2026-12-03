@@ -66,8 +66,10 @@ export interface IdleSettleMetricsSnapshot {
   maxBagSize: number;
   budgetSplits: number;
   lockContentions: number;
-  /** 블로킹 KEYS 없이 반복 상한 SCAN으로 집계한 활성 방치 큐 키 수(상한 도달 시 스캔된 범위 집계, 미연결·오류 시 0 Fail-open) */
+  /** 블로킹 KEYS 없이 반복 상한 SCAN으로 집계한 활성 방치 큐 키 수(상한 도달 시 스캔된 범위 집계) */
   pendingQueues: number;
+  /** SCAN 반복 상한 도달로 일부 키가 집계에서 잘렸을 때 true */
+  pendingQueuesTruncated?: boolean;
 }
 
 function resolveEnvName(explicit?: string): string {
@@ -355,12 +357,11 @@ export async function recordIdleSettleMetrics(
   }
 }
 
-/** 블로킹 KEYS 없이 반복 상한 SCAN으로 집계한 활성 방치 큐 키 수를 반환한다(상한 도달 시 스캔된 범위 집계, 미연결·오류 시 0 Fail-open) */
-export async function countPendingIdleQueues(
+async function scanPendingIdleQueues(
   opts?: IdleQueueOptions & { maxScanIterations?: number },
-): Promise<number> {
+): Promise<{ count: number; truncated: boolean } | null> {
   const client = resolveClient(opts);
-  if (!client || typeof client.scan !== 'function') return 0;
+  if (!client || typeof client.scan !== 'function') return null;
 
   const prefix = `pf:${resolveEnvName(opts?.env)}:idle:`;
   const maxIterations = Math.max(1, opts?.maxScanIterations ?? DEFAULT_MAX_IDLE_QUEUE_SCAN_ITERATIONS);
@@ -382,11 +383,22 @@ export async function countPendingIdleQueues(
       cursor = nextCursor;
       iterations += 1;
     } while (cursor !== '0' && iterations < maxIterations);
-    return seen.size;
+    const truncated = cursor !== '0';
+    if (truncated) {
+      warnRedisOnce('idle-queue-scan-capped', new Error('idle queue scan iteration cap reached'));
+    }
+    return { count: seen.size, truncated };
   } catch (err) {
     warnRedisOnce('idle-queue-scan', err);
-    return 0;
+    return null;
   }
+}
+
+/** 블로킹 KEYS 없이 반복 상한 SCAN으로 집계한 활성 방치 큐 키 수를 반환한다(상한 도달 시 스캔된 범위 집계, 미연결·오류 시 0 Fail-open) */
+export async function countPendingIdleQueues(
+  opts?: IdleQueueOptions & { maxScanIterations?: number },
+): Promise<number> {
+  return (await scanPendingIdleQueues(opts))?.count ?? 0;
 }
 
 /** Valkey에서 비식별 방치 정산 관측 지표와 활성 대기 큐 수를 조회한다(미연결·오류 시 null) */
@@ -397,10 +409,11 @@ export async function readIdleSettleMetrics(
   if (!client || typeof client.hgetall !== 'function') return null;
 
   try {
-    const [raw, pendingQueues] = await Promise.all([
+    const [raw, scanned] = await Promise.all([
       client.hgetall(idleSettleMetricsKey(opts?.env)),
-      countPendingIdleQueues(opts),
+      scanPendingIdleQueues(opts),
     ]);
+    if (scanned === null) return null;
     return {
       runs: parseHashInt(raw, 'runs'),
       maxDurationMs: parseHashInt(raw, 'maxDurationMs'),
@@ -409,7 +422,8 @@ export async function readIdleSettleMetrics(
       maxBagSize: parseHashInt(raw, 'maxBagSize'),
       budgetSplits: parseHashInt(raw, 'budgetSplits'),
       lockContentions: parseHashInt(raw, 'lockContentions'),
-      pendingQueues,
+      pendingQueues: scanned.count,
+      ...(scanned.truncated ? { pendingQueuesTruncated: true } : {}),
     };
   } catch (err) {
     warnRedisOnce('idle-settle-metrics-read', err);

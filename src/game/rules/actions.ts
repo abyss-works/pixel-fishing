@@ -116,8 +116,8 @@ export type GameAction =
   | { type: 'leaveEventZone' }
   | { type: 'settleEventReward'; eventId?: string }
   | { type: 'startIdle'; spot: SpotId }
-  | { type: 'stopIdle' }
-  | { type: 'settleIdle'; keepActive?: boolean }
+  | { type: 'stopIdle'; supportsSlice?: boolean }
+  | { type: 'settleIdle'; keepActive?: boolean; supportsSlice?: boolean }
   | { type: 'import'; save: unknown };          // 이사 코드 불러오기 — 검증 없이 수입, 흔적만 남김
 
 // 서버와 공유하는 화이트리스트 — Record가 유니온과의 완전 일치를 강제한다

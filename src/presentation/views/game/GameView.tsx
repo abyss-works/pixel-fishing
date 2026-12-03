@@ -256,7 +256,7 @@ export default function GameView(props: GameViewProps) {
   // 방치 결과 보고 — 돌아오거나 재접속하면 서버 방치 큐를 소모한 뒤 메시지 창에 한 줄, 알림 카드를 띄운다
   const settleIdle = useCallback(async (keepActive: boolean) => {
     try {
-      const res = await props.dispatch({ type: 'settleIdle', keepActive });
+      const res = await props.dispatch({ type: 'settleIdle', keepActive, supportsSlice: true });
       if (res.status === 'ok' && res.result.type === 'idleSettled') {
         return res.result;
       }

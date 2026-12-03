@@ -142,7 +142,7 @@ describe('createStopIdleDrainer', () => {
     expect(drainer.active).toBe(false);
     expect(dispatch).toHaveBeenCalledTimes(4);
     for (const [action] of dispatch.mock.calls) {
-      expect(action).toEqual({ type: 'stopIdle' });
+      expect(action).toEqual({ type: 'stopIdle', supportsSlice: true });
     }
   });
 

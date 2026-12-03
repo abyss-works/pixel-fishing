@@ -144,7 +144,7 @@ export function createStopIdleDrainer(
       const token = createRunToken();
       activeToken = token;
       return drainIdleAction(async () => {
-        const res = await dispatch({ type: 'stopIdle' });
+        const res = await dispatch({ type: 'stopIdle', supportsSlice: true });
         if (res.status === 'ok' && res.result.type === 'idleSettled') {
           return res.result;
         }

@@ -275,6 +275,56 @@ describe('idleQueue (Valkey 무상태 방치 큐)', () => {
     expect(count).toBe(4);
   });
 
+  it('SCAN이 maxScanIterations 상한에 걸려 종료되면 readIdleSettleMetrics가 pendingQueuesTruncated: true와 스캔된 수를 반환한다', async () => {
+    let calls = 0;
+    const scanClient: IdleQueueRedisLike = {
+      status: 'ready',
+      get: async () => null,
+      set: async () => 'OK',
+      del: async () => 0,
+      hgetall: async () => ({
+        runs: '3',
+        maxDurationMs: '900',
+        totalDurationMs: '1800',
+        totalCatches: '120',
+        maxBagSize: '50',
+        budgetSplits: '1',
+        lockContentions: '0',
+      }),
+      scan: vi.fn(async (cursor: string): Promise<[string, string[]]> => {
+        calls += 1;
+        return [String(Number(cursor) + 1), [`pf:prod:idle:u${calls}`]];
+      }),
+    };
+
+    const metrics = await readIdleSettleMetrics({ env: 'prod', client: scanClient, maxScanIterations: 2 });
+    expect(calls).toBe(2);
+    expect(metrics).toEqual({
+      runs: 3,
+      maxDurationMs: 900,
+      totalDurationMs: 1800,
+      totalCatches: 120,
+      maxBagSize: 50,
+      budgetSplits: 1,
+      lockContentions: 0,
+      pendingQueues: 2,
+      pendingQueuesTruncated: true,
+    });
+  });
+
+  it('SCAN 호출이 예외를 던지면 readIdleSettleMetrics는 거짓 0 대신 null을 반환한다', async () => {
+    const partialBroken: IdleQueueRedisLike = {
+      status: 'ready',
+      get: async () => null,
+      set: async () => 'OK',
+      del: async () => 0,
+      hgetall: async () => ({ runs: '5', maxDurationMs: '300' }),
+      scan: vi.fn().mockRejectedValue(new Error('scan timeout')),
+    };
+
+    expect(await readIdleSettleMetrics({ env: 'prod', client: partialBroken })).toBeNull();
+  });
+
   it('관측 지표 함수는 Valkey 미연결·오류 시 Fail-open으로 동작한다', async () => {
     await expect(recordIdleSettleMetrics({ durationMs: 500, catches: 10 }, { client: null })).resolves.toBeUndefined();
     expect(await readIdleSettleMetrics({ client: null })).toBeNull();

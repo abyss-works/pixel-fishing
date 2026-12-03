@@ -723,6 +723,7 @@ export interface AdminIdleSettleMetrics {
   budgetSplits: number;
   lockContentions: number;
   pendingQueues: number;
+  pendingQueuesTruncated?: boolean;
 }
 
 /** 관리자 — 런타임·DB·HTTP·WebSocket 종합 운영 상태(Zero-PII) */
