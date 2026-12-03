@@ -54,6 +54,18 @@ export async function deleteUserProfile(db: Executor, uid: string): Promise<void
   await db.execute(sql`delete from public.profiles where user_id = ${uid}`);
 }
 
+/** 개발 샌드박스용 테스트 봇 프로필을 멱등 보장한다. 기존 행이나 닉네임 충돌 시 건너뛴다 */
+export async function ensureDevDummyProfiles(
+  db: Executor,
+  bots: readonly { id: string; nickname: string }[],
+): Promise<void> {
+  if (bots.length === 0) return;
+  const values = bots.map(b => sql`(${b.id}::uuid, ${b.nickname})`);
+  await db.execute(sql`insert into public.profiles (user_id, nickname)
+    values ${sql.join(values, sql`, `)}
+    on conflict do nothing`);
+}
+
 /** 실시간 채널에 보일 이름, 배, 명성, 운영진 여부. 프로필이 없으면 이름은 null, 저장 상태가 없으면 배·명성은 0이다 */
 export async function liveIdentity(db: Executor, uid: string): Promise<{ nick: string | null; boat: number; fame: number; staff: boolean }> {
   const { rows } = await db.execute<{ nick: string | null; boat: number | null; fame: string | number | null; staff: boolean }>(sql`select

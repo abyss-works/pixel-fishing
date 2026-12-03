@@ -78,6 +78,11 @@ export async function setAdminStaffBadge(db: Executor, uid: string, show: boolea
   return rows.length > 0;
 }
 
+/** 개발 전용 — 관리자 명부의 해당 계정 채팅 운영진 배지 노출 설정을 갱신한다. 행이 있으면 true, 없으면 false */
+export async function devSetStaffBadge(db: Executor, uid: string, show: boolean): Promise<boolean> {
+  return setAdminStaffBadge(db, uid, show);
+}
+
 /** 불변 감사 로그(admin_audit_logs)에 관리자·메인테이너 조치 기록을 남긴다 */
 export async function insertAdminAuditLog(
   db: Executor,

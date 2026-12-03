@@ -3,8 +3,9 @@
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { Executor } from '../_db/client.js';
-import { fortuneScoreOf } from '../../src/game/rules/fortune.js';
+import { FORTUNE_CATALOG, fortuneScoreOf } from '../../src/game/rules/fortune.js';
 import type { DailyFortune, FortuneKind } from '../../src/game/rules/fortune.js';
+import { gameDayOf } from '../../src/game/rules/time.js';
 
 export interface FortuneDiscoveredEntry {
   kind: FortuneKind;
@@ -105,4 +106,81 @@ export async function loadFortuneMonth(
 /** 계정 정리에서 사용자의 일일 운세 이력을 모두 지운다 */
 export async function deleteUserFortunes(db: Executor, uid: string): Promise<void> {
   await db.execute(sql`delete from public.daily_fortunes where user_id = ${uid}`);
+}
+
+const DAY_MS = 86_400_000;
+
+function shiftGameDay(day: string, offsetDays: number): string {
+  return new Date(Date.parse(`${day}T00:00:00.000Z`) + offsetDays * DAY_MS).toISOString().slice(0, 10);
+}
+
+async function upsertDevFortunes(
+  db: Executor,
+  uid: string,
+  entries: readonly { day: string; kind: FortuneKind; index: 3 | 5; score: number }[],
+): Promise<number> {
+  if (entries.length === 0) return 0;
+  const values = entries.map(e => sql`(${uid}, ${e.day}, ${e.kind}, ${e.index}, ${e.score})`);
+  await db.execute(sql`insert into public.daily_fortunes (user_id, day, kind, index, score)
+    values ${sql.join(values, sql`, `)}
+    on conflict (user_id, day) do update
+      set kind = excluded.kind, index = excluded.index, score = excluded.score`);
+  return entries.length;
+}
+
+/** 개발 전용 — 오늘 이전 days일치(0..31) 일일 운세를 카탈로그 순환으로 upsert한다 */
+export async function devSeedFortuneMonth(
+  db: Executor,
+  uid: string,
+  days: number,
+  nowISO: string,
+): Promise<number> {
+  const count = Math.max(0, Math.min(31, Number.isFinite(days) ? Math.floor(days) : 0));
+  if (count === 0) return 0;
+  const today = gameDayOf(nowISO);
+  const rows = Array.from({ length: count }, (_, i) => {
+    const day = shiftGameDay(today, -(i + 1));
+    const entry = FORTUNE_CATALOG[i % FORTUNE_CATALOG.length];
+    return {
+      day,
+      kind: entry.kind,
+      index: entry.index,
+      score: fortuneScoreOf({ day, kind: entry.kind, index: entry.index }, uid),
+    };
+  });
+  return upsertDevFortunes(db, uid, rows);
+}
+
+/** 개발 전용 — 최근 21일치(오늘 이전)에 21종 운세 카탈로그 전체를 1종씩 upsert한다 */
+export async function devSeedFortuneAll21(
+  db: Executor,
+  uid: string,
+  nowISO: string,
+): Promise<number> {
+  const today = gameDayOf(nowISO);
+  const rows = FORTUNE_CATALOG.map((entry, i) => {
+    const day = shiftGameDay(today, -(i + 1));
+    return {
+      day,
+      kind: entry.kind,
+      index: entry.index,
+      score: fortuneScoreOf({ day, kind: entry.kind, index: entry.index }, uid),
+    };
+  });
+  return upsertDevFortunes(db, uid, rows);
+}
+
+/** 개발 전용 — 사용자의 일일 운세 이력 전체 삭제 SQL 조각 */
+export function devClearFortunesFragment(uid: string): SQL {
+  return sql`delete from public.daily_fortunes where user_id = ${uid}`;
+}
+
+/** 개발 전용 — 사용자의 일일 운세 이력 전체 삭제 */
+export async function devClearFortunes(db: Executor, uid: string): Promise<void> {
+  await db.execute(devClearFortunesFragment(uid));
+}
+
+/** 개발 전용 — 사용자의 지정 게임 날짜 운세 이력 행 삭제 */
+export async function devClearTodayFortune(db: Executor, uid: string, today: string): Promise<void> {
+  await db.execute(sql`delete from public.daily_fortunes where user_id = ${uid} and day = ${today}`);
 }

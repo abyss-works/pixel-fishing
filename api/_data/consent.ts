@@ -1,9 +1,11 @@
 // 이용약관의 수락 기록 저장 모듈 — 계정, 문서, 판마다 한 행(consent_records)을 쓰고 읽는다.
 import { sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import type { Executor } from '../_db/client.js';
-import { CONSENT_DOCUMENTS, consentInEffect, consentRequired } from '../_auth/consentPolicy.js';
+import { CONSENT_DOCUMENTS, consentInEffect, consentPolicy, consentRequired } from '../_auth/consentPolicy.js';
 import type { ConsentChannel, ConsentPolicy } from '../_auth/consentPolicy.js';
 import type { SessionUser } from '../_auth/session.js';
+import { at } from './json.js';
 
 /**
  * 그 계정이 그 판의 수락 대상 문서를 수락한 것으로 기록한다.
@@ -25,6 +27,30 @@ export async function hasAcceptedVersion(db: Executor, uid: string, version: str
 /** 계정 삭제에서 사용자의 수락 기록을 지운다 */
 export async function deleteUserConsents(db: Executor, uid: string): Promise<void> {
   await db.execute(sql`delete from public.consent_records where user_id = ${uid}`);
+}
+
+/** 개발 전용 약관 동의 부여 SQL 조각 — 현재 약관 버전의 수락 대상 문서를 멱등 기록한다 */
+export function grantDevConsentFragment(
+  uid: string,
+  nowISO: string,
+  version: string = consentPolicy().version,
+): SQL {
+  const values = CONSENT_DOCUMENTS.map(
+    document => sql`(${uid}::uuid, ${document}, ${version}, ${at(nowISO)}, true, 'confirm-screen')`,
+  );
+  return sql`insert into public.consent_records (user_id, document, version, accepted_at, age_confirmed, channel)
+    values ${sql.join(values, sql`, `)}
+    on conflict (user_id, document, version) do nothing`;
+}
+
+/** 개발 전용 약관 동의 삭제 SQL 조각 */
+export function clearDevConsentFragment(uid: string): SQL {
+  return sql`delete from public.consent_records where user_id = ${uid}::uuid`;
+}
+
+/** 개발 전용 약관 동의 전체 삭제 */
+export async function devClearUserConsent(db: Executor, uid: string): Promise<void> {
+  await db.execute(clearDevConsentFragment(uid));
 }
 
 /** 계정 정보 조회와 수락 응답이 담는 약관 상태 */

@@ -211,3 +211,31 @@ export async function promoteGuestToTestAccount(
     return { status: 'promoted', email: testEmail };
   });
 }
+
+export interface DevDummyUser {
+  id: string;
+  email: string;
+  index: number;
+}
+
+/**
+ * 개발 샌드박스용 결정적 테스트 봇 계정을 auth.users에 멱등 보장한다(1..9 범위 클램프).
+ * 이미 존재하는 행(실제 사용자 포함)은 절대 수정하지 않는다.
+ */
+export async function ensureDevDummyUsers(db: Executor, count: number): Promise<DevDummyUser[]> {
+  const clamped = Math.max(1, Math.min(9, Number.isFinite(count) ? Math.floor(count) : 1));
+  const bots: DevDummyUser[] = Array.from({ length: clamped }, (_, i) => {
+    const index = i + 1;
+    const pad = String(index).padStart(2, '0');
+    return {
+      id: `00000000-0000-4000-8000-0000000001${pad}`,
+      email: `test-bot-${pad}@stage.invalid`,
+      index,
+    };
+  });
+  const values = bots.map(b => sql`(${b.id}::uuid, ${b.email}, true, false)`);
+  await db.execute(sql`insert into auth.users (id, email, email_verified, is_anonymous)
+    values ${sql.join(values, sql`, `)}
+    on conflict do nothing`);
+  return bots;
+}
