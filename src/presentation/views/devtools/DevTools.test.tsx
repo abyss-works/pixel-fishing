@@ -162,8 +162,12 @@ describe('8개 구역 탭 전환 및 핵심 기능', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /부산항/ }));
     await waitFor(() => expect(onTeleportBase).toHaveBeenCalledWith('harbor'));
+    fireEvent.click(screen.getByRole('button', { name: /마닐라항/ }));
+    await waitFor(() => expect(onTeleportBase).toHaveBeenCalledWith('manila', { skipBoatCheck: true }));
     fireEvent.click(screen.getByRole('button', { name: /마을 연못/ }));
     await waitFor(() => expect(onTeleportSpot).toHaveBeenCalledWith('pond'));
+    fireEvent.click(screen.getByRole('button', { name: /마리아나 해구/ }));
+    await waitFor(() => expect(onTeleportSpot).toHaveBeenCalledWith('deep', { skipBoatCheck: true }));
 
     cleanup();
     localStorage.clear();
@@ -324,5 +328,106 @@ describe('8개 구역 탭 전환 및 핵심 기능', () => {
     fireEvent.click(screen.getByRole('button', { name: '불러오기' }));
     await waitFor(() => expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'import' })));
     await waitFor(() => expect(setToast).toHaveBeenCalledWith('세이브를 불러왔어요.'));
+  });
+
+  it('시청 완료된 튜토리얼을 다시 열 때 tutorial.set으로 본 기록을 먼저 해제한 뒤 오버레이를 연다', async () => {
+    const order: string[] = [];
+    const bridge: DevUiBridge = {
+      openEncounter: vi.fn(),
+      openAwayReport: vi.fn(),
+      openFacility: vi.fn(),
+      openOverlay: vi.fn((target, arg) => {
+        order.push(`overlay:${target}:${arg ?? ''}`);
+      }),
+    };
+    const dispatch = vi.fn().mockImplementation(async action => {
+      if (action.type === 'debug' && action.command === 'tutorial.set') {
+        order.push(`debug:${action.command}:${String(action.args?.id)}:${String(action.args?.seen)}`);
+      }
+      return { status: 'ok', state: newState(), result: { type: 'none' } };
+    });
+
+    showStudio('preview', {
+      game: { ...newState(), tutorials: ['village', 'sea'] },
+      dispatch,
+      bridgeRef: { current: bridge },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '이벤트와 시스템' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '해당 튜토리얼 열기' }));
+
+    await waitFor(() => expect(bridge.openOverlay).toHaveBeenCalledWith('tutorial', 'village'));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'debug',
+      command: 'tutorial.set',
+      args: { id: 'village', seen: false },
+    });
+    expect(order).toEqual([
+      'debug:tutorial.set:village:false',
+      'overlay:tutorial:village',
+    ]);
+    expect(screen.queryByRole('dialog', { name: '테스트 스튜디오' })).toBeNull();
+    expect(screen.getByRole('region', { name: '미니 QA 바' })).toBeInTheDocument();
+  });
+
+  it('3구역 즉시 캐치 시뮬레이션이 선택한 해역·판정으로 연속 catch 액션을 실행하고 결과를 표시한다', async () => {
+    const setToast = vi.fn();
+    const dispatch = vi.fn().mockResolvedValue({
+      status: 'ok',
+      state: newState(),
+      result: {
+        type: 'catch',
+        fishId: 'crucian',
+        uid: 'u1',
+        info: { size: 22, form: 'variant', percentile: 5, isBig: true, isNew: true },
+        released: [],
+      },
+    });
+    showStudio('local', { dispatch, setToast });
+    fireEvent.click(screen.getByRole('button', { name: '낚시와 방치' }));
+
+    fireEvent.change(screen.getByLabelText('즉시 캐치 해역'), { target: { value: 'pond' } });
+    fireEvent.click(screen.getByRole('button', { name: 'GOOD' }));
+    fireEvent.click(screen.getByRole('button', { name: '10회 캐치' }));
+
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(10));
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'catch',
+      spot: 'pond',
+      judgment: 'good',
+    }));
+    expect(screen.getAllByText(/마을 연못 GOOD 10\/10회 성공/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByLabelText('실행 기록')).toHaveTextContent('마을 연못 GOOD 10/10회 성공');
+    expect(setToast).toHaveBeenCalledWith(expect.stringContaining('10/10회 성공'), undefined);
+  });
+
+  it('6구역 누적 보너스 단계 맞춤 버튼이 achievement.setCounter를 단계 목표값으로 실행한다', async () => {
+    const { dispatch } = showStudio('preview');
+    fireEvent.click(screen.getByRole('button', { name: '옷장과 업적' }));
+
+    const seriesSelect = screen.getByLabelText('누적 보너스 계열 선택') as HTMLSelectElement;
+    expect(seriesSelect.options.length).toBeGreaterThanOrEqual(9);
+    fireEvent.change(seriesSelect, { target: { value: 'bonus-catch-perfect' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '0단계' }));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
+      type: 'debug',
+      command: 'achievement.setCounter',
+      args: { key: 'catch.perfect', value: 0 },
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: /중간 단계/ }));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
+      type: 'debug',
+      command: 'achievement.setCounter',
+      args: { key: 'catch.perfect', value: 250 },
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: /최고 단계/ }));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
+      type: 'debug',
+      command: 'achievement.setCounter',
+      args: { key: 'catch.perfect', value: 5000 },
+    }));
   });
 });

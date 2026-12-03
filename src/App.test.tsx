@@ -2136,3 +2136,50 @@ describe('포구 출항 차단 후 로그인 복귀', () => {
     }
   });
 });
+
+describe('개발 도구 순간이동 회귀', () => {
+  it('배 0단계에서 상위 해역 자동 배 승급 순간이동이 첫 클릭에 즉시 성공한다', async () => {
+    seed({ boat: 0, location: { kind: 'region', id: 'village' } });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
+    const nav = await screen.findByRole('navigation', { name: '테스트 스튜디오 구역' });
+    fireEvent.click(within(nav).getByRole('button', { name: '이동과 스탯' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /마리아나 해구/ }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('대양')).toBeInTheDocument();
+    });
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY)!) as GameState;
+    expect(saved.boat).toBeGreaterThanOrEqual(2);
+    expect(saved.location).toEqual({ kind: 'region', id: 'world' });
+    expect(screen.getByRole('log')).not.toHaveTextContent('배 단계가 부족해요');
+  });
+
+  it('강태공 분지 호수 대회장 순간이동은 enterEventZone으로 championship 씬에 진입한다', async () => {
+    seed({ boat: 1, location: { kind: 'region', id: 'village' } });
+    const origDispatch = LocalGameGateway.prototype.dispatch;
+    const dispatchSpy = vi.spyOn(LocalGameGateway.prototype, 'dispatch').mockImplementation(function (this: LocalGameGateway, action) {
+      if (action.type === 'enterEventZone') {
+        const next: GameState = { ...this.load(), location: { kind: 'region', id: 'championship' } };
+        return { status: 'ok', state: next, result: { type: 'none' } };
+      }
+      return origDispatch.call(this, action);
+    });
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
+    const nav = await screen.findByRole('navigation', { name: '테스트 스튜디오 구역' });
+    fireEvent.click(within(nav).getByRole('button', { name: '이동과 스탯' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /강태공 분지 호수 \(대회장\)/ }));
+
+    await waitFor(() => {
+      expect(dispatchSpy).toHaveBeenCalledWith({ type: 'enterEventZone' });
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText('분지 호수')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('log')).toHaveTextContent('강태공 분지 호수에 도착했어요.');
+  });
+});

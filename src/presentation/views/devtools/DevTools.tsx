@@ -12,6 +12,7 @@ import type {
   DevUiBridge,
 } from '../../../features/devtools/model/bridge';
 import { useDevTools } from '../../../features/devtools/service/useDevTools';
+import type { DevTeleportOptions } from '../../../features/devtools/service/useDevTools';
 import { HOTKEY_TIER, useKeyScope } from '../../ui/hotkeys';
 import { cx } from '../../ui/cx';
 import Badge from '../../ui/Badge';
@@ -98,8 +99,8 @@ export default function DevTools({
   setToast: Notify;
   /** 서버가 내려 준 개발 도구 사용 판정 */
   granted: boolean;
-  onTeleportBase?: (base: BaseId) => MaybePromise<boolean>;
-  onTeleportSpot?: (spot: SpotId) => MaybePromise<boolean>;
+  onTeleportBase?: (base: BaseId, opts?: DevTeleportOptions) => MaybePromise<boolean>;
+  onTeleportSpot?: (spot: SpotId, opts?: DevTeleportOptions) => MaybePromise<boolean>;
   onAccountPromoted?: (email: string) => MaybePromise<void>;
   onAccountReset?: (state: GameState) => MaybePromise<void>;
   onReload?: () => void;
@@ -289,6 +290,8 @@ export default function DevTools({
             previewBlocker={previewBlocker}
             onPreviewBlocker={onPreviewBlocker}
             onOpenOverlay={handleOpenOverlay}
+            dispatch={dispatch}
+            setToast={setToast}
           />
         );
       case 'bountyRelic':

@@ -36,9 +36,13 @@ const QA_INVALIDATE_KEYS = [
   ['ranking'],
 ] as const;
 
+export interface DevTeleportOptions {
+  skipBoatCheck?: boolean;
+}
+
 export interface DevTeleportHandlers {
-  onTeleportBase?: (base: BaseId) => MaybePromise<boolean>;
-  onTeleportSpot?: (spot: SpotId) => MaybePromise<boolean>;
+  onTeleportBase?: (base: BaseId, opts?: DevTeleportOptions) => MaybePromise<boolean>;
+  onTeleportSpot?: (spot: SpotId, opts?: DevTeleportOptions) => MaybePromise<boolean>;
 }
 
 export interface DevToolHandlers extends DevTeleportHandlers {
@@ -179,13 +183,17 @@ export function useDevTools(
     }
   };
 
-  const execTeleportBase = async (base: BaseId, label: string): Promise<boolean> => {
+  const execTeleportBase = async (
+    base: BaseId,
+    label: string,
+    opts?: DevTeleportOptions,
+  ): Promise<boolean> => {
     const cb = handlersRef.current.onTeleportBase;
     if (!cb) {
       return send({ type: 'travel', to: { kind: 'base', id: base } }, `${label} 이동`);
     }
     try {
-      const ok = await Promise.resolve(cb(base));
+      const ok = await Promise.resolve(opts ? cb(base, opts) : cb(base));
       push(ok, ok ? `${label} 이동` : `${label} 이동 불가`);
       return ok;
     } catch (e) {
@@ -194,14 +202,18 @@ export function useDevTools(
     }
   };
 
-  const execTeleportSpot = async (spot: SpotId, label: string): Promise<boolean> => {
+  const execTeleportSpot = async (
+    spot: SpotId,
+    label: string,
+    opts?: DevTeleportOptions,
+  ): Promise<boolean> => {
     const cb = handlersRef.current.onTeleportSpot;
     if (!cb) {
       push(false, `${label} — 이동 콜백 없음`);
       return false;
     }
     try {
-      const ok = await Promise.resolve(cb(spot));
+      const ok = await Promise.resolve(opts ? cb(spot, opts) : cb(spot));
       push(ok, ok ? `${label} 이동` : `${label} 이동 불가`);
       return ok;
     } catch (e) {
@@ -277,9 +289,7 @@ export function useDevTools(
       return undefined;
     },
     runCommand: (command: DebugCommandId, args: Record<string, unknown>, customLabel?: string) =>
-      withBusy(async () => {
-        await send({ type: 'debug', command, args }, customLabel ?? labelOf(command));
-      }),
+      withBusy(() => send({ type: 'debug', command, args }, customLabel ?? labelOf(command))),
     runQa: (req: DevQaRequest, label?: string): Promise<DevQaResponse> =>
       withBusy(() => execQa(req, label)),
     runScenario,
@@ -308,35 +318,51 @@ export function useDevTools(
       guard(async () => {
         await execTeleportSpot(spot, label);
       }),
-    teleportBaseAuto: (baseId: BaseId, autoBoat: boolean, gameOverride?: GameState) =>
+    teleportBaseAuto: (
+      baseId: BaseId,
+      autoBoat: boolean,
+      gameOverride?: GameState,
+      opts?: DevTeleportOptions,
+    ) =>
       withBusy(async () => {
         const meta = DEV_BASES.find(b => b.id === baseId);
         const label = meta?.name ?? baseId;
         const reqBoat = meta?.requiredBoat ?? 0;
         const curGame = resolveGame(gameOverride);
+        let upgradedBoat = false;
         if (autoBoat && reqBoat > 0 && (!curGame || curGame.boat < reqBoat)) {
           const ok = await send(
             { type: 'debug', command: 'stats.set', args: { boat: reqBoat } },
             `${label} 필요 배 ${reqBoat}단계 설정`,
           );
           if (!ok) return;
+          upgradedBoat = true;
         }
-        await execTeleportBase(baseId, label);
+        const skipBoatCheck = opts?.skipBoatCheck || upgradedBoat;
+        await execTeleportBase(baseId, label, skipBoatCheck ? { skipBoatCheck: true } : undefined);
       }),
-    teleportSpotAuto: (spotId: SpotId, autoBoat: boolean, gameOverride?: GameState) =>
+    teleportSpotAuto: (
+      spotId: SpotId,
+      autoBoat: boolean,
+      gameOverride?: GameState,
+      opts?: DevTeleportOptions,
+    ) =>
       withBusy(async () => {
         const meta = DEV_SPOTS.find(s => s.id === spotId);
         const label = meta?.name ?? spotId;
         const reqBoat = meta?.requiredBoat ?? 0;
         const curGame = resolveGame(gameOverride);
+        let upgradedBoat = false;
         if (autoBoat && reqBoat > 0 && (!curGame || curGame.boat < reqBoat)) {
           const ok = await send(
             { type: 'debug', command: 'stats.set', args: { boat: reqBoat } },
             `${label} 필요 배 ${reqBoat}단계 설정`,
           );
           if (!ok) return;
+          upgradedBoat = true;
         }
-        await execTeleportSpot(spotId, label);
+        const skipBoatCheck = opts?.skipBoatCheck || upgradedBoat;
+        await execTeleportSpot(spotId, label, skipBoatCheck ? { skipBoatCheck: true } : undefined);
       }),
     applySpotPower: (spotId: SpotId, mode: SpotPowerMode, gameOverride?: GameState) => {
       const spotName = DEV_SPOTS.find(s => s.id === spotId)?.name ?? spotId;
@@ -400,8 +426,10 @@ export function useDevTools(
         }
         const steps: DebugStepInput[] = [];
         const curGame = resolveGame();
+        let upgradedBoat = false;
         if (base && base.requiredBoat > 0 && (!curGame || curGame.boat < base.requiredBoat)) {
           steps.push({ command: 'stats.set', args: { boat: base.requiredBoat } });
+          upgradedBoat = true;
         }
 
         const zoneArtifacts = artifactsOfZone(zone);
@@ -437,7 +465,7 @@ export function useDevTools(
 
         const batchOk = await send({ type: 'debugBatch', steps }, `${baseLabel} 유물 상태 세팅 (${steps.length}건)`);
         if (!batchOk) return false;
-        const moved = await execTeleportBase(portId, baseLabel);
+        const moved = await execTeleportBase(portId, baseLabel, upgradedBoat ? { skipBoatCheck: true } : undefined);
         if (!moved) return false;
         handlersRef.current.bridgeRef?.current?.openFacility('bounty');
         return true;

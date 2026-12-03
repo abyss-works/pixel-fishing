@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { SpotId } from '../../../game/content/spots';
-import type { GameState } from '../../../game/rules/logic';
+import type { GameAction } from '../../../game/rules/actions';
+import type { GameState, Judgment } from '../../../game/rules/logic';
+import type { DispatchResult, MaybePromise } from '../../../features/gameplay/service/types';
+import {
+  usePhaseOverride,
+  useTimeOverride,
+} from '../../../features/gameplay/service/timeOverride';
 import {
   DEV_FISH_LIST,
   DEV_SPOTS,
@@ -8,6 +14,7 @@ import {
   bagCountSummary,
   currentSpotIdOf,
 } from '../../../features/devtools/model/catalogs';
+import { timePhaseOf } from '../../../features/devtools/model/time';
 import Badge from '../../ui/Badge';
 import Button from '../../ui/Button';
 import CheckToggle from '../../ui/CheckToggle';
@@ -20,12 +27,27 @@ import Panel from '../../ui/Panel';
 import PillButton from '../../ui/PillButton';
 import Select from '../../ui/Select';
 import TextInput from '../../ui/TextInput';
+import type { Notify } from '../../ui/hud/messageFeed';
 import type { DevTabProps } from './panelPosition';
 
 export type { DevTabProps } from './panelPosition';
 
+export interface TabFishingIdleProps extends DevTabProps {
+  dispatch?: (action: GameAction) => MaybePromise<DispatchResult>;
+  setToast?: Notify;
+}
+
 const REGULAR_SPOTS = DEV_SPOTS.filter(s => !s.isEvent);
 const BOUNTY_ZONE_SET = new Set(DEV_ZONES.filter(z => z.isBountyZone).map(z => z.id));
+const FISH_BY_ID = new Map(DEV_FISH_LIST.map(f => [f.id, f] as const));
+
+const CATCH_COUNTS = [1, 10, 50] as const;
+const CATCH_JUDGMENTS: readonly { id: Judgment; label: string }[] = [
+  { id: 'perfect', label: 'PERFECT' },
+  { id: 'good', label: 'GOOD' },
+  { id: 'normal', label: 'NORMAL' },
+  { id: 'auto', label: 'AUTO (방치)' },
+];
 
 const IDLE_DURATIONS = [
   { minutes: 5, label: '5분' },
@@ -38,8 +60,17 @@ const IDLE_DURATIONS = [
 type SpawnForm = 'normal' | 'variant';
 type DexForm = 'both' | 'normal' | 'variant';
 
-// 3구역: 낚시와 방치 (방치 시뮬레이터·천장/첫경험·가방/전시대·도감 138종).
-export default function TabFishingIdle({ game, tools, query }: DevTabProps) {
+// 3구역: 낚시와 방치 (즉시 캐치 시뮬레이션·방치 시뮬레이터·천장/첫경험·가방/전시대·도감 138종).
+export default function TabFishingIdle({ game, tools, query, dispatch, setToast }: TabFishingIdleProps) {
+  const phaseOverride = usePhaseOverride();
+  const timeOverride = useTimeOverride();
+  const [catchSpotId, setCatchSpotId] = useState<SpotId>(() => {
+    const cur = currentSpotIdOf(game);
+    return REGULAR_SPOTS.some(s => s.id === cur) ? cur : (REGULAR_SPOTS[0]?.id ?? 'pond');
+  });
+  const [catchJudgment, setCatchJudgment] = useState<Judgment>('perfect');
+  const [catchSummary, setCatchSummary] = useState<string | null>(null);
+
   const [idleSpotId, setIdleSpotId] = useState<SpotId>(() => {
     const cur = currentSpotIdOf(game);
     return REGULAR_SPOTS.some(s => s.id === cur) ? cur : (REGULAR_SPOTS[0]?.id ?? 'sea');
@@ -78,6 +109,9 @@ export default function TabFishingIdle({ game, tools, query }: DevTabProps) {
     ? spawnFishId
     : (filteredBagFish[0]?.id ?? '');
 
+  const showCatchSim = match(
+    `즉시 캐치 시뮬레이션 연속 포획 판정 perfect good normal auto catch ${REGULAR_SPOTS.map(s => s.name).join(' ')}`,
+  );
   const showIdle = match(
     `방치 시뮬레이터 정산 보고서 타임머신 되감기 큐 idle away ${REGULAR_SPOTS.map(s => s.name).join(' ')}`,
   );
@@ -94,6 +128,74 @@ export default function TabFishingIdle({ game, tools, query }: DevTabProps) {
     ? dexZone
     : 'pacific';
   const targetLicenseZoneLabel = DEV_ZONES.find(z => z.id === targetLicenseZone)?.shortName ?? targetLicenseZone;
+
+  const handleCatchSimulate = (count: number) => {
+    if (!dispatch) {
+      const msg = '즉시 캐치 시뮬레이션 실패 — dispatch 미연결';
+      setCatchSummary(msg);
+      tools.pushLog(false, msg);
+      setToast?.(msg, 'warn');
+      return;
+    }
+    const spotMeta = REGULAR_SPOTS.find(s => s.id === catchSpotId);
+    const spotName = spotMeta?.name ?? catchSpotId;
+    const judgmentLabel = CATCH_JUDGMENTS.find(j => j.id === catchJudgment)?.label ?? catchJudgment;
+    void tools.runScenario(`즉시 캐치 ${spotName} ${judgmentLabel} ${count}회`, async () => {
+      const activePhase = phaseOverride ?? timePhaseOf(timeOverride ?? new Date().toISOString());
+
+      let okCount = 0;
+      let variantCount = 0;
+      let bigCount = 0;
+      let newCount = 0;
+      let ticketCount = 0;
+      let lastFishName: string | null = null;
+      let stopReason: string | null = null;
+
+      for (let i = 0; i < count; i++) {
+        try {
+          const res = await Promise.resolve(
+            dispatch({
+              type: 'catch',
+              spot: catchSpotId,
+              judgment: catchJudgment,
+              forcePhase: activePhase,
+            }),
+          );
+          if (res.status !== 'ok') {
+            stopReason = res.error;
+            break;
+          }
+          okCount += 1;
+          if (res.result.type === 'catch') {
+            lastFishName = FISH_BY_ID.get(res.result.fishId)?.name ?? res.result.fishId;
+            if (res.result.info.form === 'variant') variantCount += 1;
+            if (res.result.info.isBig) bigCount += 1;
+            if (res.result.info.isNew) newCount += 1;
+            if (res.result.ticket) ticketCount += 1;
+          }
+        } catch (e) {
+          stopReason = e instanceof Error ? e.message : String(e);
+          break;
+        }
+      }
+
+      const details: string[] = [];
+      if (count === 1 && lastFishName) details.push(lastFishName);
+      if (variantCount > 0) details.push(`변이 ${variantCount}`);
+      if (bigCount > 0) details.push(`월척 ${bigCount}`);
+      if (newCount > 0) details.push(`NEW ${newCount}`);
+      if (ticketCount > 0) details.push(`도전권 ${ticketCount}`);
+      const detailSuffix = details.length > 0 ? ` (${details.join(' · ')})` : '';
+      const failSuffix = stopReason ? ` — 중단: ${stopReason}` : '';
+      const summary = `${spotName} ${judgmentLabel} ${okCount}/${count}회 성공${detailSuffix}${failSuffix}`;
+
+      setCatchSummary(summary);
+      const succeeded = okCount > 0 && stopReason === null;
+      tools.pushLog(succeeded, `즉시 캐치: ${summary}`);
+      setToast?.(`즉시 캐치: ${summary}`, succeeded ? undefined : 'warn');
+      return succeeded;
+    });
+  };
 
   const handleIdleStatus = async () => {
     const res = await tools.runQa({ op: 'idle.status' }, '방치 큐 상태 조회');
@@ -148,6 +250,64 @@ export default function TabFishingIdle({ game, tools, query }: DevTabProps) {
 
   return (
     <div className="flex flex-col gap-3">
+      {/* 0. 즉시 캐치 시뮬레이션 */}
+      {showCatchSim && (
+        <Panel title="즉시 캐치 시뮬레이션" className="gap-2">
+          <Field label="대상 해역">
+            <Select
+              compact="sm"
+              aria-label="즉시 캐치 해역"
+              value={catchSpotId}
+              onChange={e => setCatchSpotId(e.target.value as SpotId)}
+            >
+              {REGULAR_SPOTS.map(s => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.zoneLabel} · 배{s.requiredBoat})
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="즉시 캐치 판정 선택">
+            {CATCH_JUDGMENTS.map(item => (
+              <PillButton
+                key={item.id}
+                type="button"
+                active={catchJudgment === item.id}
+                aria-pressed={catchJudgment === item.id}
+                onClick={() => setCatchJudgment(item.id)}
+              >
+                {item.label}
+              </PillButton>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {CATCH_COUNTS.map(count => (
+              <Button
+                key={count}
+                type="button"
+                size="sm"
+                variant={count === 1 ? 'primary' : 'default'}
+                disabled={tools.busy || !dispatch}
+                onClick={() => handleCatchSimulate(count)}
+              >
+                {count}회 캐치
+              </Button>
+            ))}
+          </div>
+
+          {catchSummary && (
+            <Inset tone="deep" border="line" className="p-2 text-2xs text-text-dim break-all">
+              {catchSummary}
+            </Inset>
+          )}
+          <Note size="2xs" className="my-0">
+            지정한 해역과 판정으로 실제 포획 액션을 연속 실행한다. 현재 낮/밤 설정이 반영된다.
+          </Note>
+        </Panel>
+      )}
+
       {/* 1. 방치 시뮬레이터 */}
       {showIdle && (
         <Panel title="방치 시뮬레이터" className="gap-2">
@@ -587,7 +747,7 @@ export default function TabFishingIdle({ game, tools, query }: DevTabProps) {
         </Panel>
       )}
 
-      {!showIdle && !showPity && !showBag && !showDex && (
+      {!showCatchSim && !showIdle && !showPity && !showBag && !showDex && (
         <Note className="my-0">검색 조건에 맞는 낚시·방치 항목이 없다.</Note>
       )}
     </div>

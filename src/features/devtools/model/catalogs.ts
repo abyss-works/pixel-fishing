@@ -4,10 +4,16 @@
 import {
   ACHIEVEMENTS,
   ACHIEVEMENT_COUNTER_KEYS,
+  CUMULATIVE_BONUS_SERIES,
   FAME_ROD_DELTAS,
   FAME_ROD_THRESHOLDS,
 } from '../../../game/content/achievements';
-import type { AchievementReward, AchievementTab, CosmeticKind } from '../../../game/content/achievements';
+import type {
+  AchievementReward,
+  AchievementTab,
+  CosmeticKind,
+  CumulativeBonusSeries,
+} from '../../../game/content/achievements';
 import {
   ARTIFACT_MAX_LEVEL,
   ARTIFACTS,
@@ -204,6 +210,19 @@ export interface DevAchievementCatalogItem {
 export interface DevAchievementCounterItem {
   key: string;
   label: string;
+}
+
+export interface DevBonusTier {
+  step: number;
+  target: number;
+  label: string;
+}
+
+export interface DevBonusSeriesItem {
+  id: string;
+  label: string;
+  counterKey: string;
+  tiers: readonly DevBonusTier[];
 }
 
 export interface DevTutorialCatalogItem {
@@ -465,6 +484,23 @@ export const DEV_ACHIEVEMENT_COUNTER_KEYS: readonly DevAchievementCounterItem[] 
     ];
   }),
 ];
+
+/** 카운터 기반 누적 보너스 계열 목록 */
+export const DEV_BONUS_SERIES: readonly DevBonusSeriesItem[] = CUMULATIVE_BONUS_SERIES
+  .filter(
+    (s): s is CumulativeBonusSeries & { metric: { kind: 'counter'; key: string } } =>
+      s.metric.kind === 'counter',
+  )
+  .map(s => ({
+    id: s.id,
+    label: s.name,
+    counterKey: s.metric.key,
+    tiers: s.steps.map((step, idx) => ({
+      step: idx + 1,
+      target: step.threshold,
+      label: step.label,
+    })),
+  }));
 
 /** 4종 튜토리얼 목록 */
 export const DEV_TUTORIALS: readonly DevTutorialCatalogItem[] = TUTORIAL_IDS.map(id => ({

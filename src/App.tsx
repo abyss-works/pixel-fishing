@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { BASE_PACKS, HARBORS, LIVE_REGIONS, V_POND, V_SCHOOLS, boardingOf, resumePoint, schoolsOf } from './game/world';
+import { BASE_PACKS, HARBORS, LIVE_REGIONS, REGION_PACKS, V_POND, V_SCHOOLS, boardingOf, resumePoint, schoolsOf } from './game/world';
 import type { Point, SceneRef } from './game/world';
 import type { BaseId, LocationRef, RegionId } from './game/content/places';
 import { spotById } from './game/content/spots';
@@ -138,7 +138,7 @@ function AppContent() {
     });
   };
 
-  const teleportBase = async (base: BaseId): Promise<boolean> => {
+  const teleportBase = async (base: BaseId, _opts?: { skipBoatCheck?: boolean }): Promise<boolean> => {
     const from = { scene, entryPos };
     const nextScene: SceneRef = { kind: 'base', id: base };
     place(nextScene);
@@ -152,12 +152,31 @@ function AppContent() {
     return false;
   };
 
-  const teleportSpot = async (spotId: SpotId): Promise<boolean> => {
+  const teleportSpot = async (spotId: SpotId, opts?: { skipBoatCheck?: boolean }): Promise<boolean> => {
     const spot = spotById(spotId);
     if (!spot) return false;
+    if (spotId === 'championship') {
+      const settled = await settleAction(() => dispatch({ type: 'enterEventZone' }));
+      if (settled.ok) {
+        place({ kind: 'region', id: 'championship' }, REGION_PACKS.championship.spawn);
+        sendNotice(setToast, {
+          kind: 'travel.routineMove',
+          text: `${REGION_PACKS.championship.name}에 도착했어요.`,
+        });
+        return true;
+      }
+      if (settled.notice) {
+        sendNotice(setToast, {
+          kind: 'travel.blocked',
+          text: settled.notice,
+          cooldownKey: 'travel.blocked:tp-championship',
+        });
+      }
+      return false;
+    }
     const zone = topZoneOfSpot(spotId);
     const reqBoat = Math.max(spot.boatTier, (zone && zoneById(zone)?.entryBoat) ?? 0);
-    if (game.boat < reqBoat) {
+    if (!opts?.skipBoatCheck && game.boat < reqBoat) {
       sendNotice(setToast, {
         kind: 'travel.blocked',
         text: `${spot.name} 해역에는 ${boatGateText(reqBoat)}이 필요해요.`,

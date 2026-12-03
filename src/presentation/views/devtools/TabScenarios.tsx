@@ -136,14 +136,20 @@ export default function TabScenarios({
         const args: Record<string, unknown> = { rod: plan.rod };
         if (plan.fame !== undefined) args.fame = plan.fame;
         if (plan.boat !== undefined) args.boat = plan.boat;
-        await tools.runCommand('stats.set', args, `${spotName} 파워 ${modeLabel} 설정`);
+        const ok = await tools.runCommand('stats.set', args, `${spotName} 파워 ${modeLabel} 설정`);
+        if (!ok) return false;
         const nextGame = {
           ...game,
           rod: plan.rod,
           fame: plan.fame ?? game.fame,
           boat: plan.boat ?? game.boat,
         };
-        await tools.teleportSpotAuto(powerSpotId, true, nextGame);
+        await tools.teleportSpotAuto(
+          powerSpotId,
+          true,
+          nextGame,
+          plan.boat !== undefined ? { skipBoatCheck: true } : undefined,
+        );
         onAutoCollapse();
         return true;
       },

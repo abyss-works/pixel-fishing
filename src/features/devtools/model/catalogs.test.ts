@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newState } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
 import { powerOfLevel } from '../../../game/rules/stats';
-import { ACHIEVEMENTS } from '../../../game/content/achievements';
+import { ACHIEVEMENTS, CUMULATIVE_BONUS_SERIES } from '../../../game/content/achievements';
 import { ARTIFACTS } from '../../../game/content/artifacts';
 import { BOATS, WALK_BAG_CAP } from '../../../game/content/boats';
 import { FISH } from '../../../game/content/fish';
@@ -20,6 +20,7 @@ import {
   DEV_BASES,
   DEV_BOATS,
   DEV_BOAT_SKINS,
+  DEV_BONUS_SERIES,
   DEV_COSTUMES,
   DEV_ENERGIES,
   DEV_FISH_LIST,
@@ -100,6 +101,20 @@ describe('devtools 카탈로그 정합성', () => {
 
     expect(DEV_ACHIEVEMENTS).toHaveLength(ACHIEVEMENTS.length);
     expect(DEV_ACHIEVEMENT_COUNTER_KEYS.length).toBeGreaterThan(7);
+
+    const expectedCounterBonus = CUMULATIVE_BONUS_SERIES.filter(s => s.metric.kind === 'counter');
+    expect(DEV_BONUS_SERIES).toHaveLength(expectedCounterBonus.length);
+    expect(DEV_BONUS_SERIES.map(s => s.id)).toEqual(expectedCounterBonus.map(s => s.id));
+    for (const item of DEV_BONUS_SERIES) {
+      expect(item.label.length).toBeGreaterThan(0);
+      expect(item.counterKey.length).toBeGreaterThan(0);
+      expect(item.tiers.length).toBeGreaterThanOrEqual(5);
+      for (let i = 0; i < item.tiers.length; i++) {
+        expect(item.tiers[i].step).toBe(i + 1);
+        expect(item.tiers[i].target).toBeGreaterThan(i === 0 ? 0 : item.tiers[i - 1].target);
+        expect(item.tiers[i].label.length).toBeGreaterThan(0);
+      }
+    }
 
     expect(DEV_TUTORIALS.map(t => t.id)).toEqual([...TUTORIAL_IDS]);
 

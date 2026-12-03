@@ -6,6 +6,7 @@ import {
   DEV_ACHIEVEMENTS,
   DEV_ACHIEVEMENT_COUNTER_KEYS,
   DEV_BOAT_SKINS,
+  DEV_BONUS_SERIES,
   DEV_COSTUMES,
   DEV_HATS,
   DEV_LOOK_PRESETS,
@@ -110,6 +111,7 @@ export default function TabWardrobeAch({
   const [hatFilter, setHatFilter] = useState<HatSourceFilter>('all');
   const [selectedHatId, setSelectedHatId] = useState(() => DEV_HATS[0]?.id ?? '');
   const [namedQuestId, setNamedQuestId] = useState(() => DEV_NAMED_LIST[0]?.questId ?? '');
+  const [bonusSeriesId, setBonusSeriesId] = useState(() => DEV_BONUS_SERIES[0]?.id ?? '');
   const [counterKey, setCounterKey] = useState(() => DEV_ACHIEVEMENT_COUNTER_KEYS[0]?.key ?? 'sell.gold');
   const [counterRaw, setCounterRaw] = useState('0');
   const [achTarget, setAchTarget] = useState('all');
@@ -153,6 +155,30 @@ export default function TabWardrobeAch({
     () => DEV_NAMED_LIST.find(n => n.questId === namedQuestId) ?? DEV_NAMED_LIST[0],
     [namedQuestId],
   );
+
+  const visibleBonusSeries = useMemo(
+    () => DEV_BONUS_SERIES.filter(s =>
+      matchesWardrobeQuery(`${s.label} ${s.id} ${s.counterKey} 누적 보너스 단계`, q)),
+    [q],
+  );
+  const selectedBonusSeries = useMemo(
+    () => visibleBonusSeries.find(s => s.id === bonusSeriesId)
+      ?? visibleBonusSeries[0]
+      ?? DEV_BONUS_SERIES[0],
+    [visibleBonusSeries, bonusSeriesId],
+  );
+  const bonusCurrentValue = selectedBonusSeries
+    ? (game.achievementCounters[selectedBonusSeries.counterKey] ?? 0)
+    : 0;
+  const bonusCurrentStep = selectedBonusSeries
+    ? selectedBonusSeries.tiers.filter(t => bonusCurrentValue >= t.target).length
+    : 0;
+  const bonusMidTier = selectedBonusSeries
+    ? selectedBonusSeries.tiers[Math.floor((selectedBonusSeries.tiers.length - 1) / 2)]
+    : undefined;
+  const bonusMaxTier = selectedBonusSeries
+    ? selectedBonusSeries.tiers[selectedBonusSeries.tiers.length - 1]
+    : undefined;
 
   const parsedCounter = useMemo(() => {
     const trimmed = counterRaw.trim();
@@ -472,6 +498,77 @@ export default function TabWardrobeAch({
               </Note>
             )}
           </div>
+
+          <Divider className="my-0" />
+
+          {/* 누적 보너스 단계 맞춤 */}
+          {selectedBonusSeries && bonusMidTier && bonusMaxTier && (
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-gold font-medium">누적 보너스 단계 맞춤</span>
+                <Badge tone={bonusCurrentStep > 0 ? 'gold' : 'dim'} size="2xs">
+                  {bonusCurrentStep}/{selectedBonusSeries.tiers.length}단계 ({bonusCurrentValue.toLocaleString('ko-KR')})
+                </Badge>
+              </div>
+              <Field label="보너스 계열">
+                <Select
+                  compact="sm"
+                  aria-label="누적 보너스 계열 선택"
+                  value={selectedBonusSeries.id}
+                  onChange={e => setBonusSeriesId(e.target.value)}
+                >
+                  {(visibleBonusSeries.length > 0 ? visibleBonusSeries : DEV_BONUS_SERIES).map(series => {
+                    const cur = game.achievementCounters[series.counterKey] ?? 0;
+                    const done = series.tiers.filter(t => cur >= t.target).length;
+                    return (
+                      <option key={series.id} value={series.id}>
+                        {series.label} ({done}/{series.tiers.length}단계 · {series.counterKey})
+                      </option>
+                    );
+                  })}
+                </Select>
+              </Field>
+              <div className="flex flex-wrap items-center gap-1">
+                <Button
+                  type="button"
+                  size="xs"
+                  disabled={tools.busy}
+                  onClick={() => void tools.runCommand(
+                    'achievement.setCounter',
+                    { key: selectedBonusSeries.counterKey, value: 0 },
+                    `${selectedBonusSeries.label} 0단계 (0)`,
+                  )}
+                >
+                  0단계
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  disabled={tools.busy}
+                  onClick={() => void tools.runCommand(
+                    'achievement.setCounter',
+                    { key: selectedBonusSeries.counterKey, value: bonusMidTier.target },
+                    `${selectedBonusSeries.label} 중간 단계 (${bonusMidTier.step}단계 · ${bonusMidTier.label})`,
+                  )}
+                >
+                  중간 단계 ({bonusMidTier.step}단계 · {bonusMidTier.label})
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="primary"
+                  disabled={tools.busy}
+                  onClick={() => void tools.runCommand(
+                    'achievement.setCounter',
+                    { key: selectedBonusSeries.counterKey, value: bonusMaxTier.target },
+                    `${selectedBonusSeries.label} 최고 단계 (${bonusMaxTier.step}단계 · ${bonusMaxTier.label})`,
+                  )}
+                >
+                  최고 단계 ({bonusMaxTier.step}단계 · {bonusMaxTier.label})
+                </Button>
+              </div>
+            </div>
+          )}
 
           <Divider className="my-0" />
 

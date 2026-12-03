@@ -659,6 +659,19 @@ export default function TabEventsSystem({
     onAutoCollapse();
   };
 
+  const handleOpenTutorial = async (id: TutorialId) => {
+    if (game.tutorials.includes(id)) {
+      const label = DEV_TUTORIALS.find(t => t.id === id)?.label ?? id;
+      const ok = await tools.runCommand(
+        'tutorial.set',
+        { id, seen: false },
+        `튜토리얼 본 기록 초기화 (${label})`,
+      );
+      if (!ok) return;
+    }
+    triggerOverlay('tutorial', id);
+  };
+
   const handleSelectBlocker = (modal: DevBlockerPreview | null) => {
     if (!onPreviewBlocker) {
       tools.pushLog(false, '차단 모달 미리보기 콜백 미연결');
@@ -733,7 +746,7 @@ export default function TabEventsSystem({
           onSelectBlocker={handleSelectBlocker}
           integrityStatus={integrityStatus}
           onIntegrityAction={handleIntegrityAction}
-          onOpenTutorial={id => triggerOverlay('tutorial', id)}
+          onOpenTutorial={id => void handleOpenTutorial(id)}
           onOpenWhatsNew={() => triggerOverlay('whatsNew')}
         />
       )}
