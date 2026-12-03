@@ -40,7 +40,7 @@ describe('경로 등록부와 허용 목록', () => {
       '/api/auth/*splat',
       '/api/client-metrics',
       '/api/cron/archive', '/api/cron/integrity-zone', '/api/cron/purge-anon',
-      '/api/dev/promote-test', '/api/dev/reset-account',
+      '/api/dev/promote-test', '/api/dev/qa', '/api/dev/reset-account',
       '/api/guild-invites/:code',
       '/api/widget/auth/exchange', '/api/widget/auth/logout', '/api/widget/auth/start',
       '/api/widget/stream', '/api/widget/summary',
