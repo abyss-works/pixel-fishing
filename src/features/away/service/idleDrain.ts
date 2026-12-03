@@ -99,7 +99,7 @@ export async function drainIdleAction(
   while (!token.cancelled) {
     const result = await invoke().catch(() => null);
     if (token.cancelled) return { status: 'cancelled' };
-    if (!result || result.type !== 'idleSettled') return { status: 'done', summary: null };
+    if (!result || result.type !== 'idleSettled') return { status: 'incomplete' };
 
     if (result.locked === true) {
       if (lockRetries >= maxLockRetries) return { status: 'incomplete' };

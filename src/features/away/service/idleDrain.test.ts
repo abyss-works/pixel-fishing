@@ -96,6 +96,30 @@ describe('drainIdleAction', () => {
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({ status: 'cancelled' });
   });
+
+  it('invoke가 예외를 던지거나 null을 반환하면 incomplete를 반환한다', async () => {
+    const threw = vi.fn().mockRejectedValue(new Error('network'));
+    expect(await drainIdleAction(threw)).toEqual({ status: 'incomplete' });
+    expect(threw).toHaveBeenCalledTimes(1);
+
+    const nullish = vi.fn().mockResolvedValue(null);
+    expect(await drainIdleAction(nullish)).toEqual({ status: 'incomplete' });
+    expect(nullish).toHaveBeenCalledTimes(1);
+  });
+
+  it('1차 슬라이스 hasMore 이후 2차 슬라이스가 네트워크 오류나 null로 실패하면 incomplete를 반환한다', async () => {
+    const failWithError = vi.fn()
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 4000, settledMs: 600_000, hasMore: true })
+      .mockRejectedValueOnce(new Error('network'));
+    expect(await drainIdleAction(failWithError)).toEqual({ status: 'incomplete' });
+    expect(failWithError).toHaveBeenCalledTimes(2);
+
+    const failWithNull = vi.fn()
+      .mockResolvedValueOnce({ type: 'idleSettled', catches: 4000, settledMs: 600_000, hasMore: true })
+      .mockResolvedValueOnce(null);
+    expect(await drainIdleAction(failWithNull)).toEqual({ status: 'incomplete' });
+    expect(failWithNull).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('createStopIdleDrainer', () => {
@@ -166,11 +190,16 @@ describe('createStopIdleDrainer', () => {
     expect(dispatch).toHaveBeenCalledTimes(2);
   });
 
-  it('dispatch가 거부 응답이나 예외를 내도 활성 상태를 해제해 다음 호출이 막히지 않는다', async () => {
+  it('dispatch가 거부 응답이나 예외를 내면 incomplete로 종료하고 활성 상태를 해제해 다음 호출이 막히지 않는다', async () => {
     const drainer = createStopIdleDrainer();
     const rejectedDispatch = vi.fn().mockRejectedValue(new Error('network'));
     const failedOutcome = await drainer.trigger(rejectedDispatch);
-    expect(failedOutcome).toEqual({ status: 'done', summary: null });
+    expect(failedOutcome).toEqual({ status: 'incomplete' });
+    expect(drainer.active).toBe(false);
+
+    const errorResultDispatch = vi.fn().mockResolvedValue({ status: 'error', error: 'rejected' } as unknown as DispatchResult);
+    const errorOutcome = await drainer.trigger(errorResultDispatch);
+    expect(errorOutcome).toEqual({ status: 'incomplete' });
     expect(drainer.active).toBe(false);
 
     const okDispatch = vi.fn().mockResolvedValue(okStop({ catches: 3 }));

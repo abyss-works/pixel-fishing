@@ -360,36 +360,46 @@ provideWidgetDisconnect(uid => {
   if (!embeddedLive) void bus.disconnectWidget(uid);
 });
 
-const opsAlertTimer = setInterval(() => {
-  void (async () => {
-    try {
-      const http = httpMetrics.recentWindowSummary();
-      const ws = wsMetrics.recentSnapshot();
-      const { pool } = database();
-      const idleSettle = await readIdleSettleMetrics().catch(() => null);
-      const alerts = evaluateOpsAlerts({
-        http: {
-          total: http.total,
-          status5xx: http.status5xx,
-          p95Ms: http.latency.p95Ms,
-          samples: http.latency.samples,
-        },
-        pool: {
-          total: pool.totalCount,
-          idle: pool.idleCount,
-          waiting: pool.waitingCount,
-          max: pool.options.max ?? 10,
-        },
-        ws,
-        idleSettle,
-      });
-      if (alerts.length > 0) await opsAlertDispatcher.dispatch(alerts);
-    } catch {
-      /* 주기 경보 평가 실패는 서버 루프를 중단하지 않는다 */
-    }
-  })();
-}, 30_000);
-opsAlertTimer.unref();
+function startOpsAlertTimer(): ReturnType<typeof setInterval> {
+  let opsAlertEvalInFlight = false;
+  const timer = setInterval(() => {
+    if (opsAlertEvalInFlight) return;
+    opsAlertEvalInFlight = true;
+    void (async () => {
+      try {
+        const http = httpMetrics.recentWindowSummary();
+        const ws = wsMetrics.recentSnapshot();
+        const { pool } = database();
+        const idleSettle = await readIdleSettleMetrics().catch(() => null);
+        const alerts = evaluateOpsAlerts({
+          http: {
+            total: http.total,
+            status5xx: http.status5xx,
+            p95Ms: http.latency.p95Ms,
+            samples: http.latency.samples,
+          },
+          pool: {
+            total: pool.totalCount,
+            idle: pool.idleCount,
+            waiting: pool.waitingCount,
+            max: pool.options.max ?? 10,
+          },
+          ws,
+          idleSettle,
+        });
+        if (alerts.length > 0) await opsAlertDispatcher.dispatch(alerts);
+      } catch {
+        /* 주기 경보 평가 실패는 서버 루프를 중단하지 않는다 */
+      } finally {
+        opsAlertEvalInFlight = false;
+      }
+    })();
+  }, 30_000);
+  timer.unref();
+  return timer;
+}
+
+const opsAlertTimer = startOpsAlertTimer();
 
 process.on('unhandledRejection', err => { void reportServerIssue('unhandledRejection', err); });
 process.on('uncaughtExceptionMonitor', err => { void reportServerIssue('uncaughtException', err); });

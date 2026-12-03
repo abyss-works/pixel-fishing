@@ -4,7 +4,9 @@ import type { AwaySummary } from '../src/game/rules/away.js';
 import type { GameState } from '../src/game/rules/logic.js';
 import { newState } from '../src/game/rules/logic.js';
 import { endedFirstCatch } from '../src/game/rules/firstCatch.js';
+import { settleIdleWindow } from '../src/game/rules/awaySettle.js';
 import type { IdleQueueRedisLike } from './_server/idleQueue.js';
+import { settleAfterResponse } from './_server/afterResponse.js';
 
 type MemRedis = IdleQueueRedisLike & {
   store: Map<string, { value: string; ttl: number }>;
@@ -317,7 +319,7 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
     expect(IDLE_SETTLE_MAX_CATCHES_PER_SLICE).toBe(4_000);
   });
 
-  it('잠금 경합 시 DB·큐 변경 없이 locked: true를 즉시 반환하고 lockContentions 지표를 기록한다', async () => {
+  it('잠금 경합 시 지표 기록 완료를 기다리지 않고 locked: true를 즉시 반환하며 후속으로 lockContentions 지표를 기록한다', async () => {
     const startedAtMs = Date.now() - 60_000;
     await advanceIdleQueue(UID, {
       spotId: 'pond',
@@ -330,16 +332,39 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
     const lock = await acquireIdleSettleLock(UID, { env: 'local', client: mocks.redis });
     expect(lock.acquired).toBe(true);
 
-    const res = await callIdleAction({ type: 'settleIdle' });
-    expect(res.statusCode).toBe(200);
-    expect((res.body as { result: unknown }).result).toEqual({
-      type: 'idleSettled',
-      catches: 0,
-      settledMs: 0,
-      locked: true,
+    const origHgetall = mocks.redis!.hgetall!.bind(mocks.redis);
+    let releaseMetricsWrite!: () => void;
+    const metricsGate = new Promise<void>(resolve => { releaseMetricsWrite = resolve; });
+    mocks.redis!.hgetall = vi.fn(async (key: string) => {
+      await metricsGate;
+      return origHgetall(key);
     });
-    expect(mocks.dbState!.commitCalls).toBe(0);
-    expect((await readIdleQueue(UID, { env: 'local', client: mocks.redis }))?.lastProcessedAtMs).toBe(startedAtMs);
+
+    try {
+      let settled = false;
+      const actionPromise = callIdleAction({ type: 'settleIdle' }).then(r => {
+        settled = true;
+        return r;
+      });
+      // 지표 쓰기가 아직 끝나지 않았어도 응답은 먼저 완료돼야 한다
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(settled).toBe(true);
+
+      const res = await actionPromise;
+      expect(res.statusCode).toBe(200);
+      expect((res.body as { result: unknown }).result).toEqual({
+        type: 'idleSettled',
+        catches: 0,
+        settledMs: 0,
+        locked: true,
+      });
+      expect(mocks.dbState!.commitCalls).toBe(0);
+      expect((await readIdleQueue(UID, { env: 'local', client: mocks.redis }))?.lastProcessedAtMs).toBe(startedAtMs);
+    } finally {
+      releaseMetricsWrite();
+      await settleAfterResponse();
+      mocks.redis!.hgetall = origHgetall;
+    }
 
     const metrics = await readIdleSettleMetrics({ env: 'local', client: mocks.redis });
     expect(metrics).toMatchObject({ runs: 0, lockContentions: 1, pendingQueues: 1 });
@@ -568,6 +593,100 @@ describe('api/action 방치 정산 체크포인트 분할·잠금 경합·장애
       const retry = await callIdleAction({ type: 'settleIdle' });
       expect(retry.statusCode).toBe(200);
       expect((retry.body as { result: { catches: number } }).result.catches).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('DB last_catch_at이 Valkey lastProcessedAtMs보다 앞서면 스테일 rngState·catchIndex·accumulatedSummary를 버리고 새 시드로 정산한다', async () => {
+    const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
+    vi.useFakeTimers({ now: nowMs, toFake: ['Date'] });
+
+    try {
+      const startedAtMs = nowMs - 20 * 60 * 1000;
+      const committedAtMs = nowMs - 10 * 60 * 1000;
+      const staleSummary: AwaySummary = {
+        from: new Date(startedAtMs).toISOString(),
+        to: new Date(startedAtMs + 5 * 60 * 1000).toISOString(),
+        awayMs: 5 * 60 * 1000,
+        catches: 4000,
+        value: 999_999,
+        fame: 88_888,
+        perHour: { catches: 48_000, value: 0, fame: 0 },
+        grades: [
+          { rarity: 'common', count: 4000, share: 1 },
+          { rarity: 'rare', count: 0, share: 0 },
+          { rarity: 'epic', count: 0, share: 0 },
+          { rarity: 'legendary', count: 0, share: 0 },
+        ],
+        variants: { count: 0, share: 0 },
+        newFish: [],
+        released: { count: 0, value: 0 },
+        extracted: { count: 0, energy: { common: 0, rare: 0, epic: 0, legendary: 0 } },
+        bagFullAfterMs: null,
+        spot: 'pond',
+      };
+
+      // DB 커밋은 committedAtMs까지 전진했으나 Valkey 전진 실패로 구버전 체크포인트가 남은 상태
+      mocks.dbState!.lastCatchAt = new Date(committedAtMs).toISOString();
+      await advanceIdleQueue(UID, {
+        spotId: 'pond',
+        startedAtMs,
+        lastProcessedAtMs: startedAtMs,
+        accumulatedSummary: staleSummary,
+        rngState: 0xdeadbeef,
+        catchIndex: 4000,
+        updatedAtMs: startedAtMs,
+      }, { env: 'local', client: mocks.redis });
+
+      const expected = await settleIdleWindow({
+        state: structuredClone(mocks.dbState!.state),
+        spotId: 'pond',
+        fromMs: committedAtMs,
+        toMs: nowMs,
+        seed: `${UID}:${startedAtMs}:${committedAtMs}`,
+        maxCatches: IDLE_SETTLE_MAX_CATCHES_PER_SLICE,
+        budgetMs: IDLE_SETTLE_REQUEST_BUDGET_MS,
+      });
+      expect(expected.catches).toBeGreaterThan(0);
+
+      const res = await callIdleAction({ type: 'settleIdle', keepActive: true });
+      expect(res.statusCode).toBe(200);
+      const result = (res.body as {
+        result: { catches: number; settledMs: number; summary?: AwaySummary; hasMore?: boolean };
+      }).result;
+
+      // 구버전 accumulatedSummary(4000캐치)가 합산되지 않고 전진된 구간 결과만 반환한다
+      expect(result.catches).toBe(expected.catches);
+      expect(result.summary?.catches).toBe(expected.catches);
+      expect(result.summary?.fame).toBe(expected.summary.fame);
+      expect(result.settledMs).toBe(nowMs - committedAtMs);
+
+      // 구버전 rngState(0xdeadbeef)·catchIndex(4000)를 재사용하지 않고 새 결정적 시드로 재시드된 상태를 기록한다
+      const q = await readIdleQueue(UID, { env: 'local', client: mocks.redis });
+      expect(q).not.toBeNull();
+      expect(q!.rngState).toBe(expected.nextRngState);
+      expect(q!.catchIndex).toBe(expected.catches);
+
+      // 정산할 추가 캐치가 0건인 스테일 체크포인트에서도 구버전 accumulatedSummary를 반환하지 않는다
+      mocks.dbState!.lastCatchAt = new Date(nowMs).toISOString();
+      await advanceIdleQueue(UID, {
+        spotId: 'pond',
+        startedAtMs,
+        lastProcessedAtMs: startedAtMs,
+        accumulatedSummary: staleSummary,
+        rngState: 0xdeadbeef,
+        catchIndex: 4000,
+        updatedAtMs: startedAtMs,
+      }, { env: 'local', client: mocks.redis });
+
+      const zeroRes = await callIdleAction({ type: 'settleIdle' });
+      expect(zeroRes.statusCode).toBe(200);
+      expect((zeroRes.body as { result: { catches: number; summary?: AwaySummary } }).result).toEqual({
+        type: 'idleSettled',
+        catches: 0,
+        settledMs: 0,
+      });
     } finally {
       vi.useRealTimers();
     }

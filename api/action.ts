@@ -771,7 +771,7 @@ async function route(req: Req, res: Res): Promise<void> {
     }
     const lock = await acquireIdleSettleLock(uid);
     if (!lock.acquired) {
-      await recordIdleSettleMetrics({ lockContention: true });
+      afterResponse(recordIdleSettleMetrics({ lockContention: true }).catch(() => {}));
       noopIdleResponse({ locked: true });
       return;
     }
@@ -781,8 +781,10 @@ async function route(req: Req, res: Res): Promise<void> {
     const idleState = await readIdleQueue(uid);
     const nowMs = Date.parse(now);
     const lastCatchMs = row.last_catch_at ? Date.parse(row.last_catch_at) : 0;
+    const safeLastCatchMs = Number.isFinite(lastCatchMs) ? lastCatchMs : 0;
+    const checkpointStale = idleState !== null && safeLastCatchMs > idleState.lastProcessedAtMs;
     const fromMs = idleState
-      ? Math.max(idleState.lastProcessedAtMs, Number.isFinite(lastCatchMs) ? lastCatchMs : 0)
+      ? Math.max(idleState.lastProcessedAtMs, safeLastCatchMs)
       : nowMs;
     const toMs = idleState
       ? Math.min(nowMs, idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS)
@@ -793,12 +795,12 @@ async function route(req: Req, res: Res): Promise<void> {
         spotId: idleState.spotId,
         fromMs,
         toMs,
-        seed: `${uid}:${idleState.startedAtMs}`,
+        seed: checkpointStale ? `${uid}:${idleState.startedAtMs}:${fromMs}` : `${uid}:${idleState.startedAtMs}`,
         maxWindowMs: DEFAULT_MAX_IDLE_WINDOW_MS,
         budgetMs: IDLE_SETTLE_REQUEST_BUDGET_MS,
         maxCatches: IDLE_SETTLE_MAX_CATCHES_PER_SLICE,
-        rngState: idleState.rngState ?? undefined,
-        startCatchIndex: idleState.catchIndex ?? 0,
+        rngState: checkpointStale ? undefined : (idleState.rngState ?? undefined),
+        startCatchIndex: checkpointStale ? 0 : (idleState.catchIndex ?? 0),
         guild: guildEffects,
         bounty,
         guest: user.email === null,
@@ -828,7 +830,7 @@ async function route(req: Req, res: Res): Promise<void> {
           });
         }
       }
-      const prevSummary = idleState?.accumulatedSummary ?? undefined;
+      const prevSummary = checkpointStale ? undefined : (idleState?.accumulatedSummary ?? undefined);
       if (idleState) {
         if (keepActive && toMs < idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS) {
           await advanceIdleQueue(uid, { ...idleState, accumulatedSummary: null, updatedAtMs: nowMs });
@@ -839,7 +841,8 @@ async function route(req: Req, res: Res): Promise<void> {
       noopIdleResponse(prevSummary ? { summary: prevSummary, hasMore: false } : undefined);
       return;
     }
-    const mergedSummary = mergeAwaySummaries(idleState?.accumulatedSummary, settled.summary) ?? settled.summary;
+    const priorSummary = checkpointStale ? undefined : idleState?.accumulatedSummary;
+    const mergedSummary = mergeAwaySummaries(priorSummary, settled.summary) ?? settled.summary;
     idleSettled = {
       result: settled,
       spotId: idleState!.spotId,

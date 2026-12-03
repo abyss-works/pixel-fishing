@@ -66,6 +66,7 @@ export interface IdleSettleMetricsSnapshot {
   maxBagSize: number;
   budgetSplits: number;
   lockContentions: number;
+  /** 블로킹 KEYS 없이 반복 상한 SCAN으로 집계한 활성 방치 큐 키 수(상한 도달 시 스캔된 범위 집계, 미연결·오류 시 0 Fail-open) */
   pendingQueues: number;
 }
 
@@ -354,7 +355,7 @@ export async function recordIdleSettleMetrics(
   }
 }
 
-/** 활성 방치 대기 큐 수를 블로킹 KEYS 없이 반복 상한이 있는 SCAN으로 센다(Fail-open) */
+/** 블로킹 KEYS 없이 반복 상한 SCAN으로 집계한 활성 방치 큐 키 수를 반환한다(상한 도달 시 스캔된 범위 집계, 미연결·오류 시 0 Fail-open) */
 export async function countPendingIdleQueues(
   opts?: IdleQueueOptions & { maxScanIterations?: number },
 ): Promise<number> {
