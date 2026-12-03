@@ -335,22 +335,27 @@ describe('useDevTools + HttpGameGateway + 서버 페이싱 통합', () => {
     vi.restoreAllMocks();
   });
 
-  it('launchNamedDuel은 wounds 미지정 시 기존 누적 상처를 덮어쓰지 않고, 명시 지정 시 북대서양(7)·북극해(8)까지 설정한다', async () => {
+  it('launchNamedDuel은 선행 namedPity.set 없이 bounty.issueNamedTicket 1회로 상처·실패 전달과 세이브 동기화를 처리한다', async () => {
     const { api } = await import('../../../platform/api');
     const northQuestId = DEV_NAMED_LIST.find(n => n.zone === 'northatlantic')!.questId;
     const arcticQuestId = DEV_NAMED_LIST.find(n => n.zone === 'arctic')!.questId;
 
-    const sim = createSimServer();
-    installSimFetch(sim);
-    const gw = new HttpGameGateway();
-    let latestState = (await gw.load())!;
-    const dispatch = async (action: GameAction) => {
-      const r = await gw.dispatch(action);
-      if (r.status === 'ok') latestState = r.state;
-      return r;
+    const dispatch = vi.fn().mockResolvedValue({ status: 'ok', state: newState(), result: { type: 'none' } });
+    const syncedNorthState: GameState = {
+      ...newState(),
+      namedPity: { day: '2026-12-03', misses: 0, fails: 0, wounds: { [northQuestId]: 7 } },
     };
+    const syncedArcticState: GameState = {
+      ...newState(),
+      namedPity: { day: '2026-12-03', misses: 0, fails: 1, wounds: { [arcticQuestId]: 8 } },
+    };
+    const qaSpy = vi.spyOn(api.dev, 'qa')
+      .mockResolvedValueOnce({ ok: true, msg: '도전권 발급 완료', state: syncedNorthState, version: 3 })
+      .mockResolvedValueOnce({ ok: true, msg: '도전권 발급 완료' })
+      .mockResolvedValueOnce({ ok: true, msg: '도전권 발급 완료', state: syncedNorthState, version: 4 })
+      .mockResolvedValueOnce({ ok: true, msg: '도전권 발급 완료', state: syncedArcticState, version: 5 });
 
-    const qaSpy = vi.spyOn(api.dev, 'qa').mockResolvedValue({ ok: true, msg: '도전권 발급 완료' });
+    const onStateSynced = vi.fn();
     const openEncounter = vi.fn();
     const onAutoCollapse = vi.fn();
     const { result } = renderHook(() => useDevTools(dispatch, {
@@ -362,40 +367,42 @@ describe('useDevTools + HttpGameGateway + 서버 페이싱 통합', () => {
           openOverlay: vi.fn(),
         },
       },
+      onStateSynced,
       onAutoCollapse,
     }));
 
-    // 1) 북대서양 네임드에 명시적 상처 7 설정
+    // 1) 북대서양 네임드에 명시적 상처 7 설정 — 별도 namedPity.set 호출 없이 단일 QA 요청 및 세이브 동기화
     await act(async () => {
       await result.current.launchNamedDuel(northQuestId, 7, 0);
     });
-    expect(latestState.namedPity.wounds[northQuestId]).toBe(7);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(qaSpy).toHaveBeenCalledTimes(1);
     expect(qaSpy).toHaveBeenLastCalledWith({
       op: 'bounty.issueNamedTicket',
       questId: northQuestId,
       wounds: 7,
       fails: 0,
     });
+    expect(onStateSynced).toHaveBeenLastCalledWith({ state: syncedNorthState, version: 3 });
     expect(openEncounter).toHaveBeenLastCalledWith(northQuestId);
 
-    // 2) wounds·fails 모두 미지정(유지) 시 namedPity.set을 생략하고 issueNamedTicket에도 wounds를 보내지 않는다
-    const reqCountBeforeKeep = sim.requests.length;
+    // 2) wounds·fails 모두 미지정(유지) 시 issueNamedTicket에 wounds·fails 키를 보내지 않는다
     await act(async () => {
       await result.current.launchNamedDuel(northQuestId);
     });
-    expect(sim.requests.length).toBe(reqCountBeforeKeep);
-    expect(latestState.namedPity.wounds[northQuestId]).toBe(7);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(qaSpy).toHaveBeenCalledTimes(2);
     expect(qaSpy).toHaveBeenLastCalledWith({
       op: 'bounty.issueNamedTicket',
       questId: northQuestId,
     });
 
-    // 3) wounds만 미지정(유지)하고 fails만 지정 시 namedPity.set에 wounds를 생략해 기존 상처(7)를 보존한다
+    // 3) wounds만 미지정(유지)하고 fails만 지정 시 wounds를 생략한다
     await act(async () => {
       await result.current.launchNamedDuel(northQuestId, undefined, 2);
     });
-    expect(latestState.namedPity.wounds[northQuestId]).toBe(7);
-    expect(latestState.namedPity.fails).toBe(2);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(qaSpy).toHaveBeenCalledTimes(3);
     expect(qaSpy).toHaveBeenLastCalledWith({
       op: 'bounty.issueNamedTicket',
       questId: northQuestId,
@@ -406,13 +413,56 @@ describe('useDevTools + HttpGameGateway + 서버 페이싱 통합', () => {
     await act(async () => {
       await result.current.launchNamedDuel(arcticQuestId, 8, 1);
     });
-    expect(latestState.namedPity.wounds[arcticQuestId]).toBe(8);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(qaSpy).toHaveBeenCalledTimes(4);
     expect(qaSpy).toHaveBeenLastCalledWith({
       op: 'bounty.issueNamedTicket',
       questId: arcticQuestId,
       wounds: 8,
       fails: 1,
     });
+    expect(onStateSynced).toHaveBeenLastCalledWith({ state: syncedArcticState, version: 5 });
+
+    vi.restoreAllMocks();
+  });
+
+  it('launchNamedDuel은 bounty.issueNamedTicket 실패 시 선행 세이브 변이 없이 결투 창을 열지 않는다', async () => {
+    const { api } = await import('../../../platform/api');
+    const northQuestId = DEV_NAMED_LIST.find(n => n.zone === 'northatlantic')!.questId;
+
+    const dispatch = vi.fn().mockResolvedValue({ status: 'ok', state: newState(), result: { type: 'none' } });
+    const qaSpy = vi.spyOn(api.dev, 'qa').mockResolvedValue({
+      ok: false,
+      error: 'account-only',
+      msg: '정식 계정 필요',
+    });
+    const onStateSynced = vi.fn();
+    const openEncounter = vi.fn();
+    const onAutoCollapse = vi.fn();
+
+    const { result } = renderHook(() => useDevTools(dispatch, {
+      bridgeRef: {
+        current: {
+          openEncounter,
+          openAwayReport: vi.fn(),
+          openFacility: vi.fn(),
+          openOverlay: vi.fn(),
+        },
+      },
+      onStateSynced,
+      onAutoCollapse,
+    }));
+
+    await act(async () => {
+      await result.current.launchNamedDuel(northQuestId, 5, 1);
+    });
+
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(qaSpy).toHaveBeenCalledTimes(1);
+    expect(onStateSynced).not.toHaveBeenCalled();
+    expect(openEncounter).not.toHaveBeenCalled();
+    expect(onAutoCollapse).not.toHaveBeenCalled();
+    expect(result.current.log[0]?.ok).toBe(false);
 
     vi.restoreAllMocks();
   });

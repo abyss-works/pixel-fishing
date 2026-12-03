@@ -383,23 +383,6 @@ export function useDevTools(
       const named = DEV_NAMED_LIST.find(n => n.questId === questId);
       const label = `${named?.name ?? questId} 결투 시작`;
       return runScenario(label, async () => {
-        if (wounds !== undefined || fails !== undefined) {
-          const pityArgs: Record<string, unknown> = { questId };
-          const parts: string[] = [];
-          if (wounds !== undefined) {
-            pityArgs.wounds = wounds;
-            parts.push(`상처 ${wounds}`);
-          }
-          if (fails !== undefined) {
-            pityArgs.fails = fails;
-            parts.push(`실패 ${fails}`);
-          }
-          const pityOk = await send(
-            { type: 'debug', command: 'namedPity.set', args: pityArgs },
-            `${named?.name ?? questId} 결투 조건 설정 (${parts.join(', ')})`,
-          );
-          if (!pityOk) return false;
-        }
         const qaReq: DevQaRequest = {
           op: 'bounty.issueNamedTicket',
           questId,
