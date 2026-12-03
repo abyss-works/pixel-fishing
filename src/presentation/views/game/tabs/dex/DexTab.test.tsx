@@ -84,7 +84,7 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
     expect(screen.getByRole('button', { name: /^태평양/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('일반 어종 보기에서 해역별 진행도를 보이고, 일반 폼을 모두 채운 해역에만 완성 배지를 표시한다', () => {
+  it('일반과 돌연변이 보기 모두 해역별 진행도와 전종 달성 해역의 완성 배지를 활성 폼 기준으로 표시한다', () => {
     const pondFish = FISH.filter(f => f.spot === 'pond');
     const riverFish = FISH.filter(f => f.spot === 'river');
     const game = newState();
@@ -104,13 +104,15 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
     );
     const pondHeading = screen.getByRole('heading', { level: 5, name: /마을 연못/ });
     expect(pondHeading).toHaveTextContent(`${pondFish.length}/${pondFish.length}`);
+    expect(pondHeading.querySelector('[data-progress-current]')).toHaveClass('text-gold');
     expect(within(pondHeading).getByText('완성')).toBeInTheDocument();
 
     const riverHeading = screen.getByRole('heading', { level: 5, name: /마을 강/ });
     expect(riverHeading).toHaveTextContent(`0/${riverFish.length}`);
+    expect(riverHeading.querySelector('[data-progress-current]')).toHaveClass('text-gold');
     expect(within(riverHeading).queryByText('완성')).toBeNull();
 
-    // 돌연변이 토글 활성 상태에서는 일반 도감 완성 배지를 표시하지 않고, 제목은 '일반 어종'을 유지하며 (n/n)만 강조 색을 쓴다
+    // 돌연변이 토글 활성 상태에서는 돌연변이 기준 진행도(text-mutation)와 전종 달성 해역 완성 배지를 표시한다
     rerender(
       <DexTab
         game={game}
@@ -122,9 +124,18 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
         onSub={vi.fn()}
       />,
     );
-    expect(screen.queryByText('완성')).toBeNull();
     const variantHeading = screen.getByRole('heading', { level: 3, name: /^일반 어종/ });
     expect(within(variantHeading).getByText(/^\(\d+\/\d+\)$/)).toHaveClass('text-mutation');
+
+    const variantPondHeading = screen.getByRole('heading', { level: 5, name: /마을 연못/ });
+    expect(variantPondHeading).toHaveTextContent(`0/${pondFish.length}`);
+    expect(variantPondHeading.querySelector('[data-progress-current]')).toHaveClass('text-mutation');
+    expect(within(variantPondHeading).queryByText('완성')).toBeNull();
+
+    const variantRiverHeading = screen.getByRole('heading', { level: 5, name: /마을 강/ });
+    expect(variantRiverHeading).toHaveTextContent(`${riverFish.length}/${riverFish.length}`);
+    expect(variantRiverHeading.querySelector('[data-progress-current]')).toHaveClass('text-mutation');
+    expect(within(variantRiverHeading).getByText('완성')).toHaveClass('text-mutation');
   });
 
   it('이벤트 보기에서 어종 카드와 상세 창(등장한 이벤트)을 표시한다', () => {
@@ -178,8 +189,16 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /거북복/ }));
     const dialog = screen.getByRole('dialog');
+    const variantFormLabel = within(dialog).getByText(/^돌연변이 2\/\d+$/);
+    expect(variantFormLabel).toHaveClass('text-mutation');
+    expect(variantFormLabel).not.toHaveClass('text-text-dim');
     expect(within(dialog).getByText('등장한 이벤트')).toBeInTheDocument();
     expect(within(dialog).getByText('제1회 강태공 선수권')).toBeInTheDocument();
     expect(within(dialog).getByText('2026년 11월 1일 ~ 2026년 11월 7일')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '이전 형태' }));
+    const normalFormLabel = within(dialog).getByText(/^일반 1\/\d+$/);
+    expect(normalFormLabel).toHaveClass('text-text-dim');
+    expect(normalFormLabel).not.toHaveClass('text-mutation');
   });
 });

@@ -335,14 +335,21 @@ export function zoneDexMissing(
     .map(f => f.id);
 }
 
-/** 해역 일반 폼 도감 진행도 — 해당 해역 전체 어종 중 일반 폼으로 잡힌 종 수와 완료 여부를 돌려준다 */
-export function spotNormalDexProgress(
-  dex: GameState['dex'], spot: SpotId,
+/** 해역 도감 진행도 — 해당 해역 전체 어종 중 지정한 폼으로 잡힌 종 수와 완료 여부를 돌려준다 */
+export function spotDexProgress(
+  dex: GameState['dex'], spotId: SpotId, form: FormId = 'normal',
 ): { found: number; total: number; completed: boolean } {
-  const species = FISH.filter(f => f.spot === spot);
-  const found = species.filter(f => (dex[f.id]?.normal?.count ?? 0) > 0).length;
+  const species = FISH.filter(f => f.spot === spotId);
+  const found = species.filter(f => (dex[f.id]?.[form]?.count ?? 0) > 0).length;
   const total = species.length;
   return { found, total, completed: total > 0 && found === total };
+}
+
+/** 해역 일반 폼 도감 진행도 — 해당 해역 전체 어종 중 일반 폼으로 잡힌 종 수와 완료 여부를 돌려준다 */
+export function spotNormalDexProgress(
+  dex: GameState['dex'], spotId: SpotId,
+): { found: number; total: number; completed: boolean } {
+  return spotDexProgress(dex, spotId, 'normal');
 }
 
 /** 해역 일반 폼 도감 100% 완성 여부 */

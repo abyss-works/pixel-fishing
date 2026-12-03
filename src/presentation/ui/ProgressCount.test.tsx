@@ -52,5 +52,11 @@ describe('ProgressCount', () => {
     root = container.querySelector('[data-progress-count]') as HTMLElement;
     expect(root).toHaveAttribute('data-tone', 'guild');
     expect(root.textContent).toBe('1 / 10');
+
+    rerender(<ProgressCount current={3} target={9} tone="mutation" tight />);
+    root = container.querySelector('[data-progress-count]') as HTMLElement;
+    expect(root).toHaveAttribute('data-tone', 'mutation');
+    expect(root.querySelector('[data-progress-current]')).toHaveClass('text-mutation');
+    expect(root.textContent).toBe('3/9');
   });
 });

@@ -19,7 +19,7 @@ import {
   formDiscovered, variantDiscovered, dexSpeciesCount,
   canBuyBoat, canUpgradeRod, canFish, REJECT_TEXT,
   licenseConditions, zoneDexMissing, LICENSE_GRADES,
-  isSpotNormalDexComplete, spotNormalDexProgress, newlyCompletedSpotDex,
+  isSpotNormalDexComplete, spotDexProgress, spotNormalDexProgress, newlyCompletedSpotDex,
 } from './logic';
 import { WALK_SPEED } from './balance';
 import type { CatchExtras, FishInstance, FormId } from './logic';
@@ -1192,6 +1192,27 @@ describe('해역 일반 폼 도감 완성 판정', () => {
     expect(newlyCompletedSpotDex(five, fivePlusLastVariant, 'pond')).toBeNull();
     expect(newlyCompletedSpotDex(five, six, 'pond')).toBe('pond');
     expect(newlyCompletedSpotDex(six, six, 'pond')).toBeNull();
+  });
+
+  it('spotDexProgress는 일반과 돌연변이 폼별 부분 달성·전종 완성을 독립적으로 판정한다', () => {
+    const partialNormal = Object.fromEntries(pondIds.slice(0, -1).map(id => [id, { normal: caught }]));
+    const fullNormal = Object.fromEntries(pondIds.map(id => [id, { normal: caught }]));
+    const partialVariant = Object.fromEntries(pondIds.slice(0, -1).map(id => [id, { variant: caught }]));
+    const fullVariant = Object.fromEntries(pondIds.map(id => [id, { variant: caught }]));
+    const zeroCountVariant = { [pondIds[0]]: { variant: { count: 0, maxSize: null, first: null } } };
+
+    // 기본값은 normal 폼
+    expect(spotDexProgress({}, 'pond')).toEqual({ found: 0, total: pondIds.length, completed: false });
+    expect(spotDexProgress(partialNormal, 'pond')).toEqual({ found: pondIds.length - 1, total: pondIds.length, completed: false });
+    expect(spotDexProgress(fullNormal, 'pond', 'normal')).toEqual({ found: pondIds.length, total: pondIds.length, completed: true });
+    expect(spotDexProgress(fullVariant, 'pond', 'normal')).toEqual({ found: 0, total: pondIds.length, completed: false });
+
+    // variant 폼은 일반 기록과 무관하게 집계한다
+    expect(spotDexProgress({}, 'pond', 'variant')).toEqual({ found: 0, total: pondIds.length, completed: false });
+    expect(spotDexProgress(fullNormal, 'pond', 'variant')).toEqual({ found: 0, total: pondIds.length, completed: false });
+    expect(spotDexProgress(zeroCountVariant, 'pond', 'variant')).toEqual({ found: 0, total: pondIds.length, completed: false });
+    expect(spotDexProgress(partialVariant, 'pond', 'variant')).toEqual({ found: pondIds.length - 1, total: pondIds.length, completed: false });
+    expect(spotDexProgress(fullVariant, 'pond', 'variant')).toEqual({ found: pondIds.length, total: pondIds.length, completed: true });
   });
 });
 

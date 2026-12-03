@@ -59,12 +59,17 @@ describe('도감 상세의 크기 순위', () => {
     const variantOnly = { ...newState(), dex: { [fish.id]: { variant: { count: 1, maxSize: 10, first: '2026-01-01' } } } };
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><DexDetail fish={fish} game={variantOnly} initialForm={1} onClose={() => {}} /></QueryClientProvider>);
-    expect(screen.getByText(/^돌연변이 2\/\d+$/)).toBeInTheDocument();
+    const variantFormLabel = screen.getByText(/^돌연변이 2\/\d+$/);
+    expect(variantFormLabel).toBeInTheDocument();
+    expect(variantFormLabel).toHaveClass('text-mutation');
     expect(screen.getByText('1마리')).toBeInTheDocument();
     expect(screen.getByLabelText(fish.variant.name)).toBeInTheDocument();
     expect(screen.queryByLabelText(fish.name)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '이전 형태' }));
+    const normalFormLabel = screen.getByText(/^일반 1\/\d+$/);
+    expect(normalFormLabel).toHaveClass('text-text-dim');
+    expect(normalFormLabel).not.toHaveClass('text-mutation');
     expect(screen.getByLabelText('미확인 어종')).toBeInTheDocument();
     expect(screen.queryByLabelText(fish.name)).toBeNull();
 

@@ -1142,6 +1142,7 @@ describe('UI 시스템 가드', () => {
     expect(src).toContain("gold: 'text-gold'");
     expect(src).toContain("guild: 'text-guild'");
     expect(src).toContain("accent: 'text-accent'");
+    expect(src).toContain("mutation: 'text-mutation'");
     expect(src).toContain("orange: 'text-orange'");
     expect(src).toContain("danger: 'text-danger'");
     expect(src).toContain('text-text-dim');
