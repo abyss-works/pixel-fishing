@@ -1,4 +1,5 @@
 // 개발 도구 전용 계정 승격·초기화 엔드포인트 실제 Postgres 검증.
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { newState } from '../src/game/rules/logic.js';
 import { database } from './_db/client.js';
@@ -186,10 +187,31 @@ describe('POST /api/dev/promote-test', () => {
     const row = (await env.client.query<{ email: string }>(`select email from auth.users where id = $1`, [memberUid])).rows[0];
     expect(row.email).toBe('real-user@gmail.test');
   });
+
+  it('승격 성공 직후 현재 약관 판의 동의 기록을 자동 부여해 consentRequiredFor가 false가 된다', async () => {
+    process.env.DEPLOY_ENV = 'local';
+    const prevDate = process.env.CONSENT_EFFECTIVE_DATE;
+    process.env.CONSENT_EFFECTIVE_DATE = '2020-01-01';
+    try {
+      const guestUid = await seedUser(env.client, { uid: randomUUID() });
+      const res = await callDev('/api/dev/promote-test', { token: userToken(guestUid) });
+      expect(res.status).toBe(200);
+
+      const { consentPolicy } = await import('./_auth/consentPolicy.js');
+      const { consentRequiredFor, hasAcceptedVersion } = await import('./_data/consent.js');
+      const { db } = database();
+      const policy = consentPolicy();
+      expect(await hasAcceptedVersion(db, guestUid, policy.version)).toBe(true);
+      expect(await consentRequiredFor(db, { uid: guestUid, guest: false }, policy, new Date())).toBe(false);
+    } finally {
+      if (prevDate === undefined) delete process.env.CONSENT_EFFECTIVE_DATE;
+      else process.env.CONSENT_EFFECTIVE_DATE = prevDate;
+    }
+  });
 });
 
 describe('POST /api/dev/reset-account', () => {
-  it('단일 트랜잭션으로 saves_current를 초기 상태(fortune: null)로 덮어쓰고 8개 연관 표의 본인 행만 지운다', async () => {
+  it('단일 트랜잭션으로 saves_current를 초기 상태(fortune: null)로 덮어쓰고 연관 표(길드·운세·우편·쿠폰·이벤트·랭킹·무결성 포함)의 본인 행만 지운다', async () => {
     process.env.DEPLOY_ENV = 'local';
     const target = await seedUser(env.client, {
       uid: testUid(nextUid++),
@@ -214,6 +236,16 @@ describe('POST /api/dev/reset-account', () => {
       state: { gold: 777, bag: [fish('carp')], dex: { carp: { normal: { count: 1, maxSize: 20, first: '2026-01-01' } } } },
     });
 
+    await env.client.query(
+      `insert into public.coupons (code, gold, items, description, active)
+       values ('QA-RESET-COUPON', 100, '[]'::jsonb, 'reset test', true) on conflict do nothing`,
+    );
+    await env.client.query(
+      `insert into public.live_events (id, kind, title, description, starts_at, ends_at, active, config)
+       values ('qa-reset-trio', 'trio', '[QA] reset trio', 'desc', now() - interval '1 hour', now() + interval '1 day', true, '{}'::jsonb)
+       on conflict do nothing`,
+    );
+
     for (const uid of [target, other]) {
       await env.client.query(`insert into public.bounty_clears (user_id, kind, quest_id) values ($1, 'named', 'pacific-named-megalodon')`, [uid]);
       await env.client.query(`insert into public.bounty_progress (user_id, zone, quest_id, progress) values ($1, 'pacific', 'pacific-easy-common', 2)`, [uid]);
@@ -221,6 +253,23 @@ describe('POST /api/dev/reset-account', () => {
       await env.client.query(`insert into public.bounty_accepts (user_id, zone, port, quest_id) values ($1, 'pacific', 'harbor', 'pacific-easy-common')`, [uid]);
       await env.client.query(`insert into public.bounty_licenses (user_id, zone) values ($1, 'pacific')`, [uid]);
       await env.client.query(`insert into public.achievement_counters (user_id, key, value) values ($1, 'sell.gold', 500)`, [uid]);
+      await env.client.query(`insert into public.daily_fortunes (user_id, day, kind, index, score) values ($1, '2026-11-25', 'gold', 5, 88)`, [uid]);
+      await env.client.query(`insert into public.mails (user_id, title, body, gold) values ($1, 'test', 'body', 100)`, [uid]);
+      await env.client.query(`insert into public.coupon_redemptions (code, user_id) values ('QA-RESET-COUPON', $1)`, [uid]);
+      await env.client.query(`insert into public.event_trio_progress (event_id, user_id, counts) values ('qa-reset-trio', $1, '{}'::jsonb)`, [uid]);
+      await env.client.query(`insert into public.ranking_weekly_fame (week_start, user_id, fame_gained) values ('2026-11-23', $1, 500)`, [uid]);
+      await env.client.query(`insert into public.ranking_weekly_sell_gold (week_start, user_id, gold_earned) values ('2026-11-23', $1, 9000)`, [uid]);
+      await env.client.query(`insert into public.integrity_states (user_id, pressure, stage, samples) values ($1, 2, 1, '[]'::jsonb)`, [uid]);
+      const gName = uid === target ? '초기화길드대상' : '유지길드타인';
+      const gCode = uid === target ? 'RST001' : 'RST002';
+      const gRes = await env.client.query<{ id: string }>(
+        `insert into public.guilds (name, code, join_mode) values ($1, $2, 'open') returning id::text as id`,
+        [gName, gCode],
+      );
+      await env.client.query(
+        `insert into public.guild_members (guild_id, user_id, role) values ($1, $2, 'leader')`,
+        [gRes.rows[0].id, uid],
+      );
     }
 
     const res = await callDev('/api/dev/reset-account', { token: userToken(target) });
@@ -251,6 +300,8 @@ describe('POST /api/dev/reset-account', () => {
     for (const table of [
       'fish_instances', 'records', 'bounty_clears', 'bounty_progress',
       'bounty_tickets', 'bounty_accepts', 'bounty_licenses', 'achievement_counters',
+      'daily_fortunes', 'mails', 'coupon_redemptions', 'event_trio_progress',
+      'ranking_weekly_fame', 'ranking_weekly_sell_gold', 'integrity_states', 'guild_members',
     ]) {
       const targetCnt = (await env.client.query(`select count(*)::int as c from public.${table} where user_id = $1`, [target])).rows[0].c;
       const otherCnt = (await env.client.query(`select count(*)::int as c from public.${table} where user_id = $1`, [other])).rows[0].c;
