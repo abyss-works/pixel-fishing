@@ -7,6 +7,7 @@ import type { GameState } from './logic';
 import { BASE_PACKS } from '../world';
 
 const catchAt = (spot: string) => ({ type: 'catch', spot, judgment: 'good' }) as GameAction;
+const startIdleAt = (spot: string) => ({ type: 'startIdle', spot }) as GameAction;
 const travelTo = (kind: 'region' | 'base', id: string) => ({ type: 'travel', to: { kind, id } }) as GameAction;
 
 describe('게스트 액션 판정 (guestActionVerdict)', () => {
@@ -25,6 +26,10 @@ describe('게스트 액션 판정 (guestActionVerdict)', () => {
     expect(guestActionVerdict({ type: 'setAutoLockOnCatch', on: true })).toBe('ok');
     expect(guestActionVerdict({ type: 'eat', item: 'cook-lunch-bite' })).toBe('ok');
     expect(guestActionVerdict({ type: 'usePotion', id: 'luck-small' })).toBe('ok');
+    expect(guestActionVerdict(startIdleAt('pond'))).toBe('ok');
+    expect(guestActionVerdict(startIdleAt('river'))).toBe('ok');
+    expect(guestActionVerdict({ type: 'stopIdle' })).toBe('ok');
+    expect(guestActionVerdict({ type: 'settleIdle' })).toBe('ok');
   });
 
   it('미끼 환불 안내 닫기는 게스트에게도 열려 있다 — 이관이 게스트의 골드에도 환불을 더한다', () => {
@@ -44,11 +49,14 @@ describe('게스트 액션 판정 (guestActionVerdict)', () => {
     }
     for (const spot of ['sea', 'deep', 'dragonhole', 'indian', 'benguela', 'sthelena']) {
       expect(guestActionVerdict(catchAt(spot))).toBe('guest-village-only');
+      expect(guestActionVerdict(startIdleAt(spot))).toBe('guest-village-only');
     }
+    expect(guestActionVerdict(startIdleAt('championship'))).toBe('guest-village-only');
   });
 
   it('없는 수역과 모양이 틀린 이동 목적지도 통과시키지 않는다', () => {
     expect(guestActionVerdict(catchAt('nowhere'))).toBe('guest-village-only');
+    expect(guestActionVerdict(startIdleAt('nowhere'))).toBe('guest-village-only');
     expect(guestActionVerdict(travelTo('region', 'ocean'))).toBe('guest-village-only');
     expect(guestActionVerdict({ type: 'travel' } as unknown as GameAction)).toBe('guest-village-only');
   });
@@ -87,9 +95,9 @@ describe('게스트 액션 판정 (guestActionVerdict)', () => {
   it('모든 액션 종류가 분류돼 있고, 새 액션은 이 표에 넣어야 통과한다', () => {
     const open = [
       'boot', 'sell', 'upgradeRod', 'buyBoat', 'seeTutorial', 'setLocked', 'autoLock', 'setAutoLockOnCatch',
-      'dismissBaitRefund', 'eat', 'usePotion', 'redeemCoupon', 'debug', 'debugBatch', 'debugSnapshot', 'import',
+      'dismissBaitRefund', 'eat', 'usePotion', 'stopIdle', 'settleIdle', 'redeemCoupon', 'debug', 'debugBatch', 'debugSnapshot', 'import',
     ];
-    const villageOnly = ['travel', 'catch'];
+    const villageOnly = ['travel', 'catch', 'startIdle'];
     for (const type of ACTION_TYPES) {
       // 장소나 수역이 없는 빈 액션은 마을 밖으로 보고 거부한다
       const verdict = guestActionVerdict({ type } as GameAction);

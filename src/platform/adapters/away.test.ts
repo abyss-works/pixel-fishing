@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./auth', () => ({ isCloud: true }));
 
-import { AWAY_LEFT_KEY, readAwayReport, watchAway } from './away';
+import { AWAY_LEFT_KEY, readAwayReport, restoreAwayLeft, watchAway } from './away';
 
 describe('readAwayReport', () => {
   const fetchMock = vi.fn();
@@ -90,5 +90,30 @@ describe('watchAway', () => {
     now += 1000;
     comeBack();
     expect(onReturn).not.toHaveBeenCalled();
+  });
+});
+
+describe('restoreAwayLeft', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('빈 저장소에 떠난 시각을 복구하고 더 이른 기존 시각이 있으면 덮어쓰지 않는다', () => {
+    restoreAwayLeft(500_000);
+    expect(localStorage.getItem(AWAY_LEFT_KEY)).toBe('500000');
+
+    // 더 늦은 시각으로는 기존 더 이른 시각을 덮어쓰지 않는다
+    restoreAwayLeft(600_000);
+    expect(localStorage.getItem(AWAY_LEFT_KEY)).toBe('500000');
+
+    // 더 이른 시각은 복구해 반영한다
+    restoreAwayLeft(400_000);
+    expect(localStorage.getItem(AWAY_LEFT_KEY)).toBe('400000');
+
+    // 0 이하 또는 유한하지 않은 값은 무시한다
+    restoreAwayLeft(0);
+    restoreAwayLeft(-100);
+    restoreAwayLeft(Number.NaN);
+    expect(localStorage.getItem(AWAY_LEFT_KEY)).toBe('400000');
   });
 });

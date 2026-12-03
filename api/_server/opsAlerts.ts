@@ -6,7 +6,9 @@ export type OpsAlertCode =
   | 'http-p95-high'
   | 'db-pool-pressure'
   | 'ws-abnormal-close'
-  | 'ws-upgrade-500';
+  | 'ws-upgrade-500'
+  | 'idle-settle-slow'
+  | 'idle-queue-backlog';
 
 export interface OpsAlert {
   code: OpsAlertCode;
@@ -15,6 +17,17 @@ export interface OpsAlert {
   detail: string;
   observed: number;
   threshold: number;
+}
+
+export interface OpsAlertIdleSettleInput {
+  runs: number;
+  maxDurationMs: number;
+  totalDurationMs?: number;
+  totalCatches?: number;
+  maxBagSize?: number;
+  budgetSplits?: number;
+  lockContentions?: number;
+  pendingQueues: number;
 }
 
 export interface OpsAlertInput {
@@ -36,10 +49,15 @@ export interface OpsAlertInput {
     closeAbnormal: number;
     closeIdleTimeout: number;
   };
+  idleSettle?: OpsAlertIdleSettleInput | null;
 }
 
 const HTTP_MIN_SAMPLES = 20;
 const WS_MIN_CLOSES = 10;
+export const IDLE_SETTLE_SLOW_WARN_MS = 4_000;
+export const IDLE_SETTLE_SLOW_CRIT_MS = 5_000;
+export const IDLE_QUEUE_BACKLOG_WARN = 500;
+export const IDLE_QUEUE_BACKLOG_CRIT = 2_000;
 const DEFAULT_COOLDOWN_MS = 900_000;
 const WEBHOOK_TIMEOUT_MS = 3000;
 
@@ -150,6 +168,49 @@ export function evaluateOpsAlerts(input: OpsAlertInput): OpsAlert[] {
       observed: input.ws.reject500,
       threshold: 1,
     });
+  }
+
+  if (input.idleSettle) {
+    const { maxDurationMs, runs, budgetSplits = 0, pendingQueues } = input.idleSettle;
+    if (maxDurationMs >= IDLE_SETTLE_SLOW_CRIT_MS) {
+      alerts.push({
+        code: 'idle-settle-slow',
+        severity: 'crit',
+        title: '방치 정산 지연 위험',
+        detail: `최근 방치 정산 최대 소요 ${maxDurationMs}ms (실행 ${runs}회, 분할 ${budgetSplits}회)`,
+        observed: maxDurationMs,
+        threshold: IDLE_SETTLE_SLOW_CRIT_MS,
+      });
+    } else if (maxDurationMs >= IDLE_SETTLE_SLOW_WARN_MS) {
+      alerts.push({
+        code: 'idle-settle-slow',
+        severity: 'warn',
+        title: '방치 정산 지연 주의',
+        detail: `최근 방치 정산 최대 소요 ${maxDurationMs}ms (실행 ${runs}회, 분할 ${budgetSplits}회)`,
+        observed: maxDurationMs,
+        threshold: IDLE_SETTLE_SLOW_WARN_MS,
+      });
+    }
+
+    if (pendingQueues >= IDLE_QUEUE_BACKLOG_CRIT) {
+      alerts.push({
+        code: 'idle-queue-backlog',
+        severity: 'crit',
+        title: '방치 대기 큐 적체 위험',
+        detail: `활성 방치 대기 큐 ${pendingQueues}개`,
+        observed: pendingQueues,
+        threshold: IDLE_QUEUE_BACKLOG_CRIT,
+      });
+    } else if (pendingQueues >= IDLE_QUEUE_BACKLOG_WARN) {
+      alerts.push({
+        code: 'idle-queue-backlog',
+        severity: 'warn',
+        title: '방치 대기 큐 적체 주의',
+        detail: `활성 방치 대기 큐 ${pendingQueues}개`,
+        observed: pendingQueues,
+        threshold: IDLE_QUEUE_BACKLOG_WARN,
+      });
+    }
   }
 
   return alerts;

@@ -3,11 +3,13 @@
 import { bountyById } from '../content/bounties.js';
 import { recipeById } from '../content/cooking.js';
 import { fishById } from '../content/fish.js';
+import { CUMULATIVE_BONUS_SERIES } from '../content/achievements.js';
 import type { AchievementCounters } from '../content/achievements.js';
 import { RARITY_ORDER } from '../content/rarity.js';
 import type { RarityId } from '../content/rarity.js';
 import type { SpotId } from '../content/spots.js';
-import { achievementBonusesOf, counterIncrementsForEvents, evaluateAchievements } from './achievements.js';
+import { topZoneOfSpot } from '../content/zones.js';
+import { achievementBonusesOf, counterIncrementsForEvents, cumulativeBonusValueOf, evaluateAchievements } from './achievements.js';
 import { applyAction, diffWrites } from './actions.js';
 import type { ActionDeps, ApplyOutcome, GameEvent, StateWrites } from './actions.js';
 import { summarizeAway } from './away.js';
@@ -18,7 +20,7 @@ import type { AchievementBonuses } from './effects.js';
 import type { DailyFortune } from './fortune.js';
 import { NO_GUILD_EFFECTS } from './guild.js';
 import type { GuildEffects, GuildLogKind } from './guild.js';
-import { matchBountyCatch, rodStats } from './logic.js';
+import { FastBagAccumulator, matchBountyCatch, rodStats } from './logic.js';
 import type { GameState } from './logic.js';
 import { canFish } from './rules.js';
 import type { BountyCtx } from './rules.js';
@@ -77,6 +79,14 @@ export interface SettleIdleWindowInput {
   /** 방치 정산 중 캐치별로 갱신할 무결성 압력 상태와 설정 */
   integrity?: { state: IntegrityState; config: IntegrityConfig };
   newUid?: (index: number, atIso: string) => string;
+  /** 단일 호출 실행 시간 예산(ms). 초과 시 최소 1캐치 처리 후 체크포인트로 중단한다 */
+  budgetMs?: number;
+  /** 단일 호출 최대 처리 캐치 수. 도달 시 남은 구간이 있으면 체크포인트로 중단한다 */
+  maxCatches?: number;
+  /** 분할 재개 시 이전 호출이 반환한 32비트 난수 상태 */
+  rngState?: number;
+  /** 분할 재개 시 이전 호출이 반환한 다음 캐치 인덱스 */
+  startCatchIndex?: number;
   rules?: IdleSettleRules;
 }
 
@@ -111,6 +121,12 @@ export interface IdleSettleResult {
   commitData: IdleSettleCommitData;
   settledAtMs: number;
   settledMs: number;
+  /** 예산·캐치 상한으로 중단되어 남은 구간 재개가 필요한지 여부 */
+  hasMore: boolean;
+  /** 다음 분할 재개에 주입할 32비트 난수 상태 */
+  nextRngState: number;
+  /** 다음 분할 재개에 주입할 캐치 인덱스 */
+  nextCatchIndex: number;
   integrityState?: IntegrityState;
   integrityEvaluations?: IntegrityEvaluation[];
 }
@@ -133,14 +149,90 @@ function hashSeed(seed: number | string): number {
   return h >>> 0;
 }
 
-/** 시드 기반 결정적 [0, 1) 난수 생성기 */
-export function createSeededRng(seed: number | string): () => number {
-  let a = hashSeed(seed);
-  return () => {
+export interface SeededRng {
+  (): number;
+  getState: () => number;
+}
+
+/** 시드 기반 결정적 [0, 1) 난수 생성기 (초기 32비트 상태 주입·조회 지원) */
+export function createSeededRng(seed: number | string, initialState?: number): SeededRng {
+  let a = typeof initialState === 'number' && Number.isFinite(initialState)
+    ? (initialState >>> 0)
+    : hashSeed(seed);
+  const next = (() => {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }) as SeededRng;
+  next.getState = () => (a >>> 0);
+  return next;
+}
+
+interface BonusThresholdCache {
+  bonuses: AchievementBonuses;
+  nextFame: number;
+  nextCatchAuto: number;
+  nextCatchLunch: number;
+  remDayLeg: number;
+  remNightLeg: number;
+  remVariant: number;
+}
+
+/** 방치 자동 어획 중 누적 보너스가 바뀔 수 있는 다음 임계값만 선계산해 매 캐치 전체 재계산을 피한다 */
+function buildBonusThresholdCache(state: GameState, spotId: SpotId): BonusThresholdCache {
+  const spotZone = topZoneOfSpot(spotId);
+  let nextFame = Number.POSITIVE_INFINITY;
+  let nextCatchAuto = Number.POSITIVE_INFINITY;
+  let nextCatchLunch = Number.POSITIVE_INFINITY;
+  let remDayLeg = Number.POSITIVE_INFINITY;
+  let remNightLeg = Number.POSITIVE_INFINITY;
+  let remVariant = Number.POSITIVE_INFINITY;
+
+  for (const series of CUMULATIVE_BONUS_SERIES) {
+    const m = series.metric;
+    const isRelevant = m.kind === 'fame'
+      || (m.kind === 'counter' && (m.key === 'catch.auto' || m.key === 'catch.lunch'))
+      || (m.kind === 'dexZoneLegendarySum' && m.zone === spotZone)
+      || (m.kind === 'dexZoneVariantSum' && m.zone === spotZone);
+    if (!isRelevant) continue;
+
+    const cur = cumulativeBonusValueOf(state, m);
+    let nextThreshold = Number.POSITIVE_INFINITY;
+    for (const step of series.steps) {
+      if (step.threshold > cur) {
+        nextThreshold = step.threshold;
+        break;
+      }
+    }
+    if (!Number.isFinite(nextThreshold)) continue;
+
+    if (m.kind === 'fame') {
+      if (nextThreshold < nextFame) nextFame = nextThreshold;
+    } else if (m.kind === 'counter') {
+      if (m.key === 'catch.auto' && nextThreshold < nextCatchAuto) nextCatchAuto = nextThreshold;
+      else if (m.key === 'catch.lunch' && nextThreshold < nextCatchLunch) nextCatchLunch = nextThreshold;
+    } else if (m.kind === 'dexZoneLegendarySum') {
+      const rem = nextThreshold - cur;
+      if (m.night) {
+        if (rem < remNightLeg) remNightLeg = rem;
+      } else if (rem < remDayLeg) {
+        remDayLeg = rem;
+      }
+    } else if (m.kind === 'dexZoneVariantSum') {
+      const rem = nextThreshold - cur;
+      if (rem < remVariant) remVariant = rem;
+    }
+  }
+
+  return {
+    bonuses: achievementBonusesOf(state),
+    nextFame,
+    nextCatchAuto,
+    nextCatchLunch,
+    remDayLeg,
+    remNightLeg,
+    remVariant,
   };
 }
 
@@ -207,6 +299,7 @@ function buildCompactEvent(spotId: SpotId, summary: AwaySummary): AwaySettleEven
     grades,
     variants: summary.variants.count,
     newFish: summary.newFish,
+    ...(summary.maxSizes ? { maxSizes: summary.maxSizes } : {}),
     released: summary.released,
     extracted: summary.extracted,
     bagFullAt,
@@ -227,7 +320,13 @@ function emptyCommitData(): IdleSettleCommitData {
   };
 }
 
-function emptyResult(state: GameState, spotId: SpotId, fromMs: number): IdleSettleResult {
+function emptyResult(
+  state: GameState,
+  spotId: SpotId,
+  fromMs: number,
+  nextRngState: number,
+  nextCatchIndex: number,
+): IdleSettleResult {
   const safeFrom = Number.isFinite(fromMs) ? fromMs : 0;
   const summary = emptySummary(safeFrom, safeFrom);
   return {
@@ -242,6 +341,9 @@ function emptyResult(state: GameState, spotId: SpotId, fromMs: number): IdleSett
     commitData: emptyCommitData(),
     settledAtMs: safeFrom,
     settledMs: 0,
+    hasMore: false,
+    nextRngState,
+    nextCatchIndex,
   };
 }
 
@@ -252,23 +354,29 @@ function emptyResult(state: GameState, spotId: SpotId, fromMs: number): IdleSett
  */
 export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<IdleSettleResult> {
   const { state, spotId, fromMs, toMs, seed, rules } = input;
+  const rng = createSeededRng(seed, input.rngState);
+  const startCatchIndex = typeof input.startCatchIndex === 'number'
+    && Number.isInteger(input.startCatchIndex) && input.startCatchIndex >= 0
+    ? input.startCatchIndex
+    : 0;
+
   if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) {
-    return emptyResult(state, spotId, fromMs);
+    return emptyResult(state, spotId, fromMs, rng.getState(), startCatchIndex);
   }
   // 경품 경쟁 구역(강태공 선수권 대회)은 일반 방치 서버 큐 정산에서 제외한다
   if (spotId === 'championship') {
-    return emptyResult(state, spotId, fromMs);
+    return emptyResult(state, spotId, fromMs, rng.getState(), startCatchIndex);
   }
 
   const maxWindowMs = input.maxWindowMs ?? DEFAULT_MAX_IDLE_WINDOW_MS;
   if (!Number.isFinite(maxWindowMs) || maxWindowMs <= 0) {
-    return emptyResult(state, spotId, fromMs);
+    return emptyResult(state, spotId, fromMs, rng.getState(), startCatchIndex);
   }
 
   const requireLunchbox = rules?.requireLunchbox ?? false;
   const lunchExpiresMs = resolveLunchboxExpiresAtMs(state, input.lunchboxExpiresAtMs);
   if (requireLunchbox && (lunchExpiresMs === null || lunchExpiresMs <= fromMs)) {
-    return emptyResult(state, spotId, fromMs);
+    return emptyResult(state, spotId, fromMs, rng.getState(), startCatchIndex);
   }
 
   const cappedEndMs = Math.min(toMs, fromMs + maxWindowMs);
@@ -277,29 +385,37 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
     : cappedEndMs;
 
   if (effectiveEndMs <= fromMs) {
-    return emptyResult(state, spotId, fromMs);
+    return emptyResult(state, spotId, fromMs, rng.getState(), startCatchIndex);
   }
 
   if (!canFish(state, spotId).ok) {
-    return emptyResult(state, spotId, fromMs);
+    return emptyResult(state, spotId, fromMs, rng.getState(), startCatchIndex);
   }
 
   const guild = input.guild ?? NO_GUILD_EFFECTS;
-  const rng = createSeededRng(seed);
   const seedTag = hashSeed(seed).toString(36);
   const uidFactory = input.newUid ?? ((index: number) => `away-${seedTag}-${index}`);
   const customRunCatch = rules?.runCatch;
+  const budgetMs = typeof input.budgetMs === 'number' && Number.isFinite(input.budgetMs) && input.budgetMs > 0
+    ? input.budgetMs
+    : 0;
+  const maxCatches = typeof input.maxCatches === 'number' && Number.isInteger(input.maxCatches) && input.maxCatches > 0
+    ? input.maxCatches
+    : 0;
   const activeGeneralQuests = (input.bounty?.active ?? [])
     .map(id => bountyById(id))
     .filter((q): q is NonNullable<ReturnType<typeof bountyById>> => Boolean(q && q.difficulty !== 'named'));
 
   let currentState = state;
   let cursorMs = fromMs;
-  let catchIndex = 0;
+  let catchIndex = startCatchIndex;
   let catches = 0;
   let autoExtracted = 0;
   let autoReleased = 0;
   let lastCatchIso: string | null = null;
+  let hasMore = false;
+  const bagAcc = customRunCatch ? undefined : new FastBagAccumulator(state.bag);
+  let bonusCache = customRunCatch ? null : buildBonusThresholdCache(currentState, spotId);
   const events: AwayEvent[] = [];
   const rawGameEvents: GameEvent[] = [];
   const ticketMap = new Map<string, string>();
@@ -310,14 +426,15 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
   const initialFortuneDay = state.fortune?.day ?? null;
   let integrityState = input.integrity ? sanitizeIntegrityState(input.integrity.state) : null;
   const integrityEvaluations: IntegrityEvaluation[] = [];
+  const settleStart = performance.now();
   let catchesInSlice = 0;
-  let sliceStart = performance.now();
+  let sliceStart = settleStart;
   let cachedDayIdx = -1;
   let cachedToday = '';
 
   while (cursorMs < effectiveEndMs) {
     const cursorIso = new Date(cursorMs).toISOString();
-    const achievements = achievementBonusesOf(currentState);
+    const achievements = bonusCache ? bonusCache.bonuses : achievementBonusesOf(currentState);
     const cycleCtx: IdleCycleContext = {
       state: currentState,
       spotId,
@@ -335,6 +452,14 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
     const catchAtMs = cursorMs + stepMs;
     if (catchAtMs > effectiveEndMs) break;
     if (requireLunchbox && lunchExpiresMs !== null && catchAtMs >= lunchExpiresMs) break;
+
+    if (catches > 0 && (
+      (maxCatches > 0 && catches >= maxCatches)
+      || (budgetMs > 0 && performance.now() - settleStart >= budgetMs)
+    )) {
+      hasMore = true;
+      break;
+    }
 
     const catchIso = new Date(catchAtMs).toISOString();
     const integrity = typeof rules?.integrityModifier === 'function'
@@ -366,7 +491,12 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
         currentState,
         { type: 'catch', spot: spotId, judgment: 'auto' },
         deps,
-        { skipDiffWrites: true, skipAchievementEval: true, achievementBonuses: achievements },
+        {
+          skipDiffWrites: true,
+          skipAchievementEval: true,
+          achievementBonuses: achievements,
+          bagAccumulator: bagAcc,
+        },
       );
     if (!out.ok) break;
 
@@ -391,6 +521,7 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
       autoExtracted += out.result.extracted?.length ?? 0;
     }
 
+    let crossedDexThreshold = false;
     for (const ev of out.events) {
       rawGameEvents.push(ev);
       events.push({ type: ev.type, at: catchIso, payload: ev.payload });
@@ -400,6 +531,21 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
       } else if (ev.type === 'catch' && typeof p.fishId === 'string') {
         const caughtForm = p.form === 'variant' ? 'variant' : 'normal';
         const fishDef = fishById(p.fishId);
+        if (bonusCache) {
+          if (fishDef?.rarity === 'legendary') {
+            if (fishDef.night) {
+              bonusCache.remNightLeg -= 1;
+              if (bonusCache.remNightLeg <= 0) crossedDexThreshold = true;
+            } else {
+              bonusCache.remDayLeg -= 1;
+              if (bonusCache.remDayLeg <= 0) crossedDexThreshold = true;
+            }
+          }
+          if (caughtForm === 'variant') {
+            bonusCache.remVariant -= 1;
+            if (bonusCache.remVariant <= 0) crossedDexThreshold = true;
+          }
+        }
         if (fishDef?.rarity === 'legendary') {
           guildLogs.push({
             kind: 'legendary',
@@ -423,6 +569,15 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
       }
     }
 
+    if (bonusCache && (
+      crossedDexThreshold
+      || currentState.fame >= bonusCache.nextFame
+      || (currentState.achievementCounters['catch.auto'] ?? 0) >= bonusCache.nextCatchAuto
+      || (currentState.achievementCounters['catch.lunch'] ?? 0) >= bonusCache.nextCatchLunch
+    )) {
+      bonusCache = buildBonusThresholdCache(currentState, spotId);
+    }
+
     cursorMs = catchAtMs;
     catchIndex += 1;
     catchesInSlice += 1;
@@ -431,6 +586,10 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
       catchesInSlice = 0;
       sliceStart = performance.now();
     }
+  }
+
+  if (bagAcc && catches > 0) {
+    currentState = { ...currentState, bag: bagAcc.toArray() };
   }
 
   if (!customRunCatch && catches > 0 && lastCatchIso) {
@@ -445,7 +604,7 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
     }
   }
 
-  const settledAtMs = effectiveEndMs;
+  const settledAtMs = hasMore ? cursorMs : effectiveEndMs;
   const settledMs = settledAtMs - fromMs;
   const summary = summarizeAway(events, {
     from: new Date(fromMs).toISOString(),
@@ -479,6 +638,9 @@ export async function settleIdleWindow(input: SettleIdleWindowInput): Promise<Id
     },
     settledAtMs,
     settledMs,
+    hasMore,
+    nextRngState: rng.getState(),
+    nextCatchIndex: catchIndex,
     ...(input.integrity && integrityState ? { integrityState, integrityEvaluations } : {}),
   };
 }

@@ -27,6 +27,8 @@ import { setPipFishingPhase } from '../../../features/pip/service/pipLiveStore';
 import { alertEncounter } from '../../../features/bounty/service/encounterAlert';
 import { liveFrame, useLivePosition } from '../../../features/live/service/useLive';
 import { serverIdleAvailable } from '../../../features/away/service/useAwayReport';
+import { createStopIdleDrainer } from '../../../features/away/service/idleDrain';
+import type { StopIdleDrainer } from '../../../features/away/service/idleDrain';
 import type { DispatchResult, MaybePromise } from '../../../features/gameplay/service/types';
 import type { FieldCallbacks, FieldEvent } from '../../../game/runtime/fieldEngine';
 import { isTap, movePad, startPad } from '../../../game/runtime/movePad';
@@ -79,6 +81,8 @@ interface Props {
   uid?: string | null;
   /** 현재 저장 버전을 읽는다 — 모르면 null */
   saveVersion?: () => number | null;
+  /** 외부에서 수명을 관리하는 방치 종료 실행기 — 전달 시 필드 이탈 후에도 잔여 슬라이스 소모를 유지한다 */
+  stopIdleDrainer?: StopIdleDrainer;
 }
 
 function presentEvent(event: FieldEvent, setToast: Props['setToast'], game: GameState, region: RegionId): void {
@@ -206,13 +210,15 @@ function presentEvent(event: FieldEvent, setToast: Props['setToast'], game: Game
 }
 
 export default function Field({
-  region, game, dispatch, setToast, onScene, onLeaveEventZone, guest, onGuestBlocked, initialPos, playerPosRef, placeSeq, locked, paused, statusSlot, catchSlot, uid, saveVersion,
+  region, game, dispatch, setToast, onScene, onLeaveEventZone, guest, onGuestBlocked, initialPos, playerPosRef, placeSeq, locked, paused, statusSlot, catchSlot, uid, saveVersion, stopIdleDrainer,
 }: Props) {
   const mobile = useMobileLayout();
   // 현재 어군 — 세션의 배치 날짜가 정한다. 부트 결과로 날짜가 바뀌면 엔진에 교체해 준다.
   const schools = useSchools(region);
   const observer = useRef<ResizeObserver | null>(null);
   const [engine] = useState(() => new GameFieldEngine(region, game, schools, initialPos));
+  const [ownedStopIdle] = useState(() => createStopIdleDrainer());
+  const stopIdle = stopIdleDrainer ?? ownedStopIdle;
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
   const cardFx = useFxDirective('catch-card');
   useEffect(() => {
@@ -310,8 +316,11 @@ export default function Field({
       },
       onScene,
       onLeaveEventZone: () => onLeaveEventZoneRef.current?.(),
-      onIdleStart: spot => { if (serverIdleAvailable) void dispatch({ type: 'startIdle', spot }); },
-      onIdleStop: () => { if (serverIdleAvailable) void dispatch({ type: 'stopIdle' }); },
+      onIdleStart: spot => {
+        stopIdle.cancel();
+        if (serverIdleAvailable) void dispatch({ type: 'startIdle', spot });
+      },
+      onIdleStop: () => { if (serverIdleAvailable) void stopIdle.trigger(dispatch); },
       onFrame: elapsed => {
         reportCanvasFrame(elapsed);
         if (playerPosRef) playerPosRef.current = engine.getPosition();
@@ -323,7 +332,7 @@ export default function Field({
       },
     };
     engine.updateContext(game, dayPhaseNow === 'night', callbacks);
-  }, [engine, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
+  }, [engine, stopIdle, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
 
   useEffect(() => { engine.setSchools(schools); }, [engine, schools]);
 
@@ -354,7 +363,11 @@ export default function Field({
     engine.cancelFishing();
   }), [engine]);
   useEffect(() => { if (paused) engine.cancelFishing(); }, [engine, paused]);
-  useEffect(() => () => { observer.current?.disconnect(); engine.dispose(); }, [engine]);
+  useEffect(() => () => {
+    if (!stopIdleDrainer) ownedStopIdle.cancel();
+    observer.current?.disconnect();
+    engine.dispose();
+  }, [engine, ownedStopIdle, stopIdleDrainer]);
 
   const triggerManualAction = useCallback(() => {
     if (!locked && engine.getSnapshot().phase === 'bite') {

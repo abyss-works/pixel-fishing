@@ -172,8 +172,13 @@ describe('parseAction', () => {
     expect(parseAction({ type: 'startIdle' })).toBeNull();
     expect(parseAction({ type: 'startIdle', spot: 1 })).toBeNull();
     expect(parseAction({ type: 'stopIdle' })).toEqual({ type: 'stopIdle' });
+    expect(parseAction({ type: 'stopIdle', supportsSlice: true })).toEqual({ type: 'stopIdle', supportsSlice: true });
+    expect(parseAction({ type: 'stopIdle', supportsSlice: 'yes' })).toBeNull();
     expect(parseAction({ type: 'settleIdle' })).toEqual({ type: 'settleIdle' });
     expect(parseAction({ type: 'settleIdle', keepActive: true })).toEqual({ type: 'settleIdle', keepActive: true });
+    expect(parseAction({ type: 'settleIdle', keepActive: true, supportsSlice: true }))
+      .toEqual({ type: 'settleIdle', keepActive: true, supportsSlice: true });
     expect(parseAction({ type: 'settleIdle', keepActive: 'yes' })).toBeNull();
+    expect(parseAction({ type: 'settleIdle', supportsSlice: 1 })).toBeNull();
   });
 });

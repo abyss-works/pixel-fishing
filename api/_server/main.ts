@@ -58,6 +58,7 @@ import { createClientMetrics, provideClientMetricsRecorder } from './clientMetri
 import { consentGate, liveConsentAdmit } from './consentGate.js';
 import { createDrainGuard } from './drain.js';
 import { createHttpMetrics } from './httpMetrics.js';
+import { readIdleSettleMetricsWithTimeout } from './idleQueue.js';
 import { legalPages } from './legalPages.js';
 import { notFound } from './notFound.js';
 import { createOpsAlertDispatcher, evaluateOpsAlerts } from './opsAlerts.js';
@@ -369,32 +370,46 @@ provideWidgetDisconnect(uid => {
   if (!embeddedLive) void bus.disconnectWidget(uid);
 });
 
-const opsAlertTimer = setInterval(() => {
-  try {
-    const http = httpMetrics.recentWindowSummary();
-    const ws = wsMetrics.recentSnapshot();
-    const { pool } = database();
-    const alerts = evaluateOpsAlerts({
-      http: {
-        total: http.total,
-        status5xx: http.status5xx,
-        p95Ms: http.latency.p95Ms,
-        samples: http.latency.samples,
-      },
-      pool: {
-        total: pool.totalCount,
-        idle: pool.idleCount,
-        waiting: pool.waitingCount,
-        max: pool.options.max ?? 10,
-      },
-      ws,
-    });
-    if (alerts.length > 0) void opsAlertDispatcher.dispatch(alerts);
-  } catch {
-    /* 주기 경보 평가 실패는 서버 루프를 중단하지 않는다 */
-  }
-}, 30_000);
-opsAlertTimer.unref();
+function startOpsAlertTimer(): ReturnType<typeof setInterval> {
+  let opsAlertEvalInFlight = false;
+  const timer = setInterval(() => {
+    if (opsAlertEvalInFlight) return;
+    opsAlertEvalInFlight = true;
+    void (async () => {
+      try {
+        const http = httpMetrics.recentWindowSummary();
+        const ws = wsMetrics.recentSnapshot();
+        const { pool } = database();
+        const idleSettle = await readIdleSettleMetricsWithTimeout();
+        const alerts = evaluateOpsAlerts({
+          http: {
+            total: http.total,
+            status5xx: http.status5xx,
+            p95Ms: http.latency.p95Ms,
+            samples: http.latency.samples,
+          },
+          pool: {
+            total: pool.totalCount,
+            idle: pool.idleCount,
+            waiting: pool.waitingCount,
+            max: pool.options.max ?? 10,
+          },
+          ws,
+          idleSettle,
+        });
+        if (alerts.length > 0) await opsAlertDispatcher.dispatch(alerts);
+      } catch {
+        /* 주기 경보 평가 실패는 서버 루프를 중단하지 않는다 */
+      } finally {
+        opsAlertEvalInFlight = false;
+      }
+    })();
+  }, 30_000);
+  timer.unref();
+  return timer;
+}
+
+const opsAlertTimer = startOpsAlertTimer();
 
 process.on('unhandledRejection', err => { void reportServerIssue('unhandledRejection', err); });
 process.on('uncaughtExceptionMonitor', err => { void reportServerIssue('uncaughtException', err); });
