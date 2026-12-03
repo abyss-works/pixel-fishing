@@ -1010,7 +1010,7 @@ export type DevQaRequest =
   | { op: 'mail.clearMine' }
   | { op: 'codes.resetMine' }
   | { op: 'codes.createTest'; kind: 'coupon-active' | 'coupon-expired' | 'relief' }
-  | { op: 'events.manage'; kind: LiveEventKind; action: 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear' }
+  | { op: 'events.manage'; kind: LiveEventKind; action: 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear'; reuseActive?: boolean }
   | { op: 'rank.injectWeekly'; fame?: number; sellGold?: number; seedDummies?: boolean }
   | { op: 'live.notice'; mode: 'post' | 'clear'; text?: string }
   | { op: 'live.chat'; channel: 'global' | 'local' | 'guild'; text?: string; staff?: boolean }
@@ -1018,6 +1018,7 @@ export type DevQaRequest =
   | { op: 'live.staffBadge'; show: boolean }
   | { op: 'integrity.action'; mode: 'get' | 'set' | 'reset'; stage?: 0 | 1 | 2 }
   | { op: 'consent.reset' }
+  | { op: 'consent.grant' }
   | { op: 'daily.resetAll' };
 
 export type DevQaResponse =

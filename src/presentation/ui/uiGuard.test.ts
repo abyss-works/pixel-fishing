@@ -190,12 +190,10 @@ const PRIMARY_IN_BODY_EXCEPTIONS = new Set([
 const hasVscrollWithoutBar = (line: string) =>
   /pf-vscroll/.test(line) && !/pf-scroll-panel|pf-scroll-hud|(?<![\w-])pf-scroll(?![\w-])/.test(line);
 
-/** 공용 상수(SCROLL_Y) 없이 pf-vscroll을 직접 쓰는 자리 — 세로 스크롤 칸은 공용 상수로 쓴다.
- *  개발 도구 화면은 이 규칙을 따로 정한다 */
+/** 공용 상수(SCROLL_Y) 없이 pf-vscroll을 직접 쓰는 자리 — 세로 스크롤 칸은 공용 상수로 쓴다. */
 const VSCROLL_LITERAL_EXCEPTIONS = new Set([
   'layouts/sidebar/index.tsx',         // 막대를 숨기는 사이드바
 ]);
-const isDevtools = (path: string) => path.startsWith('views/devtools/');
 
 /** 세로 스크롤을 거는 줄이 막대 자리(scrollbar-gutter)를 확보하지 않는 자리 */
 const SCROLL_LINE = /pf-vscroll|\boverflow-(?:y-)?(?:auto|scroll)\b|\[overflow(?:-y)?:(?:auto|scroll)\]/;
@@ -439,7 +437,7 @@ describe('UI 시스템 가드', () => {
   });
 
   it('화면의 세로 스크롤 칸은 공용 상수(SCROLL_Y)를 쓴다 — pf-vscroll 직접 지정은 예외 목록의 자리만', () => {
-    const using = screenFiles.filter(f => !isDevtools(f.path) && /pf-vscroll/.test(f.src)).map(f => f.path);
+    const using = screenFiles.filter(f => /pf-vscroll/.test(f.src)).map(f => f.path);
     expect(using.filter(p => !VSCROLL_LITERAL_EXCEPTIONS.has(p))).toEqual([]);
     expect([...VSCROLL_LITERAL_EXCEPTIONS].filter(p => !using.includes(p))).toEqual([]);
   });
@@ -462,7 +460,7 @@ describe('UI 시스템 가드', () => {
     const targets = Object.entries(sources)
       .map(([key, src]) => ({ path: rel(key), src }))
       .filter(f => /^(views|layouts|ui)\//.test(f.path) && !isTestFile(f.path)
-        && !isDevtools(f.path) && !GUTTER_EXCEPTIONS.has(f.path));
+        && !GUTTER_EXCEPTIONS.has(f.path));
     for (const { path, src } of targets) {
       src.split('\n').forEach((line, i) => {
         if (SCROLL_LINE.test(line) && !GUTTER.test(line)) offenders.push(`${path}:${i + 1}`);
@@ -762,9 +760,18 @@ describe('UI 시스템 가드', () => {
     expect(NATIVE_TITLE_ON_CONTROL_RE.test('<Button aria-label="가">')).toBe(false);
   });
 
-  it('게임 UI는 PillButton을 쓰지 않는다(admin/devtools 전용)', () => {
+  it('게임 UI는 PillButton을 쓰지 않는다(admin 전용)', () => {
     const targets = presentationFiles.filter(f => isGameUi(f.path) && f.path !== 'ui/PillButton.tsx');
     const offenders = targets.filter(f => /\bPillButton\b/.test(f.src)).map(f => f.path);
+    expect(offenders).toEqual([]);
+  });
+
+  it('개발 도구 화면(views/devtools)은 볼록 Panel 중첩과 PillButton을 쓰지 않는다', () => {
+    const devtoolsViews = screens.filter(f => f.path.startsWith('views/devtools/'));
+    expect(devtoolsViews.length).toBeGreaterThan(0);
+    const offenders = devtoolsViews
+      .filter(f => /<Panel\b|\bPillButton\b/.test(stripComments(f.src, true)))
+      .map(f => f.path);
     expect(offenders).toEqual([]);
   });
 
@@ -830,13 +837,13 @@ describe('UI 시스템 가드', () => {
   });
 
   const PUNCT_RE = /[·—–]/;
-  it('게임·관리자 UI와 기능 모델 코드 문자열은 가운뎃점·줄표를 쓰지 않는다', () => {
-    const targets = appFiles.filter(
-      f => !f.path.includes('/devtools/') && !f.path.startsWith('views/devtools/'),
-    );
+  it('게임·관리자·개발 도구 UI와 기능 모델 코드 문자열은 가운뎃점·줄표를 쓰지 않는다', () => {
+    const targets = appFiles;
     expect(targets.some(f => f.path === 'core/errors.ts')).toBe(true);
     expect(targets.some(f => f.path === 'platform/adapters/auth.ts')).toBe(true);
     expect(targets.some(f => f.path === 'shared/lib/format.ts')).toBe(true);
+    expect(targets.some(f => f.path === '../views/devtools/DevTools.tsx')).toBe(true);
+    expect(targets.some(f => f.path === 'features/devtools/model/presets.ts')).toBe(true);
     // 관리자 진입점도 대상이다
     expect(targets.some(f => f.path === 'admin.tsx')).toBe(true);
     expect(targets.some(f => f.path === 'App.tsx')).toBe(true);

@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
 import type { BaseId } from '../../../game/content/places';
 import type { SpotId } from '../../../game/content/spots';
 import {
@@ -11,16 +10,21 @@ import {
   spotPowerInfo,
   spotPowerPlan,
 } from '../../../features/devtools/model/catalogs';
-import type { SpotPowerMode } from '../../../features/devtools/model/catalogs';
+import type { SpotPowerMode, SpotPowerStatus } from '../../../features/devtools/model/catalogs';
 import { DEV_PRESETS, STAGE_PRESETS, filterPresets } from '../../../features/devtools/model/presets';
 import Badge from '../../ui/Badge';
-import Button from '../../ui/Button';
-import Inset from '../../ui/Inset';
+import { cx } from '../../ui/cx';
 import Note from '../../ui/Note';
-import Panel from '../../ui/Panel';
-import PillButton from '../../ui/PillButton';
 import Select from '../../ui/Select';
-import TitledCell from '../../ui/TitledCell';
+import ToggleChip from '../../ui/ToggleChip';
+import {
+  DevChipButton,
+  DevChipRow,
+  DevLabel,
+  DevSection,
+  DevSubBlock,
+  matchesDevQuery,
+} from './DevSection';
 import type { DevTabProps } from './panelPosition';
 
 export type { DevTabProps } from './panelPosition';
@@ -28,9 +32,16 @@ export type { DevTabProps } from './panelPosition';
 const REGULAR_SPOTS = DEV_SPOTS.filter(s => !s.isEvent);
 const BOUNTY_PORTS = DEV_BASES.filter(b => b.hasBounty);
 const STAGE_IDS = new Set(STAGE_PRESETS.map(p => p.id));
-const STAGE_AND_QA_PRESETS = DEV_PRESETS.filter(
-  p => !p.id.startsWith('named-ready:') && !p.id.startsWith('relic-ready:'),
+const EXTRA_PRESETS = DEV_PRESETS.filter(
+  p => !STAGE_IDS.has(p.id) && !p.id.startsWith('named-ready:') && !p.id.startsWith('relic-ready:'),
 );
+
+const STAGE_SHORT_LABELS: Record<string, string> = {
+  'starter-pond': '초반 연못 게스트',
+  'mid-indian-kitchen': '중반 인도양 요리',
+  'late-arctic-icebreaker': '후반 북극해 쇄빙선',
+  'all-clear': '전 구역 완주',
+};
 
 const WOUND_OPTIONS = [0, 1, 2, 3] as const;
 const AWAY_DURATIONS = [
@@ -46,32 +57,17 @@ const POWER_COMPARE_MODES: readonly { mode: SpotPowerMode; label: string }[] = [
   { mode: 'perfect', label: '초과 PERFECT' },
 ];
 
-function DevScenarioCard({
-  title,
-  badge,
-  badgeTone = 'gold',
-  hint,
-  children,
-}: {
-  title: string;
-  badge?: string;
-  badgeTone?: 'gold' | 'accent' | 'orange' | 'dim';
-  hint: string;
-  children: ReactNode;
-}) {
-  return (
-    <Inset tone="base" border="line" className="p-2.5 flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-gold">{title}</span>
-        {badge && <Badge tone={badgeTone} size="2xs">{badge}</Badge>}
-      </div>
-      <Note size="2xs" className="my-0">{hint}</Note>
-      {children}
-    </Inset>
-  );
+function cleanPresetLabel(label: string): string {
+  return label.replace(/\u00b7/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-// 1구역: 원클릭 QA 시나리오 + 성장 단계 정확 덮어쓰기 프리셋 + 시간 경계 초기화.
+function powerStatusTone(status: SpotPowerStatus): 'danger' | 'gold' | 'accent' {
+  if (status === 'under') return 'danger';
+  if (status === 'good') return 'accent';
+  return 'gold';
+}
+
+// 1구역: 원클릭 QA 시나리오 6종 2열 격자 + 성장 단계 덮어쓰기 프리셋 스트립.
 export default function TabScenarios({
   game,
   tools,
@@ -79,6 +75,7 @@ export default function TabScenarios({
   query,
   onAutoCollapse,
   onOpenOverlay,
+  docked = false,
 }: DevTabProps) {
   const [namedQuestId, setNamedQuestId] = useState<string>(
     () => DEV_NAMED_LIST[0]?.questId ?? 'pacific-named-megalodon',
@@ -100,37 +97,64 @@ export default function TabScenarios({
   });
   const [awayMinutes, setAwayMinutes] = useState<number>(120);
 
-  const q = query.trim().toLowerCase();
-  const match = (keywords: string) => !q || keywords.toLowerCase().includes(q);
+  const [selectedExtraPresetId, setSelectedExtraPresetId] = useState<string>(
+    () => EXTRA_PRESETS[0]?.id ?? '',
+  );
 
   const powerInfo = useMemo(() => spotPowerInfo(game, powerSpotId), [game, powerSpotId]);
-  const visiblePresets = useMemo(
-    () => filterPresets(STAGE_AND_QA_PRESETS, query, 'all'),
+
+  const visibleStagePresets = useMemo(
+    () => filterPresets(STAGE_PRESETS, query, 'all'),
+    [query],
+  );
+  const visibleExtraPresets = useMemo(
+    () => filterPresets(EXTRA_PRESETS, query, 'all'),
     [query],
   );
 
-  const showNamedCard = match(
+  const effectiveExtraPreset = useMemo(() => {
+    if (visibleExtraPresets.length === 0) return null;
+    return visibleExtraPresets.find(p => p.id === selectedExtraPresetId) ?? visibleExtraPresets[0];
+  }, [visibleExtraPresets, selectedExtraPresetId]);
+
+  const showNamedCard = matchesDevQuery(
+    query,
     `네임드 결투 바로 열기 상처 조우 named duel ${DEV_NAMED_LIST.map(n => `${n.name} ${n.zoneLabel}`).join(' ')}`,
   );
-  const showPowerCard = match(
-    `해역 파워 비교 세팅 미달 딱렙 초과 good perfect 스발바르 power ${REGULAR_SPOTS.map(s => s.name).join(' ')}`,
+  const showPowerCard = matchesDevQuery(
+    query,
+    `해역 파워 4단 비교 세팅 미달 딱렙 초과 good perfect 스발바르 power ${REGULAR_SPOTS.map(s => s.name).join(' ')}`,
   );
-  const showRelicCard = match(
-    `수배판 유물 강화 5상태 비교 항구 bounty relic artifact ${BOUNTY_PORTS.map(b => b.name).join(' ')}`,
+  const showRelicCard = matchesDevQuery(
+    query,
+    `수배판 유물 5상태 비교 강화 항구 bounty relic artifact ${BOUNTY_PORTS.map(b => b.name).join(' ')}`,
   );
-  const showGuildCard = match('길드 1인 탈퇴 재가입 샌드박스 다인 길드원 더미 시딩 guild sandbox');
-  const showAwayCard = match(
+  const showGuildCard = matchesDevQuery(
+    query,
+    '길드 1인 탈퇴 재가입 샌드박스 다인 길드원 더미 시딩 guild sandbox',
+  );
+  const showAwayCard = matchesDevQuery(
+    query,
     `방치 결과 보고서 바로 열기 즉시 정산 idle away report ${REGULAR_SPOTS.map(s => s.name).join(' ')}`,
   );
-  const showBoundaryCard = match('시간 경계 다음 날 06:00 kst 일일 초기화 시뮬레이션 daily fortune potions namedpity 운세 비약 천장');
+  const showBoundaryCard = matchesDevQuery(
+    query,
+    '06시 일일 초기화 시뮬레이션 시간 경계 다음 날 kst daily fortune potions namedpity 운세 비약 천장',
+  );
 
-  const hasAnyScenarioCard = showNamedCard || showPowerCard || showRelicCard || showGuildCard || showAwayCard;
+  const hasAnyScenarioCard = showNamedCard
+    || showPowerCard
+    || showRelicCard
+    || showGuildCard
+    || showAwayCard
+    || showBoundaryCard;
+  const hasAnyPreset = visibleStagePresets.length > 0 || visibleExtraPresets.length > 0;
 
   const handlePowerCompare = (mode: SpotPowerMode, modeLabel: string) => {
     const spotMeta = REGULAR_SPOTS.find(s => s.id === powerSpotId);
     const spotName = spotMeta?.name ?? powerSpotId;
     void tools.runScenario(
-      `${spotName} 파워 ${modeLabel} + 이동`,
+      `${spotName} 파워 ${modeLabel} 이동`,
       async () => {
         const plan = spotPowerPlan(game, powerSpotId, mode);
         const args: Record<string, unknown> = { rod: plan.rod };
@@ -157,9 +181,13 @@ export default function TabScenarios({
     );
   };
 
-  const handleGuildSandbox = () => {
+  const handleGuildSandbox = async () => {
+    if (accountInfo.isGuest) {
+      tools.pushLog(false, '정식 계정 전용 기능입니다. [정식 승격] 후 실행하세요');
+      return;
+    }
     void tools.runScenario(
-      '길드 1인 탈퇴·재가입 샌드박스',
+      '길드 1인 탈퇴와 재가입 샌드박스',
       async () => {
         const seeded = await tools.runQa({ op: 'guild.seedPublic' }, '공개 더미 길드 시딩');
         if (!seeded.ok) return false;
@@ -177,10 +205,10 @@ export default function TabScenarios({
   };
 
   const handleDailyReset = () => {
-    void tools.runScenario('다음 날 06:00 KST 일일 초기화', async () => {
+    void tools.runScenario('06시 일일 초기화 시뮬레이션', async () => {
       const qaRes = await tools.runQa({ op: 'daily.resetAll' }, '일일 초기화 (06:00 KST)');
       if (!qaRes.ok) return false;
-      await tools.runCommand('namedPity.set', { resetAll: true }, '네임드 천장·상처 초기화');
+      await tools.runCommand('namedPity.set', { resetAll: true }, '네임드 천장과 상처 초기화');
       for (const potion of DEV_POTIONS) {
         if (game.potions[potion.id]) {
           await tools.runCommand('potion.set', { id: potion.id, active: false }, `${potion.name} 해제`);
@@ -192,16 +220,19 @@ export default function TabScenarios({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* 5개 핵심 QA 원클릭 시나리오 */}
       {hasAnyScenarioCard && (
-        <TitledCell title="핵심 QA 원클릭 시나리오">
-          <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <span className="text-xs font-bold text-gold tracking-wide">핵심 QA 원클릭 시나리오</span>
+            <DevLabel>창을 여는 시나리오는 실행 후 미니 바로 접힙니다.</DevLabel>
+          </div>
+
+          <div className={cx('grid gap-2.5', docked ? 'grid-cols-1' : 'grid-cols-2 mobile:grid-cols-1')}>
             {showNamedCard && (
-              <DevScenarioCard
+              <DevSection
                 title="네임드 결투 바로 열기"
-                badge="자동 접힘"
-                badgeTone="accent"
-                hint="상처 횟수와 네임드 도전권을 세팅한 뒤 결투 창을 바로 연다."
+                right={<Badge tone="named" size="2xs">자동 접힘</Badge>}
+                hint="상처 횟수와 도전권을 준비하고 결투 창을 바로 엽니다."
               >
                 <Select
                   compact="sm"
@@ -211,49 +242,52 @@ export default function TabScenarios({
                 >
                   {DEV_NAMED_LIST.map(n => (
                     <option key={n.questId} value={n.questId}>
-                      {n.name} ({n.zoneLabel} · HP {n.hp})
+                      {n.name} ({n.zoneLabel}, HP {n.hp})
                     </option>
                   ))}
                 </Select>
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <DevChipRow className="justify-between">
                   <div className="flex items-center gap-1" role="group" aria-label="네임드 상처 횟수">
-                    <span className="text-2xs text-text-dim mr-1">상처</span>
+                    <DevLabel className="mr-0.5">상처</DevLabel>
                     {WOUND_OPTIONS.map(n => (
-                      <PillButton
+                      <ToggleChip
                         key={n}
-                        type="button"
-                        active={wounds === n}
-                        aria-pressed={wounds === n}
+                        size="sm"
+                        variant="choice"
+                        pressed={wounds === n}
+                        emphasis={wounds === n}
+                        disabled={tools.busy}
                         onClick={() => setWounds(n)}
                       >
                         {n}
-                      </PillButton>
+                      </ToggleChip>
                     ))}
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
+                  <DevChipButton
+                    variant="accent"
                     disabled={tools.busy}
                     onClick={() => void tools.launchNamedDuel(namedQuestId, wounds, 0)}
                   >
                     결투 창 바로 열기
-                  </Button>
-                </div>
+                  </DevChipButton>
+                </DevChipRow>
                 {accountInfo.isGuest && (
                   <Note tone="warn" size="2xs" className="my-0">
-                    게스트 계정은 도전권 발급 전 정식 계정 승격이 필요하다.
+                    게스트 계정이면 실행 시 정식 계정으로 자동 승격합니다.
                   </Note>
                 )}
-              </DevScenarioCard>
+              </DevSection>
             )}
 
             {showPowerCard && (
-              <DevScenarioCard
-                title="해역 파워 비교 세팅"
-                badge="스탯+이동"
-                badgeTone="gold"
-                hint="명성 보너스를 역산해 목표 파워 구간에 정확히 맞춘 뒤 해당 해역으로 바로 이동한다."
+              <DevSection
+                title="해역 파워 4단 비교"
+                right={(
+                  <Badge tone={powerStatusTone(powerInfo.status)} size="2xs" pixel>
+                    {powerInfo.currentPower} / {powerInfo.reqPower}
+                  </Badge>
+                )}
+                hint="명성 보너스를 역산해 목표 파워로 맞춘 뒤 해역으로 이동합니다."
               >
                 <Select
                   compact="sm"
@@ -263,98 +297,81 @@ export default function TabScenarios({
                 >
                   {REGULAR_SPOTS.map(s => (
                     <option key={s.id} value={s.id}>
-                      {s.name} ({s.zoneLabel} · 요구 파워 {s.powerReq} / Lv{s.requiredRod})
+                      {s.name} ({s.zoneLabel}, 요구 {s.powerReq} / Lv{s.requiredRod})
                     </option>
                   ))}
                 </Select>
-                <div className="flex flex-wrap items-center justify-between gap-1 text-2xs text-text-dim">
-                  <span>
-                    현재 합산 <b className="pf-accent text-text">{powerInfo.currentPower}</b>
-                    {' '}(기본 {powerInfo.basePower} + 명성 +{powerInfo.fameBonus}) / 요구 {powerInfo.reqPower}
-                  </span>
-                  <span className="text-gold">{powerInfo.powerZonesSummary}</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
+                <DevChipRow>
                   {POWER_COMPARE_MODES.map(item => (
-                    <Button
+                    <DevChipButton
                       key={item.mode}
-                      type="button"
-                      size="xs"
+                      variant={item.mode === 'perfect' ? 'accent' : 'default'}
                       disabled={tools.busy}
                       onClick={() => handlePowerCompare(item.mode, item.label)}
                     >
                       {item.label}
-                    </Button>
+                    </DevChipButton>
                   ))}
-                </div>
-              </DevScenarioCard>
+                </DevChipRow>
+              </DevSection>
             )}
 
             {showRelicCard && (
-              <DevScenarioCard
-                title="수배판 유물 강화 5상태 비교"
-                badge="자동 접힘"
-                badgeTone="accent"
-                hint="미보유·강화 가능·재료 부족·최대 레벨·전설 Lv1 5상태를 세팅하고 선택한 항구의 수배판을 연다."
+              <DevSection
+                title="수배판 유물 5상태 비교"
+                right={<Badge tone="gold" size="2xs">자동 접힘</Badge>}
+                hint="미보유, 강화 가능, 재료 부족, 최대, 전설 상태를 맞추고 수배판을 엽니다."
               >
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Select
-                    compact="sm"
-                    aria-label="유물 비교 항구 선택"
-                    className="flex-1 min-w-0"
-                    value={relicPortId}
-                    onChange={e => setRelicPortId(e.target.value as BaseId)}
-                  >
-                    {BOUNTY_PORTS.map(b => (
-                      <option key={b.id} value={b.id}>
-                        {b.name} ({b.zoneLabel})
-                      </option>
-                    ))}
-                  </Select>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
+                <Select
+                  compact="sm"
+                  aria-label="유물 비교 항구 선택"
+                  value={relicPortId}
+                  onChange={e => setRelicPortId(e.target.value as BaseId)}
+                >
+                  {BOUNTY_PORTS.map(b => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({b.zoneLabel})
+                    </option>
+                  ))}
+                </Select>
+                <DevChipRow className="justify-end">
+                  <DevChipButton
+                    variant="accent"
                     disabled={tools.busy}
                     onClick={() => void tools.launchRelicCompare(relicPortId)}
                   >
                     세팅 후 수배판 열기
-                  </Button>
-                </div>
-              </DevScenarioCard>
+                  </DevChipButton>
+                </DevChipRow>
+              </DevSection>
             )}
 
             {showGuildCard && (
-              <DevScenarioCard
-                title="길드 1인 탈퇴·재가입 샌드박스"
-                badge="자동 접힘"
-                badgeTone="accent"
-                hint="공개 더미 길드를 시딩하고 다인 길드원 샌드박스에 가입한 뒤 길드 창을 연다."
+              <DevSection
+                title="길드 1인 탈퇴와 재가입"
+                right={<Badge tone="guild" size="2xs">샌드박스</Badge>}
+                hint="공개 더미 길드를 만들고 다인 길드원으로 가입한 뒤 길드 창을 엽니다."
               >
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="primary"
-                  full
-                  disabled={tools.busy}
-                  onClick={handleGuildSandbox}
-                >
-                  더미 길드 시딩 + 다인 길드원 가입 후 길드 창 열기
-                </Button>
-                {accountInfo.isGuest && (
-                  <Note tone="warn" size="2xs" className="my-0">
-                    길드 샌드박스는 정식 계정에서 동작한다.
-                  </Note>
-                )}
-              </DevScenarioCard>
+                <DevChipRow className="justify-between">
+                  <DevLabel>
+                    {accountInfo.isGuest ? '게스트 상태에서는 미니 바에서 정식 승격 후 실행합니다.' : '정식 계정으로 즉시 실행합니다.'}
+                  </DevLabel>
+                  <DevChipButton
+                    variant="accent"
+                    disabled={tools.busy}
+                    onClick={() => void handleGuildSandbox()}
+                  >
+                    샌드박스 후 길드 열기
+                  </DevChipButton>
+                </DevChipRow>
+              </DevSection>
             )}
 
             {showAwayCard && (
-              <DevScenarioCard
+              <DevSection
                 title="방치 결과 보고서 바로 열기"
-                badge="자동 접힘"
-                badgeTone="accent"
-                hint="지정한 해역과 방치 시간으로 즉시 정산해 복귀 보고서 창을 연다."
+                right={<Badge tone="accent" size="2xs">자동 접힘</Badge>}
+                hint="지정한 해역과 방치 시간으로 즉시 정산해 보고서 창을 엽니다."
               >
                 <Select
                   compact="sm"
@@ -368,97 +385,107 @@ export default function TabScenarios({
                     </option>
                   ))}
                 </Select>
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <DevChipRow className="justify-between">
                   <div className="flex items-center gap-1" role="group" aria-label="방치 보고서 시간">
                     {AWAY_DURATIONS.map(d => (
-                      <PillButton
+                      <ToggleChip
                         key={d.minutes}
-                        type="button"
-                        active={awayMinutes === d.minutes}
-                        aria-pressed={awayMinutes === d.minutes}
+                        size="sm"
+                        variant="choice"
+                        pressed={awayMinutes === d.minutes}
+                        emphasis={awayMinutes === d.minutes}
+                        disabled={tools.busy}
                         onClick={() => setAwayMinutes(d.minutes)}
                       >
                         {d.label}
-                      </PillButton>
+                      </ToggleChip>
                     ))}
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
+                  <DevChipButton
+                    variant="accent"
                     disabled={tools.busy}
                     onClick={() => void tools.launchAwayReport(awaySpotId, awayMinutes)}
                   >
                     즉시 정산 후 보고서 열기
-                  </Button>
-                </div>
-              </DevScenarioCard>
+                  </DevChipButton>
+                </DevChipRow>
+              </DevSection>
+            )}
+
+            {showBoundaryCard && (
+              <DevSection
+                title="06시 일일 초기화 시뮬레이션"
+                right={<Badge tone="accent" size="2xs">시간 경계</Badge>}
+                hint="일일 수배, 길드, 운세 한도와 활성 비약, 네임드 상처를 함께 비웁니다."
+              >
+                <DevChipRow className="justify-end">
+                  <DevChipButton
+                    variant="accent"
+                    disabled={tools.busy}
+                    onClick={handleDailyReset}
+                  >
+                    다음 날 06:00 일일 초기화 실행
+                  </DevChipButton>
+                </DevChipRow>
+              </DevSection>
             )}
           </div>
-        </TitledCell>
+        </div>
       )}
 
-      {/* 성장 단계 정확 덮어쓰기 프리셋 */}
-      {visiblePresets.length > 0 && (
-        <Panel title="성장 단계 · QA 패키지 프리셋" className="gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <Note size="2xs" className="my-0">
-              고스펙 계정에서도 골드·명성·배·낚싯대를 하향 포함 정확히 덮어쓴다.
-            </Note>
-            <Badge tone="accent" size="2xs">하향 덮어쓰기 지원</Badge>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            {visiblePresets.map(preset => (
-              <Inset
-                key={preset.id}
-                tone="deep"
-                border="line"
-                className="p-2 flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-semibold text-text">{preset.label}</span>
-                    {STAGE_IDS.has(preset.id) && (
-                      <Badge tone="gold" size="2xs">단계 덮어쓰기</Badge>
-                    )}
-                  </div>
-                  <span className="text-2xs text-text-dim">{preset.hint}</span>
-                </div>
-                <Button
-                  type="button"
-                  size="xs"
+      {hasAnyPreset && (
+        <DevSection
+          title="성장 단계 덮어쓰기 프리셋"
+          right={<Badge tone="accent" size="2xs">하향 덮어쓰기 지원</Badge>}
+          hint="고스펙 계정에서도 골드, 명성, 배, 낚싯대를 지정 단계로 정확히 덮어씁니다."
+        >
+          {visibleStagePresets.length > 0 && (
+            <DevChipRow>
+              {visibleStagePresets.map(preset => (
+                <DevChipButton
+                  key={preset.id}
                   disabled={tools.busy}
+                  title={cleanPresetLabel(preset.hint)}
                   onClick={() => void tools.runPreset(preset, { game })}
                 >
+                  {STAGE_SHORT_LABELS[preset.id] ?? cleanPresetLabel(preset.label)}
+                </DevChipButton>
+              ))}
+            </DevChipRow>
+          )}
+
+          {visibleExtraPresets.length > 0 && effectiveExtraPreset && (
+            <DevSubBlock title="추가 QA 패키지 프리셋">
+              <div className="flex items-center gap-1.5 mobile:flex-col mobile:items-stretch">
+                <Select
+                  compact="sm"
+                  aria-label="추가 QA 프리셋 선택"
+                  className="flex-1 min-w-0"
+                  value={effectiveExtraPreset.id}
+                  onChange={e => setSelectedExtraPresetId(e.target.value)}
+                >
+                  {visibleExtraPresets.map(preset => (
+                    <option key={preset.id} value={preset.id}>
+                      {cleanPresetLabel(preset.label)}
+                    </option>
+                  ))}
+                </Select>
+                <DevChipButton
+                  variant="primary"
+                  disabled={tools.busy}
+                  onClick={() => void tools.runPreset(effectiveExtraPreset, { game })}
+                >
                   적용
-                </Button>
-              </Inset>
-            ))}
-          </div>
-        </Panel>
+                </DevChipButton>
+              </div>
+              <DevLabel>{cleanPresetLabel(effectiveExtraPreset.hint)}</DevLabel>
+            </DevSubBlock>
+          )}
+        </DevSection>
       )}
 
-      {/* 시간 경계 */}
-      {showBoundaryCard && (
-        <Panel title="시간 경계 시뮬레이션" className="gap-2">
-          <Note size="2xs" className="my-0">
-            일일 한도(수배·길드·운세)를 초기화하고 활성 비약과 네임드 천장·상처를 함께 비운다.
-          </Note>
-          <Button
-            type="button"
-            size="sm"
-            variant="accent"
-            full
-            disabled={tools.busy}
-            onClick={handleDailyReset}
-          >
-            다음 날 06:00 KST 일일 초기화 시뮬레이션
-          </Button>
-        </Panel>
-      )}
-
-      {!hasAnyScenarioCard && visiblePresets.length === 0 && !showBoundaryCard && (
-        <Note className="my-0">검색 조건에 맞는 시나리오나 프리셋이 없다.</Note>
+      {!hasAnyScenarioCard && !hasAnyPreset && (
+        <Note className="my-0">검색 조건에 맞는 시나리오나 프리셋이 없습니다.</Note>
       )}
     </div>
   );

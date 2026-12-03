@@ -1,5 +1,6 @@
 // 스테이징·로컬 전용 개발 QA 샌드박스 API — 수배·방치·운세·길드·친구·우편·쿠폰·이벤트·랭킹·실시간·무결성 보조 명령 (Node 런타임).
 // 운영(production) 및 미설정 환경에서는 항상 404로 차단한다.
+import { randomUUID } from 'node:crypto';
 import type { SQL } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { bountyById, dailyQuestFor } from '../src/game/content/bounties.js';
@@ -24,7 +25,7 @@ import {
 import type { GuildEffects } from '../src/game/rules/guild.js';
 import { aggregateIntegrityEvaluations, parseIntegrityConfig } from '../src/game/rules/integrity.js';
 import type { ChatLine } from '../src/game/rules/live.js';
-import { canFish, migrate, newState } from '../src/game/rules/logic.js';
+import { canFish, ensureUuidInstances, migrate, newState } from '../src/game/rules/logic.js';
 import type { FishInstance, FormId, FormRecord, GameState } from '../src/game/rules/logic.js';
 import { gameDayOf, gameDayStartISO } from '../src/game/rules/time.js';
 import { sessionOf } from './_auth/session.js';
@@ -46,7 +47,7 @@ import type { DevBountyProgressMode } from './_data/bounty.js';
 import { devInsertTestChat } from './_data/chat.js';
 import { devClearUserCouponRedemptions, devCreateTestCode } from './_data/codes.js';
 import { COMMIT_GUARD, commitAction, runFollowUps } from './_data/commit.js';
-import { devClearUserConsent } from './_data/consent.js';
+import { devClearUserConsent, grantDevConsentFragment } from './_data/consent.js';
 import {
   activeEventsOfKind,
   devManageEvent,
@@ -198,7 +199,7 @@ async function ensureLoadedSave(
   let records = loaded.records ?? [];
   if (!row) {
     const old = await latestLegacySave(db, uid);
-    const seed = migrate(old ?? newState());
+    const seed = ensureUuidInstances(migrate(old ?? newState(), randomUUID), randomUUID);
     const seeded = await seedState(withTransaction, uid, seed, new Date().toISOString());
     if (!seeded) {
       const again = await loadContext(db, uid, {
@@ -303,6 +304,10 @@ async function route(req: Req, res: Res): Promise<void> {
 
   switch (op) {
     case 'bounty.acceptGeneral': {
+      if (!user.email) {
+        sendDomainFail(res, 'account-only', '정식 계정에서만 의뢰를 진행할 수 있습니다.');
+        return;
+      }
       const zone = body.zone;
       const difficulty = body.difficulty;
       if (typeof zone !== 'string' || typeof difficulty !== 'string' || !GENERAL_DIFFICULTIES.has(difficulty as Exclude<BountyDifficulty, 'named'>)) {
@@ -342,6 +347,10 @@ async function route(req: Req, res: Res): Promise<void> {
     }
 
     case 'bounty.issueNamedTicket': {
+      if (!user.email) {
+        sendDomainFail(res, 'account-only', '정식 계정에서만 의뢰를 진행할 수 있습니다.');
+        return;
+      }
       const questId = body.questId;
       const wounds = body.wounds;
       const fails = body.fails;
@@ -872,10 +881,11 @@ async function route(req: Req, res: Res): Promise<void> {
       }
       const typedKind = kind as LiveEventKind;
       const typedAction = action as 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear';
+      const reuseActive = body.reuseActive === true;
       const botIds = (typedAction === 'seedAlmost' || typedAction === 'seedComplete')
         ? await ensureBots(db, 9)
         : [];
-      const result = await devManageEvent(withTransaction, uid, botIds, typedKind, typedAction, nowISO);
+      const result = await devManageEvent(withTransaction, uid, botIds, typedKind, typedAction, nowISO, { reuseActive });
       sendOk(res, {
         ok: true,
         msg: result.msg,
@@ -1052,6 +1062,15 @@ async function route(req: Req, res: Res): Promise<void> {
       sendOk(res, {
         ok: true,
         msg: '약관 수락 기록을 초기화했습니다.',
+      });
+      return;
+    }
+
+    case 'consent.grant': {
+      await db.execute(grantDevConsentFragment(uid, nowISO));
+      sendOk(res, {
+        ok: true,
+        msg: '약관 수락 기록을 복구했습니다.',
       });
       return;
     }

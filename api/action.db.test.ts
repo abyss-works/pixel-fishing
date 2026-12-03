@@ -3301,3 +3301,97 @@ describe('우편 배 스킨 수령과 착용', () => {
     expect((afterUnwear.saves_current[0] as { data: GameState }).data.look.boatSkin).toBeNull();
   });
 });
+
+describe('이사 코드 import UUID 정규화', () => {
+  it('비-UUID uid와 bag·exhibit 간 대소문자 중복 UUID를 모두 고유 UUID로 정규화해 fish_instances에 저장한다', async () => {
+    const uid = await seed({ state: {}, admin: true });
+    const dupLower = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const dupUpper = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
+    const crossLower = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const crossUpper = 'BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB';
+
+    const exhibit: GameState['exhibit'] = [];
+    exhibit[0] = { uid: 'legacy-exhibit', fishId: 'carp', form: 'normal', size: 28, caughtAt: null, spot: 'pond', judgment: 'good', locked: false };
+    exhibit[2] = { uid: crossUpper, fishId: 'crucian', form: 'variant', size: 19, caughtAt: null, spot: 'pond', judgment: 'perfect', locked: true };
+
+    const save: GameState = {
+      ...newState(),
+      bag: [
+        { uid: 'legacy-1', fishId: 'carp', form: 'normal', size: 21, caughtAt: null, spot: 'pond', judgment: 'normal', locked: false },
+        { uid: dupLower, fishId: 'crucian', form: 'normal', size: 15, caughtAt: null, spot: 'pond', judgment: 'good', locked: false },
+        { uid: dupUpper, fishId: 'crucian', form: 'variant', size: 16, caughtAt: null, spot: 'pond', judgment: 'perfect', locked: false },
+        { uid: crossLower, fishId: 'carp', form: 'variant', size: 25, caughtAt: null, spot: 'pond', judgment: 'good', locked: true },
+      ],
+      exhibit,
+    };
+
+    const res = await callAction(userToken(uid), { type: 'import', save });
+    expect(res.status).toBe(200);
+
+    const { rows } = await env.client.query<{ uid: string; fish_id: string; slot: number | null }>(
+      'select uid::text as uid, fish_id, slot from public.fish_instances where user_id = $1 order by slot nulls first, uid',
+      [uid],
+    );
+    expect(rows).toHaveLength(6);
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    for (const row of rows) {
+      expect(row.uid).toMatch(uuidRe);
+    }
+    expect(new Set(rows.map(r => r.uid.toLowerCase())).size).toBe(6);
+    expect(rows.filter(r => r.slot === null)).toHaveLength(4);
+    expect(rows.filter(r => r.slot !== null).map(r => r.slot).sort()).toEqual([0, 2]);
+
+    // 이미 DB에 소문자로 저장된 개체 UUID를 대문자로 재수입해도 200으로 충돌 없이 유지된다
+    vi.setSystemTime(Date.parse(NOW) + 2_000);
+    const reimportSave: GameState = {
+      ...newState(),
+      bag: [
+        { uid: dupUpper, fishId: 'crucian', form: 'normal', size: 15, caughtAt: null, spot: 'pond', judgment: 'good', locked: false },
+      ],
+    };
+    const reimportRes = await callAction(userToken(uid), { type: 'import', save: reimportSave });
+    expect(reimportRes.status).toBe(200);
+    const { rows: afterReimport } = await env.client.query<{ uid: string }>(
+      'select uid::text as uid from public.fish_instances where user_id = $1::uuid',
+      [uid],
+    );
+    expect(afterReimport).toEqual([{ uid: dupLower }]);
+  });
+
+  it('최초 쓰기 레거시 시딩(seedState) 시 비-UUID와 대소문자 중복 UUID를 고유 UUID로 정규화해 fish_instances에 영속화한다', async () => {
+    const uid = await seed({ state: {} });
+    // saves_current와 fish_instances를 비우고 구 saves 아카이브에 레거시 개체를 넣어 최초 시딩 경로를 탄다
+    await env.client.query('delete from public.fish_instances where user_id = $1::uuid', [uid]);
+    await env.client.query('delete from public.saves_current where user_id = $1::uuid', [uid]);
+
+    const dupLower = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const dupUpper = 'CCCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC';
+    const legacySave = {
+      ...newState(),
+      bag: [
+        { uid: 'legacy-seed-1', fishId: 'carp', form: 'normal', size: 22, caughtAt: null, spot: 'pond', judgment: 'good', locked: false },
+        { uid: 'legacy-seed-2', fishId: 'crucian', form: 'normal', size: 14, caughtAt: null, spot: 'pond', judgment: 'normal', locked: false },
+        { uid: dupLower, fishId: 'carp', form: 'variant', size: 27, caughtAt: null, spot: 'pond', judgment: 'perfect', locked: true },
+        { uid: dupUpper, fishId: 'crucian', form: 'variant', size: 17, caughtAt: null, spot: 'pond', judgment: 'good', locked: false },
+      ],
+    };
+    await env.client.query(
+      'insert into public.saves (user_id, data, updated_at) values ($1::uuid, $2::jsonb, $3::timestamptz)',
+      [uid, JSON.stringify(legacySave), NOW],
+    );
+
+    const res = await callAction(userToken(uid), { type: 'travel', to: { kind: 'base', id: 'home' } });
+    expect(res.status).toBe(200);
+
+    const { rows } = await env.client.query<{ uid: string; fish_id: string }>(
+      'select uid::text as uid, fish_id from public.fish_instances where user_id = $1::uuid',
+      [uid],
+    );
+    expect(rows).toHaveLength(4);
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    for (const row of rows) {
+      expect(row.uid).toMatch(uuidRe);
+    }
+    expect(new Set(rows.map(r => r.uid.toLowerCase())).size).toBe(4);
+  });
+});

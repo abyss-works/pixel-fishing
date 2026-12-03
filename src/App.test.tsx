@@ -896,7 +896,7 @@ describe('R18: 저장(클라우드 단일 소스) + 레거시 브리지', () => 
     render(<App />);
     clickTab('설정');
     expect(screen.queryByRole('button', { name: /이사 코드/ })).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
+    fireEvent.click(await screen.findByRole('button', { name: '스튜디오 F9' }));
     fireEvent.click(screen.getByRole('button', { name: '이벤트와 시스템' }));
     expect(screen.getByRole('button', { name: '이사 코드 내보내기' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '이사 코드 불러오기' })).toBeInTheDocument();
@@ -1604,9 +1604,9 @@ describe('개발 도구 패널', () => {
     seed();
     render(<App />);
     expect(document.querySelectorAll('.pf-tabbar button')).toHaveLength(TAB_ORDER.length);
-    await screen.findByRole('button', { name: '개발 도구' });
+    await screen.findByRole('region', { name: '미니 QA 바' });
     fireEvent.keyDown(document, { key: 'F9' });
-    expect(screen.getByText('테스트 스튜디오')).toBeInTheDocument();
+    expect(screen.getByText('QA STUDIO')).toBeInTheDocument();
     expect(screen.getByText('핵심 QA 원클릭 시나리오')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'F9' });
     expect(screen.queryByText('핵심 QA 원클릭 시나리오')).not.toBeInTheDocument();
@@ -1618,7 +1618,7 @@ describe('개발 도구 패널', () => {
 
   it('이동과 스탯 구역의 스탯 적용은 debug 명령으로 상태를 바꾼다 (로컬 게이트웨이)', async () => {
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
+    fireEvent.click(await screen.findByRole('button', { name: '스튜디오 F9' }));
     fireEvent.click(screen.getByRole('button', { name: '이동과 스탯' }));
     fireEvent.change(screen.getByLabelText('골드 수량'), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: '스탯 적용' }));
@@ -1629,12 +1629,12 @@ describe('개발 도구 패널', () => {
   it('스튜디오는 머리줄을 끌어 옮기고 위치를 기억한다 — 8개 구역을 바꿔도 크기가 그대로다', async () => {
     seed();
     render(<App />);
-    await screen.findByRole('button', { name: '개발 도구' });
+    await screen.findByRole('region', { name: '미니 QA 바' });
     fireEvent.keyDown(document, { key: 'F9' });
     const panel = screen.getByRole('dialog', { name: '테스트 스튜디오' });
     const box = () => ({ left: panel.style.left, top: panel.style.top, w: panel.style.width, h: panel.style.height });
     const before = box();
-    const handle = screen.getByText('F9 · 끌어서 이동');
+    const handle = screen.getByText('QA STUDIO');
     fireEvent.pointerDown(handle, { clientX: 500, clientY: 30, pointerId: 1 });
     fireEvent.pointerMove(handle, { clientX: 400, clientY: 130, pointerId: 1 });
     fireEvent.pointerUp(handle, { clientX: 400, clientY: 130, pointerId: 1 });
@@ -1649,14 +1649,15 @@ describe('개발 도구 패널', () => {
 
   it('네임드 결투 시나리오는 오프라인에서 DB 전용 안내를 기록하고, QA 패키지 프리셋은 항구로 자동 이동한다', async () => {
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
+    fireEvent.click(await screen.findByRole('button', { name: '스튜디오 F9' }));
     fireEvent.click(screen.getByRole('button', { name: '결투 창 바로 열기' }));
     expect(await screen.findByLabelText('실행 기록')).toHaveTextContent('DB 서버 연결이 필요한 기능이에요.');
 
-    const presetRow = screen.getByText('v0.20.0 신콘텐츠 QA 패키지').closest('div')!.parentElement!.parentElement!;
-    fireEvent.click(within(presetRow).getByRole('button', { name: '적용' }));
+    const extraPresetSelect = screen.getByLabelText('추가 QA 프리셋 선택');
+    fireEvent.change(extraPresetSelect, { target: { value: 'qa-v020-package' } });
+    fireEvent.click(within(extraPresetSelect.parentElement!).getByRole('button', { name: '적용' }));
     await waitFor(() => expect(screen.getByLabelText('실행 기록')).toHaveTextContent('v0.20.0 신콘텐츠 QA 패키지 완료'));
-    fireEvent.click(screen.getByRole('button', { name: '펼치기' }));
+    fireEvent.click(screen.getByRole('button', { name: /^이력 \d+/ }));
     expect(screen.getByLabelText('실행 기록 목록')).toHaveTextContent('거점 이동 (lisbon)');
     expect(screen.getByLabelText('항구')).toBeInTheDocument();
   });
@@ -2141,7 +2142,7 @@ describe('개발 도구 순간이동 회귀', () => {
   it('배 0단계에서 상위 해역 자동 배 승급 순간이동이 첫 클릭에 즉시 성공한다', async () => {
     seed({ boat: 0, location: { kind: 'region', id: 'village' } });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
+    fireEvent.click(await screen.findByRole('button', { name: '스튜디오 F9' }));
     const nav = await screen.findByRole('navigation', { name: '테스트 스튜디오 구역' });
     fireEvent.click(within(nav).getByRole('button', { name: '이동과 스탯' }));
 
@@ -2168,11 +2169,11 @@ describe('개발 도구 순간이동 회귀', () => {
     });
 
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: '개발 도구' }));
+    fireEvent.click(await screen.findByRole('button', { name: '스튜디오 F9' }));
     const nav = await screen.findByRole('navigation', { name: '테스트 스튜디오 구역' });
     fireEvent.click(within(nav).getByRole('button', { name: '이동과 스탯' }));
 
-    fireEvent.click(screen.getByRole('button', { name: /강태공 분지 호수 \(대회장\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /강태공 분지 호수/ }));
 
     await waitFor(() => {
       expect(dispatchSpy).toHaveBeenCalledWith({ type: 'enterEventZone' });

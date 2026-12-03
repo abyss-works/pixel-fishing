@@ -18,57 +18,53 @@ import {
   setPhaseOverride,
   setTimeOverride,
   usePhaseOverride,
-  useTimeOverride,
 } from '../../../features/gameplay/service/timeOverride';
 import Badge from '../../ui/Badge';
-import Button from '../../ui/Button';
+import { cx } from '../../ui/cx';
 import Divider from '../../ui/Divider';
 import Frame from '../../ui/Frame';
 import IconButton from '../../ui/IconButton';
-import PillButton from '../../ui/PillButton';
 import PixelIcon from '../../ui/PixelIcon';
 import Select from '../../ui/Select';
 import ToggleChip from '../../ui/ToggleChip';
+import { DevChipButton } from './DevSection';
 
 export interface MiniQaBarProps {
   game: GameState;
   tools: ReturnType<typeof useDevTools>;
   accountInfo: DevAccountInfo;
+  studioOpen: boolean;
   previewBlocker: DevBlockerPreview | null;
   onClearBlockerPreview: () => void;
-  onOpenStudio: () => void;
+  onToggleStudio: () => void;
   onMinimizeToIcon: () => void;
 }
 
 const REGULAR_SPOTS = DEV_SPOTS.filter(s => !s.isEvent);
 const EVENT_SPOTS_LIST = DEV_SPOTS.filter(s => s.isEvent);
 
-function powerBadgeOf(status: 'under' | 'exact' | 'good' | 'perfect'): {
-  tone: 'danger' | 'gold' | 'accent';
-  label: string;
-} {
-  if (status === 'under') return { tone: 'danger', label: '미달' };
-  if (status === 'exact') return { tone: 'gold', label: '딱렙' };
-  return { tone: 'accent', label: '초과' };
-}
-
-// 상시 얇은 미니 QA 바 — 고정 배치와 계층 토큰은 상위 DevTools 셸이 소유한다.
+// 스테이지 하단 좌측 고정 미니 테스트 바 (고정 배치와 계층 토큰은 상위 DevTools 셸이 소유한다)
 export default function MiniQaBar({
   game,
   tools,
   accountInfo,
+  studioOpen,
   previewBlocker,
   onClearBlockerPreview,
-  onOpenStudio,
+  onToggleStudio,
   onMinimizeToIcon,
 }: MiniQaBarProps) {
   const phaseOverride = usePhaseOverride();
-  const timeOverride = useTimeOverride();
   const forceArmed = useForceEncounterArmed();
 
   const activeSpotId = currentSpotIdOf(game);
   const power = spotPowerInfo(game, activeSpotId);
-  const powerBadge = powerBadgeOf(power.status);
+  const powerTone = power.status === 'under'
+    ? 'text-danger'
+    : power.status === 'exact'
+      ? 'text-gold'
+      : 'text-accent';
+
   const locationValue = game.location.kind === 'base'
     ? `base:${game.location.id}`
     : `spot:${activeSpotId}`;
@@ -83,41 +79,55 @@ export default function MiniQaBar({
     }
   };
 
+  const togglePhase = (next: 'day' | 'night') => {
+    if (phaseOverride === next) {
+      setPhaseOverride(null);
+      setTimeOverride(null);
+      return;
+    }
+    setPhaseOverride(next);
+  };
+
   return (
     <Frame
       role="region"
       aria-label="미니 QA 바"
-      className="bg-bg px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 text-xs"
+      className="pointer-events-auto border-gold-dark shadow-(--shadow-panel) px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 text-xs mobile:px-2 mobile:py-1 mobile:gap-1"
     >
-      {/* 계정 상태 */}
-      {accountInfo.isGuest ? (
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          disabled={tools.busy}
-          className="border-orange text-orange"
-          onClick={() => void tools.promoteTestAccount()}
-        >
-          <PixelIcon glyph="warn" size={11} />
-          게스트 · 정식 승격
-        </Button>
-      ) : (
-        <Badge tone="gold" size="xs" inline>
-          <PixelIcon glyph="key" size={10} />
-          정식 계정
-        </Badge>
-      )}
+      {/* QA 식별 및 계정 상태 */}
+      <div className="inline-flex items-center gap-1.5 shrink-0">
+        <Badge tone="gold" size="xs" pixel>QA</Badge>
+        {accountInfo.isGuest ? (
+          <>
+            <Badge tone="orange" size="xs" inline>
+              <PixelIcon glyph="warn" size={10} />
+              게스트
+            </Badge>
+            <DevChipButton
+              disabled={tools.busy}
+              className="border-orange text-orange hover:border-gold hover:text-gold"
+              onClick={() => void tools.promoteTestAccount()}
+            >
+              1클릭 승격
+            </DevChipButton>
+          </>
+        ) : (
+          <Badge tone="accent" size="xs" inline>
+            <PixelIcon glyph="key" size={10} />
+            정식
+          </Badge>
+        )}
+      </div>
 
-      <Divider vertical />
+      <Divider vertical className="mobile:hidden" />
 
-      {/* 빠른 위치 이동 (배 부족 시 자동 승급) */}
+      {/* 빠른 위치 이동 (거점 8곳, 해역 17곳, 대회장, 배 자동 승급) */}
       <Select
         compact="sm"
         aria-label="빠른 위치 이동"
         disabled={tools.busy}
         value={locationValue}
-        className="w-40 min-w-0"
+        className="w-40 mobile:w-36 min-w-0"
         onChange={e => handleQuickMove(e.target.value)}
       >
         <optgroup label={`거점 (${DEV_BASES.length})`}>
@@ -145,130 +155,124 @@ export default function MiniQaBar({
         )}
       </Select>
 
-      <Divider vertical />
+      <Divider vertical className="mobile:hidden" />
 
-      {/* 현재 해역 파워 표시 및 원클릭 맞춤 */}
-      <div className="flex items-center gap-1">
-        <span className="text-text-dim whitespace-nowrap">
-          파워 <b className="pf-accent text-text">{power.currentPower}/{power.reqPower}</b>
+      {/* 합산 파워 대비 해역 요구 파워 및 원클릭 맞춤 */}
+      <div className="inline-flex items-center gap-1 flex-wrap">
+        <span
+          aria-label={`현재 파워 ${power.currentPower} 요구 파워 ${power.reqPower}`}
+          className="inline-flex items-center gap-1 px-2 min-h-[26px] bg-bg border border-line text-2xs whitespace-nowrap"
+        >
+          <span className="text-text-dim">파워</span>
+          <span className={cx('pf-accent font-bold', powerTone)}>{power.currentPower}</span>
+          <span className="pf-accent text-text-dim">/ {power.reqPower}</span>
         </span>
-        <Badge tone={powerBadge.tone} size="2xs">{powerBadge.label}</Badge>
-        <PillButton
-          type="button"
-          active={power.status === 'under'}
-          disabled={tools.busy}
-          onClick={() => void tools.applySpotPower(activeSpotId, 'under1', game)}
-        >
-          미달
-        </PillButton>
-        <PillButton
-          type="button"
-          active={power.status === 'exact'}
-          disabled={tools.busy}
-          onClick={() => void tools.applySpotPower(activeSpotId, 'exact', game)}
-        >
-          딱렙
-        </PillButton>
-        <PillButton
-          type="button"
-          active={power.status === 'good' || power.status === 'perfect'}
-          disabled={tools.busy}
-          onClick={() => void tools.applySpotPower(activeSpotId, 'perfect', game)}
-        >
-          초과
-        </PillButton>
+        <div className="inline-flex items-center gap-1" role="group" aria-label="해역 파워 맞춤">
+          <ToggleChip
+            variant="choice"
+            size="sm"
+            className="min-h-[26px]"
+            pressed={power.status === 'under'}
+            emphasis={power.status === 'under'}
+            disabled={tools.busy}
+            onClick={() => void tools.applySpotPower(activeSpotId, 'under1', game)}
+          >
+            미달
+          </ToggleChip>
+          <ToggleChip
+            variant="choice"
+            size="sm"
+            className="min-h-[26px]"
+            pressed={power.status === 'exact'}
+            emphasis={power.status === 'exact'}
+            disabled={tools.busy}
+            onClick={() => void tools.applySpotPower(activeSpotId, 'exact', game)}
+          >
+            딱렙
+          </ToggleChip>
+          <ToggleChip
+            variant="choice"
+            size="sm"
+            className="min-h-[26px]"
+            pressed={power.status === 'good' || power.status === 'perfect'}
+            emphasis={power.status === 'good' || power.status === 'perfect'}
+            disabled={tools.busy}
+            onClick={() => void tools.applySpotPower(activeSpotId, 'perfect', game)}
+          >
+            초과
+          </ToggleChip>
+        </div>
       </div>
 
-      <Divider vertical />
+      <Divider vertical className="mobile:hidden" />
 
-      {/* 시간 3단 토글 */}
-      <div className="flex items-center gap-1" role="group" aria-label="낮밤 고정">
-        <PillButton
-          type="button"
-          active={phaseOverride === null && timeOverride === null}
-          aria-pressed={phaseOverride === null && timeOverride === null}
-          onClick={() => {
-            setPhaseOverride(null);
-            setTimeOverride(null);
-          }}
+      {/* 시간대 및 강제 조우 토글 */}
+      <div className="inline-flex items-center gap-1" role="group" aria-label="시간대 및 강제 조우">
+        <ToggleChip
+          variant="choice"
+          size="sm"
+          className="min-h-[26px]"
+          pressed={phaseOverride === 'day'}
+          emphasis={phaseOverride === 'day'}
+          onClick={() => togglePhase('day')}
         >
-          실제
-        </PillButton>
-        <PillButton
-          type="button"
-          active={phaseOverride === 'day'}
-          aria-pressed={phaseOverride === 'day'}
-          onClick={() => setPhaseOverride('day')}
-        >
+          <PixelIcon glyph="sun" size={11} />
           낮
-        </PillButton>
-        <PillButton
-          type="button"
-          active={phaseOverride === 'night'}
-          aria-pressed={phaseOverride === 'night'}
-          onClick={() => setPhaseOverride('night')}
+        </ToggleChip>
+        <ToggleChip
+          variant="choice"
+          size="sm"
+          className="min-h-[26px]"
+          pressed={phaseOverride === 'night'}
+          emphasis={phaseOverride === 'night'}
+          onClick={() => togglePhase('night')}
         >
+          <PixelIcon glyph="moon" size={11} />
           밤
-        </PillButton>
+        </ToggleChip>
+        <ToggleChip
+          variant="choice"
+          size="sm"
+          className="min-h-[26px]"
+          pressed={forceArmed}
+          emphasis={forceArmed}
+          aria-label="네임드 조우 강제"
+          onClick={() => (forceArmed ? disarmForceEncounter() : armForceEncounter())}
+        >
+          <PixelIcon glyph="target" size={11} />
+          강제 조우
+        </ToggleChip>
       </div>
 
-      {/* 조우 강제 토글 */}
-      <ToggleChip
-        size="sm"
-        pressed={forceArmed}
-        emphasis={forceArmed}
-        aria-label="다음 낚시 네임드 조우 강제"
-        onClick={() => (forceArmed ? disarmForceEncounter() : armForceEncounter())}
-      >
-        조우 강제
-      </ToggleChip>
-
-      {/* 마지막 시나리오 반복 */}
-      <Button
-        type="button"
-        size="xs"
-        variant={tools.lastScenario ? 'primary' : 'ghost'}
-        disabled={tools.busy || !tools.lastScenario}
-        aria-label={tools.lastScenario ? `마지막 시나리오 반복: ${tools.lastScenario.label}` : '반복할 시나리오 없음'}
-        onClick={() => void tools.repeatLast()}
-      >
-        <PixelIcon glyph="refresh" size={10} />
-        반복
-      </Button>
-
-      {/* 차단 창 미리보기 활성 시 해제 버튼 */}
-      {previewBlocker && (
-        <Button
-          type="button"
-          size="xs"
-          variant="danger"
-          onClick={onClearBlockerPreview}
+      {/* 우측 실행 및 스튜디오 제어 */}
+      <div className="ml-auto inline-flex items-center gap-1.5 shrink-0 mobile:ml-0">
+        {previewBlocker && (
+          <DevChipButton variant="danger" onClick={onClearBlockerPreview}>
+            미리보기 닫기
+          </DevChipButton>
+        )}
+        <DevChipButton
+          disabled={tools.busy || !tools.lastScenario}
+          aria-label={tools.lastScenario ? `마지막 시나리오 반복: ${tools.lastScenario.label}` : '반복할 시나리오 없음'}
+          onClick={() => void tools.repeatLast()}
         >
-          미리보기 닫기
-        </Button>
-      )}
-
-      <Divider vertical />
-
-      {/* 스튜디오 열기 & 접기 */}
-      <Button
-        type="button"
-        size="xs"
-        variant="accent"
-        onClick={onOpenStudio}
-      >
-        스튜디오 F9
-      </Button>
-      <IconButton
-        type="button"
-        glyph="minus"
-        size={12}
-        tone="dim"
-        boxed
-        aria-label="미니 바 접기"
-        className="p-1 border-line"
-        onClick={onMinimizeToIcon}
-      />
+          <PixelIcon glyph="refresh" size={10} />
+          반복
+        </DevChipButton>
+        <DevChipButton variant="primary" onClick={onToggleStudio}>
+          {studioOpen ? '닫기 F9' : '스튜디오 F9'}
+        </DevChipButton>
+        <IconButton
+          type="button"
+          glyph="minus"
+          size={12}
+          tone="dim"
+          boxed
+          aria-label="미니 바 접기"
+          className="min-h-[26px] min-w-[26px] px-1.5 border-line hover:border-accent hover:text-text"
+          onClick={onMinimizeToIcon}
+        />
+      </div>
     </Frame>
   );
 }

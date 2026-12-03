@@ -5,7 +5,7 @@ import { ZONES } from '../content/zones';
 import { BASE_REGION } from '../content/places';
 import {
   RARITY, RARITY_ORDER, SPOTS, FISH, BOATS, MAX_BOAT, JUDGMENT_MULT, COUPONS,
-  rodStats, rollFish, judgeTiming, migrate, computeFame, redeemCoupon,
+  rodStats, rollFish, judgeTiming, migrate, ensureUuidInstances, computeFame, redeemCoupon,
   drawRows, goldEV, fishPool, fishDrawShares, fishDrawWeight,
   type RarityId,
   newState, addCatch, sellAll, tryUpgrade, tryBuyBoat, canFishSpot, boatSpeed, bagValue,
@@ -22,7 +22,7 @@ import {
   isSpotNormalDexComplete, spotDexProgress, spotNormalDexProgress, newlyCompletedSpotDex,
 } from './logic';
 import { WALK_SPEED } from './balance';
-import type { CatchExtras, FishInstance, FormId } from './logic';
+import type { CatchExtras, FishInstance, FormId, GameState } from './logic';
 import { NIGHT_FISH_WEIGHT, upgradeCost } from './balance';
 import { idleDialsOf } from './power';
 import { COOK_STORAGE_CAP, ENERGY_UNIT, LEGACY_BAIT_REFUND } from '../content/cooking';
@@ -859,6 +859,92 @@ describe('R18b: 세이브 마이그레이션', () => {
       size: null, caughtAt: null, spot: null, judgment: null, locked: false,
     }]);
     expect(st.dex).toEqual({ crucian: { normal: { count: 2, maxSize: null, first: null } } });
+  });
+
+  it('ensureUuidInstances는 비-UUID 개체 uid만 재발급하고 유효한 UUID와 전시 칸을 보존한다', () => {
+    const validUid = '12345678-1234-4123-8123-1234567890AB';
+    const validExhibitUid = '87654321-4321-4321-8321-ba0987654321';
+    let seq = 0;
+    const nextUuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
+    const exhibit: FishInstance[] = [];
+    exhibit[1] = { uid: 'u-old-exhibit', fishId: 'carp', form: 'normal', size: 25, caughtAt: null, spot: null, judgment: null, locked: false };
+    exhibit[3] = { uid: validExhibitUid, fishId: 'crucian', form: 'normal', size: 12, caughtAt: null, spot: null, judgment: null, locked: false };
+    const input: GameState = {
+      ...newState(),
+      bag: [
+        { uid: 'legacy-1', fishId: 'carp', form: 'normal', size: 20, caughtAt: null, spot: null, judgment: null, locked: false },
+        { uid: validUid, fishId: 'crucian', form: 'variant', size: 15, caughtAt: null, spot: null, judgment: null, locked: true },
+        { uid: '', fishId: 'carp', form: 'normal', size: 10, caughtAt: null, spot: null, judgment: null, locked: false },
+      ],
+      exhibit,
+    };
+
+    const normalized = ensureUuidInstances(input, nextUuid);
+    expect(normalized.bag[0]?.uid).toBe('00000000-0000-4000-8000-000000000001');
+    expect(normalized.bag[1]?.uid).toBe(validUid.toLowerCase());
+    expect(normalized.bag[2]?.uid).toBe('00000000-0000-4000-8000-000000000002');
+    expect(normalized.exhibit[0]).toBeUndefined();
+    expect(normalized.exhibit[1]?.uid).toBe('00000000-0000-4000-8000-000000000003');
+    expect(normalized.exhibit[2]).toBeUndefined();
+    expect(normalized.exhibit[3]?.uid).toBe(validExhibitUid);
+
+    // 대문자 유효 UUID만 있는 경우에도 소문자로 정규화한다
+    const upperOnly: GameState = {
+      ...newState(),
+      bag: [{ uid: validUid, fishId: 'crucian', form: 'normal', size: 15, caughtAt: null, spot: null, judgment: null, locked: false }],
+    };
+    const lowered = ensureUuidInstances(upperOnly, nextUuid);
+    expect(lowered).not.toBe(upperOnly);
+    expect(lowered.bag[0]?.uid).toBe(validUid.toLowerCase());
+
+    // 이미 모두 고유한 소문자 유효 UUID면 원본 상태를 그대로 돌려준다
+    expect(ensureUuidInstances(normalized, nextUuid)).toBe(normalized);
+    expect(ensureUuidInstances(lowered, nextUuid)).toBe(lowered);
+  });
+
+  it('ensureUuidInstances는 bag 내부와 bag·exhibit 간 대소문자 무시 중복 UUID를 고유 UUID로 재발급한다', () => {
+    const dupLower = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const dupUpper = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
+    const crossLower = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const crossUpper = 'BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB';
+    const generatedPool = [
+      dupUpper, // 기존 seen과 충돌 — 건너뛰어야 한다
+      '00000000-0000-4000-8000-000000000011',
+      '00000000-0000-4000-8000-000000000012',
+      '00000000-0000-4000-8000-000000000013',
+    ];
+    let idx = 0;
+    const nextUuid = () => generatedPool[idx++] ?? `00000000-0000-4000-8000-${String(idx).padStart(12, '0')}`;
+
+    const exhibit: FishInstance[] = [];
+    exhibit[0] = { uid: crossUpper, fishId: 'carp', form: 'normal', size: 30, caughtAt: null, spot: null, judgment: null, locked: false };
+    exhibit[2] = { uid: dupLower, fishId: 'crucian', form: 'variant', size: 18, caughtAt: null, spot: null, judgment: null, locked: true };
+
+    const input: GameState = {
+      ...newState(),
+      bag: [
+        { uid: dupLower, fishId: 'carp', form: 'normal', size: 20, caughtAt: null, spot: null, judgment: null, locked: false },
+        { uid: dupUpper, fishId: 'crucian', form: 'normal', size: 14, caughtAt: null, spot: null, judgment: null, locked: false },
+        { uid: crossLower, fishId: 'carp', form: 'variant', size: 22, caughtAt: null, spot: null, judgment: null, locked: false },
+      ],
+      exhibit,
+    };
+
+    const normalized = ensureUuidInstances(input, nextUuid);
+    expect(normalized.bag).toHaveLength(3);
+    expect(normalized.bag[0]?.uid).toBe(dupLower);
+    expect(normalized.bag[1]?.uid).toBe('00000000-0000-4000-8000-000000000011');
+    expect(normalized.bag[2]?.uid).toBe(crossLower);
+    expect(normalized.exhibit[0]?.uid).toBe('00000000-0000-4000-8000-000000000012');
+    expect(normalized.exhibit[1]).toBeUndefined();
+    expect(normalized.exhibit[2]?.uid).toBe('00000000-0000-4000-8000-000000000013');
+
+    const allUids = [
+      ...normalized.bag.map(i => i.uid.toLowerCase()),
+      ...normalized.exhibit.filter(Boolean).map(i => i.uid.toLowerCase()),
+    ];
+    expect(new Set(allUids).size).toBe(5);
+    expect(ensureUuidInstances(normalized, nextUuid)).toBe(normalized);
   });
 
   it('미래 폼 키가 붙은 세이브를 열어도 그 기록은 살아남는다 (전방 호환)', () => {

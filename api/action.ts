@@ -11,6 +11,7 @@
 //
 // ⚠️ 시그니처는 Node 스타일(req, res)만 쓴다 — Web 표준 시그니처로 배포했다가 전부 500이 났던
 // 사고의 재발을 막기 위해서다. default export = Node 시그니처.
+import { randomUUID } from 'node:crypto';
 import type { SQL } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { afterResponse } from './_server/afterResponse.js';
@@ -30,7 +31,7 @@ import { broadcastCatchFx, notifyGuild, setBoat, setFame, setNick } from './_ser
 import { isPrerenderRequest } from './_server/prerender.js';
 import { widgetHub } from './_server/widgetHub.js';
 // 확장자(.js) 필수 — Node 순수 ESM 로더가 src 모듈을 그대로 import한다
-import { migrate, newState } from '../src/game/rules/logic.js';
+import { ensureUuidInstances, migrate, newState } from '../src/game/rules/logic.js';
 import type { FishInstance, FormId, FormRecord, GameState, Judgment } from '../src/game/rules/logic.js';
 import {
   autoLockKey, buildCatchInfo, canFish, catchFameOf, decideCatchAutoLock, FISH, fishPool, formName, instanceFish,
@@ -513,7 +514,7 @@ async function route(req: Req, res: Res): Promise<void> {
   // 행이 없으면 구 saves(아카이브) 최신 blob에서 1회 시딩 = 정규화 이관 지점.
   if (!row) {
     const old = await step('db-read', { uid }, () => latestLegacySave(db, uid));
-    const seed = migrate(old ?? newState());
+    const seed = ensureUuidInstances(migrate(old ?? newState(), randomUUID), randomUUID);
     const seeded = await step('db-seed', { uid }, () => seedState(withTransaction, uid, seed, new Date().toISOString()));
     if (!seeded) { // 동시 첫 액션 경합 — 상대가 시딩했으니 다시 읽는다
       const again = await step('db-read', { uid }, () => loadContext(db, uid, {
@@ -944,7 +945,10 @@ async function route(req: Req, res: Res): Promise<void> {
       && dynamicCouponMeta.userRedemptions < dynamicCouponMeta.perAccountLimit
       ? { ...state, coupons: state.coupons.filter(c => c !== action.code.trim()) }
       : state;
-    out = applyAction(actionState, action, deps);
+    const normalizedAction: GameAction = action.type === 'import'
+      ? { ...action, save: ensureUuidInstances(migrate(action.save, randomUUID), randomUUID) }
+      : action;
+    out = applyAction(actionState, normalizedAction, deps);
   }
   if (!out.ok) throw new ApiError(422, out.error); // 규칙 거부 — 정상 응답이라 보고하지 않는다
 
