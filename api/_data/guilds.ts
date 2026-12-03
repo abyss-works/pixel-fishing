@@ -959,16 +959,28 @@ export async function devSeedPublicGuilds(
 
   await db.execute(sql`delete from public.guilds where name = any(${textArray(names)})`);
   const uniqueBots = [...new Set(botIds)];
-  const free = await freeBotIds(db, uniqueBots);
-  if (free.length === 0) return { count: 0 };
-
   const nowISO = new Date().toISOString();
+  const needed = DEV_PUBLIC_GUILD_SPECS.reduce((sum, s) => sum + (s.fillToCap ? GUILD_MAX_MEMBERS : 1), 0);
+  const free = await freeBotIds(db, uniqueBots);
+  const pool: string[] = [...free];
+  if (pool.length < needed) {
+    const poolSet = new Set(pool);
+    for (const botId of uniqueBots) {
+      if (pool.length >= needed) break;
+      if (poolSet.has(botId)) continue;
+      await detachUserFromActiveGuild(db, botId, nowISO);
+      pool.push(botId);
+      poolSet.add(botId);
+    }
+  }
+  if (pool.length === 0) return { count: 0 };
+
   let cursor = 0;
   let created = 0;
 
   for (const spec of DEV_PUBLIC_GUILD_SPECS) {
-    if (cursor >= free.length) break;
-    const leaderId = free[cursor++];
+    if (cursor >= pool.length) break;
+    const leaderId = pool[cursor++];
     const guildId = await insertDevGuildRow(db, spec.name, spec.joinMode, spec.pitch, nowISO);
     await db.execute(sql`insert into public.guild_members (guild_id, user_id, role, joined_at)
       values (${guildId}, ${leaderId}, 'leader', ${at(nowISO)})`);
@@ -976,9 +988,9 @@ export async function devSeedPublicGuilds(
     await db.execute(logInsert(guildId, leaderId, 'join', nowISO));
 
     if (spec.fillToCap) {
-      const extraCount = Math.min(GUILD_MAX_MEMBERS - 1, free.length - cursor);
+      const extraCount = Math.min(GUILD_MAX_MEMBERS - 1, pool.length - cursor);
       for (let i = 0; i < extraCount; i++) {
-        const memberId = free[cursor++];
+        const memberId = pool[cursor++];
         await db.execute(sql`insert into public.guild_members (guild_id, user_id, role, joined_at)
           values (${guildId}, ${memberId}, 'member', ${at(nowISO)})`);
         await db.execute(sql`delete from public.guild_join_requests where user_id = ${memberId}`);

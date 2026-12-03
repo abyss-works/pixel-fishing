@@ -650,7 +650,7 @@ async function route(req: Req, res: Res): Promise<void> {
 
     case 'guild.seedPublic': {
       const clean = body.clean === true;
-      const botIds = clean ? [] : await ensureBots(db, 9);
+      const botIds = clean ? [] : await ensureBots(db, 14);
       const result = await devSeedPublicGuilds(db, botIds, clean);
       sendOk(res, {
         ok: true,
@@ -1028,12 +1028,30 @@ async function route(req: Req, res: Res): Promise<void> {
     }
 
     case 'daily.resetAll': {
-      await devClearTodayFortune(db, uid, today);
-      await devBountyShiftDailyReset(db, uid, nowISO);
-      await devResetGuildDailyLimits(db, uid, today);
+      const { loaded, row, instances, records } = await ensureLoadedSave(db, withTransaction, uid, null, false);
+      const state = assembleState(row, instances, records, loaded.counters, loaded.clearedNamed);
+      const nextState: GameState = {
+        ...state,
+        fortune: null,
+        potions: {},
+        namedPity: { day: today, misses: 0, fails: 0, wounds: {} },
+      };
+      const readVersion = Number(row.version);
+      const nextVersion = readVersion + 1;
+      const committed = await withTransaction(async tx => {
+        const ok = await commitAction(tx, versionUpdate(uid, nextState, readVersion, nowISO), []);
+        if (!ok) return false;
+        await devClearTodayFortune(tx, uid, today);
+        await devBountyShiftDailyReset(tx, uid, nowISO);
+        await devResetGuildDailyLimits(tx, uid, today);
+        return true;
+      });
+      if (!committed) throw new ApiError(409, 'version-conflict');
       sendOk(res, {
         ok: true,
         msg: '오늘 운세·수배·길드 일일 제한을 모두 초기화했습니다.',
+        state: nextState,
+        version: nextVersion,
       });
       return;
     }

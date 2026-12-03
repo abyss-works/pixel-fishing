@@ -1,5 +1,6 @@
 // 개발 도구 전용 계정 승격·초기화 엔드포인트 실제 Postgres 검증.
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { newState } from '../src/game/rules/logic.js';
 import { database } from './_db/client.js';
@@ -207,6 +208,26 @@ describe('POST /api/dev/promote-test', () => {
       if (prevDate === undefined) delete process.env.CONSENT_EFFECTIVE_DATE;
       else process.env.CONSENT_EFFECTIVE_DATE = prevDate;
     }
+  });
+
+  it('promoteGuestToTestAccount의 afterFragments 실패 시 auth.users 승격까지 단일 트랜잭션으로 롤백된다', async () => {
+    const { promoteGuestToTestAccount } = await import('./_data/account.js');
+    const guestUid = await seedUser(env.client, { uid: randomUUID() });
+    const { withTransaction } = database();
+
+    await expect(
+      promoteGuestToTestAccount(withTransaction, guestUid, () => [
+        sql`insert into public.consent_records (user_id, document, version, age_confirmed, channel)
+            values (${guestUid}::uuid, 'invalid-doc-for-rollback', '2026-01-01', true, 'invalid-channel')`,
+      ]),
+    ).rejects.toThrow();
+
+    const row = (await env.client.query<{ is_anonymous: boolean; email: string | null }>(
+      `select is_anonymous, email from auth.users where id = $1`,
+      [guestUid],
+    )).rows[0];
+    expect(row.is_anonymous).toBe(true);
+    expect(row.email).not.toContain('@stage.invalid');
   });
 });
 

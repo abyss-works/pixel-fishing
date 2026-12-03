@@ -187,10 +187,12 @@ export function testAccountEmail(uid: string): string {
 /**
  * 게스트(익명) 계정을 세이브와 uid를 그대로 유지한 채 스테이징 테스트 정식 계정으로 승격한다.
  * 실제 이메일을 가진 계정은 덮어쓰지 않고 not-guest를 돌려준다.
+ * afterFragments가 주어지면 승격(또는 이미 테스트 계정인 경우)과 같은 트랜잭션 안에서 원자적으로 실행한다.
  */
 export async function promoteGuestToTestAccount(
   withTransaction: Database['withTransaction'],
   uid: string,
+  afterFragments?: (uid: string) => readonly (SQL | null | undefined)[],
 ): Promise<PromoteTestOutcome> {
   const testEmail = testAccountEmail(uid);
   return withTransaction(async tx => {
@@ -200,7 +202,14 @@ export async function promoteGuestToTestAccount(
     if (rows.length === 0) return { status: 'missing' };
     const row = rows[0];
     if (!row.is_anonymous) {
-      if (row.email === testEmail) return { status: 'already-test', email: testEmail };
+      if (row.email === testEmail) {
+        if (afterFragments) {
+          for (const frag of afterFragments(uid)) {
+            if (frag) await tx.execute(frag);
+          }
+        }
+        return { status: 'already-test', email: testEmail };
+      }
       return { status: 'not-guest' };
     }
     await tx.execute(
@@ -208,6 +217,11 @@ export async function promoteGuestToTestAccount(
         set is_anonymous = false, email = ${testEmail}, email_verified = true, updated_at = now()
         where id = ${uid}::uuid and is_anonymous = true`,
     );
+    if (afterFragments) {
+      for (const frag of afterFragments(uid)) {
+        if (frag) await tx.execute(frag);
+      }
+    }
     return { status: 'promoted', email: testEmail };
   });
 }
@@ -219,11 +233,11 @@ export interface DevDummyUser {
 }
 
 /**
- * 개발 샌드박스용 결정적 테스트 봇 계정을 auth.users에 멱등 보장한다(1..9 범위 클램프).
+ * 개발 샌드박스용 결정적 테스트 봇 계정을 auth.users에 멱등 보장한다(1..15 범위 클램프).
  * 이미 존재하는 행(실제 사용자 포함)은 절대 수정하지 않는다.
  */
 export async function ensureDevDummyUsers(db: Executor, count: number): Promise<DevDummyUser[]> {
-  const clamped = Math.max(1, Math.min(9, Number.isFinite(count) ? Math.floor(count) : 1));
+  const clamped = Math.max(1, Math.min(15, Number.isFinite(count) ? Math.floor(count) : 1));
   const bots: DevDummyUser[] = Array.from({ length: clamped }, (_, i) => {
     const index = i + 1;
     const pad = String(index).padStart(2, '0');

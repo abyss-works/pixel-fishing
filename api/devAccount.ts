@@ -64,16 +64,16 @@ async function route(req: Req, res: Res): Promise<void> {
   const uid = user.id;
 
   if (path === PROMOTE_PATH) {
-    const outcome = await promoteGuestToTestAccount(withTransaction, uid).catch(e => {
+    const consentNow = new Date().toISOString();
+    const outcome = await promoteGuestToTestAccount(
+      withTransaction,
+      uid,
+      targetUid => [grantDevConsentFragment(targetUid, consentNow)],
+    ).catch(e => {
       throw new ApiError(500, 'db-write', { uid }, { cause: e });
     });
     if (outcome.status === 'missing') throw new ApiError(404, 'account-missing');
     if (outcome.status === 'not-guest') throw new ApiError(409, 'not-guest');
-
-    const consentNow = new Date().toISOString();
-    await db.execute(grantDevConsentFragment(uid, consentNow)).catch(e => {
-      throw new ApiError(500, 'db-write', { uid }, { cause: e });
-    });
 
     const cookies = await refreshAppSessionCookies(req.headers);
     if (cookies.length > 0) res.setHeader('Set-Cookie', cookies);

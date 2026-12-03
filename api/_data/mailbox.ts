@@ -986,11 +986,11 @@ export async function devSendTestMail(
       : preset === 'cosmetics'
         ? {
             title: '[QA] 테스트 코스메틱 우편',
-            body: '이벤트 모자와 전신 코스튬이 첨부된 테스트 우편입니다.',
+            body: '이벤트 모자, 의상, 전신 코스튬이 첨부된 테스트 우편입니다.',
             gold: 0,
             items: [] as MailItemAttachment[],
             hats: ['event-hat-angler-champion'],
-            outfits: [] as string[],
+            outfits: ['vest'],
             costumes: ['angler-champion'],
             boatSkins: [] as string[],
           }

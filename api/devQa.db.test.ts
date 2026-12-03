@@ -182,6 +182,12 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
     await env.client.query(`update public.saves_current set guild_enhance_reset_count = 3 where user_id = $1`, [uid]);
 
     expect((await callQa({ op: 'guild.seedPublic' }, { token: userToken(uid) })).body.ok).toBe(true);
+    const fullGuildMembers = (await env.client.query<{ c: number }>(
+      `select count(*)::int as c from public.guild_members m
+       join public.guilds g on g.id = m.guild_id
+       where g.name = '테스트만석단' and m.left_at is null`,
+    )).rows[0].c;
+    expect(fullGuildMembers).toBe(10);
     expect((await callQa({ op: 'guild.seedPublic', clean: true }, { token: userToken(uid) })).body.ok).toBe(true);
 
     const joined = await callQa({ op: 'guild.joinSandbox', role: 'leader', memberCount: 4 }, { token: userToken(uid) });
@@ -224,6 +230,19 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
 
   it('mail.sendTest(boatSkin), codes.createTest, fortune.seedAll21, friends/blocks, events, rank, live, integrity, consent, daily.resetAll가 동작한다', async () => {
     const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-all@example.test', admin: true });
+
+    // mail.sendTest('cosmetics') 의상 첨부 검증
+    const cosmeticsMailRes = await callQa({ op: 'mail.sendTest', preset: 'cosmetics' }, { token: userToken(uid) });
+    expect(cosmeticsMailRes.status).toBe(200);
+    expect(cosmeticsMailRes.body.ok).toBe(true);
+    const cosmeticsMailRow = (await env.client.query<{ outfits: string[]; hats: string[]; costumes: string[] }>(
+      `select outfits, hats, costumes from public.mails where user_id = $1 order by id desc limit 1`,
+      [uid],
+    )).rows[0];
+    expect(cosmeticsMailRow.outfits.length).toBeGreaterThan(0);
+    expect(cosmeticsMailRow.outfits).toContain('vest');
+    expect(cosmeticsMailRow.hats.length).toBeGreaterThan(0);
+    expect(cosmeticsMailRow.costumes.length).toBeGreaterThan(0);
 
     // mail.sendTest('boatSkin') + mail.clearMine
     const mailRes = await callQa({ op: 'mail.sendTest', preset: 'boatSkin' }, { token: userToken(uid) });
@@ -283,5 +302,39 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
     expect((await callQa({ op: 'integrity.action', mode: 'reset' }, { token: userToken(uid) })).body.ok).toBe(true);
     expect((await callQa({ op: 'consent.reset' }, { token: userToken(uid) })).body.ok).toBe(true);
     expect((await callQa({ op: 'daily.resetAll' }, { token: userToken(uid) })).body.ok).toBe(true);
+  });
+
+  it('daily.resetAll은 saves_current.data.fortune·potions·namedPity를 함께 초기화하고 갱신된 state와 version을 반환한다', async () => {
+    const uid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'qa-daily-reset@example.test',
+      state: {
+        gold: 500,
+        fortune: { day: '2026-11-25', kind: 'gold', index: 5 },
+        potions: { 'luck-small': '2026-11-25' },
+        namedPity: { day: '2026-11-25', misses: 4, fails: 2, wounds: { 'pacific-named-megalodon': 2 } },
+      },
+      version: 5,
+    });
+
+    const res = await callQa({ op: 'daily.resetAll' }, { token: userToken(uid) });
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+    if (res.body.ok) {
+      expect(res.body.version).toBe(6);
+      expect(res.body.state?.fortune).toBeNull();
+      expect(res.body.state?.potions).toEqual({});
+      expect(res.body.state?.namedPity.misses).toBe(0);
+      expect(res.body.state?.namedPity.fails).toBe(0);
+      expect(res.body.state?.namedPity.wounds).toEqual({});
+    }
+
+    const saveRow = (await env.client.query<{ version: string | number; data: { fortune?: unknown; potions?: unknown } }>(
+      `select version, data from public.saves_current where user_id = $1`,
+      [uid],
+    )).rows[0];
+    expect(Number(saveRow.version)).toBe(6);
+    expect(saveRow.data.fortune).toBeNull();
+    expect(saveRow.data.potions).toEqual({});
   });
 });
