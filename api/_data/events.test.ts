@@ -116,4 +116,21 @@ describe('parseEventDrawInput 추첨 보상 6종 검증', () => {
     expect(parseEventDrawInput({ id: 'evt-1', rewardKind: 'boatSkin', rewardId: 'unknown-boat' })).toBeNull();
     expect(parseEventDrawInput({ id: 'evt-1', rewardKind: 'boatSkin', rewardId: null })).toBeNull();
   });
+
+  it('rewardKind가 gold일 때 gold < 1이면 거부하고 gold >= 1과 none + gold 조합은 허용한다', () => {
+    expect(parseEventDrawInput({ id: 'evt-1', rewardKind: 'gold', gold: 0 })).toBeNull();
+    expect(parseEventDrawInput({ id: 'evt-1', rewardKind: 'gold' })).toBeNull();
+
+    expect(parseEventDrawInput({ id: 'evt-1', rewardKind: 'gold', gold: 1000 })).toMatchObject({
+      eventId: 'evt-1',
+      rewardKind: 'gold',
+      gold: 1000,
+    });
+
+    expect(parseEventDrawInput({ id: 'evt-1', rewardKind: 'none', gold: 5000 })).toMatchObject({
+      eventId: 'evt-1',
+      rewardKind: 'none',
+      gold: 5000,
+    });
+  });
 });

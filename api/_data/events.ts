@@ -1550,7 +1550,9 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
   if (typeof rawRewardQty !== 'number' || !Number.isSafeInteger(rawRewardQty) || rawRewardQty < 0) return null;
   let rewardQty = rawRewardQty;
 
-  if (rewardKind === 'item') {
+  if (rewardKind === 'gold') {
+    if (gold < 1) return null;
+  } else if (rewardKind === 'item') {
     if (!rewardId || !isAttachableItemId(rewardId) || rewardQty < 1) return null;
     const amount = itemStorageAmount(rewardId, rewardQty);
     if (amount < 1 || amount > ITEM_CAP) return null;
