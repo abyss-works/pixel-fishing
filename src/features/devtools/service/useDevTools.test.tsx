@@ -17,6 +17,7 @@ import { bountyById, bountyKindOf } from '../../../game/content/bounties';
 import { NAMED } from '../../../game/content/named';
 import { ZONE_IDS } from '../../../game/content/zones';
 import { selectDexGrid, selectNamedDex } from '../../dex/model/catalog';
+import { DEV_NAMED_LIST } from '../model/catalogs';
 import { DEV_PRESETS } from '../model/presets';
 import { useDevTools } from './useDevTools';
 
@@ -330,6 +331,87 @@ describe('useDevTools + HttpGameGateway + 서버 페이싱 통합', () => {
     await act(async () => { await result.current.startNewGuest(); });
     expect(onReload).toHaveBeenCalledTimes(1);
     expect(result.current.log[0]).toMatchObject({ ok: false, text: '새 게스트 시작 실패: signout error' });
+
+    vi.restoreAllMocks();
+  });
+
+  it('launchNamedDuel은 wounds 미지정 시 기존 누적 상처를 덮어쓰지 않고, 명시 지정 시 북대서양(7)·북극해(8)까지 설정한다', async () => {
+    const { api } = await import('../../../platform/api');
+    const northQuestId = DEV_NAMED_LIST.find(n => n.zone === 'northatlantic')!.questId;
+    const arcticQuestId = DEV_NAMED_LIST.find(n => n.zone === 'arctic')!.questId;
+
+    const sim = createSimServer();
+    installSimFetch(sim);
+    const gw = new HttpGameGateway();
+    let latestState = (await gw.load())!;
+    const dispatch = async (action: GameAction) => {
+      const r = await gw.dispatch(action);
+      if (r.status === 'ok') latestState = r.state;
+      return r;
+    };
+
+    const qaSpy = vi.spyOn(api.dev, 'qa').mockResolvedValue({ ok: true, msg: '도전권 발급 완료' });
+    const openEncounter = vi.fn();
+    const onAutoCollapse = vi.fn();
+    const { result } = renderHook(() => useDevTools(dispatch, {
+      bridgeRef: {
+        current: {
+          openEncounter,
+          openAwayReport: vi.fn(),
+          openFacility: vi.fn(),
+        },
+      },
+      onAutoCollapse,
+    }));
+
+    // 1) 북대서양 네임드에 명시적 상처 7 설정
+    await act(async () => {
+      await result.current.launchNamedDuel(northQuestId, 7, 0);
+    });
+    expect(latestState.namedPity.wounds[northQuestId]).toBe(7);
+    expect(qaSpy).toHaveBeenLastCalledWith({
+      op: 'bounty.issueNamedTicket',
+      questId: northQuestId,
+      wounds: 7,
+      fails: 0,
+    });
+    expect(openEncounter).toHaveBeenLastCalledWith(northQuestId);
+
+    // 2) wounds·fails 모두 미지정(유지) 시 namedPity.set을 생략하고 issueNamedTicket에도 wounds를 보내지 않는다
+    const reqCountBeforeKeep = sim.requests.length;
+    await act(async () => {
+      await result.current.launchNamedDuel(northQuestId);
+    });
+    expect(sim.requests.length).toBe(reqCountBeforeKeep);
+    expect(latestState.namedPity.wounds[northQuestId]).toBe(7);
+    expect(qaSpy).toHaveBeenLastCalledWith({
+      op: 'bounty.issueNamedTicket',
+      questId: northQuestId,
+    });
+
+    // 3) wounds만 미지정(유지)하고 fails만 지정 시 namedPity.set에 wounds를 생략해 기존 상처(7)를 보존한다
+    await act(async () => {
+      await result.current.launchNamedDuel(northQuestId, undefined, 2);
+    });
+    expect(latestState.namedPity.wounds[northQuestId]).toBe(7);
+    expect(latestState.namedPity.fails).toBe(2);
+    expect(qaSpy).toHaveBeenLastCalledWith({
+      op: 'bounty.issueNamedTicket',
+      questId: northQuestId,
+      fails: 2,
+    });
+
+    // 4) 북극해 네임드에 명시적 상처 8 설정
+    await act(async () => {
+      await result.current.launchNamedDuel(arcticQuestId, 8, 1);
+    });
+    expect(latestState.namedPity.wounds[arcticQuestId]).toBe(8);
+    expect(qaSpy).toHaveBeenLastCalledWith({
+      op: 'bounty.issueNamedTicket',
+      questId: arcticQuestId,
+      wounds: 8,
+      fails: 1,
+    });
 
     vi.restoreAllMocks();
   });

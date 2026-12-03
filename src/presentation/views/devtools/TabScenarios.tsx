@@ -7,11 +7,14 @@ import {
   DEV_NAMED_LIST,
   DEV_POTIONS,
   DEV_SPOTS,
+  clampNamedWoundSelection,
   currentSpotIdOf,
+  namedWoundOptionsOf,
+  resolveNamedWoundArg,
   spotPowerInfo,
   spotPowerPlan,
 } from '../../../features/devtools/model/catalogs';
-import type { SpotPowerMode } from '../../../features/devtools/model/catalogs';
+import type { DevWoundSelection, SpotPowerMode } from '../../../features/devtools/model/catalogs';
 import { DEV_PRESETS, STAGE_PRESETS, filterPresets } from '../../../features/devtools/model/presets';
 import Badge from '../../ui/Badge';
 import Button from '../../ui/Button';
@@ -32,7 +35,6 @@ const STAGE_AND_QA_PRESETS = DEV_PRESETS.filter(
   p => !p.id.startsWith('named-ready:') && !p.id.startsWith('relic-ready:'),
 );
 
-const WOUND_OPTIONS = [0, 1, 2, 3] as const;
 const AWAY_DURATIONS = [
   { minutes: 30, label: '30분' },
   { minutes: 120, label: '2시간' },
@@ -83,7 +85,7 @@ export default function TabScenarios({
   const [namedQuestId, setNamedQuestId] = useState<string>(
     () => DEV_NAMED_LIST[0]?.questId ?? 'pacific-named-megalodon',
   );
-  const [wounds, setWounds] = useState<number>(0);
+  const [wounds, setWounds] = useState<DevWoundSelection>('keep');
 
   const [powerSpotId, setPowerSpotId] = useState<SpotId>(() => {
     const svalbard = REGULAR_SPOTS.find(s => s.id === 'svalbard');
@@ -102,6 +104,12 @@ export default function TabScenarios({
 
   const q = query.trim().toLowerCase();
   const match = (keywords: string) => !q || keywords.toLowerCase().includes(q);
+
+  const woundOptions = useMemo(() => namedWoundOptionsOf(namedQuestId), [namedQuestId]);
+  const handleSelectNamed = (nextQuestId: string) => {
+    setNamedQuestId(nextQuestId);
+    setWounds(prev => clampNamedWoundSelection(prev, nextQuestId));
+  };
 
   const powerInfo = useMemo(() => spotPowerInfo(game, powerSpotId), [game, powerSpotId]);
   const visiblePresets = useMemo(
@@ -207,7 +215,7 @@ export default function TabScenarios({
                   compact="sm"
                   aria-label="결투 네임드 선택"
                   value={namedQuestId}
-                  onChange={e => setNamedQuestId(e.target.value)}
+                  onChange={e => handleSelectNamed(e.target.value)}
                 >
                   {DEV_NAMED_LIST.map(n => (
                     <option key={n.questId} value={n.questId}>
@@ -216,17 +224,17 @@ export default function TabScenarios({
                   ))}
                 </Select>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1" role="group" aria-label="네임드 상처 횟수">
-                    <span className="text-2xs text-text-dim mr-1">상처</span>
-                    {WOUND_OPTIONS.map(n => (
+                  <div className="flex flex-wrap items-center gap-1 min-w-0" role="group" aria-label="네임드 상처 횟수">
+                    <span className="text-2xs text-text-dim mr-1 shrink-0">상처</span>
+                    {woundOptions.map(opt => (
                       <PillButton
-                        key={n}
+                        key={String(opt)}
                         type="button"
-                        active={wounds === n}
-                        aria-pressed={wounds === n}
-                        onClick={() => setWounds(n)}
+                        active={wounds === opt}
+                        aria-pressed={wounds === opt}
+                        onClick={() => setWounds(opt)}
                       >
-                        {n}
+                        {opt === 'keep' ? '유지' : opt}
                       </PillButton>
                     ))}
                   </div>
@@ -235,7 +243,7 @@ export default function TabScenarios({
                     size="sm"
                     variant="primary"
                     disabled={tools.busy}
-                    onClick={() => void tools.launchNamedDuel(namedQuestId, wounds, 0)}
+                    onClick={() => void tools.launchNamedDuel(namedQuestId, resolveNamedWoundArg(wounds))}
                   >
                     결투 창 바로 열기
                   </Button>

@@ -38,8 +38,12 @@ import {
   DEV_ZONES,
   FAME_BONUS_TIERS,
   bagCountSummary,
+  clampNamedWoundSelection,
+  currentNamedWoundOf,
   currentSpotIdOf,
   dailyGeneralQuestsFor,
+  namedWoundOptionsOf,
+  resolveNamedWoundArg,
   spotPowerInfo,
   spotPowerPlan,
 } from './catalogs';
@@ -234,5 +238,57 @@ describe('일일 일반 의뢰·현재 해역·가방 요약 헬퍼', () => {
       ],
     });
     expect(bagCountSummary(game)).toEqual({ count: 2, cap: WALK_BAG_CAP, lockedCount: 1 });
+  });
+});
+
+describe('네임드 상처 동적 옵션·클램프·현재 누적 조회', () => {
+  it('DEV_NAMED_LIST가 구역별 maxWounds 상한을 포함하고 동적 옵션이 keep + 0..maxWounds를 반환한다', () => {
+    const pacific = DEV_NAMED_LIST.find(n => n.zone === 'pacific')!;
+    const northAtlantic = DEV_NAMED_LIST.find(n => n.zone === 'northatlantic')!;
+    const arctic = DEV_NAMED_LIST.find(n => n.zone === 'arctic')!;
+
+    expect(pacific.maxWounds).toBe(2);
+    expect(northAtlantic.maxWounds).toBe(7);
+    expect(arctic.maxWounds).toBe(8);
+
+    expect(namedWoundOptionsOf(pacific.questId)).toEqual(['keep', 0, 1, 2]);
+    expect(namedWoundOptionsOf(northAtlantic.questId)).toEqual(['keep', 0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(namedWoundOptionsOf(arctic.questId)).toEqual(['keep', 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('네임드 전환 시 명시적 숫자 상처만 새 상한으로 클램프하고 keep은 유지한다', () => {
+    const pacific = DEV_NAMED_LIST.find(n => n.zone === 'pacific')!;
+    const northAtlantic = DEV_NAMED_LIST.find(n => n.zone === 'northatlantic')!;
+    const arctic = DEV_NAMED_LIST.find(n => n.zone === 'arctic')!;
+
+    expect(clampNamedWoundSelection('keep', pacific.questId)).toBe('keep');
+    expect(clampNamedWoundSelection(8, pacific.questId)).toBe(2);
+    expect(clampNamedWoundSelection(8, northAtlantic.questId)).toBe(7);
+    expect(clampNamedWoundSelection(3, arctic.questId)).toBe(3);
+
+    expect(resolveNamedWoundArg('keep')).toBeUndefined();
+    expect(resolveNamedWoundArg(0)).toBe(0);
+    expect(resolveNamedWoundArg(7)).toBe(7);
+  });
+
+  it('currentNamedWoundOf가 당일 누적 상처와 상한을 반환하고 날짜가 다르면 0으로 처리한다', () => {
+    const northAtlantic = DEV_NAMED_LIST.find(n => n.zone === 'northatlantic')!;
+    const game = seed({
+      namedPity: {
+        day: '2026-12-03',
+        misses: 10,
+        fails: 1,
+        wounds: { [northAtlantic.questId]: 5 },
+      },
+    });
+
+    expect(currentNamedWoundOf(game, northAtlantic.questId, '2026-12-03T12:00:00+09:00')).toEqual({
+      current: 5,
+      max: 7,
+    });
+    expect(currentNamedWoundOf(game, northAtlantic.questId, '2026-12-04T12:00:00+09:00')).toEqual({
+      current: 0,
+      max: 7,
+    });
   });
 });

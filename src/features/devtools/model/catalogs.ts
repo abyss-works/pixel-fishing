@@ -61,6 +61,7 @@ import { FORTUNE_CATALOG, fortuneKeyOf } from '../../../game/rules/fortune';
 import type { FortuneKind, FortuneTier } from '../../../game/rules/fortune';
 import { NO_GUILD_EFFECTS } from '../../../game/rules/guild';
 import type { GameState } from '../../../game/rules/logic';
+import { duelWoundCapOf, namedWoundOf } from '../../../game/rules/pity';
 import {
   POWER_RULES,
   famePowerBonusOf,
@@ -155,8 +156,11 @@ export interface DevNamedCatalogItem {
   spot: SpotId | null;
   spotName: string;
   hp: number;
+  maxWounds: number;
   portId: BountyPort;
 }
+
+export type DevWoundSelection = 'keep' | number;
 
 export interface DevArtifactCatalogItem {
   id: string;
@@ -373,9 +377,10 @@ export const DEV_NAMED_LIST: readonly DevNamedCatalogItem[] = NAMED.map(n => {
   const zone = n.zones[0];
   const zoneLabel = zoneById(zone)?.shortName ?? zone;
   const quest = BOUNTIES.find(q => q.difficulty === 'named' && q.targetFish === n.id);
+  const questId = quest?.id ?? `${zone}-named-${n.id}`;
   const spotName = n.spot ? (spotById(n.spot)?.name ?? n.spot) : `${zoneLabel} 전역`;
   return {
-    questId: quest?.id ?? `${zone}-named-${n.id}`,
+    questId,
     fishId: n.id,
     name: n.name,
     zone,
@@ -383,6 +388,7 @@ export const DEV_NAMED_LIST: readonly DevNamedCatalogItem[] = NAMED.map(n => {
     spot: n.spot ?? null,
     spotName,
     hp: n.hp,
+    maxWounds: duelWoundCapOf(questId),
     portId: portOfZone(zone) ?? 'harbor',
   };
 });
@@ -668,4 +674,37 @@ export function bagCountSummary(game: GameState): BagCountSummary {
     if (item.locked) lockedCount += 1;
   }
   return { count: game.bag.length, cap, lockedCount };
+}
+
+/** 선택된 네임드의 당일 상처 선택지('keep' 현재 유지 + 0..duelWoundCapOf) */
+export function namedWoundOptionsOf(questId: string): readonly DevWoundSelection[] {
+  const cap = duelWoundCapOf(questId);
+  return ['keep', ...Array.from({ length: cap + 1 }, (_, i) => i)];
+}
+
+/** 네임드 전환 시 명시적 숫자 상처가 새 네임드의 상한을 넘으면 클램프('keep'은 유지) */
+export function clampNamedWoundSelection(
+  selection: DevWoundSelection,
+  questId: string,
+): DevWoundSelection {
+  if (selection === 'keep') return 'keep';
+  const cap = duelWoundCapOf(questId);
+  return Math.max(0, Math.min(cap, Math.round(selection)));
+}
+
+/** UI 상처 선택값을 서버·디버그 명령 인자(undefined = 현재 유지)로 변환한다 */
+export function resolveNamedWoundArg(selection: DevWoundSelection): number | undefined {
+  return selection === 'keep' ? undefined : selection;
+}
+
+/** 현재 게임 날짜 기준 선택 네임드의 누적 상처와 상한을 반환한다 */
+export function currentNamedWoundOf(
+  game: GameState,
+  questId: string,
+  nowIso: string = new Date().toISOString(),
+): { current: number; max: number } {
+  return {
+    current: namedWoundOf(game.namedPity, questId, nowIso),
+    max: duelWoundCapOf(questId),
+  };
 }
