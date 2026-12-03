@@ -1706,3 +1706,227 @@ export async function drawEventWinners(
     return { event, seed, eligibleCount, draws };
   });
 }
+
+// ---------- 개발 샌드박스 전용 헬퍼 ----------
+
+const DEV_EVENT_META: Readonly<Record<LiveEventKind, { id: string; title: string; description: string }>> = {
+  trio: {
+    id: 'qa-trio',
+    title: '[QA] 삼총사를 낚아라',
+    description: '개발 샌드박스 테스트 트리오 이벤트입니다.',
+  },
+  championship: {
+    id: 'qa-championship',
+    title: '[QA] 강태공 선수권 대회',
+    description: '개발 샌드박스 테스트 선수권 이벤트입니다.',
+  },
+  draw: {
+    id: 'qa-draw',
+    title: '[QA] 천하제일 행운왕',
+    description: '개발 샌드박스 테스트 행운왕 이벤트입니다.',
+  },
+};
+
+const DEV_CHAMP_DUMMY_SCORES = [4_200, 2_800, 1_900, 950, 450] as const;
+
+async function upsertDevEvent(db: Executor, kind: LiveEventKind, nowISO: string): Promise<LiveEventSummary> {
+  const meta = DEV_EVENT_META[kind];
+  const nowMs = Date.parse(nowISO);
+  const startsAt = new Date(nowMs - 3_600_000).toISOString();
+  const endsAt = new Date(nowMs + 7 * DAY_MS).toISOString();
+  const { rows } = await db.execute<RawLiveEventRow>(sql`
+    insert into public.live_events (id, kind, title, description, starts_at, ends_at, active, config, created_at, updated_at)
+    values (
+      ${meta.id},
+      ${kind},
+      ${meta.title},
+      ${meta.description},
+      ${at(startsAt)},
+      ${at(endsAt)},
+      true,
+      '{}'::jsonb,
+      ${at(nowISO)},
+      ${at(nowISO)}
+    )
+    on conflict (id) do update set
+      title = excluded.title,
+      description = excluded.description,
+      starts_at = excluded.starts_at,
+      ends_at = excluded.ends_at,
+      active = true,
+      updated_at = excluded.updated_at
+    returning ${EVENT_COLS}`);
+  return toSummaryAt(rows[0], nowMs);
+}
+
+/** 개발 샌드박스용 — 라이브 이벤트 생성·종료·진행/도감/랭커 시딩·정리를 수행한다 */
+export async function devManageEvent(
+  db: Executor,
+  uid: string,
+  botIds: string[],
+  kind: 'trio' | 'championship' | 'draw',
+  action: 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear',
+  nowISO: string,
+): Promise<{ msg: string; eventId?: string }> {
+  const nowMs = Date.parse(nowISO);
+
+  if (action === 'create') {
+    const ev = await upsertDevEvent(db, kind, nowISO);
+    return { msg: `${kind} 테스트 이벤트를 생성·활성화했습니다.`, eventId: ev.id };
+  }
+
+  if (action === 'end') {
+    const active = await activeEventOfKind(db, kind, nowISO);
+    let targetId = active?.id ?? null;
+    if (!targetId) {
+      const { rows } = await db.execute<{ id: string }>(sql`
+        select id from public.live_events where id = ${DEV_EVENT_META[kind].id}`);
+      targetId = rows[0]?.id ?? null;
+    }
+    if (!targetId) {
+      return { msg: `종료할 ${kind} 이벤트가 없습니다.` };
+    }
+    const endedAt = new Date(nowMs - 60_000).toISOString();
+    await db.execute(sql`update public.live_events
+      set
+        starts_at = least(starts_at, ${at(endedAt)} - interval '1 millisecond'),
+        ends_at = ${at(endedAt)},
+        updated_at = ${at(nowISO)}
+      where id = ${targetId}`);
+    return { msg: `${kind} 이벤트를 종료·정산 상태로 전환했습니다.`, eventId: targetId };
+  }
+
+  if (action === 'clear') {
+    await db.execute(sql`delete from public.live_events where kind = ${kind} and title like '%[QA]%'`);
+    if (kind === 'trio') {
+      await db.execute(sql`delete from public.event_trio_progress where user_id = ${uid}::uuid`);
+      await db.execute(sql`delete from public.event_draws
+        where user_id = ${uid}::uuid
+          and event_id in (select id from public.live_events where kind = 'trio')`);
+    } else if (kind === 'championship') {
+      await db.execute(sql`delete from public.event_championship_scores where user_id = ${uid}::uuid`);
+    } else {
+      await db.execute(sql`delete from public.event_draws
+        where user_id = ${uid}::uuid
+          and event_id in (select id from public.live_events where kind = 'draw')`);
+    }
+    return { msg: `${kind} 테스트 이벤트와 진행 기록을 정리했습니다.` };
+  }
+
+  // seedAlmost | seedComplete
+  const event = (await activeEventOfKind(db, kind, nowISO)) ?? (await upsertDevEvent(db, kind, nowISO));
+  const complete = action === 'seedComplete';
+
+  if (kind === 'trio') {
+    const targets = trioTargetsOf(event.config);
+    const selected = complete ? targets : targets.slice(0, Math.max(0, targets.length - 1));
+    const counts: Record<string, number> = {};
+    for (const t of selected) {
+      const k = `${t.fishId}:${t.form}`;
+      counts[k] = 1;
+      counts[`${k}:at`] = nowMs;
+    }
+    const completedAtSql = complete ? at(nowISO) : sql`null::timestamptz`;
+    await db.execute(sql`
+      insert into public.event_trio_progress (event_id, user_id, counts, completed_at, claimed_at, updated_at)
+      values (${event.id}, ${uid}::uuid, ${JSON.stringify(counts)}::jsonb, ${completedAtSql}, null, ${at(nowISO)})
+      on conflict (event_id, user_id) do update set
+        counts = excluded.counts,
+        completed_at = excluded.completed_at,
+        claimed_at = null,
+        updated_at = excluded.updated_at`);
+    return {
+      msg: complete ? '트리오 목표 3/3 완료 상태를 주입했습니다.' : '트리오 목표 2/3 진행 상태를 주입했습니다.',
+      eventId: event.id,
+    };
+  }
+
+  if (kind === 'championship') {
+    const speciesList = complete ? EVENT_FISH : EVENT_FISH.slice(0, Math.max(1, EVENT_FISH.length - 1));
+    const dex: Record<string, { normal: number; variant: number }> = {};
+    for (const fish of speciesList) {
+      dex[fish.id] = { normal: complete ? 2 : 1, variant: complete ? 1 : 0 };
+    }
+    const bestFish = speciesList[speciesList.length - 1];
+    const myScore = complete ? 3_500 : 1_200;
+    const myBestScore = complete ? bestFish.variant.score : bestFish.score;
+    const myCatches = complete ? 35 : 16;
+    const pendingGold = complete ? 45_000 : 15_000;
+    const pendingFame = complete ? 1_400 : 480;
+
+    await db.execute(sql`
+      insert into public.event_championship_scores (
+        event_id, user_id, score, best_fish_id, best_fish_score, catches, dex, hats_granted, pending_gold, pending_fame, settled_at, updated_at
+      )
+      values (
+        ${event.id},
+        ${uid}::uuid,
+        ${myScore},
+        ${bestFish.id},
+        ${myBestScore},
+        ${myCatches},
+        ${JSON.stringify(dex)}::jsonb,
+        '[]'::jsonb,
+        ${pendingGold},
+        ${pendingFame},
+        null,
+        ${at(nowISO)}
+      )
+      on conflict (event_id, user_id) do update set
+        score = excluded.score,
+        best_fish_id = excluded.best_fish_id,
+        best_fish_score = excluded.best_fish_score,
+        catches = excluded.catches,
+        dex = excluded.dex,
+        pending_gold = excluded.pending_gold,
+        pending_fame = excluded.pending_fame,
+        settled_at = null,
+        updated_at = excluded.updated_at`);
+
+    const dummies = [...new Set(botIds.filter(id => id !== uid))].slice(0, DEV_CHAMP_DUMMY_SCORES.length);
+    for (let i = 0; i < dummies.length; i++) {
+      const botId = dummies[i];
+      const botScore = DEV_CHAMP_DUMMY_SCORES[i];
+      const botUpdated = new Date(nowMs - (dummies.length - i) * 60_000).toISOString();
+      const botDex = { [EVENT_FISH[0].id]: { normal: 3, variant: 0 } };
+      await db.execute(sql`
+        insert into public.event_championship_scores (
+          event_id, user_id, score, best_fish_id, best_fish_score, catches, dex, hats_granted, pending_gold, pending_fame, updated_at
+        )
+        values (
+          ${event.id},
+          ${botId}::uuid,
+          ${botScore},
+          ${EVENT_FISH[0].id},
+          ${EVENT_FISH[0].score},
+          ${10 + i * 3},
+          ${JSON.stringify(botDex)}::jsonb,
+          '[]'::jsonb,
+          0,
+          0,
+          ${at(botUpdated)}
+        )
+        on conflict (event_id, user_id) do update set
+          score = excluded.score,
+          best_fish_id = excluded.best_fish_id,
+          best_fish_score = excluded.best_fish_score,
+          catches = excluded.catches,
+          dex = excluded.dex,
+          updated_at = excluded.updated_at`);
+    }
+
+    return {
+      msg: complete
+        ? '챔피언십 9/9 도감·점수·저금통 및 더미 랭커를 주입했습니다.'
+        : '챔피언십 8/9 도감·점수·저금통 및 더미 랭커를 주입했습니다.',
+      eventId: event.id,
+    };
+  }
+
+  return { msg: '진행 중인 행운왕 이벤트를 확인했습니다.', eventId: event.id };
+}
+
+/** 개발 샌드박스용 — 사용자의 라이브 이벤트 진행·점수·당첨 이력을 모두 지운다 */
+export async function devClearUserEvents(db: Executor, uid: string): Promise<void> {
+  await deleteUserEventRows(db, uid);
+}

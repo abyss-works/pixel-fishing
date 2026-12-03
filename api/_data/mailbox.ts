@@ -947,3 +947,89 @@ export async function recentSentMails(db: Executor, limit = 200): Promise<SentMa
     created_at, read_at, claimed_at from public.mails order by created_at desc, id desc limit ${limit}`);
   return rows.map(r => ({ ...toMail(r), userId: r.user_id }));
 }
+
+// ---------- 개발 샌드박스 전용 헬퍼 ----------
+
+/** 개발 샌드박스용 — 프리셋(공지·보상·코스메틱·배 스킨) 테스트 우편 1통을 발송한다 */
+export async function devSendTestMail(
+  db: Executor,
+  uid: string,
+  preset: 'notice' | 'rewards' | 'cosmetics' | 'boatSkin',
+  nowISO: string,
+): Promise<{ id: string }> {
+  const spec = preset === 'notice'
+    ? {
+        title: '[QA] 테스트 공지 우편',
+        body: '개발 샌드박스에서 발송한 텍스트 전용 테스트 우편입니다.',
+        gold: 0,
+        items: [] as MailItemAttachment[],
+        hats: [] as string[],
+        outfits: [] as string[],
+        costumes: [] as string[],
+        boatSkins: [] as string[],
+      }
+    : preset === 'rewards'
+      ? {
+          title: '[QA] 테스트 보상 우편',
+          body: '골드, 생명의 기운, 요리, 작은 바다 영약이 첨부된 테스트 우편입니다.',
+          gold: 50_000,
+          items: [
+            { id: 'energy-common', qty: 5 },
+            { id: 'cook-lunch-bite', qty: 2 },
+            { id: 'luck-small', qty: 2 },
+          ] as MailItemAttachment[],
+          hats: [] as string[],
+          outfits: [] as string[],
+          costumes: [] as string[],
+          boatSkins: [] as string[],
+        }
+      : preset === 'cosmetics'
+        ? {
+            title: '[QA] 테스트 코스메틱 우편',
+            body: '이벤트 모자와 전신 코스튬이 첨부된 테스트 우편입니다.',
+            gold: 0,
+            items: [] as MailItemAttachment[],
+            hats: ['event-hat-angler-champion'],
+            outfits: [] as string[],
+            costumes: ['angler-champion'],
+            boatSkins: [] as string[],
+          }
+        : {
+            title: '[QA] 테스트 배 스킨 우편',
+            body: '이벤트 배 스킨이 첨부된 테스트 우편입니다.',
+            gold: 0,
+            items: [] as MailItemAttachment[],
+            hats: [] as string[],
+            outfits: [] as string[],
+            costumes: [] as string[],
+            boatSkins: ['angler-raft'],
+          };
+
+  const { rows } = await db.execute<{ id: string }>(sql`
+    insert into public.mails (user_id, title, body, gold, items, hats, outfits, costumes, boat_skins, created_at)
+    values (
+      ${uid}::uuid,
+      ${spec.title},
+      ${spec.body},
+      ${spec.gold},
+      ${JSON.stringify(spec.items)}::jsonb,
+      ${JSON.stringify(spec.hats)}::jsonb,
+      ${JSON.stringify(spec.outfits)}::jsonb,
+      ${JSON.stringify(spec.costumes)}::jsonb,
+      ${JSON.stringify(spec.boatSkins)}::jsonb,
+      ${at(nowISO)}
+    )
+    returning id::text as id`);
+  return { id: rows[0].id };
+}
+
+/** 개발 샌드박스용 — 사용자의 우편 전체 삭제 SQL 조각을 돌려준다 */
+export function devClearUserMailsFragment(uid: string): SQL {
+  return sql`delete from public.mails where user_id = ${uid}`;
+}
+
+/** 개발 샌드박스용 — 사용자의 우편을 모두 지우고 삭제 건수를 돌려준다 */
+export async function devClearUserMails(db: Executor, uid: string): Promise<number> {
+  const res = await db.execute(devClearUserMailsFragment(uid));
+  return res.rowCount ?? 0;
+}

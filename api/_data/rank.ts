@@ -260,3 +260,73 @@ export function weeklySellGoldFragment(guard: SQL, uid: string, delta: number, n
 export async function deleteUserWeeklySellGold(db: Executor, uid: string): Promise<void> {
   await db.execute(sql`delete from public.ranking_weekly_sell_gold where user_id = ${uid}`);
 }
+
+// ---------- 개발 샌드박스 전용 헬퍼 ----------
+
+const DEV_RANK_DUMMY_FAME = [50_000, 35_000, 22_000, 15_000, 9_000, 5_000, 2_500, 1_000] as const;
+const DEV_RANK_DUMMY_GOLD = [5_000_000, 3_200_000, 1_800_000, 950_000, 500_000, 250_000, 120_000, 50_000] as const;
+
+/** 개발 샌드박스용 — 현재 게임 주간의 명성·판매골드 랭킹 값 및 더미 랭커를 주입한다 */
+export async function devInjectWeeklyRanking(
+  db: Executor,
+  uid: string,
+  botIds: string[],
+  opts: { fame?: number; sellGold?: number; seedDummies?: boolean },
+  nowISO: string,
+): Promise<void> {
+  const weekStart = gameWeekStartDay(nowISO);
+  const nowMs = Date.parse(nowISO);
+
+  if (typeof opts.fame === 'number' && Number.isFinite(opts.fame) && opts.fame >= 0) {
+    const fameVal = Math.trunc(opts.fame);
+    await db.execute(sql`insert into public.ranking_weekly_fame (week_start, user_id, fame_gained, reached_at, updated_at)
+      values (${weekStart}::date, ${uid}::uuid, ${fameVal}, ${at(nowISO)}, ${at(nowISO)})
+      on conflict (week_start, user_id) do update
+        set fame_gained = excluded.fame_gained,
+            reached_at = excluded.reached_at,
+            updated_at = excluded.updated_at`);
+  }
+
+  if (typeof opts.sellGold === 'number' && Number.isFinite(opts.sellGold) && opts.sellGold >= 0) {
+    const goldVal = Math.trunc(opts.sellGold);
+    await db.execute(sql`insert into public.ranking_weekly_sell_gold (week_start, user_id, gold_earned, reached_at, updated_at)
+      values (${weekStart}::date, ${uid}::uuid, ${goldVal}, ${at(nowISO)}, ${at(nowISO)})
+      on conflict (week_start, user_id) do update
+        set gold_earned = excluded.gold_earned,
+            reached_at = excluded.reached_at,
+            updated_at = excluded.updated_at`);
+  }
+
+  if (opts.seedDummies) {
+    const dummies = [...new Set(botIds.filter(id => id !== uid))].slice(0, DEV_RANK_DUMMY_FAME.length);
+    for (let i = 0; i < dummies.length; i++) {
+      const botId = dummies[i];
+      const reachedISO = new Date(nowMs - (dummies.length - i) * 60_000).toISOString();
+      await db.execute(sql`insert into public.ranking_weekly_fame (week_start, user_id, fame_gained, reached_at, updated_at)
+        values (${weekStart}::date, ${botId}::uuid, ${DEV_RANK_DUMMY_FAME[i]}, ${at(reachedISO)}, ${at(nowISO)})
+        on conflict (week_start, user_id) do update
+          set fame_gained = excluded.fame_gained,
+              reached_at = excluded.reached_at,
+              updated_at = excluded.updated_at`);
+      await db.execute(sql`insert into public.ranking_weekly_sell_gold (week_start, user_id, gold_earned, reached_at, updated_at)
+        values (${weekStart}::date, ${botId}::uuid, ${DEV_RANK_DUMMY_GOLD[i]}, ${at(reachedISO)}, ${at(nowISO)})
+        on conflict (week_start, user_id) do update
+          set gold_earned = excluded.gold_earned,
+              reached_at = excluded.reached_at,
+              updated_at = excluded.updated_at`);
+    }
+  }
+}
+
+/** 개발 샌드박스용 — 사용자의 주간 명성·판매골드 집계 행 전체 삭제 SQL 조각을 돌려준다 */
+export function devClearUserWeeklyRankingFragment(uid: string): SQL {
+  return sql`with del_fame as (
+      delete from public.ranking_weekly_fame where user_id = ${uid}::uuid
+    )
+    delete from public.ranking_weekly_sell_gold where user_id = ${uid}::uuid`;
+}
+
+/** 개발 샌드박스용 — 사용자의 주간 명성·판매골드 집계 행을 모두 지운다 */
+export async function devClearUserWeeklyRanking(db: Executor, uid: string): Promise<void> {
+  await db.execute(devClearUserWeeklyRankingFragment(uid));
+}

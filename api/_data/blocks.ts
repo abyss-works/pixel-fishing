@@ -1,6 +1,7 @@
 // 개인 차단(blocks) 소유 모듈 — 차단·해제와 목록 조회. 차단 목록은 계정마다 하나다.
 import { sql } from 'drizzle-orm';
 import type { Executor } from '../_db/client.js';
+import { uuidArray } from './json.js';
 
 /** 차단한다. 이미 차단했으면 그대로 둔다. 자기 자신은 차단할 수 없다(호출자가 거른다) */
 export async function block(db: Executor, uid: string, target: string): Promise<void> {
@@ -36,4 +37,25 @@ export async function blockedEitherWay(db: Executor, a: string, b: string): Prom
   const { rows } = await db.execute<{ blocked: boolean }>(sql`select exists (select 1 from public.blocks
     where (user_id = ${a} and blocked_id = ${b}) or (user_id = ${b} and blocked_id = ${a})) as blocked`);
   return rows[0].blocked;
+}
+
+/** 개발 샌드박스용 — 테스트 봇을 차단 목록에 추가하거나 사용자의 차단 목록을 비운다 */
+export async function devSeedBlocks(
+  db: Executor,
+  uid: string,
+  botIds: string[],
+  mode: 'add' | 'clear',
+): Promise<number> {
+  if (mode === 'clear') {
+    const res = await db.execute(sql`delete from public.blocks where user_id = ${uid}`);
+    return res.rowCount ?? 0;
+  }
+
+  const targets = [...new Set(botIds.filter(id => id !== uid))];
+  if (targets.length === 0) return 0;
+
+  const res = await db.execute(sql`insert into public.blocks (user_id, blocked_id)
+    select ${uid}::uuid, b from unnest(${uuidArray(targets)}) as b
+    on conflict do nothing`);
+  return res.rowCount ?? 0;
 }

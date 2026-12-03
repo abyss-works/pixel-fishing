@@ -2,18 +2,20 @@
 // 만들기, 이름 바꾸기, 가입 방식 설정, 코드로 들어오기와 가입 신청, 신청 처리, 떠나기·내보내기, 길드장 위임, 기여와 항해일지 기록,
 // 보너스 기부, 조회, 미리보기, 계정 정리.
 // 인원과 역할을 보고 바꾸는 작업은 트랜잭션 안에서 길드 행을 잠가 같은 길드의 변경을 줄 세운다.
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { Database, Executor } from '../_db/client.js';
 import {
-  DEFAULT_GUILD_PITCH, GUILD_BONUS_MAX_RANK, GUILD_DAILY_FAME_CAP, GUILD_ENHANCE_MAX_RANK, GUILD_INVITE_ACTIVE_LIMIT, GUILD_INVITE_KEY_TTL_MS, GUILD_LEVEL_FLOORS, GUILD_RENAME_COST,
+  DEFAULT_GUILD_PITCH, GUILD_BONUS_IDS, GUILD_BONUS_MAX_RANK, GUILD_DAILY_FAME_CAP, GUILD_ENHANCE_MAX_RANK,
+  GUILD_INVITE_ACTIVE_LIMIT, GUILD_INVITE_KEY_TTL_MS, GUILD_LEVEL_FLOORS, GUILD_MAX_LEVEL, GUILD_RENAME_COST,
   bonusEffect, bonusRank, bonusRankCost, contributionDayOf, donationOutcome, enhanceOutcome, enhanceResetOutcome,
-  guildBonusLevels, GUILD_JOIN_REQUEST_TTL_MS, GUILD_MAX_MEMBERS, guildEffectsOf, guildLevelOf, guildProgress,
+  guildBonusLevels, guildCode, GUILD_JOIN_REQUEST_TTL_MS, GUILD_MAX_MEMBERS, guildEffectsOf, guildLevelOf, guildProgress,
   handoverOutcome, joinOutcome, remainingEnhancePoints, removalOutcome, renameOutcome,
 } from '../../src/game/rules/guild.js';
 import type { EnhanceError, EnhanceResetError, PublicGuildSort, RenameError } from '../../src/game/rules/guild.js';
 import type { GuildActor, GuildJoinVia, GuildBonusId, GuildEffects, GuildJoinMode, GuildLogKind, GuildRole } from '../../src/game/rules/guild.js';
-import { at } from './json.js';
+import { at, textArray, uuidArray } from './json.js';
 import { goldDebit, guildEnhanceResetDebit } from './save.js';
 
 type Tx = Database['withTransaction'];
@@ -861,4 +863,379 @@ export async function deleteUserGuild(db: Executor, uid: string): Promise<void> 
   } else {
     await db.execute(sql`delete from public.guilds where id = ${led.id}`);
   }
+}
+
+// ---------- 개발 샌드박스 전용 헬퍼 ----------
+
+const DEV_PUBLIC_GUILD_SPECS: readonly {
+  name: string;
+  joinMode: GuildJoinMode;
+  pitch: string;
+  fillToCap?: boolean;
+}[] = [
+  { name: '테스트자유단', joinMode: 'open', pitch: '누구나 바로 가입할 수 있는 테스트 길드' },
+  { name: '테스트승인단', joinMode: 'approval', pitch: '길드장 승인이 필요한 테스트 길드' },
+  { name: '테스트닫힘단', joinMode: 'closed', pitch: '신규 가입이 닫힌 테스트 길드' },
+  { name: '테스트만석단', joinMode: 'open', pitch: '인원이 가득 찬 테스트 길드', fillToCap: true },
+];
+
+const DEV_SANDBOX_MEMBER_GUILD = '테스트함대';
+const DEV_SANDBOX_LEADER_GUILD = '내테스트단';
+const DEV_LEVEL_SENTINEL_DAY = '2000-01-01';
+
+/** 개발용 길드 행을 고유 코드 충돌 재시도와 함께 삽입한다 */
+async function insertDevGuildRow(
+  db: Executor,
+  name: string,
+  joinMode: GuildJoinMode,
+  pitch: string | null,
+  nowISO: string,
+): Promise<string> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = guildCode(n => randomInt(n));
+    const { rows } = await db.execute<{ id: string }>(sql`
+      insert into public.guilds (name, code, join_mode, pitch, created_at)
+      values (${name}, ${code}, ${joinMode}, ${pitch}, ${at(nowISO)})
+      on conflict do nothing
+      returning id::text as id`);
+    if (rows[0]?.id) return rows[0].id;
+  }
+  throw new Error(`failed to insert dev guild: ${name}`);
+}
+
+/** 활성 길드에서 사용자를 안전히 분리한다(다른 길드원이 있으면 위임 후 이탈, 단독이면 해산) */
+async function detachUserFromActiveGuild(db: Executor, uid: string, nowISO: string): Promise<void> {
+  await db.execute(sql`delete from public.guild_join_requests where user_id = ${uid}`);
+  await db.execute(sql`delete from public.guild_rejoin_cooldowns where user_id = ${uid}`);
+  const { rows: [active] } = await db.execute<{ id: string; role: GuildRole }>(sql`
+    select guild_id::text as id, role from public.guild_members
+    where user_id = ${uid} and left_at is null`);
+  if (!active) return;
+
+  await db.execute(sql`delete from public.guild_member_enhancements where guild_id = ${active.id} and user_id = ${uid}`);
+  await db.execute(sql`delete from public.guild_invite_keys where guild_id = ${active.id} and user_id = ${uid}`);
+
+  if (active.role === 'leader') {
+    const { rows: [next] } = await db.execute<{ uid: string }>(sql`
+      select user_id::text as uid from public.guild_members
+      where guild_id = ${active.id} and user_id <> ${uid} and left_at is null
+      order by joined_at, user_id limit 1`);
+    if (next) {
+      await db.execute(sql`update public.guild_members set role = 'member', left_at = ${at(nowISO)}
+        where guild_id = ${active.id} and user_id = ${uid}`);
+      await db.execute(sql`update public.guild_members set role = 'leader'
+        where guild_id = ${active.id} and user_id = ${next.uid}`);
+    } else {
+      await db.execute(sql`delete from public.guilds where id = ${active.id}`);
+    }
+    return;
+  }
+
+  await db.execute(sql`update public.guild_members set left_at = ${at(nowISO)}
+    where guild_id = ${active.id} and user_id = ${uid}`);
+}
+
+/** 주어진 후보 봇 중 현재 어떤 길드에도 소속되지 않은 id만 추려 반환한다 */
+async function freeBotIds(db: Executor, candidates: readonly string[]): Promise<string[]> {
+  if (candidates.length === 0) return [];
+  const { rows } = await db.execute<{ uid: string }>(sql`
+    select user_id::text as uid from public.guild_members
+    where left_at is null and user_id = any(${uuidArray(candidates)})`);
+  const busy = new Set(rows.map(r => r.uid));
+  return candidates.filter(id => !busy.has(id));
+}
+
+/** 공개 길드 목록 QA용 테스트 길드 4종(자유·승인·닫힘·만석)을 시딩하거나 정리한다 */
+export async function devSeedPublicGuilds(
+  db: Executor,
+  botIds: string[],
+  clean = false,
+): Promise<{ count: number }> {
+  const names = DEV_PUBLIC_GUILD_SPECS.map(s => s.name);
+  if (clean) {
+    const res = await db.execute(sql`delete from public.guilds where name = any(${textArray(names)})`);
+    return { count: res.rowCount ?? 0 };
+  }
+
+  await db.execute(sql`delete from public.guilds where name = any(${textArray(names)})`);
+  const uniqueBots = [...new Set(botIds)];
+  const free = await freeBotIds(db, uniqueBots);
+  if (free.length === 0) return { count: 0 };
+
+  const nowISO = new Date().toISOString();
+  let cursor = 0;
+  let created = 0;
+
+  for (const spec of DEV_PUBLIC_GUILD_SPECS) {
+    if (cursor >= free.length) break;
+    const leaderId = free[cursor++];
+    const guildId = await insertDevGuildRow(db, spec.name, spec.joinMode, spec.pitch, nowISO);
+    await db.execute(sql`insert into public.guild_members (guild_id, user_id, role, joined_at)
+      values (${guildId}, ${leaderId}, 'leader', ${at(nowISO)})`);
+    await db.execute(sql`delete from public.guild_join_requests where user_id = ${leaderId}`);
+    await db.execute(logInsert(guildId, leaderId, 'join', nowISO));
+
+    if (spec.fillToCap) {
+      const extraCount = Math.min(GUILD_MAX_MEMBERS - 1, free.length - cursor);
+      for (let i = 0; i < extraCount; i++) {
+        const memberId = free[cursor++];
+        await db.execute(sql`insert into public.guild_members (guild_id, user_id, role, joined_at)
+          values (${guildId}, ${memberId}, 'member', ${at(nowISO)})`);
+        await db.execute(sql`delete from public.guild_join_requests where user_id = ${memberId}`);
+      }
+    }
+    created++;
+  }
+
+  return { count: created };
+}
+
+/** 사용자를 비소속·일반 길드원·길드장 샌드박스 상태로 즉시 전환한다 */
+export async function devJoinSandboxGuild(
+  db: Executor,
+  uid: string,
+  botIds: string[],
+  role: 'none' | 'member' | 'leader',
+  memberCount?: number,
+): Promise<{ guildId: string | null; guildName: string | null }> {
+  const nowISO = new Date().toISOString();
+  await detachUserFromActiveGuild(db, uid, nowISO);
+  if (role === 'none') return { guildId: null, guildName: null };
+
+  const uniqueBots = [...new Set(botIds.filter(id => id !== uid))];
+
+  if (role === 'member') {
+    if (uniqueBots.length === 0) return { guildId: null, guildName: null };
+    await db.execute(sql`delete from public.guilds where lower(name) = lower(${DEV_SANDBOX_MEMBER_GUILD})`);
+
+    const leaderBot = uniqueBots[0];
+    await detachUserFromActiveGuild(db, leaderBot, nowISO);
+
+    const guildId = await insertDevGuildRow(
+      db,
+      DEV_SANDBOX_MEMBER_GUILD,
+      'open',
+      '개발 샌드박스 테스트 함대입니다.',
+      nowISO,
+    );
+    await db.execute(sql`insert into public.guild_members (guild_id, user_id, role, joined_at)
+      values (${guildId}, ${leaderBot}, 'leader', ${at(nowISO)})`);
+    await db.execute(logInsert(guildId, leaderBot, 'join', nowISO));
+    await addMember(db, guildId, uid, nowISO);
+
+    const restBots = uniqueBots.slice(1);
+    const wantExtra = Math.min(GUILD_MAX_MEMBERS - 2, restBots.length, Math.max(1, (memberCount ?? 3) - 2));
+    const free = await freeBotIds(db, restBots);
+    const chosen: string[] = [...free.slice(0, wantExtra)];
+    if (chosen.length < wantExtra) {
+      const chosenSet = new Set(chosen);
+      for (const botId of restBots) {
+        if (chosen.length >= wantExtra) break;
+        if (chosenSet.has(botId)) continue;
+        await detachUserFromActiveGuild(db, botId, nowISO);
+        chosen.push(botId);
+        chosenSet.add(botId);
+      }
+    }
+    for (const botId of chosen) {
+      await addMember(db, guildId, botId, nowISO);
+    }
+
+    return { guildId, guildName: DEV_SANDBOX_MEMBER_GUILD };
+  }
+
+  // role === 'leader'
+  await db.execute(sql`delete from public.guilds where lower(name) = lower(${DEV_SANDBOX_LEADER_GUILD})`);
+  const guildId = await insertDevGuildRow(
+    db,
+    DEV_SANDBOX_LEADER_GUILD,
+    'approval',
+    '개발 샌드박스 내 테스트 길드입니다.',
+    nowISO,
+  );
+  await db.execute(sql`insert into public.guild_members (guild_id, user_id, role, joined_at)
+    values (${guildId}, ${uid}, 'leader', ${at(nowISO)})`);
+  await db.execute(logInsert(guildId, uid, 'join', nowISO));
+
+  const wantMembers = Math.min(
+    GUILD_MAX_MEMBERS - 1,
+    uniqueBots.length,
+    Math.max(1, (memberCount ?? 3) - 1),
+  );
+  const free = await freeBotIds(db, uniqueBots);
+  const chosen: string[] = [...free.slice(0, wantMembers)];
+  if (chosen.length < wantMembers) {
+    const chosenSet = new Set(chosen);
+    for (const botId of uniqueBots) {
+      if (chosen.length >= wantMembers) break;
+      if (chosenSet.has(botId)) continue;
+      await detachUserFromActiveGuild(db, botId, nowISO);
+      chosen.push(botId);
+      chosenSet.add(botId);
+    }
+  }
+  for (const botId of chosen) {
+    await addMember(db, guildId, botId, nowISO);
+  }
+
+  return { guildId, guildName: DEV_SANDBOX_LEADER_GUILD };
+}
+
+/** 현재 활성 길드에 더미 길드원을 추가하거나(양수) 제거한다(음수). 10명 상한을 준수한다 */
+export async function devAddDummyGuildMembers(
+  db: Executor,
+  uid: string,
+  botIds: string[],
+  count: number,
+): Promise<number> {
+  const guildId = await guildIdOf(db, uid);
+  if (!guildId || !Number.isFinite(count) || Math.trunc(count) === 0) return 0;
+
+  const uniqueBots = [...new Set(botIds.filter(id => id !== uid))];
+  if (uniqueBots.length === 0) return 0;
+  const nowISO = new Date().toISOString();
+
+  if (count > 0) {
+    const { rows: [cur] } = await db.execute<{ count: number | string }>(sql`
+      select count(*)::int as count from public.guild_members where guild_id = ${guildId} and left_at is null`);
+    const slots = Math.max(0, GUILD_MAX_MEMBERS - Number(cur?.count ?? 0));
+    const want = Math.min(slots, Math.floor(count));
+    if (want <= 0) return 0;
+
+    const free = await freeBotIds(db, uniqueBots);
+    const toAdd = free.slice(0, want);
+    for (const botId of toAdd) {
+      await addMember(db, guildId, botId, nowISO);
+    }
+    return toAdd.length;
+  }
+
+  const removeLimit = Math.abs(Math.trunc(count));
+  const { rows: victims } = await db.execute<{ uid: string }>(sql`
+    select user_id::text as uid from public.guild_members
+    where guild_id = ${guildId}
+      and left_at is null
+      and role = 'member'
+      and user_id <> ${uid}
+      and user_id = any(${uuidArray(uniqueBots)})
+    order by joined_at desc, user_id desc
+    limit ${removeLimit}`);
+  if (victims.length === 0) return 0;
+
+  const victimIds = victims.map(v => v.uid);
+  await db.execute(sql`update public.guild_members set left_at = ${at(nowISO)}
+    where guild_id = ${guildId} and user_id = any(${uuidArray(victimIds)})`);
+  await db.execute(sql`delete from public.guild_member_enhancements
+    where guild_id = ${guildId} and user_id = any(${uuidArray(victimIds)})`);
+  await db.execute(sql`delete from public.guild_invite_keys
+    where guild_id = ${guildId} and user_id = any(${uuidArray(victimIds)})`);
+  return victimIds.length;
+}
+
+/** 현재 활성 길드에 비소속 더미 봇의 가입 신청을 최대 count건 시딩한다 */
+export async function devSeedGuildJoinRequests(
+  db: Executor,
+  uid: string,
+  botIds: string[],
+  count: number,
+): Promise<number> {
+  const guildId = await guildIdOf(db, uid);
+  const want = Number.isFinite(count) ? Math.floor(count) : 0;
+  if (!guildId || want <= 0) return 0;
+
+  const uniqueBots = [...new Set(botIds.filter(id => id !== uid))];
+  const free = await freeBotIds(db, uniqueBots);
+  if (free.length === 0) return 0;
+
+  const { rows: existing } = await db.execute<{ uid: string }>(sql`
+    select user_id::text as uid from public.guild_join_requests
+    where guild_id = ${guildId} and user_id = any(${uuidArray(free)})`);
+  const existingSet = new Set(existing.map(r => r.uid));
+  const ordered = [
+    ...free.filter(id => !existingSet.has(id)),
+    ...free.filter(id => existingSet.has(id)),
+  ].slice(0, want);
+
+  const nowISO = new Date().toISOString();
+  for (const botId of ordered) {
+    await db.execute(sql`insert into public.guild_join_requests (user_id, guild_id, created_at)
+      values (${botId}, ${guildId}, ${at(nowISO)})
+      on conflict (user_id) do update set guild_id = excluded.guild_id, created_at = excluded.created_at`);
+  }
+  return ordered.length;
+}
+
+/** 현재 활성 길드의 누적 기여도를 지정 레벨(1~10)의 기준값으로 맞춘다 */
+export async function devSetGuildLevel(
+  db: Executor,
+  uid: string,
+  level: number,
+): Promise<{ level: number; total: number }> {
+  const guildId = await guildIdOf(db, uid);
+  if (!guildId) return { level: 0, total: 0 };
+
+  const clamped = Math.max(1, Math.min(GUILD_MAX_LEVEL, Math.floor(Number.isFinite(level) ? level : 1)));
+  const total = GUILD_LEVEL_FLOORS[clamped - 1];
+
+  await db.execute(sql`delete from public.guild_contributions where guild_id = ${guildId}`);
+  if (total > 0) {
+    await db.execute(sql`insert into public.guild_contributions (guild_id, user_id, day, fame, clears)
+      values (${guildId}, ${uid}, ${DEV_LEVEL_SENTINEL_DAY}::date, 0, ${total})`);
+  }
+  return { level: clamped, total };
+}
+
+/** 현재 활성 길드의 5대 보너스 기본 단계를 일괄 설정한다(rank <= 1이면 행 정리) */
+export async function devSetGuildBonusRanks(db: Executor, uid: string, rank: number): Promise<void> {
+  const guildId = await guildIdOf(db, uid);
+  if (!guildId) return;
+
+  const clamped = Math.min(GUILD_BONUS_MAX_RANK, Math.floor(Number.isFinite(rank) ? rank : 1));
+  if (clamped <= 1) {
+    await db.execute(sql`delete from public.guild_bonuses where guild_id = ${guildId}`);
+    return;
+  }
+
+  await db.execute(sql`insert into public.guild_bonuses (guild_id, bonus, rank, pool)
+    select ${guildId}::uuid, b, ${clamped}::smallint, 0::bigint
+    from unnest(${textArray(GUILD_BONUS_IDS)}) as b
+    on conflict (guild_id, bonus) do update set rank = excluded.rank, pool = 0`);
+}
+
+/** 오늘 날짜의 개인 기여 행을 지우고 활성 길드의 이름 변경 제한 시각을 초기화한다 */
+export async function devResetGuildDailyLimits(db: Executor, uid: string, today: string): Promise<void> {
+  await db.execute(sql`delete from public.guild_contributions where user_id = ${uid} and day = ${today}::date`);
+  const guildId = await guildIdOf(db, uid);
+  if (guildId) {
+    await db.execute(sql`update public.guilds set renamed_at = null where id = ${guildId}`);
+  }
+}
+
+/** 현재 활성 길드에 유효(또는 만료) 테스트 초대 키를 발급한다 */
+export async function devCreateTestInvite(
+  db: Executor,
+  uid: string,
+  expired = false,
+): Promise<{ code: string; key: string } | null> {
+  const { rows: [g] } = await db.execute<{ id: string; code: string }>(sql`
+    select g.id::text as id, g.code
+    from public.guild_members m
+    join public.guilds g on g.id = m.guild_id
+    where m.user_id = ${uid} and m.left_at is null`);
+  if (!g) return null;
+
+  const key = randomBytes(16).toString('base64url');
+  const keyHash = createHash('sha256').update(key).digest('hex');
+  const createdAtISO = expired
+    ? new Date(Date.now() - GUILD_INVITE_KEY_TTL_MS - 3_600_000).toISOString()
+    : new Date().toISOString();
+
+  await db.execute(sql`insert into public.guild_invite_keys (guild_id, user_id, key_hash, created_at)
+    values (${g.id}, ${uid}, ${keyHash}, ${at(createdAtISO)})`);
+  return { code: g.code, key };
+}
+
+/** 계정 완전 초기화용 — 활성·과거 길드 소속, 가입 신청, 자유 강화, 초대 키를 정리한다 */
+export async function devCleanUserGuildData(tx: Executor, uid: string): Promise<void> {
+  await deleteUserGuild(tx, uid);
 }
