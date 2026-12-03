@@ -1,20 +1,40 @@
-import { useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { api } from '../../../platform/api';
+import type { DevQaRequest, DevQaResponse, ResetDevAccountResult } from '../../../platform/api/types';
 import type { DebugStepInput, GameAction } from '../../../game/rules/actions';
 import type { GameState } from '../../../game/rules/logic';
 import type { FortuneKind } from '../../../game/rules/fortune';
+import { ARTIFACTS, artifactHasLevel, artifactsOfZone } from '../../../game/content/artifacts';
+import { zoneOfPort } from '../../../game/content/bounties';
 import type { BaseId } from '../../../game/content/places';
 import type { SpotId } from '../../../game/content/spots';
 import { REJECT_TEXT } from '../../../game/rules/rules';
 import type { DispatchResult, MaybePromise } from '../../gameplay/service/types';
 import { armForceEncounter } from '../../bounty/service/forceEncounter';
 import type { DebugCommandId, DevBountySnapshot } from '../../../game/rules/debug';
+import type { DevUiBridge } from '../model/bridge';
+import { DEV_BASES, DEV_NAMED_LIST, DEV_SPOTS, spotPowerPlan } from '../model/catalogs';
+import type { SpotPowerMode } from '../model/catalogs';
 import { DEV_COMMANDS } from '../model/commands';
 import type { DevPreset, PresetContext, PresetStep } from '../model/presets';
 
 export interface DevLogEntry { id: number; ok: boolean; text: string }
 
-const LOG_MAX = 8;
+const LOG_MAX = 20;
+
+const QA_INVALIDATE_KEYS = [
+  ['bounty'],
+  ['guild'],
+  ['publicGuilds'],
+  ['guildInvite'],
+  ['friends'],
+  ['chat-blocks'],
+  ['mailbox'],
+  ['fortune'],
+  ['events'],
+  ['ranking'],
+] as const;
 
 export interface DevTeleportHandlers {
   onTeleportBase?: (base: BaseId) => MaybePromise<boolean>;
@@ -25,6 +45,12 @@ export interface DevToolHandlers extends DevTeleportHandlers {
   onAccountPromoted?: (email: string) => MaybePromise<void>;
   onAccountReset?: (state: GameState) => MaybePromise<void>;
   onReload?: () => void;
+  bridgeRef?: { current: DevUiBridge | null };
+  onAutoCollapse?: () => void;
+  onStateSynced?: (res: ResetDevAccountResult) => MaybePromise<void>;
+  setToast?: (msg: string) => void;
+  game?: GameState;
+  getGame?: () => GameState;
 }
 
 type BatchedPresetStep =
@@ -64,29 +90,122 @@ function formatDispatchError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** 개발 도구 실행기 — 명령·프리셋·순간이동을 게임 dispatch로 보내고 결과를 짧은 기록으로 남긴다.
+/** 개발 도구 실행기 — 명령·프리셋·QA 보조 API·시나리오·순간이동을 실행하고 결과를 기록한다.
  *  프리셋은 연속 debug 명령을 debugBatch로 묶어 보내고, 한 단계라도 거부·실패하면 거기서 멈춘다.
  *  프리셋 스텝은 느림 창 대상이 아니라 따로 간격을 두지 않는다 */
 export function useDevTools(
   dispatch: (action: GameAction) => MaybePromise<DispatchResult>,
   teleports: DevToolHandlers = {},
 ) {
+  const queryClient = useContext(QueryClientContext);
   const [log, setLog] = useState<DevLogEntry[]>([]);
   const [busy, setBusy] = useState(false);
+  const [lastScenario, setLastScenario] = useState<{ label: string } | null>(null);
+
+  const busyCountRef = useRef(0);
+  const dispatchRef = useRef(dispatch);
+  const handlersRef = useRef(teleports);
+  const lastScenarioFnRef = useRef<(() => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    dispatchRef.current = dispatch;
+    handlersRef.current = teleports;
+  });
 
   const push = (ok: boolean, text: string) =>
     setLog(prev => [{ id: Date.now() + Math.random(), ok, text }, ...prev].slice(0, LOG_MAX));
 
   const labelOf = (command: DebugCommandId) => DEV_COMMANDS.find(c => c.id === command)?.label ?? command;
 
+  const withBusy = async <T,>(job: () => Promise<T>): Promise<T> => {
+    busyCountRef.current += 1;
+    setBusy(true);
+    try {
+      return await job();
+    } finally {
+      busyCountRef.current = Math.max(0, busyCountRef.current - 1);
+      if (busyCountRef.current === 0) setBusy(false);
+    }
+  };
+
+  const guard = async (job: () => Promise<void>) => {
+    if (busyCountRef.current > 0) return;
+    await withBusy(job);
+  };
+
   const send = async (action: GameAction, label: string): Promise<boolean> => {
     try {
-      const r = await Promise.resolve(dispatch(action));
+      const r = await Promise.resolve(dispatchRef.current(action));
       if (r.status === 'ok') { push(true, label); return true; }
       push(false, `${label} — ${REJECT_TEXT[r.error]}`);
       return false;
     } catch (e) {
       push(false, `${label} — ${formatDispatchError(e)}`);
+      return false;
+    }
+  };
+
+  const invalidateQaCaches = async (): Promise<void> => {
+    if (!queryClient) return;
+    await Promise.all(
+      QA_INVALIDATE_KEYS.map(queryKey => queryClient.invalidateQueries({ queryKey })),
+    );
+  };
+
+  const execQa = async (req: DevQaRequest, label?: string): Promise<DevQaResponse> => {
+    const title = label ?? req.op;
+    try {
+      const res = await api.dev.qa(req);
+      if (res.ok) {
+        if (res.state !== undefined && res.version !== undefined) {
+          await Promise.resolve(handlersRef.current.onStateSynced?.({ state: res.state, version: res.version }));
+        }
+        await invalidateQaCaches();
+        const message = res.msg ? `${title} — ${res.msg}` : title;
+        push(true, message);
+        handlersRef.current.setToast?.(message);
+        return res;
+      }
+      const failMessage = `${title} — ${res.msg || res.error}`;
+      push(false, failMessage);
+      handlersRef.current.setToast?.(failMessage);
+      return res;
+    } catch (e) {
+      const msg = formatDispatchError(e);
+      const failMessage = `${title} — ${msg}`;
+      push(false, failMessage);
+      handlersRef.current.setToast?.(failMessage);
+      return { ok: false, error: 'network', msg };
+    }
+  };
+
+  const execTeleportBase = async (base: BaseId, label: string): Promise<boolean> => {
+    const cb = handlersRef.current.onTeleportBase;
+    if (!cb) {
+      return send({ type: 'travel', to: { kind: 'base', id: base } }, `${label} 이동`);
+    }
+    try {
+      const ok = await Promise.resolve(cb(base));
+      push(ok, ok ? `${label} 이동` : `${label} 이동 불가`);
+      return ok;
+    } catch (e) {
+      push(false, `${label} 이동 — ${formatDispatchError(e)}`);
+      return false;
+    }
+  };
+
+  const execTeleportSpot = async (spot: SpotId, label: string): Promise<boolean> => {
+    const cb = handlersRef.current.onTeleportSpot;
+    if (!cb) {
+      push(false, `${label} — 이동 콜백 없음`);
+      return false;
+    }
+    try {
+      const ok = await Promise.resolve(cb(spot));
+      push(ok, ok ? `${label} 이동` : `${label} 이동 불가`);
+      return ok;
+    } catch (e) {
+      push(false, `${label} 이동 — ${formatDispatchError(e)}`);
       return false;
     }
   };
@@ -100,9 +219,9 @@ export function useDevTools(
       case 'action':
         return send(step.action, step.action.type === 'acceptQuest' ? `수주 ${step.action.questId}` : step.action.type);
       case 'teleportBase':
-        if (teleports.onTeleportBase) {
+        if (handlersRef.current.onTeleportBase) {
           try {
-            const ok = await Promise.resolve(teleports.onTeleportBase(step.base));
+            const ok = await Promise.resolve(handlersRef.current.onTeleportBase(step.base));
             push(ok, ok ? `거점 이동 (${step.base})` : `거점 이동 실패 (${step.base})`);
             return ok;
           } catch (e) {
@@ -118,19 +237,37 @@ export function useDevTools(
     }
   };
 
-  const guard = async (job: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    try { await job(); } finally { setBusy(false); }
+  const runScenario = async (
+    label: string,
+    fn: () => Promise<boolean | void>,
+    opts?: { autoCollapse?: boolean },
+  ): Promise<void> => {
+    await withBusy(async () => {
+      try {
+        const outcome = await fn();
+        if (outcome !== false) {
+          lastScenarioFnRef.current = () => runScenario(label, fn, opts);
+          setLastScenario({ label });
+          if (opts?.autoCollapse) handlersRef.current.onAutoCollapse?.();
+        }
+      } catch (e) {
+        push(false, `${label} — ${formatDispatchError(e)}`);
+      }
+    });
   };
+
+  const resolveGame = (gameOverride?: GameState): GameState | undefined =>
+    gameOverride ?? handlersRef.current.getGame?.() ?? handlersRef.current.game;
 
   return {
     log,
     busy,
+    lastScenario,
     pushLog: push,
+    clearLog: () => setLog([]),
     captureBounty: async (): Promise<DevBountySnapshot | undefined> => {
       try {
-        const r = await Promise.resolve(dispatch({ type: 'debugSnapshot' }));
+        const r = await Promise.resolve(dispatchRef.current({ type: 'debugSnapshot' }));
         if (r.status === 'ok' && r.result.type === 'debugSnapshot') {
           return r.result.bounty;
         }
@@ -140,11 +277,18 @@ export function useDevTools(
       return undefined;
     },
     runCommand: (command: DebugCommandId, args: Record<string, unknown>, customLabel?: string) =>
-      guard(async () => {
+      withBusy(async () => {
         await send({ type: 'debug', command, args }, customLabel ?? labelOf(command));
       }),
+    runQa: (req: DevQaRequest, label?: string): Promise<DevQaResponse> =>
+      withBusy(() => execQa(req, label)),
+    runScenario,
+    repeatLast: async (): Promise<void> => {
+      if (busyCountRef.current > 0 || !lastScenarioFnRef.current) return;
+      await lastScenarioFnRef.current();
+    },
     setFortune: (kind: FortuneKind, index: 3 | 5, label?: string) =>
-      guard(async () => {
+      withBusy(async () => {
         await send({ type: 'debug', command: 'fortune.set', args: { kind, index } }, label ?? `운세 전환 (${kind}:${index})`);
       }),
     runPreset: (preset: DevPreset, ctx: PresetContext) =>
@@ -158,27 +302,147 @@ export function useDevTools(
       }),
     teleportBase: (base: BaseId, label: string) =>
       guard(async () => {
-        if (!teleports.onTeleportBase) {
-          await send({ type: 'travel', to: { kind: 'base', id: base } }, `${label} 이동`);
-          return;
-        }
-        try {
-          const ok = await Promise.resolve(teleports.onTeleportBase(base));
-          push(ok, ok ? `${label} 이동` : `${label} 이동 불가`);
-        } catch (e) {
-          push(false, `${label} 이동 — ${formatDispatchError(e)}`);
-        }
+        await execTeleportBase(base, label);
       }),
     teleportSpot: (spot: SpotId, label: string) =>
       guard(async () => {
-        if (!teleports.onTeleportSpot) { push(false, `${label} — 이동 콜백 없음`); return; }
-        try {
-          const ok = await Promise.resolve(teleports.onTeleportSpot(spot));
-          push(ok, ok ? `${label} 이동` : `${label} 이동 불가`);
-        } catch (e) {
-          push(false, `${label} 이동 — ${formatDispatchError(e)}`);
-        }
+        await execTeleportSpot(spot, label);
       }),
+    teleportBaseAuto: (baseId: BaseId, autoBoat: boolean, gameOverride?: GameState) =>
+      withBusy(async () => {
+        const meta = DEV_BASES.find(b => b.id === baseId);
+        const label = meta?.name ?? baseId;
+        const reqBoat = meta?.requiredBoat ?? 0;
+        const curGame = resolveGame(gameOverride);
+        if (autoBoat && reqBoat > 0 && (!curGame || curGame.boat < reqBoat)) {
+          const ok = await send(
+            { type: 'debug', command: 'stats.set', args: { boat: reqBoat } },
+            `${label} 필요 배 ${reqBoat}단계 설정`,
+          );
+          if (!ok) return;
+        }
+        await execTeleportBase(baseId, label);
+      }),
+    teleportSpotAuto: (spotId: SpotId, autoBoat: boolean, gameOverride?: GameState) =>
+      withBusy(async () => {
+        const meta = DEV_SPOTS.find(s => s.id === spotId);
+        const label = meta?.name ?? spotId;
+        const reqBoat = meta?.requiredBoat ?? 0;
+        const curGame = resolveGame(gameOverride);
+        if (autoBoat && reqBoat > 0 && (!curGame || curGame.boat < reqBoat)) {
+          const ok = await send(
+            { type: 'debug', command: 'stats.set', args: { boat: reqBoat } },
+            `${label} 필요 배 ${reqBoat}단계 설정`,
+          );
+          if (!ok) return;
+        }
+        await execTeleportSpot(spotId, label);
+      }),
+    applySpotPower: (spotId: SpotId, mode: SpotPowerMode, gameOverride?: GameState) => {
+      const spotName = DEV_SPOTS.find(s => s.id === spotId)?.name ?? spotId;
+      return runScenario(`${spotName} 파워 (${mode})`, async () => {
+        const curGame = resolveGame(gameOverride);
+        if (!curGame) {
+          push(false, `${spotName} 파워 계산 실패 — 현재 게임 상태 없음`);
+          return false;
+        }
+        const plan = spotPowerPlan(curGame, spotId, mode);
+        const args: Record<string, unknown> = { rod: plan.rod };
+        if (plan.fame !== undefined) args.fame = plan.fame;
+        if (plan.boat !== undefined) args.boat = plan.boat;
+        return send({ type: 'debug', command: 'stats.set', args }, `${spotName} 파워 (${mode})`);
+      });
+    },
+    launchNamedDuel: (questId: string, wounds = 0, fails = 0) => {
+      const named = DEV_NAMED_LIST.find(n => n.questId === questId);
+      const label = `${named?.name ?? questId} 결투 시작`;
+      return runScenario(label, async () => {
+        const pityOk = await send(
+          { type: 'debug', command: 'namedPity.set', args: { questId, wounds, fails } },
+          `${named?.name ?? questId} 결투 조건 설정 (상처 ${wounds}·실패 ${fails})`,
+        );
+        if (!pityOk) return false;
+        const qaRes = await execQa(
+          { op: 'bounty.issueNamedTicket', questId, wounds, fails },
+          `${named?.name ?? questId} 도전권 발급`,
+        );
+        if (!qaRes.ok) {
+          if (qaRes.error === 'account-only') {
+            push(false, '게스트 계정은 네임드 도전권 발급 전 정식 계정 승격이 필요하다.');
+          }
+          return false;
+        }
+        handlersRef.current.bridgeRef?.current?.openEncounter(questId);
+        return true;
+      }, { autoCollapse: true });
+    },
+    launchAwayReport: (spotId: SpotId, durationMin: number) => {
+      const spotName = DEV_SPOTS.find(s => s.id === spotId)?.name ?? spotId;
+      const label = `${spotName} 방치 복귀 (${durationMin}분)`;
+      return runScenario(label, async () => {
+        const qaRes = await execQa({ op: 'idle.settleNow', spotId, durationMin }, label);
+        if (!qaRes.ok) return false;
+        if (qaRes.summary) {
+          handlersRef.current.bridgeRef?.current?.openAwayReport(qaRes.summary, 'modal');
+        }
+        return true;
+      }, { autoCollapse: true });
+    },
+    launchRelicCompare: (portId: BaseId) => {
+      const base = DEV_BASES.find(b => b.id === portId);
+      const baseLabel = base?.name ?? portId;
+      const label = `${baseLabel} 유물 비교 세팅`;
+      return runScenario(label, async () => {
+        const zone = zoneOfPort(portId);
+        if (!zone) {
+          push(false, `${baseLabel}에는 수배 창구가 없다.`);
+          return false;
+        }
+        const steps: DebugStepInput[] = [];
+        const curGame = resolveGame();
+        if (base && base.requiredBoat > 0 && (!curGame || curGame.boat < base.requiredBoat)) {
+          steps.push({ command: 'stats.set', args: { boat: base.requiredBoat } });
+        }
+
+        const zoneArtifacts = artifactsOfZone(zone);
+        let zoneLevelableIdx = 0;
+        for (const art of zoneArtifacts) {
+          if (!artifactHasLevel(art)) {
+            steps.push({ command: 'artifact.set', args: { artifact: art.id, level: 1 } });
+          } else if (zoneLevelableIdx === 0) {
+            steps.push({ command: 'artifact.set', args: { artifact: art.id, level: 1 } });
+            steps.push({ command: 'bounty.grantMaterial', args: { artifact: art.id, count: 5 } });
+            zoneLevelableIdx += 1;
+          } else {
+            steps.push({ command: 'artifact.set', args: { artifact: art.id, level: 5 } });
+            zoneLevelableIdx += 1;
+          }
+        }
+
+        const otherStates = [0, 1, 4, 5] as const;
+        let otherIdx = 0;
+        for (const art of ARTIFACTS) {
+          if (art.zone === zone) continue;
+          if (!artifactHasLevel(art)) {
+            steps.push({ command: 'artifact.set', args: { artifact: art.id, level: 1 } });
+            continue;
+          }
+          const level = otherStates[otherIdx % otherStates.length];
+          otherIdx += 1;
+          steps.push({ command: 'artifact.set', args: { artifact: art.id, level } });
+          if (level === 1) {
+            steps.push({ command: 'bounty.grantMaterial', args: { artifact: art.id, count: 5 } });
+          }
+        }
+
+        const batchOk = await send({ type: 'debugBatch', steps }, `${baseLabel} 유물 상태 세팅 (${steps.length}건)`);
+        if (!batchOk) return false;
+        const moved = await execTeleportBase(portId, baseLabel);
+        if (!moved) return false;
+        handlersRef.current.bridgeRef?.current?.openFacility('bounty');
+        return true;
+      }, { autoCollapse: true });
+    },
     promoteTestAccount: () =>
       guard(async () => {
         try {
@@ -187,7 +451,7 @@ export function useDevTools(
             push(false, `테스트 정식 계정 승격 실패: ${r.msg}`);
             return;
           }
-          await Promise.resolve(teleports.onAccountPromoted?.(r.email));
+          await Promise.resolve(handlersRef.current.onAccountPromoted?.(r.email));
           push(true, `테스트 정식 계정 승격 (${r.email})`);
         } catch (e) {
           push(false, `테스트 정식 계정 승격 실패: ${formatDispatchError(e)}`);
@@ -197,7 +461,7 @@ export function useDevTools(
       guard(async () => {
         try {
           const r = await api.dev.resetDevAccount();
-          await Promise.resolve(teleports.onAccountReset?.(r.state));
+          await Promise.resolve(handlersRef.current.onAccountReset?.(r.state));
           push(true, `현재 계정 초기화 (v${r.version})`);
         } catch (e) {
           push(false, `현재 계정 초기화 실패: ${formatDispatchError(e)}`);
@@ -208,7 +472,7 @@ export function useDevTools(
         try {
           await api.auth.signOut();
           push(true, '새 게스트 시작');
-          (teleports.onReload ?? (() => window.location.reload()))();
+          (handlersRef.current.onReload ?? (() => window.location.reload()))();
         } catch (e) {
           push(false, `새 게스트 시작 실패: ${formatDispatchError(e)}`);
         }
