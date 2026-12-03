@@ -4,13 +4,14 @@ import { api } from '../../../platform/api';
 import type { DevQaRequest, DevQaResponse, GuildState, ResetDevAccountResult } from '../../../platform/api/types';
 import type { DebugStepInput, GameAction } from '../../../game/rules/actions';
 import type { GameState } from '../../../game/rules/logic';
+import { newState } from '../../../game/rules/logic';
 import type { FortuneKind } from '../../../game/rules/fortune';
 import { ARTIFACTS, artifactHasLevel, artifactsOfZone } from '../../../game/content/artifacts';
 import { zoneOfPort } from '../../../game/content/bounties';
 import { BASE_REGION } from '../../../game/content/places';
 import type { BaseId } from '../../../game/content/places';
 import type { SpotId } from '../../../game/content/spots';
-import { REJECT_TEXT } from '../../../game/rules/rules';
+import { REJECT_TEXT, canEnterBase } from '../../../game/rules/rules';
 import { allowConsentGate, blockConsentGate } from '../../account/service/consentGate';
 import type { DispatchResult, MaybePromise } from '../../gameplay/service/types';
 import { armForceEncounter } from '../../bounty/service/forceEncounter';
@@ -202,13 +203,6 @@ export function useDevTools(
     }
   };
 
-  const ensureAccount = async (): Promise<boolean> => {
-    if (handlersRef.current.accountInfo?.isGuest) {
-      return execPromoteTestAccount();
-    }
-    return true;
-  };
-
   const execQa = async (req: DevQaRequest, label?: string): Promise<DevQaResponse> => {
     const title = label ?? req.op;
     try {
@@ -216,15 +210,23 @@ export function useDevTools(
       if (res.ok) {
         if (req.op === 'consent.reset') {
           blockConsentGate();
-          await Promise.resolve(handlersRef.current.onConsentRequired?.());
+          try {
+            await Promise.resolve(handlersRef.current.onConsentRequired?.());
+          } catch {
+            // 서버 반영 성공 후 클라이언트 후처리 오류는 서버 실패로 오보고하지 않는다
+          }
         } else if (req.op === 'consent.grant') {
           allowConsentGate();
-          if (handlersRef.current.onConsentGranted) {
-            await Promise.resolve(handlersRef.current.onConsentGranted());
-          } else if (handlersRef.current.onAccountPromoted) {
-            await Promise.resolve(handlersRef.current.onAccountPromoted(handlersRef.current.accountInfo?.email ?? ''));
+          try {
+            if (handlersRef.current.onConsentGranted) {
+              await Promise.resolve(handlersRef.current.onConsentGranted());
+            } else if (handlersRef.current.onAccountPromoted) {
+              await Promise.resolve(handlersRef.current.onAccountPromoted(handlersRef.current.accountInfo?.email ?? ''));
+            }
+            await invalidateQaCaches();
+          } catch {
+            // 서버 반영 성공 후 클라이언트 후처리 오류는 서버 실패로 오보고하지 않는다
           }
-          await invalidateQaCaches();
         } else {
           if (res.state !== undefined && res.version !== undefined) {
             await Promise.resolve(handlersRef.current.onStateSynced?.({ state: res.state, version: res.version }));
@@ -335,7 +337,7 @@ export function useDevTools(
     }
   };
 
-  const runStep = async (step: BatchedPresetStep, presetLabel: string, skipBoatCheck = false): Promise<boolean> => {
+  const runStep = async (step: BatchedPresetStep, presetLabel: string, presetBoat?: number): Promise<boolean> => {
     switch (step.kind) {
       case 'debug':
         return send({ type: 'debug', command: step.command, args: step.args }, labelOf(step.command));
@@ -346,6 +348,8 @@ export function useDevTools(
       case 'teleportBase':
         if (handlersRef.current.onTeleportBase) {
           try {
+            const skipBoatCheck = presetBoat !== undefined
+              && canEnterBase({ ...(resolveGame() ?? newState()), boat: presetBoat }, step.base).ok;
             const ok = await Promise.resolve(
               skipBoatCheck
                 ? handlersRef.current.onTeleportBase(step.base, { skipBoatCheck: true })
@@ -457,18 +461,21 @@ export function useDevTools(
           step => (step.kind === 'teleportBase' && BASE_REGION[step.base] !== 'village')
             || (step.kind === 'action' && step.action.type === 'acceptQuest'),
         );
-        if (needsAccount && !await ensureAccount()) {
-          push(false, `${preset.label}: 중단`);
+        if (needsAccount && handlersRef.current.accountInfo?.isGuest) {
+          push(false, GUEST_ACCOUNT_ONLY_LOG);
           return;
         }
-        let upgradedBoat = false;
+        let presetBoat: number | undefined;
         for (const step of groupPresetSteps(plan.steps)) {
-          if (!await runStep(step, preset.label, upgradedBoat)) { push(false, `${preset.label}: 중단`); return; }
-          if (
-            (step.kind === 'debug' && step.command === 'stats.set' && typeof step.args.boat === 'number')
-            || (step.kind === 'debugBatch' && step.steps.some(s => s.command === 'stats.set' && typeof s.args?.boat === 'number'))
-          ) {
-            upgradedBoat = true;
+          if (!await runStep(step, preset.label, presetBoat)) { push(false, `${preset.label}: 중단`); return; }
+          if (step.kind === 'debug' && step.command === 'stats.set' && typeof step.args.boat === 'number') {
+            presetBoat = step.args.boat;
+          } else if (step.kind === 'debugBatch') {
+            for (const s of step.steps) {
+              if (s.command === 'stats.set' && typeof s.args?.boat === 'number') {
+                presetBoat = s.args.boat;
+              }
+            }
           }
         }
         push(true, `${preset.label} 완료`);
@@ -564,7 +571,10 @@ export function useDevTools(
           push(false, `${label}: 화면 브리지 미연결`);
           return false;
         }
-        if (!await ensureAccount()) return false;
+        if (handlersRef.current.accountInfo?.isGuest) {
+          push(false, GUEST_ACCOUNT_ONLY_LOG);
+          return false;
+        }
         const pityOk = await send(
           { type: 'debug', command: 'namedPity.set', args: { questId, wounds, fails } },
           `${named?.name ?? questId} 결투 조건 설정 (상처 ${wounds}, 실패 ${fails})`,
@@ -611,7 +621,10 @@ export function useDevTools(
           push(false, `${label}: 화면 브리지 미연결`);
           return false;
         }
-        if (!await ensureAccount()) return false;
+        if (handlersRef.current.accountInfo?.isGuest) {
+          push(false, GUEST_ACCOUNT_ONLY_LOG);
+          return false;
+        }
         const steps: DebugStepInput[] = [];
         const curGame = resolveGame();
         let upgradedBoat = false;
@@ -672,7 +685,10 @@ export function useDevTools(
           push(false, `${label}: 화면 브리지 미연결`);
           return false;
         }
-        if (!await ensureAccount()) return false;
+        if (handlersRef.current.accountInfo?.isGuest) {
+          push(false, GUEST_ACCOUNT_ONLY_LOG);
+          return false;
+        }
         const qaRes = await execQa(
           {
             op: 'guild.joinSandbox',

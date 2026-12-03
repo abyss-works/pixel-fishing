@@ -304,7 +304,7 @@ async function route(req: Req, res: Res): Promise<void> {
 
   switch (op) {
     case 'bounty.acceptGeneral': {
-      if (!user.email) {
+      if (user.isAnonymous || !user.email) {
         sendDomainFail(res, 'account-only', '정식 계정에서만 의뢰를 진행할 수 있습니다.');
         return;
       }
@@ -347,7 +347,7 @@ async function route(req: Req, res: Res): Promise<void> {
     }
 
     case 'bounty.issueNamedTicket': {
-      if (!user.email) {
+      if (user.isAnonymous || !user.email) {
         sendDomainFail(res, 'account-only', '정식 계정에서만 의뢰를 진행할 수 있습니다.');
         return;
       }

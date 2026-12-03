@@ -959,4 +959,109 @@ describe('POST /api/dev/qa 픽스처 소유권 격리 및 더미 계정 충돌 �
       await env.client.query(`delete from public.blocks where user_id = $1::uuid or blocked_id = $1::uuid`, [uid]);
     }
   });
+
+  it('events.manage reuseActive=true는 활성 이벤트와 진행도를 보존하고 만료 경계·빈 DB 동시 생성을 안전하게 처리한다', async () => {
+    const uid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-reuse-event@example.test' });
+    const tok = userToken(uid);
+    try {
+      // (a) 활성 이벤트 + 점수 행 존재 시 같은 eventId를 재사용하고 점수를 보존한다
+      const created = await callQa({ op: 'events.manage', kind: 'championship', action: 'create' }, { token: tok });
+      expect(created.status).toBe(200);
+      expect(created.body.ok).toBe(true);
+      const createdId = created.body.ok ? String(created.body.data?.eventId) : '';
+      expect(createdId).toBeTruthy();
+
+      await env.client.query(
+        `insert into public.event_championship_scores (event_id, user_id, score, best_fish_id, best_fish_score, catches, dex, hats_granted, pending_gold, pending_fame, updated_at)
+         values ($1, $2::uuid, 1234, 'carp', 500, 3, '{}'::jsonb, '[]'::jsonb, 100, 10, now())`,
+        [createdId, uid],
+      );
+
+      const reused = await callQa(
+        { op: 'events.manage', kind: 'championship', action: 'create', reuseActive: true },
+        { token: tok },
+      );
+      expect(reused.status).toBe(200);
+      expect(reused.body.ok).toBe(true);
+      if (reused.body.ok) expect(reused.body.data?.eventId).toBe(createdId);
+
+      const preservedScore = (await env.client.query<{ score: number }>(
+        'select score from public.event_championship_scores where event_id = $1 and user_id = $2::uuid',
+        [createdId, uid],
+      )).rows[0]?.score;
+      expect(preservedScore).toBe(1234);
+
+      // (b) ends_at <= now 만료 경계에서는 새 활성 기간으로 다시 생성한다
+      await env.client.query(
+        `update public.live_events set ends_at = now() - interval '1 second' where id = $1`,
+        [createdId],
+      );
+      const recreated = await callQa(
+        { op: 'events.manage', kind: 'championship', action: 'create', reuseActive: true },
+        { token: tok },
+      );
+      expect(recreated.status).toBe(200);
+      expect(recreated.body.ok).toBe(true);
+      const recreatedEnd = (await env.client.query<{ active_now: boolean }>(
+        `select (starts_at <= now() and ends_at > now() and active) as active_now
+         from public.live_events where id = $1`,
+        [createdId],
+      )).rows[0]?.active_now;
+      expect(recreatedEnd).toBe(true);
+
+      // (c) 빈 DB에서 동시 2회 create(reuseActive=true) 호출 시 모두 성공하고 단일 행·동일 eventId를 반환한다
+      await callQa({ op: 'events.manage', kind: 'championship', action: 'clear' }, { token: tok });
+      const [r1, r2] = await Promise.all([
+        callQa({ op: 'events.manage', kind: 'championship', action: 'create', reuseActive: true }, { token: tok }),
+        callQa({ op: 'events.manage', kind: 'championship', action: 'create', reuseActive: true }, { token: tok }),
+      ]);
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      expect(r1.body.ok).toBe(true);
+      expect(r2.body.ok).toBe(true);
+      if (r1.body.ok && r2.body.ok) {
+        expect(r1.body.data?.eventId).toBeTruthy();
+        expect(r1.body.data?.eventId).toBe(r2.body.data?.eventId);
+      }
+      const rowCount = (await env.client.query<{ c: number }>(
+        `select count(*)::int as c from public.live_events where kind = 'championship'`,
+      )).rows[0].c;
+      expect(rowCount).toBe(1);
+    } finally {
+      await callQa({ op: 'events.manage', kind: 'championship', action: 'clear' }, { token: tok });
+    }
+  });
+
+  it('consent.grant는 preview 비관리자(403)와 production(404)에서 거부되며 consent_records를 변경하지 않는다', async () => {
+    const prevEnv = process.env.DEPLOY_ENV;
+    const prevDate = process.env.CONSENT_EFFECTIVE_DATE;
+    process.env.CONSENT_EFFECTIVE_DATE = '2020-01-01';
+    try {
+      const memberUid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-consent-denied@example.test' });
+      const adminUid = await seedUser(env.client, { uid: testUid(nextUid++), email: 'qa-consent-prod@example.test', admin: true });
+
+      process.env.DEPLOY_ENV = 'preview';
+      const previewDenied = await callQa({ op: 'consent.grant' }, { token: userToken(memberUid) });
+      expect(previewDenied.status).toBe(403);
+      const previewRows = (await env.client.query<{ c: number }>(
+        'select count(*)::int as c from public.consent_records where user_id = $1::uuid',
+        [memberUid],
+      )).rows[0].c;
+      expect(previewRows).toBe(0);
+
+      process.env.DEPLOY_ENV = 'production';
+      const prodDenied = await callQa({ op: 'consent.grant' }, { token: userToken(adminUid), adminToken: userToken(adminUid) });
+      expect(prodDenied.status).toBe(404);
+      const prodRows = (await env.client.query<{ c: number }>(
+        'select count(*)::int as c from public.consent_records where user_id = $1::uuid',
+        [adminUid],
+      )).rows[0].c;
+      expect(prodRows).toBe(0);
+    } finally {
+      if (prevEnv === undefined) delete process.env.DEPLOY_ENV;
+      else process.env.DEPLOY_ENV = prevEnv;
+      if (prevDate === undefined) delete process.env.CONSENT_EFFECTIVE_DATE;
+      else process.env.CONSENT_EFFECTIVE_DATE = prevDate;
+    }
+  });
 });

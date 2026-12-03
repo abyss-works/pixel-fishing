@@ -1988,14 +1988,15 @@ export async function devManageEvent(
 
   return withTransaction(async tx => {
     if (action === 'create') {
-      await tx.execute<RawLiveEventRow>(sql`
-        select ${EVENT_COLS} from public.live_events where id = ${qaId} and kind = ${kind} for update`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`dev-event:${kind}`}))`);
       if (opts?.reuseActive) {
         const active = await activeEventOfKind(tx, kind, nowISO);
         if (active) {
           return { msg: `진행 중인 ${kind} 이벤트를 재사용합니다.`, eventId: active.id };
         }
       }
+      await tx.execute<RawLiveEventRow>(sql`
+        select ${EVENT_COLS} from public.live_events where id = ${qaId} and kind = ${kind} for update`);
       await clearQaEventRecords(tx, qaId);
       const ev = await upsertDevEvent(tx, kind, nowISO);
       return { msg: `${kind} 테스트 이벤트를 생성·활성화했습니다.`, eventId: ev.id };

@@ -447,4 +447,105 @@ describe('useDevTools + HttpGameGateway + 서버 페이싱 통합', () => {
     });
     expect(result.current.cachedGuild).toEqual({ role: 'leader' });
   });
+
+  it('게스트가 원클릭 시나리오와 정식 전용 프리셋을 실행해도 자동 승격 없이 안내 로그 후 종료한다', async () => {
+    const { api } = await import('../../../platform/api');
+    const promoteSpy = vi.spyOn(api.dev, 'promoteTestAccount');
+    const qaSpy = vi.spyOn(api.dev, 'qa');
+    const dispatch = vi.fn().mockResolvedValue({ status: 'ok', state: newState(), result: { type: 'none' } });
+    const bridge = {
+      openEncounter: vi.fn(),
+      openAwayReport: vi.fn(),
+      openFacility: vi.fn(),
+      openOverlay: vi.fn(),
+    };
+
+    const { result } = renderHook(() => useDevTools(dispatch, {
+      accountInfo: { isGuest: true, email: null, uid: 'guest-2' },
+      onTeleportBase: vi.fn().mockResolvedValue(true),
+      bridgeRef: { current: bridge },
+    }));
+
+    const v020 = DEV_PRESETS.find(p => p.id === 'qa-v020-package')!;
+    await act(async () => {
+      await result.current.runPreset(v020, { game: newState() });
+      await result.current.launchNamedDuel('bounty-pacific-named-1', 1, 0);
+      await result.current.launchRelicCompare('harbor');
+      await result.current.launchGuildSandbox('member', 4, true);
+    });
+
+    expect(promoteSpy).not.toHaveBeenCalled();
+    expect(qaSpy).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(bridge.openEncounter).not.toHaveBeenCalled();
+    expect(bridge.openFacility).not.toHaveBeenCalled();
+    expect(bridge.openOverlay).not.toHaveBeenCalled();
+    expect(result.current.log[0]).toMatchObject({
+      ok: false,
+      text: '정식 계정 전용 기능입니다. [정식 승격] 후 실행하세요',
+    });
+  });
+
+  it('runPreset은 설정한 배 단계가 목표 항구 임계치 이상일 때만 skipBoatCheck를 전달한다', async () => {
+    const dispatch = vi.fn().mockResolvedValue({ status: 'ok', state: newState(), result: { type: 'none' } });
+    const onTeleportBase = vi.fn().mockResolvedValue(true);
+
+    const { result } = renderHook(() => useDevTools(dispatch, {
+      accountInfo: { isGuest: false, email: 'qa@example.test', uid: 'u-boat' },
+      onTeleportBase,
+      game: { ...newState(), boat: 3 },
+    }));
+
+    const makePreset = (boat: number) => ({
+      id: `test-boat-${boat}`,
+      label: `배 ${boat} 이동`,
+      hint: '테스트',
+      zone: 'all' as const,
+      tags: ['test'] as const,
+      plan: () => ({
+        ok: true as const,
+        steps: [
+          { kind: 'debug' as const, command: 'stats.set' as const, args: { boat } },
+          { kind: 'teleportBase' as const, base: 'manila' as const },
+        ],
+      }),
+    });
+
+    await act(async () => { await result.current.runPreset(makePreset(0), { game: newState() }); });
+    expect(onTeleportBase).toHaveBeenLastCalledWith('manila');
+
+    await act(async () => { await result.current.runPreset(makePreset(2), { game: newState() }); });
+    expect(onTeleportBase).toHaveBeenLastCalledWith('manila');
+
+    await act(async () => { await result.current.runPreset(makePreset(3), { game: newState() }); });
+    expect(onTeleportBase).toHaveBeenLastCalledWith('manila', { skipBoatCheck: true });
+  });
+
+  it('consent.reset·consent.grant는 클라이언트 후처리 예외가 나도 서버 성공 결과를 유지한다', async () => {
+    const { api } = await import('../../../platform/api');
+    vi.spyOn(api.dev, 'qa')
+      .mockResolvedValueOnce({ ok: true, msg: '약관 수락 기록을 초기화했습니다.' })
+      .mockResolvedValueOnce({ ok: true, msg: '약관 수락 기록을 복구했습니다.' });
+    const dispatch = vi.fn().mockResolvedValue({ status: 'ok', state: newState(), result: { type: 'none' } });
+    const onConsentRequired = vi.fn().mockRejectedValue(new Error('client refresh failed'));
+    const onConsentGranted = vi.fn().mockRejectedValue(new Error('client grant refresh failed'));
+
+    const { result } = renderHook(() => useDevTools(dispatch, {
+      accountInfo: { isGuest: false, email: 'qa@example.test', uid: 'u-consent' },
+      onConsentRequired,
+      onConsentGranted,
+    }));
+
+    let resetOut: Awaited<ReturnType<typeof result.current.runQa>> | undefined;
+    await act(async () => { resetOut = await result.current.runQa({ op: 'consent.reset' }, '약관 초기화'); });
+    expect(resetOut).toEqual({ ok: true, msg: '약관 수락 기록을 초기화했습니다.' });
+    expect(onConsentRequired).toHaveBeenCalledTimes(1);
+    expect(result.current.log[0]).toMatchObject({ ok: true, text: '약관 초기화: 약관 수락 기록을 초기화했습니다.' });
+
+    let grantOut: Awaited<ReturnType<typeof result.current.runQa>> | undefined;
+    await act(async () => { grantOut = await result.current.runQa({ op: 'consent.grant' }, '약관 복구'); });
+    expect(grantOut).toEqual({ ok: true, msg: '약관 수락 기록을 복구했습니다.' });
+    expect(onConsentGranted).toHaveBeenCalledTimes(1);
+    expect(result.current.log[0]).toMatchObject({ ok: true, text: '약관 복구: 약관 수락 기록을 복구했습니다.' });
+  });
 });

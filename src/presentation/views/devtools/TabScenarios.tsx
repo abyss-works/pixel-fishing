@@ -183,8 +183,8 @@ export default function TabScenarios({
 
   const handleGuildSandbox = async () => {
     if (accountInfo.isGuest) {
-      const promoted = await tools.promoteTestAccount();
-      if (!promoted) return;
+      tools.pushLog(false, '정식 계정 전용 기능입니다. [정식 승격] 후 실행하세요');
+      return;
     }
     void tools.runScenario(
       '길드 1인 탈퇴와 재가입 샌드박스',
@@ -354,7 +354,7 @@ export default function TabScenarios({
               >
                 <DevChipRow className="justify-between">
                   <DevLabel>
-                    {accountInfo.isGuest ? '실행 시 정식 계정으로 자동 승격합니다.' : '정식 계정으로 즉시 실행합니다.'}
+                    {accountInfo.isGuest ? '게스트 상태에서는 미니 바에서 정식 승격 후 실행합니다.' : '정식 계정으로 즉시 실행합니다.'}
                   </DevLabel>
                   <DevChipButton
                     variant="accent"
