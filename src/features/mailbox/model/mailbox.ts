@@ -30,6 +30,13 @@ export const hasReward = (m: MailReward): boolean =>
 export const hasImageAttachment = (m: Pick<MailItem, 'imageAttachment'>): boolean =>
   Boolean(m.imageAttachment);
 
+/** 첨부 파일 크기 표기 */
+export function formatMailAttachmentBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)}MB`;
+}
+
 /** 인게임 보상 또는 기프티콘 이미지 첨부가 있는 우편인가 */
 export const hasAttachment = (m: MailWithAttachment): boolean =>
   hasReward(m) || hasImageAttachment(m);

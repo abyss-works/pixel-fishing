@@ -1,18 +1,14 @@
 import { useState } from 'react';
-import type { MailImageAttachment } from '../../../../features/mailbox/model/mailbox';
+import { formatMailAttachmentBytes, type MailImageAttachment } from '../../../../features/mailbox/model/mailbox';
 import Button from '../../../ui/Button';
 import ButtonRow from '../../../ui/ButtonRow';
+import { HOTKEY_TIER } from '../../../ui/hotkeys';
 import Inset from '../../../ui/Inset';
 import LinkButton from '../../../ui/LinkButton';
 import Modal from '../../../ui/Modal';
+import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)}MB`;
-}
 
 // 플레이어 기프티콘 사진 첨부 카드 — 썸네일 표시, 로드 실패 폴백, 확대 라이트박스, 기기 이미지 저장을 제공한다.
 export default function GifticonAttachmentCard({
@@ -89,7 +85,7 @@ export default function GifticonAttachmentCard({
               : description}
           </p>
           <span className="text-2xs text-text-dim truncate">
-            {attachment.filename} ({formatBytes(attachment.sizeBytes)})
+            {attachment.filename} ({formatMailAttachmentBytes(attachment.sizeBytes)})
           </span>
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {loadFailed ? (
@@ -120,53 +116,58 @@ export default function GifticonAttachmentCard({
 
       {lightboxOpen && (
         <Modal
-          layer="app"
-          wide
-          title={title}
+          layer="stage"
+          md
+          hotkeyTier={HOTKEY_TIER.STAGE_CONFIRM}
           onClose={() => setLightboxOpen(false)}
-          footer={(
-            <ButtonRow>
-              {showDownload && (
-                <LinkButton
-                  size="sm"
-                  href={downloadHref}
-                  download={attachment.filename}
-                  className="gap-[5px]"
-                >
-                  <PixelIcon glyph="download" size={11} />
-                  이미지 저장
-                </LinkButton>
-              )}
-              <Button size="sm" onClick={() => setLightboxOpen(false)}>닫기</Button>
-            </ButtonRow>
-          )}
         >
-          <div className="flex flex-col items-center gap-2.5">
-            {loadFailed ? (
-              <div className="w-full py-6 flex flex-col items-center gap-2 text-center">
-                <Note tone="warn" className="my-0">
-                  사진을 불러오지 못했어요. 잠시 뒤 다시 시도하거나 이미지 저장을 이용해 주세요.
-                </Note>
-                <Button size="sm" onClick={handleRetry}>
-                  <PixelIcon glyph="refresh" size={11} />
-                  다시 불러오기
-                </Button>
-              </div>
-            ) : (
-              <Inset tone="deep" className="w-full p-2 flex items-center justify-center">
-                <img
-                  key={`zoom-${attachment.id}-${retrySeq}`}
-                  src={imageSrc}
-                  alt={attachment.filename || title}
-                  onError={() => setFailedId(attachment.id)}
-                  className="max-w-full max-h-[60vh] object-contain"
-                />
-              </Inset>
+          <ModalCard
+            title={title}
+            onClose={() => setLightboxOpen(false)}
+            confirm={(
+              <ButtonRow>
+                {showDownload && (
+                  <LinkButton
+                    size="sm"
+                    href={downloadHref}
+                    download={attachment.filename}
+                    className="gap-[5px]"
+                  >
+                    <PixelIcon glyph="download" size={11} />
+                    이미지 저장
+                  </LinkButton>
+                )}
+                <Button size="sm" onClick={() => setLightboxOpen(false)}>닫기</Button>
+              </ButtonRow>
             )}
-            <span className="text-xs text-text-dim break-all text-center">
-              {attachment.filename} ({formatBytes(attachment.sizeBytes)})
-            </span>
-          </div>
+          >
+            <div className="flex flex-col items-center gap-2.5">
+              {loadFailed ? (
+                <div className="w-full py-6 flex flex-col items-center gap-2 text-center">
+                  <Note tone="warn" className="my-0">
+                    사진을 불러오지 못했어요. 잠시 뒤 다시 시도하거나 이미지 저장을 이용해 주세요.
+                  </Note>
+                  <Button size="sm" onClick={handleRetry}>
+                    <PixelIcon glyph="refresh" size={11} />
+                    다시 불러오기
+                  </Button>
+                </div>
+              ) : (
+                <Inset tone="deep" className="w-full p-2 flex items-center justify-center">
+                  <img
+                    key={`zoom-${attachment.id}-${retrySeq}`}
+                    src={imageSrc}
+                    alt={attachment.filename || title}
+                    onError={() => setFailedId(attachment.id)}
+                    className="max-w-full max-h-[60vh] object-contain"
+                  />
+                </Inset>
+              )}
+              <span className="text-xs text-text-dim break-all text-center">
+                {attachment.filename} ({formatMailAttachmentBytes(attachment.sizeBytes)})
+              </span>
+            </div>
+          </ModalCard>
         </Modal>
       )}
     </>
