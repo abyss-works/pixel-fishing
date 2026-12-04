@@ -3,6 +3,7 @@ import type { AdminUserRow } from './types';
 import {
   BOAT_SKIN_SOURCE_LABEL,
   COSTUME_SOURCE_LABEL,
+  MAIL_ATTACHMENT_MAX_BYTES,
   MAIL_PROBLEM_TEXT,
   addMailBoatSkin,
   addMailCostume,
@@ -10,6 +11,7 @@ import {
   addRecipient,
   boatSkinDisplayName,
   costumeDisplayName,
+  formatAttachmentBytes,
   formatMailBoatSkinsSummary,
   formatMailCostumesSummary,
   formatMailHatsSummary,
@@ -24,6 +26,7 @@ import {
   searchAttachableItems,
   searchRecipients,
   upsertMailAttachment,
+  validateMailAttachmentFile,
 } from './mailDraft';
 
 const A = '30e63c95-12de-4ba6-b397-e8b69ce0311c';
@@ -202,5 +205,22 @@ describe('첨부 배 스킨 검색과 편집', () => {
 
   it('boatSkins 문제 문구를 제공한다', () => {
     expect(MAIL_PROBLEM_TEXT.boatSkins).toBeTruthy();
+  });
+});
+
+describe('기프티콘 이미지 첨부 검증', () => {
+  it('허용 MIME 형식과 2MB 이하 크기만 통과시킨다', () => {
+    expect(validateMailAttachmentFile({ type: 'image/png', size: 1024 })).toBeNull();
+    expect(validateMailAttachmentFile({ type: 'image/jpeg', size: MAIL_ATTACHMENT_MAX_BYTES })).toBeNull();
+    expect(validateMailAttachmentFile({ type: 'image/webp', size: 512 })).toBeNull();
+    expect(validateMailAttachmentFile({ type: 'image/svg+xml', size: 512 })).toBeTruthy();
+    expect(validateMailAttachmentFile({ type: 'image/png', size: 0 })).toBeTruthy();
+    expect(validateMailAttachmentFile({ type: 'image/png', size: MAIL_ATTACHMENT_MAX_BYTES + 1 })).toBeTruthy();
+  });
+
+  it('파일 크기를 B, KB, MB 단위로 표기한다', () => {
+    expect(formatAttachmentBytes(500)).toBe('500B');
+    expect(formatAttachmentBytes(2048)).toBe('2.0KB');
+    expect(formatAttachmentBytes(1_572_864)).toBe('1.50MB');
   });
 });

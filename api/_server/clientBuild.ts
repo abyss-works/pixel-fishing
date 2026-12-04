@@ -175,6 +175,7 @@ export function isApiVersionExemptPath(method: string, path: string): boolean {
   if (normalizedPath === '/api/action' && (upper === 'GET' || upper === 'HEAD')) return true;
   if (API_VERSION_EXEMPT_PREFIXES.some(prefix => matchesPathPrefix(normalizedPath, prefix))) return true;
   if ((upper === 'GET' || upper === 'HEAD') && normalizedPath.startsWith('/api/guild-invites/')) return true;
+  if ((upper === 'GET' || upper === 'HEAD') && normalizedPath.startsWith('/api/mail/attachments/')) return true;
   return false;
 }
 

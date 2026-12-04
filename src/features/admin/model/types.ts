@@ -66,4 +66,5 @@ export type {
   BalanceLive,
   EventDrawRewardKind,
   LiveEventKind,
+  MailImageAttachment,
 } from '../../../platform/api';

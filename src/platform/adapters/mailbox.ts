@@ -22,6 +22,7 @@ export async function readMails(): Promise<MailItem[] | null> {
     outfits: Array.isArray(m.outfits) ? m.outfits : [],
     costumes: Array.isArray(m.costumes) ? m.costumes : [],
     boatSkins: Array.isArray(m.boatSkins) ? m.boatSkins : [],
+    imageAttachment: m.imageAttachment ?? null,
   }));
 }
 

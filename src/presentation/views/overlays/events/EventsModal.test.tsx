@@ -20,7 +20,7 @@ const apiMock = vi.hoisted(() => ({
 }));
 
 const sfxMock = vi.hoisted(() => ({
-  emitHitSound: vi.fn(() => true),
+  emitEventPullCue: vi.fn((_cue?: string) => true),
 }));
 
 const motionMock = vi.hoisted(() => ({
@@ -47,7 +47,7 @@ vi.mock('../../../../features/sound/service/soundEvents', async importOriginal =
   const mod = await importOriginal<typeof import('../../../../features/sound/service/soundEvents')>();
   return {
     ...mod,
-    emitHitSound: sfxMock.emitHitSound,
+    emitEventPullCue: sfxMock.emitEventPullCue,
   };
 });
 
@@ -186,7 +186,7 @@ function renderModal(props: Partial<Parameters<typeof EventsModal>[0]> = {}) {
 describe('EventsModal', () => {
   beforeEach(() => {
     apiMock.readEvents.mockReset();
-    sfxMock.emitHitSound.mockReset();
+    sfxMock.emitEventPullCue.mockReset();
     motionMock.reduced = false;
     window.localStorage.removeItem('pf-event-revealed-v1');
     resetRevealedEventsForTest();
@@ -361,15 +361,31 @@ describe('EventsModal', () => {
 
     const pullBtn = screen.getByRole('button', { name: '챔질해서 결과 낚기' });
     fireEvent.click(pullBtn);
-    expect(sfxMock.emitHitSound).toHaveBeenCalledWith('perfect');
+    expect(sfxMock.emitEventPullCue).toHaveBeenCalledWith('hook');
 
     const flush = (ts: number) => {
       const next = rafQueue.splice(0, rafQueue.length);
       for (const cb of next) cb(ts);
     };
     flush(100);
-    flush(1200);
-    flush(2400);
+    flush(900);
+    flush(1700);
+    flush(2800);
+    // 5.0초 템포이므로 3.0초 시점에는 아직 연출 진행 중
+    expect(screen.queryByLabelText('당첨자 발표')).toBeNull();
+    flush(4000);
+    flush(5200);
+
+    expect(sfxMock.emitEventPullCue.mock.calls.map(c => c[0])).toEqual([
+      'hook',
+      'reel1',
+      'reel2',
+      'reel3',
+      'reel4',
+      'splash',
+      'epic',
+      'settle',
+    ]);
 
     await waitFor(() => expect(screen.getByLabelText('당첨자 발표')).toBeInTheDocument());
     const announceBox = screen.getByLabelText('당첨자 발표');
@@ -482,14 +498,29 @@ describe('EventsModal', () => {
     expect(screen.getByRole('button', { name: '챔질해서 결과 낚기' })).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
-    expect(sfxMock.emitHitSound).toHaveBeenCalledWith('perfect');
+    expect(sfxMock.emitEventPullCue).toHaveBeenCalledWith('hook');
 
     const flush = (ts: number) => {
       const next = rafQueue.splice(0, rafQueue.length);
       for (const cb of next) cb(ts);
     };
     flush(100);
-    flush(2000);
+    flush(1000);
+    flush(1800);
+    // 3.6초 템포이므로 2.0초 시점에는 아직 연출 진행 중
+    expect(screen.queryByLabelText('최종 1위 발표')).toBeNull();
+    flush(2600);
+    flush(3800);
+
+    expect(sfxMock.emitEventPullCue.mock.calls.map(c => c[0])).toEqual([
+      'hook',
+      'reel1',
+      'reel2',
+      'reel3',
+      'reel4',
+      'legend',
+      'settle',
+    ]);
 
     await waitFor(() => expect(screen.getByLabelText('최종 1위 발표')).toBeInTheDocument());
     expect(screen.getByText('동점 추첨 선정')).toBeInTheDocument();
@@ -518,7 +549,7 @@ describe('EventsModal', () => {
 
     // 동작 축소 모드에서 Enter 키 챔질 시 즉시 결과를 개봉한다
     fireEvent.keyDown(window, { key: 'Enter', code: 'Enter' });
-    expect(sfxMock.emitHitSound).toHaveBeenCalledWith('perfect');
+    expect(sfxMock.emitEventPullCue).toHaveBeenCalledWith('hook');
 
     await waitFor(() => expect(screen.getByLabelText('최종 시상대')).toBeInTheDocument());
     expect(screen.getByText('총 24명 참가')).toBeInTheDocument();
@@ -572,5 +603,63 @@ describe('EventsModal', () => {
     await waitFor(() => expect(screen.getByLabelText('당첨자 발표')).toBeInTheDocument());
     expect(screen.getByText('30,000G')).toBeInTheDocument();
     expect(screen.getByText('당첨자6')).toBeInTheDocument();
+  });
+
+  it('시상대 모드 연출은 3위·2위 인양 후 1위 직전 뜸 들이기 긴장음과 1위 인양, 팡파르를 중복 없이 재생한다', async () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+
+    const endedChamp = { ...SAMPLE_SNAP.events[1], endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    apiMock.readEvents.mockResolvedValue({
+      ...SAMPLE_SNAP,
+      events: [endedChamp],
+      championshipById: { 'ev-champ': SAMPLE_CHAMP },
+    });
+    renderModal();
+
+    await waitFor(() => expect(screen.getByText('강태공 선수권 대회')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /강태공 선수권 대회/ }));
+    fireEvent.click(screen.getByRole('button', { name: '챔질해서 결과 낚기' }));
+
+    const flush = (ts: number) => {
+      const next = rafQueue.splice(0, rafQueue.length);
+      for (const cb of next) cb(ts);
+    };
+    flush(100);
+    // 릴링 중 여러 프레임이 돌아도 reel1~reel4는 각 1회씩만 재생된다
+    flush(700);
+    flush(850);
+    flush(1100);
+    flush(1350);
+    flush(1600);
+    // 3위·2위 인양
+    flush(1800);
+    flush(2400);
+    // 1위 직전 뜸 들이기 구간에서 여러 프레임이 돌아도 preCrown은 1회만 재생된다
+    flush(2900);
+    flush(3100);
+    // 1위 인양 및 여운
+    flush(3600);
+    flush(4400);
+    expect(screen.queryByLabelText('최종 시상대')).toBeNull();
+    flush(5500);
+
+    await waitFor(() => expect(screen.getByLabelText('최종 시상대')).toBeInTheDocument());
+    expect(sfxMock.emitEventPullCue.mock.calls.map(c => c[0])).toEqual([
+      'hook',
+      'reel1',
+      'reel2',
+      'reel3',
+      'reel4',
+      'splash',
+      'splash',
+      'preCrown',
+      'legend',
+      'settle',
+    ]);
   });
 });

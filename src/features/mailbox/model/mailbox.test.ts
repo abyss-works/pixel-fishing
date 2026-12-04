@@ -3,6 +3,8 @@ import type { MailItem } from '../../../platform/api';
 import {
   claimMailNoticeText,
   claimMailToastText,
+  hasAttachment,
+  hasImageAttachment,
   hasReward,
   isClaimable,
   isPending,
@@ -118,5 +120,39 @@ describe('우편함 모델', () => {
       mail({ readAt: AT }),
       mail({}),
     ])).toBe(4);
+  });
+
+  it('기프티콘 사진 첨부 우편의 첨부 판정, 대기 상태, 목록 요약을 처리한다', () => {
+    const photo = {
+      id: 'att-1',
+      mimeType: 'image/png' as const,
+      filename: 'coffee.png',
+      sizeBytes: 12345,
+    };
+    const photoOnly = mail({ imageAttachment: photo });
+    const photoOnlyRead = mail({ imageAttachment: photo, readAt: AT });
+    const photoWithGold = mail({ gold: 500, imageAttachment: photo });
+    const photoWithGoldClaimed = mail({ gold: 500, imageAttachment: photo, readAt: AT, claimedAt: AT });
+
+    expect(hasImageAttachment(photoOnly)).toBe(true);
+    expect(hasImageAttachment(mail({}))).toBe(false);
+    expect(hasAttachment(photoOnly)).toBe(true);
+    expect(hasAttachment(mail({ gold: 100 }))).toBe(true);
+    expect(hasAttachment(mail({}))).toBe(false);
+
+    expect(hasReward(photoOnly)).toBe(false);
+    expect(isClaimable(photoOnly)).toBe(false);
+    expect(isPending(photoOnly)).toBe(true);
+    expect(isPending(photoOnlyRead)).toBe(false);
+
+    expect(hasReward(photoWithGold)).toBe(true);
+    expect(isClaimable(photoWithGold)).toBe(true);
+    expect(isPending(photoWithGold)).toBe(true);
+    expect(isPending(photoWithGoldClaimed)).toBe(false);
+
+    expect(mailRewardSummary(photoOnly)).toBe('기프티콘 사진');
+    expect(mailRewardSummary(photoWithGold)).toBe('500G + 사진');
+    expect(mailRewardSummary(mail({ hats: ['santa-hat'], imageAttachment: photo }))).toBe('산타모자 + 사진');
+    expect(mailRewardSummary(mail({ gold: 500, hats: ['santa-hat'], imageAttachment: photo }))).toBe('500G 외 1종 + 사진');
   });
 });

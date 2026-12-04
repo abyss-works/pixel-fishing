@@ -645,4 +645,50 @@ describe('우편 요청 해석 및 중복/상한 검증', () => {
       idempotencyKey: 'boat-skins-idem-1',
     }, NOW)).rejects.toBeInstanceOf(DuplicateMailError);
   });
+
+  it('attachmentId는 특정 1명 발송에서 인게임 보상 없이도 허용하고, 전체·복수 수신자·비UUID는 차단한다', () => {
+    const attId = '11111111-2222-4333-8444-555555555555';
+    expect(parseMailRequest({
+      title: '기프티콘', body: '당첨!',
+      target: { kind: 'users', recipients: [{ userId: A, gold: 0 }] },
+      attachmentId: attId,
+    })).toMatchObject({ attachmentId: attId });
+    expect(parseMailRequest({
+      title: '기프티콘', body: '당첨!',
+      target: { kind: 'users', recipients: [{ userId: A, gold: 0 }] },
+      attachmentId: '',
+    })).toBeNull();
+
+    // 사진 단독 첨부 우편은 인게임 보상 0건이어도 empty를 내지 않는다
+    expect(draftProblems({
+      title: '기프티콘', body: '당첨!',
+      recipients: [{ userId: A, gold: 0 }],
+      attachmentId: attId,
+    })).toEqual([]);
+
+    // 복수 수신자에 이미지 첨부는 attachmentTarget으로 거부한다
+    expect(draftProblems({
+      title: '기프티콘', body: '당첨!',
+      recipients: [{ userId: A, gold: 0 }, { userId: B, gold: 0 }],
+      attachmentId: attId,
+    })).toContain('attachmentTarget');
+
+    // 비UUID attachmentId는 attachment로 거부한다
+    expect(draftProblems({
+      title: '기프티콘', body: '당첨!',
+      recipients: [{ userId: A, gold: 0 }],
+      attachmentId: 'not-a-uuid',
+    })).toContain('attachment');
+  });
+
+  it('planMail은 전체 발송(all)에 attachmentId가 있으면 attachmentTarget으로 차단한다', async () => {
+    const db = mockExecutor({ foundIds: [A], allIds: [A] });
+    const plan = await planMail(db, {
+      title: '전체 사진 차단', body: '본문',
+      target: { kind: 'all', gold: 0 },
+      attachmentId: '11111111-2222-4333-8444-555555555555',
+    });
+    expect(plan.preview).toBeNull();
+    expect(plan.problems).toContain('attachmentTarget');
+  });
 });

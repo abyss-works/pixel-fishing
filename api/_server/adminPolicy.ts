@@ -48,6 +48,7 @@ export const ADMIN_RESOURCE_POLICY: Record<string, readonly AdminRole[]> = {
   '/api/admin/stats/daily': ALL_STAFF,
   '/api/admin/retention': ALL_STAFF,
   '/api/admin/sessions': ALL_STAFF,
+  '/api/admin/mail-attachments': ALL_STAFF,
 };
 
 /** POST /api/admin?q=<action> 쓰기 액션 권한표 */

@@ -299,6 +299,7 @@ describe('evaluateApiContractOnly / isApiVersionExemptPath / apiVersionGate', ()
     expect(run('POST', '/api/action', { 'x-api-version': '1' })).toMatchObject({ nextCalled: true, varyCalls: [] });
     expect(run('POST', '/api/client-metrics')).toMatchObject({ nextCalled: true, varyCalls: [] });
     expect(run('GET', '/api/guild-invites/ABCD2345')).toMatchObject({ nextCalled: true, varyCalls: [] });
+    expect(run('GET', '/api/mail/attachments/00000000-0000-4000-8000-000000000001')).toMatchObject({ nextCalled: true, varyCalls: [] });
     expect(run('GET', '/api/widget/summary')).toMatchObject({ nextCalled: true, varyCalls: [] });
     expect(run('GET', '/api/admin/live')).toMatchObject({ nextCalled: true, varyCalls: [] });
   });

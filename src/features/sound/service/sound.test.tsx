@@ -6,6 +6,7 @@ import {
   emitButtonClickSound,
   emitCastSound,
   emitCatchSound,
+  emitEventPullCue,
   emitEventSettleSound,
   emitGearUpgradeSound,
   emitHitSound,
@@ -132,6 +133,34 @@ describe('sound feature service', () => {
       ['rewardClaim'],
       ['eventSettle'],
       ['buttonClick'],
+    ]);
+  });
+
+  it('emitEventPullCue는 결과 연출 단계 큐를 기존 합성 효과음으로 매핑한다', () => {
+    const spy = vi.spyOn(soundApi, 'playSfx').mockReturnValue(true);
+
+    emitEventPullCue('hook');
+    emitEventPullCue('reel1');
+    emitEventPullCue('reel2');
+    emitEventPullCue('reel3');
+    emitEventPullCue('reel4');
+    emitEventPullCue('preCrown');
+    emitEventPullCue('splash');
+    emitEventPullCue('epic');
+    emitEventPullCue('legend');
+    emitEventPullCue('settle');
+
+    expect(spy.mock.calls).toEqual([
+      ['hitPerfect'],
+      ['namedHit', 1],
+      ['namedHit', 2],
+      ['namedHit', 3],
+      ['namedHit', 4],
+      ['namedHit', 5],
+      ['catchSplash'],
+      ['catchEpic'],
+      ['catchLegend'],
+      ['eventSettle'],
     ]);
   });
 });

@@ -8,7 +8,7 @@ import {
   selectEventTrioView,
 } from '../../../../features/events/model/events';
 import { useEvents } from '../../../../features/events/service/useEvents';
-import { emitHitSound } from '../../../../features/sound/service/soundEvents';
+import { emitEventPullCue, type PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import type { GameState } from '../../../../game/rules/logic';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
@@ -49,8 +49,8 @@ export default function EventsModal({
   const { snap, loaded, failed, offline, refresh } = useEvents({ enabled: accountState === 'account' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const handlePullSfx = useCallback(() => {
-    emitHitSound('perfect');
+  const handlePullSfx = useCallback((cue?: PullRevealSfxCue) => {
+    emitEventPullCue(cue ?? 'hook');
   }, []);
 
   const selectedEvent = snap?.events.find(e => e.id === selectedId) ?? null;

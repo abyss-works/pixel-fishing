@@ -6,6 +6,7 @@ import BoatSkinBadge from '../../../ui/BoatSkinBadge';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
 import Field from '../../../ui/Field';
+import FilePickerButton from '../../../ui/FilePickerButton';
 import { fmtGold } from '../../../ui/format';
 import HatBadge from '../../../ui/HatBadge';
 import Inset from '../../../ui/Inset';
@@ -25,6 +26,7 @@ import {
   BOAT_SKIN_SOURCE_LABEL,
   COSTUME_SOURCE_LABEL,
   HAT_SOURCE_LABEL,
+  MAIL_ATTACHMENT_ACCEPT,
   MAIL_PROBLEM_TEXT,
   MAX_MAIL_BATCH_TOTAL_GOLD,
   STACKABLE_ITEM_KIND_LABEL,
@@ -35,6 +37,7 @@ import {
   boatSkinDisplayName,
   costumeDisplayName,
   findStackableItem,
+  formatAttachmentBytes,
   formatMailBoatSkinsSummary,
   formatMailCostumesSummary,
   formatMailHatsSummary,
@@ -52,17 +55,18 @@ import {
   searchAttachableItems,
   searchRecipients,
   upsertMailAttachment,
+  validateMailAttachmentFile,
 } from '../../../../features/admin/model/mailDraft';
 import type { MailItemAttachment } from '../../../../features/admin/model/mailDraft';
 import { ITEM_CAP } from '../../../../features/inventory/model/items';
 import { adminIdentityLookup, adminUserLabel } from '../../../../features/admin/model/adminViews';
 import { filterSentMails, sentMailStatus } from '../../../../features/admin/model/sentMailView';
-import { readAdminMails, readAdminUsers, searchAdminUsers } from '../../../../features/admin/service/queries';
+import { readAdminMails, readAdminUsers, searchAdminUsers, uploadAdminMailAttachment } from '../../../../features/admin/service/queries';
 import type { writeAdminMail } from '../../../../features/admin/service/queries';
 import { useAdminMailWriter } from '../../../../features/admin/service/useAdminMail';
 import { adminKeys } from '../../../../features/admin/service/queryKeys';
 import { useAdminQuery } from '../../../../features/admin/service/useAdminQuery';
-import type { AdminSentMailRow, AdminUserRow } from '../../../../features/admin/model/types';
+import type { AdminSentMailRow, AdminUserRow, MailImageAttachment } from '../../../../features/admin/model/types';
 import { useAdminAuth } from '../../../../features/admin/service/accessContext';
 import { AdminCard, AdminQueueItem, AdminSplit, AdminTableWrap, TabState } from '../layout';
 import SentMailCard from '../SentMailCard';
@@ -123,6 +127,10 @@ export default function MailTab({ to = null }: {
   const [boatSkinAttachments, setBoatSkinAttachments] = useState<string[]>([]);
   const [boatSkinQuery, setBoatSkinQuery] = useState('');
   const [boatSkinError, setBoatSkinError] = useState<string | undefined>(undefined);
+  const [imageAttachment, setImageAttachment] = useState<MailImageAttachment | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [imagePreviewOpen, setImagePreviewOpen] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(newDraftKey);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,6 +157,8 @@ export default function MailTab({ to = null }: {
   const parsed = parseRecipients(recipientText);
   const gold = Number(allGold);
   const defaultGoldNum = Number(userDefaultGold);
+  const isSingleUserTarget = kind === 'users' && parsed.recipients.length === 1;
+  const effectiveAttachment = isSingleUserTarget ? imageAttachment : null;
   const request = {
     title, body,
     target: kind === 'all' ? { kind: 'all' as const, gold } : { kind: 'users' as const, recipients: parsed.recipients },
@@ -156,6 +166,7 @@ export default function MailTab({ to = null }: {
     ...(hatAttachments.length > 0 ? { hats: hatAttachments } : {}),
     ...(costumeAttachments.length > 0 ? { costumes: costumeAttachments } : {}),
     ...(boatSkinAttachments.length > 0 ? { boatSkins: boatSkinAttachments } : {}),
+    ...(effectiveAttachment ? { attachmentId: effectiveAttachment.id } : {}),
     idempotencyKey,
   };
   const clientTotalGold = kind === 'users' ? parsed.recipients.reduce((sum, r) => sum + r.gold, 0) : null;
@@ -164,6 +175,7 @@ export default function MailTab({ to = null }: {
     && hatAttachments.length === 0
     && costumeAttachments.length === 0
     && boatSkinAttachments.length === 0
+    && effectiveAttachment === null
     && (kind === 'users' ? parsed.recipients.every(r => r.gold === 0) : gold === 0);
   const inputBad = kind === 'users'
     ? parsed.badLines.length > 0 || parsed.duplicates.length > 0
@@ -186,6 +198,7 @@ export default function MailTab({ to = null }: {
     const hatsSummary = hatAttachments.length > 0 ? formatMailHatsSummary(hatAttachments) : '';
     const costumesSummary = costumeAttachments.length > 0 ? formatMailCostumesSummary(costumeAttachments) : '';
     const boatSkinsSummary = boatSkinAttachments.length > 0 ? formatMailBoatSkinsSummary(boatSkinAttachments) : '';
+    const photoAttached = effectiveAttachment !== null;
     try {
       const result = await writeMail(op, request);
       setPlan(op === 'send' ? null : result);
@@ -203,12 +216,14 @@ export default function MailTab({ to = null }: {
           setHatAttachments([]); setHatQuery(''); setHatError(undefined);
           setCostumeAttachments([]); setCostumeQuery(''); setCostumeError(undefined);
           setBoatSkinAttachments([]); setBoatSkinQuery(''); setBoatSkinError(undefined);
+          setImageAttachment(null); setImageError(null); setImagePreviewOpen(false);
           setIdempotencyKey(newDraftKey());
           const itemSuffix = itemsSummary ? `. 첨부 아이템 ${itemsSummary}` : '';
           const hatSuffix = hatsSummary ? `. 첨부 모자 ${hatsSummary}` : '';
           const costumeSuffix = costumesSummary ? `. 첨부 코스튬 ${costumesSummary}` : '';
           const boatSkinSuffix = boatSkinsSummary ? `. 첨부 배 스킨 ${boatSkinsSummary}` : '';
-          setDone(`${result.sent ?? 0}통을 보냈어요. 골드 합계 ${fmtGold(result.preview?.totalGold ?? 0)}${itemSuffix}${hatSuffix}${costumeSuffix}${boatSkinSuffix}.`);
+          const photoSuffix = photoAttached ? '. 기프티콘 사진 1장 첨부' : '';
+          setDone(`${result.sent ?? 0}통을 보냈어요. 골드 합계 ${fmtGold(result.preview?.totalGold ?? 0)}${itemSuffix}${hatSuffix}${costumeSuffix}${boatSkinSuffix}${photoSuffix}.`);
         }
       }
     } catch (e) {
@@ -227,9 +242,10 @@ export default function MailTab({ to = null }: {
     const hatSuffix = hatAttachments.length > 0 ? `. 첨부 모자 ${formatMailHatsSummary(hatAttachments)}` : '';
     const costumeSuffix = costumeAttachments.length > 0 ? `. 첨부 코스튬 ${formatMailCostumesSummary(costumeAttachments)}` : '';
     const boatSkinSuffix = boatSkinAttachments.length > 0 ? `. 첨부 배 스킨 ${formatMailBoatSkinsSummary(boatSkinAttachments)}` : '';
+    const photoSuffix = effectiveAttachment ? '. 기프티콘 사진 1장 첨부' : '';
     const ok = await confirm({
       layer: 'app', title: '우편 보내기', confirmLabel: '보내기',
-      body: `${plan.preview.count}명에게 보내요. 골드 합계 ${fmtGold(plan.preview.totalGold)}${itemSuffix}${hatSuffix}${costumeSuffix}${boatSkinSuffix}. 보낸 우편은 되돌릴 수 없어요.`,
+      body: `${plan.preview.count}명에게 보내요. 골드 합계 ${fmtGold(plan.preview.totalGold)}${itemSuffix}${hatSuffix}${costumeSuffix}${boatSkinSuffix}${photoSuffix}. 보낸 우편은 되돌릴 수 없어요.`,
     });
     if (ok) await run('send');
   };
@@ -318,6 +334,31 @@ export default function MailTab({ to = null }: {
   const removeBoatSkin = (id: string) => {
     setBoatSkinError(undefined);
     edit(setBoatSkinAttachments)(removeMailBoatSkin(boatSkinAttachments, id));
+  };
+
+  const handleSelectImage = async (file: File) => {
+    if (!isSingleUserTarget || uploadingImage) return;
+    const validationError = validateMailAttachmentFile(file);
+    if (validationError) {
+      setImageError(validationError);
+      return;
+    }
+    setUploadingImage(true);
+    setImageError(null);
+    try {
+      const uploaded = await uploadAdminMailAttachment(file, file.name);
+      edit(setImageAttachment)(uploaded);
+    } catch (e) {
+      setImageError(String((e as { message?: unknown }).message ?? e));
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const removeImage = () => {
+    setImageError(null);
+    setImagePreviewOpen(false);
+    edit(setImageAttachment)(null);
   };
 
   const recipientError = [
@@ -661,6 +702,73 @@ export default function MailTab({ to = null }: {
               </div>
             </AdminSplit>
 
+            <Inset
+              as="section"
+              tone="deep"
+              border={isSingleUserTarget ? 'gold' : 'line'}
+              className="flex min-w-0 flex-col gap-2.5 p-3"
+              aria-label="기프티콘 사진 첨부"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Subheading className="mb-0 text-text">기프티콘 사진 첨부</Subheading>
+                <Badge tone={isSingleUserTarget ? 'accent' : 'danger'} size="2xs">
+                  {isSingleUserTarget ? '개별 1명 전용 활성' : '1명 지정 시 활성'}
+                </Badge>
+              </div>
+              {!isSingleUserTarget ? (
+                <>
+                  <Note tone="warn" size="xs" className="my-0">
+                    기프티콘 사진은 특정 1명에게 보낼 때만 첨부할 수 있어요.
+                  </Note>
+                  <div>
+                    <FilePickerButton
+                      size="sm"
+                      accept={MAIL_ATTACHMENT_ACCEPT}
+                      disabled
+                      onSelectFile={() => {}}
+                    >
+                      사진 첨부 불가
+                    </FilePickerButton>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Note size="2xs" className="my-0">
+                    PNG, JPG, WebP 형식의 장당 2MB 이하 이미지만 첨부할 수 있어요. 사진만 단독으로 첨부해 발송할 수도 있어요.
+                  </Note>
+                  {imageAttachment && (
+                    <Inset tone="base" border="gold" className="flex items-center gap-3 p-2.5">
+                      <img
+                        src={`/api/admin/mail-attachments/${encodeURIComponent(imageAttachment.id)}`}
+                        alt={imageAttachment.filename || '첨부 사진 미리보기'}
+                        className="h-14 w-14 shrink-0 border border-line bg-bg object-contain"
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className="truncate text-xs font-medium text-text">{imageAttachment.filename}</span>
+                        <span className="text-2xs text-text-dim">{formatAttachmentBytes(imageAttachment.sizeBytes)}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button size="xs" variant="accent" onClick={() => setImagePreviewOpen(true)}>크게 보기</Button>
+                          <Button size="xs" variant="danger" disabled={busy || uploadingImage} onClick={removeImage}>제거</Button>
+                        </div>
+                      </div>
+                    </Inset>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FilePickerButton
+                      size="sm"
+                      variant="accent"
+                      accept={MAIL_ATTACHMENT_ACCEPT}
+                      disabled={!granted || busy || uploadingImage}
+                      onSelectFile={file => void handleSelectImage(file)}
+                    >
+                      {uploadingImage ? '사진 올리는 중' : imageAttachment ? '다른 사진 선택' : '사진 파일 선택'}
+                    </FilePickerButton>
+                  </div>
+                  {imageError && <Note tone="warn" size="xs" className="my-0">{imageError}</Note>}
+                </>
+              )}
+            </Inset>
+
             {visibleProblems.length > 0 && (
               <Note tone="warn" className="my-0">
                 {visibleProblems.map(p => MAIL_PROBLEM_TEXT[p] ?? p).join(' ')}
@@ -669,7 +777,7 @@ export default function MailTab({ to = null }: {
             )}
             {plan?.preview && (
               <Note className="my-0">
-                {`대상 ${plan.preview.recipientCount ?? plan.preview.count}명이에요. 골드 합계 ${fmtGold(plan.preview.totalGold)}.${attachments.length > 0 ? ` 1인당 첨부 아이템 ${formatMailItemsSummary(attachments)}.` : ''}${hatAttachments.length > 0 ? ` 1인당 첨부 모자 ${formatMailHatsSummary(hatAttachments)}.` : ''}${costumeAttachments.length > 0 ? ` 1인당 첨부 코스튬 ${formatMailCostumesSummary(costumeAttachments)}.` : ''}${boatSkinAttachments.length > 0 ? ` 1인당 첨부 배 스킨 ${formatMailBoatSkinsSummary(boatSkinAttachments)}.` : ''}`}
+                {`대상 ${plan.preview.recipientCount ?? plan.preview.count}명이에요. 골드 합계 ${fmtGold(plan.preview.totalGold)}.${attachments.length > 0 ? ` 1인당 첨부 아이템 ${formatMailItemsSummary(attachments)}.` : ''}${hatAttachments.length > 0 ? ` 1인당 첨부 모자 ${formatMailHatsSummary(hatAttachments)}.` : ''}${costumeAttachments.length > 0 ? ` 1인당 첨부 코스튬 ${formatMailCostumesSummary(costumeAttachments)}.` : ''}${boatSkinAttachments.length > 0 ? ` 1인당 첨부 배 스킨 ${formatMailBoatSkinsSummary(boatSkinAttachments)}.` : ''}${effectiveAttachment ? ' 기프티콘 사진 1장 첨부.' : ''}`}
                 {plan.preview.missing.length > 0 && ` 계정이 없어 빠지는 대상 ${plan.preview.missing.length}명.`}
               </Note>
             )}
@@ -684,11 +792,11 @@ export default function MailTab({ to = null }: {
             {done && <Note className="my-0">{done}</Note>}
 
             <div className="flex justify-end gap-2">
-              <Button size="sm" disabled={!granted || busy || inputBad} onClick={() => void run('preview')}>미리보기</Button>
+              <Button size="sm" disabled={!granted || busy || uploadingImage || inputBad} onClick={() => void run('preview')}>미리보기</Button>
               <Button
                 size="sm"
                 variant="primary"
-                disabled={!granted || busy || !plan?.preview || plan.preview.count === 0 || plan.preview.capExceeded || clientCapExceeded || plan.problems.length > 0 || hasEmptyReward}
+                disabled={!granted || busy || uploadingImage || !plan?.preview || plan.preview.count === 0 || plan.preview.capExceeded || clientCapExceeded || plan.problems.length > 0 || hasEmptyReward}
                 onClick={() => void send()}
               >
                 보내기
@@ -714,11 +822,22 @@ export default function MailTab({ to = null }: {
                 {kind === 'users' && (clientTotalGold ?? 0) > 0 && (
                   <Badge tone="gold" size="xs">합계 {fmtGold(clientTotalGold ?? 0)}</Badge>
                 )}
+                {effectiveAttachment && <Badge tone="gold" size="xs">사진 첨부</Badge>}
                 {attachments.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
                 {hatAttachments.map(hatId => <HatBadge key={hatId} id={hatId} />)}
                 {costumeAttachments.map(costumeId => <CostumeBadge key={costumeId} id={costumeId} />)}
                 {boatSkinAttachments.map(skinId => <BoatSkinBadge key={skinId} id={skinId} />)}
               </div>
+              {effectiveAttachment && (
+                <div className="flex items-center gap-2 pt-1">
+                  <img
+                    src={`/api/admin/mail-attachments/${encodeURIComponent(effectiveAttachment.id)}`}
+                    alt={effectiveAttachment.filename || '첨부 사진 미리보기'}
+                    className="h-12 w-12 shrink-0 border border-line bg-bg object-contain"
+                  />
+                  <span className="truncate text-2xs text-text-dim">{effectiveAttachment.filename}</span>
+                </div>
+              )}
             </Inset>
           </AdminCard>
 
@@ -740,6 +859,7 @@ export default function MailTab({ to = null }: {
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
+                        {m.imageAttachment && <Badge tone="gold" size="2xs">사진</Badge>}
                         <Badge tone={status === '받음' ? 'gold' : 'dim'} size="2xs">{status}</Badge>
                         <Button size="xs" variant="ghost" onClick={() => setSelectedMailId(m.id)}>보기</Button>
                       </div>
@@ -795,8 +915,9 @@ export default function MailTab({ to = null }: {
                       <td className="text-xs">{m.title}</td>
                       <td className="text-xs text-right">{m.gold > 0 ? fmtGold(m.gold) : '-'}</td>
                       <td className="text-xs">
-                        {items.length > 0 || hats.length > 0 || outfits.length > 0 || costumes.length > 0 || boatSkins.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
+                        {items.length > 0 || hats.length > 0 || outfits.length > 0 || costumes.length > 0 || boatSkins.length > 0 || m.imageAttachment ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {m.imageAttachment && <Badge tone="gold" size="2xs">사진 첨부</Badge>}
                             {items.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
                             {hats.map(hatId => <HatBadge key={hatId} id={hatId} />)}
                             {outfits.map(outfitId => <OutfitBadge key={outfitId} id={outfitId} />)}
@@ -833,6 +954,23 @@ export default function MailTab({ to = null }: {
           onClose={() => setSelectedMailId(null)}
         >
           <SentMailCard mail={selectedMail} recipient={identityOf(selectedMail.userId)} />
+        </Modal>
+      )}
+      {imagePreviewOpen && effectiveAttachment && (
+        <Modal
+          layer="app"
+          wide
+          title={`첨부 사진: ${effectiveAttachment.filename}`}
+          onClose={() => setImagePreviewOpen(false)}
+          footer={<Button size="sm" onClick={() => setImagePreviewOpen(false)}>닫기</Button>}
+        >
+          <Inset tone="deep" className="flex items-center justify-center p-2">
+            <img
+              src={`/api/admin/mail-attachments/${encodeURIComponent(effectiveAttachment.id)}`}
+              alt={effectiveAttachment.filename || '첨부 사진'}
+              className="max-h-[60vh] max-w-full object-contain"
+            />
+          </Inset>
         </Modal>
       )}
       {dialogs}

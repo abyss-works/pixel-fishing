@@ -5,7 +5,7 @@ import {
   type EventResultStageModel,
 } from '../../../../features/events/model/events';
 import { useRevealedEventIds } from '../../../../features/events/service/useEvents';
-import { emitHitSound } from '../../../../features/sound/service/soundEvents';
+import { emitEventPullCue, type PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
@@ -14,7 +14,7 @@ import Note from '../../../ui/Note';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
 import EventPullReveal from './EventPullReveal';
-import { EventPodium, EventRewardPinBlock } from './eventParts';
+import { EventPodium, EventWinnerRewardBox } from './eventParts';
 
 function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
   if (catches.length === 0) {
@@ -59,7 +59,7 @@ export default function EventResultStage({
   children,
 }: {
   stage: EventResultStageModel;
-  onPullSfx?: () => void;
+  onPullSfx?: (cue?: PullRevealSfxCue) => void;
   children?: ReactNode;
 }) {
   const revealedIds = useRevealedEventIds();
@@ -73,9 +73,9 @@ export default function EventResultStage({
     setReplaying(false);
   }, [stage.eventId]);
 
-  const handlePullSfx = useCallback(() => {
-    if (onPullSfx) onPullSfx();
-    else emitHitSound('perfect');
+  const handlePullSfx = useCallback((cue?: PullRevealSfxCue) => {
+    if (onPullSfx) onPullSfx(cue);
+    else emitEventPullCue(cue ?? 'hook');
   }, [onPullSfx]);
 
   if (showReveal) {
@@ -209,10 +209,13 @@ export default function EventResultStage({
           </div>
         )}
 
-        {my.pinReward && (
-          <div className="flex flex-col items-center gap-2 text-center">
-            <EventRewardPinBlock rewardPin={my.pinReward.pin} expiryText={my.pinReward.expiryText} />
-          </div>
+        {(my.imageAttachment || my.pinReward) && (
+          <EventWinnerRewardBox
+            imageAttachment={my.imageAttachment}
+            rewardPin={my.pinReward?.pin ?? null}
+            expiryText={my.pinReward?.expiryText ?? null}
+            showRetentionNotice={!my.extraHint}
+          />
         )}
 
         {my.extraHint && (
