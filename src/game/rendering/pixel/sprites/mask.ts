@@ -282,10 +282,18 @@ function waterTileHash(tx: number, ty: number, salt: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function pointInRects(x: number, y: number, rects?: readonly Rect[]): boolean {
+function pointInRects(x: number, y: number, rects?: readonly Rect[], wrapWidth?: number): boolean {
   if (!rects || rects.length === 0) return false;
+  const hasWrap = wrapWidth !== undefined && wrapWidth > 0;
   for (const r of rects) {
-    if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return true;
+    if (y < r.y || y >= r.y + r.h) continue;
+    if (x >= r.x && x < r.x + r.w) return true;
+    if (hasWrap) {
+      if ((x >= r.x - wrapWidth && x < r.x - wrapWidth + r.w)
+        || (x >= r.x + wrapWidth && x < r.x + wrapWidth + r.w)) {
+        return true;
+      }
+    }
   }
   return false;
 }
@@ -344,7 +352,7 @@ export function collectViewportWaterDetails(
         const wy = Math.round(ty * WATER_TILE_H + waterTileHash(htx, ty, 4) * WATER_TILE_H);
         const sx = wrapSampleX(wx);
         const def = cellDefAt(map, sx, wy);
-        if (def?.water && !def.land && !pointInRects(sx, wy, excluded)) {
+        if (def?.water && !def.land && !pointInRects(sx, wy, excluded, wrapWidth)) {
           const style = waveStyleOf(def.style, waterTileHash(htx, ty, 5));
           waves.push({ x: wx, y: wy, w: style.w, h: 1, color: style.color });
         }
@@ -357,7 +365,7 @@ export function collectViewportWaterDetails(
           const gy = Math.round(ty * WATER_TILE_H + waterTileHash(htx, ty, 14) * WATER_TILE_H);
           const sx = wrapSampleX(gx);
           const def = cellDefAt(map, sx, gy);
-          if (def?.water && !def.land && !pointInRects(sx, gy, excluded)) {
+          if (def?.water && !def.land && !pointInRects(sx, gy, excluded, wrapWidth)) {
             const gw = 1 + Math.floor(waterTileHash(htx, ty, 15) * 3);
             const color = def.style === 'coral' ? 'rgba(214,250,255,0.38)' : 'rgba(255,255,255,0.32)';
             glints.push({ x: gx, y: gy, w: gw, h: 1, color });
@@ -371,8 +379,10 @@ export function collectViewportWaterDetails(
   const sw = map.cellW;
   const sh = map.cellH;
   const frame = Math.floor(t * 2) & 1;
-  const c0 = Math.max(0, Math.floor((view.x - map.originX) / sw));
-  const c1 = Math.min(map.cols - 1, Math.ceil((view.x + view.w - map.originX) / sw));
+  const rawC0 = Math.floor((view.x - map.originX) / sw);
+  const rawC1 = Math.ceil((view.x + view.w - map.originX) / sw);
+  const c0 = hasWrap ? rawC0 : Math.max(0, rawC0);
+  const c1 = hasWrap ? rawC1 : Math.min(map.cols - 1, rawC1);
   const r0 = Math.max(0, Math.floor((view.y - map.originY) / sh));
   const r1 = Math.min(map.rows - 1, Math.ceil((view.y + view.h - map.originY) / sh));
   const isLandCell = (c: number, r: number): boolean => {
@@ -383,7 +393,8 @@ export function collectViewportWaterDetails(
   };
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
-      const def = map.palette[map.codes[r * map.cols + c]];
+      const col = hasWrap ? ((c % map.cols) + map.cols) % map.cols : c;
+      const def = map.palette[map.codes[r * map.cols + col]];
       if (!def?.water || def.land) continue;
       const x = map.originX + c * sw;
       const y = map.originY + r * sh;

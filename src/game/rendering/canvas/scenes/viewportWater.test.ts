@@ -48,6 +48,40 @@ describe('collectViewportWaterDetails 대양 뷰포트 수면 연출', () => {
     expect(a.waves.length).toBeGreaterThan(0);
     expect(b.waves).toEqual(a.waves.map(item => ({ ...item, x: item.x + W })));
     expect(b.glints).toEqual(a.glints.map(item => ({ ...item, x: item.x + W })));
+    expect(b.whitecaps).toEqual(a.whitecaps.map(item => ({ ...item, x: item.x + W })));
+  });
+
+  it('wrapX 경계에 걸친 카메라 뷰포트에서 양쪽 해안 백파가 중복 없이 1회씩 생성되고 경계 제외 사각형도 적용된다', () => {
+    const legend: Record<string, MapCellDef> = {
+      L: { land: true },
+      '.': { water: true, style: 'sea' },
+    };
+    // col 0(물) 옆 col 1(육지), col 59(물) 옆 col 58(육지) — W=480 경계 양쪽에 해안이 맞닿는다
+    const row = `.L${'.'.repeat(56)}L.`;
+    const wrapCoast = compileMap(8, 11, legend, Array.from({ length: 12 }, () => row));
+    const W = wrapCoast.cols * wrapCoast.cellW; // 480
+    const seamView = { x: 400, y: 0, w: 160, h: 132 }; // [400, 560] → W=480 경계를 걸친다
+
+    const details = collectViewportWaterDetails(wrapCoast, seamView, 1.0, W);
+    const westCaps = details.whitecaps.filter(c => c.x < W);
+    const eastCaps = details.whitecaps.filter(c => c.x >= W);
+    expect(westCaps.length).toBeGreaterThan(0);
+    expect(eastCaps.length).toBeGreaterThan(0);
+    // 동일 좌표 중복 백파가 없다
+    const capKeys = details.whitecaps.map(c => `${c.x},${c.y},${c.w},${c.h}`);
+    expect(new Set(capKeys).size).toBe(capKeys.length);
+
+    // 경계 건너편([0, 80))과 경계 걸침([460, 500)) 제외 사각형이 물결·글린트를 정상 제외한다
+    const waterOnly = compileMap(8, 11, legend, Array.from({ length: 12 }, () => '.'.repeat(60)));
+    const seamExcluded = [
+      { x: 0, y: 0, w: 80, h: 132 },
+      { x: 460, y: 0, w: 40, h: 132 },
+    ];
+    const filtered = collectViewportWaterDetails(waterOnly, seamView, 1.0, W, seamExcluded);
+    for (const item of [...filtered.waves, ...filtered.glints]) {
+      const wx = ((item.x % W) + W) % W;
+      expect(wx < 80 || wx >= 460).toBe(false);
+    }
   });
 
   it('육지 셀과 제외 사각형(항구) 안에는 물결·글린트를 생성하지 않는다', () => {

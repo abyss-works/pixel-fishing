@@ -94,29 +94,21 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
   };
 
   // 물결·통행판·건물·장식·라벨·연출 = 정적 오버레이. 모든 사본의 지형 뒤에 그린다.
-  const waterExclusions = openSea
+  const useViewportWater = openSea && !!pack.map && pack.map.cols * pack.map.cellW >= view.w;
+  const waterExclusions = useViewportWater
     ? [...pack.buildings.map(bl => bl.rect), ...(pack.decks ?? []).map(d => d.rect)]
     : undefined;
-  const drawStaticOverlay = (camCopyX: number) => {
+  const drawStaticOverlay = () => {
     // 마스크 수역 라벨 — 전 사본 지형 뒤, 나머지 정적 오버레이보다 먼저
     if (pack.map) drawMaskLabels(ctx, pack.map);
-    // 물결 — 대형 열린 바다는 뷰포트 공간 해싱, 소형 마스크·내륙 수역은 기존 순환
-    if (openSea && pack.map && pack.map.cols * pack.map.cellW >= view.w) {
-      drawViewportWaterDetails(
-        ctx,
-        pack.map,
-        { x: camCopyX, y: camY, w: view.w, h: view.h },
-        motionT,
-        pack.wrapX ? b.w : undefined,
-        waterExclusions,
-      );
-    } else if (openSea) {
+    // 물결 — 대형 열린 바다는 사본 루프 밖에서 카메라 기준 1회 그린다. 소형 마스크·내륙 수역은 기존 순환.
+    if (!useViewportWater && openSea) {
       for (let i = 0; i < pack.waveCount; i++) {
         const wx = b.x + (i * 89 + Math.sin(v.t * 0.8 + i) * 8 + b.w) % b.w;
         const wy = b.y + (i * 53) % b.h;
         R(ctx, wx, wy, 7, 1, 'rgba(255,255,255,0.16)');
       }
-    } else {
+    } else if (!openSea) {
       const waters = pack.terrain!.filter(t => t.kind === 'water');
       for (let i = 0; i < pack.waveCount && waters.length; i++) {
         const wx = b.x + (i * 83 + Math.sin(v.t + i) * 6 + b.w) % b.w;
@@ -218,11 +210,25 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     drawTerrain(camCopyX);
     ctx.restore();
   }
+  // 대형 열린 바다 수면 연출 — 사본 루프 밖에서 카메라 기준 1회만 그린다(경계 중복 알파 누적 방지)
+  if (useViewportWater && pack.map) {
+    ctx.save();
+    ctx.translate(-camX, -camY);
+    drawViewportWaterDetails(
+      ctx,
+      pack.map,
+      { x: camX, y: camY, w: view.w, h: view.h },
+      motionT,
+      pack.wrapX ? b.w : undefined,
+      waterExclusions,
+    );
+    ctx.restore();
+  }
   for (const k of copies) {
     const camCopyX = camX - k * b.w;
     ctx.save();
     ctx.translate(-camCopyX, -camY);
-    drawStaticOverlay(camCopyX);
+    drawStaticOverlay();
     ctx.restore();
   }
   for (const k of copies) {
