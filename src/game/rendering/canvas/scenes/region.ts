@@ -9,7 +9,7 @@ import { drawBoat, drawIdle, drawOtherPerson, drawOtherShip, drawPerson, drawSpe
 import type { OtherShipView, Speech } from '../../pixel/sprites/actors.js';
 import { fieldBoatHand, fieldBoatLayout } from '../../pixel/sprites/fieldBoat.js';
 import type { WakeParticle } from '../../pixel/sprites/fieldBoat.js';
-import { drawMaskLabels, drawMaskTerrain, drawViewportWaterDetails } from '../../pixel/sprites/mask.js';
+import { drawMaskLabels, drawMaskTerrain, drawViewportWaterDetails, usesViewportWater } from '../../pixel/sprites/mask.js';
 import { drawFieldLighting } from '../../pixel/lighting.js';
 import type { FieldLight } from '../../pixel/lighting.js';
 import {
@@ -94,7 +94,7 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
   };
 
   // 물결·통행판·건물·장식·라벨·연출 = 정적 오버레이. 모든 사본의 지형 뒤에 그린다.
-  const useViewportWater = openSea && !!pack.map && pack.map.cols * pack.map.cellW >= view.w;
+  const useViewportWater = openSea && !!pack.map && usesViewportWater(pack.map.cols * pack.map.cellW, view.w);
   const waterExclusions = useViewportWater
     ? [...pack.buildings.map(bl => bl.rect), ...(pack.decks ?? []).map(d => d.rect)]
     : undefined;
@@ -163,11 +163,7 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     let speechY = v.player.y - 24;
     if (pack.movement === 'sail') {
       if (v.wakeTrail?.length) drawBoatWake(ctx, v.wakeTrail);
-      if (v.boatFacing !== undefined || v.boatMoving !== undefined) {
-        drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat, facing, v.boatMoving ?? false);
-      } else {
-        drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat);
-      }
+      drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat, facing, v.boatMoving ?? false);
       speechY = stand!.nameY;
     } else drawPerson(ctx, v.player.x, v.player.y, look);
     // 그리는 순서: 다른 플레이어 → 내 배와 사람 → 낚싯줄 → 튀어오르는 물고기. 줄과 물고기는 배 그림에 가려지지 않는다

@@ -14,6 +14,7 @@ import { biteWaitOf, createPlayerContext, moveSpeedOf } from '../rules/effects';
 import { NO_GUILD_EFFECTS } from '../rules/guild';
 import { CAST_RANGE } from '../rules/balance';
 import { MIN_CATCH_SHOW_MS } from '../rules/pacing';
+import { DAY_DEFAULT_HOUR, defaultHourForPhase } from '../rules/time';
 import { guestActionVerdict } from '../rules/guest';
 import { BLOCK_RENEW_DISTANCE, BlockNotice } from './blockNotice';
 import { when } from '../../shared/lib/when';
@@ -138,7 +139,8 @@ export class GameFieldEngine {
   private readonly def: RegionPack;
   private game: GameState;
   private night = false;
-  private gameHour = 12;
+  private gameHour = DAY_DEFAULT_HOUR;
+  private explicitGameHour = false;
   private boatFacing: -1 | 1 = -1;
   private boatMoving = false;
   private wakeTrail: WakeParticle[] = [];
@@ -224,13 +226,24 @@ export class GameFieldEngine {
   updateContext(game: GameState, night: boolean, callbacks: FieldCallbacks, gameHour?: number): void {
     this.game = game;
     this.night = night;
-    this.gameHour = gameHour ?? (night ? 2 : 12);
+    if (gameHour !== undefined) {
+      this.explicitGameHour = true;
+      this.gameHour = gameHour;
+    } else if (!this.explicitGameHour) {
+      this.gameHour = defaultHourForPhase(night ? 'night' : 'day');
+    }
     this.callbacks = callbacks;
     const nextUnderpowered = this.computeUnderpowered(this.snapshot.phase);
     if (!sameUnderpowered(this.snapshot.underpowered, nextUnderpowered)) {
       this.snapshot = { ...this.snapshot, underpowered: nextUnderpowered };
       this.publish();
     }
+  }
+
+  /** 게임 시각(0~24시 소수)만 갱신한다 — updateContext 콜백 재구성과 분리 */
+  setGameHour(hour: number): void {
+    this.explicitGameHour = true;
+    this.gameHour = hour;
   }
 
   /** 카메라 시야 크기 — 캔버스 크기와 짝이다 */

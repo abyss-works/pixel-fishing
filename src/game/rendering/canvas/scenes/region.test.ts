@@ -7,10 +7,13 @@ import type { RegionId } from '../../../content/places';
 import { JUMP_S } from '../../pixel/sprites/schoolView';
 import { drawFishJump, drawFishingGear } from '../../pixel/sprites/overlays.js';
 import { CAST_RANGE } from '../../../rules/balance';
-import { drawMaskLabels, drawMaskTerrain, drawViewportWaterDetails } from '../../pixel/sprites/mask.js';
+import { drawMaskLabels, drawMaskTerrain, drawViewportWaterDetails, usesViewportWater } from '../../pixel/sprites/mask.js';
 import { compileMap } from '../../../world/mask';
 
-vi.mock('../../pixel/sprites/mask.js', () => ({ drawMaskTerrain: vi.fn(), drawMaskLabels: vi.fn(), drawViewportWaterDetails: vi.fn() }));
+vi.mock('../../pixel/sprites/mask.js', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../pixel/sprites/mask.js')>();
+  return { ...actual, drawMaskTerrain: vi.fn(), drawMaskLabels: vi.fn(), drawViewportWaterDetails: vi.fn() };
+});
 
 vi.mock('../../pixel/sprites/actors.js', () => ({
   drawBoat: vi.fn(),
@@ -135,7 +138,7 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       others: [peer],
     });
 
-    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, myLook, 1);
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, myLook, 1, -1, false);
     expect(drawOtherShip).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ look: peerLook }),
@@ -173,10 +176,10 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       zone: 0, red: 0, redCenter: 0.5, t: 3.7, reducedMotion, others: [peer],
     });
     renderRegion(renderCtx(), basePack('world', 'sail'), view(true));
-    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 0, expect.anything(), 1);
+    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 0, expect.anything(), 1, -1, false);
     expect(drawOtherShip).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 0);
     renderRegion(renderCtx(), basePack('world', 'sail'), view(false));
-    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 3.7, expect.anything(), 1);
+    expect(drawBoat).toHaveBeenLastCalledWith(expect.anything(), 20, 20, 3.7, expect.anything(), 1, -1, false);
   });
 
   it('동작 축소에서는 어군이 도는 움직임이 시간에 따라 변하지 않는다', () => {
@@ -206,7 +209,7 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       t: 0,
       look: myLook,
     });
-    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, myLook, 1);
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, myLook, 1, -1, false);
   });
 
   it('내 배는 내 배 단계의 그림으로 그린다', () => {
@@ -222,7 +225,7 @@ describe('renderRegion 구역 강제 모자 덮어쓰기', () => {
       redCenter: 0.5,
       t: 0,
     });
-    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, expect.anything(), 6);
+    expect(drawBoat).toHaveBeenCalledWith(expect.anything(), 20, 20, 0, expect.anything(), 6, -1, false);
   });
 
   const sailView = (over: Partial<FieldView> = {}): FieldView => ({
@@ -561,5 +564,17 @@ describe('renderRegion 동서 원통 사본', () => {
     expect(Math.max(...terrainOrder)).toBeLessThan(waterOrder[0]);
     expect(waterOrder[0]).toBeLessThan(Math.min(...labelOrder));
     expect(waterOrder[0]).toBeLessThan(Math.min(...boatOrder));
+  });
+
+  it('중간 크기 마스크(view.w < mapW <= view.w*2)에서는 usesViewportWater와 동일하게 뷰포트 수면 연출을 생략한다', () => {
+    // 70 cols * 8 = 560: view.w(448)보다 크지만 view.w*2(896) 이하
+    const medMap = compileMap(8, 11, { '.': { water: true, style: 'sea' } }, Array.from({ length: 20 }, () => '.'.repeat(70)));
+    expect(usesViewportWater(medMap.cols * medMap.cellW, 448)).toBe(false);
+    const pack: RegionPack = {
+      ...wrapPack(560),
+      map: medMap,
+    };
+    renderRegion(ctxOf().ctx, pack, viewOf({ x: 280, y: 100 }));
+    expect(drawViewportWaterDetails).not.toHaveBeenCalled();
   });
 });

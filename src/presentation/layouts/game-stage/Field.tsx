@@ -330,8 +330,10 @@ export default function Field({
         return uid && version !== null ? { uid, saveVersion: version } : null;
       },
     };
-    engine.updateContext(game, dayPhaseNow === 'night', callbacks, gameHourNow);
-  }, [engine, stopIdle, region, game, dayPhaseNow, gameHourNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
+    engine.updateContext(game, dayPhaseNow === 'night', callbacks);
+  }, [engine, stopIdle, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
+
+  useEffect(() => { engine.setGameHour(gameHourNow); }, [engine, gameHourNow]);
 
   useEffect(() => { engine.setSchools(schools); }, [engine, schools]);
 

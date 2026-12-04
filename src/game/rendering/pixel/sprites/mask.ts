@@ -83,6 +83,12 @@ export function drawMaskLabels(ctx: Ctx, map: CompiledMap): void {
   }
 }
 
+/** 대형 마스크 맵에서 뷰포트 공간 해싱 수면 연출을 쓸지 판정한다(단일 임계값).
+ *  활성일 때 paintGrid의 레거시 글린트를 끄고 drawViewportWaterDetails가 대체한다. */
+export function usesViewportWater(mapW: number, viewW: number): boolean {
+  return viewW > 0 && mapW > viewW * 2;
+}
+
 /** 격자 좌표계(서북 모서리가 원점)에서 칸을 찍는다 — view와 tone도 격자 좌표다 */
 function paintGrid(
   ctx: Ctx, map: CompiledMap, detail: boolean, t?: number, view?: Rect, tone?: Rect,
@@ -247,7 +253,7 @@ function paintGrid(
   // 3패스 — 소형 마스크의 이동 글린트 (대형 오픈월드 맵은 뷰포트 공간 해싱 패스가 대체한다).
   if (t !== undefined) {
     const W = map.cols * sw, H = map.rows * sh;
-    if (!view || W <= view.w * 2) {
+    if (!view || !usesViewportWater(W, view.w)) {
       for (let i = 0; i < 26; i++) {
         const gx = (i * 137 + t * 26) % W;
         const gy = (i * 89 + t * 7) % H;
