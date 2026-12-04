@@ -216,6 +216,21 @@ describe('drawBoat', () => {
     // 셔츠 사각형 왼쪽 위 = (footX - 3, footY - 10)
     expect(c.rects.some(r => r.x === l.footX - 3 && r.y === l.footY - 10 && r.w === 6 && r.h === 7)).toBe(true);
   });
+
+  it('facing=1일 때 수평 반전(scale(-1, 1))으로 그리고 동력선(5단계 이상) 이동 시 굴뚝 연기를 그린다', () => {
+    const scales: [number, number][] = [];
+    const c = makeFakeCtx();
+    c.ctx.scale = ((sx: number, sy: number) => { scales.push([sx, sy]); }) as typeof c.ctx.scale;
+    drawBoat(c.ctx, 100, 120, 1.2, undefined, 5, 1, true);
+    expect(scales).toContainEqual([-1, 1]);
+
+    const rowboat = makeFakeCtx();
+    drawBoat(rowboat.ctx, 100, 120, 1.2, undefined, 1, -1, true);
+    const steamer = makeFakeCtx();
+    drawBoat(steamer.ctx, 100, 120, 1.2, undefined, 5, -1, true);
+    // 동력선(5단계)은 사람 기본 5개 사각형 외에 굴뚝 연기 사각형을 추가로 그린다
+    expect(steamer.rects.length).toBeGreaterThan(rowboat.rects.length);
+  });
 });
 
 

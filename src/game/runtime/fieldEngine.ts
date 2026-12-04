@@ -14,6 +14,7 @@ import { biteWaitOf, createPlayerContext, moveSpeedOf } from '../rules/effects';
 import { NO_GUILD_EFFECTS } from '../rules/guild';
 import { CAST_RANGE } from '../rules/balance';
 import { MIN_CATCH_SHOW_MS } from '../rules/pacing';
+import { DAY_DEFAULT_HOUR, defaultHourForPhase } from '../rules/time';
 import { guestActionVerdict } from '../rules/guest';
 import { BLOCK_RENEW_DISTANCE, BlockNotice } from './blockNotice';
 import { when } from '../../shared/lib/when';
@@ -27,7 +28,8 @@ import type { RegionPack } from '../world/types';
 import { FIELD_VIEW } from '../world/fieldView.js';
 import type { ViewSize } from '../world/fieldView.js';
 import { renderRegion } from '../rendering/canvas/scenes/region.js';
-import { fieldBoatHand, fieldBoatLayout } from '../rendering/pixel/sprites/fieldBoat.js';
+import { fieldBoatHand, fieldBoatLayout, stepWakeTrail, WAKE_SPAWN_INTERVAL_S } from '../rendering/pixel/sprites/fieldBoat.js';
+import type { WakeParticle } from '../rendering/pixel/sprites/fieldBoat.js';
 import type { OtherShipView, Speech } from '../rendering/pixel/sprites/actors.js';
 import type { JudgmentFx, JumpFx } from '../rendering/pixel/sprites/overlays.js';
 import { DEFAULT_FISH_ART_STYLE } from '../rendering/pixel/fishArt/index.js';
@@ -137,6 +139,12 @@ export class GameFieldEngine {
   private readonly def: RegionPack;
   private game: GameState;
   private night = false;
+  private gameHour = DAY_DEFAULT_HOUR;
+  private explicitGameHour = false;
+  private boatFacing: -1 | 1 = -1;
+  private boatMoving = false;
+  private wakeTrail: WakeParticle[] = [];
+  private wakeAccum = WAKE_SPAWN_INTERVAL_S;
   private callbacks: FieldCallbacks = {
     dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
     onEvent: () => {},
@@ -215,15 +223,27 @@ export class GameFieldEngine {
 
   readonly getSnapshot = (): FieldSnapshot => this.snapshot;
 
-  updateContext(game: GameState, night: boolean, callbacks: FieldCallbacks): void {
+  updateContext(game: GameState, night: boolean, callbacks: FieldCallbacks, gameHour?: number): void {
     this.game = game;
     this.night = night;
+    if (gameHour !== undefined) {
+      this.explicitGameHour = true;
+      this.gameHour = gameHour;
+    } else if (!this.explicitGameHour) {
+      this.gameHour = defaultHourForPhase(night ? 'night' : 'day');
+    }
     this.callbacks = callbacks;
     const nextUnderpowered = this.computeUnderpowered(this.snapshot.phase);
     if (!sameUnderpowered(this.snapshot.underpowered, nextUnderpowered)) {
       this.snapshot = { ...this.snapshot, underpowered: nextUnderpowered };
       this.publish();
     }
+  }
+
+  /** 게임 시각(0~24시 소수)만 갱신한다 — updateContext 콜백 재구성과 분리 */
+  setGameHour(hour: number): void {
+    this.explicitGameHour = true;
+    this.gameHour = hour;
   }
 
   /** 카메라 시야 크기 — 캔버스 크기와 짝이다 */
@@ -582,6 +602,29 @@ export class GameFieldEngine {
       this.callbacks.onEvent({ type: 'trigger-blocked', message: triggerBlocked });
     }
 
+    if (this.def.movement === 'sail') {
+      const actualDx = movedFrom
+        ? (this.def.wrapX ? wrappedDx(this.pos.x, movedFrom.x, this.def.bounds.w) : this.pos.x - movedFrom.x)
+        : 0;
+      const actualDy = movedFrom ? this.pos.y - movedFrom.y : 0;
+      const movedDist = Math.hypot(actualDx, actualDy);
+      this.boatMoving = movedDist > 0.05;
+      if (Math.abs(actualDx) > 0.05) {
+        this.boatFacing = actualDx > 0 ? 1 : -1;
+      }
+      const wake = stepWakeTrail(this.wakeTrail, this.wakeAccum, {
+        x: this.pos.x,
+        y: this.pos.y,
+        facing: this.boatFacing,
+        moving: this.boatMoving,
+        dt,
+      });
+      this.wakeTrail = wake.trail;
+      this.wakeAccum = wake.accum;
+    } else {
+      this.boatMoving = false;
+    }
+
     return this.renderFrame(ctx, now);
   }
 
@@ -608,6 +651,10 @@ export class GameFieldEngine {
       ...(this.fxSource?.(wallNow) ?? { reducedMotion: false, localJumps: [], peerJumps: [], judgment: null }),
       fishArt: this.fishArt,
       view: this.view,
+      gameHour: this.gameHour,
+      boatFacing: this.boatFacing,
+      boatMoving: this.boatMoving,
+      wakeTrail: this.wakeTrail,
       ...(this.liveSource?.(now) ?? { others: [], bubble: null, idle: null }),
     });
     return true;
@@ -670,7 +717,7 @@ export class GameFieldEngine {
   /** 튀어오른 물고기가 닿는 자리 — 바다에서는 배 단계별로 사람이 서는 자리의 손, 육지에서는 머리 위 */
   private catchTarget(): Point {
     if (this.def.movement !== 'sail') return { x: this.pos.x, y: this.pos.y - 6 };
-    return fieldBoatHand(fieldBoatLayout(this.game.boat, this.pos.x, this.pos.y, 0, this.game.look.boatSkin));
+    return fieldBoatHand(fieldBoatLayout(this.game.boat, this.pos.x, this.pos.y, 0, this.game.look.boatSkin, this.boatFacing));
   }
 
   /** late는 다른 포획이 진행 중일 때 뒤늦게 온 응답이다. 진행 중 홀드를 덮지 않도록 홀드를 잡지 않는다 */
