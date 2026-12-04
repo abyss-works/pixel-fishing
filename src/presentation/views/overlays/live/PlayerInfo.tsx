@@ -102,7 +102,10 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
     try {
       const warn = await work();
       if (warn) sendNotice(setToast, { kind: 'system.modalRejected', text: warn });
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AppError' && (err as { kind?: unknown }).kind === 'outdated') {
+        throw err;
+      }
       sendNotice(setToast, { kind: 'system.modalRejected', text: '요청을 보내지 못했어요. 연결을 확인해 주세요.' });
     } finally {
       setBusy(false);

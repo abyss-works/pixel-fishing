@@ -75,7 +75,7 @@ describe('dev 계층 규약', () => {
     const res = await dev.qa({ op: 'daily.resetAll' });
     expect(fetchMock).toHaveBeenCalledWith('/api/dev/qa', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-api-version': '1' },
       body: JSON.stringify({ op: 'daily.resetAll' }),
     });
     expect(res).toMatchObject({

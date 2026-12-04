@@ -1,9 +1,23 @@
 // 운영 상태(opsHealth) 데이터 계층 단위 테스트 — DB 크기·활성 연결 fallback·임계 경보·Zero-PII를 검증한다.
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Executor } from '../_db/client.js';
+import type { IdleSettleMetricsSnapshot } from '../_server/idleQueue.js';
+
+const { readIdleSettleMetricsWithTimeoutMock } = vi.hoisted(() => ({
+  readIdleSettleMetricsWithTimeoutMock: vi.fn<() => Promise<IdleSettleMetricsSnapshot | null>>(async () => null),
+}));
+
+vi.mock('../_server/idleQueue.js', () => ({
+  readIdleSettleMetricsWithTimeout: readIdleSettleMetricsWithTimeoutMock,
+}));
+
 import { readOpsHealth } from './opsHealth.js';
 
 describe('readOpsHealth', () => {
+  beforeEach(() => {
+    readIdleSettleMetricsWithTimeoutMock.mockReset();
+    readIdleSettleMetricsWithTimeoutMock.mockResolvedValue(null);
+  });
   it('런타임·DB 풀·DB 크기·pg_stat_activity·HTTP/WS 요약·슬로우 요청·경보를 조합한다', async () => {
     let callIdx = 0;
     const execute = vi.fn(async () => {
@@ -115,5 +129,68 @@ describe('readOpsHealth', () => {
     expect(report.database.poolWaiting).toBe(2);
     expect(report.database.poolMax).toBe(20);
     expect(report.alerts.map(a => a.code)).toContain('db-pool-pressure');
+  });
+
+  it('방치 정산 지연·대기 큐 지표가 임계를 넘으면 opsHealth 경보에 포함된다', async () => {
+    let callIdx = 0;
+    const execute = vi.fn(async () => {
+      callIdx += 1;
+      if (callIdx <= 2) return { rows: [] };
+      if (callIdx === 3) return { rows: [{ size_bytes: '4096' }] };
+      return { rows: [{ active_connections: '1' }] };
+    });
+    const db = { execute } as unknown as Executor;
+    const pool = { totalCount: 1, idleCount: 1, waitingCount: 0, options: { max: 10 } };
+
+    const report = await readOpsHealth(db, pool, {
+      days: 7,
+      onlineCount: 0,
+      slowRequests: [],
+      idleSettle: {
+        runs: 4,
+        maxDurationMs: 4_250,
+        totalDurationMs: 8_100,
+        totalCatches: 12_000,
+        maxBagSize: 6_000,
+        budgetSplits: 2,
+        lockContentions: 1,
+        pendingQueues: 600,
+      },
+    });
+
+    expect(report.idleSettle).toMatchObject({
+      runs: 4,
+      maxDurationMs: 4_250,
+      pendingQueues: 600,
+    });
+    expect(report.alerts.map(a => [a.code, a.severity])).toEqual([
+      ['idle-settle-slow', 'warn'],
+      ['idle-queue-backlog', 'warn'],
+    ]);
+  });
+
+  it('방치 정산 관측 지표 조회가 타임아웃·실패로 null을 반환하면 idleSettle을 생략하고 정상 응답한다', async () => {
+    readIdleSettleMetricsWithTimeoutMock.mockResolvedValueOnce(null);
+
+    let callIdx = 0;
+    const execute = vi.fn(async () => {
+      callIdx += 1;
+      if (callIdx <= 2) return { rows: [] };
+      if (callIdx === 3) return { rows: [{ size_bytes: '4096' }] };
+      return { rows: [{ active_connections: '1' }] };
+    });
+    const db = { execute } as unknown as Executor;
+    const pool = { totalCount: 1, idleCount: 1, waitingCount: 0, options: { max: 10 } };
+
+    const report = await readOpsHealth(db, pool, {
+      days: 7,
+      onlineCount: 0,
+      slowRequests: [],
+    });
+
+    expect(readIdleSettleMetricsWithTimeoutMock).toHaveBeenCalledTimes(1);
+    expect(report.idleSettle).toBeUndefined();
+    expect(report.database.dbSizeBytes).toBe(4096);
+    expect(report.alerts).toEqual([]);
   });
 });

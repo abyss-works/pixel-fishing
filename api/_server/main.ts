@@ -53,11 +53,12 @@ import { saveLastPosition } from '../_data/position.js';
 import { flushWsMetrics } from '../_data/wsMetrics.js';
 import { reportServerIssue } from '../observability.js';
 import { applyKeepAlive } from './keepAlive.js';
-import { staleClient } from './clientBuild.js';
+import { apiVersionGate, assertValidApiVersionConfig, staleClient } from './clientBuild.js';
 import { createClientMetrics, provideClientMetricsRecorder } from './clientMetrics.js';
 import { consentGate, liveConsentAdmit } from './consentGate.js';
 import { createDrainGuard } from './drain.js';
 import { createHttpMetrics } from './httpMetrics.js';
+import { readIdleSettleMetricsWithTimeout } from './idleQueue.js';
 import { legalPages } from './legalPages.js';
 import { notFound } from './notFound.js';
 import { createOpsAlertDispatcher, evaluateOpsAlerts } from './opsAlerts.js';
@@ -81,6 +82,7 @@ type NodeHandler = (req: never, res: never) => Promise<void>;
 
 const staticDir = fileURLToPath(new URL('../dist/', import.meta.url));
 const origin = new URL(process.env.BETTER_AUTH_URL as string).origin;
+assertValidApiVersionConfig();
 const podId = process.env.POD_NAME?.trim() || process.env.HOSTNAME?.trim() || randomUUID();
 const embeddedLive = embeddedLiveEnabled();
 const embeddedAdmin = process.env.ENABLE_EMBEDDED_ADMIN === 'true';
@@ -179,6 +181,8 @@ if (embeddedAdmin) {
   app.post(['/api/admin/auth/sign-in/social', '/api/admin/auth/sign-out'], toNodeHandler(adminAuth()));
   app.get('/api/admin/auth/callback/google', toNodeHandler(adminAuth()));
 }
+// API 계약 버전 호환성 검사 — 제외 경로와 POST /api/action 외의 /api 요청에서 구 계약 버전을 426으로 차단한다.
+app.use('/api', apiVersionGate());
 // import 액션은 게임 상태 전체를 싣는다.
 app.use('/api', express.json({ limit: '5mb' }));
 // 수락이 필요한 계정의 게임 요청을 막는다. 열어 두는 경로는 consentGate의 허용 목록이 정한다.
@@ -366,32 +370,46 @@ provideWidgetDisconnect(uid => {
   if (!embeddedLive) void bus.disconnectWidget(uid);
 });
 
-const opsAlertTimer = setInterval(() => {
-  try {
-    const http = httpMetrics.recentWindowSummary();
-    const ws = wsMetrics.recentSnapshot();
-    const { pool } = database();
-    const alerts = evaluateOpsAlerts({
-      http: {
-        total: http.total,
-        status5xx: http.status5xx,
-        p95Ms: http.latency.p95Ms,
-        samples: http.latency.samples,
-      },
-      pool: {
-        total: pool.totalCount,
-        idle: pool.idleCount,
-        waiting: pool.waitingCount,
-        max: pool.options.max ?? 10,
-      },
-      ws,
-    });
-    if (alerts.length > 0) void opsAlertDispatcher.dispatch(alerts);
-  } catch {
-    /* 주기 경보 평가 실패는 서버 루프를 중단하지 않는다 */
-  }
-}, 30_000);
-opsAlertTimer.unref();
+function startOpsAlertTimer(): ReturnType<typeof setInterval> {
+  let opsAlertEvalInFlight = false;
+  const timer = setInterval(() => {
+    if (opsAlertEvalInFlight) return;
+    opsAlertEvalInFlight = true;
+    void (async () => {
+      try {
+        const http = httpMetrics.recentWindowSummary();
+        const ws = wsMetrics.recentSnapshot();
+        const { pool } = database();
+        const idleSettle = await readIdleSettleMetricsWithTimeout();
+        const alerts = evaluateOpsAlerts({
+          http: {
+            total: http.total,
+            status5xx: http.status5xx,
+            p95Ms: http.latency.p95Ms,
+            samples: http.latency.samples,
+          },
+          pool: {
+            total: pool.totalCount,
+            idle: pool.idleCount,
+            waiting: pool.waitingCount,
+            max: pool.options.max ?? 10,
+          },
+          ws,
+          idleSettle,
+        });
+        if (alerts.length > 0) await opsAlertDispatcher.dispatch(alerts);
+      } catch {
+        /* 주기 경보 평가 실패는 서버 루프를 중단하지 않는다 */
+      } finally {
+        opsAlertEvalInFlight = false;
+      }
+    })();
+  }, 30_000);
+  timer.unref();
+  return timer;
+}
+
+const opsAlertTimer = startOpsAlertTimer();
 
 process.on('unhandledRejection', err => { void reportServerIssue('unhandledRejection', err); });
 process.on('uncaughtExceptionMonitor', err => { void reportServerIssue('uncaughtException', err); });

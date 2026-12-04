@@ -46,6 +46,8 @@ function GuildPitch({ pitch }: { pitch: string }) {
 export interface GuildListViewProps {
   /** 내가 속한 길드 id — 있으면 소속 중 표시와 다른 길드 가입 비활성 툴팁을 보인다 */
   myGuildId?: string | null;
+  /** 공개 길드 자동 조회 활성화 여부 — 게스트 상태에서는 false로 꺼 403 조회를 막는다 */
+  enabled?: boolean;
   busy?: boolean;
   request?: GuildMyRequest | null;
   dialogHost?: HTMLElement | null;
@@ -59,6 +61,7 @@ export interface GuildListViewProps {
 /** 전체 길드 목록 — 길드 소속 여부와 무관하게 검색·정렬·가입 가능 여부를 보여 준다 */
 export default function GuildListView({
   myGuildId = null,
+  enabled = true,
   busy = false,
   request = null,
   dialogHost,
@@ -85,7 +88,8 @@ export default function GuildListView({
     return () => clearTimeout(timer);
   }, [search]);
 
-  const publicGuilds = usePublicGuilds(debouncedSearch, sort, true);
+  const publicGuilds = usePublicGuilds(debouncedSearch, sort, enabled);
+  const isLoading = enabled && publicGuilds.loading;
 
   const confirmPublicJoin = async () => {
     if (!joinTarget || !onJoinPublic) return;
@@ -187,7 +191,7 @@ export default function GuildListView({
             ))}
           </div>
           <span className="text-2xs text-text-dim whitespace-nowrap">
-            {publicGuilds.loading ? '불러오는 중'
+            {isLoading ? '불러오는 중'
               : publicGuilds.failed ? ''
                 : <>전체 <b className="pf-accent font-normal text-gold">{publicGuilds.guilds.length}</b>개</>}
           </span>
@@ -195,7 +199,7 @@ export default function GuildListView({
       </div>
 
       <Inset as="section" aria-label="길드 목록" className="flex-1 min-h-0 flex flex-col px-2.5 py-1">
-        {publicGuilds.loading ? (
+        {isLoading ? (
           <div className="flex flex-col" role="status" aria-label="길드 목록을 불러오는 중이에요">
             {[0, 1, 2, 3].map(i => (
               <div key={i} className={cx('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 py-2.5', i > 0 && 'border-t border-line/60')} aria-hidden="true">

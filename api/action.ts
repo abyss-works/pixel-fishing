@@ -11,6 +11,7 @@
 //
 // ⚠️ 시그니처는 Node 스타일(req, res)만 쓴다 — Web 표준 시그니처로 배포했다가 전부 500이 났던
 // 사고의 재발을 막기 위해서다. default export = Node 시그니처.
+import { randomUUID } from 'node:crypto';
 import type { SQL } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { afterResponse } from './_server/afterResponse.js';
@@ -18,7 +19,9 @@ import {
   acquireIdleSettleLock,
   advanceIdleQueue,
   clearIdleQueue,
+  freezeIdleQueue,
   readIdleQueue,
+  recordIdleSettleMetrics,
   releaseIdleSettleLock,
   startIdleQueue,
   touchIdleQueueCatch,
@@ -28,7 +31,7 @@ import { broadcastCatchFx, notifyGuild, setBoat, setFame, setNick } from './_ser
 import { isPrerenderRequest } from './_server/prerender.js';
 import { widgetHub } from './_server/widgetHub.js';
 // 확장자(.js) 필수 — Node 순수 ESM 로더가 src 모듈을 그대로 import한다
-import { migrate, newState } from '../src/game/rules/logic.js';
+import { ensureUuidInstances, migrate, newState } from '../src/game/rules/logic.js';
 import type { FishInstance, FormId, FormRecord, GameState, Judgment } from '../src/game/rules/logic.js';
 import {
   autoLockKey, buildCatchInfo, canFish, catchFameOf, decideCatchAutoLock, FISH, fishPool, formName, instanceFish,
@@ -59,7 +62,8 @@ import type { Coupon } from '../src/game/content/coupons.js';
 import { COUPONS } from '../src/game/content/coupons.js';
 import { applyAction, drawCatch, namedWeightBonus, pickScalars, prepareCatchDraw } from '../src/game/rules/actions.js';
 import type { ActionDeps, ApplyOutcome, GameAction, GameEvent, ReleasedFish, StatePatch, StateWrites } from '../src/game/rules/actions.js';
-import { AWAY_SETTLE_EVENT_TYPE } from '../src/game/rules/away.js';
+import { AWAY_SETTLE_EVENT_TYPE, mergeAwaySummaries } from '../src/game/rules/away.js';
+import type { AwaySummary } from '../src/game/rules/away.js';
 import { DEFAULT_MAX_IDLE_WINDOW_MS, settleIdleWindow } from '../src/game/rules/awaySettle.js';
 import type { IdleSettleResult } from '../src/game/rules/awaySettle.js';
 import { achievementBonusesOf, counterIncrementsForEvents, evaluateAchievements } from '../src/game/rules/achievements.js';
@@ -88,7 +92,7 @@ import { powerZones, rodPower } from '../src/game/rules/stats.js';
 import { MIN_ACTION_GAP_MS, SNAPSHOT_EVERY } from '../src/game/rules/balance.js';
 import { catchWaitMs } from '../src/game/rules/pacing.js';
 import { APP_VERSION } from '../src/version.js';
-import { staleClient } from './_server/clientBuild.js';
+import { evaluateClientCompatibility } from './_server/clientBuild.js';
 import { sessionOf } from './_auth/session.js';
 import { database } from './_db/client.js';
 import type { Executor } from './_db/client.js';
@@ -292,6 +296,10 @@ export const SKIP_DETAIL = new Set([
   'debugSnapshot',
 ]);
 
+export const IDLE_SETTLE_REQUEST_BUDGET_MS = 2_000;
+export const IDLE_SETTLE_MAX_CATCHES_PER_SLICE = 4_000;
+const IDLE_SETTLE_SLOW_LOG_MS = 1_000;
+
 export function isIdleSettleDisabled(): boolean {
   const v = process.env.IDLE_SETTLE_DISABLED;
   return v === '1' || v === 'true';
@@ -345,13 +353,30 @@ async function route(req: Req, res: Res): Promise<void> {
   if (req.method !== 'POST') throw new ApiError(405, 'method-not-allowed');
   if (isPrerenderRequest(req.headers)) throw new ApiError(403, 'prerender-blocked');
 
-  // 낡은 탭 차단 — 운영은 릴리즈 버전(APP_VERSION)으로, 그 밖의 배포는 커밋 단위 배포 식별자로 판정한다.
-  // 운영 배포는 릴리즈마다 버전이 오르므로 같은 버전의 재배포는 열린 탭을 끊지 않는다.
-  // 개발·스테이징 배포는 버전을 올리지 않고 규칙을 바꾸므로 배포 식별자로 가른다.
+  // 낡은 탭 차단 — API 계약 버전(N-1 호환)과 운영 최소 버전·비운영 배포 식별자로 판정한다.
   // 인증/리듀서보다 먼저: 새 서버의 결과를 낡은 번들이 해석 못 해 깨지는 것을 원천 차단하고,
-  // 클라이언트는 업데이트 모달(새로고침 안내)을 띄운다. 헤더 부재 = 기능 도입 전 구버전 → 동일 처리.
-  if (staleClient({ build: req.headers['x-build-id'], version: req.headers['x-client-version'] })) {
-    throw new ApiError(426, 'version-mismatch', { body: { server: APP_VERSION } });
+  // 클라이언트는 업데이트 모달(새로고침 안내)을 띄운다.
+  const compat = evaluateClientCompatibility({
+    build: req.headers['x-build-id'],
+    version: req.headers['x-client-version'],
+    apiVersion: req.headers['x-api-version'],
+  });
+  if (!compat.ok) {
+    if (compat.reason === 'api_version_unsupported') {
+      throw new ApiError(426, 'api_version_unsupported', {
+        body: {
+          minApiVersion: compat.minApiVersion,
+          currentApiVersion: compat.currentApiVersion,
+          server: APP_VERSION,
+        },
+      });
+    }
+    throw new ApiError(426, 'client_upgrade_required', {
+      body: {
+        version: APP_VERSION,
+        server: APP_VERSION,
+      },
+    });
   }
 
   if (!process.env.DATABASE_URL) throw new ApiError(500, 'server-config');
@@ -405,12 +430,15 @@ async function route(req: Req, res: Res): Promise<void> {
   // 풀 조회로 돌아간다 (saves 아카이브는 풀 스냅샷이 계약이라 빈 가방 스냅샷을 남기면 안 된다).
   const idleSettleBypass = isIdleSettleDisabled() && (action.type === 'stopIdle' || action.type === 'settleIdle');
   const wantsBounty = !idleSettleBypass && BOUNTY_ACTIONS.has(action.type)
-    && (action.type === 'catch' ? action.spot !== 'championship' : typeof (action as { questId?: unknown }).questId === 'string');
+    && (action.type === 'catch'
+      ? action.spot !== 'championship'
+      : (action.type === 'stopIdle' || action.type === 'settleIdle' || typeof (action as { questId?: unknown }).questId === 'string'));
   const wantsGuild = !idleSettleBypass && GUILD_ACTIONS.has(action.type)
     && !(action.type === 'catch' && action.spot === 'championship');
   // 하루의 경계 — 의뢰 배정·만료·클리어 한도가 모두 이 게임 날짜(KST 06:00)를 쓴다. 한 요청 안에서는 한 시각으로 정한다
   const requestISO = new Date().toISOString();
   const dayStart = gameDayStartISO(requestISO);
+  const requestStartPerfMs = performance.now();
   const loaded = await step('db-read', { uid, action: action.type }, () => loadContext(db, uid, {
     skipDetailType: SKIP_DETAIL.has(action.type) || idleSettleBypass, snapshotEvery: SNAPSHOT_EVERY,
     bountyDayStart: wantsBounty ? dayStart : null, guild: wantsGuild,
@@ -486,7 +514,7 @@ async function route(req: Req, res: Res): Promise<void> {
   // 행이 없으면 구 saves(아카이브) 최신 blob에서 1회 시딩 = 정규화 이관 지점.
   if (!row) {
     const old = await step('db-read', { uid }, () => latestLegacySave(db, uid));
-    const seed = migrate(old ?? newState());
+    const seed = ensureUuidInstances(migrate(old ?? newState(), randomUUID), randomUUID);
     const seeded = await step('db-seed', { uid }, () => seedState(withTransaction, uid, seed, new Date().toISOString()));
     if (!seeded) { // 동시 첫 액션 경합 — 상대가 시딩했으니 다시 읽는다
       const again = await step('db-read', { uid }, () => loadContext(db, uid, {
@@ -719,7 +747,10 @@ async function route(req: Req, res: Res): Promise<void> {
     result: IdleSettleResult;
     spotId: SpotId;
     startedAtMs: number;
+    frozenAtMs: number | null;
     keepActive: boolean;
+    mergedSummary: AwaySummary;
+    startPerfMs: number;
   } | null = null;
   if (action.type === 'startIdle') {
     const startState = scalarState(row, loaded.counters, loaded.clearedNamed);
@@ -744,7 +775,7 @@ async function route(req: Req, res: Res): Promise<void> {
   try {
   if (action.type === 'stopIdle' || action.type === 'settleIdle') {
     const state = assemble(row, instances, records, loaded.counters, loaded.clearedNamed);
-    const noopIdleResponse = () => {
+    const noopIdleResponse = (extra?: { locked?: boolean; summary?: AwaySummary; hasMore?: boolean }) => {
       const readVer = Number(row.version);
       const patch: StatePatch = {
         version: readVer,
@@ -752,7 +783,10 @@ async function route(req: Req, res: Res): Promise<void> {
         scalars: pickScalars(state),
         writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
       };
-      res.status(200).json({ patch, result: { type: 'idleSettled', catches: 0, settledMs: 0 } });
+      res.status(200).json({
+        patch,
+        result: { type: 'idleSettled', catches: 0, settledMs: 0, ...(extra ?? {}) },
+      });
     };
     if (isIdleSettleDisabled()) {
       noopIdleResponse();
@@ -760,28 +794,44 @@ async function route(req: Req, res: Res): Promise<void> {
     }
     const lock = await acquireIdleSettleLock(uid);
     if (!lock.acquired) {
-      noopIdleResponse();
+      afterResponse(recordIdleSettleMetrics({ lockContention: true }).catch(() => {}));
+      noopIdleResponse({ locked: true });
       return;
     }
     idleSettleLockToken = lock.token;
+    const idleSettleStartMs = performance.now();
     const keepActive = action.type === 'settleIdle' && action.keepActive === true;
     const idleState = await readIdleQueue(uid);
     const nowMs = Date.parse(now);
     const lastCatchMs = row.last_catch_at ? Date.parse(row.last_catch_at) : 0;
+    const safeLastCatchMs = Number.isFinite(lastCatchMs) ? lastCatchMs : 0;
+    const checkpointStale = idleState !== null && safeLastCatchMs > idleState.lastProcessedAtMs;
     const fromMs = idleState
-      ? Math.max(idleState.lastProcessedAtMs, Number.isFinite(lastCatchMs) ? lastCatchMs : 0)
+      ? Math.max(idleState.lastProcessedAtMs, safeLastCatchMs)
       : nowMs;
+    const hasFrozenCap = typeof idleState?.frozenAtMs === 'number' && Number.isFinite(idleState.frozenAtMs) && idleState.frozenAtMs > 0;
     const toMs = idleState
-      ? Math.min(nowMs, idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS)
+      ? Math.min(
+        nowMs,
+        idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS,
+        ...(hasFrozenCap ? [idleState.frozenAtMs!] : []),
+      )
       : nowMs;
+    const isFrozen = typeof idleState?.frozenAtMs === 'number' && Number.isFinite(idleState.frozenAtMs);
+    const setupElapsedMs = Math.max(0, performance.now() - requestStartPerfMs);
+    const sliceBudgetMs = Math.max(200, IDLE_SETTLE_REQUEST_BUDGET_MS - setupElapsedMs);
     const settled = idleState && idleState.spotId !== 'championship' && toMs > fromMs
       ? await settleIdleWindow({
         state,
         spotId: idleState.spotId,
         fromMs,
         toMs,
-        seed: `${uid}:${Number(row.version)}:${fromMs}:${toMs}`,
+        seed: checkpointStale ? `${uid}:${idleState.startedAtMs}:${fromMs}` : `${uid}:${idleState.startedAtMs}`,
         maxWindowMs: DEFAULT_MAX_IDLE_WINDOW_MS,
+        budgetMs: sliceBudgetMs,
+        maxCatches: IDLE_SETTLE_MAX_CATCHES_PER_SLICE,
+        rngState: checkpointStale ? undefined : (idleState.rngState ?? undefined),
+        startCatchIndex: checkpointStale ? 0 : (idleState.catchIndex ?? 0),
         guild: guildEffects,
         bounty,
         guest: user.email === null,
@@ -791,28 +841,53 @@ async function route(req: Req, res: Res): Promise<void> {
       })
       : null;
     if (!settled || settled.catches === 0) {
-      if (idleState) {
-        if (keepActive && toMs < idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS) {
-          await advanceIdleQueue(uid, { ...idleState, updatedAtMs: nowMs });
-        } else {
-          await clearIdleQueue(uid);
+      if (settled) {
+        const durationMs = Math.max(0, Math.round(performance.now() - idleSettleStartMs));
+        afterResponse(recordIdleSettleMetrics({
+          runs: 1,
+          durationMs,
+          catches: 0,
+          bagSize: state.bag.length,
+          budgetSplit: false,
+        }).catch(() => {}));
+        if (durationMs >= IDLE_SETTLE_SLOW_LOG_MS) {
+          console.warn('[idle-settle]', {
+            action: action.type,
+            spotId: idleState!.spotId,
+            durationMs,
+            catches: 0,
+            bagSize: state.bag.length,
+            hasMore: false,
+          });
         }
       }
-      const readVer = Number(row.version);
-      const patch: StatePatch = {
-        version: readVer,
-        baseVersion: readVer,
-        scalars: pickScalars(state),
-        writes: { instancesAdded: [], instancesRemoved: [], instancesMoved: [], instancesLocked: [], records: [] },
-      };
-      res.status(200).json({ patch, result: { type: 'idleSettled', catches: 0, settledMs: 0 } });
+      const prevSummary = checkpointStale ? undefined : (idleState?.accumulatedSummary ?? undefined);
+      if (idleState) {
+        if (!isFrozen && keepActive && toMs < idleState.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS) {
+          await advanceIdleQueue(
+            uid,
+            { ...idleState, accumulatedSummary: null, updatedAtMs: nowMs },
+            { expectedStartedAtMs: idleState.startedAtMs },
+          );
+        } else {
+          await clearIdleQueue(uid, { expectedStartedAtMs: idleState.startedAtMs });
+        }
+      }
+      noopIdleResponse(prevSummary ? { summary: prevSummary, hasMore: false } : undefined);
       return;
     }
+    const priorSummary = checkpointStale ? undefined : idleState?.accumulatedSummary;
+    const mergedSummary = mergeAwaySummaries(priorSummary, settled.summary) ?? settled.summary;
     idleSettled = {
       result: settled,
       spotId: idleState!.spotId,
       startedAtMs: idleState!.startedAtMs,
-      keepActive: keepActive && settled.settledAtMs < idleState!.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS,
+      frozenAtMs: isFrozen ? idleState!.frozenAtMs! : null,
+      keepActive: settled.hasMore
+        ? true
+        : (!isFrozen && keepActive && settled.settledAtMs < idleState!.startedAtMs + DEFAULT_MAX_IDLE_WINDOW_MS),
+      mergedSummary,
+      startPerfMs: idleSettleStartMs,
     };
     prevFortune = state.fortune;
     out = {
@@ -822,7 +897,8 @@ async function route(req: Req, res: Res): Promise<void> {
         type: 'idleSettled',
         catches: settled.catches,
         settledMs: settled.settledMs,
-        summary: settled.summary,
+        summary: mergedSummary,
+        hasMore: settled.hasMore,
       },
       events: [{ type: AWAY_SETTLE_EVENT_TYPE, payload: settled.compactEvent as unknown as Record<string, unknown> }],
       writes: settled.writes,
@@ -869,7 +945,10 @@ async function route(req: Req, res: Res): Promise<void> {
       && dynamicCouponMeta.userRedemptions < dynamicCouponMeta.perAccountLimit
       ? { ...state, coupons: state.coupons.filter(c => c !== action.code.trim()) }
       : state;
-    out = applyAction(actionState, action, deps);
+    const normalizedAction: GameAction = action.type === 'import'
+      ? { ...action, save: ensureUuidInstances(migrate(action.save, randomUUID), randomUUID) }
+      : action;
+    out = applyAction(actionState, normalizedAction, deps);
   }
   if (!out.ok) throw new ApiError(422, out.error); // 규칙 거부 — 정상 응답이라 보고하지 않는다
 
@@ -1160,23 +1239,55 @@ async function route(req: Req, res: Res): Promise<void> {
     }
   }
 
-  // 방치 일괄 소모가 DB에 확정된 뒤 Valkey 큐를 전진 또는 해제한다
+  // 방치 일괄 소모가 DB에 확정된 뒤 Valkey 큐를 전진 또는 해제하고 관측 지표를 기록한다
   if (idleSettled) {
-    if (idleSettled.keepActive) {
+    if (idleSettled.result.hasMore) {
       await advanceIdleQueue(uid, {
         spotId: idleSettled.spotId,
         startedAtMs: idleSettled.startedAtMs,
         lastProcessedAtMs: idleSettled.result.settledAtMs,
-        accumulatedSummary: idleSettled.result.summary,
+        accumulatedSummary: idleSettled.mergedSummary,
+        rngState: idleSettled.result.nextRngState,
+        catchIndex: idleSettled.result.nextCatchIndex,
+        frozenAtMs: idleSettled.frozenAtMs,
         updatedAtMs: Date.parse(nowISO),
-      });
+      }, { expectedStartedAtMs: idleSettled.startedAtMs });
+    } else if (idleSettled.keepActive) {
+      await advanceIdleQueue(uid, {
+        spotId: idleSettled.spotId,
+        startedAtMs: idleSettled.startedAtMs,
+        lastProcessedAtMs: idleSettled.result.settledAtMs,
+        accumulatedSummary: null,
+        rngState: idleSettled.result.nextRngState,
+        catchIndex: idleSettled.result.nextCatchIndex,
+        updatedAtMs: Date.parse(nowISO),
+      }, { expectedStartedAtMs: idleSettled.startedAtMs });
     } else {
-      await clearIdleQueue(uid);
+      await clearIdleQueue(uid, { expectedStartedAtMs: idleSettled.startedAtMs });
+    }
+    const durationMs = Math.max(0, Math.round(performance.now() - idleSettled.startPerfMs));
+    const bagSize = idleSettled.result.nextState.bag.length;
+    afterResponse(recordIdleSettleMetrics({
+      runs: 1,
+      durationMs,
+      catches: idleSettled.result.catches,
+      bagSize,
+      budgetSplit: idleSettled.result.hasMore,
+    }).catch(() => {}));
+    if (idleSettled.result.hasMore || durationMs >= IDLE_SETTLE_SLOW_LOG_MS) {
+      console.warn('[idle-settle]', {
+        action: action.type,
+        spotId: idleSettled.spotId,
+        durationMs,
+        catches: idleSettled.result.catches,
+        bagSize,
+        hasMore: idleSettled.result.hasMore,
+      });
     }
   } else if (action.type === 'catch' && action.spot !== 'championship' && !isIdleSettleDisabled()) {
     afterResponse(touchIdleQueueCatch(uid, action.spot, Date.parse(nowISO)).catch(() => {}));
   } else if (action.type === 'travel' || action.type === 'enterEventZone') {
-    afterResponse(clearIdleQueue(uid).catch(() => {}));
+    afterResponse(freezeIdleQueue(uid, Date.parse(nowISO)).catch(() => {}));
   }
 
   // 캐치의 일반 의뢰 진행도는 증분이라 자가 치유가 없다. 응답 전에 반영하되, 실패가 확정된 캐치를 되돌리지는 않게 보고만 한다.
@@ -1374,6 +1485,14 @@ async function route(req: Req, res: Res): Promise<void> {
     res.status(200).json({ state: out.state, result: out.result, version: nextVersion });
     emitWidgetEvents();
     return;
+  }
+  if (
+    idleSettled
+    && idleSettled.result.hasMore
+    && (action.type === 'settleIdle' || action.type === 'stopIdle')
+    && action.supportsSlice !== true
+  ) {
+    throw new ApiError(426, 'client_upgrade_required', { body: { server: APP_VERSION } });
   }
   const patch: StatePatch = {
     version: nextVersion, baseVersion: readVersion,

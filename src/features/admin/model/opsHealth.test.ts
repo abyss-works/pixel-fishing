@@ -280,4 +280,42 @@ describe('opsHealth 모델', () => {
     expect(negativeMemory.runtime.memoryText).toBe('--');
     expect(negativeMemory.ws.onlineCountText).toBe('--');
   });
+
+  it('방치 정산 지연·적체 경보 코드와 선택 idleSettle 지표를 포함한 응답을 수용한다', () => {
+    const view = selectOpsHealthView(sampleHealth({
+      idleSettle: {
+        runs: 12,
+        maxDurationMs: 4_500,
+        totalDurationMs: 18_000,
+        totalCatches: 24_000,
+        maxBagSize: 5_000,
+        budgetSplits: 3,
+        lockContentions: 1,
+        pendingQueues: 620,
+      },
+      alerts: [
+        {
+          code: 'idle-settle-slow',
+          severity: 'warn',
+          title: '방치 정산 지연 주의',
+          detail: '최근 방치 정산 최대 소요 4500ms (실행 12회, 분할 3회)',
+          observed: 4_500,
+          threshold: 4_000,
+        },
+        {
+          code: 'idle-queue-backlog',
+          severity: 'crit',
+          title: '방치 대기 큐 적체 위험',
+          detail: '활성 방치 대기 큐 2100개',
+          observed: 2_100,
+          threshold: 2_000,
+        },
+      ],
+    }));
+
+    expect(view.alerts.map(a => [a.code, a.severityLabel])).toEqual([
+      ['idle-settle-slow', '주의'],
+      ['idle-queue-backlog', '위험'],
+    ]);
+  });
 });

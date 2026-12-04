@@ -34,6 +34,7 @@ export interface AwaySettleEventPayload {
   grades: Record<RarityId, number>;
   variants: number;
   newFish: { fishId: string; form: FormId; rarity: RarityId; maxSize: number }[];
+  maxSizes?: Record<string, number>;
   released: { count: number; value: number };
   extracted: { count: number; energy: Record<RarityId, number> };
   bagFullAt: string | null;
@@ -55,6 +56,8 @@ export interface AwaySummary extends AwayWindow {
   variants: { count: number; share: number };
   /** 새로 도감에 오른 폼. maxSize는 그 폼의 기간 내 가장 큰 크기 */
   newFish: { fishId: string; form: FormId; rarity: RarityId; maxSize: number }[];
+  /** 기간 내 포획한 폼별 최대 크기(키 `${fishId}:${form}`) */
+  maxSizes?: Record<string, number>;
   /** 가방이 넘쳐 놓아준 수와 판매가 합(어종 정보가 없는 예전 기록은 가치 0) */
   released: { count: number; value: number };
   /** 가방이 넘쳐 기운으로 바꾼 수와 등급별로 얻은 기운(저장 단위) */
@@ -144,6 +147,13 @@ export function summarizeAway(events: readonly AwayEvent[], window: AwayWindow):
       }
       const spot = str(p.spot);
       if (spot) spots.set(spot, (spots.get(spot) ?? 0) + n);
+      if (p.maxSizes && typeof p.maxSizes === 'object' && !Array.isArray(p.maxSizes)) {
+        for (const [key, rawSize] of Object.entries(p.maxSizes as Record<string, unknown>)) {
+          if (typeof rawSize === 'number' && Number.isFinite(rawSize) && rawSize > 0) {
+            biggest.set(key, Math.max(biggest.get(key) ?? 0, rawSize));
+          }
+        }
+      }
       for (const nf of Array.isArray(p.newFish) ? p.newFish as Record<string, unknown>[] : []) {
         const fish = fishOf(nf?.fishId);
         if (!fish) continue;
@@ -189,9 +199,130 @@ export function summarizeAway(events: readonly AwayEvent[], window: AwayWindow):
     grades: RARITY_ORDER.map(rarity => ({ rarity, count: counts.get(rarity) ?? 0, share: share(counts.get(rarity) ?? 0) })),
     variants: { count: variants, share: share(variants) },
     newFish: [...fresh].map(([key, n]) => ({ ...n, maxSize: biggest.get(key) ?? 0 })),
+    ...(biggest.size > 0 ? { maxSizes: Object.fromEntries(biggest) } : {}),
     released: { count: released, value: releasedValue },
     extracted: { count: extracted, energy },
     bagFullAfterMs: firstRelease === null ? null : Math.max(0, firstRelease - Date.parse(window.from)),
+    spot,
+  };
+}
+
+/** 분할 정산된 두 방치 요약 슬라이스를 단일 AwaySummary로 병합한다 */
+export function mergeAwaySummaries(
+  prev: AwaySummary | null | undefined,
+  next: AwaySummary | undefined,
+): AwaySummary | undefined {
+  if (!prev) return next;
+  if (!next) return prev;
+
+  const prevFromMs = Date.parse(prev.from);
+  const nextFromMs = Date.parse(next.from);
+  const fromIsPrev = !Number.isFinite(nextFromMs) || (Number.isFinite(prevFromMs) && prevFromMs <= nextFromMs);
+  const from = fromIsPrev ? prev.from : next.from;
+  const mergedFromMs = fromIsPrev ? prevFromMs : nextFromMs;
+
+  const prevToMs = Date.parse(prev.to);
+  const nextToMs = Date.parse(next.to);
+  const toIsNext = !Number.isFinite(prevToMs) || (Number.isFinite(nextToMs) && nextToMs >= prevToMs);
+  const to = toIsNext ? next.to : prev.to;
+
+  const awayMs = prev.awayMs + next.awayMs;
+  const catches = prev.catches + next.catches;
+  const value = prev.value + next.value;
+  const fame = prev.fame + next.fame;
+
+  const hours = awayMs / HOUR;
+  const rate = (n: number) => (hours > 0 ? n / hours : 0);
+  const share = (n: number) => (catches > 0 ? n / catches : 0);
+
+  const gradeCounts = new Map<RarityId, number>();
+  for (const g of prev.grades) gradeCounts.set(g.rarity, (gradeCounts.get(g.rarity) ?? 0) + g.count);
+  for (const g of next.grades) gradeCounts.set(g.rarity, (gradeCounts.get(g.rarity) ?? 0) + g.count);
+  const grades = RARITY_ORDER.map(rarity => {
+    const count = gradeCounts.get(rarity) ?? 0;
+    return { rarity, count, share: share(count) };
+  });
+
+  const variantCount = prev.variants.count + next.variants.count;
+
+  const newFishMap = new Map<string, AwaySummary['newFish'][number]>();
+  for (const nf of prev.newFish) {
+    const key = `${nf.fishId}:${nf.form}`;
+    const cur = newFishMap.get(key);
+    if (!cur || nf.maxSize > cur.maxSize) {
+      newFishMap.set(key, cur ? { ...cur, maxSize: nf.maxSize } : { ...nf });
+    }
+  }
+  for (const nf of next.newFish) {
+    const key = `${nf.fishId}:${nf.form}`;
+    const cur = newFishMap.get(key);
+    if (!cur || nf.maxSize > cur.maxSize) {
+      newFishMap.set(key, cur ? { ...cur, maxSize: nf.maxSize } : { ...nf });
+    }
+  }
+
+  const mergedMaxSizes: Record<string, number> = {};
+  const addMaxSize = (key: string, size: number) => {
+    if (!Number.isFinite(size) || size <= 0) return;
+    mergedMaxSizes[key] = Math.max(mergedMaxSizes[key] ?? 0, size);
+  };
+  if (prev.maxSizes) {
+    for (const [key, size] of Object.entries(prev.maxSizes)) addMaxSize(key, size);
+  }
+  if (next.maxSizes) {
+    for (const [key, size] of Object.entries(next.maxSizes)) addMaxSize(key, size);
+  }
+  for (const nf of prev.newFish) addMaxSize(`${nf.fishId}:${nf.form}`, nf.maxSize);
+  for (const nf of next.newFish) addMaxSize(`${nf.fishId}:${nf.form}`, nf.maxSize);
+
+  const energy = Object.fromEntries(RARITY_ORDER.map(r => [r, 0])) as Record<RarityId, number>;
+  for (const r of RARITY_ORDER) {
+    energy[r] = (prev.extracted.energy[r] ?? 0) + (next.extracted.energy[r] ?? 0);
+  }
+
+  const prevFullAtMs = prev.bagFullAfterMs !== null && Number.isFinite(prevFromMs)
+    ? prevFromMs + prev.bagFullAfterMs
+    : null;
+  const nextFullAtMs = next.bagFullAfterMs !== null && Number.isFinite(nextFromMs)
+    ? nextFromMs + next.bagFullAfterMs
+    : null;
+  const firstFullAtMs = prevFullAtMs !== null && nextFullAtMs !== null
+    ? Math.min(prevFullAtMs, nextFullAtMs)
+    : (prevFullAtMs ?? nextFullAtMs);
+  const bagFullAfterMs = firstFullAtMs === null || !Number.isFinite(mergedFromMs)
+    ? null
+    : Math.max(0, firstFullAtMs - mergedFromMs);
+
+  let spot: SpotId | null;
+  if (prev.spot === next.spot) spot = prev.spot;
+  else if (prev.spot === null) spot = next.spot;
+  else if (next.spot === null) spot = prev.spot;
+  else spot = next.catches > prev.catches ? next.spot : prev.spot;
+
+  return {
+    from,
+    to,
+    awayMs,
+    catches,
+    value,
+    fame,
+    perHour: { catches: rate(catches), value: rate(value), fame: rate(fame) },
+    grades,
+    variants: { count: variantCount, share: share(variantCount) },
+    newFish: [...newFishMap.entries()].map(([key, nf]) => ({
+      ...nf,
+      maxSize: Math.max(nf.maxSize, mergedMaxSizes[key] ?? 0),
+    })),
+    ...(Object.keys(mergedMaxSizes).length > 0 ? { maxSizes: mergedMaxSizes } : {}),
+    released: {
+      count: prev.released.count + next.released.count,
+      value: prev.released.value + next.released.value,
+    },
+    extracted: {
+      count: prev.extracted.count + next.extracted.count,
+      energy,
+    },
+    bagFullAfterMs,
     spot,
   };
 }

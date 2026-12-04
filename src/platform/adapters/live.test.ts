@@ -85,11 +85,12 @@ describe('connectLive', () => {
     expect(FakeSocket.all).toHaveLength(2);
   });
 
-  it('연결 주소에 빌드 식별자와 릴리즈 버전을 싣는다', () => {
+  it('연결 주소에 빌드 식별자·릴리즈 버전·API 계약 버전을 싣는다', () => {
     const url = new URL(liveUrl());
     expect(url.pathname).toBe('/api/live');
     expect(url.searchParams.get('build')).toBe(BUILD_ID);
     expect(url.searchParams.get('version')).toBe(APP_VERSION);
+    expect(url.searchParams.get('apiVersion')).toBe('1');
   });
 
   it('서버가 낡은 빌드로 닫으면 다시 연결하지 않고 HTTP 426과 같은 새로고침 안내를 띄운다', () => {

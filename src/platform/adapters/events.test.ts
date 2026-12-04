@@ -35,7 +35,7 @@ describe('readEvents', () => {
     };
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
     await expect(readEvents()).resolves.toEqual(payload);
-    expect(fetchMock).toHaveBeenCalledWith('/api/events');
+    expect(fetchMock).toHaveBeenCalledWith('/api/events', { headers: { 'x-api-version': '1' } });
   });
 
   it('실패 응답은 AppError로 던진다', async () => {

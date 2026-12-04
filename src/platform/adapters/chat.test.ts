@@ -68,4 +68,27 @@ describe('채팅 신고·차단 어댑터', () => {
     vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
     await expect(changeBlock('unblock', 'u1')).resolves.toEqual({ error: 'failed' });
   });
+
+  it('426 응답은 readBlocks·changeBlock·reportChat 모두 outdated AppError로 전파한다', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'api_version_unsupported' }), {
+      status: 426,
+      headers: { 'content-type': 'application/json' },
+    }));
+
+    await expect(readBlocks()).rejects.toMatchObject({
+      name: 'AppError',
+      kind: 'outdated',
+      context: { status: 426 },
+    });
+    await expect(changeBlock('block', 'u1')).rejects.toMatchObject({
+      name: 'AppError',
+      kind: 'outdated',
+      context: { status: 426 },
+    });
+    await expect(reportChat(1)).rejects.toMatchObject({
+      name: 'AppError',
+      kind: 'outdated',
+      context: { status: 426 },
+    });
+  });
 });

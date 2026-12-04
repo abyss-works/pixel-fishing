@@ -35,11 +35,11 @@ describe('readFortuneHistory', () => {
     };
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
     await expect(readFortuneHistory()).resolves.toEqual(payload);
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/fortune/history');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/fortune/history', { headers: { 'x-api-version': '1' } });
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
     await expect(readFortuneHistory('2030-02')).resolves.toEqual(payload);
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/fortune/history?month=2030-02');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/fortune/history?month=2030-02', { headers: { 'x-api-version': '1' } });
   });
 
   it('discovered가 누락된 응답은 빈 배열로 정규화한다', async () => {

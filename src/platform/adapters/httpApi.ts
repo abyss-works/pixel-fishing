@@ -22,6 +22,7 @@ import {
   invalidateSessionCache,
 } from './auth';
 import { parseRetryAfterMs } from './requestFailure';
+import { API_CONTRACT_VERSION, API_VERSION_HEADER } from '../../shared/lib/apiVersion';
 
 class HttpAuth implements AuthApi {
   isConfigured = true;
@@ -408,6 +409,7 @@ class DevHttpError extends Error {
 }
 
 function devAccountError(status: number, code?: string): { msg: string; code?: string } {
+  if (status === 426) return { msg: '새 버전이 배포되었어요. 새로고침한 뒤 다시 시도해 주세요.', code: 'outdated' };
   if (status === 429) return { msg: RATE_LIMIT_MESSAGE, code: 'rate-limited' };
   if (status === 401) return { msg: '로그인 정보를 확인하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.', code: code ?? 'unauthorized' };
   if (status === 403) return { msg: '스테이징 관리자 권한이 필요해요. 관리자 Google 계정으로 로그인한 뒤 다시 시도해 주세요.', code: code ?? 'forbidden' };
@@ -429,7 +431,10 @@ class HttpDev implements DevApi {
   async promoteTestAccount(): Promise<PromoteTestResult> {
     let res: Response;
     try {
-      res = await fetch('/api/dev/promote-test', { method: 'POST' });
+      res = await fetch('/api/dev/promote-test', {
+        method: 'POST',
+        headers: { [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+      });
     } catch {
       return { ok: false, msg: '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.', code: 'network' };
     }
@@ -448,7 +453,10 @@ class HttpDev implements DevApi {
   async resetDevAccount(): Promise<ResetDevAccountResult> {
     let res: Response;
     try {
-      res = await fetch('/api/dev/reset-account', { method: 'POST' });
+      res = await fetch('/api/dev/reset-account', {
+        method: 'POST',
+        headers: { [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+      });
     } catch {
       throw new DevHttpError('서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 0, 'network');
     }
@@ -468,7 +476,7 @@ class HttpDev implements DevApi {
     try {
       res = await fetch('/api/dev/qa', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
         body: JSON.stringify(req),
       });
     } catch {

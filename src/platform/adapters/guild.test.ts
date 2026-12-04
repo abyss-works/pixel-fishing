@@ -22,7 +22,7 @@ describe('guildAction — 보너스 기부', () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ rank: 2, pool: 0, accepted: 150_000, gold: 0 }), { status: 201 }));
     await expect(guildAction({ op: 'donate', guildId: 'g1', bonus: 'sell', amount: 150_000 })).resolves.toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledWith('/api/guilds/g1/bonuses/sell/donations', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: 150_000 }),
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-api-version': '1' }, body: JSON.stringify({ amount: 150_000 }),
     });
   });
 
@@ -30,11 +30,11 @@ describe('guildAction — 보너스 기부', () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'g1', result: 'joined' }), { status: 201 }));
     await guildAction({ op: 'join', code: 'ABCD2345' });
     expect(fetchMock).toHaveBeenLastCalledWith('/api/guild-memberships', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'ABCD2345' }),
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-api-version': '1' }, body: JSON.stringify({ code: 'ABCD2345' }),
     });
     await guildAction({ op: 'join', code: 'ABCD2345', key: INVITE_KEY });
     expect(fetchMock).toHaveBeenLastCalledWith('/api/guild-memberships', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'ABCD2345', key: INVITE_KEY }),
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-api-version': '1' }, body: JSON.stringify({ code: 'ABCD2345', key: INVITE_KEY }),
     });
   });
 
@@ -42,7 +42,7 @@ describe('guildAction — 보너스 기부', () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ name: '새바다', gold: 0 }), { status: 200 }));
     await expect(guildAction({ op: 'rename', guildId: 'g1', name: '새바다' })).resolves.toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledWith('/api/guilds/g1/name', {
-      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: '새바다' }),
+      method: 'PUT', headers: { 'content-type': 'application/json', 'x-api-version': '1' }, body: JSON.stringify({ name: '새바다' }),
     });
   });
 
@@ -56,7 +56,9 @@ describe('guildAction — 보너스 기부', () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ gold: 400_000, recovered: 3, enhanceResetCount: 2 }), { status: 200 }));
     await expect(guildAction({ op: 'resetEnhancements', guildId: 'g1' }))
       .resolves.toEqual({ ok: true, gold: 400_000, recovered: 3, enhanceResetCount: 2 });
-    expect(fetchMock).toHaveBeenCalledWith('/api/guilds/g1/enhancements/reset', { method: 'POST' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/guilds/g1/enhancements/reset', {
+      method: 'POST', headers: { 'x-api-version': '1' },
+    });
   });
 
   it('GET /api/guilds/public은 검색어와 정렬을 쿼리로 싣고 joinMode를 포함한 목록을 돌려준다', async () => {
@@ -66,20 +68,22 @@ describe('guildAction — 보너스 기부', () => {
     ];
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ guilds }), { status: 200 }));
     await expect(readPublicGuilds({ q: ' 파도 ', sort: 'level' })).resolves.toEqual(guilds);
-    expect(fetchMock).toHaveBeenCalledWith('/api/guilds/public?q=%ED%8C%8C%EB%8F%84&sort=level');
+    expect(fetchMock).toHaveBeenCalledWith('/api/guilds/public?q=%ED%8C%8C%EB%8F%84&sort=level', {
+      headers: { 'x-api-version': '1' },
+    });
   });
 
   it('POST /api/guild-memberships { guildId }로 공개 길드에 바로 가입하거나 승인 가입 신청을 보낸다', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ id: 'g1', result: 'joined' }), { status: 201 }));
     await expect(guildAction({ op: 'joinPublic', guildId: 'g1' })).resolves.toEqual({ ok: true, result: 'joined' });
     expect(fetchMock).toHaveBeenLastCalledWith('/api/guild-memberships', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ guildId: 'g1' }),
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-api-version': '1' }, body: JSON.stringify({ guildId: 'g1' }),
     });
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ id: 'g2', result: 'requested' }), { status: 202 }));
     await expect(guildAction({ op: 'joinPublic', guildId: 'g2' })).resolves.toEqual({ ok: true, result: 'requested' });
     expect(fetchMock).toHaveBeenLastCalledWith('/api/guild-memberships', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ guildId: 'g2' }),
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-api-version': '1' }, body: JSON.stringify({ guildId: 'g2' }),
     });
   });
 
@@ -169,14 +173,14 @@ describe('초대 키 발급·목록·폐기', () => {
   it('GET /api/guilds/:id/invites는 유효 키 목록을 돌려준다', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ invites: [view] }), { status: 200 }));
     await expect(readGuildInviteKeys('g1')).resolves.toEqual([view]);
-    expect(fetchMock).toHaveBeenCalledWith('/api/guilds/g1/invites');
+    expect(fetchMock).toHaveBeenCalledWith('/api/guilds/g1/invites', { headers: { 'x-api-version': '1' } });
   });
 
   it('POST /api/guilds/:id/invites는 발급된 키 값을 돌려준다', async () => {
     const created = { id: view.id, key: INVITE_KEY, createdAt: view.createdAt, expiresAt: view.expiresAt };
     fetchMock.mockResolvedValue(new Response(JSON.stringify(created), { status: 201 }));
     await expect(createGuildInviteKey('g1')).resolves.toEqual({ ok: true, invite: created });
-    expect(fetchMock).toHaveBeenCalledWith('/api/guilds/g1/invites', { method: 'POST' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/guilds/g1/invites', { method: 'POST', headers: { 'x-api-version': '1' } });
   });
 
   it('발급 상한 409 invite-limit은 호출부가 구분할 수 있게 거절 값으로 돌려준다', async () => {
@@ -187,7 +191,7 @@ describe('초대 키 발급·목록·폐기', () => {
   it('DELETE /api/guilds/:id/invites/:inviteId는 폐기하고 오류 코드를 돌려준다', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ result: 'revoked' }), { status: 200 }));
     await expect(revokeGuildInviteKey('g1', view.id)).resolves.toEqual({ ok: true });
-    expect(fetchMock).toHaveBeenLastCalledWith(`/api/guilds/g1/invites/${view.id}`, { method: 'DELETE' });
+    expect(fetchMock).toHaveBeenLastCalledWith(`/api/guilds/g1/invites/${view.id}`, { method: 'DELETE', headers: { 'x-api-version': '1' } });
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'not-leader' }), { status: 403 }));
     await expect(revokeGuildInviteKey('g1', view.id)).resolves.toEqual({ ok: false, error: 'not-leader' });

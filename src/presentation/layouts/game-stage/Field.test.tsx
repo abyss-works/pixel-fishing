@@ -11,10 +11,21 @@ import type { SystemNoticeInput } from '../../../features/display/model/toastPol
 import * as soundEvents from '../../../features/sound/service/soundEvents';
 import { getFxDirective, resetFxPlayback } from '../../../features/display/service/fxPlayback';
 import * as liveService from '../../../features/live/service/useLive';
+import { createStopIdleDrainer } from '../../../features/away/service/idleDrain';
 import { resetKeyScopes } from '../../ui/hotkeys';
 
 const layout = vi.hoisted(() => ({ mobile: false }));
+const idleFlag = vi.hoisted(() => ({ enabled: false }));
 vi.mock('../useMobileLayout', () => ({ useMobileLayout: () => layout.mobile }));
+vi.mock('../../../features/away/service/useAwayReport', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../features/away/service/useAwayReport')>();
+  return {
+    ...actual,
+    get serverIdleAvailable() {
+      return idleFlag.enabled;
+    },
+  };
+});
 
 import Field from './Field';
 
@@ -32,6 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   layout.mobile = false;
+  idleFlag.enabled = false;
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -542,5 +554,175 @@ describe('Field 파워 부족 안내와 상태 띠 지속 표시', () => {
     } finally {
       slot.remove();
     }
+  });
+});
+
+describe('Field 방치 종료(stopIdle) 분할·잠금 재시도', () => {
+  it('stopIdle이 locked 경합 뒤 hasMore 분할 응답을 반환하면 끝까지 반복 호출한다', async () => {
+    idleFlag.enabled = true;
+    const stopResponses = [
+      { status: 'ok' as const, state: newState(), result: { type: 'idleSettled' as const, catches: 0, settledMs: 0, locked: true } },
+      { status: 'ok' as const, state: newState(), result: { type: 'idleSettled' as const, catches: 4000, settledMs: 600_000, hasMore: true } },
+      { status: 'ok' as const, state: newState(), result: { type: 'idleSettled' as const, catches: 500, settledMs: 120_000, hasMore: false } },
+    ];
+    let stopCalls = 0;
+    const dispatch = vi.fn().mockImplementation((action: { type: string }) => {
+      if (action.type === 'stopIdle') {
+        const next = stopResponses[stopCalls] ?? stopResponses[stopResponses.length - 1];
+        stopCalls += 1;
+        return Promise.resolve(next);
+      }
+      return { status: 'ok' as const, state: newState(), result: {} as never };
+    });
+
+    const { rerender } = render(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+      />,
+    );
+
+    // 낚시 시작(startIdle) 후 paused 전이로 낚시 취소(onIdleStop)
+    fireEvent.keyDown(document, { code: 'Space' });
+    rerender(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+        paused
+      />,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+
+    expect(stopCalls).toBe(3);
+  });
+
+  it('stopIdle 잠금 재시도 대기 중 언마운트되면 후속 호출을 중단한다', async () => {
+    idleFlag.enabled = true;
+    let stopCalls = 0;
+    const dispatch = vi.fn().mockImplementation((action: { type: string }) => {
+      if (action.type === 'stopIdle') {
+        stopCalls += 1;
+        return Promise.resolve({
+          status: 'ok' as const,
+          state: newState(),
+          result: { type: 'idleSettled' as const, catches: 0, settledMs: 0, locked: true },
+        });
+      }
+      return { status: 'ok' as const, state: newState(), result: {} as never };
+    });
+
+    const { rerender, unmount } = render(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+      />,
+    );
+
+    fireEvent.keyDown(document, { code: 'Space' });
+    rerender(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+        paused
+      />,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(stopCalls).toBe(1);
+
+    unmount();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(stopCalls).toBe(1);
+  });
+
+  it('외부 stopIdleDrainer를 주입하면 1차 슬라이스 진행 중 Field가 언마운트되어도 2차 슬라이스까지 중단 없이 완료된다', async () => {
+    idleFlag.enabled = true;
+    const drainer = createStopIdleDrainer();
+    let resolveFirst!: (res: unknown) => void;
+    let stopCalls = 0;
+    const dispatch = vi.fn().mockImplementation((action: { type: string }) => {
+      if (action.type === 'stopIdle') {
+        stopCalls += 1;
+        if (stopCalls === 1) {
+          return new Promise(resolve => { resolveFirst = resolve; });
+        }
+        return Promise.resolve({
+          status: 'ok' as const,
+          state: newState(),
+          result: { type: 'idleSettled' as const, catches: 500, settledMs: 120_000, hasMore: false },
+        });
+      }
+      return { status: 'ok' as const, state: newState(), result: {} as never };
+    });
+
+    const { rerender, unmount } = render(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+        stopIdleDrainer={drainer}
+      />,
+    );
+
+    fireEvent.keyDown(document, { code: 'Space' });
+    rerender(
+      <Field
+        region="village"
+        game={newState()}
+        dispatch={dispatch}
+        setToast={() => {}}
+        onScene={() => {}}
+        initialPos={POND_SHORE}
+        stopIdleDrainer={drainer}
+        paused
+      />,
+    );
+
+    expect(stopCalls).toBe(1);
+    expect(drainer.active).toBe(true);
+
+    // 1차 슬라이스 진행 중 Field 언마운트
+    unmount();
+    expect(drainer.active).toBe(true);
+
+    await act(async () => {
+      resolveFirst({
+        status: 'ok' as const,
+        state: newState(),
+        result: { type: 'idleSettled' as const, catches: 4000, settledMs: 600_000, hasMore: true },
+      });
+      await drainer.waitUntilIdle();
+    });
+
+    expect(stopCalls).toBe(2);
+    expect(drainer.active).toBe(false);
   });
 });

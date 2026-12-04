@@ -51,6 +51,7 @@ export type AcceptConsentError =
   | 'account-only'
   | 'unauthorized'
   | 'bad-request'
+  | 'outdated'
   | 'rate-limited'
   | 'network'
   | 'server'
@@ -673,7 +674,9 @@ export type AdminOpsAlertCode =
   | 'http-p95-high'
   | 'db-pool-pressure'
   | 'ws-abnormal-close'
-  | 'ws-upgrade-500';
+  | 'ws-upgrade-500'
+  | 'idle-settle-slow'
+  | 'idle-queue-backlog';
 
 /** 운영 임계 경보 한 건 */
 export interface AdminOpsAlert {
@@ -711,6 +714,19 @@ export interface AdminWsMetricsDayRow extends AdminWsMetricsCounts {
   day: string;
 }
 
+/** 방치 정산 관측 지표 요약(5분 롤링 윈도우) */
+export interface AdminIdleSettleMetrics {
+  runs: number;
+  maxDurationMs: number;
+  totalDurationMs: number;
+  totalCatches: number;
+  maxBagSize: number;
+  budgetSplits: number;
+  lockContentions: number;
+  pendingQueues: number;
+  pendingQueuesTruncated?: boolean;
+}
+
 /** 관리자 — 런타임·DB·HTTP·WebSocket 종합 운영 상태(Zero-PII) */
 export interface AdminOpsHealth {
   runtime: {
@@ -733,6 +749,7 @@ export interface AdminOpsHealth {
     summary: AdminWsMetricsCounts;
     daily: AdminWsMetricsDayRow[];
   };
+  idleSettle?: AdminIdleSettleMetrics;
   slowRequests: AdminSlowHttpRequest[];
   alerts: AdminOpsAlert[];
 }
@@ -993,7 +1010,7 @@ export type DevQaRequest =
   | { op: 'mail.clearMine' }
   | { op: 'codes.resetMine' }
   | { op: 'codes.createTest'; kind: 'coupon-active' | 'coupon-expired' | 'relief' }
-  | { op: 'events.manage'; kind: LiveEventKind; action: 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear' }
+  | { op: 'events.manage'; kind: LiveEventKind; action: 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear'; reuseActive?: boolean }
   | { op: 'rank.injectWeekly'; fame?: number; sellGold?: number; seedDummies?: boolean }
   | { op: 'live.notice'; mode: 'post' | 'clear'; text?: string }
   | { op: 'live.chat'; channel: 'global' | 'local' | 'guild'; text?: string; staff?: boolean }
@@ -1001,6 +1018,7 @@ export type DevQaRequest =
   | { op: 'live.staffBadge'; show: boolean }
   | { op: 'integrity.action'; mode: 'get' | 'set' | 'reset'; stage?: 0 | 1 | 2 }
   | { op: 'consent.reset' }
+  | { op: 'consent.grant' }
   | { op: 'daily.resetAll' };
 
 export type DevQaResponse =

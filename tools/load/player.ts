@@ -19,6 +19,7 @@ import { CAST_RANGE, WALK_SPEED } from '../../src/game/rules/balance';
 import { nextPositionMessage } from '../../src/features/live/model/live';
 import type { MyPosition, SentPosition } from '../../src/features/live/model/live';
 import type { SpotId } from '../../src/game/content/spots';
+import { API_CONTRACT_VERSION, API_VERSION_HEADER, LIVE_API_VERSION_PARAM } from '../../src/shared/lib/apiVersion';
 import type { MoveClock } from './clock';
 import { Downtime } from './downtime';
 import { guardedFetch } from './http';
@@ -122,7 +123,10 @@ export class Player {
   // ---------- 접속 ----------
 
   private async get(path: string): Promise<void> {
-    const res = await guardedFetch(`${this.world.origin}${path}`, { headers: { cookie: this.cookie }, signal: AbortSignal.timeout(ACTION_TIMEOUT_MS) });
+    const res = await guardedFetch(`${this.world.origin}${path}`, {
+      headers: { cookie: this.cookie, [API_VERSION_HEADER]: String(API_CONTRACT_VERSION) },
+      signal: AbortSignal.timeout(ACTION_TIMEOUT_MS),
+    });
     await res.body?.cancel();
   }
 
@@ -132,7 +136,11 @@ export class Player {
    */
   private openChannel(): Promise<Channel> {
     const { origin, buildId, clientVersion } = this.world;
-    const query = new URLSearchParams({ build: buildId, version: clientVersion });
+    const query = new URLSearchParams({
+      build: buildId,
+      version: clientVersion,
+      [LIVE_API_VERSION_PARAM]: String(API_CONTRACT_VERSION),
+    });
     const url = `${origin.replace(/^http/, 'ws')}${LIVE_PATH}?${query}`;
     return new Promise((resolve, reject) => {
       const started = performance.now();
@@ -259,7 +267,8 @@ export class Player {
         method: 'POST',
         headers: {
           'content-type': 'application/json', cookie: this.cookie, origin: this.world.origin,
-          'x-build-id': this.world.buildId, 'x-client-version': this.world.clientVersion, 'x-client-id': this.clientId,
+          'x-build-id': this.world.buildId, 'x-client-version': this.world.clientVersion,
+          [API_VERSION_HEADER]: String(API_CONTRACT_VERSION), 'x-client-id': this.clientId,
         },
         body: JSON.stringify(action),
         signal: AbortSignal.timeout(ACTION_TIMEOUT_MS),

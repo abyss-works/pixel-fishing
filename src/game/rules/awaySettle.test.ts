@@ -4,8 +4,9 @@ import { MAX_BOAT, boatAt } from '../content/boats';
 import { AUTO_ENERGY_BOAT, ENERGY_ITEM_IDS } from '../content/cooking';
 import { WALK_BAG_CAP, newState, overflowUids } from './logic';
 import type { FishInstance, GameState } from './logic';
-import { AWAY_SETTLE_EVENT_TYPE, summarizeAway } from './away';
-import { DEFAULT_MAX_IDLE_WINDOW_MS, settleIdleWindow } from './awaySettle';
+import { AWAY_SETTLE_EVENT_TYPE, mergeAwaySummaries, summarizeAway } from './away';
+import type { AwaySummary } from './away';
+import { DEFAULT_MAX_IDLE_WINDOW_MS, createSeededRng, settleIdleWindow } from './awaySettle';
 import { applyAction } from './actions';
 import type { IntegrityConfig } from './integrity';
 
@@ -405,7 +406,247 @@ describe('settleIdleWindow', () => {
     expect(unlockedIds(fastRes.events).size).toBeGreaterThan(0);
   });
 
-  it('20시간·가방 6,000마리 만재 방치 정산 벤치마크가 10,000ms 이내에 완료된다', async () => {
+  it('createSeededRng는 getState와 초기 상태 주입으로 난수 시퀀스를 동일하게 이어간다', () => {
+    const full = createSeededRng('rng-checkpoint-seed');
+    const firstPart = Array.from({ length: 17 }, () => full());
+    const savedState = full.getState();
+    const secondPart = Array.from({ length: 23 }, () => full());
+
+    const resumed = createSeededRng('rng-checkpoint-seed', savedState);
+    const resumedPart = Array.from({ length: 23 }, () => resumed());
+    expect(firstPart).toHaveLength(17);
+    expect(resumedPart).toEqual(secondPart);
+    expect(resumed.getState()).toBe(full.getState());
+  });
+
+  it('만재 가방 6,000마리(잠금·동점 포함) + 500캐치에서 고속 경로와 원형 applyAction 경로가 완전 동치다', async () => {
+    const bag: FishInstance[] = Array.from({ length: 6000 }, (_, i) => {
+      const fishId = i % 3 === 0 ? 'crucian' : i % 3 === 1 ? 'minnow' : 'carp';
+      return {
+        uid: `parity-${String(i).padStart(4, '0')}`,
+        fishId,
+        form: i % 20 === 0 ? 'variant' : 'normal',
+        // 의도적으로 동일 크기 동점을 다수 생성해 compareBlandness uid 타이브레이커 일치까지 검증한다
+        size: 15 + (i % 4),
+        caughtAt: '2026-10-16T00:00:00.000Z',
+        spot: 'pond',
+        judgment: 'auto',
+        locked: i < 200 || i % 250 === 0,
+      };
+    });
+    const state: GameState = {
+      ...newState(),
+      boat: MAX_BOAT,
+      autoLockOnCatch: true,
+      bag,
+      energyTargets: { pond: true, river: false },
+    };
+    const baseInput = {
+      state,
+      spotId: 'pond' as const,
+      fromMs: T_DAY_START,
+      toMs: T_DAY_START + 500 * 10_000,
+      seed: 'full-6000-parity',
+    };
+    const fastRes = await settleIdleWindow({
+      ...baseInput,
+      rules: { cycleMs: 10_000 },
+    });
+    const refRes = await settleIdleWindow({
+      ...baseInput,
+      rules: {
+        cycleMs: 10_000,
+        runCatch: (s, spot, deps) => applyAction(s, { type: 'catch', spot, judgment: 'auto' }, deps),
+      },
+    });
+    expect(fastRes.catches).toBe(500);
+    expect(fastRes.hasMore).toBe(false);
+    expect(fastRes.nextCatchIndex).toBe(500);
+    expect(fastRes.nextState).toEqual(refRes.nextState);
+    expect(fastRes.writes).toEqual(refRes.writes);
+    expect(fastRes.summary).toEqual(refRes.summary);
+    expect(fastRes.commitData).toEqual(refRes.commitData);
+  }, 20_000);
+
+  it('동일 20시간 구간을 maxCatches로 분할 재개하고 mergeAwaySummaries로 합치면 무분할 단일 실행과 완전 동치다', async () => {
+    const pondDex: GameState['dex'] = {};
+    for (const f of FISH.filter(x => x.spot === 'pond')) {
+      pondDex[f.id] = {
+        normal: { count: 10, maxSize: 30, first: '2026-10-15' },
+        variant: { count: 2, maxSize: 30, first: '2026-10-15' },
+      };
+    }
+    const bag: FishInstance[] = Array.from({ length: WALK_BAG_CAP }, (_, i) => mkBagFish(`split-${i}`, 'carp', 12 + (i % 10)));
+    const initialState: GameState = {
+      ...newState(),
+      boat: MAX_BOAT,
+      autoLockOnCatch: true,
+      dex: pondDex,
+      bag,
+      energyTargets: { pond: true },
+    };
+    const fromMs = T_DAY_START;
+    const toMs = fromMs + 20 * HOUR_MS;
+    const seed = 'split-20h-parity';
+
+    const single = await settleIdleWindow({
+      state: initialState,
+      spotId: 'pond',
+      fromMs,
+      toMs,
+      seed,
+      rules: { cycleMs: 7_500 },
+    });
+    expect(single.hasMore).toBe(false);
+    expect(single.catches).toBe(9600);
+
+    let cursorState = initialState;
+    let cursorMs = fromMs;
+    let rngState: number | undefined;
+    let catchIndex = 0;
+    let mergedSummary: AwaySummary | undefined;
+    let slices = 0;
+
+    while (true) {
+      const part = await settleIdleWindow({
+        state: cursorState,
+        spotId: 'pond',
+        fromMs: cursorMs,
+        toMs,
+        seed,
+        maxCatches: 2500,
+        rngState,
+        startCatchIndex: catchIndex,
+        rules: { cycleMs: 7_500 },
+      });
+      slices += 1;
+      expect(part.settledAtMs).toBeGreaterThan(cursorMs);
+      mergedSummary = mergeAwaySummaries(mergedSummary, part.summary);
+      cursorState = part.nextState;
+      cursorMs = part.settledAtMs;
+      rngState = part.nextRngState;
+      catchIndex = part.nextCatchIndex;
+      if (!part.hasMore) break;
+    }
+
+    expect(slices).toBe(4);
+    expect(cursorMs).toBe(single.settledAtMs);
+    expect(catchIndex).toBe(single.nextCatchIndex);
+    expect(rngState).toBe(single.nextRngState);
+    expect(cursorState).toEqual(single.nextState);
+    expect(mergedSummary).toEqual(single.summary);
+  }, 20_000);
+
+  it('도감이 비어 있는 초기 상태에서 분할 정산 시 슬라이스 1 최초 발견 어종의 슬라이스 2 최대 크기가 단일 실행과 완전 동치다', async () => {
+    const initialState: GameState = {
+      ...newState(),
+      dex: {},
+    };
+    const fromMs = T_DAY_START;
+    const toMs = fromMs + 40 * 10_000;
+    const seed = 'split-empty-dex-maxsize-parity';
+
+    const single = await settleIdleWindow({
+      state: initialState,
+      spotId: 'pond',
+      fromMs,
+      toMs,
+      seed,
+      rules: { cycleMs: 10_000 },
+    });
+    expect(single.catches).toBe(40);
+    expect(single.summary.newFish.length).toBeGreaterThan(0);
+
+    let cursorState = initialState;
+    let cursorMs = fromMs;
+    let rngState: number | undefined;
+    let catchIndex = 0;
+    let mergedSummary: AwaySummary | undefined;
+    const compactEvents: { type: typeof AWAY_SETTLE_EVENT_TYPE; at: string; payload: typeof single.compactEvent }[] = [];
+    let slices = 0;
+
+    while (true) {
+      const part = await settleIdleWindow({
+        state: cursorState,
+        spotId: 'pond',
+        fromMs: cursorMs,
+        toMs,
+        seed,
+        maxCatches: 10,
+        rngState,
+        startCatchIndex: catchIndex,
+        rules: { cycleMs: 10_000 },
+      });
+      slices += 1;
+      mergedSummary = mergeAwaySummaries(mergedSummary, part.summary);
+      compactEvents.push({ type: AWAY_SETTLE_EVENT_TYPE, at: part.summary.to, payload: part.compactEvent });
+      cursorState = part.nextState;
+      cursorMs = part.settledAtMs;
+      rngState = part.nextRngState;
+      catchIndex = part.nextCatchIndex;
+      if (!part.hasMore) break;
+    }
+
+    expect(slices).toBe(4);
+    expect(mergedSummary).toEqual(single.summary);
+
+    const restoredFromCompact = summarizeAway(compactEvents, {
+      from: single.summary.from,
+      to: single.summary.to,
+      awayMs: single.summary.awayMs,
+    });
+    expect(restoredFromCompact).toEqual(single.summary);
+
+    // 실제로 슬라이스 1에서 최초 발견된 어종 중 슬라이스 2 이후 더 큰 크기가 갱신된 항목이 존재함을 확인한다
+    const slice1 = await settleIdleWindow({
+      state: initialState,
+      spotId: 'pond',
+      fromMs,
+      toMs,
+      seed,
+      maxCatches: 10,
+      rules: { cycleMs: 10_000 },
+    });
+    const grewInLaterSlice = slice1.summary.newFish.some(nf => {
+      const finalNf = single.summary.newFish.find(x => x.fishId === nf.fishId && x.form === nf.form);
+      return finalNf !== undefined && finalNf.maxSize > nf.maxSize;
+    });
+    expect(grewInLaterSlice).toBe(true);
+  });
+
+  it('budgetMs 예산 초과 시 최소 1캐치 처리 후 체크포인트로 중단하고 재개 시 남은 구간을 완결한다', async () => {
+    const initialState = newState();
+    const fromMs = T_DAY_START;
+    const toMs = fromMs + 60_000;
+    const first = await settleIdleWindow({
+      state: initialState,
+      spotId: 'pond',
+      fromMs,
+      toMs,
+      seed: 'budget-ms-check',
+      budgetMs: 0.0001,
+      rules: { cycleMs: 10_000 },
+    });
+    expect(first.catches).toBeGreaterThanOrEqual(1);
+    expect(first.hasMore).toBe(true);
+    expect(first.settledAtMs).toBe(fromMs + first.catches * 10_000);
+
+    const rest = await settleIdleWindow({
+      state: first.nextState,
+      spotId: 'pond',
+      fromMs: first.settledAtMs,
+      toMs,
+      seed: 'budget-ms-check',
+      rngState: first.nextRngState,
+      startCatchIndex: first.nextCatchIndex,
+      rules: { cycleMs: 10_000 },
+    });
+    expect(rest.hasMore).toBe(false);
+    expect(first.catches + rest.catches).toBe(6);
+    expect(rest.settledAtMs).toBe(toMs);
+  });
+
+  it('20시간·가방 6,000마리 만재 방치 정산 벤치마크가 3,000ms 이내에 완료된다', async () => {
     const bag: FishInstance[] = Array.from({ length: 6000 }, (_, i) => ({
       uid: `bench-${i}`,
       fishId: i % 2 === 0 ? 'crucian' : 'minnow',
@@ -434,6 +675,7 @@ describe('settleIdleWindow', () => {
     });
     const elapsedMs = performance.now() - t0;
     expect(res.catches).toBe(9600);
-    expect(elapsedMs).toBeLessThan(10_000);
+    expect(res.hasMore).toBe(false);
+    expect(elapsedMs).toBeLessThan(3_000);
   }, 20_000);
 });

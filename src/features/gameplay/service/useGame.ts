@@ -602,11 +602,13 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
         setConsentPrompt({ consent: latest, mismatch: true, error: null, busy: false });
         return;
       }
-      const errorMsg = res.code === 'rate-limited'
-        ? '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.'
-        : res.code === 'account-only'
-          ? '로그인 상태를 확인한 뒤 다시 시도해 주세요.'
-          : '이용약관 동의를 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+      const errorMsg = res.code === 'outdated'
+        ? '새 버전이 배포되었어요. 새로고침한 뒤 다시 시도해 주세요.'
+        : res.code === 'rate-limited'
+          ? '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.'
+          : res.code === 'account-only'
+            ? '로그인 상태를 확인한 뒤 다시 시도해 주세요.'
+            : '이용약관 동의를 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
       setConsentPrompt(p => ({ ...p, busy: false, error: errorMsg }));
     } catch {
       setConsentPrompt(p => ({ ...p, busy: false, error: '이용약관 동의를 처리하지 못했어요. 연결을 확인해 주세요.' }));

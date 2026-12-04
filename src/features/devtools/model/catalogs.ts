@@ -478,15 +478,15 @@ export const DEV_ACHIEVEMENTS: readonly DevAchievementCatalogItem[] = ACHIEVEMEN
 
 /** 주요 업적 카운터 키 목록 */
 export const DEV_ACHIEVEMENT_COUNTER_KEYS: readonly DevAchievementCounterItem[] = [
-  ...ACHIEVEMENT_COUNTER_KEYS.map(key => ({ key, label: `기본 · ${key}` })),
-  { key: 'manual.total', label: '수동 · 전체 포획 (manual.total)' },
-  { key: 'manual.legendary.total', label: '수동 · 전설 포획 (manual.legendary.total)' },
-  { key: 'manual.variant.total', label: '수동 · 돌연변이 포획 (manual.variant.total)' },
+  ...ACHIEVEMENT_COUNTER_KEYS.map(key => ({ key, label: `기본 / ${key}` })),
+  { key: 'manual.total', label: '수동 / 전체 포획 (manual.total)' },
+  { key: 'manual.legendary.total', label: '수동 / 전설 포획 (manual.legendary.total)' },
+  { key: 'manual.variant.total', label: '수동 / 돌연변이 포획 (manual.variant.total)' },
   ...ZONE_IDS.flatMap(z => {
     const label = zoneById(z)?.shortName ?? z;
     return [
-      { key: `manual.total.${z}`, label: `수동 구역 · ${label} 전체` },
-      { key: `manual.variant.${z}`, label: `수동 구역 · ${label} 변이` },
+      { key: `manual.total.${z}`, label: `수동 구역 / ${label} 전체` },
+      { key: `manual.variant.${z}`, label: `수동 구역 / ${label} 변이` },
     ];
   }),
 ];
@@ -530,9 +530,9 @@ export const FAME_BONUS_TIERS: readonly FameBonusTier[] = (() => {
 const SPOT_BY_ID = new Map(DEV_SPOTS.map(s => [s.id, s] as const));
 
 function summarizePowerZones(diff: number, zones: PowerZone): string {
-  if (diff < 0) return `미달 (${diff}) · 일반 가중치 ×${zones.mult}`;
-  if (diff === 0) return '딱렙 · 존 없음 (기준 충족)';
-  if (zones.red > 0) return `GOOD ${zones.yellow}% · PERFECT ${zones.red}%`;
+  if (diff < 0) return `미달 (${diff}) / 일반 가중치 ×${zones.mult}`;
+  if (diff === 0) return '딱렙 / 존 없음 (기준 충족)';
+  if (zones.red > 0) return `GOOD ${zones.yellow}% / PERFECT ${zones.red}%`;
   return `GOOD ${zones.yellow}%`;
 }
 

@@ -17,7 +17,7 @@ export type GuestVerdict = 'ok' | 'account-only' | 'guest-village-only';
 // 미끼 환불 안내 닫기는 이관이 게스트의 골드에도 환불을 더했으므로 게스트도 영수증을 지울 수 있어야 한다
 const OPEN = new Set<GameAction['type']>([
   'boot', 'sell', 'upgradeRod', 'buyBoat', 'seeTutorial', 'setLocked', 'autoLock', 'setAutoLockOnCatch',
-  'dismissBaitRefund', 'eat', 'usePotion',
+  'dismissBaitRefund', 'eat', 'usePotion', 'stopIdle', 'settleIdle',
 ]);
 // 개발 명령·이사 코드·쿠폰 사용(출항준비 및 선착순 제한 없는 동적 쿠폰)은 서버의 환경·소유자·동적 쿠폰 상한 판정이 따로 정한다
 const GATED_ELSEWHERE = new Set<GameAction['type']>(['debug', 'debugBatch', 'debugSnapshot', 'import', 'redeemCoupon']);
@@ -35,7 +35,9 @@ const inVillage = (to: unknown): boolean => {
 export function guestActionVerdict(action: GameAction): GuestVerdict {
   if (OPEN.has(action.type) || GATED_ELSEWHERE.has(action.type)) return 'ok';
   if (action.type === 'travel') return inVillage(action.to) ? 'ok' : 'guest-village-only';
-  if (action.type === 'catch') return spotById(action.spot)?.region === 'village' ? 'ok' : 'guest-village-only';
+  if (action.type === 'catch' || action.type === 'startIdle') {
+    return spotById(action.spot)?.region === 'village' ? 'ok' : 'guest-village-only';
+  }
   return 'account-only';
 }
 

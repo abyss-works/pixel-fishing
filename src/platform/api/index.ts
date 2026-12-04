@@ -42,7 +42,7 @@ export {
   readPublicGuilds, guildAction, takeGuildInviteLanding,
 } from '../adapters/guild';
 export { readPlayer, searchPlayers } from '../adapters/player';
-export { readAwayReport, watchAway } from '../adapters/away';
+export { readAwayReport, restoreAwayLeft, watchAway } from '../adapters/away';
 export { readLastPosition } from '../adapters/position';
 export { ConsentRequiredError, isConsentRequiredError, subscribeConsentRequired } from '../adapters/requestFailure';
 export { markWindowClaim } from '../adapters/clientWindow';

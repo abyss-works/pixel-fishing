@@ -578,12 +578,24 @@ describe('HttpGameGateway의 오류·거부 응답 처리', () => {
     expect((err as AppError).context).toEqual({ action: 'buyBoat' });
   });
 
-  it('426 응답은 outdated 실패와 서버 버전 문맥을 던진다', async () => {
-    vi.stubGlobal('fetch', async () => json({ error: 'version-mismatch', server: '1.2.3' }, 426));
-    const err = await new HttpGameGateway().dispatch({ type: 'buyBoat' }).catch(e => e);
-    expect(err).toBeInstanceOf(AppError);
-    expect((err as AppError).kind).toBe('outdated');
-    expect((err as AppError).context).toEqual({ server: '1.2.3' });
+  it('426 응답(api_version_unsupported·client_upgrade_required)은 outdated 실패와 서버 버전 문맥을 던진다', async () => {
+    vi.stubGlobal('fetch', async () => json({ error: 'api_version_unsupported', minApiVersion: 2, currentApiVersion: 2, server: '1.2.3' }, 426));
+    const err1 = await new HttpGameGateway().dispatch({ type: 'buyBoat' }).catch(e => e);
+    expect(err1).toBeInstanceOf(AppError);
+    expect((err1 as AppError).kind).toBe('outdated');
+    expect((err1 as AppError).context).toEqual({ server: '1.2.3' });
+
+    vi.stubGlobal('fetch', async () => json({ error: 'client_upgrade_required', version: '1.2.4', server: '1.2.4' }, 426));
+    const err2 = await new HttpGameGateway().dispatch({ type: 'buyBoat' }).catch(e => e);
+    expect(err2).toBeInstanceOf(AppError);
+    expect((err2 as AppError).kind).toBe('outdated');
+    expect((err2 as AppError).context).toEqual({ server: '1.2.4' });
+
+    vi.stubGlobal('fetch', async () => json({ error: 'client_upgrade_required', version: '1.2.5' }, 426));
+    const err3 = await new HttpGameGateway().dispatch({ type: 'buyBoat' }).catch(e => e);
+    expect(err3).toBeInstanceOf(AppError);
+    expect((err3 as AppError).kind).toBe('outdated');
+    expect((err3 as AppError).context).toEqual({ server: '1.2.5' });
   });
 
   it('401 응답은 unauthorized 실패를 던진다', async () => {
@@ -684,8 +696,10 @@ describe('HttpGameGateway의 창 식별자와 인계 요청', () => {
     await new HttpGameGateway().dispatch({ type: 'boot' });
     await new HttpGameGateway().dispatch({ type: 'boot' });
 
+    expect(sent[0]['x-api-version']).toBe('1');
     expect(sent[0]['x-client-id']).toBe('11111111-1111-4111-8111-111111111111');
     expect(sent[0]['x-claim-window']).toBe('1');
+    expect(sent[1]['x-api-version']).toBe('1');
     expect(sent[1]['x-client-id']).toBe('11111111-1111-4111-8111-111111111111');
     expect(sent[1]['x-claim-window']).toBeUndefined();
   });

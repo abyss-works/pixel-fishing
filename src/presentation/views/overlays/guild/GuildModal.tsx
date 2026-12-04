@@ -5,6 +5,7 @@ import {
   GUILD_LEVEL_HELP, enhancePoolSummary, growthBar, guildErrorText, splitMembers,
 } from '../../../../features/guild/model/guild';
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
+import type { AccountLockState } from '../../../../features/display/model/menuLock';
 import type { GuildConfirm, GuildInfo, GuildOp } from '../../../../features/guild/model/guild';
 import { useGuild } from '../../../../features/guild/service/useGuild';
 import Button from '../../../ui/Button';
@@ -36,11 +37,13 @@ import type { GuildAsk, GuildPartProps } from './guildProps';
 // 길드 스킬 값은 서버가 판정해 적용한다. 이 창은 서버가 보낸 값을 보여 주고 요청을 보내기만 한다.
 // 창 자체는 스크롤하지 않는다. 넘치는 내용은 탭 본문 안에서만 굴린다.
 
-export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, onClose, onRetry }: {
+export default function GuildModal({ gold, artifacts, accountState = 'account', setToast, onGoldChanged, onClose, onRetry }: {
   /** 내 골드 — 이름 바꾸기 비용을 낼 수 있는지 보인다 */
   gold: number;
   /** 보유 유물 - 오늘 기여 상한이 네임드 토벌 하루 횟수 가산을 반영한다 */
   artifacts: ArtifactHolder;
+  /** 계정 연결 상태 — 정식 계정이 아닐 때는 서버 조회를 비활성화한다 */
+  accountState?: AccountLockState;
   setToast: Notify;
   /** 기부로 골드가 바뀐 뒤 게임 상태를 다시 읽는다 */
   onGoldChanged: () => Promise<void> | void;
@@ -48,7 +51,8 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
   /** 조회 실패 시 다시 시도 콜백 */
   onRetry?: () => void;
 }) {
-  const { guild, request, loading, failed, you, act, refresh } = useGuild(true, true);
+  const isAccount = accountState === 'account';
+  const { guild, request, loading, failed, you, act, refresh } = useGuild(isAccount, isAccount);
   const retryGuild = onRetry ?? refresh;
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<GuildConfirm | null>(null);
@@ -95,8 +99,14 @@ export default function GuildModal({ gold, artifacts, setToast, onGoldChanged, o
     }
   };
 
-  const inGuild = Boolean(guild && you);
-  const body = loading
+  const inGuild = isAccount && Boolean(guild && you);
+  const body = !isAccount
+    ? (
+      <div className="flex h-40 items-center justify-center text-center">
+        <Note>정식 계정으로 로그인하면 길드를 이용할 수 있어요.</Note>
+      </div>
+    )
+    : loading
     ? (
       <div className="flex h-40 items-center justify-center">
         <Note>길드 정보를 불러오는 중이에요.</Note>
@@ -181,7 +191,7 @@ function GuildView({ ask, dialogHost, gold, artifacts, onGoldChanged, onResetEnh
           </div>
         </>
       ) : (
-        <GuildListView myGuildId={part.guild.id} />
+        <GuildListView myGuildId={part.guild.id} enabled />
       )}
     </div>
   );
