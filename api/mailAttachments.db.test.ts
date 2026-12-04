@@ -12,6 +12,7 @@ import {
 import type { ActionEnv } from './_dbTest/actionHarness.js';
 import { deleteOwnAccount } from './_data/account.js';
 import { loadEventsSnapshot } from './_data/events.js';
+import { linkMailAttachment, purgeOrphanMailAttachments } from './_data/mailAttachments.js';
 import { listMails, recentSentMails } from './_data/mailbox.js';
 import { database } from './_db/client.js';
 import adminHandler from './admin.js';
@@ -19,6 +20,7 @@ import {
   adminReadMailAttachmentHandler,
   adminUploadMailAttachmentHandler,
   playerMailAttachmentHandler,
+  requireAdminMailAttachmentAuth,
 } from './mailAttachments.js';
 
 const ADMIN = testUid(961);
@@ -28,16 +30,26 @@ const WINNER_B = testUid(964);
 const OUTSIDER = testUid(965);
 const LEAVER = testUid(966);
 
+// 최소 유효 PNG(45B: 시그니처 + IHDR + IEND)
 const PNG_SAMPLE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
   0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00,
+  0x90, 0x77, 0x53, 0xde,
+  0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44,
+  0xae, 0x42, 0x60, 0x82,
 ]);
+// 최소 유효 JPEG(22B: SOI + JFIF APP0 + EOI)
 const JPEG_SAMPLE = Buffer.from([
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+  0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+  0xff, 0xd9,
 ]);
+// 최소 유효 WebP(20B: RIFF + 길이 12 + WEBP + VP8 청크 헤더)
 const WEBP_SAMPLE = Buffer.from([
-  0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00,
+  0x52, 0x49, 0x46, 0x46, 0x0c, 0x00, 0x00, 0x00,
   0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20,
+  0x00, 0x00, 0x00, 0x00,
 ]);
 
 interface HandlerResult {
@@ -147,6 +159,13 @@ describe('우편 기프티콘 이미지 선업로드·발송·권한 보호 조�
     expect(await callUpload(userToken(ADMIN), Buffer.from('<svg></svg>'), { contentType: 'image/png', filename: 'x.svg' })).toMatchObject({
       status: 415, jsonBody: { error: 'unsupported-media-type' },
     });
+    // 잘린 PNG/JPEG/WebP도 415로 거부
+    expect(await callUpload(userToken(ADMIN), PNG_SAMPLE.subarray(0, 16), { contentType: 'image/png', filename: 'trunc.png' })).toMatchObject({
+      status: 415, jsonBody: { error: 'unsupported-media-type' },
+    });
+    expect(await callUpload(userToken(ADMIN), JPEG_SAMPLE.subarray(0, 12), { contentType: 'image/jpeg', filename: 'trunc.jpg' })).toMatchObject({
+      status: 415, jsonBody: { error: 'unsupported-media-type' },
+    });
     expect(await callUpload(userToken(ADMIN), PNG_SAMPLE, { contentType: 'image/jpeg', filename: 'x.jpg' })).toMatchObject({
       status: 400, jsonBody: { error: 'mime-mismatch' },
     });
@@ -239,6 +258,9 @@ describe('우편 기프티콘 이미지 선업로드·발송·권한 보호 조�
     expect(downloadRead.status).toBe(200);
     expect(downloadRead.headers['content-disposition']).toContain('attachment;');
     expect(downloadRead.headers['content-disposition']).toContain(`filename*=UTF-8''${encodeURIComponent('치킨 기프티콘.jpg')}`);
+
+    // 비인증(세션 없음) 플레이어 조회 → 401
+    expect(await callPlayerRead(null, att.id)).toMatchObject({ status: 401, jsonBody: { error: 'unauthorized' } });
 
     // 타인 IDOR 조회 → 404
     expect(await callPlayerRead(userToken(OUTSIDER), att.id)).toMatchObject({ status: 404, jsonBody: { error: 'not-found' } });
@@ -421,5 +443,160 @@ describe('이벤트 추첨 당첨자별 1:1 기프티콘 사진 첨부 및 스�
     expect(myDrawB?.imageAttachment?.id).toBe(attDraw.id);
     const snapOut = await loadEventsSnapshot(database().db, OUTSIDER, false);
     expect(snapOut.drawById['ev-att-draw']?.imageAttachment).toBeNull();
+  });
+});
+
+describe('첨부 업로드 선행 인증·동시 발송 경합·24시간 만료·고아 정리 안전성', () => {
+  it('requireAdminMailAttachmentAuth가 raw 버퍼링 전에 비인증(401)·비관리자(403)를 차단하고 관리자만 통과시킨다', async () => {
+    const runGuard = (token: string | null): Promise<{ nextCalled: boolean; out: HandlerResult; locals: Record<string, unknown> }> =>
+      new Promise(resolve => {
+        const { res, out } = makeRes();
+        const locals: Record<string, unknown> = {};
+        res.locals = locals;
+        let nextCalled = false;
+        const origJson = res.json as (b: unknown) => void;
+        res.json = (b: unknown) => {
+          origJson(b);
+          resolve({ nextCalled, out, locals });
+        };
+        requireAdminMailAttachmentAuth(
+          { method: 'POST', url: '/api/admin/mail-attachments', headers: adminSessionHeaders(token) } as never,
+          res as never,
+          () => {
+            nextCalled = true;
+            resolve({ nextCalled, out, locals });
+          },
+        );
+      });
+
+    const unauth = await runGuard(null);
+    expect(unauth.nextCalled).toBe(false);
+    expect(unauth.out).toMatchObject({ status: 401, jsonBody: { error: 'unauthorized' } });
+
+    const nonAdmin = await runGuard(userToken(WINNER_A));
+    expect(nonAdmin.nextCalled).toBe(false);
+    expect(nonAdmin.out).toMatchObject({ status: 403, jsonBody: { error: 'forbidden' } });
+
+    const okAdmin = await runGuard(userToken(ADMIN));
+    expect(okAdmin.nextCalled).toBe(true);
+    expect(okAdmin.locals.adminAttachmentUid).toBe(ADMIN);
+  });
+
+  it('동일 attachmentId로 동시 2건 발송 시 정확히 1건만 성공하고 패배 1건은 409로 메일·멱등성 행이 완전 롤백된다', async () => {
+    const up = await callUpload(userToken(ADMIN), PNG_SAMPLE, { contentType: 'image/png', filename: 'race.png' });
+    expect(up.status).toBe(201);
+    const attId = (up.jsonBody as { id: string }).id;
+
+    const key1 = `idem-att-race-1-${Date.now()}`;
+    const key2 = `idem-att-race-2-${Date.now()}`;
+    const [r1, r2] = await Promise.all([
+      callAdminPost('mail', {
+        op: 'send',
+        request: {
+          title: '동시 경합 1',
+          body: '본문 1',
+          idempotencyKey: key1,
+          target: { kind: 'users', recipients: [{ userId: WINNER_A, gold: 0 }] },
+          attachmentId: attId,
+        },
+      }),
+      callAdminPost('mail', {
+        op: 'send',
+        request: {
+          title: '동시 경합 2',
+          body: '본문 2',
+          idempotencyKey: key2,
+          target: { kind: 'users', recipients: [{ userId: WINNER_B, gold: 0 }] },
+          attachmentId: attId,
+        },
+      }),
+    ]);
+
+    const results = [
+      { key: key1, title: '동시 경합 1', res: r1 },
+      { key: key2, title: '동시 경합 2', res: r2 },
+    ];
+    const winners = results.filter(x => x.res.status === 200);
+    const losers = results.filter(x => x.res.status === 409);
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(1);
+    expect(winners[0].res.jsonBody).toMatchObject({ problems: [], sent: 1 });
+    expect(losers[0].res.jsonBody).toEqual({ error: 'invalid-attachment' });
+
+    // 패배한 요청의 우편 행과 멱등성 행이 모두 롤백되었는지 검증
+    const loserMails = await env.client.query(
+      `select 1 from public.mails where title = $1`,
+      [losers[0].title],
+    );
+    expect(loserMails.rowCount).toBe(0);
+
+    const idemRows = await env.client.query<{ key: string }>(
+      `select key from public.admin_mail_idempotency where key in ($1, $2)`,
+      [key1, key2],
+    );
+    expect(idemRows.rows.map(r => r.key)).toEqual([winners[0].key]);
+  });
+
+  it('24시간 만료 경계(직전 허용/경과 거부)와 linkMailAttachment 직후 고아 정리 안전성을 보장한다', async () => {
+    // 23시간 59분 전 미연결 첨부 → 관리자 조회·발송 연결 모두 허용
+    const { rows: [almostExpired] } = await env.client.query<{ id: string }>(`
+      insert into public.mail_attachments (mime_type, filename, size_bytes, data, uploaded_by, created_at)
+      values ('image/png', 'almost.png', $1, $2, $3, now() - interval '23 hours 59 minutes')
+      returning id::text as id
+    `, [PNG_SAMPLE.length, PNG_SAMPLE, ADMIN]);
+
+    // 24시간 1분 전 미연결 첨부 → 관리자 조회(404)·발송 연결(409) 모두 거부
+    const { rows: [expired] } = await env.client.query<{ id: string }>(`
+      insert into public.mail_attachments (mime_type, filename, size_bytes, data, uploaded_by, created_at)
+      values ('image/png', 'expired.png', $1, $2, $3, now() - interval '24 hours 1 minute')
+      returning id::text as id
+    `, [PNG_SAMPLE.length, PNG_SAMPLE, ADMIN]);
+
+    expect((await callAdminRead(userToken(ADMIN), almostExpired.id)).status).toBe(200);
+    expect(await callAdminRead(userToken(ADMIN), expired.id)).toMatchObject({
+      status: 404, jsonBody: { error: 'not-found' },
+    });
+
+    const expiredSend = await callAdminPost('mail', {
+      op: 'send',
+      request: {
+        title: '만료 첨부 발송',
+        body: '거부되어야 함',
+        target: { kind: 'users', recipients: [{ userId: WINNER_B, gold: 0 }] },
+        attachmentId: expired.id,
+      },
+    });
+    expect(expiredSend).toMatchObject({ status: 409, jsonBody: { error: 'invalid-attachment' } });
+
+    // 직전 첨부는 발송 연결 성공
+    const okSend = await callAdminPost('mail', {
+      op: 'send',
+      request: {
+        title: '만료 직전 첨부 발송',
+        body: '허용되어야 함',
+        target: { kind: 'users', recipients: [{ userId: WINNER_B, gold: 0 }] },
+        attachmentId: almostExpired.id,
+      },
+    });
+    expect(okSend).toMatchObject({ status: 200, jsonBody: { problems: [], sent: 1 } });
+
+    // 연결 완료된 첨부는 24시간이 지나도 관리자 이력 조회(200)가 가능하고, 고아 정리에 삭제되지 않는다
+    const futureISO = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    await purgeOrphanMailAttachments(database().db, futureISO);
+    const stillExists = await env.client.query<{ mail_id: number | null }>(
+      `select mail_id from public.mail_attachments where id = $1::uuid`,
+      [almostExpired.id],
+    );
+    expect(stillExists.rowCount).toBe(1);
+    expect(stillExists.rows[0].mail_id).not.toBeNull();
+
+    // linkMailAttachment 직접 호출도 24시간 경과 행을 거부함을 확인
+    const { rows: [directExpired] } = await env.client.query<{ id: string }>(`
+      insert into public.mail_attachments (mime_type, filename, size_bytes, data, uploaded_by, created_at)
+      values ('image/png', 'direct-exp.png', $1, $2, $3, now() - interval '25 hours')
+      returning id::text as id
+    `, [PNG_SAMPLE.length, PNG_SAMPLE, ADMIN]);
+    const linked = await linkMailAttachment(database().db, directExpired.id, stillExists.rows[0].mail_id!);
+    expect(linked).toBeNull();
   });
 });

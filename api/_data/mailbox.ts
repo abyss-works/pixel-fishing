@@ -774,7 +774,7 @@ async function runSend(db: Executor, req: MailRequest, nowISO: string): Promise<
   if (req.attachmentId !== undefined) {
     const ids = await sendMailsReturningIds(db, draft, nowISO);
     if (ids.length !== 1) throw new AttachmentLinkError();
-    const linked = await linkMailAttachment(db, req.attachmentId, ids[0]);
+    const linked = await linkMailAttachment(db, req.attachmentId, ids[0], nowISO);
     if (!linked) throw new AttachmentLinkError();
     return { problems: [], preview, sent: ids.length };
   }

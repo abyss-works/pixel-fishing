@@ -9,6 +9,7 @@ import {
   adminReadMailAttachmentHandler,
   adminUploadMailAttachmentHandler,
   mailAttachmentRawErrorHandler,
+  requireAdminMailAttachmentAuth,
 } from '../mailAttachments.js';
 import { adminAuth } from '../_auth/session.js';
 import { flushHttpMetrics } from '../_data/httpMetrics.js';
@@ -107,6 +108,7 @@ app.get('/api/admin/auth/callback/google', toNodeHandler(adminAuth()));
 
 app.post(
   '/api/admin/mail-attachments',
+  requireAdminMailAttachmentAuth,
   express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '2mb' }),
   mailAttachmentRawErrorHandler,
   (req: Request, res: Response) => { void adminUploadMailAttachmentHandler(req as never, res as never); },

@@ -1,6 +1,6 @@
 // 우편 기프티콘 이미지 첨부 HTTP 핸들러 — 플레이어 본인 인증 보호 조회와 관리자 선업로드·미리보기 조회를 맡는다.
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ErrorRequestHandler } from 'express';
+import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { adminSessionUid, sessionOf } from './_auth/session.js';
 import { adminMember } from './_data/admin.js';
 import {
@@ -24,6 +24,7 @@ type Req = IncomingMessage & {
 type Res = ServerResponse & {
   status: (code: number) => Res;
   json: (body: unknown) => void;
+  locals?: Record<string, unknown>;
 };
 
 const ADMIN_ATTACHMENT_RESOURCE = '/api/admin/mail-attachments';
@@ -109,19 +110,38 @@ export async function playerMailAttachmentHandler(req: Req, res: Res): Promise<v
   });
 }
 
+async function authenticateAdminAttachment(req: Req): Promise<string> {
+  if (!process.env.DATABASE_URL) throw new ApiError(500, 'server-config');
+  const uid = await adminSessionUid(req.headers);
+  if (!uid) throw new ApiError(401, 'unauthorized');
+
+  const { db } = database();
+  const member = await runDb('db-read', () => adminMember(db, uid));
+  if (!member || !canAccessResource(member.role, ADMIN_ATTACHMENT_RESOURCE)) {
+    throw new ApiError(403, 'forbidden');
+  }
+  return uid;
+}
+
+/**
+ * 관리자 첨부 업로드 선행 인증·권한 가드 미들웨어.
+ * raw 본문 버퍼링 전에 배치해 비인증(401)·비관리자(403) 요청이 2MB 본문을 적재하기 전에 즉시 거부되게 한다.
+ */
+export const requireAdminMailAttachmentAuth: RequestHandler = (req, res, next) => {
+  void handleErrors(res as unknown as Res, async () => {
+    const uid = await authenticateAdminAttachment(req as unknown as Req);
+    res.locals.adminAttachmentUid = uid;
+    next();
+  });
+};
+
 /** 관리자 우편 기프티콘 이미지 선업로드(POST /api/admin/mail-attachments) */
 export async function adminUploadMailAttachmentHandler(req: Req, res: Res): Promise<void> {
   await handleErrors(res, async () => {
     if (req.method !== 'POST') throw new ApiError(405, 'method-not-allowed');
-    if (!process.env.DATABASE_URL) throw new ApiError(500, 'server-config');
-    const uid = await adminSessionUid(req.headers);
-    if (!uid) throw new ApiError(401, 'unauthorized');
-
-    const { db } = database();
-    const member = await runDb('db-read', () => adminMember(db, uid));
-    if (!member || !canAccessResource(member.role, ADMIN_ATTACHMENT_RESOURCE)) {
-      throw new ApiError(403, 'forbidden');
-    }
+    const verifiedUid = typeof res.locals?.adminAttachmentUid === 'string' && res.locals.adminAttachmentUid.length > 0
+      ? res.locals.adminAttachmentUid
+      : await authenticateAdminAttachment(req);
 
     if (!Buffer.isBuffer(req.body)) {
       throw new ApiError(415, 'unsupported-media-type');
@@ -134,11 +154,12 @@ export async function adminUploadMailAttachmentHandler(req: Req, res: Res): Prom
       throw new ApiError(verdict.status, verdict.code);
     }
 
+    const { db } = database();
     const meta = await runDb('db-write', () => createMailAttachment(db, {
       mimeType: verdict.mimeType,
       filename: verdict.filename,
       data: verdict.data,
-      uploadedBy: uid,
+      uploadedBy: verifiedUid,
     }));
     res.status(201).json(meta);
   });
@@ -148,16 +169,9 @@ export async function adminUploadMailAttachmentHandler(req: Req, res: Res): Prom
 export async function adminReadMailAttachmentHandler(req: Req, res: Res): Promise<void> {
   await handleErrors(res, async () => {
     if (req.method !== 'GET') throw new ApiError(405, 'method-not-allowed');
-    if (!process.env.DATABASE_URL) throw new ApiError(500, 'server-config');
-    const uid = await adminSessionUid(req.headers);
-    if (!uid) throw new ApiError(401, 'unauthorized');
+    await authenticateAdminAttachment(req);
 
     const { db } = database();
-    const member = await runDb('db-read', () => adminMember(db, uid));
-    if (!member || !canAccessResource(member.role, ADMIN_ATTACHMENT_RESOURCE)) {
-      throw new ApiError(403, 'forbidden');
-    }
-
     const id = extractIdParam(req, ADMIN_ATTACHMENT_RESOURCE);
     const blob = await runDb('db-read', () => readMailAttachmentForAdmin(db, id));
     if (!blob) throw new ApiError(404, 'not-found');

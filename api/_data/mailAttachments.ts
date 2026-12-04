@@ -35,31 +35,88 @@ const EXT_BY_MIME: Readonly<Record<MailImageMime, string>> = {
   'image/webp': 'webp',
 };
 
-/** 앞 12바이트 매직 바이트만으로 PNG·JPEG·WebP 래스터 이미지를 O(1) 판별한다 */
+function readUInt32BE(buf: Uint8Array, offset: number): number {
+  return (
+    ((buf[offset] << 24)
+      | (buf[offset + 1] << 16)
+      | (buf[offset + 2] << 8)
+      | buf[offset + 3])
+    >>> 0
+  );
+}
+
+function readUInt32LE(buf: Uint8Array, offset: number): number {
+  return (
+    (buf[offset]
+      | (buf[offset + 1] << 8)
+      | (buf[offset + 2] << 16)
+      | (buf[offset + 3] << 24))
+    >>> 0
+  );
+}
+
+function isValidPng(buf: Uint8Array): boolean {
+  // 8B 시그니처 + 25B IHDR 청크 + 12B IEND 청크 = 최소 45B
+  if (buf.length < 45) return false;
+  if (
+    buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47
+    || buf[4] !== 0x0d || buf[5] !== 0x0a || buf[6] !== 0x1a || buf[7] !== 0x0a
+  ) {
+    return false;
+  }
+  // 첫 청크는 반드시 데이터 길이 13의 IHDR
+  if (
+    readUInt32BE(buf, 8) !== 13
+    || buf[12] !== 0x49 || buf[13] !== 0x48 || buf[14] !== 0x44 || buf[15] !== 0x52
+  ) {
+    return false;
+  }
+  let offset = 8;
+  while (offset + 12 <= buf.length) {
+    const len = readUInt32BE(buf, offset);
+    if (len > 0x7fffffff || offset + 12 + len > buf.length) return false;
+    const isIend = buf[offset + 4] === 0x49
+      && buf[offset + 5] === 0x45
+      && buf[offset + 6] === 0x4e
+      && buf[offset + 7] === 0x44;
+    if (isIend) return len === 0;
+    offset += 12 + len;
+  }
+  return false;
+}
+
+function isValidJpeg(buf: Uint8Array): boolean {
+  // SOI(FF D8) + 마커 시작(FF) + 마커/페이로드 + EOI(FF D9)
+  if (buf.length < 5) return false;
+  if (buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return false;
+  return buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9;
+}
+
+function isValidWebp(buf: Uint8Array): boolean {
+  // 12B RIFF+WEBP 헤더 + 최소 8B 청크 헤더(VP8/VP8L/VP8X) = 최소 20B
+  if (buf.length < 20) return false;
+  if (
+    buf[0] !== 0x52 || buf[1] !== 0x49 || buf[2] !== 0x46 || buf[3] !== 0x46
+    || buf[8] !== 0x57 || buf[9] !== 0x45 || buf[10] !== 0x42 || buf[11] !== 0x50
+  ) {
+    return false;
+  }
+  const riffSize = readUInt32LE(buf, 4);
+  return riffSize >= 12 && 8 + riffSize <= buf.length;
+}
+
+/** 매직 바이트와 최소 컨테이너 구조 무결성(PNG IHDR+IEND, JPEG SOI+EOI, WebP RIFF 길이+WEBP)을 검사해 래스터 이미지를 판별한다 */
 export function sniffImageMime(buf: Buffer | Uint8Array): MailImageMime | null {
-  if (
-    buf.length >= 8
-    && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
-    && buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
-  ) {
-    return 'image/png';
-  }
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  if (
-    buf.length >= 12
-    && buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46
-    && buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
-  ) {
-    return 'image/webp';
-  }
+  if (isValidPng(buf)) return 'image/png';
+  if (isValidJpeg(buf)) return 'image/jpeg';
+  if (isValidWebp(buf)) return 'image/webp';
   return null;
 }
 
-/** 업로드 파일명에서 경로 구분자·제어문자·위험 문자를 제거하고 안전한 이름으로 정규화한다 */
+/** 업로드·다운로드 파일명에서 경로 구분자·제어문자·위험 문자를 제거하고 검증된 MIME 확장자(.png/.jpg/.webp)로 보정한다 */
 export function normalizeAttachmentFilename(raw: string | undefined, mimeType: MailImageMime): string {
-  const fallback = `gifticon.${EXT_BY_MIME[mimeType]}`;
+  const ext = `.${EXT_BY_MIME[mimeType]}`;
+  const fallback = `gifticon${ext}`;
   if (typeof raw !== 'string') return fallback;
   const segments = raw.split(/[/\\]/);
   const base = segments[segments.length - 1] ?? '';
@@ -73,24 +130,27 @@ export function normalizeAttachmentFilename(raw: string | undefined, mimeType: M
   }
   cleaned = cleaned.replace(/\s+/g, ' ').trim().replace(/^\.+/, '').trim();
   if (cleaned.length === 0) return fallback;
-  if (cleaned.length <= MAIL_ATTACHMENT_FILENAME_MAX) return cleaned;
 
   const dotIdx = cleaned.lastIndexOf('.');
-  if (dotIdx > 0 && cleaned.length - dotIdx <= 10) {
-    const ext = cleaned.slice(dotIdx);
-    const stem = cleaned.slice(0, MAIL_ATTACHMENT_FILENAME_MAX - ext.length).trim();
-    return stem.length > 0 ? `${stem}${ext}` : fallback;
+  let stem = dotIdx > 0 ? cleaned.slice(0, dotIdx).trim() : cleaned;
+  stem = stem.replace(/\.+$/, '').trim();
+  if (stem.length === 0) return fallback;
+
+  const maxStem = MAIL_ATTACHMENT_FILENAME_MAX - ext.length;
+  if (stem.length > maxStem) {
+    stem = stem.slice(0, maxStem).trim();
   }
-  return cleaned.slice(0, MAIL_ATTACHMENT_FILENAME_MAX).trim() || fallback;
+  return stem.length > 0 ? `${stem}${ext}` : fallback;
 }
 
 /** RFC 5987 UTF-8 인코딩과 안전한 ASCII fallback을 함께 담은 Content-Disposition attachment 헤더를 생성한다 */
 export function buildContentDispositionAttachment(filename: string, mimeType: MailImageMime): string {
   const safeName = normalizeAttachmentFilename(filename, mimeType);
-  const ext = EXT_BY_MIME[mimeType];
-  const asciiRaw = safeName.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^_+/, '').replace(/^\.+/, '');
-  const hasMeaningfulStem = asciiRaw.replace(/[._-]/g, '').length > 0;
-  const asciiFallback = hasMeaningfulStem ? asciiRaw : `gifticon.${ext}`;
+  const ext = `.${EXT_BY_MIME[mimeType]}`;
+  const stem = safeName.slice(0, safeName.length - ext.length);
+  const asciiStem = stem.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^_+/, '').replace(/^\.+/, '').replace(/_+$/, '');
+  const hasMeaningfulStem = asciiStem.replace(/[._-]/g, '').length > 0;
+  const asciiFallback = hasMeaningfulStem ? `${asciiStem}${ext}` : `gifticon${ext}`;
   const rfc5987 = encodeURIComponent(safeName).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${rfc5987}`;
 }
@@ -150,7 +210,7 @@ export function toMailImageAttachment(row: Partial<JoinedAttachmentColumns> | nu
   };
 }
 
-/** 24시간이 지난 미연결 임시 첨부를 최대 100건까지 배치 삭제한다 */
+/** 24시간이 지난 미연결 임시 첨부를 최대 100건까지 배치 삭제한다. 삭제 시점에도 mail_id IS NULL을 재검증해 연결 경합을 막는다 */
 export async function purgeOrphanMailAttachments(db: Executor, nowISO: string): Promise<number> {
   const res = await db.execute(sql`
     with doomed as (
@@ -161,7 +221,7 @@ export async function purgeOrphanMailAttachments(db: Executor, nowISO: string): 
     )
     delete from public.mail_attachments a
     using doomed d
-    where a.id = d.id
+    where a.id = d.id and a.mail_id is null
   `);
   return res.rowCount ?? 0;
 }
@@ -187,32 +247,41 @@ export async function createMailAttachment(
   };
 }
 
-/** 미연결 임시 첨부가 존재하는지 미리보기 단계에서 확인한다 */
-export async function hasUnlinkedMailAttachment(db: Executor, attachmentId: string): Promise<boolean> {
+/** 24시간 이내 미연결 임시 첨부가 존재하는지 미리보기 단계에서 확인한다 */
+export async function hasUnlinkedMailAttachment(
+  db: Executor,
+  attachmentId: string,
+  nowISO: string = new Date().toISOString(),
+): Promise<boolean> {
   if (!UUID_RE.test(attachmentId)) return false;
   const { rows } = await db.execute<{ found: boolean }>(sql`
     select exists (
       select 1 from public.mail_attachments
-      where id = ${attachmentId}::uuid and mail_id is null
+      where id = ${attachmentId}::uuid
+        and mail_id is null
+        and created_at >= ${at(nowISO)} - interval '24 hours'
     ) as found
   `);
   return Boolean(rows[0]?.found);
 }
 
 /**
- * 발송·추첨 확정 트랜잭션 안에서 선업로드 이미지를 우편 1통에 1회성 원자 연결한다.
- * 존재하지 않거나 이미 다른 우편에 연결된 경우 null을 돌려준다.
+ * 발송·추첨 확정 트랜잭션 안에서 24시간 이내 선업로드 이미지를 우편 1통에 1회성 원자 연결한다.
+ * 존재하지 않거나 24시간이 지났거나 이미 다른 우편에 연결된 경우 null을 돌려준다.
  */
 export async function linkMailAttachment(
   tx: Executor,
   attachmentId: string,
   mailId: number,
+  nowISO: string = new Date().toISOString(),
 ): Promise<MailImageAttachmentMeta | null> {
   if (!UUID_RE.test(attachmentId)) return null;
   const { rows } = await tx.execute<RawMetaRow>(sql`
     update public.mail_attachments
     set mail_id = ${mailId}
-    where id = ${attachmentId}::uuid and mail_id is null
+    where id = ${attachmentId}::uuid
+      and mail_id is null
+      and created_at >= ${at(nowISO)} - interval '24 hours'
     returning id::text as id, mime_type, filename, size_bytes
   `);
   const r = rows[0];
@@ -249,16 +318,21 @@ export async function readMailAttachmentForUser(
   };
 }
 
-/** 관리자 미리보기·발송 이력 확인용 이미지 조회. 미연결 임시 첨부와 연결 완료 첨부 모두 조회한다 */
+/** 관리자 미리보기·발송 이력 확인용 이미지 조회. 연결 완료 첨부는 상시, 미연결 임시 첨부는 24시간 이내만 조회한다 */
 export async function readMailAttachmentForAdmin(
   db: Executor,
   attachmentId: string,
+  nowISO?: string,
 ): Promise<MailImageAttachmentBlob | null> {
   if (!UUID_RE.test(attachmentId)) return null;
+  const expiryCutoff = nowISO !== undefined
+    ? sql`${at(nowISO)} - interval '24 hours'`
+    : sql`now() - interval '24 hours'`;
   const { rows } = await db.execute<RawBlobRow>(sql`
     select id::text as id, mime_type, filename, size_bytes, data
     from public.mail_attachments
     where id = ${attachmentId}::uuid
+      and (mail_id is not null or created_at >= ${expiryCutoff})
   `);
   const r = rows[0];
   if (!r) return null;

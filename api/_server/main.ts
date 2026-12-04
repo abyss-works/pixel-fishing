@@ -21,6 +21,7 @@ import {
   adminUploadMailAttachmentHandler,
   mailAttachmentRawErrorHandler,
   playerMailAttachmentHandler,
+  requireAdminMailAttachmentAuth,
 } from '../mailAttachments.js';
 import fortune from '../fortune.js';
 import friends from '../friends.js';
@@ -189,6 +190,7 @@ if (embeddedAdmin) {
   app.get('/api/admin/auth/callback/google', toNodeHandler(adminAuth()));
   app.post(
     '/api/admin/mail-attachments',
+    requireAdminMailAttachmentAuth,
     express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '2mb' }),
     mailAttachmentRawErrorHandler,
     (req: Request, res: Response) => { void adminUploadMailAttachmentHandler(req as never, res as never); },

@@ -1930,7 +1930,7 @@ export async function drawEventWinners(
       let linkedAttachment: MailImageAttachmentMeta | null = null;
       if (attachmentId !== null) {
         if (mailId === null) throw new DrawAttachmentRollbackError();
-        linkedAttachment = await linkMailAttachment(tx, attachmentId, mailId);
+        linkedAttachment = await linkMailAttachment(tx, attachmentId, mailId, nowISO);
         if (!linkedAttachment) throw new DrawAttachmentRollbackError();
       }
 
