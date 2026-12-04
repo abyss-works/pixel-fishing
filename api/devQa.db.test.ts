@@ -1,5 +1,6 @@
 // 스테이징·로컬 개발 QA 샌드박스 API(/api/dev/qa) 실제 Postgres 통합 검증.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { namedWoundOf } from '../src/game/rules/pity.js';
 import { gameDayOf } from '../src/game/rules/time.js';
 import { ensureDevDummyUsers } from './_data/account.js';
 import { devJoinSandboxGuild } from './_data/guilds.js';
@@ -136,6 +137,290 @@ describe('POST /api/dev/qa 핵심 QA 시나리오 분기', () => {
       [uid],
     )).rows[0].c;
     expect(clearCnt).toBe(3);
+  });
+
+  it('bounty.issueNamedTicket은 미지정 상처·실패를 보존하고 북대서양(7)·북극해(8) 네임드 상처 상한까지 저장한다', async () => {
+    const today = gameDayOf(new Date().toISOString());
+    const northQuest = 'northatlantic-named-gloucester-serpent';
+    const arcticQuest = 'arctic-named-kalupiruk';
+    const uid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'qa-bounty-wounds@example.test',
+      version: 5,
+      state: {
+        boat: 10,
+        rod: 10,
+        namedPity: {
+          day: today,
+          misses: 17,
+          fails: 1,
+          wounds: { [northQuest]: 6 },
+        },
+      },
+    });
+
+    const readNamedPity = async () => (await env.client.query<{
+      version: string;
+      pity: { day: string; misses: number; fails: number; wounds: Record<string, number> };
+    }>(
+      `select version::text as version, data->'namedPity' as pity from public.saves_current where user_id = $1`,
+      [uid],
+    )).rows[0];
+
+    // 1) wounds·fails 모두 생략 시 기존 누적 상처(6)·실패(1)·세이브 버전을 그대로 보존한다
+    const keepBoth = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: northQuest },
+      { token: userToken(uid) },
+    );
+    expect(keepBoth.status).toBe(200);
+    expect(keepBoth.body.ok).toBe(true);
+    if (keepBoth.body.ok) {
+      expect(keepBoth.body.state).toBeUndefined();
+      expect(keepBoth.body.version).toBeUndefined();
+    }
+    const afterKeepBoth = await readNamedPity();
+    expect(Number(afterKeepBoth.version)).toBe(5);
+    expect(afterKeepBoth.pity).toMatchObject({
+      day: today,
+      misses: 17,
+      fails: 1,
+      wounds: { [northQuest]: 6 },
+    });
+
+    // 2) wounds 생략 + fails만 지정 시 기존 누적 상처(6)를 보존하고 fails만 갱신한다
+    const failsOnly = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: northQuest, fails: 2 },
+      { token: userToken(uid) },
+    );
+    expect(failsOnly.status).toBe(200);
+    expect(failsOnly.body.ok).toBe(true);
+    if (failsOnly.body.ok) {
+      expect(failsOnly.body.version).toBe(6);
+      expect(failsOnly.body.state?.namedPity.fails).toBe(2);
+      expect(failsOnly.body.state?.namedPity.wounds[northQuest]).toBe(6);
+    }
+
+    // 3) 북대서양 네임드에 wounds: 7 명시 시 3으로 잘리지 않고 7이 저장되며 fails(2)는 보존된다
+    const northMax = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: northQuest, wounds: 7 },
+      { token: userToken(uid) },
+    );
+    expect(northMax.status).toBe(200);
+    expect(northMax.body.ok).toBe(true);
+    if (northMax.body.ok) {
+      expect(northMax.body.state?.namedPity.fails).toBe(2);
+      expect(northMax.body.state?.namedPity.wounds[northQuest]).toBe(7);
+    }
+    expect((await readNamedPity()).pity.wounds[northQuest]).toBe(7);
+
+    // 4) 북극해 네임드에 wounds: 8 명시 시 3으로 잘리지 않고 8이 저장되고, 상한 초과는 8로 클램프된다
+    const arcticMax = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: arcticQuest, wounds: 8 },
+      { token: userToken(uid) },
+    );
+    expect(arcticMax.status).toBe(200);
+    expect(arcticMax.body.ok).toBe(true);
+    if (arcticMax.body.ok) {
+      expect(arcticMax.body.state?.namedPity.wounds[arcticQuest]).toBe(8);
+      expect(arcticMax.body.state?.namedPity.wounds[northQuest]).toBe(7);
+    }
+    expect((await readNamedPity()).pity.wounds[arcticQuest]).toBe(8);
+
+    const arcticOver = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: arcticQuest, wounds: 12 },
+      { token: userToken(uid) },
+    );
+    expect(arcticOver.status).toBe(200);
+    expect(arcticOver.body.ok).toBe(true);
+    if (arcticOver.body.ok) {
+      expect(arcticOver.body.state?.namedPity.wounds[arcticQuest]).toBe(8);
+    }
+  });
+
+  it('bounty.issueNamedTicket은 production·미인가 preview 계정·관리자 세션 없는 게스트·미인증 호출을 거부하고 도전권과 세이브를 변경하지 않는다', async () => {
+    const today = gameDayOf(new Date().toISOString());
+    const northQuest = 'northatlantic-named-gloucester-serpent';
+    const initialPity = {
+      day: today,
+      misses: 9,
+      fails: 1,
+      wounds: { [northQuest]: 4 },
+    };
+    const adminUid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'qa-bounty-deny-admin@example.test',
+      admin: true,
+      version: 3,
+      state: { boat: 10, rod: 10, namedPity: initialPity },
+    });
+    const memberUid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'qa-bounty-deny-member@example.test',
+      version: 4,
+      state: { boat: 10, rod: 10, namedPity: initialPity },
+    });
+    const guestUid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      version: 5,
+      state: { boat: 10, rod: 10, namedPity: initialPity },
+    });
+
+    const assertUntouched = async (uid: string, expectedVersion: number) => {
+      const tickets = (await env.client.query(
+        `select quest_id from public.bounty_tickets where user_id = $1`,
+        [uid],
+      )).rows;
+      expect(tickets).toHaveLength(0);
+      const progress = (await env.client.query(
+        `select quest_id from public.bounty_progress where user_id = $1`,
+        [uid],
+      )).rows;
+      expect(progress).toHaveLength(0);
+      const save = (await env.client.query<{
+        version: string;
+        pity: { day: string; misses: number; fails: number; wounds: Record<string, number> };
+      }>(
+        `select version::text as version, data->'namedPity' as pity from public.saves_current where user_id = $1`,
+        [uid],
+      )).rows[0];
+      expect(Number(save.version)).toBe(expectedVersion);
+      expect(save.pity).toEqual(initialPity);
+    };
+
+    const payload = { op: 'bounty.issueNamedTicket', questId: northQuest, wounds: 7, fails: 2 };
+
+    // 1) production 환경에서는 관리자 세션·쿠키가 있어도 404로 차단한다
+    process.env.DEPLOY_ENV = 'production';
+    const prodRes = await callQa(payload, { token: userToken(adminUid), adminToken: userToken(adminUid) });
+    expect(prodRes.status).toBe(404);
+    expect(prodRes.body.error).toBe('not-found');
+    await assertUntouched(adminUid, 3);
+
+    // 2) preview 환경에서 비관리자 일반 계정은 403으로 차단한다
+    process.env.DEPLOY_ENV = 'preview';
+    const memberRes = await callQa(payload, { token: userToken(memberUid) });
+    expect(memberRes.status).toBe(403);
+    await assertUntouched(memberUid, 4);
+
+    // 3) preview 환경에서 승인된 관리자 세션이 없는 게스트는 403으로 차단한다
+    const guestRes = await callQa(payload, { token: userToken(guestUid) });
+    expect(guestRes.status).toBe(403);
+    await assertUntouched(guestUid, 5);
+
+    // 4) preview 환경에서 게임 세션이 없는 호출은 401로 차단한다
+    const unauthRes = await callQa(payload, { adminToken: userToken(adminUid) });
+    expect(unauthRes.status).toBe(401);
+    await assertUntouched(adminUid, 3);
+  });
+
+  it('bounty.issueNamedTicket은 전일 경계 롤오버·실패 후 재시도·동시 요청에서도 상처와 DB 정합성을 유지한다', async () => {
+    const nowIso = new Date().toISOString();
+    const today = gameDayOf(nowIso);
+    const questId = 'northatlantic-named-gloucester-serpent';
+    const uid = await seedUser(env.client, {
+      uid: testUid(nextUid++),
+      email: 'qa-bounty-rollover-race@example.test',
+      version: 2,
+      state: {
+        boat: 10,
+        rod: 10,
+        namedPity: {
+          day: '2020-01-01',
+          misses: 1,
+          fails: 2,
+          wounds: { [questId]: 6 },
+        },
+      },
+    });
+
+    const readSave = async () => (await env.client.query<{
+      version: string;
+      pity: { day: string; misses: number; fails: number; wounds: Record<string, number> };
+    }>(
+      `select version::text as version, data->'namedPity' as pity from public.saves_current where user_id = $1`,
+      [uid],
+    )).rows[0];
+
+    // 1) 과거 날짜 상처(6) 상태에서 wounds 생략 호출 시 만료된 상처가 오늘 활성 상처로 살아나지 않는다
+    const omitted = await callQa(
+      { op: 'bounty.issueNamedTicket', questId },
+      { token: userToken(uid) },
+    );
+    expect(omitted.status).toBe(200);
+    expect(omitted.body.ok).toBe(true);
+    const afterOmitted = await readSave();
+    expect(Number(afterOmitted.version)).toBe(2);
+    expect(namedWoundOf(afterOmitted.pity, questId, nowIso)).toBe(0);
+
+    // 2) wounds: 4 명시 호출 시 오늘 날짜로 롤오버되며 과거 fails(2)를 이어받지 않고 0으로 초기화된다
+    const explicit = await callQa(
+      { op: 'bounty.issueNamedTicket', questId, wounds: 4 },
+      { token: userToken(uid) },
+    );
+    expect(explicit.status).toBe(200);
+    expect(explicit.body.ok).toBe(true);
+    if (explicit.body.ok) {
+      expect(explicit.body.version).toBe(3);
+      expect(explicit.body.state?.namedPity).toEqual({
+        day: today,
+        misses: 0,
+        fails: 0,
+        wounds: { [questId]: 4 },
+      });
+    }
+    const afterExplicit = await readSave();
+    expect(Number(afterExplicit.version)).toBe(3);
+    expect(afterExplicit.pity).toEqual({
+      day: today,
+      misses: 0,
+      fails: 0,
+      wounds: { [questId]: 4 },
+    });
+
+    // 3) 잘못된 비네임드 questId로 실패한 직후 정상 재시도가 성공한다
+    const badRes = await callQa(
+      { op: 'bounty.issueNamedTicket', questId: 'pacific-easy-common', wounds: 5 },
+      { token: userToken(uid) },
+    );
+    expect(badRes.status).toBe(400);
+    expect(badRes.body.error).toBe('bad-request');
+
+    const retryRes = await callQa(
+      { op: 'bounty.issueNamedTicket', questId, wounds: 5 },
+      { token: userToken(uid) },
+    );
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.body.ok).toBe(true);
+    const beforeRaceVersion = Number((await readSave()).version);
+    expect(beforeRaceVersion).toBe(4);
+
+    // 4) 동일 사용자 동시 2회 호출 뒤에도 티켓·진행 1행과 단조 증가 버전 정합성을 유지한다
+    const [r1, r2] = await Promise.all([
+      callQa({ op: 'bounty.issueNamedTicket', questId, wounds: 6 }, { token: userToken(uid) }),
+      callQa({ op: 'bounty.issueNamedTicket', questId, wounds: 7 }, { token: userToken(uid) }),
+    ]);
+    for (const r of [r1, r2]) {
+      expect([200, 409]).toContain(r.status);
+      if (r.status === 409) expect(r.body.error).toBe('version-conflict');
+    }
+    const okCount = [r1, r2].filter(r => r.status === 200).length;
+    expect(okCount).toBeGreaterThanOrEqual(1);
+
+    const tickets = (await env.client.query<{ quest_id: string }>(
+      `select quest_id from public.bounty_tickets where user_id = $1`,
+      [uid],
+    )).rows;
+    expect(tickets).toEqual([{ quest_id: questId }]);
+
+    const progress = (await env.client.query<{ quest_id: string }>(
+      `select quest_id from public.bounty_progress where user_id = $1 and quest_id = $2`,
+      [uid, questId],
+    )).rows;
+    expect(progress).toEqual([{ quest_id: questId }]);
+
+    const afterRace = await readSave();
+    expect(Number(afterRace.version)).toBe(beforeRaceVersion + okCount);
+    expect([6, 7]).toContain(afterRace.pity.wounds[questId]);
   });
 
   it('게스트 계정이 bounty.acceptGeneral·bounty.issueNamedTicket을 호출하면 account-only로 거부하고 DB 행을 쓰지 않는다', async () => {

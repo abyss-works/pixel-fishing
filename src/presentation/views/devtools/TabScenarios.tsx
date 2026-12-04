@@ -6,11 +6,14 @@ import {
   DEV_NAMED_LIST,
   DEV_POTIONS,
   DEV_SPOTS,
+  clampNamedWoundSelection,
   currentSpotIdOf,
+  namedWoundOptionsOf,
+  resolveNamedWoundArg,
   spotPowerInfo,
   spotPowerPlan,
 } from '../../../features/devtools/model/catalogs';
-import type { SpotPowerMode, SpotPowerStatus } from '../../../features/devtools/model/catalogs';
+import type { DevWoundSelection, SpotPowerMode, SpotPowerStatus } from '../../../features/devtools/model/catalogs';
 import { DEV_PRESETS, STAGE_PRESETS, filterPresets } from '../../../features/devtools/model/presets';
 import Badge from '../../ui/Badge';
 import { cx } from '../../ui/cx';
@@ -42,8 +45,6 @@ const STAGE_SHORT_LABELS: Record<string, string> = {
   'late-arctic-icebreaker': '후반 북극해 쇄빙선',
   'all-clear': '전 구역 완주',
 };
-
-const WOUND_OPTIONS = [0, 1, 2, 3] as const;
 const AWAY_DURATIONS = [
   { minutes: 30, label: '30분' },
   { minutes: 120, label: '2시간' },
@@ -80,7 +81,7 @@ export default function TabScenarios({
   const [namedQuestId, setNamedQuestId] = useState<string>(
     () => DEV_NAMED_LIST[0]?.questId ?? 'pacific-named-megalodon',
   );
-  const [wounds, setWounds] = useState<number>(0);
+  const [wounds, setWounds] = useState<DevWoundSelection>('keep');
 
   const [powerSpotId, setPowerSpotId] = useState<SpotId>(() => {
     const svalbard = REGULAR_SPOTS.find(s => s.id === 'svalbard');
@@ -100,6 +101,12 @@ export default function TabScenarios({
   const [selectedExtraPresetId, setSelectedExtraPresetId] = useState<string>(
     () => EXTRA_PRESETS[0]?.id ?? '',
   );
+
+  const woundOptions = useMemo(() => namedWoundOptionsOf(namedQuestId), [namedQuestId]);
+  const handleSelectNamed = (nextQuestId: string) => {
+    setNamedQuestId(nextQuestId);
+    setWounds(prev => clampNamedWoundSelection(prev, nextQuestId));
+  };
 
   const powerInfo = useMemo(() => spotPowerInfo(game, powerSpotId), [game, powerSpotId]);
 
@@ -238,7 +245,7 @@ export default function TabScenarios({
                   compact="sm"
                   aria-label="결투 네임드 선택"
                   value={namedQuestId}
-                  onChange={e => setNamedQuestId(e.target.value)}
+                  onChange={e => handleSelectNamed(e.target.value)}
                 >
                   {DEV_NAMED_LIST.map(n => (
                     <option key={n.questId} value={n.questId}>
@@ -247,26 +254,26 @@ export default function TabScenarios({
                   ))}
                 </Select>
                 <DevChipRow className="justify-between">
-                  <div className="flex items-center gap-1" role="group" aria-label="네임드 상처 횟수">
-                    <DevLabel className="mr-0.5">상처</DevLabel>
-                    {WOUND_OPTIONS.map(n => (
+                  <div className="flex flex-wrap items-center gap-1 min-w-0" role="group" aria-label="네임드 상처 횟수">
+                    <DevLabel className="mr-0.5 shrink-0">상처</DevLabel>
+                    {woundOptions.map(opt => (
                       <ToggleChip
-                        key={n}
+                        key={String(opt)}
                         size="sm"
                         variant="choice"
-                        pressed={wounds === n}
-                        emphasis={wounds === n}
+                        pressed={wounds === opt}
+                        emphasis={wounds === opt}
                         disabled={tools.busy}
-                        onClick={() => setWounds(n)}
+                        onClick={() => setWounds(opt)}
                       >
-                        {n}
+                        {opt === 'keep' ? '유지' : opt}
                       </ToggleChip>
                     ))}
                   </div>
                   <DevChipButton
                     variant="accent"
                     disabled={tools.busy}
-                    onClick={() => void tools.launchNamedDuel(namedQuestId, wounds, 0)}
+                    onClick={() => void tools.launchNamedDuel(namedQuestId, resolveNamedWoundArg(wounds))}
                   >
                     결투 창 바로 열기
                   </DevChipButton>

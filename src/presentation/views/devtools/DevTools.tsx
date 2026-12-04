@@ -351,7 +351,6 @@ export default function DevTools({
             tools={tools}
             accountInfo={resolvedAccountInfo}
             query={query}
-            onAutoCollapse={handleAutoCollapse}
             docked={isDocked}
           />
         );

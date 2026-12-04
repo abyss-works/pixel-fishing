@@ -7,9 +7,16 @@ import {
   DEV_ARTIFACTS,
   DEV_NAMED_LIST,
   DEV_ZONES,
+  clampNamedWoundSelection,
+  currentNamedWoundOf,
   dailyGeneralQuestsFor,
+  namedWoundOptionsOf,
+  resolveNamedWoundArg,
 } from '../../../features/devtools/model/catalogs';
-import type { DevArtifactCatalogItem } from '../../../features/devtools/model/catalogs';
+import type {
+  DevArtifactCatalogItem,
+  DevWoundSelection,
+} from '../../../features/devtools/model/catalogs';
 import type { useDevTools } from '../../../features/devtools/service/useDevTools';
 import {
   armForceEncounter,
@@ -38,11 +45,9 @@ export interface TabBountyRelicProps {
   tools: ReturnType<typeof useDevTools>;
   accountInfo: DevAccountInfo;
   query: string;
-  onAutoCollapse: () => void;
   docked?: boolean;
 }
 
-const WOUND_LEVELS = [0, 1, 2, 3] as const;
 const FAIL_LEVELS = [0, 1, 2] as const;
 const ARTIFACT_LEVELS = [0, 1, 2, 3, 4, 5] as const;
 const BOUNTY_ZONE_LIST = DEV_ZONES.filter(z => z.isBountyZone);
@@ -179,11 +184,10 @@ export default function TabBountyRelic({
   tools,
   accountInfo,
   query,
-  onAutoCollapse,
   docked = false,
 }: TabBountyRelicProps) {
   const [namedQuestId, setNamedQuestId] = useState(() => DEV_NAMED_LIST[0]?.questId ?? '');
-  const [wounds, setWounds] = useState<number>(0);
+  const [wounds, setWounds] = useState<DevWoundSelection>('keep');
   const [fails, setFails] = useState<number>(0);
   const [bountyZone, setBountyZone] = useState<BountyZone>(
     () => (BOUNTY_ZONE_LIST[0]?.id as BountyZone | undefined) ?? 'pacific',
@@ -236,8 +240,20 @@ export default function TabBountyRelic({
     );
   };
 
-  const currentWounds = selectedNamed ? (game.namedPity.wounds[selectedNamed.questId] ?? 0) : 0;
+  const woundStatus = selectedNamed
+    ? currentNamedWoundOf(game, selectedNamed.questId)
+    : { current: 0, max: 0 };
+  const woundOptions = useMemo(
+    () => (selectedNamed ? namedWoundOptionsOf(selectedNamed.questId) : ['keep'] as const),
+    [selectedNamed],
+  );
+  const woundArg = resolveNamedWoundArg(wounds);
   const isNamedCleared = selectedNamed ? game.clearedNamed.includes(selectedNamed.questId) : false;
+
+  const handleSelectNamed = (nextQuestId: string) => {
+    setNamedQuestId(nextQuestId);
+    setWounds(prev => clampNamedWoundSelection(prev, nextQuestId));
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -255,7 +271,7 @@ export default function TabBountyRelic({
             compact="sm"
             value={selectedNamed?.questId ?? ''}
             aria-label="대상 네임드 선택"
-            onChange={e => setNamedQuestId(e.target.value)}
+            onChange={e => handleSelectNamed(e.target.value)}
           >
             {DEV_NAMED_LIST.map(n => (
               <option key={n.questId} value={n.questId}>
@@ -266,8 +282,8 @@ export default function TabBountyRelic({
 
           {selectedNamed && (
             <DevChipRow>
-              <Badge tone={currentWounds > 0 ? 'orange' : 'dim'} size="2xs">
-                현재 상처 {currentWounds}
+              <Badge tone={woundStatus.current > 0 ? 'orange' : 'dim'} size="2xs">
+                현재 상처 {woundStatus.current}/{woundStatus.max}
               </Badge>
               <Badge tone="dim" size="2xs">오늘 실패 {game.namedPity.fails}</Badge>
               <Badge tone="dim" size="2xs">천장 누적 {game.namedPity.misses}</Badge>
@@ -278,24 +294,24 @@ export default function TabBountyRelic({
           )}
 
           <DevChipRow className="gap-3">
-            <div className="flex items-center gap-1" role="group" aria-label="당일 상처 횟수">
-              <DevLabel className="mr-0.5">상처</DevLabel>
-              {WOUND_LEVELS.map(v => (
+            <div className="flex flex-wrap items-center gap-1 min-w-0" role="group" aria-label="당일 상처 횟수">
+              <DevLabel className="mr-0.5 shrink-0">상처</DevLabel>
+              {woundOptions.map(opt => (
                 <ToggleChip
-                  key={v}
+                  key={String(opt)}
                   size="sm"
                   variant="choice"
-                  pressed={wounds === v}
-                  emphasis={wounds === v}
+                  pressed={wounds === opt}
+                  emphasis={wounds === opt}
                   disabled={tools.busy}
-                  onClick={() => setWounds(v)}
+                  onClick={() => setWounds(opt)}
                 >
-                  {v}
+                  {opt === 'keep' ? '유지' : opt}
                 </ToggleChip>
               ))}
             </div>
             <div className="flex items-center gap-1" role="group" aria-label="결투 실패 횟수">
-              <DevLabel className="mr-0.5">실패</DevLabel>
+              <DevLabel className="mr-0.5 shrink-0">실패</DevLabel>
               {FAIL_LEVELS.map(v => (
                 <ToggleChip
                   key={v}
@@ -318,9 +334,7 @@ export default function TabBountyRelic({
                 variant="primary"
                 disabled={tools.busy}
                 onClick={() => {
-                  void tools.launchNamedDuel(selectedNamed.questId, wounds, fails).then(() => {
-                    onAutoCollapse();
-                  });
+                  void tools.launchNamedDuel(selectedNamed.questId, woundArg, fails);
                 }}
               >
                 결투 창 바로 열기
@@ -328,7 +342,12 @@ export default function TabBountyRelic({
               <DevChipButton
                 disabled={tools.busy}
                 onClick={() => void tools.runQa(
-                  { op: 'bounty.issueNamedTicket', questId: selectedNamed.questId, wounds, fails },
+                  {
+                    op: 'bounty.issueNamedTicket',
+                    questId: selectedNamed.questId,
+                    ...(woundArg !== undefined ? { wounds: woundArg } : {}),
+                    fails,
+                  },
                   `${selectedNamed.name} 도전권 발급`,
                 )}
               >
@@ -348,7 +367,12 @@ export default function TabBountyRelic({
                 disabled={tools.busy}
                 onClick={() => void tools.runCommand(
                   'namedPity.set',
-                  { questId: selectedNamed.questId, wounds, fails, missesMode: 'almostCeiling' },
+                  {
+                    questId: selectedNamed.questId,
+                    ...(woundArg !== undefined ? { wounds: woundArg } : {}),
+                    fails,
+                    missesMode: 'almostCeiling',
+                  },
                   `${selectedNamed.name} 천장 직전`,
                 )}
               >

@@ -562,7 +562,7 @@ export function useDevTools(
         return send({ type: 'debug', command: 'stats.set', args }, `${spotName} 파워 (${mode})`);
       });
     },
-    launchNamedDuel: (questId: string, wounds = 0, fails = 0) => {
+    launchNamedDuel: (questId: string, wounds?: number, fails?: number) => {
       const named = DEV_NAMED_LIST.find(n => n.questId === questId);
       const label = `${named?.name ?? questId} 결투 시작`;
       return runScenario(label, async () => {
@@ -575,13 +575,14 @@ export function useDevTools(
           push(false, GUEST_ACCOUNT_ONLY_LOG);
           return false;
         }
-        const pityOk = await send(
-          { type: 'debug', command: 'namedPity.set', args: { questId, wounds, fails } },
-          `${named?.name ?? questId} 결투 조건 설정 (상처 ${wounds}, 실패 ${fails})`,
-        );
-        if (!pityOk) return false;
+        const qaReq: DevQaRequest = {
+          op: 'bounty.issueNamedTicket',
+          questId,
+          ...(wounds !== undefined ? { wounds } : {}),
+          ...(fails !== undefined ? { fails } : {}),
+        };
         const qaRes = await execQa(
-          { op: 'bounty.issueNamedTicket', questId, wounds, fails },
+          qaReq,
           `${named?.name ?? questId} 도전권 발급`,
         );
         if (!qaRes.ok) {
