@@ -133,4 +133,67 @@ describe('parseEventDrawInput 추첨 보상 6종 검증', () => {
       gold: 5000,
     });
   });
+
+  it('rewardAttachmentIds 경계(당첨 수 미만·20개 초과·대소문자 중복 UUID·비UUID 거부, 빈 배열·정상 1~20개 허용)를 검증한다', () => {
+    const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const twenty = Array.from({ length: 20 }, (_, i) => uuid(i + 1));
+    const twentyOne = Array.from({ length: 21 }, (_, i) => uuid(i + 1));
+
+    // 당첨 수 미만 → 거부
+    expect(parseEventDrawInput({
+      id: 'evt-att',
+      count: 2,
+      rewardKind: 'none',
+      rewardAttachmentIds: [uuid(1)],
+    })).toBeNull();
+
+    // 20개 초과 → 거부
+    expect(parseEventDrawInput({
+      id: 'evt-att',
+      count: 21,
+      rewardKind: 'none',
+      rewardAttachmentIds: twentyOne,
+    })).toBeNull();
+    expect(parseEventDrawInput({
+      id: 'evt-att',
+      count: 1,
+      rewardKind: 'none',
+      rewardAttachmentIds: twentyOne,
+    })).toBeNull();
+
+    // 대소문자만 다른 중복 UUID → 거부
+    expect(parseEventDrawInput({
+      id: 'evt-att',
+      count: 2,
+      rewardKind: 'none',
+      rewardAttachmentIds: ['aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE'],
+    })).toBeNull();
+
+    // 비UUID 문자열 → 거부
+    expect(parseEventDrawInput({
+      id: 'evt-att',
+      count: 1,
+      rewardKind: 'none',
+      rewardAttachmentIds: ['not-a-valid-uuid'],
+    })).toBeNull();
+
+    // 빈 배열 → 허용하되 rewardAttachmentIds는 생략됨
+    const emptyRes = parseEventDrawInput({
+      id: 'evt-att',
+      count: 2,
+      rewardKind: 'none',
+      rewardAttachmentIds: [],
+    });
+    expect(emptyRes).not.toBeNull();
+    expect(emptyRes?.rewardAttachmentIds).toBeUndefined();
+
+    // 정상 20개 상한 → 허용
+    const maxRes = parseEventDrawInput({
+      id: 'evt-att',
+      count: 20,
+      rewardKind: 'none',
+      rewardAttachmentIds: twenty,
+    });
+    expect(maxRes?.rewardAttachmentIds).toEqual(twenty);
+  });
 });

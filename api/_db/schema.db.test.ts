@@ -34,11 +34,17 @@ async function catalog(table: string): Promise<CatalogColumn[]> {
 const UDT: Record<string, string> = {
   PgUUID: 'uuid', PgText: 'text', PgSmallInt: 'int2', PgInteger: 'int4', PgBigInt53: 'int8', PgReal: 'float4',
   PgDoublePrecision: 'float8',
-  PgBoolean: 'bool', PgDateString: 'date', PgJsonb: 'jsonb', PgBigSerial53: 'int8',
+  PgBoolean: 'bool', PgDateString: 'date', PgJsonb: 'jsonb', PgBigSerial53: 'int8', bytea: 'bytea',
 };
 
-const udtOf = (c: { columnType: string; withTimezone?: boolean }): string =>
-  c.columnType === 'PgTimestamp' ? (c.withTimezone ? 'timestamptz' : 'timestamp') : UDT[c.columnType] ?? c.columnType;
+const udtOf = (c: { columnType: string; withTimezone?: boolean; getSQLType?: () => string }): string => {
+  if (c.columnType === 'PgTimestamp') return c.withTimezone ? 'timestamptz' : 'timestamp';
+  if (c.columnType === 'PgCustomColumn' && c.getSQLType) {
+    const sqlType = c.getSQLType();
+    return UDT[sqlType] ?? sqlType;
+  }
+  return UDT[c.columnType] ?? c.columnType;
+};
 
 const tables: PgTable[] = Object.values(schema);
 
@@ -46,14 +52,14 @@ describe('Drizzle 스키마', () => {
   it('서버가 쓰는 표를 모두 선언한다', () => {
     expect(tables.map(t => getTableConfig(t).name).sort()).toEqual([
       'achievement_counters', 'admin_audit_logs', 'admin_mail_idempotency', 'admins', 'bounty_accepts', 'bounty_clears', 'bounty_progress', 'bounty_tickets', 'changelog_entries', 'client_metrics_daily', 'coupon_redemptions', 'coupons', 'daily_fortunes', 'event_championship_scores', 'event_consumer_cutoffs', 'event_draws', 'event_trio_progress', 'events', 'fish_instances',
-      'guild_member_enhancements', 'guild_rejoin_cooldowns', 'http_metrics_daily', 'integrity_events', 'integrity_states', 'letters', 'live_events', 'mails', 'notices', 'profiles', 'ranking_weekly_fame', 'ranking_weekly_sell_gold', 'records', 'reliefs', 'saves', 'saves_current',
+      'guild_member_enhancements', 'guild_rejoin_cooldowns', 'http_metrics_daily', 'integrity_events', 'integrity_states', 'letters', 'live_events', 'mail_attachments', 'mails', 'notices', 'profiles', 'ranking_weekly_fame', 'ranking_weekly_sell_gold', 'records', 'reliefs', 'saves', 'saves_current',
       'widget_auth_codes', 'widget_tokens', 'ws_metrics_daily',
     ]);
   });
 
   it.each(tables.map(t => [getTableConfig(t).name, t] as const))('%s의 열 이름·타입·NOT NULL·기본값 유무가 실제 표와 같다', async (name, table) => {
     const declared = getTableConfig(table).columns.map(c => ({
-      name: c.name, type: udtOf(c as unknown as { columnType: string; withTimezone?: boolean }), notNull: c.notNull, hasDefault: c.hasDefault,
+      name: c.name, type: udtOf(c as unknown as { columnType: string; withTimezone?: boolean; getSQLType?: () => string }), notNull: c.notNull, hasDefault: c.hasDefault,
     })).sort((a, b) => a.name.localeCompare(b.name));
     expect(declared).toEqual(await catalog(name));
   });

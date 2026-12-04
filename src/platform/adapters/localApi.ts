@@ -107,6 +107,7 @@ class LocalAdmin implements AdminApi {
   writeCoupon(_request: AdminCouponRequest): Promise<never> { return rejected(); }
   sentMails(): Promise<never[]> { return rejected(); }
   mail(_op: 'preview' | 'send', _request: unknown): Promise<never> { return rejected(); }
+  uploadMailAttachment(_file: Blob, _filename: string): Promise<never> { return rejected(); }
   restrict(_userId: string, _restricted: boolean): Promise<never> { return rejected(); }
   letterHandled(_letterId: number, _handled: boolean): Promise<never> { return rejected(); }
   revokeSessions(_userId: string): Promise<never> { return rejected(); }

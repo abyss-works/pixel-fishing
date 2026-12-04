@@ -41,6 +41,35 @@ export const MAIL_GOLD_MAX = 1_000_000_000;
 /** 한 번의 우편 보내기로 지급할 수 있는 총 골드 상한 */
 export const MAX_MAIL_BATCH_TOTAL_GOLD = 500_000_000;
 
+/** 기프티콘 이미지 첨부 최대 크기 (2MB) */
+export const MAIL_ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024;
+
+/** 기프티콘 이미지 첨부 허용 accept 속성 */
+export const MAIL_ATTACHMENT_ACCEPT = 'image/png,image/jpeg,image/webp';
+
+const MAIL_ATTACHMENT_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+
+/** 클라이언트 기프티콘 이미지 파일 사전 검증 — 통과 시 null, 실패 시 안내 문구 반환 */
+export function validateMailAttachmentFile(file: Pick<File, 'type' | 'size'>): string | null {
+  if (!MAIL_ATTACHMENT_MIME_TYPES.includes(file.type)) {
+    return 'PNG, JPG, WebP 형식의 이미지 파일만 첨부할 수 있어요.';
+  }
+  if (file.size <= 0) {
+    return '비어 있는 파일은 첨부할 수 없어요.';
+  }
+  if (file.size > MAIL_ATTACHMENT_MAX_BYTES) {
+    return '이미지는 장당 2MB 이하만 첨부할 수 있어요.';
+  }
+  return null;
+}
+
+/** 첨부 파일 크기 표기 */
+export function formatAttachmentBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)}MB`;
+}
+
 export interface RecipientParse {
   recipients: { userId: string; gold: number }[];
   /** 형태가 틀린 줄 번호(1부터) */
@@ -297,7 +326,9 @@ export const MAIL_PROBLEM_TEXT: Record<string, string> = {
   outfits: '첨부 의상 정보가 올바르지 않아요.',
   costumes: '첨부 코스튬 정보가 올바르지 않아요.',
   boatSkins: '첨부 배 스킨 정보가 올바르지 않아요.',
-  empty: '골드와 아이템과 모자와 코스튬과 배 스킨 중 하나 이상을 보내야 해요.',
+  empty: '골드, 아이템, 모자, 코스튬, 배 스킨, 기프티콘 사진 중 하나 이상을 보내야 해요.',
+  attachment: '기프티콘 사진 첨부 정보가 올바르지 않아요.',
+  attachmentTarget: '기프티콘 사진은 특정 1명에게 보낼 때만 첨부할 수 있어요.',
   recipients: '받는 사람이 없거나 계정 id 형식이 틀렸어요.',
   duplicate: '같은 계정이 두 번 이상 들어 있어요.',
   totalGold: '총 지급 골드가 일괄 발송 상한(5억 G)을 초과했어요.',

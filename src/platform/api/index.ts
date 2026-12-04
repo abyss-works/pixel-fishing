@@ -53,7 +53,7 @@ export type {
   ApiClient, AuthApi, StorageApi, AdminApi, AdminRole, AdminCapabilities, AdminAccessResult, DevApi, PromoteTestResult, ResetDevAccountResult,
   AccountLookup, AuthResult, ConfirmGoogleSwitchResult, ConsentStatus, AcceptConsentError, AcceptConsentResult, GameGateway, GameProfile, MaybePromise, DispatchResult,
   BountySnapshot, BountyProgressRow, BountyTicketRow, FortuneDiscoveredEntry, FortuneHistory,
-  RankingBoardId, RankingWindow, RankingRow, RankingBoard, MailItem, MailItemAttachment, FriendItem, FriendOp, FriendOpResult,
+  RankingBoardId, RankingWindow, RankingRow, RankingBoard, MailItem, MailItemAttachment, MailImageAttachment, FriendItem, FriendOp, FriendOpResult,
   GuildBonusItem, GuildDonorItem, GuildInfo, GuildInvitePreview, GuildInviteKeyView, GuildInviteKeyCreated,
   GuildInviteKeyIssueResult, GuildInviteKeyRevokeResult, GuildJoinRequestItem, GuildLogItem, GuildMemberItem, GuildMyRequest, GuildOp,
   GuildOpResult, GuildState, PublicGuildItem,

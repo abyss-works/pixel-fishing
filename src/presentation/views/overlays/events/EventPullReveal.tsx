@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '../../../../features/display/service/reducedMotion';
 import type { EventPullCatch, EventResultStageMode } from '../../../../features/events/model/events';
+import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import { drawPerson } from '../../../../game/rendering/pixel/sprites/actors';
 import Button from '../../../ui/Button';
 import Inset from '../../../ui/Inset';
@@ -12,8 +13,21 @@ const PX = 2;
 const WATER_Y = 74;
 const BOBBER_X = 110;
 const MAX_CANVAS_CATCHES = 5;
-const PULL_DURATION_SINGLE_MS = 1650;
-const PULL_DURATION_MULTI_MS = 2200;
+
+const HOOK_END_SEC = 0.55;
+const PRE_CROWN_DURATION_SEC = 0.65;
+
+const PULL_TIMING: Record<
+  EventResultStageMode,
+  { readonly totalSec: number; readonly reelEndSec: number; readonly holdStartSec: number }
+> = {
+  'single-winner': { totalSec: 3.6, reelEndSec: 1.6, holdStartSec: 2.25 },
+  'multi-winner': { totalSec: 5.0, reelEndSec: 1.5, holdStartSec: 3.6 },
+  podium: { totalSec: 5.3, reelEndSec: 1.55, holdStartSec: 3.95 },
+};
+
+const REEL_CUES: readonly PullRevealSfxCue[] = ['reel1', 'reel2', 'reel3', 'reel4'];
+const CONFETTI_COLORS = ['#ffd54f', '#4fc3f7', '#f472b6', '#f2f7fb', '#fb923c'] as const;
 
 interface StarSpec {
   readonly x: number;
@@ -64,13 +78,25 @@ interface PullSlot {
   readonly item: EventPullCatch;
   readonly x: number;
   readonly landY: number;
-  readonly start: number;
-  readonly dur: number;
+  readonly startSec: number;
+  readonly durSec: number;
   readonly pedH: number;
   readonly pedW: number;
+  readonly cue: PullRevealSfxCue;
   readonly rankText?: string;
   readonly trophy?: boolean;
   readonly crownBeam?: boolean;
+}
+
+interface PullPlan {
+  readonly totalSec: number;
+  readonly reelEndSec: number;
+  readonly holdStartSec: number;
+  readonly preCrownStartSec: number | null;
+  readonly preCrownEndSec: number | null;
+  readonly preCrownX: number;
+  readonly flashPeakSec: number | null;
+  readonly slots: readonly PullSlot[];
 }
 
 function fillPx(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
@@ -207,6 +233,42 @@ function drawSplash(ctx: CanvasRenderingContext2D, cx: number, cy: number, t: nu
   }
 }
 
+function drawWaterBubbles(ctx: CanvasRenderingContext2D, cx: number, t: number, golden: boolean, intensity: number) {
+  const count = golden ? 12 : 8;
+  for (let b = 0; b < count; b++) {
+    const spread = golden ? 10 + intensity * 12 : 14;
+    const bx = cx + Math.round(Math.sin(b * 1.4 + t * (golden ? 14 : 10)) * spread);
+    const rise = Math.round(((t * (golden ? 36 : 24) + b * 5) % (golden ? 18 : 10)) * (golden ? 0.5 + intensity : 1));
+    const by = WATER_Y + 2 - rise;
+    const color = golden
+      ? (b % 2 === 0 ? '#ffd54f' : '#f2f7fb')
+      : (b % 2 === 0 ? '#f2f7fb' : '#4fc3f7');
+    fillPx(ctx, bx, by, 2, 2, color);
+  }
+}
+
+function drawQuestionSilhouette(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  y: number,
+  golden: boolean,
+) {
+  const sx = Math.round(cx);
+  const sy = Math.round(y);
+  fillPx(ctx, sx - 10, sy, 20, 10, '#071426');
+  fillPx(ctx, sx - 8, sy - 2, 16, 2, golden ? '#5c4714' : '#14375c');
+  fillPx(ctx, sx - 8, sy + 10, 16, 1, golden ? '#ffd54f' : '#2d6ea3');
+  ctx.save();
+  ctx.font = 'bold 16px "Noto Sans KR", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#07111f';
+  ctx.fillText('?', sx * PX + 1, (sy + 5) * PX + 1);
+  ctx.fillStyle = golden ? '#ffd54f' : '#4fc3f7';
+  ctx.fillText('?', sx * PX, (sy + 5) * PX);
+  ctx.restore();
+}
+
 function drawGoldSparks(ctx: CanvasRenderingContext2D, cx: number, cy: number, t: number) {
   for (const s of GOLD_SPARKS) {
     const sx = cx + s[0] * t;
@@ -215,6 +277,27 @@ function drawGoldSparks(ctx: CanvasRenderingContext2D, cx: number, cy: number, t
       fillPx(ctx, sx, sy, s[3], s[3], s[2]);
     }
   }
+}
+
+function drawConfetti(ctx: CanvasRenderingContext2D, holdElapsedSec: number) {
+  const count = 26;
+  for (let i = 0; i < count; i++) {
+    const sx = ((i * 29 + 17) % (LOGICAL_W - 20)) + 10;
+    const speed = 18 + (i % 5) * 6;
+    const sy = ((holdElapsedSec * speed + i * 19) % 88) + 6;
+    const drift = Math.round(Math.sin(holdElapsedSec * 3.2 + i) * 3);
+    fillPx(ctx, sx + drift, sy, 2, 2, CONFETTI_COLORS[i % CONFETTI_COLORS.length]);
+  }
+}
+
+function drawGoldPillar(ctx: CanvasRenderingContext2D, cx: number, bottomY: number, alpha: number) {
+  if (alpha <= 0) return;
+  const outer = Math.min(0.48, alpha);
+  const inner = Math.min(0.55, alpha * 1.15);
+  ctx.fillStyle = `rgba(255, 213, 79, ${outer.toFixed(2)})`;
+  ctx.fillRect(Math.round(cx - 15) * PX, 0, 30 * PX, Math.round(bottomY) * PX);
+  ctx.fillStyle = `rgba(255, 243, 196, ${inner.toFixed(2)})`;
+  ctx.fillRect(Math.round(cx - 7) * PX, 0, 14 * PX, Math.round(bottomY) * PX);
 }
 
 function drawPixelBubble(ctx: CanvasRenderingContext2D, cx: number, topY: number, text: string) {
@@ -280,22 +363,44 @@ function drawMiniTrophy(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
   fillPx(ctx, cx - 3, cy + 2, 6, 1, '#ffd54f');
 }
 
-function buildPullSlots(mode: EventResultStageMode, catches: readonly EventPullCatch[]): PullSlot[] {
-  if (catches.length === 0) return [];
-  if (mode === 'single-winner') {
-    return [{
-      item: catches[0],
-      x: 110,
-      landY: 62,
-      start: 0.16,
-      dur: 0.50,
-      pedH: 16,
-      pedW: 68,
-      crownBeam: true,
-    }];
+function buildPullPlan(mode: EventResultStageMode, catches: readonly EventPullCatch[]): PullPlan {
+  const timing = PULL_TIMING[mode];
+  if (catches.length === 0) {
+    return {
+      ...timing,
+      preCrownStartSec: null,
+      preCrownEndSec: null,
+      preCrownX: BOBBER_X,
+      flashPeakSec: null,
+      slots: [],
+    };
   }
+
+  if (mode === 'single-winner') {
+    const startSec = timing.reelEndSec;
+    const durSec = timing.holdStartSec - startSec;
+    return {
+      ...timing,
+      preCrownStartSec: null,
+      preCrownEndSec: null,
+      preCrownX: BOBBER_X,
+      flashPeakSec: startSec + 0.04,
+      slots: [{
+        item: catches[0],
+        x: 110,
+        landY: 62,
+        startSec,
+        durSec,
+        pedH: 16,
+        pedW: 68,
+        cue: 'legend',
+        crownBeam: true,
+      }],
+    };
+  }
+
   if (mode === 'podium') {
-    // 3위 -> 2위 -> 1위 순서로 낚아 올려 2-1-3 단상에 착지시킨다
+    // 3위 -> 2위 -> 0.65초 뜸 들이기 -> 1위 순서로 낚아 올려 2-1-3 단상에 착지시킨다
     const byRank = new Map<number, EventPullCatch>();
     for (const c of catches) {
       if (c.rank !== undefined && !byRank.has(c.rank)) byRank.set(c.rank, c);
@@ -303,23 +408,70 @@ function buildPullSlots(mode: EventResultStageMode, catches: readonly EventPullC
     const p3 = byRank.get(3) ?? catches[2];
     const p2 = byRank.get(2) ?? catches[1];
     const p1 = byRank.get(1) ?? catches[0];
-    const ordered: Array<{ item: EventPullCatch; x: number; landY: number; pedH: number; rankText: string; trophy?: boolean }> = [];
-    if (p3) ordered.push({ item: p3, x: 170, landY: 68, pedH: 12, rankText: '3위' });
-    if (p2) ordered.push({ item: p2, x: 50, landY: 64, pedH: 16, rankText: '2위' });
-    if (p1) ordered.push({ item: p1, x: 110, landY: 58, pedH: 22, rankText: '1위', trophy: true });
-    const count = ordered.length;
-    const span = count > 1 ? 0.42 / (count - 1) : 0;
-    return ordered.map((o, idx) => ({
-      item: o.item,
-      x: o.x,
-      landY: o.landY,
-      start: 0.16 + idx * span,
-      dur: idx === count - 1 ? 0.28 : 0.24,
-      pedH: o.pedH,
-      pedW: 48,
-      rankText: o.rankText,
-      trophy: o.trophy,
-    }));
+
+    const slots: PullSlot[] = [];
+    let cursor = timing.reelEndSec;
+    if (p3) {
+      slots.push({
+        item: p3,
+        x: 170,
+        landY: 68,
+        startSec: cursor,
+        durSec: 0.5,
+        pedH: 12,
+        pedW: 48,
+        cue: 'splash',
+        rankText: '3위',
+      });
+      cursor += 0.6;
+    }
+    if (p2) {
+      slots.push({
+        item: p2,
+        x: 50,
+        landY: 64,
+        startSec: cursor,
+        durSec: 0.5,
+        pedH: 16,
+        pedW: 48,
+        cue: 'splash',
+        rankText: '2위',
+      });
+      cursor += 0.5;
+    }
+
+    let preCrownStartSec: number | null = null;
+    let preCrownEndSec: number | null = null;
+    let flashPeakSec: number | null = null;
+    if (p1) {
+      preCrownStartSec = cursor;
+      preCrownEndSec = cursor + PRE_CROWN_DURATION_SEC;
+      const firstStart = preCrownEndSec;
+      const firstDur = Math.max(0.55, timing.holdStartSec - firstStart);
+      flashPeakSec = firstStart + 0.04;
+      slots.push({
+        item: p1,
+        x: 110,
+        landY: 58,
+        startSec: firstStart,
+        durSec: firstDur,
+        pedH: 22,
+        pedW: 48,
+        cue: 'legend',
+        rankText: '1위',
+        trophy: true,
+        crownBeam: true,
+      });
+    }
+
+    return {
+      ...timing,
+      preCrownStartSec,
+      preCrownEndSec,
+      preCrownX: 110,
+      flashPeakSec,
+      slots,
+    };
   }
 
   const visible = catches.slice(0, MAX_CANVAS_CATCHES);
@@ -331,71 +483,191 @@ function buildPullSlots(mode: EventResultStageMode, catches: readonly EventPullC
     5: { xs: [26, 68, 110, 152, 194], pedW: 36 },
   };
   const preset = presets[visible.length] ?? presets[5];
-  const step = visible.length > 1 ? 0.44 / (visible.length - 1) : 0;
-  return visible.map((item, idx) => ({
+  const pullSpan = timing.holdStartSec - timing.reelEndSec;
+  const step = pullSpan / visible.length;
+  const durSec = Math.min(0.45, step * 0.9);
+  const slots: PullSlot[] = visible.map((item, idx) => ({
     item,
     x: preset.xs[idx],
     landY: 66,
-    start: 0.16 + idx * step,
-    dur: 0.24,
+    startSec: timing.reelEndSec + idx * step,
+    durSec,
     pedH: 10,
     pedW: preset.pedW,
+    cue: idx === visible.length - 1 ? 'epic' : 'splash',
   }));
+
+  return {
+    ...timing,
+    preCrownStartSec: null,
+    preCrownEndSec: null,
+    preCrownX: BOBBER_X,
+    flashPeakSec: null,
+    slots,
+  };
+}
+
+function triggerTimelineCues(
+  t: number,
+  plan: PullPlan,
+  fired: Set<string>,
+  emit: (cue: PullRevealSfxCue) => void,
+) {
+  const fireOnce = (key: string, cue: PullRevealSfxCue) => {
+    if (fired.has(key)) return;
+    fired.add(key);
+    emit(cue);
+  };
+
+  // 릴링 단계 4단 피치 상승 효과음
+  if (t >= HOOK_END_SEC) {
+    const reelSpan = Math.max(0.01, plan.reelEndSec - HOOK_END_SEC);
+    for (let i = 0; i < REEL_CUES.length; i++) {
+      const cueAt = HOOK_END_SEC + (reelSpan * i) / REEL_CUES.length;
+      if (t >= cueAt) {
+        fireOnce(REEL_CUES[i], REEL_CUES[i]);
+      }
+    }
+  }
+
+  // 시상대 1위 직전 뜸 들이기 긴장음
+  if (plan.preCrownStartSec !== null && t >= plan.preCrownStartSec) {
+    fireOnce('preCrown', 'preCrown');
+  }
+
+  // 슬롯별 순차 인양 효과음
+  for (let i = 0; i < plan.slots.length; i++) {
+    if (t >= plan.slots[i].startSec) {
+      fireOnce(`slot-${i}`, plan.slots[i].cue);
+    }
+  }
+
+  // 착지 여운 팡파르
+  if (t >= plan.holdStartSec) {
+    fireOnce('settle', 'settle');
+  }
 }
 
 function drawPullScene(
   ctx: CanvasRenderingContext2D,
   elapsedSec: number,
-  progress: number | null,
+  pullSec: number | null,
   mode: EventResultStageMode,
   catches: readonly EventPullCatch[],
+  plan: PullPlan,
 ) {
+  const isReeling = pullSec !== null && pullSec >= HOOK_END_SEC && pullSec < plan.reelEndSec;
+  const isPreCrown =
+    pullSec !== null &&
+    plan.preCrownStartSec !== null &&
+    plan.preCrownEndSec !== null &&
+    pullSec >= plan.preCrownStartSec &&
+    pullSec < plan.preCrownEndSec;
+
+  // 릴링 및 1위 직전 뜸 들이기 동안 1px 미세 흔들림
+  const shakeX = isReeling || isPreCrown ? Math.round(Math.sin((pullSec ?? 0) * (isPreCrown ? 52 : 44)) * 1) : 0;
+  const shakeY = isPreCrown ? Math.round(Math.cos((pullSec ?? 0) * 46) * 1) : 0;
+
+  ctx.save();
+  if (shakeX !== 0 || shakeY !== 0) {
+    ctx.translate(shakeX * PX, shakeY * PX);
+  }
+
   drawNightSea(ctx, elapsedSec);
 
-  if (progress === null) {
-    // 입질 대기 상태
-    const bobWave = Math.sin(elapsedSec * 5.2) * 2;
-    const by = WATER_Y + Math.round(bobWave);
+  if (pullSec === null) {
+    // 1) 입질 대기: 찌 톡톡 2단 잠김 + 2단 파문 + 말풍선
+    const bobCycle = elapsedSec % 1.8;
+    const dip = (bobCycle > 0.25 && bobCycle < 0.42) || (bobCycle > 0.56 && bobCycle < 0.75) ? 3 : 0;
+    const bobWave = Math.sin(elapsedSec * 4.5) * 1.2;
+    const by = WATER_Y + Math.round(bobWave) + dip;
     const rodTipX = 166;
-    const rodTipY = 20 + Math.round(Math.sin(elapsedSec * 5.2) * 1);
+    const rodTipY = 20 + Math.round(Math.sin(elapsedSec * 4.5) * 1);
     drawQuadRod(ctx, LOGICAL_W - 2, 42, 192, 22, rodTipX, rodTipY);
     drawLinePx(ctx, rodTipX, rodTipY, BOBBER_X, by - 7, '#cbd8e8');
     drawBobber(ctx, BOBBER_X, by, WATER_Y + 1);
-    const r1 = 6 + (Math.floor(elapsedSec * 6) % 8);
-    fillPx(ctx, BOBBER_X - r1, WATER_Y + 1, 3, 1, '#79a8d8');
-    fillPx(ctx, BOBBER_X + r1 - 2, WATER_Y + 1, 3, 1, '#79a8d8');
-    const bubbleY = 38 + Math.round(Math.sin(elapsedSec * 4) * 1.5);
+
+    // 2단 파문
+    const r1 = 5 + (Math.floor(elapsedSec * 12) % 12);
+    const r2 = 5 + (Math.floor((elapsedSec + 0.45) * 12) % 12);
+    fillPx(ctx, BOBBER_X - r1, WATER_Y + 1, r1 * 2, 1, '#4fc3f7');
+    fillPx(ctx, BOBBER_X - r2, WATER_Y + 3, r2 * 2, 1, '#2d6ea3');
+
+    const bubbleY = 36 + Math.round(Math.sin(elapsedSec * 4) * 1.5);
     drawPixelBubble(ctx, BOBBER_X, bubbleY, '입질이 왔어요');
+    ctx.restore();
     return;
   }
 
-  // 챔질 및 아바타 인양 진행
-  const bend = progress < 0.25
-    ? Math.sin((progress / 0.25) * Math.PI) * 16
-    : Math.max(0, (1 - progress) * 10);
-  const lift = progress < 0.16 ? 0 : Math.min(1, (progress - 0.16) / 0.35);
-  const rodTipX = Math.round(166 - bend * 0.5 + lift * 12);
-  const rodTipY = Math.round(20 + bend - lift * 12);
+  const t = Math.min(plan.totalSec, Math.max(0, pullSec));
+  const inHook = t < HOOK_END_SEC;
+  const inHold = t >= plan.holdStartSec;
+
+  // 낚싯대 휨 계산
+  let bend = 0;
+  let lift = 0;
+  if (inHook) {
+    bend = Math.sin((t / HOOK_END_SEC) * Math.PI) * 18;
+  } else if (isReeling) {
+    bend = 11 + Math.sin(t * 28) * 3;
+    lift = 0.25;
+  } else if (isPreCrown) {
+    bend = 15 + Math.sin(t * 36) * 2.5;
+    lift = 0.4;
+  } else if (!inHold) {
+    const pullRatio = (t - plan.reelEndSec) / Math.max(0.01, plan.holdStartSec - plan.reelEndSec);
+    bend = Math.max(2, (1 - pullRatio) * 10);
+    lift = Math.min(1, 0.4 + pullRatio * 0.6);
+  } else {
+    bend = 1;
+    lift = 1;
+  }
+
+  const rodTipX = Math.round(166 - bend * 0.45 + lift * 12);
+  const rodTipY = Math.round(20 + bend - lift * 11);
   drawQuadRod(ctx, LOGICAL_W - 2, 42, 188, 12 + bend * 0.6, rodTipX, rodTipY);
 
-  if (progress < 0.18) {
-    const t = progress / 0.18;
-    const by = WATER_Y + Math.round(t * 10);
+  // 2) 챔질 구간: 수면 파열 물보라 + 금색 팽팽한 줄
+  if (inHook) {
+    const hp = t / HOOK_END_SEC;
+    const by = WATER_Y + Math.round(hp * 11);
     drawLinePx(ctx, rodTipX, rodTipY, BOBBER_X, by - 5, '#ffd54f');
     drawBobber(ctx, BOBBER_X, by, WATER_Y + 1);
-    drawSplash(ctx, BOBBER_X, WATER_Y, t);
+    drawSplash(ctx, BOBBER_X, WATER_Y, hp);
+    ctx.restore();
     return;
   }
 
-  const slots = buildPullSlots(mode, catches);
-  let activeSlot: PullSlot | null = null;
-  for (const s of slots) {
-    if (progress >= s.start && progress < s.start + s.dur) activeSlot = s;
+  // 3) 물음표 실루엣 릴링 구간
+  if (isReeling) {
+    const rp = (t - HOOK_END_SEC) / Math.max(0.01, plan.reelEndSec - HOOK_END_SEC);
+    const silX = BOBBER_X + Math.round(Math.sin(t * 32) * 4);
+    const silY = WATER_Y + 14 - Math.round(rp * 8);
+    drawLinePx(ctx, rodTipX, rodTipY, silX, WATER_Y + 2, '#f2f7fb');
+    drawWaterBubbles(ctx, BOBBER_X, t, false, rp);
+    drawQuestionSilhouette(ctx, silX, silY, false);
   }
 
-  for (const s of slots) {
-    if (progress < s.start) continue;
-    const localT = Math.min(1, (progress - s.start) / s.dur);
+  // 4-a) 시상대 1위 직전 0.65초 뜸 들이기 (수면 기포 고조 + 황금 빛기둥)
+  if (isPreCrown && plan.preCrownStartSec !== null && plan.preCrownEndSec !== null) {
+    const pp = (t - plan.preCrownStartSec) / Math.max(0.01, plan.preCrownEndSec - plan.preCrownStartSec);
+    const silX = plan.preCrownX + Math.round(Math.sin(t * 42) * 3);
+    drawGoldPillar(ctx, plan.preCrownX, WATER_Y, 0.14 + pp * 0.34);
+    drawLinePx(ctx, rodTipX, rodTipY, silX, WATER_Y + 2, '#ffd54f');
+    drawWaterBubbles(ctx, plan.preCrownX, t, true, pp);
+    drawQuestionSilhouette(ctx, silX, WATER_Y + 6, true);
+  }
+
+  // 4-b) 순차 인양 및 단상 착지
+  let activeSlot: PullSlot | null = null;
+  for (const s of plan.slots) {
+    if (t >= s.startSec && t < s.startSec + s.durSec) activeSlot = s;
+  }
+
+  for (let idx = 0; idx < plan.slots.length; idx++) {
+    const s = plan.slots[idx];
+    if (t < s.startSec) continue;
+    const localT = Math.min(1, (t - s.startSec) / Math.max(0.01, s.durSec));
     const landed = localT >= 1;
 
     // 착지 받침대
@@ -423,15 +695,13 @@ function drawPullScene(
       const arc = Math.sin(localT * Math.PI) * 32;
       ay = Math.round((WATER_Y + 14) * (1 - ease) + s.landY * ease - arc);
       drawSplash(ctx, BOBBER_X, WATER_Y, Math.min(1, localT * 1.4));
-    } else {
-      const hopT = Math.max(0, (progress - 0.80) / 0.20);
-      const hop = hopT > 0 ? Math.round(Math.abs(Math.sin(hopT * Math.PI * 2)) * 4) : 0;
+    } else if (inHold) {
+      const hop = Math.round(Math.abs(Math.sin((t - plan.holdStartSec) * 8 + idx) * 4));
       ay = s.landY - hop;
     }
 
-    if (s.crownBeam && localT > 0.3) {
-      fillPx(ctx, s.x - 14, 14, 28, s.landY - 14, 'rgba(255, 213, 79, 0.14)');
-      fillPx(ctx, s.x - 7, 10, 14, s.landY - 10, 'rgba(255, 213, 79, 0.22)');
+    if (s.crownBeam && localT > 0.15) {
+      drawGoldPillar(ctx, s.x, s.landY, inHold ? 0.24 : 0.34);
     }
 
     if (activeSlot === s) {
@@ -451,14 +721,36 @@ function drawPullScene(
     }
 
     if (landed) {
-      drawGoldSparks(ctx, s.x, s.landY - 12, Math.min(1, (progress - (s.start + s.dur)) * 2.5));
+      const sparkElapsed = t - (s.startSec + s.durSec);
+      if (sparkElapsed <= 0.9) {
+        drawGoldSparks(ctx, s.x, s.landY - 12, Math.min(1, sparkElapsed * 1.35));
+      }
       drawNamePlate(ctx, s.x, pedTop + s.pedH + 2, s.item.nickname, Math.max(36, s.pedW), isGoldPed);
     }
   }
 
-  if (mode === 'multi-winner' && catches.length > MAX_CANVAS_CATCHES && progress >= 0.72) {
+  // 5) 착지 여운: 픽셀 축하 꽃가루
+  if (inHold) {
+    drawConfetti(ctx, t - plan.holdStartSec);
+  }
+
+  // 복수 당첨자 6명 이상 오버플로 배지
+  const lastSlot = plan.slots[plan.slots.length - 1];
+  if (mode === 'multi-winner' && catches.length > MAX_CANVAS_CATCHES && lastSlot && t >= lastSlot.startSec) {
     drawOverflowBadge(ctx, catches.length - MAX_CANVAS_CATCHES);
   }
+
+  // 1위 등장 순간 짧은 화이트/황금 플래시
+  if (plan.flashPeakSec !== null) {
+    const dist = Math.abs(t - plan.flashPeakSec);
+    if (dist <= 0.18) {
+      const flashAlpha = Math.max(0, 1 - dist / 0.18) * 0.42;
+      ctx.fillStyle = `rgba(255, 246, 214, ${flashAlpha.toFixed(2)})`;
+      ctx.fillRect(0, 0, LOGICAL_W * PX, LOGICAL_H * PX);
+    }
+  }
+
+  ctx.restore();
 }
 
 /** 공용 이벤트 결과 낚아올림 연출 — 낚싯대로 실제 주인공 아바타를 수면 위로 인양한다 */
@@ -475,7 +767,7 @@ export default function EventPullReveal({
   promptText: string;
   catches: readonly EventPullCatch[];
   onComplete: () => void;
-  onPullSfx?: () => void;
+  onPullSfx?: (cue?: PullRevealSfxCue) => void;
 }) {
   const reducedMotion = useReducedMotion();
   const [pulling, setPulling] = useState(false);
@@ -484,10 +776,12 @@ export default function EventPullReveal({
   const pullingRef = useRef(false);
   const pullStartRef = useRef<number | null>(null);
   const completedRef = useRef(false);
+  const firedCuesRef = useRef<Set<string>>(new Set());
   const onCompleteRef = useRef(onComplete);
   const onPullSfxRef = useRef(onPullSfx);
   const modeRef = useRef(mode);
   const catchesRef = useRef(catches);
+  const planRef = useRef<PullPlan>(buildPullPlan(mode, catches));
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
@@ -500,9 +794,10 @@ export default function EventPullReveal({
   useEffect(() => {
     modeRef.current = mode;
     catchesRef.current = catches;
+    planRef.current = buildPullPlan(mode, catches);
     if (reducedMotion && !pullingRef.current && !completedRef.current) {
       const ctx = canvasRef.current?.getContext('2d') ?? null;
-      if (ctx) drawPullScene(ctx, 0, null, mode, catches);
+      if (ctx) drawPullScene(ctx, 0, null, mode, catches, planRef.current);
     }
   }, [mode, catches, reducedMotion]);
 
@@ -516,10 +811,13 @@ export default function EventPullReveal({
     if (pullingRef.current || completedRef.current) return;
     pullingRef.current = true;
     pullStartRef.current = null;
-    onPullSfxRef.current?.();
+    firedCuesRef.current = new Set(['hook']);
+    onPullSfxRef.current?.('hook');
     if (reducedMotion) {
       const ctx = canvasRef.current?.getContext('2d') ?? null;
-      if (ctx) drawPullScene(ctx, 0, 1, modeRef.current, catchesRef.current);
+      if (ctx) {
+        drawPullScene(ctx, 0, planRef.current.totalSec, modeRef.current, catchesRef.current, planRef.current);
+      }
       finishReveal();
       return;
     }
@@ -531,7 +829,7 @@ export default function EventPullReveal({
     const ctx = canvas?.getContext('2d') ?? null;
 
     if (reducedMotion) {
-      if (ctx) drawPullScene(ctx, 0, null, modeRef.current, catchesRef.current);
+      if (ctx) drawPullScene(ctx, 0, null, modeRef.current, catchesRef.current, planRef.current);
       return;
     }
 
@@ -546,15 +844,18 @@ export default function EventPullReveal({
 
       if (pullingRef.current) {
         if (pullStartRef.current === null) pullStartRef.current = now;
-        const durationMs = modeRef.current === 'single-winner' ? PULL_DURATION_SINGLE_MS : PULL_DURATION_MULTI_MS;
-        const progress = Math.min(1, (now - pullStartRef.current) / durationMs);
-        if (ctx) drawPullScene(ctx, elapsedSec, progress, modeRef.current, catchesRef.current);
-        if (progress >= 1) {
+        const plan = planRef.current;
+        const pullSec = Math.min(plan.totalSec, (now - pullStartRef.current) / 1000);
+        triggerTimelineCues(pullSec, plan, firedCuesRef.current, cue => {
+          onPullSfxRef.current?.(cue);
+        });
+        if (ctx) drawPullScene(ctx, elapsedSec, pullSec, modeRef.current, catchesRef.current, plan);
+        if (pullSec >= plan.totalSec) {
           finishReveal();
           return;
         }
       } else if (ctx) {
-        drawPullScene(ctx, elapsedSec, null, modeRef.current, catchesRef.current);
+        drawPullScene(ctx, elapsedSec, null, modeRef.current, catchesRef.current, planRef.current);
       }
 
       rafId = window.requestAnimationFrame(frame);

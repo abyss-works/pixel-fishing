@@ -61,8 +61,8 @@ describe('HttpAdmin', () => {
     }
   });
 
-  it('AdminApi의 모든 조회가 위 표에 있다. 서버 조회가 아닌 것은 deployHost, 쓰기(mail·restrict·letterHandled·revokeSessions·writeNotice·writeEvent·writeCoupon·setStaffBadge·releaseIntegrityStage), 관리자 로그인·로그아웃·로그인 복귀뿐이다', () => {
-    const writes = ['constructor', 'deployHost', 'mail', 'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeEvent', 'writeCoupon', 'setStaffBadge', 'releaseIntegrityStage', 'signIn', 'signOut', 'takeSignInReturn'];
+  it('AdminApi의 모든 조회가 위 표에 있다. 서버 조회가 아닌 것은 deployHost, 쓰기(mail·uploadMailAttachment·restrict·letterHandled·revokeSessions·writeNotice·writeEvent·writeCoupon·setStaffBadge·releaseIntegrityStage), 관리자 로그인·로그아웃·로그인 복귀뿐이다', () => {
+    const writes = ['constructor', 'deployHost', 'mail', 'uploadMailAttachment', 'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeEvent', 'writeCoupon', 'setStaffBadge', 'releaseIntegrityStage', 'signIn', 'signOut', 'takeSignInReturn'];
     const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(admin))
       .filter(m => !writes.includes(m));
     expect(methods.sort()).toEqual(CALLS.map(([method]) => method).sort());
@@ -83,13 +83,15 @@ describe('HttpAdmin', () => {
     });
   });
 
-  it('sentMails는 응답의 items·hats·outfits·costumes·boatSkins 배열을 정규화해 매핑한다', async () => {
+  it('sentMails는 응답의 items·hats·outfits·costumes·boatSkins 배열과 imageAttachment를 정규화해 매핑한다', async () => {
+    const att = { id: 'att-1', mimeType: 'image/png' as const, filename: 'coupon.png', sizeBytes: 1234 };
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([
       {
         id: 1, userId: 'u-1', title: '선물', body: 'b', gold: 0,
         items: [{ id: 'luck-small', qty: 3 }],
         hats: ['santa-hat'],
         boatSkins: ['angler-raft'],
+        imageAttachment: att,
         createdAt: '2026-11-25T00:00:00.000Z', readAt: null, claimedAt: null,
       },
       {
@@ -101,9 +103,32 @@ describe('HttpAdmin', () => {
     expect(rows[0].items).toEqual([{ id: 'luck-small', qty: 3 }]);
     expect(rows[0].hats).toEqual(['santa-hat']);
     expect(rows[0].boatSkins).toEqual(['angler-raft']);
+    expect(rows[0].imageAttachment).toEqual(att);
     expect(rows[1].items).toEqual([]);
     expect(rows[1].hats).toEqual([]);
     expect(rows[1].boatSkins).toEqual([]);
+    expect(rows[1].imageAttachment).toBeNull();
+  });
+
+  it('uploadMailAttachment는 POST /api/admin/mail-attachments로 바이너리와 인코딩된 파일명을 전송하고 메타를 반환한다', async () => {
+    const meta = { id: 'att-1', mimeType: 'image/png' as const, filename: '스타벅스.png', sizeBytes: 12 };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(meta), { status: 201 }));
+    const blob = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' });
+    await expect(admin.uploadMailAttachment(blob, '스타벅스.png')).resolves.toEqual(meta);
+    expect(fetchMock).toHaveBeenCalledWith('/api/admin/mail-attachments', {
+      method: 'POST',
+      headers: {
+        'content-type': 'image/png',
+        'x-attachment-filename': encodeURIComponent('스타벅스.png'),
+      },
+      body: blob,
+    });
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'file-too-large' }), { status: 413 }));
+    await expect(admin.uploadMailAttachment(blob, 'big.png')).rejects.toMatchObject({
+      status: 413,
+      code: 'file-too-large',
+    });
   });
 
   it('제재·편지 처리·세션 강제 종료는 POST로 인자를 보내고, 실패하면 작업 이름과 서버 오류 코드를 담아 던진다', async () => {

@@ -12,7 +12,7 @@ describe('admin 계층 규약', () => {
       'onboardingFunnel', 'socialAdoption', 'httpMetrics', 'clientMetrics', 'opsHealth',
       'spamFlags',
       'recentEvents', 'userEvents', 'userState', 'letters', 'changelog', 'chatReports', 'notices', 'events', 'eventDraws', 'coupons', 'balanceLive',
-      'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeEvent', 'writeCoupon', 'setStaffBadge',
+      'restrict', 'letterHandled', 'revokeSessions', 'writeNotice', 'writeEvent', 'writeCoupon', 'setStaffBadge', 'uploadMailAttachment',
       'readIntegrityStages', 'readIntegrityEvents', 'readIntegrityMetrics', 'releaseIntegrityStage', 'deployHost', 'signIn', 'takeSignInReturn', 'signOut'] as const) {
       expect(typeof api.admin[m]).toBe('function');
       expect(typeof local[m]).toBe('function');
@@ -52,5 +52,6 @@ describe('admin 계층 규약', () => {
     await expect(admin.readIntegrityEvents()).rejects.toThrow(/클라우드/);
     await expect(admin.readIntegrityMetrics()).rejects.toThrow(/클라우드/);
     await expect(admin.releaseIntegrityStage('u-1')).rejects.toThrow(/클라우드/);
+    await expect(admin.uploadMailAttachment(new Blob(['x']), 'a.png')).rejects.toThrow(/클라우드/);
   });
 });

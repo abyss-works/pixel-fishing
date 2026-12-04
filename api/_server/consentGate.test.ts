@@ -36,7 +36,8 @@ describe('경로 등록부와 허용 목록', () => {
     expect(open).toEqual([
       '/api/account', '/api/account/consents',
       '/api/admin', '/api/admin/auth/callback/google', '/api/admin/auth/sign-in/social', '/api/admin/auth/sign-out',
-      '/api/admin/live', '/api/admin/retention', '/api/admin/sessions', '/api/admin/stats/daily',
+      '/api/admin/live', '/api/admin/mail-attachments', '/api/admin/mail-attachments/:id',
+      '/api/admin/retention', '/api/admin/sessions', '/api/admin/stats/daily',
       '/api/auth/*splat',
       '/api/client-metrics',
       '/api/cron/archive', '/api/cron/integrity-zone', '/api/cron/purge-anon',
@@ -48,7 +49,7 @@ describe('경로 등록부와 허용 목록', () => {
   });
 
   it('게임 요청 경로는 모두 거부 대상이다', () => {
-    for (const path of ['/api/action', '/api/me', '/api/me/position', '/api/mail', '/api/friends', '/api/friends/:uid', '/api/players',
+    for (const path of ['/api/action', '/api/me', '/api/me/position', '/api/mail', '/api/mail/attachments/:id', '/api/friends', '/api/friends/:uid', '/api/players',
       '/api/players/:uid', '/api/rank', '/api/blocks', '/api/blocks/:uid', '/api/chat/messages/:id/reports', '/api/away-report',
       '/api/guilds', '/api/guild-memberships', '/api/events']) {
       expect(registered, path).toContain(path);

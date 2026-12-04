@@ -32,8 +32,9 @@ import type {
   EventsSnapshot,
   LiveEventKind,
   LiveEventSummary,
+  MailImageAttachment,
 } from '../../../platform/api';
-export type { EventPublicWinner };
+export type { EventPublicWinner, MailImageAttachment };
 import type { AccountLockState } from '../../display/model/menuLock';
 import { UNVERIFIED_LOCK_TEXT } from '../../display/model/menuLock';
 import { fortuneName, fortuneShortName } from '../../fortune/model/fortune';
@@ -97,6 +98,7 @@ export interface EventMyOutcomeView {
     readonly expiresAt: string | null;
     readonly expiryText: string | null;
   } | null;
+  readonly imageAttachment?: MailImageAttachment | null;
   readonly extraHint?: string | null;
 }
 
@@ -129,6 +131,7 @@ export interface EventTrioView {
   won: boolean;
   rewardPin: string | null;
   expiryText: string | null;
+  imageAttachment: MailImageAttachment | null;
   eligibleCount: number;
   drawn: boolean;
   drawnAt: string | null;
@@ -277,6 +280,7 @@ export interface EventDrawView {
   rewardPin: string | null;
   rewardExpiresAt: string | null;
   expiryText: string | null;
+  imageAttachment: MailImageAttachment | null;
   claimedAt: string | null;
   /** 게임 날짜(KST 06:00 경계) 기준 오늘, 기간 밖이면 null */
   todayDay: string | null;
@@ -519,7 +523,7 @@ export function selectEventList(
           } else {
             badges.push({ label: '결과 발표', tone: 'gold' });
           }
-        } else if (s?.won && s.rewardPin) {
+        } else if (s?.won && (s.rewardPin || s.imageAttachment)) {
           badges.push({ label: '당첨 확정', tone: 'gold' });
           hasAlert = account === 'account' && !s.claimedAt;
         } else if (s?.completedAt) {
@@ -582,7 +586,7 @@ export function selectEventList(
         if (unrevealedResult) {
           badges.push({ label: '결과 확인', tone: 'gold' });
           hasAlert = account === 'account';
-        } else if (s?.won && s.rewardPin) {
+        } else if (s?.won && (s.rewardPin || s.imageAttachment)) {
           badges.push({ label: '당첨 확정', tone: 'gold' });
           hasAlert = account === 'account' && !s.claimedAt;
         } else if (resultReady) {
@@ -732,6 +736,7 @@ export function selectEventTrioView(
   const rewardPin = matched?.rewardPin ?? null;
   const rewardExpiresAt = matched?.rewardExpiresAt ?? null;
   const expiryText = formatEventExpiryText(rewardExpiresAt);
+  const imageAttachment = matched?.imageAttachment ?? null;
   const winners = (matched?.winners ?? []).map(normalizeWinner);
 
   const statusLabel = status === 'ended'
@@ -789,8 +794,11 @@ export function selectEventTrioView(
         pinReward: won && rewardPin
           ? { pin: rewardPin, expiresAt: rewardExpiresAt, expiryText }
           : null,
+        imageAttachment: won ? imageAttachment : null,
         extraHint: won
-          ? (rewardPin ? '교환권은 우편함에서도 확인할 수 있어요.' : '보상은 우편함에서 확인해 주세요.')
+          ? (rewardPin || imageAttachment
+            ? '당첨 내역은 이벤트 종료 후 14일 동안 표시되며 우편함에서는 기간 제한 없이 다시 열람할 수 있어요.'
+            : '보상은 우편함에서 확인해 주세요.')
           : null,
       },
     };
@@ -811,6 +819,7 @@ export function selectEventTrioView(
     won,
     rewardPin,
     expiryText,
+    imageAttachment,
     eligibleCount,
     drawn,
     drawnAt: matched?.drawnAt ?? null,
@@ -1139,6 +1148,7 @@ export function selectEventDrawView(
   const rewardPin = matched?.rewardPin ?? null;
   const rewardExpiresAt = matched?.rewardExpiresAt ?? null;
   const expiryText = formatEventExpiryText(rewardExpiresAt);
+  const imageAttachment = matched?.imageAttachment ?? null;
   const statusLabel = status === 'ended' ? (drawn ? '결과 발표' : '집계 마감') : null;
   const statusTone: 'gold' | 'accent' | 'dim' = status === 'ended' ? (drawn ? 'gold' : 'dim') : 'accent';
 
@@ -1189,8 +1199,11 @@ export function selectEventDrawView(
         pinReward: won && rewardPin
           ? { pin: rewardPin, expiresAt: rewardExpiresAt, expiryText }
           : null,
+        imageAttachment: won ? imageAttachment : null,
         extraHint: won
-          ? (rewardPin ? '교환권은 우편함에서도 확인할 수 있어요.' : '보상은 우편함에서 확인해 주세요.')
+          ? (rewardPin || imageAttachment
+            ? '당첨 내역은 이벤트 종료 후 14일 동안 표시되며 우편함에서는 기간 제한 없이 다시 열람할 수 있어요.'
+            : '보상은 우편함에서 확인해 주세요.')
           : null,
       },
     };
@@ -1216,6 +1229,7 @@ export function selectEventDrawView(
     rewardPin,
     rewardExpiresAt,
     expiryText,
+    imageAttachment,
     claimedAt: matched?.claimedAt ?? null,
     todayDay: currentDay,
     podium: board.podium,

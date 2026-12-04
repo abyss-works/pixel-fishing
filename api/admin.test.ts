@@ -111,6 +111,7 @@ vi.mock('./_auth/session.js', () => ({
 }));
 vi.mock('./_db/client.js', () => ({
   database: () => ({ db: mocks.db, pool: mocks.pool, withTransaction: mocks.withTransaction }),
+  inTransaction: <T>(db: unknown, work: (tx: unknown) => Promise<T>) => work(db),
 }));
 vi.mock('./_data/admin.js', async () => {
   const actual = await vi.importActual<typeof import('./_data/admin.js')>('./_data/admin.js');

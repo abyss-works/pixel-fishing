@@ -38,7 +38,7 @@ import {
 import { zoneStdDistribution } from './_data/integrityZone.js';
 import { readOpsHealth } from './_data/opsHealth.js';
 import { setLetterHandled } from './_data/mail.js';
-import { deliverMail, DuplicateMailError, parseMailRequest, planMail, recentSentMails } from './_data/mailbox.js';
+import { AttachmentLinkError, deliverMail, DuplicateMailError, parseMailRequest, planMail, recentSentMails } from './_data/mailbox.js';
 import {
   createNotice, deleteNotice, endNoticeNow, listAllAdminNotices, listLiveNotices, updateNotice,
 } from './_data/notices.js';
@@ -309,7 +309,11 @@ async function mail(db: Executor, raw: unknown, adminId: string, role: read.Admi
         targetId: merged.target.kind === 'users' && merged.target.recipients.length === 1
           ? merged.target.recipients[0].userId.trim().toLowerCase()
           : null,
-        detail: { targetKind: merged.target.kind, sent: result.sent },
+        detail: {
+          targetKind: merged.target.kind,
+          sent: result.sent,
+          ...(merged.attachmentId ? { attachmentId: merged.attachmentId } : {}),
+        },
       });
       if (merged.target.kind === 'all') {
         for (const online of await onlineUsers()) {
@@ -324,6 +328,7 @@ async function mail(db: Executor, raw: unknown, adminId: string, role: read.Admi
     return result;
   } catch (e) {
     if (e instanceof DuplicateMailError) throw new ApiError(409, 'duplicate-mail');
+    if (e instanceof AttachmentLinkError) throw new ApiError(409, 'invalid-attachment');
     if (e instanceof ApiError) throw e;
     throw new ApiError(500, 'db-write', {}, { cause: e });
   }
@@ -593,6 +598,7 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
       if (outcome === 'no-event') throw new ApiError(404, 'no-event');
       if (outcome === 'event-still-active') throw new ApiError(409, 'event-still-active');
       if (outcome === 'already-drawn') throw new ApiError(409, 'already-drawn');
+      if (outcome === 'invalid-attachment') throw new ApiError(409, 'invalid-attachment');
       await dbWrite(() => read.insertAdminAuditLog(db, {
         actorId: adminId,
         actorRole: role,
@@ -606,6 +612,9 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
           drawnCount: outcome.draws.length,
           rewardKind: input.rewardKind,
           gold: input.gold,
+          ...(input.rewardAttachmentIds && input.rewardAttachmentIds.length > 0
+            ? { rewardAttachmentIds: input.rewardAttachmentIds }
+            : {}),
         },
       }));
       for (const draw of outcome.draws) {

@@ -5,6 +5,12 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { toNodeHandler } from 'better-auth/node';
 import admin from '../admin.js';
+import {
+  adminReadMailAttachmentHandler,
+  adminUploadMailAttachmentHandler,
+  mailAttachmentRawErrorHandler,
+  requireAdminMailAttachmentAuth,
+} from '../mailAttachments.js';
 import { adminAuth } from '../_auth/session.js';
 import { flushHttpMetrics } from '../_data/httpMetrics.js';
 import { database } from '../_db/client.js';
@@ -99,6 +105,17 @@ app.use(drain.middleware);
 // 관리자 인증은 구글 로그인(시작과 콜백)과 로그아웃만 연다.
 app.post(['/api/admin/auth/sign-in/social', '/api/admin/auth/sign-out'], toNodeHandler(adminAuth()));
 app.get('/api/admin/auth/callback/google', toNodeHandler(adminAuth()));
+
+app.post(
+  '/api/admin/mail-attachments',
+  requireAdminMailAttachmentAuth,
+  express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '2mb' }),
+  mailAttachmentRawErrorHandler,
+  (req: Request, res: Response) => { void adminUploadMailAttachmentHandler(req as never, res as never); },
+);
+app.get('/api/admin/mail-attachments/:id', (req: Request, res: Response) => {
+  void adminReadMailAttachmentHandler(req as never, res as never);
+});
 
 app.use('/api/admin', express.json({ limit: '5mb' }));
 const adminHandler = admin as NodeHandler;

@@ -81,7 +81,7 @@ import type {
   AdminOnboardingFunnel, AdminHttpMetrics, AdminClientMetrics, AdminOpsHealth,
   AdminLive, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, AdminLiveEventRow, AdminEventDrawRow, AdminLiveEventRequest, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult, BalanceLive,
   AdminIntegrityStageSummary, AdminIntegrityEventRow, AdminIntegrityMetrics,
-  AdminSentMailRow, AdminMailRequest, AdminMailPlan,
+  AdminSentMailRow, AdminMailRequest, AdminMailPlan, MailImageAttachment,
 } from '../api/types';
 
 const RATE_LIMIT_MESSAGE = '요청이 너무 많아 잠시 기다렸다가 다시 시도해 주세요.';
@@ -350,10 +350,35 @@ class HttpAdmin implements AdminApi {
       outfits: Array.isArray(r.outfits) ? r.outfits : [],
       costumes: Array.isArray(r.costumes) ? r.costumes : [],
       boatSkins: Array.isArray(r.boatSkins) ? r.boatSkins : [],
+      imageAttachment: r.imageAttachment ?? null,
     }));
   }
   mail(op: 'preview' | 'send', request: AdminMailRequest): Promise<AdminMailPlan> {
     return writeAdmin('mail', { op, request }, `우편 ${op}`);
+  }
+  async uploadMailAttachment(file: Blob, filename: string): Promise<MailImageAttachment> {
+    const res = await fetch('/api/admin/mail-attachments', {
+      method: 'POST',
+      headers: {
+        'content-type': file.type || 'application/octet-stream',
+        'x-attachment-filename': encodeURIComponent(filename),
+      },
+      body: file,
+    });
+    if (res.status === 429) {
+      const retryAfterMs = parseRetryAfterMs(res.headers.get('retry-after')) ?? undefined;
+      throw new AdminHttpError(RATE_LIMIT_MESSAGE, 429, undefined, retryAfterMs, false);
+    }
+    if (!res.ok) {
+      const code = await res.json().then((b: { error?: unknown }) => b.error, () => undefined);
+      const codeStr = typeof code === 'string' ? code : undefined;
+      throw new AdminHttpError(`우편 이미지 업로드 실패: ${res.status}${codeStr ? ` ${codeStr}` : ''}`, res.status, codeStr);
+    }
+    try {
+      return await res.json() as MailImageAttachment;
+    } catch {
+      throw new AdminHttpError('우편 이미지 업로드 응답이 올바른 JSON 형식이 아니에요.', res.status);
+    }
   }
   restrict(userId: string, restricted: boolean): Promise<{ restricted: boolean }> {
     return writeAdmin('restrict', { userId, restricted }, restricted ? '제재' : '제재 해제');

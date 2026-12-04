@@ -21,6 +21,7 @@ describe('adminPolicy 선언적 RBAC 레지스트리', () => {
     ];
     const expectedResources = [
       '/api/admin/live', '/api/admin/stats/daily', '/api/admin/retention', '/api/admin/sessions',
+      '/api/admin/mail-attachments',
     ];
     const expectedWrites = [
       'mail', 'restrict', 'letterHandled', 'revokeSessions',
