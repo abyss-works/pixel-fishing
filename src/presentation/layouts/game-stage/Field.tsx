@@ -46,7 +46,6 @@ import GameFrame from './GameFrame';
 import MovePad from './MovePad';
 import { statusParts } from './statusText';
 import { useMobileLayout } from '../useMobileLayout';
-import NightOverlay from '../../ui/hud/NightOverlay';
 import CatchCard from '../../ui/hud/CatchCard';
 import HudPanel from '../../ui/hud/HudPanel';
 import { HEADER_ROWS_OMIT_CLASS } from '../../ui/hud/headerTier';
@@ -248,7 +247,7 @@ export default function Field({
     return () => engine.setFxSource(null);
   }, [engine, region]);
   const covered = useCanvasCover();
-  const { phase: dayPhaseNow } = useGameTime();
+  const { phase: dayPhaseNow, hour: gameHourNow } = useGameTime();
   const manualCycleRef = useRef(false);
   const onLeaveEventZoneRef = useRef(onLeaveEventZone);
   useEffect(() => {
@@ -331,8 +330,8 @@ export default function Field({
         return uid && version !== null ? { uid, saveVersion: version } : null;
       },
     };
-    engine.updateContext(game, dayPhaseNow === 'night', callbacks);
-  }, [engine, stopIdle, region, game, dayPhaseNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
+    engine.updateContext(game, dayPhaseNow === 'night', callbacks, gameHourNow);
+  }, [engine, stopIdle, region, game, dayPhaseNow, gameHourNow, dispatch, setToast, onScene, guest, onGuestBlocked, uid, saveVersion, playerPosRef]);
 
   useEffect(() => { engine.setSchools(schools); }, [engine, schools]);
 
@@ -444,7 +443,6 @@ export default function Field({
                 onPointerDown={mobile ? onPadDown : undefined} onPointerMove={mobile ? onPadMove : undefined}
                 onPointerUp={mobile ? onPadEnd : undefined} onPointerCancel={mobile ? onPadEnd : undefined} />
       )}
-      <NightOverlay />
       {pad?.active && !locked && <MovePad pad={pad} />}
       {/* 낚시 상태 — HUD 배치 컨테이너가 정한 슬롯에 반투명 노치 띠를 꽂는다. 획득 순간에는 카드 슬롯에 카드를 꽂고 띠를 숨긴다 */}
       {snapshot.phase !== 'idle' && (

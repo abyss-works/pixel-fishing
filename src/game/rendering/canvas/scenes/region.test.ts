@@ -10,7 +10,7 @@ import { CAST_RANGE } from '../../../rules/balance';
 import { drawMaskLabels, drawMaskTerrain } from '../../pixel/sprites/mask.js';
 import { compileMap } from '../../../world/mask';
 
-vi.mock('../../pixel/sprites/mask.js', () => ({ drawMaskTerrain: vi.fn(), drawMaskLabels: vi.fn() }));
+vi.mock('../../pixel/sprites/mask.js', () => ({ drawMaskTerrain: vi.fn(), drawMaskLabels: vi.fn(), drawViewportWaterDetails: vi.fn() }));
 
 vi.mock('../../pixel/sprites/actors.js', () => ({
   drawBoat: vi.fn(),

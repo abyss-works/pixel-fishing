@@ -6,7 +6,7 @@ import { R, label } from '../common.js';
 import type { Ctx } from '../common.js';
 import { WATER_STYLE } from '../styles.js';
 import type { CompiledMap, MapCellDef, Rect } from '../../../world/types';
-import { snowAt, snowProbability, zoneLabelAnchors } from '../../../world/mask';
+import { cellDefAt, snowAt, snowProbability, zoneLabelAnchors } from '../../../world/mask';
 
 const LAND = '#74c69d', LAND_HI = '#8fd6b0', SAND = '#e9c46a', SPECK = '#2d6a4f';
 // 빙하·만년설 팔레트 — 육지 landStyle 'ice'. 이동 판정은 육지와 같고 색만 다르다
@@ -244,14 +244,178 @@ function paintGrid(
     }
   }
 
-  // 3패스 — 이동 글린트 (탑다운 패럴랙스, t 있을 때만).
-  // 표류 구름 그림자(원 3겹)는 없앴다 — 밤 연출과 겹쳐 지저분했다.
+  // 3패스 — 소형 마스크의 이동 글린트 (대형 오픈월드 맵은 뷰포트 공간 해싱 패스가 대체한다).
   if (t !== undefined) {
     const W = map.cols * sw, H = map.rows * sh;
-    for (let i = 0; i < 26; i++) {
-      const gx = (i * 137 + t * 26) % W;
-      const gy = (i * 89 + t * 7) % H;
-      if (Math.sin(t * 3 + i * 1.7) > 0.2) R(ctx, gx | 0, gy | 0, 2, 1, 'rgba(255,255,255,0.28)');
+    if (!view || W <= view.w * 2) {
+      for (let i = 0; i < 26; i++) {
+        const gx = (i * 137 + t * 26) % W;
+        const gy = (i * 89 + t * 7) % H;
+        if (Math.sin(t * 3 + i * 1.7) > 0.2) R(ctx, gx | 0, gy | 0, 2, 1, 'rgba(255,255,255,0.28)');
+      }
     }
   }
+}
+
+export interface WaterDetailRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string;
+}
+
+export interface ViewportWaterDetails {
+  waves: WaterDetailRect[];
+  glints: WaterDetailRect[];
+  whitecaps: WaterDetailRect[];
+}
+
+const WATER_TILE_W = 60;
+const WATER_TILE_H = 42;
+const WATER_VIEW_MARGIN = 16;
+const WHITECAP_COLOR = 'rgba(240,250,255,0.44)';
+
+function waterTileHash(tx: number, ty: number, salt: number): number {
+  let h = Math.imul(tx + 37, 73856093) ^ Math.imul(ty + 17, 19349663) ^ Math.imul(salt, 83492791);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function pointInRects(x: number, y: number, rects?: readonly Rect[]): boolean {
+  if (!rects || rects.length === 0) return false;
+  for (const r of rects) {
+    if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return true;
+  }
+  return false;
+}
+
+function waveStyleOf(style: MapCellDef['style'], rand: number): { w: number; color: string } {
+  switch (style) {
+    case 'deep':
+      return { w: 5 + Math.floor(rand * 3), color: 'rgba(159,216,255,0.14)' };
+    case 'coral':
+      return { w: 6 + Math.floor(rand * 3), color: 'rgba(178,245,234,0.24)' };
+    case 'wreck':
+      return { w: 6 + Math.floor(rand * 3), color: 'rgba(205,224,218,0.16)' };
+    case 'river':
+    case 'pond':
+      return { w: 7 + Math.floor(rand * 2), color: 'rgba(255,255,255,0.22)' };
+    default:
+      return { w: 7 + Math.floor(rand * 3), color: 'rgba(255,255,255,0.18)' };
+  }
+}
+
+/** 카메라 뷰포트 기준 고정 타일 공간 해싱으로 물결·글린트·해안 백파를 생성한다.
+ *  wrapWidth가 주어지면 X 타일 인덱스를 모듈로 래핑해 x=0과 x=wrapWidth 이음매 연속성을 보장한다. */
+export function collectViewportWaterDetails(
+  map: CompiledMap,
+  view: Rect,
+  t: number,
+  wrapWidth?: number,
+  excluded?: readonly Rect[],
+): ViewportWaterDetails {
+  const waves: WaterDetailRect[] = [];
+  const glints: WaterDetailRect[] = [];
+  const whitecaps: WaterDetailRect[] = [];
+
+  const hasWrap = wrapWidth !== undefined && wrapWidth > 0;
+  const cols = hasWrap ? Math.max(1, Math.round(wrapWidth / WATER_TILE_W)) : 0;
+  const tileW = hasWrap ? wrapWidth / cols : WATER_TILE_W;
+  const wrapSampleX = (wx: number): number => {
+    if (!hasWrap) return wx;
+    const rel = ((wx - map.originX) % wrapWidth + wrapWidth) % wrapWidth;
+    return map.originX + rel;
+  };
+
+  const tx0 = Math.floor((view.x - WATER_VIEW_MARGIN) / tileW);
+  const tx1 = Math.floor((view.x + view.w + WATER_VIEW_MARGIN) / tileW);
+  const ty0 = Math.floor((view.y - WATER_VIEW_MARGIN) / WATER_TILE_H);
+  const ty1 = Math.floor((view.y + view.h + WATER_VIEW_MARGIN) / WATER_TILE_H);
+
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const htx = hasWrap ? ((tx % cols) + cols) % cols : tx;
+
+      if (waterTileHash(htx, ty, 1) < 0.54) {
+        const baseX = tx * tileW + waterTileHash(htx, ty, 2) * tileW;
+        const drift = Math.sin(t * 0.9 + waterTileHash(htx, ty, 3) * Math.PI * 2) * 5;
+        const wx = Math.round(baseX + drift);
+        const wy = Math.round(ty * WATER_TILE_H + waterTileHash(htx, ty, 4) * WATER_TILE_H);
+        const sx = wrapSampleX(wx);
+        const def = cellDefAt(map, sx, wy);
+        if (def?.water && !def.land && !pointInRects(sx, wy, excluded)) {
+          const style = waveStyleOf(def.style, waterTileHash(htx, ty, 5));
+          waves.push({ x: wx, y: wy, w: style.w, h: 1, color: style.color });
+        }
+      }
+
+      if (waterTileHash(htx, ty, 11) < 0.58) {
+        const phase = waterTileHash(htx, ty, 12) * Math.PI * 2;
+        if (Math.sin(t * 2.4 + phase) > 0.1) {
+          const gx = Math.round(tx * tileW + waterTileHash(htx, ty, 13) * tileW);
+          const gy = Math.round(ty * WATER_TILE_H + waterTileHash(htx, ty, 14) * WATER_TILE_H);
+          const sx = wrapSampleX(gx);
+          const def = cellDefAt(map, sx, gy);
+          if (def?.water && !def.land && !pointInRects(sx, gy, excluded)) {
+            const gw = 1 + Math.floor(waterTileHash(htx, ty, 15) * 3);
+            const color = def.style === 'coral' ? 'rgba(214,250,255,0.38)' : 'rgba(255,255,255,0.32)';
+            glints.push({ x: gx, y: gy, w: gw, h: 1, color });
+          }
+        }
+      }
+    }
+  }
+
+  // 해안 백파 — 뷰포트 안의 육지 인접 수역 셀에만 2프레임 교대 1px 포말을 배치한다
+  const sw = map.cellW;
+  const sh = map.cellH;
+  const frame = Math.floor(t * 2) & 1;
+  const c0 = Math.max(0, Math.floor((view.x - map.originX) / sw));
+  const c1 = Math.min(map.cols - 1, Math.ceil((view.x + view.w - map.originX) / sw));
+  const r0 = Math.max(0, Math.floor((view.y - map.originY) / sh));
+  const r1 = Math.min(map.rows - 1, Math.ceil((view.y + view.h - map.originY) / sh));
+  const isLandCell = (c: number, r: number): boolean => {
+    if (r < 0 || r >= map.rows) return false;
+    const col = hasWrap ? ((c % map.cols) + map.cols) % map.cols : c;
+    if (col < 0 || col >= map.cols) return false;
+    return !!map.palette[map.codes[r * map.cols + col]]?.land;
+  };
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      const def = map.palette[map.codes[r * map.cols + c]];
+      if (!def?.water || def.land) continue;
+      const x = map.originX + c * sw;
+      const y = map.originY + r * sh;
+      if (isLandCell(c, r - 1)) {
+        whitecaps.push({ x: x + 1 + frame, y: y + 1 + frame, w: Math.max(2, sw - 3), h: 1, color: WHITECAP_COLOR });
+      }
+      if (isLandCell(c, r + 1)) {
+        whitecaps.push({ x: x + 1 + (1 - frame), y: y + sh - 2 - frame, w: Math.max(2, sw - 3), h: 1, color: WHITECAP_COLOR });
+      }
+      if (isLandCell(c - 1, r)) {
+        whitecaps.push({ x: x + 1 + frame, y: y + 1 + frame, w: 1, h: Math.max(2, sh - 3), color: WHITECAP_COLOR });
+      }
+      if (isLandCell(c + 1, r)) {
+        whitecaps.push({ x: x + sw - 2 - frame, y: y + 1 + (1 - frame), w: 1, h: Math.max(2, sh - 3), color: WHITECAP_COLOR });
+      }
+    }
+  }
+
+  return { waves, glints, whitecaps };
+}
+
+/** 뷰포트 수면 물결·글린트·해안 백파를 캔버스에 그린다 */
+export function drawViewportWaterDetails(
+  ctx: Ctx,
+  map: CompiledMap,
+  view: Rect,
+  t: number,
+  wrapWidth?: number,
+  excluded?: readonly Rect[],
+): void {
+  const details = collectViewportWaterDetails(map, view, t, wrapWidth, excluded);
+  for (const c of details.whitecaps) R(ctx, c.x, c.y, c.w, c.h, c.color);
+  for (const w of details.waves) R(ctx, w.x, w.y, w.w, w.h, w.color);
+  for (const g of details.glints) R(ctx, g.x, g.y, g.w, g.h, g.color);
 }

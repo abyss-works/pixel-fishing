@@ -1,5 +1,6 @@
 // 이벤트 전용 구역: 강태공 분지 호수 — 백두산 천지형 화구호 + 겨울·크리스마스 산타 동산 컨셉.
 import type { Point, Rect, RegionPack, School } from '../types';
+import { pixelGlow } from '../../rendering/pixel/lighting.js';
 
 export const CHAMPIONSHIP_W = 464;
 export const CHAMPIONSHIP_H = 288;
@@ -164,17 +165,6 @@ function drawSantaCabinDetail(ctx: CanvasRenderingContext2D, t: number) {
 }
 
 const rgba = (rgb: readonly [number, number, number], alpha: number) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
-
-function pixelGlow(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, rgb: readonly [number, number, number], alpha: number) {
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (let r = radius; r >= 2; r -= 3) {
-    const a = alpha * (1 - r / (radius + 2));
-    ctx.fillStyle = rgba(rgb, a);
-    ctx.fillRect((x - r) | 0, (y - r) | 0, r * 2, r * 2);
-  }
-  ctx.restore();
-}
 
 function drawWinterSparkles(ctx: CanvasRenderingContext2D, t: number) {
   const pulse = 0.55 + 0.45 * Math.sin(t * 1.6 * Math.PI * 2);

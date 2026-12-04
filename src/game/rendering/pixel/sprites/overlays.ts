@@ -13,6 +13,8 @@ import { DEFAULT_FISH_ART_STYLE, fishArt } from '../fishArt/index.js';
 import type { FishArtStyle } from '../fishArt/index.js';
 import { JUMP_S, jumpHeight, orbit } from './schoolView.js';
 import { MOTION_MS } from '../../motion.js';
+import { WAKE_LIFETIME_S } from './fieldBoat.js';
+import type { WakeParticle } from './fieldBoat.js';
 
 const fishById = (id: string) => FISH.find(f => f.id === id) ?? eventFishById(id);
 
@@ -78,6 +80,29 @@ export function drawSchools(ctx: Ctx, schools: School[], boat: number, t: number
       R(ctx, fx + 3 * zoom, fy - 2 * zoom, 2 * zoom, 4 * zoom, c);
     }
     if (req && locked && lockLabel) label(ctx, `배 ${req.boatTier}단계`, s.x, s.y - 11, UI.danger, 8);
+  }
+}
+
+/** 선미 V자 픽셀 항적 — 이동 중 쌓인 항적 입자를 수명에 따라 양옆으로 퍼뜨리며 그린다 */
+export function drawBoatWake(
+  ctx: Ctx,
+  trail: readonly WakeParticle[] | undefined,
+  lifetimeS = WAKE_LIFETIME_S,
+): void {
+  if (!trail || trail.length === 0) return;
+  for (const p of trail) {
+    const u = Math.max(0, Math.min(1, p.age / lifetimeS));
+    const alpha = (1 - u) * 0.55;
+    if (alpha <= 0.02) continue;
+    const spread = Math.round(1 + u * 5);
+    const px = Math.round(p.x);
+    const py = Math.round(p.y);
+    const len = u < 0.45 ? 2 : 1;
+    R(ctx, px, py - spread, len, 1, `rgba(240,250,255,${alpha.toFixed(2)})`);
+    R(ctx, px, py + spread, len, 1, `rgba(186,230,253,${(alpha * 0.85).toFixed(2)})`);
+    if (u < 0.35) {
+      R(ctx, px, py, 2, 1, `rgba(255,255,255,${(alpha * 0.7).toFixed(2)})`);
+    }
   }
 }
 

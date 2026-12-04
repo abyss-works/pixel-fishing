@@ -522,16 +522,77 @@ export function drawPerson(ctx: Ctx, x: number, y: number, look: Look = DEFAULT_
   drawOutfit(ctx, x, y, look);
 }
 
+/** 동력선(5~10단계) 굴뚝 위치(배 스프라이트 48×24 기준, 뱃머리 왼쪽) */
+const BOAT_CHIMNEYS: Readonly<Record<number, readonly { col: number; row: number }[]>> = {
+  5: [{ col: 25, row: 4 }],
+  6: [{ col: 19, row: 2 }, { col: 29, row: 2 }],
+  7: [{ col: 22, row: 5 }],
+  8: [{ col: 24, row: 6 }],
+  9: [{ col: 29, row: 3 }],
+  10: [{ col: 29, row: 3 }],
+};
+
+function drawChimneySmoke(
+  ctx: Ctx,
+  left: number,
+  top: number,
+  tier: number,
+  t: number,
+  facing: -1 | 1,
+  moving: boolean,
+): void {
+  const chimneys = BOAT_CHIMNEYS[tier];
+  if (!chimneys) return;
+  const cx = left + 24;
+  const speed = moving ? 0.85 : 0.45;
+  const driftSign = -facing;
+  const driftSpan = moving ? 9 : 3;
+  for (const [ci, ch] of chimneys.entries()) {
+    const originX = facing === 1 ? cx * 2 - (left + ch.col) : left + ch.col;
+    const originY = top + ch.row;
+    for (let i = 0; i < 3; i++) {
+      const phase = (t * speed + i / 3 + ci * 0.17) % 1;
+      const sx = Math.round(originX + driftSign * phase * driftSpan + Math.sin(phase * Math.PI * 2 + i) * 1.2);
+      const sy = Math.round(originY - 2 - phase * 11);
+      const size = phase < 0.45 ? 2 : 3;
+      const alpha = ((1 - phase) * (moving ? 0.5 : 0.34)).toFixed(2);
+      R(ctx, sx, sy, size, size, `rgba(226,236,245,${alpha})`);
+    }
+  }
+}
+
 /** 필드의 배 — 그 단계의 필드용 배 그림 위에 사람이 선다. (x, y)는 수면 위 배 가운데이고, 흔들림은 배와 사람이 함께 따른다.
  *  상부(돛·선실) → 사람 → 하부(선체) 순서로 그려 사람은 돛보다 앞에 서고 발은 선체에 가려진다. 배에는 외곽선을 두르지 않는다 */
-export function drawBoat(ctx: Ctx, x: number, y: number, t: number, look: Look = DEFAULT_LOOK, tier: number) {
+export function drawBoat(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  t: number,
+  look: Look = DEFAULT_LOOK,
+  tier: number,
+  facing: -1 | 1 = -1,
+  moving = false,
+) {
   const skin = (tier === undefined || tier >= 1) && look.boatSkin && Object.hasOwn(FIELD_BOAT_SKIN_UPPER_SPRITES, look.boatSkin)
     ? look.boatSkin
     : null;
-  const l = fieldBoatLayout(tier, x, y, t, skin);
+  const l = fieldBoatLayout(tier, x, y, t, skin, -1);
+  if (facing === 1) {
+    const cx = Math.floor(x);
+    ctx.save();
+    ctx.translate(cx, 0);
+    ctx.scale(-1, 1);
+    ctx.translate(-cx, 0);
+  }
   drawSprite(ctx, skin ? FIELD_BOAT_SKIN_UPPER_SPRITES[skin] : FIELD_BOAT_UPPER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
   drawPerson(ctx, l.footX, l.footY, look);
   drawSprite(ctx, skin ? FIELD_BOAT_SKIN_LOWER_SPRITES[skin] : FIELD_BOAT_LOWER_SPRITES[l.tier], BOAT_PALETTE, 1, l.left, l.top);
+  if (facing === 1) {
+    ctx.restore();
+  }
+  if (!skin && l.tier >= 5 && (t > 0 || moving)) {
+    drawChimneySmoke(ctx, l.left, l.top, l.tier, t, facing, moving);
+  }
 }
 
 /** 머리 위 말풍선 — 최근 채팅 글, 입력 중이면 'typing', 없으면 null */
