@@ -1660,7 +1660,7 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
       normalized.push(trimmed);
     }
     if (normalized.length > 0) {
-      if (normalized.length < count || normalized.length > MAX_DRAW_ATTACHMENT_WINNERS) return null;
+      if (normalized.length !== count || normalized.length > MAX_DRAW_ATTACHMENT_WINNERS) return null;
       rewardAttachmentIds = normalized;
     }
   }

@@ -827,10 +827,12 @@ describe('EventsModal', () => {
     const resultDialog = screen.getByRole('dialog', { name: '당첨자 발표' });
     expect(within(resultDialog).getByText('당첨 기프티콘 사진')).toBeInTheDocument();
 
-    // 크게 보기 클릭 -> 확대 모달이 부모 .pf-frame 바깥(dialogHost 포털)에 열린다
+    // 크게 보기 클릭 -> 확대 모달이 부모 .pf-frame 바깥(dialogHost 포털)에 열리고 단일 닫기 X만 둔다
     fireEvent.click(within(resultDialog).getByRole('button', { name: '크게 보기' }));
     const zoomDialog = screen.getByRole('dialog', { name: '당첨 기프티콘 사진' });
     expect(zoomDialog.closest('.pf-frame')).toBeNull();
+    expect(within(zoomDialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
+    expect(within(zoomDialog).getByRole('link', { name: '이미지 저장' })).toBeInTheDocument();
 
     // Esc를 누르면 확대 모달만 닫히고 결과 오버레이와 EventsModal은 그대로 열려 있다
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });

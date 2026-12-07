@@ -292,4 +292,52 @@ describe('EventsTab', () => {
     expect(screen.getByText('유효기간 2026-12-31 23:59')).toBeInTheDocument();
     expect(screen.queryByText('교환권 번호')).toBeNull();
   });
+
+  it('당첨 인원이 20명을 넘으면 기프티콘 사진 업로드 슬롯을 열지 않고 안내를 표시하며, 첨부 미리보기 모달은 단일 닫기 X만 둔다', async () => {
+    const endedEvent = sampleEvent({
+      id: 'ev-limit',
+      kind: 'trio',
+      title: '종료된 사진 추첨',
+      startsAt: '2026-11-20T00:00:00.000Z',
+      endsAt: '2026-12-01T00:00:00.000Z',
+    });
+    mockApi.events = [endedEvent];
+    mockApi.drawsByEvent = {
+      'ev-limit': [
+        sampleDraw({
+          id: 9,
+          eventId: 'ev-limit',
+          imageAttachment: {
+            id: '11111111-1111-4111-8111-111111111111',
+            mimeType: 'image/png',
+            filename: 'prize.png',
+            sizeBytes: 12_345,
+          },
+        }),
+      ],
+    };
+
+    renderTab();
+    await screen.findByText('종료된 사진 추첨');
+
+    fireEvent.click(screen.getByRole('button', { name: '당첨 내역' }));
+    const viewBtn = await screen.findByRole('button', { name: '보기' });
+    fireEvent.click(viewBtn);
+    const previewDialog = screen.getByRole('dialog', { name: '첨부 사진: prize.png' });
+    expect(within(previewDialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
+    fireEvent.click(within(previewDialog).getByRole('button', { name: '닫기' }));
+    expect(screen.queryByRole('dialog', { name: '첨부 사진: prize.png' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '추첨 실행' }));
+    const drawModal = screen.getByRole('dialog', { name: '추첨 실행: 종료된 사진 추첨' });
+    const countInput = within(drawModal).getByLabelText(/^당첨 인원/);
+
+    fireEvent.change(countInput, { target: { value: '21' } });
+    expect(within(drawModal).getByText('기프티콘 사진 첨부는 당첨 인원 20명 이하일 때만 지원해요.')).toBeInTheDocument();
+    expect(within(drawModal).queryByRole('button', { name: '사진 첨부' })).toBeNull();
+
+    fireEvent.change(countInput, { target: { value: '20' } });
+    expect(within(drawModal).queryByText('기프티콘 사진 첨부는 당첨 인원 20명 이하일 때만 지원해요.')).toBeNull();
+    expect(within(drawModal).getAllByRole('button', { name: '사진 첨부' })).toHaveLength(20);
+  });
 });

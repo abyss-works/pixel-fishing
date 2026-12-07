@@ -23,6 +23,7 @@ vi.mock('../../../../platform/api', () => ({
           createdAt: '2026-10-23T00:00:00Z', readAt: null, claimedAt: null },
         { id: 3, userId: 'e747e6c9-f0c2-4192-a462-9cd26e8a812a', title: '산타 선물 우편', body: '첫째 줄\n둘째 줄', gold: 1200,
           items: [{ id: 'energy-common', qty: 1 }], hats: ['santa-hat'], boatSkins: ['angler-raft'],
+          imageAttachment: { id: '22222222-2222-4222-8222-222222222222', mimeType: 'image/png', filename: 'santa-gift.png', sizeBytes: 4096 },
           createdAt: '2026-10-24T00:00:00Z', readAt: '2026-10-24T01:00:00Z', claimedAt: '2026-10-24T02:00:00Z' },
       ]),
       users: vi.fn(async () => [
@@ -352,6 +353,15 @@ describe('MailTab', () => {
     expect(within(dialog).getByText('10-24 09:00')).toBeTruthy();
     expect(within(dialog).getByText('10-24 10:00')).toBeTruthy();
     expect(within(dialog).getByText('10-24 11:00')).toBeTruthy();
+
+    // 보낸 우편 상세 안 첨부 사진 크게 보기는 부모 .pf-frame 바깥(document.body 포털)에 열리고 단일 닫기 X만 가진다
+    fireEvent.click(within(dialog).getByRole('button', { name: '크게 보기' }));
+    const zoomDialog = screen.getByRole('dialog', { name: '첨부 사진: santa-gift.png' });
+    expect(zoomDialog.closest('.pf-frame')).toBe(zoomDialog);
+    expect(zoomDialog.parentElement?.parentElement).toBe(document.body);
+    expect(within(zoomDialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
+    fireEvent.click(within(zoomDialog).getByRole('button', { name: '닫기' }));
+    expect(screen.queryByRole('dialog', { name: '첨부 사진: santa-gift.png' })).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
     expect(screen.queryByRole('dialog')).toBeNull();

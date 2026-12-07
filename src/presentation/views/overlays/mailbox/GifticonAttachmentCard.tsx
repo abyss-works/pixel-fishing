@@ -54,22 +54,19 @@ export default function GifticonAttachmentCard({
       <ModalCard
         title={title}
         onClose={() => setLightboxOpen(false)}
-        confirm={(
+        confirm={showDownload ? (
           <ButtonRow>
-            {showDownload && (
-              <LinkButton
-                size="sm"
-                href={downloadHref}
-                download={attachment.filename}
-                className="gap-[5px]"
-              >
-                <PixelIcon glyph="download" size={11} />
-                이미지 저장
-              </LinkButton>
-            )}
-            <Button size="sm" onClick={() => setLightboxOpen(false)}>닫기</Button>
+            <LinkButton
+              size="sm"
+              href={downloadHref}
+              download={attachment.filename}
+              className="gap-[5px]"
+            >
+              <PixelIcon glyph="download" size={11} />
+              이미지 저장
+            </LinkButton>
           </ButtonRow>
-        )}
+        ) : undefined}
       >
         <div className="flex flex-col items-center gap-2.5">
           {loadFailed ? (

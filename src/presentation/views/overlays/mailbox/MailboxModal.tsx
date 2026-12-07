@@ -193,7 +193,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
               </div>
             )}
           </TableBox>
-          <Inset className={cx(selected?.imageAttachment ? 'h-[260px]' : 'h-[190px]', 'px-3 pt-2.5 pb-2 flex flex-col gap-2')}>
+          <Inset className="h-[260px] px-3 pt-2.5 pb-2 flex flex-col gap-2">
             {selected ? (
               <>
                 <div className="flex items-center justify-between gap-2 min-w-0">
@@ -217,69 +217,67 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                   )}
                 </div>
                 {/* 받기 버튼(41px)과 구분선 아래 8px이 들어가는 높이. 첨부 배지가 많으면 줄을 늘린다 */}
-                {(hasReward(selected) || !selected.imageAttachment) && (
-                  <div className="min-h-[50px] shrink-0 flex items-center justify-between gap-2 border-t border-line pt-2">
-                    {hasReward(selected) && (
-                      <>
-                        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
-                          {selected.gold > 0 && (
-                            <span className="inline-flex items-center gap-1.5 text-gold">
-                              <PixelIcon glyph="coin" size={12} />
-                              <span className="pf-accent text-xs">{fmtGold(selected.gold)}</span>
-                            </span>
-                          )}
-                          {selected.items.map(att => {
-                            const detail = resolveItemDetail(att.id);
-                            const badge = (
-                              <ItemBadge
-                                id={att.id}
-                                qty={att.qty}
-                                onClick={() => openAttachmentDetail(att.id, att.qty)}
-                              />
-                            );
-                            return detail ? (
-                              <Tip
-                                key={att.id}
-                                wraps
-                                hoverOnly
-                                text={(
-                                  <TipCard
-                                    title={<GradeName name={detail.name} grade={detail.grade} />}
-                                    badge={<Badge tone="dim-plain" size="2xs">{detail.kindLabel}</Badge>}
-                                    description={detail.description ?? detail.note ?? undefined}
-                                  />
-                                )}
-                              >
-                                {badge}
-                              </Tip>
-                            ) : (
-                              <span key={att.id}>{badge}</span>
-                            );
-                          })}
-                          {(selected.hats ?? []).map(hatId => (
-                            <HatBadge key={hatId} id={hatId} />
-                          ))}
-                          {(selected.outfits ?? []).map(outfitId => (
-                            <OutfitBadge key={outfitId} id={outfitId} />
-                          ))}
-                          {(selected.costumes ?? []).map(costumeId => (
-                            <CostumeBadge key={costumeId} id={costumeId} />
-                          ))}
-                          {(selected.boatSkins ?? []).map(skinId => (
-                            <BoatSkinBadge key={skinId} id={skinId} />
-                          ))}
-                        </div>
-                        <div className="shrink-0">
-                          {isClaimable(selected) ? (
-                            <Button variant="primary" disabled={claiming} onClick={() => onClaim(selected)}>받기</Button>
+                <div className="min-h-[50px] shrink-0 flex items-center justify-between gap-2 border-t border-line pt-2">
+                  {hasReward(selected) && (
+                    <>
+                      <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
+                        {selected.gold > 0 && (
+                          <span className="inline-flex items-center gap-1.5 text-gold">
+                            <PixelIcon glyph="coin" size={12} />
+                            <span className="pf-accent text-xs">{fmtGold(selected.gold)}</span>
+                          </span>
+                        )}
+                        {selected.items.map(att => {
+                          const detail = resolveItemDetail(att.id);
+                          const badge = (
+                            <ItemBadge
+                              id={att.id}
+                              qty={att.qty}
+                              onClick={() => openAttachmentDetail(att.id, att.qty)}
+                            />
+                          );
+                          return detail ? (
+                            <Tip
+                              key={att.id}
+                              wraps
+                              hoverOnly
+                              text={(
+                                <TipCard
+                                  title={<GradeName name={detail.name} grade={detail.grade} />}
+                                  badge={<Badge tone="dim-plain" size="2xs">{detail.kindLabel}</Badge>}
+                                  description={detail.description ?? detail.note ?? undefined}
+                                />
+                              )}
+                            >
+                              {badge}
+                            </Tip>
                           ) : (
-                            <span className="text-xs text-text-dim">받음</span>
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
+                            <span key={att.id}>{badge}</span>
+                          );
+                        })}
+                        {(selected.hats ?? []).map(hatId => (
+                          <HatBadge key={hatId} id={hatId} />
+                        ))}
+                        {(selected.outfits ?? []).map(outfitId => (
+                          <OutfitBadge key={outfitId} id={outfitId} />
+                        ))}
+                        {(selected.costumes ?? []).map(costumeId => (
+                          <CostumeBadge key={costumeId} id={costumeId} />
+                        ))}
+                        {(selected.boatSkins ?? []).map(skinId => (
+                          <BoatSkinBadge key={skinId} id={skinId} />
+                        ))}
+                      </div>
+                      <div className="shrink-0">
+                        {isClaimable(selected) ? (
+                          <Button variant="primary" disabled={claiming} onClick={() => onClaim(selected)}>받기</Button>
+                        ) : (
+                          <span className="text-xs text-text-dim">받음</span>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
               </>
             ) : (
               <div className="flex h-full items-center justify-center">

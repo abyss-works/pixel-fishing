@@ -962,7 +962,6 @@ export default function MailTab({ to = null }: {
           wide
           title={`첨부 사진: ${effectiveAttachment.filename}`}
           onClose={() => setImagePreviewOpen(false)}
-          footer={<Button size="sm" onClick={() => setImagePreviewOpen(false)}>닫기</Button>}
         >
           <Inset tone="deep" className="flex items-center justify-center p-2">
             <img

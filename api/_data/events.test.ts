@@ -135,7 +135,7 @@ describe('parseEventDrawInput 추첨 보상 6종 검증', () => {
     });
   });
 
-  it('rewardAttachmentIds 경계(당첨 수 미만·20개 초과·대소문자 중복 UUID·비UUID 거부, 빈 배열·정상 1~20개 허용)를 검증한다', () => {
+  it('rewardAttachmentIds 경계(당첨 수 미만·당첨 수 초과·20개 초과·대소문자 중복 UUID·비UUID 거부, 빈 배열·정상 1~20개 허용)를 검증한다', () => {
     const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
     const twenty = Array.from({ length: 20 }, (_, i) => uuid(i + 1));
     const twentyOne = Array.from({ length: 21 }, (_, i) => uuid(i + 1));
@@ -146,6 +146,14 @@ describe('parseEventDrawInput 추첨 보상 6종 검증', () => {
       count: 2,
       rewardKind: 'none',
       rewardAttachmentIds: [uuid(1)],
+    })).toBeNull();
+
+    // 당첨 수 초과 → 거부
+    expect(parseEventDrawInput({
+      id: 'evt-att',
+      count: 1,
+      rewardKind: 'none',
+      rewardAttachmentIds: [uuid(1), uuid(2)],
     })).toBeNull();
 
     // 20개 초과 → 거부

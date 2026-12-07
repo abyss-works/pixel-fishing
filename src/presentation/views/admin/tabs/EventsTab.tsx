@@ -81,6 +81,7 @@ import { AdminCard, AdminSplit, AdminTableWrap, TabState } from '../layout';
 
 const NO_EVENTS: AdminLiveEventRow[] = [];
 const NO_DRAWS: AdminEventDrawRow[] = [];
+const MAX_DRAW_ATTACHMENT_WINNERS = 20;
 const currentNowMs = () => Date.now();
 
 type AdminEventStatus = '진행 중' | '예정' | '종료' | '비활성';
@@ -481,13 +482,23 @@ export default function EventsTab() {
       return;
     }
 
-    const activeAttachments = Array.from({ length: count }, (_, idx) => drawAttachments[idx] ?? null);
+    const hasAnyAttached = drawAttachments.some(a => a !== null);
+    if (count > MAX_DRAW_ATTACHMENT_WINNERS && hasAnyAttached) {
+      setDrawFailure(`기프티콘 사진 첨부는 당첨 인원 ${MAX_DRAW_ATTACHMENT_WINNERS}명 이하일 때만 지원해요.`);
+      return;
+    }
+
+    const activeAttachments = count <= MAX_DRAW_ATTACHMENT_WINNERS
+      ? Array.from({ length: count }, (_, idx) => drawAttachments[idx] ?? null)
+      : [];
     const attachedSlots = activeAttachments.filter((a): a is MailImageAttachment => a !== null);
     if (attachedSlots.length > 0 && attachedSlots.length < count) {
       setDrawFailure(`기프티콘 사진은 당첨 인원(${count}명) 모두에게 1:1로 첨부하거나 모두 비워 주세요.`);
       return;
     }
-    const rewardAttachmentIds = attachedSlots.length === count ? attachedSlots.map(a => a.id) : [];
+    const rewardAttachmentIds = count <= MAX_DRAW_ATTACHMENT_WINNERS && attachedSlots.length === count
+      ? attachedSlots.map(a => a.id)
+      : [];
 
     const rewardSummary = formatEventDrawReward(
       drawRewardKind,
@@ -569,9 +580,9 @@ export default function EventsTab() {
   const foundDrawCostumes = drawRewardKind === 'costume' ? searchAttachableCostumes(drawCatalogQuery) : [];
   const foundDrawBoatSkins = drawRewardKind === 'boatSkin' ? searchAttachableBoatSkins(drawCatalogQuery) : [];
   const parsedDrawCount = Number(drawCount.trim());
-  const drawSlotCount = Number.isSafeInteger(parsedDrawCount) && parsedDrawCount >= 1
-    ? Math.min(parsedDrawCount, 50)
-    : 0;
+  const isValidDrawCount = Number.isSafeInteger(parsedDrawCount) && parsedDrawCount >= 1;
+  const drawAttachmentOverLimit = isValidDrawCount && parsedDrawCount > MAX_DRAW_ATTACHMENT_WINNERS;
+  const drawSlotCount = isValidDrawCount && !drawAttachmentOverLimit ? parsedDrawCount : 0;
   const attachedDrawSlotCount = Array.from({ length: drawSlotCount }, (_, idx) => drawAttachments[idx] ?? null)
     .filter(Boolean).length;
 
@@ -1238,14 +1249,35 @@ export default function EventsTab() {
               <Inset as="section" tone="deep" className="flex flex-col gap-2.5 p-3" aria-label="당첨자별 기프티콘 사진 첨부">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Subheading className="mb-0 text-text">기프티콘 사진 첨부 (선택, 당첨자 1:1)</Subheading>
-                  <Badge tone={attachedDrawSlotCount > 0 && attachedDrawSlotCount === drawSlotCount ? 'gold' : 'dim'} size="2xs">
-                    {`${attachedDrawSlotCount} / ${drawSlotCount}명 첨부됨`}
+                  <Badge
+                    tone={!drawAttachmentOverLimit && attachedDrawSlotCount > 0 && attachedDrawSlotCount === drawSlotCount ? 'gold' : 'dim'}
+                    size="2xs"
+                  >
+                    {drawAttachmentOverLimit
+                      ? `최대 ${MAX_DRAW_ATTACHMENT_WINNERS}명 지원`
+                      : `${attachedDrawSlotCount} / ${drawSlotCount}명 첨부됨`}
                   </Badge>
                 </div>
                 <Note size="2xs" className="my-0">
                   PNG, JPG, WebP 형식의 장당 2MB 이하 이미지만 허용해요. 비워 두면 사진 없이 추첨하고, 첨부할 때는 당첨 인원 모두에게 1:1로 올려 주세요.
                 </Note>
-                {drawSlotCount > 0 ? (
+                {drawAttachmentOverLimit ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Note size="xs" className="my-0">
+                      기프티콘 사진 첨부는 당첨 인원 20명 이하일 때만 지원해요.
+                    </Note>
+                    {drawAttachments.some(Boolean) && (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        disabled={drawing || uploadingDrawSlot !== null}
+                        onClick={() => { setDrawAttachments([]); setDrawAttachError(null); setDrawFailure(null); }}
+                      >
+                        첨부 비우기
+                      </Button>
+                    )}
+                  </div>
+                ) : drawSlotCount > 0 ? (
                   <div className="flex flex-col gap-2">
                     {Array.from({ length: drawSlotCount }, (_, idx) => {
                       const att = drawAttachments[idx] ?? null;
@@ -1357,7 +1389,6 @@ export default function EventsTab() {
           wide
           title={`첨부 사진: ${previewAttachment.filename}`}
           onClose={() => setPreviewAttachment(null)}
-          footer={<Button size="sm" onClick={() => setPreviewAttachment(null)}>닫기</Button>}
         >
           <Inset tone="deep" className="flex items-center justify-center p-2">
             <img

@@ -1,5 +1,6 @@
 // 보낸 우편 상세 카드 — 우편 탭 상세 보기와 편지 탭 답장 우편 미리보기가 공용으로 사용한다.
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import Badge from '../../ui/Badge';
 import BoatSkinBadge from '../../ui/BoatSkinBadge';
 import Button from '../../ui/Button';
@@ -35,6 +36,23 @@ export default function SentMailCard({ mail, recipient }: {
   const imageAttachment = mail.imageAttachment ?? null;
   const status = sentMailStatus(mail);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  const previewModal = previewOpen && imageAttachment ? (
+    <Modal
+      layer="app"
+      wide
+      title={`첨부 사진: ${imageAttachment.filename}`}
+      onClose={() => setPreviewOpen(false)}
+    >
+      <Inset tone="deep" className="flex items-center justify-center p-2">
+        <img
+          src={`/api/admin/mail-attachments/${encodeURIComponent(imageAttachment.id)}`}
+          alt={imageAttachment.filename || '첨부 사진'}
+          className="max-h-[60vh] max-w-full object-contain"
+        />
+      </Inset>
+    </Modal>
+  ) : null;
 
   return (
     <Inset className="flex flex-col gap-3 p-3">
@@ -86,23 +104,7 @@ export default function SentMailCard({ mail, recipient }: {
         </Inset>
       )}
 
-      {previewOpen && imageAttachment && (
-        <Modal
-          layer="app"
-          wide
-          title={`첨부 사진: ${imageAttachment.filename}`}
-          onClose={() => setPreviewOpen(false)}
-          footer={<Button size="sm" onClick={() => setPreviewOpen(false)}>닫기</Button>}
-        >
-          <Inset tone="deep" className="flex items-center justify-center p-2">
-            <img
-              src={`/api/admin/mail-attachments/${encodeURIComponent(imageAttachment.id)}`}
-              alt={imageAttachment.filename || '첨부 사진'}
-              className="max-h-[60vh] max-w-full object-contain"
-            />
-          </Inset>
-        </Modal>
-      )}
+      {previewModal && (typeof document !== 'undefined' ? createPortal(previewModal, document.body) : previewModal)}
     </Inset>
   );
 }
