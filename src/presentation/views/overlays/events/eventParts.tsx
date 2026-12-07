@@ -1,17 +1,15 @@
 import type { ReactNode } from 'react';
 import type { EventPodiumSlot, EventRankMeView, EventRankRowView } from '../../../../features/events/model/events';
-import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
 import Inset from '../../../ui/Inset';
-import PageTitle from '../../../ui/PageTitle';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
 import ProgressCount from '../../../ui/ProgressCount';
 import { RankMeBar } from '../../../ui/RankList';
 import { fmtNum } from '../../../ui/format';
 
-/** 이벤트 2단계 상세 머리글 — 목록으로 돌아가기, 제목, 한 줄 설명, 우측 보조 동작 */
+/** 이벤트 2단계 상세 머리글 (목록으로 돌아가기, 제목, 한 줄 설명, 우측 보조 동작) */
 export function EventDepthHeader({
   title,
   summary,
@@ -31,11 +29,11 @@ export function EventDepthHeader({
     <div className="flex flex-col gap-1 border-b border-line pb-2 shrink-0">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Button size="sm" onClick={onBack}>
+          <Button size="xs" variant="ghost" onClick={onBack}>
             <PixelIcon glyph="back" size={11} />
             목록
           </Button>
-          <PageTitle className="truncate">{title}</PageTitle>
+          <span className="text-base font-bold text-text truncate">{title}</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {badge}
@@ -52,7 +50,7 @@ export function EventDepthHeader({
   );
 }
 
-/** 2-1-3 아바타 시상대 — 참여자 수와 무관하게 3열 고정 배치하고 빈 자리는 점선 어두운 받침대로 표시한다 */
+/** 2-1-3 아바타 시상대 (참여자 수와 무관하게 3열 고정 배치하고 빈 자리는 점선 어두운 받침대로 표시한다) */
 export function EventPodium({
   podium,
   scoreIcon = 'none',
@@ -83,15 +81,16 @@ export function EventPodium({
                   heightOf(place),
                 )}
               >
-                <Badge tone={place === 1 ? 'gold' : entry.me ? 'accent' : 'dim'} size="2xs">
+                <span className={cx('text-2xs font-bold', place === 1 ? 'text-gold' : 'text-text-dim')}>
                   {place}위
-                </Badge>
+                </span>
                 <span className={cx('text-xs font-bold truncate max-w-full', entry.me ? 'text-accent' : 'text-text')}>
                   {entry.nickname}
                 </span>
-                <span className="inline-flex items-center gap-1 pf-accent text-xs font-bold text-gold whitespace-nowrap">
-                  {scoreIcon === 'clover' && <PixelIcon glyph="clover" size={11} className="text-gold shrink-0" />}
-                  {fmtNum(entry.score)}점
+                <span className="inline-flex items-baseline gap-0.5 text-xs whitespace-nowrap">
+                  {scoreIcon === 'clover' && <PixelIcon glyph="clover" size={11} className="text-gold shrink-0 self-center mr-0.5" />}
+                  <span className="pf-accent text-gold">{fmtNum(entry.score)}</span>
+                  <span className="text-2xs text-text-dim">점</span>
                 </span>
               </Inset>
             </>
@@ -105,7 +104,7 @@ export function EventPodium({
                 heightOf(place),
               )}
             >
-              <Badge tone="dim" size="2xs">{place}위</Badge>
+              <span className="text-2xs font-bold text-text-dim">{place}위</span>
               <span className="text-2xs text-text-dim">기록 대기</span>
             </Inset>
           )}
@@ -142,9 +141,10 @@ export function EventRankRows({
               <span className={cx('truncate font-bold', row.me ? 'text-accent' : 'text-text')}>
                 {row.nickname}
               </span>
-              <span className="inline-flex items-center justify-end gap-1 pf-accent text-gold whitespace-nowrap">
-                {scoreIcon === 'clover' && <PixelIcon glyph="clover" size={11} className="text-gold shrink-0" />}
-                {fmtNum(row.score)}점
+              <span className="inline-flex items-baseline justify-end gap-0.5 whitespace-nowrap">
+                {scoreIcon === 'clover' && <PixelIcon glyph="clover" size={11} className="text-gold shrink-0 self-center mr-0.5" />}
+                <span className="pf-accent text-gold">{fmtNum(row.score)}</span>
+                <span className="text-2xs text-text-dim">점</span>
               </span>
             </div>
           ))}
@@ -154,12 +154,10 @@ export function EventRankRows({
         <RankMeBar
           me={myRow ? { rank: myRow.rank, value: myRow.score } : null}
           format={v => (
-            scoreIcon === 'clover' ? (
-              <span className="inline-flex items-center justify-end gap-1">
-                <PixelIcon glyph="clover" size={11} className="text-gold shrink-0" />
-                <ProgressCount value={`${fmtNum(v)}점`} />
-              </span>
-            ) : `${fmtNum(v)}점`
+            <span className="inline-flex items-baseline justify-end gap-0.5">
+              {scoreIcon === 'clover' && <PixelIcon glyph="clover" size={11} className="text-gold shrink-0 self-center mr-0.5" />}
+              <ProgressCount value={fmtNum(v)} suffix="점" />
+            </span>
           )}
         />
       )}

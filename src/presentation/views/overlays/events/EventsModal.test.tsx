@@ -241,11 +241,15 @@ describe('EventsModal', () => {
     await waitFor(() => expect(screen.getByLabelText('진행 중인 이벤트 목록')).toBeInTheDocument());
     expect(screen.getByText('강태공 선수권 대회')).toBeInTheDocument();
     expect(screen.queryByText('지난 삼총사')).toBeNull();
+    expect(screen.queryByText('열어 보기')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /지난 이벤트/ }));
-    expect(screen.getByLabelText('지난 이벤트 목록')).toBeInTheDocument();
+    const pastList = screen.getByLabelText('지난 이벤트 목록');
+    expect(pastList).toBeInTheDocument();
     expect(screen.getByText('지난 삼총사')).toBeInTheDocument();
     expect(screen.queryByText('강태공 선수권 대회')).toBeNull();
+    expect(within(pastList).queryByText('종료')).toBeNull();
+    expect(within(pastList).queryByText('열어 보기')).toBeNull();
   });
 
   it('진행 중 이벤트가 없고 지난 이벤트만 있으면 지난 이벤트 탭을 기본 선택한다', async () => {
@@ -355,7 +359,7 @@ describe('EventsModal', () => {
     const enterBtn = screen.getByRole('button', { name: '입장하기' });
     expect(enterBtn.closest('.border-b')).not.toBeNull();
 
-    expect(screen.getByText('모두 같은 표준 장비로 낚은 누적 점수로 순위를 겨뤄요.')).toBeInTheDocument();
+    expect(screen.getByText('모두 같은 표준 장비로 누적 점수를 겨루며, 첫 입장 때 눈사람 코스튬을 우편으로 받아요.')).toBeInTheDocument();
     const podium = screen.getByLabelText('순위 시상대');
     const places = [...podium.querySelectorAll('[data-place]')].map(el => el.getAttribute('data-place'));
     expect(places).toEqual(['2', '1', '3']);
@@ -431,6 +435,9 @@ describe('EventsModal', () => {
     expect(within(overlay).getByText('내캐릭터').className).toContain('text-accent');
     expect(within(overlay).getByText('나')).toBeInTheDocument();
     expect(within(overlay).getByText('다른당첨자').className).not.toContain('text-accent');
+    expect(within(overlay).queryByText('1등 당첨')).toBeNull();
+    expect(within(overlay).getAllByText('당첨')).toHaveLength(2);
+    expect(within(overlay).getAllByText('3종 완주')).toHaveLength(2);
 
     const myCard = screen.getByLabelText('내 참여 결과');
     expect(within(myCard).getByText('축하해요, 기쁜 결과를 낚았어요!')).toBeInTheDocument();
@@ -448,6 +455,8 @@ describe('EventsModal', () => {
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
     expect(screen.queryByLabelText('결과 개봉 연출')).toBeNull();
     expect(screen.getByLabelText('목표 어종 목록')).toBeInTheDocument();
+    expect(screen.queryByText(/오른쪽 위 결과 확인 버튼/)).toBeNull();
+    expect(screen.getByText('총 응모 인원 25명')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
 
     // 목록으로 돌아오면 결과 확인 배지가 당첨 확정으로 갱신돼 있고 재진입 시 자동 오픈하지 않는다
@@ -593,7 +602,9 @@ describe('EventsModal', () => {
     flush(5000);
 
     await waitFor(() => expect(screen.getByLabelText('내 참여 결과')).toBeInTheDocument());
-    expect(screen.getByRole('dialog', { name: '최종 1위 발표' })).toBeInTheDocument();
+    const drawDialog = screen.getByRole('dialog', { name: '최종 1위 발표' });
+    expect(drawDialog).toBeInTheDocument();
+    expect(within(drawDialog).queryByLabelText('순위 시상대')).toBeNull();
     expect(screen.getByText('동점 추첨 선정')).toBeInTheDocument();
     expect(screen.getByText('총 37명 참여')).toBeInTheDocument();
     expect(screen.getByText('배 스킨 강태공 뗏목')).toBeInTheDocument();
@@ -601,8 +612,10 @@ describe('EventsModal', () => {
     expect(screen.queryByLabelText('첨부 기프티콘 사진')).toBeNull();
     expect(screen.getByRole('button', { name: '연출 다시 보기' })).toBeInTheDocument();
 
-    // 오버레이 닫기 후 행운왕 점괘판 탭 전환이 정상 동작한다
+    // 오버레이 닫기 후 행운왕 순위 탭의 위치 안내 사족이 없고 점괘판 탭 전환이 정상 동작한다
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+    expect(screen.queryByText(/오른쪽 위 결과 확인 버튼/)).toBeNull();
+    expect(screen.getByLabelText('순위 시상대')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /점괘판/ }));
     expect(screen.getByLabelText('행운 출석 점괘판')).toBeInTheDocument();
   });
@@ -639,9 +652,10 @@ describe('EventsModal', () => {
     expect(screen.getByText('아쉽게도 이번엔 인연이 닿지 않았어요')).toBeInTheDocument();
     expect(screen.getByText('글라키 (400점)')).toBeInTheDocument();
 
-    // 오버레이 닫기 후 원래 순위, 정산, 도감 탭이 그대로 유지된다
+    // 오버레이 닫기 후 원래 순위, 정산, 도감 탭이 그대로 유지되고 위치 안내 사족이 없다
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
     expect(screen.queryByRole('dialog', { name: '최종 시상대' })).toBeNull();
+    expect(screen.queryByText(/오른쪽 위 결과 확인 버튼/)).toBeNull();
     expect(screen.getByLabelText('순위 시상대')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /정산/ }));
@@ -809,5 +823,39 @@ describe('EventsModal', () => {
     expect(within(myCard).queryByLabelText('첨부 기프티콘 사진')).toBeNull();
     expect(within(myCard).queryByRole('button', { name: /복사/ })).toBeNull();
     expect(myCard.querySelector('[aria-label*="바코드"]')).toBeNull();
+  });
+
+  it('복수 당첨자 행운왕 결과 오버레이는 등수 오표기 없이 당첨자 점수를 표시한다', async () => {
+    window.localStorage.setItem('pf-event-revealed-v1', JSON.stringify(['ev-draw']));
+    const endedDraw = { ...SAMPLE_SNAP.events[2], endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    apiMock.readEvents.mockResolvedValue({
+      ...SAMPLE_SNAP,
+      events: [endedDraw],
+      drawById: {
+        'ev-draw': {
+          ...SAMPLE_DRAW,
+          drawn: true,
+          drawnAt: NOW,
+          eligibleCount: 40,
+          won: false,
+          winners: [
+            { rank: 1, nickname: '운빨일등', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: false, score: 290 },
+            { rank: 2, nickname: '행운이등', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: false, score: 240 },
+          ],
+        },
+      },
+    });
+    renderModal();
+
+    await waitFor(() => expect(screen.getByText('천하제일 행운왕')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /천하제일 행운왕/ }));
+    fireEvent.click(screen.getByRole('button', { name: '결과 확인' }));
+
+    const resultDialog = screen.getByRole('dialog', { name: '당첨자 발표' });
+    expect(within(resultDialog).queryByText('1등 당첨')).toBeNull();
+    expect(within(resultDialog).getByText('운빨일등')).toBeInTheDocument();
+    expect(within(resultDialog).getByText('290')).toBeInTheDocument();
+    expect(within(resultDialog).getByText('행운이등')).toBeInTheDocument();
+    expect(within(resultDialog).getByText('240')).toBeInTheDocument();
   });
 });

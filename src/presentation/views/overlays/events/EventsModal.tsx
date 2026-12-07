@@ -30,6 +30,7 @@ import EventTourneyDetail from './EventTourneyDetail';
 import EventTrioDetail from './EventTrioDetail';
 
 function LiveEventCard({ item, onSelect }: { item: EventListItemView; onSelect: () => void }) {
+  const inlineBadge = item.badges.length === 1 ? item.badges[0] : null;
   return (
     <Frame
       as="button"
@@ -50,16 +51,27 @@ function LiveEventCard({ item, onSelect }: { item: EventListItemView; onSelect: 
       <div className="flex flex-col gap-1 min-w-0 flex-1">
         <span className="text-sm font-bold text-text truncate">{item.title}</span>
         <span className="text-xs text-text-dim truncate">{item.summary}</span>
-        <div className="flex flex-wrap items-center gap-1">
-          {item.badges.map(b => (
-            <Badge key={b.label} tone={b.tone} size="2xs" inline>
-              {b.label}
-            </Badge>
-          ))}
-        </div>
+        {item.badges.length >= 2 && (
+          <div className="flex flex-wrap items-center gap-1">
+            {item.badges.map(b => (
+              <Badge key={b.label} tone={b.tone} size="2xs" inline>
+                {b.label}
+              </Badge>
+            ))}
+          </div>
+        )}
       </div>
-      <span className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs font-bold text-gold whitespace-nowrap">
-        {item.remainingText || (item.hasAlert ? '열어 보기' : '')}
+      <span className="ml-auto shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-gold whitespace-nowrap">
+        {(inlineBadge || item.remainingText) && (
+          <span className="flex items-center gap-1.5 mobile:flex-col mobile:items-end mobile:gap-0.5">
+            {inlineBadge && (
+              <Badge tone={inlineBadge.tone} size="2xs" inline>
+                {inlineBadge.label}
+              </Badge>
+            )}
+            {item.remainingText && <span>{item.remainingText}</span>}
+          </span>
+        )}
         <PixelIcon glyph="caretRight" size={12} className="text-text-dim" />
       </span>
     </Frame>
@@ -68,6 +80,7 @@ function LiveEventCard({ item, onSelect }: { item: EventListItemView; onSelect: 
 
 function PastEventCard({ item, onSelect }: { item: EventListItemView; onSelect: () => void }) {
   const highlight = item.unrevealedResult || item.hasAlert;
+  const inlineBadge = item.badges.length === 1 ? item.badges[0] : null;
   return (
     <Inset
       as="button"
@@ -78,31 +91,38 @@ function PastEventCard({ item, onSelect }: { item: EventListItemView; onSelect: 
       onClick={onSelect}
       className="w-full p-3 mobile:p-2.5 flex items-center gap-3 text-left cursor-pointer min-h-[78px] mobile:min-h-[70px]"
     >
-      <Inset
-        tone={highlight ? 'light' : 'deep'}
-        border={highlight ? 'gold' : 'line-dim'}
-        className="relative size-[46px] mobile:size-[40px] shrink-0 flex items-center justify-center"
+      <div
+        className={cx(
+          'relative size-[42px] mobile:size-[38px] shrink-0 flex items-center justify-center bg-bg/60 border',
+          highlight ? 'border-gold-dark' : 'border-line-dim',
+        )}
       >
-        <PixelIcon glyph={item.glyph} size={22} className={highlight ? 'text-gold' : 'text-text-dim'} />
+        <PixelIcon glyph={item.glyph} size={20} className={highlight ? 'text-gold' : 'text-text-dim'} />
         {highlight && (
           <span className="absolute right-1 top-1 size-[7px] bg-danger" aria-hidden="true" data-alert="true" />
         )}
-      </Inset>
+      </div>
       <div className="flex flex-col gap-1 min-w-0 flex-1">
         <span className={cx('text-sm font-bold truncate', highlight ? 'text-text' : 'text-text-dim')}>
           {item.title}
         </span>
         <span className="text-xs text-text-dim truncate">{item.summary}</span>
-        <div className="flex flex-wrap items-center gap-1">
-          {item.badges.map(b => (
-            <Badge key={b.label} tone={b.tone} size="2xs" inline>
-              {b.label}
-            </Badge>
-          ))}
-        </div>
+        {item.badges.length >= 2 && (
+          <div className="flex flex-wrap items-center gap-1">
+            {item.badges.map(b => (
+              <Badge key={b.label} tone={b.tone} size="2xs" inline>
+                {b.label}
+              </Badge>
+            ))}
+          </div>
+        )}
       </div>
-      <span className={cx('ml-auto shrink-0 inline-flex items-center gap-1 text-xs font-bold whitespace-nowrap', highlight ? 'text-gold' : 'text-text-dim')}>
-        {highlight ? '열어 보기' : ''}
+      <span className="ml-auto shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap">
+        {inlineBadge && (
+          <Badge tone={inlineBadge.tone} size="2xs" inline>
+            {inlineBadge.label}
+          </Badge>
+        )}
         <PixelIcon glyph="caretRight" size={12} className="text-text-dim" />
       </span>
     </Inset>

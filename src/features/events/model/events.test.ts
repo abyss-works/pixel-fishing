@@ -222,7 +222,7 @@ describe('events 모델 셀렉터', () => {
     expect(hasEventsAlert(unclaimedSnap, 'account')).toBe(true);
     expect(selectEventList(unclaimedSnap, 'account')[0]).toMatchObject({
       hasAlert: true,
-      badges: [{ label: '종료', tone: 'dim' }, { label: '당첨 확정', tone: 'gold' }],
+      badges: [{ label: '당첨 확정', tone: 'gold' }],
     });
 
     const claimedSnap: EventsSnapshot = {
@@ -281,9 +281,9 @@ describe('events 모델 셀렉터', () => {
     };
 
     const before = selectEventList(endedSnap, 'account');
-    expect(before[0]).toMatchObject({ hasAlert: true, badges: [{ label: '종료', tone: 'dim' }, { label: '결과 확인', tone: 'gold' }] });
-    expect(before[1]).toMatchObject({ hasAlert: true, badges: [{ label: '종료', tone: 'dim' }, { label: '결과 확인', tone: 'gold' }] });
-    expect(before[2]).toMatchObject({ hasAlert: true, badges: [{ label: '종료', tone: 'dim' }, { label: '결과 확인', tone: 'gold' }] });
+    expect(before[0]).toMatchObject({ hasAlert: true, badges: [{ label: '결과 확인', tone: 'gold' }] });
+    expect(before[1]).toMatchObject({ hasAlert: true, badges: [{ label: '결과 확인', tone: 'gold' }] });
+    expect(before[2]).toMatchObject({ hasAlert: true, badges: [{ label: '결과 확인', tone: 'gold' }] });
     expect(hasEventsAlert(endedSnap, 'account')).toBe(true);
 
     markEventResultRevealed('ev-trio');
@@ -291,9 +291,9 @@ describe('events 모델 셀렉터', () => {
     markEventResultRevealed('ev-draw');
 
     const after = selectEventList(endedSnap, 'account');
-    expect(after[0]).toMatchObject({ hasAlert: false, badges: [{ label: '종료', tone: 'dim' }, { label: '결과 발표', tone: 'gold' }] });
-    expect(after[1]).toMatchObject({ hasAlert: false, badges: [{ label: '종료', tone: 'dim' }, { label: '최종 순위', tone: 'accent' }] });
-    expect(after[2]).toMatchObject({ hasAlert: false, badges: [{ label: '종료', tone: 'dim' }, { label: '당첨 확정', tone: 'gold' }] });
+    expect(after[0]).toMatchObject({ hasAlert: false, badges: [{ label: '결과 발표', tone: 'gold' }] });
+    expect(after[1]).toMatchObject({ hasAlert: false, badges: [] });
+    expect(after[2]).toMatchObject({ hasAlert: false, badges: [{ label: '당첨 확정', tone: 'gold' }] });
     expect(hasEventsAlert(endedSnap, 'account')).toBe(false);
 
     // 대회 1~3위 입상자는 개봉 후 순위 배지를 표시한다
@@ -305,7 +305,18 @@ describe('events 모델 셀렉터', () => {
     const podiumAfter = selectEventList(podiumSnap, 'account');
     expect(podiumAfter[0]).toMatchObject({
       hasAlert: false,
-      badges: [{ label: '종료', tone: 'dim' }, { label: '2위', tone: 'gold' }],
+      badges: [{ label: '2위', tone: 'gold' }],
+    });
+
+    // 미정산 보상이 남은 종료 대회는 정산 가능 배지만 유지한다
+    const settleOnlySnap: EventsSnapshot = {
+      ...endedSnap,
+      events: [endedChamp],
+      championshipById: { 'ev-champ': { ...CHAMP_STATE, pendingGold: 500, pendingFame: 0, rank: 4 } },
+    };
+    expect(selectEventList(settleOnlySnap, 'account')[0]).toMatchObject({
+      hasAlert: true,
+      badges: [{ label: '정산 가능', tone: 'gold' }],
     });
 
     // 미참여자는 미개봉이어도 결과 확인 알림점을 켜지 않는다
@@ -335,9 +346,9 @@ describe('events 모델 셀렉터', () => {
     };
     const spectatorList = selectEventList(spectatorSnap, 'account');
     expect(spectatorList.every(i => !i.hasAlert)).toBe(true);
-    expect(spectatorList[0].badges).toEqual([{ label: '종료', tone: 'dim' }, { label: '결과 발표', tone: 'gold' }]);
-    expect(spectatorList[1].badges).toEqual([{ label: '종료', tone: 'dim' }, { label: '최종 순위', tone: 'accent' }]);
-    expect(spectatorList[2].badges).toEqual([{ label: '종료', tone: 'dim' }, { label: '결과 발표', tone: 'gold' }]);
+    expect(spectatorList[0].badges).toEqual([{ label: '결과 발표', tone: 'gold' }]);
+    expect(spectatorList[1].badges).toEqual([]);
+    expect(spectatorList[2].badges).toEqual([{ label: '결과 발표', tone: 'gold' }]);
   });
 
   it('동종 복수 이벤트가 열려 있어도 eventId별 맵에서 독립적으로 조회된다', () => {
@@ -374,7 +385,7 @@ describe('events 모델 셀렉터', () => {
 
     const list = selectEventList(multiSnap, 'account');
     expect(list[0]).toMatchObject({ id: 'trio-a', badges: [{ label: '응모 완료', tone: 'accent' }] });
-    expect(list[1]).toMatchObject({ id: 'trio-b', badges: [{ label: '2 / 5', tone: 'gold' }, { label: '진행 중', tone: 'accent' }] });
+    expect(list[1]).toMatchObject({ id: 'trio-b', badges: [{ label: '2 / 5', tone: 'gold' }] });
 
     const viewA = selectEventTrioView(multiSnap, 'trio-a');
     const viewB = selectEventTrioView(multiSnap, 'trio-b');
@@ -428,8 +439,8 @@ describe('events 모델 셀렉터', () => {
 
     const list = selectEventList(nonLiveSnap, 'account');
     expect(list[0].badges).toEqual([{ label: '진행 예정', tone: 'dim' }]);
-    expect(list[1].badges).toEqual([{ label: '종료', tone: 'dim' }]);
-    expect(list[2].badges).toEqual([{ label: '종료', tone: 'dim' }]);
+    expect(list[1].badges).toEqual([]);
+    expect(list[2].badges).toEqual([]);
   });
 
   it('selectEventList는 목록 카드 배지와 남은 일수, 알림점을 만든다', () => {
@@ -440,7 +451,7 @@ describe('events 모델 셀렉터', () => {
       kind: 'trio',
       remainingText: '5일 남음',
       hasAlert: false,
-      badges: [{ label: '1 / 3', tone: 'gold' }, { label: '진행 중', tone: 'accent' }],
+      badges: [{ label: '1 / 3', tone: 'gold' }],
     });
     expect(items[1]).toMatchObject({
       kind: 'championship',
@@ -452,6 +463,19 @@ describe('events 모델 셀렉터', () => {
       hasAlert: false,
       badges: [{ label: '3위', tone: 'accent' }, { label: '2일 출석', tone: 'gold' }],
     });
+
+    // 순위와 출석이 아직 없는 진행 중 이벤트는 탭 이름과 중복되는 진행 중 배지를 붙이지 않는다
+    const freshSnap: EventsSnapshot = {
+      now: NOW,
+      events: [EV_CHAMP, EV_DRAW],
+      trioById: {},
+      championshipById: {},
+      drawById: {},
+      eventDex: EMPTY_DEX,
+    };
+    const freshItems = selectEventList(freshSnap, 'account');
+    expect(freshItems[0].badges).toEqual([]);
+    expect(freshItems[1].badges).toEqual([]);
   });
 
   it('formatFishHabitat는 가운뎃점 없이 구역과 수역, 밤 조건을 조합한다', () => {
@@ -607,6 +631,8 @@ describe('events 모델 셀렉터', () => {
       participantSummary: '총 38명 참여',
       tieBadge: '동점 추첨 선정',
     });
+    expect(soloDrawn.resultStage!.podium).toBeUndefined();
+    expect(soloDrawn.podium.map(p => p.place)).toEqual([2, 1, 3]);
     expect(soloDrawn.resultStage!.myOutcome).toMatchObject({
       kind: 'participated',
       metrics: [
@@ -636,6 +662,8 @@ describe('events 모델 셀렉터', () => {
       },
     }, 'ev-draw')!;
     expect(multiDrawn.resultStage?.mode).toBe('multi-winner');
+    expect(multiDrawn.resultStage?.podium).toBeUndefined();
+    expect(multiDrawn.podium.map(p => p.place)).toEqual([2, 1, 3]);
     expect(multiDrawn.resultStage?.myOutcome).toMatchObject({
       kind: 'spectator',
       title: '참여 기록 없음',

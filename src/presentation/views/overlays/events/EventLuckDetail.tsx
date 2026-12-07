@@ -35,13 +35,13 @@ function initialLuckDay(view: EventDrawView): EventDrawDayView | null {
 function LuckRankTab({ view }: { view: EventDrawView }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <Note size="xs" className="my-0">
-        {view.drawn
-          ? '최종 결과가 발표됐어요. 오른쪽 위 결과 확인 버튼에서 발표 무대를 볼 수 있어요.'
-          : view.status === 'ended'
+      {!view.drawn && (
+        <Note size="xs" className="my-0">
+          {view.status === 'ended'
             ? '운세 점수 집계가 마감됐어요. 최종 발표가 나면 이곳에서 결과를 확인할 수 있어요.'
             : '매일 모은 오늘의 운세 누적 점수로 순위를 겨뤄요.'}
-      </Note>
+        </Note>
+      )}
       <EventPodium podium={view.podium} scoreIcon="clover" />
       <EventRankRows rows={view.rows} myRow={view.myRow} scoreIcon="clover" />
     </div>

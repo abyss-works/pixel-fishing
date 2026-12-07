@@ -11,12 +11,10 @@ import {
 import type { EventPullCatch, EventResultStageMode } from '../../../../features/events/model/events';
 import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import { drawPerson } from '../../../../game/rendering/pixel/sprites/actors';
-import { useMobileLayout } from '../../../layouts/useMobileLayout';
 import Button from '../../../ui/Button';
-import { cx } from '../../../ui/cx';
 import { HOTKEY_TIER, hasModifier, useKeyScope } from '../../../ui/hotkeys';
-import Inset from '../../../ui/Inset';
 import PixelIcon from '../../../ui/PixelIcon';
+import ProgressCount from '../../../ui/ProgressCount';
 
 const LOGICAL_W = 220;
 const LOGICAL_H = 116;
@@ -812,20 +810,17 @@ function drawPullScene(
 /** 공용 이벤트 결과 낚아올림 연출 (연타 힘겨루기 후 실제 주인공 아바타를 수면 위로 인양한다) */
 export default function EventPullReveal({
   mode,
-  stageTitle = '결과 발표',
   promptText,
   catches,
   onComplete,
   onPullSfx,
 }: {
   mode: EventResultStageMode;
-  stageTitle?: string;
   promptText: string;
   catches: readonly EventPullCatch[];
   onComplete: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
 }) {
-  const isMobile = useMobileLayout();
   const [phase, setPhase] = useState<MashPhase>('idle');
   const [gaugePct, setGaugePct] = useState(0);
 
@@ -972,29 +967,12 @@ export default function EventPullReveal({
     : phase === 'struggle'
       ? '힘껏 당기기'
       : '결과를 낚아 올리는 중';
-  const guideText = phase === 'idle'
-    ? (isMobile
-      ? '버튼이나 화면을 눌러 챔질해 결과를 낚아올려 보세요.'
-      : '버튼이나 Space, Enter 키로 챔질해 결과를 낚아올려 보세요.')
-    : phase === 'struggle'
-      ? (isMobile
-        ? '버튼이나 화면을 연속으로 눌러 게이지를 채워 주세요.'
-        : '버튼이나 Space, Enter 키를 연타해 게이지를 채워 주세요.')
-      : '잠시만 기다리면 결과가 수면 위로 올라와요.';
 
   return (
-    <Inset
-      tone="deep"
-      border="gold"
-      className="p-3 mobile:p-2.5 flex flex-col items-center gap-2.5 text-center"
+    <div
+      className="flex flex-col items-center gap-2.5 text-center"
       aria-label="결과 개봉 연출"
     >
-      <div className="w-full flex items-center justify-between gap-2 flex-wrap">
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gold">
-          <PixelIcon glyph={mode === 'single-winner' ? 'crown' : 'trophy'} size={13} className="shrink-0" />
-          <span>{stageTitle}</span>
-        </span>
-      </div>
       <div className="w-full flex justify-center bg-bg border border-line p-1">
         <canvas
           ref={canvasRef}
@@ -1006,52 +984,50 @@ export default function EventPullReveal({
         />
       </div>
 
-      <div
-        className={cx('w-full max-w-[440px] flex flex-col gap-1', !showGauge && 'invisible')}
-        aria-hidden={!showGauge || undefined}
-      >
-        <div className="flex items-center justify-between text-2xs">
-          <span className="font-bold text-text">당기는 힘</span>
-          <span className="pf-accent font-bold text-gold tabular-nums">{gaugePct}%</span>
-        </div>
-        <div
-          role={showGauge ? 'progressbar' : undefined}
-          aria-label={showGauge ? '당기는 힘' : undefined}
-          aria-valuemin={showGauge ? 0 : undefined}
-          aria-valuemax={showGauge ? 100 : undefined}
-          aria-valuenow={showGauge ? gaugePct : undefined}
-          className="w-full h-3 bg-bg border border-line p-0.5"
-        >
-          <div
-            className={gaugePct >= 100 ? 'h-full bg-gold' : 'h-full bg-accent'}
-            style={{ width: `${gaugePct}%` }}
-          />
-        </div>
+      <div className="w-full max-w-[440px] min-h-[44px] mobile:min-h-[56px] flex flex-col justify-center gap-1">
+        {showGauge ? (
+          <>
+            <div className="flex items-center justify-between text-2xs">
+              <span className="font-bold text-text">당기는 힘</span>
+              <ProgressCount value={`${gaugePct}%`} className="text-2xs" />
+            </div>
+            <div
+              role="progressbar"
+              aria-label="당기는 힘"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={gaugePct}
+              className="w-full h-3 bg-bg border border-line p-0.5"
+            >
+              <div
+                className={gaugePct >= 100 ? 'h-full bg-gold' : 'h-full bg-accent'}
+                style={{ width: `${gaugePct}%` }}
+              />
+            </div>
+          </>
+        ) : (
+          <p className="m-0 text-xs text-text-dim leading-relaxed break-keep">
+            {phase === 'idle' ? promptText : '잠시만 기다리면 결과가 수면 위로 올라와요.'}
+          </p>
+        )}
       </div>
 
-      <p className="m-0 text-xs text-text leading-relaxed break-keep">{promptText}</p>
-      <div className="flex flex-col items-center gap-1.5">
-        <div className="flex items-center justify-center">
-          <Button
-            ref={buttonRef}
-            variant="primary"
-            disabled={isLocked}
-            aria-busy={isLocked}
-            onClick={handleTap}
-          >
-            <PixelIcon glyph="rod" size={14} />
-            {primaryLabel}
-          </Button>
-        </div>
-        <div className="min-h-[28px] flex items-center justify-center">
-          {phase !== 'idle' && (
-            <Button size="sm" onClick={finishReveal}>
-              결과 바로 보기
-            </Button>
-          )}
-        </div>
+      <div className="flex items-center justify-center gap-2 mobile:flex-col">
+        <Button
+          ref={buttonRef}
+          variant="primary"
+          disabled={isLocked}
+          aria-busy={isLocked}
+          onClick={handleTap}
+          className="min-w-[196px]"
+        >
+          <PixelIcon glyph="rod" size={14} />
+          {primaryLabel}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={finishReveal}>
+          결과 바로 보기
+        </Button>
       </div>
-      <span className="text-2xs text-text-dim break-keep">{guideText}</span>
-    </Inset>
+    </div>
   );
 }

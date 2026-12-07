@@ -56,11 +56,11 @@ function TourneySpecBox() {
 function TourneyRankTab({ view }: { view: EventChampionshipView }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <Note size="xs" className="my-0">
-        {view.status === 'ended'
-          ? '이번 회차 최종 순위가 확정됐어요. 오른쪽 위 결과 확인 버튼에서 시상대 발표를 다시 볼 수 있어요.'
-          : '모두 같은 표준 장비로 낚은 누적 점수로 순위를 겨뤄요.'}
-      </Note>
+      {view.status !== 'ended' && (
+        <Note size="xs" className="my-0">
+          모두 같은 표준 장비로 누적 점수를 겨루며, 첫 입장 때 눈사람 코스튬을 우편으로 받아요.
+        </Note>
+      )}
       <EventPodium podium={view.podium} />
       <EventRankRows rows={view.rows} myRow={view.myRow} />
       <TourneySpecBox />
@@ -305,12 +305,9 @@ export default function EventTourneyDetail({
         </div>
       ) : undefined)
     : (
-      <div className="flex items-center gap-2">
-        <span className="text-2xs text-text-dim whitespace-nowrap">첫 입장 때 눈사람 코스튬을 우편으로 받아요.</span>
-        <Button variant="primary" size="sm" disabled={busy} onClick={view.inEventZone ? onLeaveZone : onEnterZone}>
-          {view.inEventZone ? '나가기' : '입장하기'}
-        </Button>
-      </div>
+      <Button variant="primary" size="sm" disabled={busy} onClick={view.inEventZone ? onLeaveZone : onEnterZone}>
+        {view.inEventZone ? '나가기' : '입장하기'}
+      </Button>
     );
 
   return (

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { formatMailAttachmentBytes, type MailImageAttachment } from '../../../../features/mailbox/model/mailbox';
+import type { MailImageAttachment } from '../../../../features/mailbox/model/mailbox';
 import Button from '../../../ui/Button';
 import ButtonRow from '../../../ui/ButtonRow';
 import { HOTKEY_TIER } from '../../../ui/hotkeys';
@@ -17,9 +17,9 @@ export default function GifticonAttachmentCard({
   dialogHost,
   basePath = '/api/mail/attachments',
   title = '첨부 기프티콘 사진',
-  description = '사진을 누르면 크게 확대해 선명하게 볼 수 있어요.',
+  description = '눌러서 원본 크기로 확인',
   showDownload = true,
-  tone = 'light',
+  tone = 'deep',
 }: {
   attachment: MailImageAttachment;
   dialogHost?: HTMLElement | null;
@@ -84,15 +84,12 @@ export default function GifticonAttachmentCard({
               <img
                 key={`zoom-${attachment.id}-${retrySeq}`}
                 src={imageSrc}
-                alt={attachment.filename || title}
+                alt={title}
                 onError={() => setFailedId(attachment.id)}
                 className="max-w-full max-h-[60vh] object-contain"
               />
             </Inset>
           )}
-          <span className="text-xs text-text-dim break-all text-center">
-            {attachment.filename} ({formatMailAttachmentBytes(attachment.sizeBytes)})
-          </span>
         </div>
       </ModalCard>
     </Modal>
@@ -102,72 +99,64 @@ export default function GifticonAttachmentCard({
     <>
       <Inset
         tone={tone}
-        border="gold"
-        className="p-2.5 flex items-start gap-3 mobile:flex-col min-w-0"
+        className="px-2.5 py-2 flex items-center justify-between gap-2.5 flex-wrap min-w-0"
         aria-label="첨부 기프티콘 사진"
       >
-        <Inset
-          as="button"
-          type="button"
-          tone="deep"
-          hoverAccent
-          onClick={() => setLightboxOpen(true)}
-          aria-label="기프티콘 사진 크게 보기"
-          className="w-24 h-24 mobile:w-full mobile:h-36 shrink-0 p-1 flex items-center justify-center overflow-hidden cursor-pointer"
-        >
-          {loadFailed ? (
-            <div className="flex flex-col items-center justify-center gap-1 px-1 text-center text-2xs text-text-dim">
-              <PixelIcon glyph="warn" size={14} className="text-gold shrink-0" />
-              <span>불러오기 실패</span>
-            </div>
-          ) : (
-            <img
-              key={`${attachment.id}-${retrySeq}`}
-              src={imageSrc}
-              alt={attachment.filename || title}
-              onError={() => setFailedId(attachment.id)}
-              className="max-w-full max-h-full object-contain"
-            />
-          )}
-        </Inset>
-
-        <div className="flex-1 min-w-0 flex flex-col gap-1.5 text-left">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <PixelIcon glyph="ticket" size={13} className="text-gold shrink-0" />
-            <span className="text-xs font-bold text-text truncate">{title}</span>
-          </div>
-          <p className="m-0 text-2xs text-text-dim leading-relaxed break-keep">
-            {loadFailed
-              ? '기프티콘 사진을 불러오지 못했어요. 다시 불러오거나 이미지 저장을 이용해 주세요.'
-              : description}
-          </p>
-          <span className="text-2xs text-text-dim truncate">
-            {attachment.filename} ({formatMailAttachmentBytes(attachment.sizeBytes)})
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Inset
+            as="button"
+            type="button"
+            tone="base"
+            hoverAccent
+            onClick={() => setLightboxOpen(true)}
+            aria-label="기프티콘 사진 크게 보기"
+            className="w-12 h-12 shrink-0 p-1 flex items-center justify-center overflow-hidden cursor-pointer"
+          >
             {loadFailed ? (
-              <Button size="sm" variant="accent" onClick={handleRetry}>
-                <PixelIcon glyph="refresh" size={11} />
-                다시 불러오기
-              </Button>
+              <PixelIcon glyph="warn" size={16} className="text-gold shrink-0" />
             ) : (
-              <Button size="sm" variant="accent" onClick={() => setLightboxOpen(true)}>
-                <PixelIcon glyph="external" size={11} />
-                크게 보기
-              </Button>
+              <img
+                key={`${attachment.id}-${retrySeq}`}
+                src={imageSrc}
+                alt={title}
+                onError={() => setFailedId(attachment.id)}
+                className="max-w-full max-h-full object-contain"
+              />
             )}
-            {showDownload && (
-              <LinkButton
-                size="sm"
-                href={downloadHref}
-                download={attachment.filename}
-                className="gap-[5px]"
-              >
-                <PixelIcon glyph="download" size={11} />
-                이미지 저장
-              </LinkButton>
-            )}
+          </Inset>
+
+          <div className="flex flex-col gap-0.5 min-w-0 text-left">
+            <span className="text-xs font-bold text-text truncate">첨부 이미지</span>
+            <span className="text-2xs text-text-dim truncate">
+              {loadFailed ? '사진을 불러오지 못했어요.' : description}
+            </span>
           </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {loadFailed ? (
+            <Button size="xs" onClick={handleRetry}>
+              <PixelIcon glyph="refresh" size={11} />
+              다시 불러오기
+            </Button>
+          ) : (
+            <Button size="xs" onClick={() => setLightboxOpen(true)}>
+              <PixelIcon glyph="external" size={11} />
+              크게 보기
+            </Button>
+          )}
+          {showDownload && (
+            <LinkButton
+              size="xs"
+              variant="ghost"
+              href={downloadHref}
+              download={attachment.filename}
+              className="gap-[5px]"
+            >
+              <PixelIcon glyph="download" size={11} />
+              저장
+            </LinkButton>
+          )}
         </div>
       </Inset>
 
