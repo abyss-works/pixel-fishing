@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MailItem } from '../../../../platform/api';
+import { resetKeyScopes } from '../../../ui/hotkeys';
 
 const state = vi.hoisted(() => ({ mails: null as MailItem[] | null, read: [] as number[], fail: false }));
 vi.mock('../../../../platform/api', async importOriginal => {
@@ -29,7 +30,7 @@ function wrap(node: ReactNode) {
   return { ...view, again: (next: ReactNode) => view.rerender(<QueryClientProvider client={client}>{next}</QueryClientProvider>) };
 }
 
-afterEach(() => { cleanup(); state.mails = null; state.read = []; state.fail = false; });
+afterEach(() => { cleanup(); resetKeyScopes(); state.mails = null; state.read = []; state.fail = false; });
 
 describe('우편함 창', () => {
   it('우편을 고르면 본문을 보이고 읽음을 남긴다. 골드 우편은 받기로 받는다', async () => {
@@ -242,5 +243,53 @@ describe('우편함 창', () => {
     state.fail = false;
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(await screen.findByText('복구된 우편')).toBeInTheDocument();
+  });
+
+  it('기프티콘 사진 첨부 우편 선택 시 확대 모달이 .pf-frame 바깥에 열리고 단일 닫기 버튼과 Esc·백드롭 닫기 시 우편함을 유지한다', async () => {
+    const onClose = vi.fn();
+    state.mails = [
+      mail({
+        id: 30,
+        title: '이벤트 경품 기프티콘',
+        body: '당첨을 축하드립니다.',
+        gold: 0,
+        items: [],
+        imageAttachment: {
+          id: '22222222-2222-4222-8222-222222222222',
+          mimeType: 'image/png',
+          filename: 'coffee-gifticon.png',
+          sizeBytes: 32_768,
+        },
+      }),
+    ];
+    wrap(<MailboxModal dispatch={vi.fn() as never} setToast={vi.fn()} onClose={onClose} />);
+    fireEvent.click(await screen.findByRole('row', { name: /이벤트 경품 기프티콘/ }));
+
+    const card = screen.getByLabelText('첨부 기프티콘 사진');
+    expect(card).toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole('button', { name: '크게 보기' }));
+    const zoomDialog = screen.getByRole('dialog', { name: '첨부 기프티콘 사진' });
+    expect(zoomDialog.closest('.pf-frame')).toBeNull();
+    expect(within(zoomDialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
+    expect(within(zoomDialog).getByRole('link', { name: '이미지 저장' })).toBeInTheDocument();
+
+    // Esc로 확대 모달만 닫고 우편함은 유지한다
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '첨부 기프티콘 사진' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: '우편함' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // 다시 열어 백드롭 클릭 시에도 확대 모달만 닫고 우편함은 유지한다
+    fireEvent.click(within(card).getByRole('button', { name: '크게 보기' }));
+    const reopenedZoom = screen.getByRole('dialog', { name: '첨부 기프티콘 사진' });
+    expect(reopenedZoom.closest('.pf-frame')).toBeNull();
+    const zoomBackdrop = reopenedZoom.parentElement;
+    expect(zoomBackdrop).not.toBeNull();
+    fireEvent.click(zoomBackdrop!);
+
+    expect(screen.queryByRole('dialog', { name: '첨부 기프티콘 사진' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: '우편함' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

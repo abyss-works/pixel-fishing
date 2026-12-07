@@ -9,7 +9,6 @@ import CostumeBadge from '../../../ui/CostumeBadge';
 import DataTable from '../../../ui/DataTable';
 import EmptyState from '../../../ui/EmptyState';
 import Field from '../../../ui/Field';
-import FilePickerButton from '../../../ui/FilePickerButton';
 import FishSprite from '../../../ui/fish/FishSprite';
 import { fmtGold } from '../../../ui/format';
 import HatBadge from '../../../ui/HatBadge';
@@ -61,27 +60,19 @@ import {
   type EventFormDraft,
   type EventTrioTarget,
 } from '../../../../features/admin/model/eventDraft';
-import {
-  MAIL_ATTACHMENT_ACCEPT,
-  formatAttachmentBytes,
-  validateMailAttachmentFile,
-} from '../../../../features/admin/model/mailDraft';
 import type {
   AdminEventDrawRow,
   AdminLiveEventDrawRequest,
   AdminLiveEventRow,
   EventDrawRewardKind,
   LiveEventKind,
-  MailImageAttachment,
 } from '../../../../features/admin/model/types';
-import { uploadAdminMailAttachment } from '../../../../features/admin/service/queries';
 import { useAdminAuth } from '../../../../features/admin/service/accessContext';
 import { useAdminEventDraws, useAdminEvents } from '../../../../features/admin/service/useAdminEvents';
 import { AdminCard, AdminSplit, AdminTableWrap, TabState } from '../layout';
 
 const NO_EVENTS: AdminLiveEventRow[] = [];
 const NO_DRAWS: AdminEventDrawRow[] = [];
-const MAX_DRAW_ATTACHMENT_WINNERS = 20;
 const currentNowMs = () => Date.now();
 
 type AdminEventStatus = '진행 중' | '예정' | '종료' | '비활성';
@@ -133,7 +124,7 @@ function renderDrawRewardCell(row: AdminEventDrawRow) {
   return <span>{formatEventDrawReward(row.rewardKind, row.rewardId, row.rewardQty, 0)}</span>;
 }
 
-export default function EventsTab() {
+export default function EventsTab({ onCompose }: { onCompose?: (userId: string) => void } = {}) {
   const { access } = useAdminAuth();
   const granted = access === 'granted';
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -182,14 +173,9 @@ export default function EventsTab() {
   const [drawRewardQty, setDrawRewardQty] = useState(1);
   const [drawCatalogQuery, setDrawCatalogQuery] = useState('');
   const [drawGold, setDrawGold] = useState('0');
-  const [drawExpiresInput, setDrawExpiresInput] = useState('');
   const [drawMailTitle, setDrawMailTitle] = useState('');
   const [drawMailBody, setDrawMailBody] = useState('');
   const [drawSeed, setDrawSeed] = useState('');
-  const [drawAttachments, setDrawAttachments] = useState<(MailImageAttachment | null)[]>([]);
-  const [uploadingDrawSlot, setUploadingDrawSlot] = useState<number | null>(null);
-  const [drawAttachError, setDrawAttachError] = useState<string | null>(null);
-  const [previewAttachment, setPreviewAttachment] = useState<MailImageAttachment | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [drawFailure, setDrawFailure] = useState<string | null>(null);
 
@@ -344,59 +330,18 @@ export default function EventsTab() {
     setDrawRewardQty(1);
     setDrawCatalogQuery('');
     setDrawGold('0');
-    setDrawExpiresInput('');
     setDrawMailTitle('');
     setDrawMailBody('');
     setDrawSeed('');
-    setDrawAttachments([]);
-    setUploadingDrawSlot(null);
-    setDrawAttachError(null);
     setDrawFailure(null);
     setFailure(null);
     setDone(null);
   };
 
   const closeDrawModal = () => {
-    if (drawing || uploadingDrawSlot !== null) return;
+    if (drawing) return;
     setDrawTarget(null);
-    setDrawAttachments([]);
-    setDrawAttachError(null);
     setDrawFailure(null);
-  };
-
-  const handleSelectDrawAttachment = async (slotIndex: number, file: File) => {
-    if (drawing || uploadingDrawSlot !== null) return;
-    const validationError = validateMailAttachmentFile(file);
-    if (validationError) {
-      setDrawAttachError(`${slotIndex + 1}번 당첨자: ${validationError}`);
-      return;
-    }
-    setUploadingDrawSlot(slotIndex);
-    setDrawAttachError(null);
-    setDrawFailure(null);
-    try {
-      const uploaded = await uploadAdminMailAttachment(file, file.name);
-      setDrawAttachments(prev => {
-        const next = [...prev];
-        while (next.length <= slotIndex) next.push(null);
-        next[slotIndex] = uploaded;
-        return next;
-      });
-    } catch (e) {
-      setDrawAttachError(`${slotIndex + 1}번 당첨자: ${String((e as { message?: unknown }).message ?? e)}`);
-    } finally {
-      setUploadingDrawSlot(null);
-    }
-  };
-
-  const removeDrawAttachment = (slotIndex: number) => {
-    setDrawAttachError(null);
-    setDrawAttachments(prev => {
-      if (slotIndex >= prev.length) return prev;
-      const next = [...prev];
-      next[slotIndex] = null;
-      return next;
-    });
   };
 
   const handleDrawRewardKindChange = (nextKind: EventDrawRewardKind) => {
@@ -475,31 +420,6 @@ export default function EventsTab() {
       return;
     }
 
-    const hasExpiresInput = drawExpiresInput.trim() !== '';
-    const expiresIso = hasExpiresInput ? kstInputToIso(drawExpiresInput) : null;
-    if (hasExpiresInput && expiresIso === null) {
-      setDrawFailure('기프티콘 유효기간 형식을 확인해 주세요.');
-      return;
-    }
-
-    const hasAnyAttached = drawAttachments.some(a => a !== null);
-    if (count > MAX_DRAW_ATTACHMENT_WINNERS && hasAnyAttached) {
-      setDrawFailure(`기프티콘 사진 첨부는 당첨 인원 ${MAX_DRAW_ATTACHMENT_WINNERS}명 이하일 때만 지원해요.`);
-      return;
-    }
-
-    const activeAttachments = count <= MAX_DRAW_ATTACHMENT_WINNERS
-      ? Array.from({ length: count }, (_, idx) => drawAttachments[idx] ?? null)
-      : [];
-    const attachedSlots = activeAttachments.filter((a): a is MailImageAttachment => a !== null);
-    if (attachedSlots.length > 0 && attachedSlots.length < count) {
-      setDrawFailure(`기프티콘 사진은 당첨 인원(${count}명) 모두에게 1:1로 첨부하거나 모두 비워 주세요.`);
-      return;
-    }
-    const rewardAttachmentIds = count <= MAX_DRAW_ATTACHMENT_WINNERS && attachedSlots.length === count
-      ? attachedSlots.map(a => a.id)
-      : [];
-
     const rewardSummary = formatEventDrawReward(
       drawRewardKind,
       trimmedRewardId || null,
@@ -509,7 +429,6 @@ export default function EventsTab() {
     const summaryParts = [
       `당첨 인원 ${count}명`,
       `보상 ${rewardSummary}`,
-      ...(rewardAttachmentIds.length > 0 ? [`기프티콘 사진 ${rewardAttachmentIds.length}장`] : []),
     ];
 
     const ok = await confirm({
@@ -532,8 +451,6 @@ export default function EventsTab() {
       ...(needsCatalogId ? { rewardId: trimmedRewardId } : {}),
       ...(drawRewardKind === 'item' ? { rewardQty: drawRewardQty } : {}),
       ...(goldNum > 0 ? { gold: goldNum } : {}),
-      ...(rewardAttachmentIds.length > 0 ? { rewardAttachmentIds } : {}),
-      ...(expiresIso !== null ? { rewardExpiresAt: expiresIso } : {}),
       ...(drawMailTitle.trim() ? { mailTitle: drawMailTitle.trim() } : {}),
       ...(drawMailBody.trim() ? { mailBody: drawMailBody.trim() } : {}),
       ...(drawSeed.trim() ? { seed: drawSeed.trim() } : {}),
@@ -551,8 +468,6 @@ export default function EventsTab() {
         : '';
       const seedPart = outcome?.seed ? ` 시드 ${outcome.seed}` : '';
       setSelectedEventId(targetEvent.id);
-      setDrawAttachments([]);
-      setDrawAttachError(null);
       setDrawTarget(null);
       setDone(`'${targetEvent.title}' 추첨을 확정했어요. 당첨 ${drawnCount}명${eligiblePart}.${seedPart}`);
     } catch (e) {
@@ -579,12 +494,6 @@ export default function EventsTab() {
   const foundDrawHats = drawRewardKind === 'hat' ? searchAttachableHats(drawCatalogQuery) : [];
   const foundDrawCostumes = drawRewardKind === 'costume' ? searchAttachableCostumes(drawCatalogQuery) : [];
   const foundDrawBoatSkins = drawRewardKind === 'boatSkin' ? searchAttachableBoatSkins(drawCatalogQuery) : [];
-  const parsedDrawCount = Number(drawCount.trim());
-  const isValidDrawCount = Number.isSafeInteger(parsedDrawCount) && parsedDrawCount >= 1;
-  const drawAttachmentOverLimit = isValidDrawCount && parsedDrawCount > MAX_DRAW_ATTACHMENT_WINNERS;
-  const drawSlotCount = isValidDrawCount && !drawAttachmentOverLimit ? parsedDrawCount : 0;
-  const attachedDrawSlotCount = Array.from({ length: drawSlotCount }, (_, idx) => drawAttachments[idx] ?? null)
-    .filter(Boolean).length;
 
   return (
     <>
@@ -729,9 +638,9 @@ export default function EventsTab() {
                   <th className="text-left">당첨자</th>
                   <th className="text-left">보상</th>
                   <th className="text-right">골드</th>
-                  <th className="text-left">기프티콘 사진</th>
                   <th className="text-left">시드</th>
                   <th className="text-left">추첨 시각 (KST)</th>
+                  <th className="text-left">동작</th>
                 </tr>
               </thead>
               <tbody>
@@ -752,37 +661,18 @@ export default function EventsTab() {
                       <td className="text-xs text-right whitespace-nowrap">
                         {row.gold > 0 ? fmtGold(row.gold) : '-'}
                       </td>
-                      <td className="text-xs whitespace-nowrap">
-                        {row.imageAttachment || row.rewardExpiresAt ? (
-                          <div className="flex flex-col gap-0.5">
-                            {row.imageAttachment && (
-                              <div className="flex items-center gap-1.5">
-                                <img
-                                  src={`/api/admin/mail-attachments/${encodeURIComponent(row.imageAttachment.id)}`}
-                                  alt={row.imageAttachment.filename || '당첨 기프티콘 사진'}
-                                  className="h-9 w-9 shrink-0 border border-line bg-bg object-contain"
-                                />
-                                <Button
-                                  size="xs"
-                                  variant="ghost"
-                                  onClick={() => setPreviewAttachment(row.imageAttachment!)}
-                                >
-                                  보기
-                                </Button>
-                              </div>
-                            )}
-                            {row.rewardExpiresAt && (
-                              <span className="text-2xs text-text-dim">
-                                {`유효기간 ${fmtKstDateTime(row.rewardExpiresAt)}`}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-text-dim">-</span>
-                        )}
-                      </td>
                       <td className="font-mono text-2xs text-text-dim whitespace-nowrap">{row.seed}</td>
                       <td className="text-2xs text-text-dim whitespace-nowrap">{fmtKstDateTime(row.createdAt)}</td>
+                      <td className="whitespace-nowrap">
+                        <Button
+                          size="xs"
+                          variant="accent"
+                          disabled={!granted || !onCompose}
+                          onClick={() => onCompose?.(row.userId)}
+                        >
+                          우편 보내기
+                        </Button>
+                      </td>
                     </tr>
                 ))}
               </tbody>
@@ -1046,10 +936,10 @@ export default function EventsTab() {
             onClose={drawing ? undefined : closeDrawModal}
             confirm={(
               <ButtonRow>
-                <Button size="sm" variant="ghost" disabled={drawing || uploadingDrawSlot !== null} onClick={closeDrawModal}>
+                <Button size="sm" variant="ghost" disabled={drawing} onClick={closeDrawModal}>
                   취소
                 </Button>
-                <Button size="sm" variant="primary" disabled={!granted || drawing || uploadingDrawSlot !== null} onClick={() => void submitDraw()}>
+                <Button size="sm" variant="primary" disabled={!granted || drawing} onClick={() => void submitDraw()}>
                   추첨 실행
                 </Button>
               </ButtonRow>
@@ -1246,119 +1136,12 @@ export default function EventsTab() {
                 </Inset>
               )}
 
-              <Inset as="section" tone="deep" className="flex flex-col gap-2.5 p-3" aria-label="당첨자별 기프티콘 사진 첨부">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Subheading className="mb-0 text-text">기프티콘 사진 첨부 (선택, 당첨자 1:1)</Subheading>
-                  <Badge
-                    tone={!drawAttachmentOverLimit && attachedDrawSlotCount > 0 && attachedDrawSlotCount === drawSlotCount ? 'gold' : 'dim'}
-                    size="2xs"
-                  >
-                    {drawAttachmentOverLimit
-                      ? `최대 ${MAX_DRAW_ATTACHMENT_WINNERS}명 지원`
-                      : `${attachedDrawSlotCount} / ${drawSlotCount}명 첨부됨`}
-                  </Badge>
-                </div>
-                <Note size="2xs" className="my-0">
-                  PNG, JPG, WebP 형식의 장당 2MB 이하 이미지만 허용해요. 비워 두면 사진 없이 추첨하고, 첨부할 때는 당첨 인원 모두에게 1:1로 올려 주세요.
-                </Note>
-                {drawAttachmentOverLimit ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Note size="xs" className="my-0">
-                      기프티콘 사진 첨부는 당첨 인원 20명 이하일 때만 지원해요.
-                    </Note>
-                    {drawAttachments.some(Boolean) && (
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        disabled={drawing || uploadingDrawSlot !== null}
-                        onClick={() => { setDrawAttachments([]); setDrawAttachError(null); setDrawFailure(null); }}
-                      >
-                        첨부 비우기
-                      </Button>
-                    )}
-                  </div>
-                ) : drawSlotCount > 0 ? (
-                  <div className="flex flex-col gap-2">
-                    {Array.from({ length: drawSlotCount }, (_, idx) => {
-                      const att = drawAttachments[idx] ?? null;
-                      const slotUploading = uploadingDrawSlot === idx;
-                      return (
-                        <Inset
-                          key={idx}
-                          tone={att ? 'base' : 'deep'}
-                          border={att ? 'gold' : 'line'}
-                          className="flex flex-wrap items-center justify-between gap-2 p-2"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Badge tone={att ? 'gold' : 'dim'} size="2xs">{`${idx + 1}번 당첨자`}</Badge>
-                            {att ? (
-                              <>
-                                <img
-                                  src={`/api/admin/mail-attachments/${encodeURIComponent(att.id)}`}
-                                  alt={att.filename || `${idx + 1}번 당첨자 사진`}
-                                  className="h-10 w-10 shrink-0 border border-line bg-bg object-contain"
-                                />
-                                <div className="min-w-0">
-                                  <div className="truncate text-xs font-medium text-text">{att.filename}</div>
-                                  <div className="text-2xs text-text-dim">{formatAttachmentBytes(att.sizeBytes)}</div>
-                                </div>
-                              </>
-                            ) : (
-                              <span className="text-xs text-text-dim">미첨부</span>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {att ? (
-                              <>
-                                <Button size="xs" variant="accent" onClick={() => setPreviewAttachment(att)}>
-                                  미리보기
-                                </Button>
-                                <Button
-                                  size="xs"
-                                  variant="danger"
-                                  disabled={drawing || uploadingDrawSlot !== null}
-                                  onClick={() => removeDrawAttachment(idx)}
-                                >
-                                  제거
-                                </Button>
-                              </>
-                            ) : (
-                              <FilePickerButton
-                                size="xs"
-                                variant="accent"
-                                accept={MAIL_ATTACHMENT_ACCEPT}
-                                disabled={!granted || drawing || uploadingDrawSlot !== null}
-                                onSelectFile={file => void handleSelectDrawAttachment(idx, file)}
-                              >
-                                {slotUploading ? '올리는 중' : '사진 첨부'}
-                              </FilePickerButton>
-                            )}
-                          </div>
-                        </Inset>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <Note size="xs" className="my-0">당첨 인원을 1 이상 입력하면 슬롯이 표시돼요.</Note>
-                )}
-                {drawAttachError && <Note tone="warn" size="xs" className="my-0">{drawAttachError}</Note>}
-              </Inset>
-
-              <AdminSplit variant="2">
-                <Field label="기프티콘 유효기간 (KST)" hint="비워 두면 지정하지 않아요.">
-                  <TextInput
-                    type="datetime-local"
-                    value={drawExpiresInput}
-                    onChange={e => { setDrawExpiresInput(e.target.value); setDrawFailure(null); }}
-                  />
-                </Field>
-                <Field label="추첨 시드 (선택)" hint="비워 두면 서버가 자동으로 만들어요.">
-                  <TextInput
-                    value={drawSeed}
-                    onChange={e => { setDrawSeed(e.target.value); setDrawFailure(null); }}
-                  />
-                </Field>
-              </AdminSplit>
+              <Field label="추첨 시드 (선택)" hint="비워 두면 서버가 자동으로 만들어요.">
+                <TextInput
+                  value={drawSeed}
+                  onChange={e => { setDrawSeed(e.target.value); setDrawFailure(null); }}
+                />
+              </Field>
 
               <Field label="우편 제목" hint="비워 두면 기본 안내 제목으로 보내요.">
                 <TextInput
@@ -1380,23 +1163,6 @@ export default function EventsTab() {
               {drawFailure && <Note tone="warn" className="my-0">{drawFailure}</Note>}
             </div>
           </ModalCard>
-        </Modal>
-      )}
-
-      {previewAttachment && (
-        <Modal
-          layer="app"
-          wide
-          title={`첨부 사진: ${previewAttachment.filename}`}
-          onClose={() => setPreviewAttachment(null)}
-        >
-          <Inset tone="deep" className="flex items-center justify-center p-2">
-            <img
-              src={`/api/admin/mail-attachments/${encodeURIComponent(previewAttachment.id)}`}
-              alt={previewAttachment.filename || '첨부 사진'}
-              className="max-h-[60vh] max-w-full object-contain"
-            />
-          </Inset>
         </Modal>
       )}
 

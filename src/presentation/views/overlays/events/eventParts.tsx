@@ -1,17 +1,15 @@
 import type { ReactNode } from 'react';
-import type { EventPodiumSlot, EventRankMeView, EventRankRowView, MailImageAttachment } from '../../../../features/events/model/events';
+import type { EventPodiumSlot, EventRankMeView, EventRankRowView } from '../../../../features/events/model/events';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
 import Inset from '../../../ui/Inset';
-import Note from '../../../ui/Note';
 import PageTitle from '../../../ui/PageTitle';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
 import ProgressCount from '../../../ui/ProgressCount';
 import { RankMeBar } from '../../../ui/RankList';
 import { fmtNum } from '../../../ui/format';
-import GifticonAttachmentCard from '../mailbox/GifticonAttachmentCard';
 
 /** 이벤트 2단계 상세 머리글 — 목록으로 돌아가기, 제목, 한 줄 설명, 우측 보조 동작 */
 export function EventDepthHeader({
@@ -164,40 +162,6 @@ export function EventRankRows({
             ) : `${fmtNum(v)}점`
           )}
         />
-      )}
-    </div>
-  );
-}
-
-/** 당첨자 기프티콘 사진 보상 상자 */
-export function EventWinnerRewardBox({
-  imageAttachment,
-  expiryText,
-  dialogHost,
-  showRetentionNotice = true,
-}: {
-  imageAttachment?: MailImageAttachment | null;
-  expiryText?: string | null;
-  dialogHost?: HTMLElement | null;
-  showRetentionNotice?: boolean;
-}) {
-  if (!imageAttachment) return null;
-
-  return (
-    <div className="w-full flex flex-col gap-2.5">
-      <GifticonAttachmentCard
-        attachment={imageAttachment}
-        dialogHost={dialogHost}
-        title="당첨 기프티콘 사진"
-        description="당첨 기프티콘 사진이 도착했어요. 바로 크게 보거나 기기에 저장해 두세요."
-      />
-      {expiryText && (
-        <span className="text-xs text-text-dim text-center">유효기간 {expiryText}</span>
-      )}
-      {showRetentionNotice && (
-        <Note size="2xs" className="my-0 text-left">
-          이 당첨 상자는 이벤트 종료 후 14일 동안 표시되며, 우편함에서는 기간 제한 없이 언제든 다시 열람할 수 있어요.
-        </Note>
       )}
     </div>
   );

@@ -74,7 +74,7 @@ export default function EventResultOverlay({
       hotkeyTier={HOTKEY_TIER.STAGE_CONFIRM}
     >
       <ModalCard title={stage.stageTitle} onClose={onClose}>
-        <EventResultStage stage={stage} dialogHost={dialogHost} onPullSfx={onPullSfx} />
+        <EventResultStage stage={stage} onPullSfx={onPullSfx} />
       </ModalCard>
     </Modal>
   );

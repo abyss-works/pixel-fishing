@@ -18,8 +18,6 @@ import { at, textArray } from './json.js';
 import { DEV_DRAW_EVENT_DAYS, devClearDrawEventFortunes, devSeedDrawEventFortunes } from './fortune.js';
 import { MAIL_GOLD_MAX, sendMails } from './mailbox.js';
 import type { MailItemAttachment } from './mailbox.js';
-import { linkMailAttachment, toMailImageAttachment } from './mailAttachments.js';
-import type { JoinedAttachmentColumns, MailImageAttachmentMeta } from './mailAttachments.js';
 
 export type LiveEventKind = 'trio' | 'championship' | 'draw';
 
@@ -65,13 +63,11 @@ export interface EventTrioState {
   completedAt: string | null;
   claimedAt: string | null;
   won: boolean;
-  rewardExpiresAt: string | null;
   readonly myDrawReward: EventMyDrawReward | null;
   eligibleCount: number;
   drawn: boolean;
   drawnAt: string | null;
   winners: EventPublicWinner[];
-  imageAttachment: MailImageAttachmentMeta | null;
 }
 
 export interface EventLeaderboardRow {
@@ -147,9 +143,7 @@ export interface EventDrawState {
   drawnAt: string | null;
   tieCount: number;
   winners: EventPublicWinner[];
-  rewardExpiresAt: string | null;
   claimedAt: string | null;
-  imageAttachment: MailImageAttachmentMeta | null;
   readonly myDrawReward: EventMyDrawReward | null;
 }
 
@@ -192,8 +186,6 @@ export interface AdminEventDrawRow {
   rewardId: string | null;
   rewardQty: number;
   gold: number;
-  rewardExpiresAt: string | null;
-  imageAttachment: MailImageAttachmentMeta | null;
   mailId: number | null;
   seed: string;
   drawnBy: string | null;
@@ -530,9 +522,8 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
       reward_id: string | null;
       reward_qty: number | null;
       gold: number | null;
-      reward_expires_at: string | null;
       has_draw: boolean;
-    } & Partial<JoinedAttachmentColumns>>(sql`select
+    }>(sql`select
         p.counts,
         ${nullableIsoOf('p.completed_at')} as completed_at,
         ${nullableIsoOf(`coalesce(p.claimed_at, m.claimed_at, ${UNATTACHED_MAIL_READ_SQL})`)} as claimed_at,
@@ -541,23 +532,17 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
         d.reward_id,
         d.reward_qty,
         d.gold,
-        d.reward_expires_at,
-        (d.id is not null) as has_draw,
-        a.id::text as att_id,
-        a.mime_type as att_mime,
-        a.filename as att_filename,
-        a.size_bytes as att_size
+        (d.id is not null) as has_draw
       from (select 1) dummy
       left join public.event_trio_progress p on p.event_id = ${event.id} and p.user_id = ${uid}::uuid
       left join lateral (
-        select id, mail_id, reward_kind, reward_id, reward_qty, gold, reward_expires_at
+        select id, mail_id, reward_kind, reward_id, reward_qty, gold
         from public.event_draws
         where event_id = ${event.id} and user_id = ${uid}::uuid
         order by created_at desc, id desc
         limit 1
       ) d on true
-      left join public.mails m on m.id = d.mail_id
-      left join public.mail_attachments a on a.mail_id = d.mail_id`),
+      left join public.mails m on m.id = d.mail_id`),
     db.execute<{ count: number }>(sql`select count(*)::int as count
       from public.event_trio_progress p
       join auth.users u on u.id = p.user_id and not u.is_anonymous
@@ -597,13 +582,11 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
     completedAt: r?.completed_at ?? null,
     claimedAt: r?.claimed_at ?? null,
     won,
-    rewardExpiresAt: won ? (r?.reward_expires_at ?? null) : null,
     myDrawReward,
     eligibleCount: Number(eligibleRes.rows[0]?.count ?? 0),
     drawn: publicWinners.drawn,
     drawnAt: publicWinners.drawnAt,
     winners: publicWinners.winners.map(({ rank, nickname, look, me }) => ({ rank, nickname, look, me })),
-    imageAttachment: won ? toMailImageAttachment(r) : null,
   };
 }
 
@@ -1010,30 +993,23 @@ async function loadDrawState(
       reward_id: string | null;
       reward_qty: number | null;
       gold: number | null;
-      reward_expires_at: string | null;
       claimed_at: string | null;
-    } & Partial<JoinedAttachmentColumns>>(sql`select
+    }>(sql`select
         (d.id is not null) as has_draw,
         d.reward_kind,
         d.reward_id,
         d.reward_qty,
         d.gold,
-        d.reward_expires_at,
-        ${nullableIsoOf(`coalesce(m.claimed_at, ${UNATTACHED_MAIL_READ_SQL})`)} as claimed_at,
-        a.id::text as att_id,
-        a.mime_type as att_mime,
-        a.filename as att_filename,
-        a.size_bytes as att_size
+        ${nullableIsoOf(`coalesce(m.claimed_at, ${UNATTACHED_MAIL_READ_SQL})`)} as claimed_at
       from (select 1) dummy
       left join lateral (
-        select id, mail_id, reward_kind, reward_id, reward_qty, gold, reward_expires_at
+        select id, mail_id, reward_kind, reward_id, reward_qty, gold
         from public.event_draws
         where event_id = ${event.id} and user_id = ${uid}::uuid
         order by created_at desc, id desc
         limit 1
       ) d on true
-      left join public.mails m on m.id = d.mail_id
-      left join public.mail_attachments a on a.mail_id = d.mail_id`),
+      left join public.mails m on m.id = d.mail_id`),
     loadEventPublicWinners(db, event.id, uid),
   ]);
 
@@ -1124,9 +1100,7 @@ async function loadDrawState(
     drawnAt: publicWinners.drawnAt,
     tieCount,
     winners,
-    rewardExpiresAt: won ? (myDraw?.reward_expires_at ?? null) : null,
     claimedAt: won ? (myDraw?.claimed_at ?? null) : null,
-    imageAttachment: won ? toMailImageAttachment(myDraw) : null,
     myDrawReward,
   };
 }
@@ -1528,14 +1502,13 @@ type RawDrawRow = {
   reward_id: string | null;
   reward_qty: number;
   gold: number;
-  reward_expires_at: string | null;
   mail_id: number | null;
   seed: string;
   drawn_by: string | null;
   created_at: string;
-} & Partial<JoinedAttachmentColumns>;
+};
 
-const toAdminDrawRow = (r: RawDrawRow, linkedAttachment?: MailImageAttachmentMeta | null): AdminEventDrawRow => ({
+const toAdminDrawRow = (r: RawDrawRow): AdminEventDrawRow => ({
   id: Number(r.id),
   eventId: r.event_id,
   userId: r.user_id,
@@ -1544,8 +1517,6 @@ const toAdminDrawRow = (r: RawDrawRow, linkedAttachment?: MailImageAttachmentMet
   rewardId: r.reward_id,
   rewardQty: Number(r.reward_qty),
   gold: Number(r.gold),
-  rewardExpiresAt: r.reward_expires_at,
-  imageAttachment: linkedAttachment !== undefined ? linkedAttachment : toMailImageAttachment(r),
   mailId: r.mail_id === null ? null : Number(r.mail_id),
   seed: r.seed ?? '',
   drawnBy: r.drawn_by ?? null,
@@ -1563,21 +1534,15 @@ export async function listEventDraws(db: Executor, eventId: string): Promise<Adm
       d.reward_id,
       d.reward_qty,
       d.gold,
-      d.reward_expires_at,
       d.mail_id,
       d.seed,
       d.drawn_by::text as drawn_by,
-      ${isoOf('d.created_at')} as created_at,
-      a.id::text as att_id,
-      a.mime_type as att_mime,
-      a.filename as att_filename,
-      a.size_bytes as att_size
+      ${isoOf('d.created_at')} as created_at
     from public.event_draws d
     left join public.profiles p on p.user_id = d.user_id
-    left join public.mail_attachments a on a.mail_id = d.mail_id
     where d.event_id = ${eventId}
     order by d.id asc`);
-  return rows.map(r => toAdminDrawRow(r));
+  return rows.map(toAdminDrawRow);
 }
 
 export interface EventDrawInput {
@@ -1587,16 +1552,11 @@ export interface EventDrawInput {
   rewardId: string | null;
   rewardQty: number;
   gold: number;
-  rewardAttachmentIds?: readonly string[];
-  rewardExpiresAt?: string | null;
   mailTitle?: string;
   mailBody?: string;
   seed?: string;
   drawnBy?: string | null;
 }
-
-const DRAW_ATTACHMENT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_DRAW_ATTACHMENT_WINNERS = 20;
 
 export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
@@ -1645,32 +1605,6 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
     rewardQty = 1;
   }
 
-  let rewardAttachmentIds: string[] | undefined;
-  if (b.rewardAttachmentIds !== undefined) {
-    if (!Array.isArray(b.rewardAttachmentIds)) return null;
-    const normalized: string[] = [];
-    const seen = new Set<string>();
-    for (const rawId of b.rewardAttachmentIds) {
-      if (typeof rawId !== 'string') return null;
-      const trimmed = rawId.trim();
-      if (!DRAW_ATTACHMENT_UUID_RE.test(trimmed)) return null;
-      const lower = trimmed.toLowerCase();
-      if (seen.has(lower)) return null;
-      seen.add(lower);
-      normalized.push(trimmed);
-    }
-    if (normalized.length > 0) {
-      if (normalized.length !== count || normalized.length > MAX_DRAW_ATTACHMENT_WINNERS) return null;
-      rewardAttachmentIds = normalized;
-    }
-  }
-
-  let rewardExpiresAt: string | null | undefined;
-  if (b.rewardExpiresAt !== undefined) {
-    if (b.rewardExpiresAt !== null && typeof b.rewardExpiresAt !== 'string') return null;
-    rewardExpiresAt = b.rewardExpiresAt;
-  }
-
   if (b.mailTitle !== undefined && (typeof b.mailTitle !== 'string' || b.mailTitle.trim().length === 0)) return null;
   if (b.mailBody !== undefined && (typeof b.mailBody !== 'string' || b.mailBody.trim().length === 0)) return null;
   if (b.seed !== undefined && (typeof b.seed !== 'string' || b.seed.trim().length === 0)) return null;
@@ -1682,8 +1616,6 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
     rewardId,
     rewardQty,
     gold,
-    ...(rewardAttachmentIds && rewardAttachmentIds.length > 0 ? { rewardAttachmentIds } : {}),
-    ...(rewardExpiresAt !== undefined ? { rewardExpiresAt } : {}),
     ...(typeof b.mailTitle === 'string' ? { mailTitle: b.mailTitle.trim() } : {}),
     ...(typeof b.mailBody === 'string' ? { mailBody: b.mailBody.trim() } : {}),
     ...(typeof b.seed === 'string' ? { seed: b.seed.trim() } : {}),
@@ -1703,31 +1635,24 @@ function seededPrng(seed: string): () => number {
 }
 
 function defaultEventMailBody(
-  event: LiveEventSummary,
-  hasImageAttachment: boolean,
-  expiresAt: string | null,
+  event: Pick<LiveEventSummary, 'title'>,
+  hasInGameReward: boolean,
 ): string {
-  const lines = [`[${event.title}] 이벤트 당첨을 축하드립니다.`];
-  if (expiresAt) lines.push(`유효기간: ${expiresAt}`);
-  lines.push(
-    hasImageAttachment
-      ? '첨부된 기프티콘 사진을 확인하거나 기기에 저장해 이용해 주세요. 사진이 타인에게 노출되지 않도록 주의해 주세요.'
-      : '우편함에 지급된 당첨 보상을 확인해 주세요.',
-  );
-  return lines.join('\n');
+  return [
+    `[${event.title}] 이벤트 당첨을 축하드립니다.`,
+    hasInGameReward
+      ? '우편함에 지급된 당첨 보상을 확인해 주세요.'
+      : '추가 경품이 있는 이벤트는 운영자가 확인 후 별도 우편으로 보내드려요.',
+  ].join('\n');
 }
 
 export function resolveEventMailBody(
   event: Pick<LiveEventSummary, 'title'>,
   customBody: string | undefined,
-  hasImageAttachment: boolean,
-  expiresAt: string | null,
+  hasInGameReward: boolean,
 ): string {
-  if (!customBody) return defaultEventMailBody(event as LiveEventSummary, hasImageAttachment, expiresAt);
-  if (expiresAt !== null && !customBody.includes(expiresAt)) {
-    return `${customBody}\n\n유효기간: ${expiresAt}`;
-  }
-  return customBody;
+  if (customBody) return customBody;
+  return defaultEventMailBody(event, hasInGameReward);
 }
 
 export interface EventDrawOutcome {
@@ -1746,13 +1671,6 @@ function shuffleWithRng<T>(items: readonly T[], rng: () => number): T[] {
   return pool;
 }
 
-class DrawAttachmentRollbackError extends Error {
-  constructor() {
-    super('invalid-attachment');
-    this.name = 'DrawAttachmentRollbackError';
-  }
-}
-
 /**
  * 이벤트 당첨자 무작위 추첨을 실행하고 event_draws 기록 및 인게임 우편(public.mails) 발송을 한 트랜잭션으로 확정한다.
  */
@@ -1760,9 +1678,8 @@ export async function drawEventWinners(
   withTransaction: Database['withTransaction'],
   input: EventDrawInput,
   nowISO: string = new Date().toISOString(),
-): Promise<EventDrawOutcome | 'no-event' | 'event-still-active' | 'already-drawn' | 'invalid-attachment'> {
-  try {
-    return await withTransaction(async tx => {
+): Promise<EventDrawOutcome | 'no-event' | 'event-still-active' | 'already-drawn'> {
+  return withTransaction(async tx => {
     const { rows: evRows } = await tx.execute<RawLiveEventRow>(sql`select ${EVENT_COLS}
       from public.live_events
       where id = ${input.eventId}
@@ -1860,11 +1777,10 @@ export async function drawEventWinners(
     }
 
     const draws: AdminEventDrawRow[] = [];
+    const hasInGameReward = input.gold > 0 || input.rewardKind !== 'none';
 
     for (let i = 0; i < winners.length; i++) {
       const winner = winners[i];
-      const attachmentId = input.rewardAttachmentIds?.[i] ?? null;
-      const rewardExpiresAt = input.rewardExpiresAt ?? null;
       const mailItems: MailItemAttachment[] = input.rewardKind === 'item' && input.rewardId && input.rewardQty > 0
         ? [{ id: input.rewardId, qty: input.rewardQty }]
         : [];
@@ -1878,7 +1794,7 @@ export async function drawEventWinners(
         ? [input.rewardId]
         : [];
       const mailTitle = (input.mailTitle ?? `[이벤트 당첨] ${event.title}`).trim();
-      const mailBody = resolveEventMailBody(event, input.mailBody, attachmentId !== null, rewardExpiresAt);
+      const mailBody = resolveEventMailBody(event, input.mailBody, hasInGameReward);
 
       const sent = await sendMails(tx, {
         title: mailTitle,
@@ -1903,13 +1819,6 @@ export async function drawEventWinners(
         mailId = mailRows[0] ? Number(mailRows[0].id) : null;
       }
 
-      let linkedAttachment: MailImageAttachmentMeta | null = null;
-      if (attachmentId !== null) {
-        if (mailId === null) throw new DrawAttachmentRollbackError();
-        linkedAttachment = await linkMailAttachment(tx, attachmentId, mailId, nowISO);
-        if (!linkedAttachment) throw new DrawAttachmentRollbackError();
-      }
-
       const { rows: insRows } = await tx.execute<RawDrawRow>(sql`insert into public.event_draws (
           event_id, user_id, reward_kind, reward_id, reward_qty, gold, reward_pin, reward_expires_at, mail_id, seed, drawn_by, created_at
         )
@@ -1921,7 +1830,7 @@ export async function drawEventWinners(
           ${input.rewardQty},
           ${input.gold},
           null,
-          ${rewardExpiresAt},
+          null,
           ${mailId},
           ${seed},
           ${drawnBy}::uuid,
@@ -1936,20 +1845,15 @@ export async function drawEventWinners(
           reward_id,
           reward_qty,
           gold,
-          reward_expires_at,
           mail_id,
           seed,
           drawn_by::text as drawn_by,
           ${isoOf('created_at')} as created_at`);
-      draws.push(toAdminDrawRow(insRows[0], linkedAttachment));
+      draws.push(toAdminDrawRow(insRows[0]));
     }
 
     return { event, seed, eligibleCount, draws };
   });
-  } catch (e) {
-    if (e instanceof DrawAttachmentRollbackError) return 'invalid-attachment';
-    throw e;
-  }
 }
 
 // ---------- 개발 샌드박스 전용 헬퍼 ----------

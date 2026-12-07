@@ -563,24 +563,6 @@ describe('api/admin 핸들러 단위 테스트', () => {
     expect(mocks.listEventDraws).toHaveBeenCalledWith(mocks.db, 'evt-1');
 
     expect(await call('POST', { q: 'events' }, { op: 'unknown' })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
-    expect(await call('POST', { q: 'events' }, {
-      op: 'draw',
-      id: 'evt-1',
-      count: 2,
-      rewardAttachmentIds: ['00000000-0000-4000-8000-000000000001'],
-    })).toMatchObject({
-      status: 400,
-      body: { error: 'bad-event' },
-    });
-    expect(await call('POST', { q: 'events' }, {
-      op: 'draw',
-      id: 'evt-1',
-      count: 1,
-      rewardAttachmentIds: ['not-a-uuid'],
-    })).toMatchObject({
-      status: 400,
-      body: { error: 'bad-event' },
-    });
     expect(mocks.drawEventWinners).not.toHaveBeenCalled();
     mocks.drawEventWinners.mockResolvedValueOnce({
       event: {
@@ -597,11 +579,11 @@ describe('api/admin 핸들러 단위 테스트', () => {
       },
       seed: 'seed-evt-1',
       eligibleCount: 5,
-      draws: [{ userId: TARGET_UID, rewardExpiresAt: null, imageAttachment: null }],
+      draws: [{ userId: TARGET_UID }],
     });
     expect(await call('POST', { q: 'events' }, { op: 'draw', id: 'evt-1', count: 1 })).toMatchObject({
       status: 200,
-      body: { seed: 'seed-evt-1', eligibleCount: 5, draws: [{ userId: TARGET_UID, rewardExpiresAt: null, imageAttachment: null }] },
+      body: { seed: 'seed-evt-1', eligibleCount: 5, draws: [{ userId: TARGET_UID }] },
     });
     expect(mocks.drawEventWinners).toHaveBeenCalledWith(
       expect.anything(),
@@ -1273,7 +1255,7 @@ describe('api/admin 핸들러 단위 테스트', () => {
       event: sampleEvent,
       seed: 'audit-seed-1',
       eligibleCount: 12,
-      draws: [{ userId: TARGET_UID, rewardExpiresAt: null, imageAttachment: null }],
+      draws: [{ userId: TARGET_UID }],
     });
     expect(await call('POST', { q: 'events' }, {
       op: 'draw',

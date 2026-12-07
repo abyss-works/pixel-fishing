@@ -24,7 +24,8 @@ vi.mock('../../../../features/admin/service/queries', () => ({
 
 import EventsTab from './EventsTab';
 
-const renderTab = () => render(<QueryProvider><EventsTab /></QueryProvider>);
+const renderTab = (onCompose?: (userId: string) => void) =>
+  render(<QueryProvider><EventsTab onCompose={onCompose} /></QueryProvider>);
 
 const sampleEvent = (overrides: Partial<AdminLiveEventRow> = {}): AdminLiveEventRow => ({
   id: 'ev-trio-1',
@@ -55,8 +56,6 @@ const sampleDraw = (overrides: Partial<AdminEventDrawRow> = {}): AdminEventDrawR
   rewardId: 'snowman',
   rewardQty: 1,
   gold: 0,
-  rewardExpiresAt: null,
-  imageAttachment: null,
   mailId: 10,
   seed: 'seed-abc',
   drawnBy: 'admin-1',
@@ -237,16 +236,24 @@ describe('EventsTab', () => {
         sampleDraw({
           id: 1,
           eventId: 'ev-draw-ended',
+          userId: 'winner-1',
           rewardKind: 'costume',
           rewardId: 'snowman',
           nickname: '겨울어부',
-          rewardExpiresAt: '2026-12-31T14:59:00.000Z',
         }),
-        sampleDraw({ id: 2, eventId: 'ev-draw-ended', rewardKind: 'boatSkin', rewardId: 'angler-raft', nickname: '뗏목어부' }),
+        sampleDraw({
+          id: 2,
+          eventId: 'ev-draw-ended',
+          userId: 'winner-2',
+          rewardKind: 'boatSkin',
+          rewardId: 'angler-raft',
+          nickname: '뗏목어부',
+        }),
       ],
     };
 
-    renderTab();
+    const onCompose = vi.fn();
+    renderTab(onCompose);
     await screen.findByText('종료된 행운왕');
 
     // 추첨 실행 모달에서 코스튬 선택 후 제출
@@ -256,7 +263,8 @@ describe('EventsTab', () => {
     const kindSelect = within(drawModal).getByLabelText(/^보상 종류/);
     expect(within(kindSelect).getAllByRole('option')).toHaveLength(6);
     expect(within(drawModal).queryByLabelText(/교환권 번호/)).toBeNull();
-    expect(within(drawModal).getByLabelText(/^기프티콘 유효기간 \(KST\)/)).toBeInTheDocument();
+    expect(within(drawModal).queryByLabelText(/기프티콘 유효기간/)).toBeNull();
+    expect(within(drawModal).queryByLabelText(/기프티콘 사진 첨부/)).toBeNull();
 
     fireEvent.change(kindSelect, { target: { value: 'costume' } });
     fireEvent.change(within(drawModal).getByLabelText(/^보상 코스튬 찾기/), { target: { value: '눈사람' } });
@@ -285,59 +293,42 @@ describe('EventsTab', () => {
       rewardId: 'angler-raft',
     }));
 
-    // 추첨 확정 후 하단 내역 표에 코스튬과 배 스킨 한글 배지, 유효기간이 표시되고 교환권 번호 열은 노출되지 않는다
+    // 추첨 확정 후 하단 내역 표에 코스튬과 배 스킨 한글 배지, 우편 보내기 버튼이 표시되고 기프티콘 사진 열은 노출되지 않는다
     expect(await screen.findByText('겨울어부')).toBeInTheDocument();
     expect(screen.getByText('눈사람')).toBeInTheDocument();
     expect(screen.getByText('강태공 뗏목')).toBeInTheDocument();
-    expect(screen.getByText('유효기간 2026-12-31 23:59')).toBeInTheDocument();
+    expect(screen.queryByText('기프티콘 사진')).toBeNull();
     expect(screen.queryByText('교환권 번호')).toBeNull();
   });
 
-  it('당첨 인원이 20명을 넘으면 기프티콘 사진 업로드 슬롯을 열지 않고 안내를 표시하며, 첨부 미리보기 모달은 단일 닫기 X만 둔다', async () => {
+  it('추첨 확정 내역 표의 당첨자 행에서 우편 보내기를 누르면 해당 당첨자의 userId로 onCompose가 호출된다', async () => {
     const endedEvent = sampleEvent({
-      id: 'ev-limit',
+      id: 'ev-compose',
       kind: 'trio',
-      title: '종료된 사진 추첨',
+      title: '종료된 삼총사 추첨',
       startsAt: '2026-11-20T00:00:00.000Z',
       endsAt: '2026-12-01T00:00:00.000Z',
     });
     mockApi.events = [endedEvent];
     mockApi.drawsByEvent = {
-      'ev-limit': [
-        sampleDraw({
-          id: 9,
-          eventId: 'ev-limit',
-          imageAttachment: {
-            id: '11111111-1111-4111-8111-111111111111',
-            mimeType: 'image/png',
-            filename: 'prize.png',
-            sizeBytes: 12_345,
-          },
-        }),
+      'ev-compose': [
+        sampleDraw({ id: 11, eventId: 'ev-compose', userId: 'winner-a', nickname: '당첨어부A' }),
+        sampleDraw({ id: 12, eventId: 'ev-compose', userId: 'winner-b', nickname: '당첨어부B' }),
       ],
     };
 
-    renderTab();
-    await screen.findByText('종료된 사진 추첨');
+    const onCompose = vi.fn();
+    renderTab(onCompose);
+    await screen.findByText('종료된 삼총사 추첨');
 
     fireEvent.click(screen.getByRole('button', { name: '당첨 내역' }));
-    const viewBtn = await screen.findByRole('button', { name: '보기' });
-    fireEvent.click(viewBtn);
-    const previewDialog = screen.getByRole('dialog', { name: '첨부 사진: prize.png' });
-    expect(within(previewDialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
-    fireEvent.click(within(previewDialog).getByRole('button', { name: '닫기' }));
-    expect(screen.queryByRole('dialog', { name: '첨부 사진: prize.png' })).toBeNull();
+    const sendButtons = await screen.findAllByRole('button', { name: '우편 보내기' });
+    expect(sendButtons).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole('button', { name: '추첨 실행' }));
-    const drawModal = screen.getByRole('dialog', { name: '추첨 실행: 종료된 사진 추첨' });
-    const countInput = within(drawModal).getByLabelText(/^당첨 인원/);
+    fireEvent.click(sendButtons[0]);
+    expect(onCompose).toHaveBeenCalledWith('winner-a');
 
-    fireEvent.change(countInput, { target: { value: '21' } });
-    expect(within(drawModal).getByText('기프티콘 사진 첨부는 당첨 인원 20명 이하일 때만 지원해요.')).toBeInTheDocument();
-    expect(within(drawModal).queryByRole('button', { name: '사진 첨부' })).toBeNull();
-
-    fireEvent.change(countInput, { target: { value: '20' } });
-    expect(within(drawModal).queryByText('기프티콘 사진 첨부는 당첨 인원 20명 이하일 때만 지원해요.')).toBeNull();
-    expect(within(drawModal).getAllByRole('button', { name: '사진 첨부' })).toHaveLength(20);
+    fireEvent.click(sendButtons[1]);
+    expect(onCompose).toHaveBeenCalledWith('winner-b');
   });
 });

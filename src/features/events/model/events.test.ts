@@ -13,7 +13,6 @@ import type {
 import {
   eventLifecycleStatus,
   formatDrawRewardLabel,
-  formatEventExpiryText,
   formatFishHabitat,
   getRevealedEventIdsSnapshot,
   hasActiveEvents,
@@ -78,16 +77,7 @@ const TRIO_STATE: EventTrioState = {
   completedAt: null,
   claimedAt: null,
   won: false,
-  rewardExpiresAt: null,
-  imageAttachment: null,
   myDrawReward: null,
-};
-
-const SAMPLE_ATTACHMENT = {
-  id: '11111111-1111-4111-8111-111111111111',
-  mimeType: 'image/png' as const,
-  filename: 'coffee-gifticon.png',
-  sizeBytes: 24_576,
 };
 
 const CHAMP_STATE: EventChampionshipState = {
@@ -154,10 +144,9 @@ describe('events 모델 셀렉터', () => {
     vi.unstubAllGlobals();
   });
 
-  it('남은 일수와 만료 날짜 문구를 올바르게 만든다', () => {
+  it('남은 일수 문구를 올바르게 만든다', () => {
     expect(remainingDaysText('2026-12-06T12:00:00.000Z', NOW)).toBe('5일 남음');
     expect(remainingDaysText('2026-12-01T10:00:00.000Z', NOW)).toBe('오늘 마감');
-    expect(formatEventExpiryText('2026-12-31T14:59:59.000Z')).toBe('2026년 12월 31일까지');
   });
 
   it('formatDrawRewardLabel은 보상 6종을 한글 이름으로 변환한다', () => {
@@ -183,15 +172,15 @@ describe('events 모델 셀렉터', () => {
       championshipById: { 'ev-champ': { ...CHAMP_STATE, pendingGold: 0, pendingFame: 0 } },
     };
     expect(hasEventsAlert(settledSnap, 'account')).toBe(false);
-    // 트리오 완주 후 추첨 대기 상태(won만 true이고 imageAttachment·drawn 없음)는 알림점을 켜지 않는다
+    // 트리오 완주 후 추첨 대기 상태(drawn이 false)는 알림점을 켜지 않는다
     expect(hasEventsAlert({
       ...settledSnap,
-      trioById: { 'ev-trio': { ...TRIO_STATE, completedAt: NOW, won: true, claimedAt: null, imageAttachment: null, drawn: false } },
+      trioById: { 'ev-trio': { ...TRIO_STATE, completedAt: NOW, won: true, claimedAt: null, drawn: false } },
     }, 'account')).toBe(false);
-    // 실제 추첨 당첨(기프티콘 사진 첨부) + 미수령 상태는 true다
+    // 실제 추첨 확정(drawn: true) + 당첨 미수령 상태는 true다
     expect(hasEventsAlert({
       ...settledSnap,
-      trioById: { 'ev-trio': { ...TRIO_STATE, won: true, claimedAt: null, imageAttachment: SAMPLE_ATTACHMENT } },
+      trioById: { 'ev-trio': { ...TRIO_STATE, won: true, claimedAt: null, drawn: true } },
     }, 'account')).toBe(true);
     // 행운왕 미확인 당첨(won && !claimedAt)은 알림점을 켜고, 수령 완료 시 끈다
     expect(hasEventsAlert({
@@ -204,7 +193,7 @@ describe('events 모델 셀렉터', () => {
     }, 'account')).toBe(false);
   });
 
-  it('trio 추첨 확정 후 기프티콘 사진 없는 인게임 보상 당첨자는 결과 개봉 후에도 미수령 알림 점을 유지하고 수령 후 끈다', () => {
+  it('trio 추첨 확정 후 당첨자는 결과 개봉 후에도 미수령 알림 점을 유지하고 수령 후 끈다', () => {
     stubMemoryStorage();
     const endedTrio: LiveEventSummary = { ...EV_TRIO, endsAt: '2026-11-30T21:00:00.000Z', active: false };
     const unclaimedSnap: EventsSnapshot = {
@@ -217,7 +206,6 @@ describe('events 모델 셀렉터', () => {
           drawn: true,
           drawnAt: NOW,
           won: true,
-          imageAttachment: null,
           claimedAt: null,
           myDrawReward: { kind: 'costume', id: 'angler-champion', qty: 1, gold: 0 },
           winners: [
@@ -498,8 +486,6 @@ describe('events 모델 셀렉터', () => {
           drawn: true,
           drawnAt: NOW,
           eligibleCount: 20,
-          imageAttachment: SAMPLE_ATTACHMENT,
-          rewardExpiresAt: '2026-12-31T14:59:59.000Z',
           myDrawReward: { kind: 'costume', id: 'angler-champion', qty: 1, gold: 0 },
           winners: [
             { rank: 1, nickname: '나야나', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: true },
@@ -521,9 +507,7 @@ describe('events 모델 셀렉터', () => {
       title: '축하해요, 기쁜 결과를 낚았어요!',
       body: '이번 회차 최종 발표에 이름을 올렸어요.',
       inGameRewardLabel: '코스튬 강태공 세트',
-      imageAttachment: SAMPLE_ATTACHMENT,
-      expiryText: '2026년 12월 31일까지',
-      extraHint: '당첨 내역은 이벤트 종료 후 14일 동안 표시되며 우편함에서는 기간 제한 없이 다시 열람할 수 있어요.',
+      extraHint: '보상은 우편함에서 확인해 주세요.',
     });
   });
 
