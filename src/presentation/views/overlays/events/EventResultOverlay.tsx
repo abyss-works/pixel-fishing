@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   isEventResultRevealed,
   type EventResultStageModel,
@@ -53,17 +54,19 @@ export function EventResultButton({
 export default function EventResultOverlay({
   open,
   stage,
+  dialogHost,
   onClose,
   onPullSfx,
 }: {
   open: boolean;
   stage: EventResultStageModel | null;
+  dialogHost?: HTMLElement | null;
   onClose: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
 }) {
   if (!open || !stage) return null;
 
-  return (
+  const modal = (
     <Modal
       layer="stage"
       sm
@@ -75,4 +78,6 @@ export default function EventResultOverlay({
       </ModalCard>
     </Modal>
   );
+
+  return dialogHost ? createPortal(modal, dialogHost) : modal;
 }

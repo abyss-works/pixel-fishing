@@ -134,6 +134,7 @@ export default function EventsModal({
   const { snap, loaded, failed, offline, refresh } = useEvents({ enabled: accountState === 'account' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedTab, setSelectedTab] = useState<EventListGroup | null>(null);
+  const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null);
 
   const handlePullSfx = useCallback((cue: PullRevealSfxCue = 'hook') => {
     emitEventPullCue(cue);
@@ -208,6 +209,7 @@ export default function EventsModal({
             <EventTrioDetail
               key={selectedEvent.id}
               view={trioView}
+              dialogHost={dialogHost}
               onPullSfx={handlePullSfx}
               onBack={() => setSelectedId(null)}
             />
@@ -221,6 +223,7 @@ export default function EventsModal({
               key={selectedEvent.id}
               view={champView}
               busy={busy}
+              dialogHost={dialogHost}
               onEnterZone={() => onEnterEventZone(selectedEvent.id)}
               onLeaveZone={onLeaveEventZone}
               onSettle={() => onSettleEventReward(selectedEvent.id)}
@@ -236,6 +239,7 @@ export default function EventsModal({
             <EventLuckDetail
               key={selectedEvent.id}
               view={drawView}
+              dialogHost={dialogHost}
               onPullSfx={handlePullSfx}
               onBack={() => setSelectedId(null)}
             />
@@ -298,6 +302,7 @@ export default function EventsModal({
       <ModalCard title="이벤트" onClose={onClose} fixed>
         {renderBody()}
       </ModalCard>
+      <div ref={setDialogHost} />
     </Modal>
   );
 }

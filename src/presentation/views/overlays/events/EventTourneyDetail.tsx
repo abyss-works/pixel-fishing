@@ -270,6 +270,7 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
 export default function EventTourneyDetail({
   view,
   busy,
+  dialogHost,
   onEnterZone,
   onLeaveZone,
   onSettle,
@@ -278,6 +279,7 @@ export default function EventTourneyDetail({
 }: {
   view: EventChampionshipView;
   busy: boolean;
+  dialogHost?: HTMLElement | null;
   onEnterZone: () => void;
   onLeaveZone: () => void;
   onSettle: () => void;
@@ -342,6 +344,7 @@ export default function EventTourneyDetail({
       <EventResultOverlay
         open={open}
         stage={view.resultStage}
+        dialogHost={dialogHost}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}
       />

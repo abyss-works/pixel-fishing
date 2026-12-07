@@ -13,7 +13,7 @@ import type {
 import { allowConsentGate, resetConsentGate } from '../../../../features/account/service/consentGate';
 import { sessionKey } from '../../../../features/account/service/session';
 import { resetRevealedEventsForTest } from '../../../../features/events/model/events';
-import { resetKeyScopes } from '../../../ui/hotkeys';
+import { HOTKEY_TIER, resetKeyScopes, useKeyBlocker } from '../../../ui/hotkeys';
 
 const apiMock = vi.hoisted(() => ({
   readEvents: vi.fn(),
@@ -586,12 +586,12 @@ describe('EventsModal', () => {
     expect(screen.getByRole('button', { name: '챔질해서 결과 낚기' })).toBeInTheDocument();
 
     // e.repeat=true는 무시된다
-    fireEvent.keyDown(window, { key: ' ', code: 'Space', repeat: true });
+    fireEvent.keyDown(document, { key: ' ', code: 'Space', repeat: true });
     expect(screen.queryByRole('progressbar', { name: '당기는 힘' })).toBeNull();
 
     // Space 8회 연타로 100% 돌파
     for (let i = 0; i < 8; i += 1) {
-      fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+      fireEvent.keyDown(document, { key: ' ', code: 'Space' });
     }
     expect(sfxMock.emitEventPullCue).toHaveBeenCalledWith('hook');
 
@@ -631,7 +631,7 @@ describe('EventsModal', () => {
     expect(screen.getByText('대회 순위가 확정됐으니 지금 챔질해 결과를 낚아 올려 보세요.')).toBeInTheDocument();
 
     for (let i = 0; i < 8; i += 1) {
-      fireEvent.keyDown(window, { key: 'Enter', code: 'Enter' });
+      fireEvent.keyDown(document, { key: 'Enter', code: 'Enter' });
     }
     expect(sfxMock.emitEventPullCue).toHaveBeenCalledWith('hook');
 
@@ -694,5 +694,87 @@ describe('EventsModal', () => {
     expect(screen.getByRole('dialog', { name: '당첨자 발표' })).toBeInTheDocument();
     expect(screen.getByText('30,000G')).toBeInTheDocument();
     expect(screen.getByText('당첨자6')).toBeInTheDocument();
+  });
+
+  it('결과 오버레이는 EventsModal 카드(.pf-frame) 바깥에 렌더되고 백드롭 클릭 시 결과 오버레이만 닫힌다', async () => {
+    setupRafQueue();
+    const onClose = vi.fn();
+    const endedTrio = { ...SAMPLE_SNAP.events[0], endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    apiMock.readEvents.mockResolvedValue({
+      ...SAMPLE_SNAP,
+      events: [endedTrio],
+      trioById: {
+        'ev-trio': {
+          ...SAMPLE_TRIO,
+          drawn: true,
+          drawnAt: NOW,
+          winners: [{ rank: 1, nickname: '당첨자', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null } }],
+        },
+      },
+    });
+    renderModal({ onClose });
+
+    await waitFor(() => expect(screen.getByText('삼총사를 낚아라')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /삼총사를 낚아라/ }));
+
+    const overlayDialog = screen.getByRole('dialog', { name: '당첨자 발표' });
+    expect(overlayDialog.closest('.pf-frame')).toBeNull();
+
+    const backdrop = overlayDialog.parentElement;
+    expect(backdrop).not.toBeNull();
+    fireEvent.click(backdrop!);
+
+    expect(screen.queryByRole('dialog', { name: '당첨자 발표' })).toBeNull();
+    expect(screen.getByLabelText('목표 어종 목록')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('상위 APP_MODAL 키 차단기가 활성화되면 결과 개봉 연출의 Space와 Enter 연타가 차단된다', async () => {
+    setupRafQueue();
+    const endedTrio = { ...SAMPLE_SNAP.events[0], endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    apiMock.readEvents.mockResolvedValue({
+      ...SAMPLE_SNAP,
+      events: [endedTrio],
+      trioById: {
+        'ev-trio': {
+          ...SAMPLE_TRIO,
+          drawn: true,
+          drawnAt: NOW,
+          winners: [{ rank: 1, nickname: '당첨자', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null } }],
+        },
+      },
+    });
+
+    function AppBlocker() {
+      useKeyBlocker(undefined, { tier: HOTKEY_TIER.APP_MODAL });
+      return null;
+    }
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(sessionKey, 'u1');
+    render(
+      <QueryClientProvider client={client}>
+        <EventsModal
+          accountState="account"
+          game={newState()}
+          nickname="내캐릭터"
+          onEnterEventZone={vi.fn()}
+          onLeaveEventZone={vi.fn()}
+          onSettleEventReward={vi.fn()}
+          onConnectGoogle={vi.fn()}
+          onClose={vi.fn()}
+        />
+        <AppBlocker />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText('삼총사를 낚아라')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /삼총사를 낚아라/ }));
+    expect(screen.getByLabelText('결과 개봉 연출')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: ' ', code: 'Space' });
+    fireEvent.keyDown(document, { key: 'Enter', code: 'Enter' });
+    expect(screen.queryByRole('progressbar', { name: '당기는 힘' })).toBeNull();
+    expect(sfxMock.emitEventPullCue).not.toHaveBeenCalled();
   });
 });

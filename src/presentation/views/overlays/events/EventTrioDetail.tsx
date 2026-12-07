@@ -20,10 +20,12 @@ function trioSlotGridClass(count: number): string {
 /** 목표 어종 추첨형 이벤트 상세 화면 (1~5종 가변 슬롯과 결과 확인 전용 오버레이) */
 export default function EventTrioDetail({
   view,
+  dialogHost,
   onPullSfx,
   onBack,
 }: {
   view: EventTrioView;
+  dialogHost?: HTMLElement | null;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
@@ -135,6 +137,7 @@ export default function EventTrioDetail({
       <EventResultOverlay
         open={open}
         stage={view.resultStage}
+        dialogHost={dialogHost}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}
       />

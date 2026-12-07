@@ -13,6 +13,8 @@ import type { PullRevealSfxCue } from '../../../../features/sound/service/soundE
 import { drawPerson } from '../../../../game/rendering/pixel/sprites/actors';
 import { useMobileLayout } from '../../../layouts/useMobileLayout';
 import Button from '../../../ui/Button';
+import { cx } from '../../../ui/cx';
+import { HOTKEY_TIER, hasModifier, useKeyScope } from '../../../ui/hotkeys';
 import Inset from '../../../ui/Inset';
 import PixelIcon from '../../../ui/PixelIcon';
 
@@ -945,26 +947,23 @@ export default function EventPullReveal({
     };
   }, [finishReveal, syncUi]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const isTriggerKey = e.code === 'Space' || e.key === ' ' || e.code === 'Enter' || e.key === 'Enter';
-      if (!isTriggerKey) return;
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (completedRef.current) return;
-      const curPhase = mashRef.current.phase;
-      if (curPhase === 'break' || curPhase === 'pulling') return;
-      const target = e.target as HTMLElement | null;
-      if (target) {
-        const tag = target.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
-        if ((tag === 'BUTTON' || tag === 'A') && target !== buttonRef.current) return;
-      }
-      e.preventDefault();
-      handleTap();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleTap]);
+  useKeyScope(e => {
+    const isTriggerKey = e.code === 'Space' || e.key === ' ' || e.code === 'Enter' || e.key === 'Enter';
+    if (!isTriggerKey) return;
+    if (hasModifier(e)) return;
+    if (completedRef.current) return;
+    const curPhase = mashRef.current.phase;
+    if (curPhase === 'break' || curPhase === 'pulling') return;
+    const target = e.target as HTMLElement | null;
+    if (target) {
+      const tag = target.tagName;
+      if ((tag === 'BUTTON' || tag === 'A') && target !== buttonRef.current) return;
+    }
+    e.preventDefault();
+    if (e.repeat) return true;
+    handleTap();
+    return true;
+  }, { tier: HOTKEY_TIER.STAGE_CONFIRM + 1 });
 
   const isLocked = phase === 'break' || phase === 'pulling';
   const showGauge = phase === 'struggle' || phase === 'break';
@@ -1007,45 +1006,50 @@ export default function EventPullReveal({
         />
       </div>
 
-      {showGauge && (
-        <div className="w-full max-w-[440px] flex flex-col gap-1">
-          <div className="flex items-center justify-between text-2xs">
-            <span className="font-bold text-text">당기는 힘</span>
-            <span className="pf-accent font-bold text-gold tabular-nums">{gaugePct}%</span>
-          </div>
-          <div
-            role="progressbar"
-            aria-label="당기는 힘"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={gaugePct}
-            className="w-full h-3 bg-bg border border-line p-0.5"
-          >
-            <div
-              className={gaugePct >= 100 ? 'h-full bg-gold' : 'h-full bg-accent'}
-              style={{ width: `${gaugePct}%` }}
-            />
-          </div>
+      <div
+        className={cx('w-full max-w-[440px] flex flex-col gap-1', !showGauge && 'invisible')}
+        aria-hidden={!showGauge || undefined}
+      >
+        <div className="flex items-center justify-between text-2xs">
+          <span className="font-bold text-text">당기는 힘</span>
+          <span className="pf-accent font-bold text-gold tabular-nums">{gaugePct}%</span>
         </div>
-      )}
+        <div
+          role={showGauge ? 'progressbar' : undefined}
+          aria-label={showGauge ? '당기는 힘' : undefined}
+          aria-valuemin={showGauge ? 0 : undefined}
+          aria-valuemax={showGauge ? 100 : undefined}
+          aria-valuenow={showGauge ? gaugePct : undefined}
+          className="w-full h-3 bg-bg border border-line p-0.5"
+        >
+          <div
+            className={gaugePct >= 100 ? 'h-full bg-gold' : 'h-full bg-accent'}
+            style={{ width: `${gaugePct}%` }}
+          />
+        </div>
+      </div>
 
       <p className="m-0 text-xs text-text leading-relaxed break-keep">{promptText}</p>
-      <div className="flex items-center justify-center gap-2 flex-wrap">
-        <Button
-          ref={buttonRef}
-          variant="primary"
-          disabled={isLocked}
-          aria-busy={isLocked}
-          onClick={handleTap}
-        >
-          <PixelIcon glyph="rod" size={14} />
-          {primaryLabel}
-        </Button>
-        {phase !== 'idle' && (
-          <Button size="sm" onClick={finishReveal}>
-            결과 바로 보기
+      <div className="flex flex-col items-center gap-1.5">
+        <div className="flex items-center justify-center">
+          <Button
+            ref={buttonRef}
+            variant="primary"
+            disabled={isLocked}
+            aria-busy={isLocked}
+            onClick={handleTap}
+          >
+            <PixelIcon glyph="rod" size={14} />
+            {primaryLabel}
           </Button>
-        )}
+        </div>
+        <div className="min-h-[28px] flex items-center justify-center">
+          {phase !== 'idle' && (
+            <Button size="sm" onClick={finishReveal}>
+              결과 바로 보기
+            </Button>
+          )}
+        </div>
       </div>
       <span className="text-2xs text-text-dim break-keep">{guideText}</span>
     </Inset>

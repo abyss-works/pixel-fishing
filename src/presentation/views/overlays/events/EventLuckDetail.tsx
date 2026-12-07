@@ -231,10 +231,12 @@ function LuckBoardTab({ view }: { view: EventDrawView }) {
 /** 행운왕 추첨형 이벤트 상세 화면 */
 export default function EventLuckDetail({
   view,
+  dialogHost,
   onPullSfx,
   onBack,
 }: {
   view: EventDrawView;
+  dialogHost?: HTMLElement | null;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
@@ -273,6 +275,7 @@ export default function EventLuckDetail({
       <EventResultOverlay
         open={open}
         stage={view.resultStage}
+        dialogHost={dialogHost}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}
       />
