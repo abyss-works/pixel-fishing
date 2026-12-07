@@ -18,7 +18,6 @@ const EVENT_HAT_ACQUIRED: Readonly<Record<string, string>> = {
   'event-hat-basin-conical': '대회 전용 도감 완성',
   'event-hat-abyss-crown': '대회 전용 도감 완성',
   'santa-hat': '겨울 접속 선물',
-  'event-hat-angler-champion': '강태공 선수권 대회 1위 보상',
 };
 
 const eventHatAcquired = (id: string): string => EVENT_HAT_ACQUIRED[id] ?? '이벤트 한정 모자';

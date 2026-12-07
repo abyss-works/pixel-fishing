@@ -335,16 +335,6 @@ describe('hatDetail', () => {
       action: 'unwear',
       eventHint: '겨울 이벤트 접속 선물',
     });
-
-    const ownedChampHat = hatDetail(seed({ hats: ['event-hat-angler-champion'] }), 'event-hat-angler-champion');
-    expect(ownedChampHat).toMatchObject({
-      name: '강태공 모자',
-      owned: true,
-      worn: false,
-      source: 'event',
-      action: 'wear',
-      eventHint: '강태공 선수권 대회 1위 보상',
-    });
   });
 });
 
