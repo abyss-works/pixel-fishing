@@ -3,6 +3,7 @@ import type { PullRevealSfxCue } from '../../../../features/sound/service/soundE
 import Badge from '../../../ui/Badge';
 import { cx } from '../../../ui/cx';
 import Inset from '../../../ui/Inset';
+import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
 import FishSprite from '../../../ui/fish/FishSprite';
 import { RarityText } from '../../../ui/fish/RarityTag';
@@ -81,16 +82,11 @@ export default function EventTrioDetail({
         </div>
 
         {view.resultStage ? (
-          <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">
-            <p className="m-0 text-text font-bold break-keep">
-              추첨 결과가 발표됐어요. 오른쪽 위 결과 확인 버튼에서 당첨자와 내 참여 결과를 확인할 수 있어요.
-            </p>
-            {view.eligibleCount > 0 && (
-              <p className="m-0">
-                총 응모 인원 {fmtNum(view.eligibleCount)}명
-              </p>
-            )}
-          </Inset>
+          view.eligibleCount > 0 && (
+            <Note size="xs" className="my-0">
+              총 응모 인원 {fmtNum(view.eligibleCount)}명
+            </Note>
+          )
         ) : view.status === 'ended' ? (
           <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">
             <p className="m-0 text-text font-bold break-keep">

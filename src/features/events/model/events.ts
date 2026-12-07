@@ -493,7 +493,6 @@ export function selectEventList(
       badges.push({ label: '진행 예정', tone: 'dim' });
       remainingText = upcomingStartsText(ev.startsAt, resolvedNow);
     } else if (status === 'ended') {
-      badges.push({ label: '종료', tone: 'dim' });
       remainingText = '';
       if (ev.kind === 'trio') {
         const raw = snap.trioById[ev.id] ?? null;
@@ -526,12 +525,8 @@ export function selectEventList(
         if (unrevealedResult) {
           badges.push({ label: '결과 확인', tone: 'gold' });
           hasAlert = account === 'account';
-        } else if (s) {
-          if (s.rank !== null && s.rank >= 1 && s.rank <= 3) {
-            badges.push({ label: `${s.rank}위`, tone: 'gold' });
-          } else {
-            badges.push({ label: '최종 순위', tone: 'accent' });
-          }
+        } else if (s && s.rank !== null && s.rank >= 1 && s.rank <= 3) {
+          badges.push({ label: `${s.rank}위`, tone: 'gold' });
         }
         if (hasPendingSettle) {
           badges.push({ label: '정산 가능', tone: 'gold' });
@@ -587,12 +582,13 @@ export function selectEventList(
           const done = s ? s.slots.filter(slot => slot.completed).length : 0;
           const total = s && s.slots.length > 0 ? s.slots.length : EVENT1_TRIO_TARGETS.length;
           badges.push({ label: `${done} / ${total}`, tone: 'gold' });
-          badges.push({ label: '진행 중', tone: 'accent' });
         }
       } else if (ev.kind === 'championship') {
         const raw = snap.championshipById[ev.id] ?? null;
         const s = raw && raw.eventId === ev.id ? raw : null;
-        badges.push({ label: s?.rank ? `${s.rank}위` : '진행 중', tone: 'accent' });
+        if (s?.rank) {
+          badges.push({ label: `${s.rank}위`, tone: 'accent' });
+        }
         if ((s?.pendingGold ?? 0) > 0 || (s?.pendingFame ?? 0) > 0) {
           badges.push({ label: '정산 가능', tone: 'gold' });
           hasAlert = account === 'account';
@@ -612,8 +608,8 @@ export function selectEventList(
           hasAlert = account === 'account' && !s.claimedAt;
         } else if (resultReady) {
           badges.push({ label: '결과 발표', tone: 'gold' });
-        } else {
-          badges.push({ label: s?.rank ? `${s.rank}위` : '진행 중', tone: 'accent' });
+        } else if (s?.rank) {
+          badges.push({ label: `${s.rank}위`, tone: 'accent' });
         }
         if (s && s.attendedDays > 0 && !unrevealedResult) {
           badges.push({ label: `${s.attendedDays}일 출석`, tone: 'gold' });
@@ -1174,7 +1170,7 @@ export function selectEventDrawView(
         subtext: w.score !== undefined ? `${formatCount(w.score)}점` : `${w.rank}위`,
         me: w.me,
       })),
-      podium: board.podium,
+      ...(isSingle ? {} : { podium: board.podium }),
       myOutcome: {
         kind: outcomeKind,
         title: OUTCOME_COPY[outcomeKind].title,

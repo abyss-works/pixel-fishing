@@ -267,12 +267,22 @@ describe('우편함 창', () => {
 
     const card = screen.getByLabelText('첨부 기프티콘 사진');
     expect(card).toBeInTheDocument();
+    expect(screen.getByText('자동 삭제 제외')).toBeInTheDocument();
+    expect(screen.queryByText('사진 보호')).toBeNull();
+    expect(screen.queryByText(/일반 우편 보관 한도에서 제외/)).toBeNull();
+    expect(within(card).getByText('첨부 이미지')).toBeInTheDocument();
+    expect(within(card).getByText('눌러서 원본 크기로 확인')).toBeInTheDocument();
+    expect(within(card).queryByText(/coffee-gifticon\.png/)).toBeNull();
+    expect(within(card).queryByText(/KB/)).toBeNull();
+    expect(within(card).getByRole('link', { name: '저장' })).toHaveAttribute('download', 'coffee-gifticon.png');
 
     fireEvent.click(within(card).getByRole('button', { name: '크게 보기' }));
     const zoomDialog = screen.getByRole('dialog', { name: '첨부 기프티콘 사진' });
     expect(zoomDialog.closest('.pf-frame')).toBeNull();
     expect(within(zoomDialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
-    expect(within(zoomDialog).getByRole('link', { name: '이미지 저장' })).toBeInTheDocument();
+    expect(within(zoomDialog).getByRole('link', { name: '이미지 저장' })).toHaveAttribute('download', 'coffee-gifticon.png');
+    expect(within(zoomDialog).queryByText(/coffee-gifticon\.png/)).toBeNull();
+    expect(within(zoomDialog).queryByText(/KB/)).toBeNull();
 
     // Esc로 확대 모달만 닫고 우편함은 유지한다
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });

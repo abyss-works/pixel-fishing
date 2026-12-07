@@ -200,7 +200,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                   <div className="flex items-center gap-1.5 min-w-0">
                     <b className="text-gold truncate">{selected.title}</b>
                     {selected.imageAttachment && (
-                      <Badge tone="gold" size="2xs" className="shrink-0">사진 보호</Badge>
+                      <Badge tone="dim" size="2xs" className="shrink-0">자동 삭제 제외</Badge>
                     )}
                   </div>
                   <span className="pf-accent text-2xs text-text-dim shrink-0">{dateOf(selected.createdAt)}</span>
@@ -208,12 +208,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                 <div className={`${SCROLL_Y} flex-1 min-h-0 flex flex-col gap-2.5 pr-1`}>
                   <p className="m-0 whitespace-pre-line text-sm leading-relaxed break-words">{selected.body}</p>
                   {selected.imageAttachment && (
-                    <>
-                      <GifticonAttachmentCard attachment={selected.imageAttachment} dialogHost={dialogHost} />
-                      <Note size="2xs" className="my-0">
-                        사진이 첨부된 우편은 일반 우편 보관 한도에서 제외되어 오래 지나도 자동으로 지워지지 않아요.
-                      </Note>
-                    </>
+                    <GifticonAttachmentCard attachment={selected.imageAttachment} dialogHost={dialogHost} />
                   )}
                 </div>
                 {/* 받기 버튼(41px)과 구분선 아래 8px이 들어가는 높이. 첨부 배지가 많으면 줄을 늘린다 */}
