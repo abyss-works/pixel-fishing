@@ -53,13 +53,6 @@ import EventsModal from './EventsModal';
 const NOW = '2026-12-01T12:00:00.000Z';
 const EMPTY_DEX: EventDexSnapshot = { counts: {}, appearances: {} };
 
-const SAMPLE_ATTACHMENT = {
-  id: '11111111-1111-4111-8111-111111111111',
-  mimeType: 'image/png' as const,
-  filename: 'coffee-gifticon.png',
-  sizeBytes: 32_768,
-};
-
 const SAMPLE_TRIO: EventTrioState = {
   eventId: 'ev-trio',
   slots: [
@@ -70,8 +63,6 @@ const SAMPLE_TRIO: EventTrioState = {
   completedAt: NOW,
   claimedAt: null,
   won: true,
-  imageAttachment: SAMPLE_ATTACHMENT,
-  rewardExpiresAt: '2026-12-31T14:59:59.000Z',
   myDrawReward: null,
 };
 
@@ -291,11 +282,8 @@ describe('EventsModal', () => {
     expect(within(targetList).getByText('태평양 연안')).toBeInTheDocument();
     expect(within(targetList).getByText('태평양 (마리아나 해구)')).toBeInTheDocument();
     expect(within(targetList).getByText('동남아 (드래곤 홀)')).toBeInTheDocument();
-    expect(screen.getByText('당첨을 축하해요')).toBeInTheDocument();
-    expect(screen.getByText('당첨 기프티콘 사진')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '크게 보기' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '이미지 저장' })).toBeInTheDocument();
-    expect(screen.getByText('유효기간 2026년 12월 31일까지')).toBeInTheDocument();
+    expect(screen.getByText('당첨을 축하해요! 보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('첨부 기프티콘 사진')).toBeNull();
     expect(screen.queryByRole('button', { name: /복사/ })).toBeNull();
     expect(document.querySelector('[aria-label*="바코드"]')).toBeNull();
     expect(document.querySelectorAll('input')).toHaveLength(0);
@@ -317,7 +305,6 @@ describe('EventsModal', () => {
           eventId: 'trio-1',
           won: false,
           completedAt: null,
-          imageAttachment: null,
           slots: [
             { fishId: 'salmon', form: 'normal', completed: true, completedAt: NOW },
             { fishId: 'yellowtail', form: 'normal', completed: false, completedAt: null },
@@ -328,7 +315,6 @@ describe('EventsModal', () => {
           eventId: 'trio-2',
           won: false,
           completedAt: null,
-          imageAttachment: null,
           slots: [
             { fishId: 'mackerel', form: 'normal', completed: true, completedAt: NOW },
             { fishId: 'squid', form: 'normal', completed: false, completedAt: null },
@@ -449,10 +435,8 @@ describe('EventsModal', () => {
     const myCard = screen.getByLabelText('내 참여 결과');
     expect(within(myCard).getByText('축하해요, 기쁜 결과를 낚았어요!')).toBeInTheDocument();
     expect(within(myCard).getByText('코스튬 강태공 세트')).toBeInTheDocument();
-    expect(within(myCard).getByText('당첨 기프티콘 사진')).toBeInTheDocument();
-    expect(within(myCard).getByRole('button', { name: '크게 보기' })).toBeInTheDocument();
-    expect(within(myCard).getByRole('link', { name: '이미지 저장' })).toBeInTheDocument();
-    expect(within(myCard).getByText('유효기간 2026년 12월 31일까지')).toBeInTheDocument();
+    expect(within(myCard).getByText('보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
+    expect(within(myCard).queryByLabelText('첨부 기프티콘 사진')).toBeNull();
     expect(within(myCard).queryByRole('button', { name: /복사/ })).toBeNull();
     expect(myCard.querySelector('[aria-label*="바코드"]')).toBeNull();
 
@@ -527,7 +511,6 @@ describe('EventsModal', () => {
           drawn: true,
           drawnAt: NOW,
           completedAt: NOW,
-          imageAttachment: null,
           winners: [{ rank: 1, nickname: '다른당첨자', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null, boatSkin: null } }],
         },
       },
@@ -553,7 +536,6 @@ describe('EventsModal', () => {
           drawn: true,
           drawnAt: NOW,
           completedAt: null,
-          imageAttachment: null,
           slots: SAMPLE_TRIO.slots.map(s => ({ ...s, completed: false, completedAt: null })),
           winners: [{ rank: 1, nickname: '다른당첨자', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null, boatSkin: null } }],
         },
@@ -586,8 +568,6 @@ describe('EventsModal', () => {
           winners: [
             { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: true, score: 290, attendedDays: 5 },
           ],
-          imageAttachment: SAMPLE_ATTACHMENT,
-          rewardExpiresAt: '2026-12-31T14:59:59.000Z',
           claimedAt: null,
         },
       },
@@ -617,7 +597,8 @@ describe('EventsModal', () => {
     expect(screen.getByText('동점 추첨 선정')).toBeInTheDocument();
     expect(screen.getByText('총 37명 참여')).toBeInTheDocument();
     expect(screen.getByText('배 스킨 강태공 뗏목')).toBeInTheDocument();
-    expect(screen.getByText('당첨 기프티콘 사진')).toBeInTheDocument();
+    expect(screen.getByText('보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('첨부 기프티콘 사진')).toBeNull();
     expect(screen.getByRole('button', { name: '연출 다시 보기' })).toBeInTheDocument();
 
     // 오버레이 닫기 후 행운왕 점괘판 탭 전환이 정상 동작한다
@@ -688,7 +669,6 @@ describe('EventsModal', () => {
           drawn: true,
           drawnAt: NOW,
           eligibleCount: 50,
-          imageAttachment: null,
           myDrawReward: { kind: 'gold', id: null, qty: 0, gold: 30000 },
           winners,
         },
@@ -797,9 +777,8 @@ describe('EventsModal', () => {
     expect(sfxMock.emitEventPullCue).not.toHaveBeenCalled();
   });
 
-  it('당첨 기프티콘 사진 크게 보기 모달은 .pf-frame 바깥에 열리고 Esc와 백드롭 클릭 시 확대 모달만 닫힌다', async () => {
+  it('당첨자 결과 오버레이는 인게임 보상 요약과 우편함 안내를 표시하고 사진 상자, 번호, 바코드를 렌더하지 않는다', async () => {
     window.localStorage.setItem('pf-event-revealed-v1', JSON.stringify(['ev-trio']));
-    const onClose = vi.fn();
     const endedTrio = { ...SAMPLE_SNAP.events[0], endsAt: '2026-11-30T21:00:00.000Z', active: false };
     apiMock.readEvents.mockResolvedValue({
       ...SAMPLE_SNAP,
@@ -810,48 +789,25 @@ describe('EventsModal', () => {
           drawn: true,
           drawnAt: NOW,
           won: true,
-          imageAttachment: SAMPLE_ATTACHMENT,
-          rewardExpiresAt: '2026-12-31T14:59:59.000Z',
+          myDrawReward: { kind: 'costume', id: 'angler-champion', qty: 1, gold: 5000 },
           winners: [
             { rank: 1, nickname: '내캐릭터', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: true },
           ],
         },
       },
     });
-    renderModal({ onClose });
+    renderModal();
 
     await waitFor(() => expect(screen.getByText('삼총사를 낚아라')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /삼총사를 낚아라/ }));
     fireEvent.click(screen.getByRole('button', { name: '결과 확인' }));
 
     const resultDialog = screen.getByRole('dialog', { name: '당첨자 발표' });
-    expect(within(resultDialog).getByText('당첨 기프티콘 사진')).toBeInTheDocument();
-
-    // 크게 보기 클릭 -> 확대 모달이 부모 .pf-frame 바깥(dialogHost 포털)에 열리고 단일 닫기 X만 둔다
-    fireEvent.click(within(resultDialog).getByRole('button', { name: '크게 보기' }));
-    const zoomDialog = screen.getByRole('dialog', { name: '당첨 기프티콘 사진' });
-    expect(zoomDialog.closest('.pf-frame')).toBeNull();
-    expect(within(zoomDialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
-    expect(within(zoomDialog).getByRole('link', { name: '이미지 저장' })).toBeInTheDocument();
-
-    // Esc를 누르면 확대 모달만 닫히고 결과 오버레이와 EventsModal은 그대로 열려 있다
-    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: '당첨 기프티콘 사진' })).toBeNull();
-    expect(screen.getByRole('dialog', { name: '당첨자 발표' })).toBeInTheDocument();
-    expect(screen.getByLabelText('목표 어종 목록')).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-
-    // 다시 크게 보기 후 확대 모달 백드롭 클릭 시에도 확대 모달만 닫힌다
-    fireEvent.click(within(resultDialog).getByRole('button', { name: '크게 보기' }));
-    const reopenedZoom = screen.getByRole('dialog', { name: '당첨 기프티콘 사진' });
-    expect(reopenedZoom.closest('.pf-frame')).toBeNull();
-    const zoomBackdrop = reopenedZoom.parentElement;
-    expect(zoomBackdrop).not.toBeNull();
-    fireEvent.click(zoomBackdrop!);
-
-    expect(screen.queryByRole('dialog', { name: '당첨 기프티콘 사진' })).toBeNull();
-    expect(screen.getByRole('dialog', { name: '당첨자 발표' })).toBeInTheDocument();
-    expect(screen.getByLabelText('목표 어종 목록')).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
+    const myCard = within(resultDialog).getByLabelText('내 참여 결과');
+    expect(within(myCard).getByText('코스튬 강태공 세트, 5,000G')).toBeInTheDocument();
+    expect(within(myCard).getByText('보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
+    expect(within(myCard).queryByLabelText('첨부 기프티콘 사진')).toBeNull();
+    expect(within(myCard).queryByRole('button', { name: /복사/ })).toBeNull();
+    expect(myCard.querySelector('[aria-label*="바코드"]')).toBeNull();
   });
 });

@@ -135,93 +135,19 @@ describe('parseEventDrawInput 추첨 보상 6종 검증', () => {
     });
   });
 
-  it('rewardAttachmentIds 경계(당첨 수 미만·당첨 수 초과·20개 초과·대소문자 중복 UUID·비UUID 거부, 빈 배열·정상 1~20개 허용)를 검증한다', () => {
-    const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-    const twenty = Array.from({ length: 20 }, (_, i) => uuid(i + 1));
-    const twentyOne = Array.from({ length: 21 }, (_, i) => uuid(i + 1));
-
-    // 당첨 수 미만 → 거부
-    expect(parseEventDrawInput({
-      id: 'evt-att',
-      count: 2,
-      rewardKind: 'none',
-      rewardAttachmentIds: [uuid(1)],
-    })).toBeNull();
-
-    // 당첨 수 초과 → 거부
-    expect(parseEventDrawInput({
-      id: 'evt-att',
-      count: 1,
-      rewardKind: 'none',
-      rewardAttachmentIds: [uuid(1), uuid(2)],
-    })).toBeNull();
-
-    // 20개 초과 → 거부
-    expect(parseEventDrawInput({
-      id: 'evt-att',
-      count: 21,
-      rewardKind: 'none',
-      rewardAttachmentIds: twentyOne,
-    })).toBeNull();
-    expect(parseEventDrawInput({
-      id: 'evt-att',
-      count: 1,
-      rewardKind: 'none',
-      rewardAttachmentIds: twentyOne,
-    })).toBeNull();
-
-    // 대소문자만 다른 중복 UUID → 거부
-    expect(parseEventDrawInput({
-      id: 'evt-att',
-      count: 2,
-      rewardKind: 'none',
-      rewardAttachmentIds: ['aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE'],
-    })).toBeNull();
-
-    // 비UUID 문자열 → 거부
-    expect(parseEventDrawInput({
-      id: 'evt-att',
-      count: 1,
-      rewardKind: 'none',
-      rewardAttachmentIds: ['not-a-valid-uuid'],
-    })).toBeNull();
-
-    // 빈 배열 → 허용하되 rewardAttachmentIds는 생략됨
-    const emptyRes = parseEventDrawInput({
-      id: 'evt-att',
-      count: 2,
-      rewardKind: 'none',
-      rewardAttachmentIds: [],
-    });
-    expect(emptyRes).not.toBeNull();
-    expect(emptyRes?.rewardAttachmentIds).toBeUndefined();
-
-    // 정상 20개 상한 → 허용
-    const maxRes = parseEventDrawInput({
-      id: 'evt-att',
-      count: 20,
-      rewardKind: 'none',
-      rewardAttachmentIds: twenty,
-    });
-    expect(maxRes?.rewardAttachmentIds).toEqual(twenty);
-  });
-
-  it('resolveEventMailBody는 사진 첨부 여부와 유효기간, 커스텀 본문을 조합하며 구형 교환권 번호 문구를 넣지 않는다', () => {
-    const withPhoto = resolveEventMailBody({ title: '봄 삼총사' }, undefined, true, '2030-12-31');
-    expect(withPhoto).toBe(
-      '[봄 삼총사] 이벤트 당첨을 축하드립니다.\n유효기간: 2030-12-31\n첨부된 기프티콘 사진을 확인하거나 기기에 저장해 이용해 주세요. 사진이 타인에게 노출되지 않도록 주의해 주세요.',
-    );
-    expect(withPhoto).not.toContain('교환권 번호');
-
-    const withoutPhoto = resolveEventMailBody({ title: '봄 삼총사' }, undefined, false, null);
-    expect(withoutPhoto).toBe(
+  it('resolveEventMailBody는 인게임 보상 유무별 기본 본문과 커스텀 본문 원본 유지를 처리한다', () => {
+    const withReward = resolveEventMailBody({ title: '봄 삼총사' }, undefined, true);
+    expect(withReward).toBe(
       '[봄 삼총사] 이벤트 당첨을 축하드립니다.\n우편함에 지급된 당첨 보상을 확인해 주세요.',
     );
+    expect(withReward).not.toContain('교환권 번호');
 
-    const customWithAppend = resolveEventMailBody({ title: '봄 삼총사' }, '당첨을 축하해요!', true, '2030-12-31');
-    expect(customWithAppend).toBe('당첨을 축하해요!\n\n유효기간: 2030-12-31');
+    const withoutReward = resolveEventMailBody({ title: '봄 삼총사' }, undefined, false);
+    expect(withoutReward).toBe(
+      '[봄 삼총사] 이벤트 당첨을 축하드립니다.\n추가 경품이 있는 이벤트는 운영자가 확인 후 별도 우편으로 보내드려요.',
+    );
 
-    const customInline = resolveEventMailBody({ title: '봄 삼총사' }, '유효기간은 2030-12-31 까지예요.', true, '2030-12-31');
-    expect(customInline).toBe('유효기간은 2030-12-31 까지예요.');
+    const custom = resolveEventMailBody({ title: '봄 삼총사' }, '당첨을 축하해요!', false);
+    expect(custom).toBe('당첨을 축하해요!');
   });
 });

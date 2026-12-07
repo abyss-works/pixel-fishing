@@ -68,8 +68,6 @@ describe('useAdminEvents', () => {
       rewardId: null,
       rewardQty: 0,
       gold: 0,
-      rewardExpiresAt: null,
-      imageAttachment: null,
       mailId: null,
       seed: 'seed-1',
       drawnBy: 'admin-1',
@@ -112,7 +110,6 @@ describe('useAdminEvents', () => {
         eventId: 'ev-1',
         count: 1,
         rewardKind: 'none',
-        rewardAttachmentIds: ['00000000-0000-4000-8000-000000000001'],
       });
       expect(outcome.seed).toBe('seed-1');
     });
@@ -121,7 +118,6 @@ describe('useAdminEvents', () => {
       eventId: 'ev-1',
       count: 1,
       rewardKind: 'none',
-      rewardAttachmentIds: ['00000000-0000-4000-8000-000000000001'],
     });
     await waitFor(() => expect(result.current.eventsQuery.data?.[0]?.title).toBe('삼총사 3'));
     await waitFor(() => expect(result.current.drawsQuery.data?.[0]?.id).toBe(3));
@@ -151,8 +147,6 @@ describe('useAdminEvents', () => {
       rewardId: 'snowman',
       rewardQty: 1,
       gold: 0,
-      rewardExpiresAt: null,
-      imageAttachment: null,
       mailId: 10,
       seed: 'seed-2',
       drawnBy: 'admin-1',

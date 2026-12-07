@@ -1113,7 +1113,6 @@ export interface EventTrioState {
   completedAt: string | null;
   claimedAt: string | null;
   won: boolean;
-  rewardExpiresAt: string | null;
   readonly myDrawReward: EventMyDrawReward | null;
   /** 응모 자격을 갖춘 인원 수 — 서버가 항상 채워 돌려준다 */
   eligibleCount?: number;
@@ -1123,8 +1122,6 @@ export interface EventTrioState {
   drawnAt?: string | null;
   /** 공개 당첨자 목록 — 서버가 항상 채워 돌려준다 */
   winners?: EventPublicWinner[];
-  /** 본인 당첨 기프티콘 이미지 첨부 메타데이터 */
-  imageAttachment?: MailImageAttachment | null;
 }
 
 export interface EventLeaderboardRow {
@@ -1206,12 +1203,8 @@ export interface EventDrawState {
   tieCount?: number;
   /** 공개 당첨자 목록 — 서버가 항상 채워 돌려준다 */
   winners?: EventPublicWinner[];
-  /** 본인 당첨 기프티콘 유효기간 — 서버가 항상 채워 돌려준다 */
-  rewardExpiresAt?: string | null;
   /** 본인 당첨 보상 수령 시각(ISO) — 서버가 항상 채워 돌려준다 */
   claimedAt?: string | null;
-  /** 본인 당첨 기프티콘 이미지 첨부 메타데이터 */
-  imageAttachment?: MailImageAttachment | null;
   readonly myDrawReward: EventMyDrawReward | null;
 }
 
@@ -1253,8 +1246,6 @@ export interface AdminLiveEventDrawRequest {
   rewardId?: string | null;
   rewardQty?: number;
   gold?: number;
-  rewardAttachmentIds?: string[];
-  rewardExpiresAt?: string | null;
   mailTitle?: string;
   mailBody?: string;
   seed?: string;
@@ -1295,8 +1286,6 @@ export interface AdminEventDrawRow {
   rewardId: string | null;
   rewardQty: number;
   gold: number;
-  rewardExpiresAt: string | null;
-  imageAttachment?: MailImageAttachment | null;
   mailId: number | null;
   seed: string;
   drawnBy: string | null;

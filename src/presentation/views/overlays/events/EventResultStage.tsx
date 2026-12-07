@@ -14,7 +14,7 @@ import Note from '../../../ui/Note';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
 import EventPullReveal from './EventPullReveal';
-import { EventPodium, EventWinnerRewardBox } from './eventParts';
+import { EventPodium } from './eventParts';
 
 function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
   if (catches.length === 0) {
@@ -55,12 +55,10 @@ function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
 /** 공용 이벤트 결과 발표 컨테이너 (개봉 연출, 주인공 발표 무대, 내 참여 결과 3분기를 통합 제공한다) */
 export default function EventResultStage({
   stage,
-  dialogHost,
   onPullSfx,
   children,
 }: {
   stage: EventResultStageModel;
-  dialogHost?: HTMLElement | null;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   children?: ReactNode;
 }) {
@@ -209,15 +207,6 @@ export default function EventResultStage({
             <Badge tone="gold" size="2xs">지급 보상</Badge>
             <span className="text-xs font-bold text-text">{my.inGameRewardLabel}</span>
           </div>
-        )}
-
-        {my.imageAttachment && (
-          <EventWinnerRewardBox
-            imageAttachment={my.imageAttachment}
-            expiryText={my.expiryText}
-            dialogHost={dialogHost}
-            showRetentionNotice={!my.extraHint}
-          />
         )}
 
         {my.extraHint && (

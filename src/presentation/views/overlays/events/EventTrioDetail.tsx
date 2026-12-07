@@ -9,7 +9,7 @@ import { RarityText } from '../../../ui/fish/RarityTag';
 import { fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import EventResultOverlay, { EventResultButton, useEventResultOverlay } from './EventResultOverlay';
-import { EventDepthHeader, EventWinnerRewardBox } from './eventParts';
+import { EventDepthHeader } from './eventParts';
 
 function trioSlotGridClass(count: number): string {
   if (count <= 1) return 'grid-cols-1';
@@ -108,19 +108,8 @@ export default function EventTrioDetail({
           <Inset tone="light" border="gold" className="p-3 flex flex-col items-center gap-2.5 text-center">
             <div className="inline-flex items-center gap-1.5 text-base font-bold text-gold break-keep">
               <PixelIcon glyph="trophy" size={16} className="shrink-0" />
-              <span>
-                {view.imageAttachment
-                  ? '당첨을 축하해요'
-                  : '당첨을 축하해요! 보상은 우편함에서 확인해 주세요.'}
-              </span>
+              <span>당첨을 축하해요! 보상은 우편함에서 확인해 주세요.</span>
             </div>
-            {view.imageAttachment && (
-              <EventWinnerRewardBox
-                imageAttachment={view.imageAttachment}
-                expiryText={view.expiryText}
-                dialogHost={dialogHost}
-              />
-            )}
           </Inset>
         ) : (
           <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">

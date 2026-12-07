@@ -1,5 +1,5 @@
-// 우편·이벤트 기프티콘 이미지 첨부 Postgres 통합 테스트 —
-// 선업로드·고아 정리·단일 수신자/재사용 차단·소유자/IDOR/다운로드 조회·100통 상한 예외·탈퇴 CASCADE·이벤트 추첨 1:1 연결을 검증한다.
+// 우편 기프티콘 이미지 첨부 Postgres 통합 테스트 —
+// 선업로드·고아 정리·단일 수신자/재사용 차단·소유자/IDOR/다운로드 조회·100통 상한 예외·탈퇴 CASCADE를 검증한다.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   adminSessionHeaders,
@@ -11,7 +11,6 @@ import {
 } from './_dbTest/actionHarness.js';
 import type { ActionEnv } from './_dbTest/actionHarness.js';
 import { deleteOwnAccount } from './_data/account.js';
-import { loadEventsSnapshot } from './_data/events.js';
 import { linkMailAttachment, purgeOrphanMailAttachments } from './_data/mailAttachments.js';
 import { listMails, recentSentMails } from './_data/mailbox.js';
 import { database } from './_db/client.js';
@@ -115,17 +114,6 @@ async function callAdminPost(q: string, body: unknown, token: string = userToken
   const { res, out } = makeRes();
   await adminHandler(
     { method: 'POST', url: `/api/admin?q=${q}`, query: { q }, body, headers: adminSessionHeaders(token) } as never,
-    res as never,
-  );
-  return out;
-}
-
-async function callAdminGet(q: string, params: Record<string, string> = {}, token: string = userToken(ADMIN)): Promise<HandlerResult> {
-  const { res, out } = makeRes();
-  const query = { q, ...params };
-  const qs = new URLSearchParams(query).toString();
-  await adminHandler(
-    { method: 'GET', url: `/api/admin?${qs}`, query, headers: adminSessionHeaders(token) } as never,
     res as never,
   );
   return out;
@@ -337,112 +325,6 @@ describe('우편 기프티콘 이미지 선업로드·발송·권한 보호 조�
     expect(await deleteOwnAccount(database().withTransaction, LEAVER)).toBe('deleted');
     const afterDelete = await env.client.query(`select 1 from public.mail_attachments where id = $1::uuid`, [leaverAttId]);
     expect(afterDelete.rowCount).toBe(0);
-  });
-});
-
-describe('이벤트 추첨 당첨자별 1:1 기프티콘 사진 첨부 및 스냅샷 반환', () => {
-  it('트리오·행운왕 추첨 시 당첨자 우편에 1:1 원자 연결하고, loadTrioState·loadDrawState·listEventDraws와 감사 로그에 반영하며 실패 시 롤백한다', async () => {
-    const nowMs = Date.now();
-    const pastStart = new Date(nowMs - 5 * 86_400_000).toISOString();
-    const pastEnd = new Date(nowMs - 1 * 86_400_000).toISOString();
-
-    // 종료된 트리오 이벤트 생성 및 당첨 후보 2명 완주 시딩
-    await env.client.query(`
-      insert into public.live_events (id, kind, title, description, starts_at, ends_at, active, config)
-      values ('ev-att-trio', 'trio', '사진 트리오', '설명', $1, $2, true, '{}'::jsonb)
-    `, [pastStart, pastEnd]);
-    await env.client.query(`
-      insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
-      values ('ev-att-trio', $1::uuid, '{}'::jsonb, $3), ('ev-att-trio', $2::uuid, '{}'::jsonb, $3)
-    `, [WINNER_A, WINNER_B, pastEnd]);
-
-    const up1 = await callUpload(userToken(ADMIN), PNG_SAMPLE, { contentType: 'image/png', filename: 'trio-1.png' });
-    const up2 = await callUpload(userToken(ADMIN), JPEG_SAMPLE, { contentType: 'image/jpeg', filename: 'trio-2.jpg' });
-    const att1 = up1.jsonBody as { id: string; mimeType: string; filename: string; sizeBytes: number };
-    const att2 = up2.jsonBody as { id: string; mimeType: string; filename: string; sizeBytes: number };
-
-    // 2번째 첨부가 존재하지 않는 UUID면 전체 트랜잭션 롤백 (409 invalid-attachment)
-    const missingUuid = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
-    const failDraw = await callAdminPost('events', {
-      op: 'draw',
-      id: 'ev-att-trio',
-      count: 2,
-      rewardKind: 'none',
-      rewardAttachmentIds: [att1.id, missingUuid],
-      seed: 'seed-trio-rollback',
-    });
-    expect(failDraw.status).toBe(409);
-    expect(failDraw.jsonBody).toEqual({ error: 'invalid-attachment' });
-    // 롤백 확인: event_draws 0건, att1도 여전히 미연결 상태
-    expect((await env.client.query(`select 1 from public.event_draws where event_id = 'ev-att-trio'`)).rowCount).toBe(0);
-    const att1Row = await env.client.query<{ mail_id: number | null }>(`select mail_id from public.mail_attachments where id = $1::uuid`, [att1.id]);
-    expect(att1Row.rows[0].mail_id).toBeNull();
-
-    // 정상 1:1 사진 첨부 추첨 실행
-    const okDraw = await callAdminPost('events', {
-      op: 'draw',
-      id: 'ev-att-trio',
-      count: 2,
-      rewardKind: 'none',
-      rewardAttachmentIds: [att1.id, att2.id],
-      seed: 'seed-trio-ok',
-    });
-    expect(okDraw.status).toBe(200);
-    const outcome = okDraw.jsonBody as { draws: Array<{ userId: string; imageAttachment: { id: string } | null }> };
-    expect(outcome.draws).toHaveLength(2);
-    expect(outcome.draws[0].imageAttachment?.id).toBe(att1.id);
-    expect(outcome.draws[1].imageAttachment?.id).toBe(att2.id);
-
-    // 감사 로그에 rewardAttachmentIds 기록 확인
-    const audit = await env.client.query<{ detail: Record<string, unknown> }>(
-      `select detail from public.admin_audit_logs where action = 'events.draw' and reason = 'ev-att-trio' order by id desc limit 1`,
-    );
-    expect(audit.rows[0]?.detail?.rewardAttachmentIds).toEqual([att1.id, att2.id]);
-
-    // listEventDraws에도 imageAttachment 메타 포함
-    const drawsRes = await callAdminGet('eventDraws', { eventId: 'ev-att-trio' });
-    expect(drawsRes.status).toBe(200);
-    const listedDraws = drawsRes.jsonBody as Array<{ userId: string; imageAttachment: { id: string } | null }>;
-    expect(listedDraws.map(d => d.imageAttachment?.id)).toEqual([att1.id, att2.id]);
-
-    // loadTrioState에서 본인 당첨 imageAttachment 반환 및 본인 조회 200
-    const snapA = await loadEventsSnapshot(database().db, WINNER_A, false);
-    const myTrioA = snapA.trioById['ev-att-trio'];
-    expect(myTrioA?.won).toBe(true);
-    expect(myTrioA?.imageAttachment).not.toBeNull();
-    const myAttId = myTrioA!.imageAttachment!.id;
-    expect(await callPlayerRead(userToken(WINNER_A), myAttId)).toMatchObject({ status: 200 });
-    expect(await callPlayerRead(userToken(OUTSIDER), myAttId)).toMatchObject({ status: 404 });
-
-    // 행운왕(draw) 이벤트 추첨 1:1 사진 첨부 및 loadDrawState 반환 검증
-    const drawDay = new Date(nowMs - 2 * 86_400_000).toISOString().slice(0, 10);
-    await env.client.query(`
-      insert into public.live_events (id, kind, title, description, starts_at, ends_at, active, config)
-      values ('ev-att-draw', 'draw', '사진 행운왕', '설명', $1, $2, true, $3::jsonb)
-    `, [pastStart, pastEnd, JSON.stringify({ days: [drawDay] })]);
-    await env.client.query(`
-      insert into public.daily_fortunes (user_id, day, kind, index, score)
-      values ($1::uuid, $2, 'gold', 5, 100)
-    `, [WINNER_B, drawDay]);
-
-    const upDraw = await callUpload(userToken(ADMIN), WEBP_SAMPLE, { contentType: 'image/webp', filename: 'luck-win.webp' });
-    const attDraw = upDraw.jsonBody as { id: string };
-    const drawRes = await callAdminPost('events', {
-      op: 'draw',
-      id: 'ev-att-draw',
-      count: 1,
-      rewardKind: 'none',
-      rewardAttachmentIds: [attDraw.id],
-      seed: 'seed-draw-ok',
-    });
-    expect(drawRes.status).toBe(200);
-
-    const snapB = await loadEventsSnapshot(database().db, WINNER_B, false);
-    const myDrawB = snapB.drawById['ev-att-draw'];
-    expect(myDrawB?.won).toBe(true);
-    expect(myDrawB?.imageAttachment?.id).toBe(attDraw.id);
-    const snapOut = await loadEventsSnapshot(database().db, OUTSIDER, false);
-    expect(snapOut.drawById['ev-att-draw']?.imageAttachment).toBeNull();
   });
 });
 

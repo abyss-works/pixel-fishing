@@ -598,7 +598,6 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
       if (outcome === 'no-event') throw new ApiError(404, 'no-event');
       if (outcome === 'event-still-active') throw new ApiError(409, 'event-still-active');
       if (outcome === 'already-drawn') throw new ApiError(409, 'already-drawn');
-      if (outcome === 'invalid-attachment') throw new ApiError(409, 'invalid-attachment');
       await dbWrite(() => read.insertAdminAuditLog(db, {
         actorId: adminId,
         actorRole: role,
@@ -612,9 +611,6 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
           drawnCount: outcome.draws.length,
           rewardKind: input.rewardKind,
           gold: input.gold,
-          ...(input.rewardAttachmentIds && input.rewardAttachmentIds.length > 0
-            ? { rewardAttachmentIds: input.rewardAttachmentIds }
-            : {}),
         },
       }));
       for (const draw of outcome.draws) {

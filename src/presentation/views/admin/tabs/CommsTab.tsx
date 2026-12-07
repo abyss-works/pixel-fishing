@@ -21,7 +21,7 @@ export default function CommsTab({ section, mailTo, onCompose }: {
       {section === 'notices' && <NoticesTab />}
       {section === 'coupons' && <CouponsTab />}
       {section === 'letters' && <LettersTab onCompose={onCompose} />}
-      {section === 'events' && <EventsTab />}
+      {section === 'events' && <EventsTab onCompose={onCompose} />}
     </div>
   );
 }
