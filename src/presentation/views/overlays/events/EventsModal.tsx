@@ -2,16 +2,20 @@ import { useCallback, useState } from 'react';
 import type { AccountLockState } from '../../../../features/display/model/menuLock';
 import {
   EVENTS_GATE_COPY,
+  partitionEventList,
   selectEventChampionshipView,
   selectEventDrawView,
   selectEventList,
   selectEventTrioView,
+  type EventListGroup,
+  type EventListItemView,
 } from '../../../../features/events/model/events';
 import { useEvents } from '../../../../features/events/service/useEvents';
-import { emitHitSound } from '../../../../features/sound/service/soundEvents';
+import { emitEventPullCue, type PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import type { GameState } from '../../../../game/rules/logic';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
+import { cx } from '../../../ui/cx';
 import EmptyState from '../../../ui/EmptyState';
 import Frame from '../../../ui/Frame';
 import Inset from '../../../ui/Inset';
@@ -19,12 +23,93 @@ import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import PixelIcon from '../../../ui/PixelIcon';
 import Skeleton from '../../../ui/Skeleton';
+import TabBar from '../../../ui/TabBar';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import EventLuckDetail from './EventLuckDetail';
 import EventTourneyDetail from './EventTourneyDetail';
 import EventTrioDetail from './EventTrioDetail';
 
-/** 이벤트 창 — 1단계 진행 이벤트 목록과 2단계 이벤트별 상세 화면을 제공한다 */
+function LiveEventCard({ item, onSelect }: { item: EventListItemView; onSelect: () => void }) {
+  return (
+    <Frame
+      as="button"
+      type="button"
+      onClick={onSelect}
+      className="w-full p-3 mobile:p-2.5 flex items-center gap-3 text-left cursor-pointer hover:border-gold min-h-[78px] mobile:min-h-[70px]"
+    >
+      <Inset
+        tone="light"
+        border="line"
+        className="relative size-[46px] mobile:size-[40px] shrink-0 flex items-center justify-center"
+      >
+        <PixelIcon glyph={item.glyph} size={22} className="text-gold" />
+        {item.hasAlert && (
+          <span className="absolute right-1 top-1 size-[7px] bg-danger" aria-hidden="true" data-alert="true" />
+        )}
+      </Inset>
+      <div className="flex flex-col gap-1 min-w-0 flex-1">
+        <span className="text-sm font-bold text-text truncate">{item.title}</span>
+        <span className="text-xs text-text-dim truncate">{item.summary}</span>
+        <div className="flex flex-wrap items-center gap-1">
+          {item.badges.map(b => (
+            <Badge key={b.label} tone={b.tone} size="2xs" inline>
+              {b.label}
+            </Badge>
+          ))}
+        </div>
+      </div>
+      <span className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs font-bold text-gold whitespace-nowrap">
+        {item.remainingText || (item.hasAlert ? '열어 보기' : '')}
+        <PixelIcon glyph="caretRight" size={12} className="text-text-dim" />
+      </span>
+    </Frame>
+  );
+}
+
+function PastEventCard({ item, onSelect }: { item: EventListItemView; onSelect: () => void }) {
+  const highlight = item.unrevealedResult || item.hasAlert;
+  return (
+    <Inset
+      as="button"
+      type="button"
+      tone="deep"
+      border={highlight ? 'gold' : 'line-dim'}
+      hoverAccent
+      onClick={onSelect}
+      className="w-full p-3 mobile:p-2.5 flex items-center gap-3 text-left cursor-pointer min-h-[78px] mobile:min-h-[70px]"
+    >
+      <Inset
+        tone={highlight ? 'light' : 'deep'}
+        border={highlight ? 'gold' : 'line-dim'}
+        className="relative size-[46px] mobile:size-[40px] shrink-0 flex items-center justify-center"
+      >
+        <PixelIcon glyph={item.glyph} size={22} className={highlight ? 'text-gold' : 'text-text-dim'} />
+        {highlight && (
+          <span className="absolute right-1 top-1 size-[7px] bg-danger" aria-hidden="true" data-alert="true" />
+        )}
+      </Inset>
+      <div className="flex flex-col gap-1 min-w-0 flex-1">
+        <span className={cx('text-sm font-bold truncate', highlight ? 'text-text' : 'text-text-dim')}>
+          {item.title}
+        </span>
+        <span className="text-xs text-text-dim truncate">{item.summary}</span>
+        <div className="flex flex-wrap items-center gap-1">
+          {item.badges.map(b => (
+            <Badge key={b.label} tone={b.tone} size="2xs" inline>
+              {b.label}
+            </Badge>
+          ))}
+        </div>
+      </div>
+      <span className={cx('ml-auto shrink-0 inline-flex items-center gap-1 text-xs font-bold whitespace-nowrap', highlight ? 'text-gold' : 'text-text-dim')}>
+        {highlight ? '열어 보기' : ''}
+        <PixelIcon glyph="caretRight" size={12} className="text-text-dim" />
+      </span>
+    </Inset>
+  );
+}
+
+/** 이벤트 창 (1단계 진행 중/지난 이벤트 목록과 2단계 이벤트별 상세 화면을 제공한다) */
 export default function EventsModal({
   accountState,
   game,
@@ -48,9 +133,10 @@ export default function EventsModal({
 }) {
   const { snap, loaded, failed, offline, refresh } = useEvents({ enabled: accountState === 'account' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedTab, setSelectedTab] = useState<EventListGroup | null>(null);
 
-  const handlePullSfx = useCallback(() => {
-    emitHitSound('perfect');
+  const handlePullSfx = useCallback((cue: PullRevealSfxCue = 'hook') => {
+    emitEventPullCue(cue);
   }, []);
 
   const selectedEvent = snap?.events.find(e => e.id === selectedId) ?? null;
@@ -159,43 +245,50 @@ export default function EventsModal({
     }
 
     const items = selectEventList(snap, accountState);
+    const partition = partitionEventList(items);
+    const activeTab: EventListGroup = selectedTab ?? partition.defaultTab;
+    const visibleItems = activeTab === 'live' ? partition.live : partition.past;
+
     return (
-      <div className={`flex-1 min-h-0 flex flex-col gap-2 pr-1 ${SCROLL_Y}`} aria-label="진행 중인 이벤트 목록">
-        {items.map(item => (
-          <Frame
-            key={item.id}
-            as="button"
-            type="button"
-            onClick={() => setSelectedId(item.id)}
-            className="w-full p-3 mobile:p-2.5 flex items-center gap-3 text-left cursor-pointer hover:border-gold min-h-[78px] mobile:min-h-[70px]"
+      <div className="flex-1 min-h-0 flex flex-col gap-2.5">
+        <TabBar
+          inline
+          tabs={[
+            {
+              key: 'live' as EventListGroup,
+              label: '진행 중',
+              count: partition.live.length,
+              alert: partition.liveHasAlert,
+            },
+            {
+              key: 'past' as EventListGroup,
+              label: '지난 이벤트',
+              count: partition.past.length,
+              alert: partition.pastHasAlert,
+            },
+          ]}
+          activeKey={activeTab}
+          onSelect={setSelectedTab}
+        />
+        {visibleItems.length === 0 ? (
+          <EmptyState
+            glyph="trophy"
+            message={activeTab === 'live' ? '진행 중인 이벤트가 없어요.' : '지난 이벤트가 없어요.'}
+          />
+        ) : (
+          <div
+            className={`flex-1 min-h-0 flex flex-col gap-2 pr-1 ${SCROLL_Y}`}
+            aria-label={activeTab === 'live' ? '진행 중인 이벤트 목록' : '지난 이벤트 목록'}
           >
-            <Inset
-              tone="light"
-              border="line"
-              className="relative size-[46px] mobile:size-[40px] shrink-0 flex items-center justify-center"
-            >
-              <PixelIcon glyph={item.glyph} size={22} className="text-gold" />
-              {item.hasAlert && (
-                <span className="absolute right-1 top-1 size-[7px] bg-danger" aria-hidden="true" data-alert="true" />
-              )}
-            </Inset>
-            <div className="flex flex-col gap-1 min-w-0 flex-1">
-              <span className="text-sm font-bold text-text truncate">{item.title}</span>
-              <span className="text-xs text-text-dim truncate">{item.summary}</span>
-              <div className="flex flex-wrap items-center gap-1">
-                {item.badges.map(b => (
-                  <Badge key={b.label} tone={b.tone} size="2xs" inline>
-                    {b.label}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-            <span className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs font-bold text-gold whitespace-nowrap">
-              {item.remainingText || (item.hasAlert ? '열어 보기' : '')}
-              <PixelIcon glyph="caretRight" size={12} className="text-text-dim" />
-            </span>
-          </Frame>
-        ))}
+            {visibleItems.map(item => (
+              activeTab === 'live' ? (
+                <LiveEventCard key={item.id} item={item} onSelect={() => setSelectedId(item.id)} />
+              ) : (
+                <PastEventCard key={item.id} item={item} onSelect={() => setSelectedId(item.id)} />
+              )
+            ))}
+          </div>
+        )}
       </div>
     );
   };

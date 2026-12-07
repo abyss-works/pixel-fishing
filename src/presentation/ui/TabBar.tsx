@@ -13,6 +13,8 @@ export interface TabDef<K extends string> {
   countTone?: 'gold' | 'guild';
   /** count 배지의 접근성 이름. 생략 시 `${count}건` */
   countLabel?: string;
+  /** 미확인 알림 점 표시 여부 */
+  alert?: boolean;
   /** 잠금 안내 줄. 있으면 잠긴 탭이다 - 자리를 그대로 두고 자물쇠를 붙이며 눌러도 열리지 않는다 */
   lock?: readonly string[];
 }
@@ -50,6 +52,9 @@ export default function TabBar<K extends string>({ tabs, activeKey, onSelect, in
                       aria-label={t.countLabel ?? `${t.count}건`}>
                   {t.count}
                 </span>
+              ) : null}
+              {t.alert ? (
+                <span className="ml-1 inline-block size-[7px] bg-danger shrink-0" aria-hidden="true" data-alert="true" />
               ) : null}
             </span>
           </button>

@@ -5,7 +5,7 @@ import {
   type EventResultStageModel,
 } from '../../../../features/events/model/events';
 import { useRevealedEventIds } from '../../../../features/events/service/useEvents';
-import { emitHitSound } from '../../../../features/sound/service/soundEvents';
+import { emitEventPullCue, type PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
@@ -52,14 +52,14 @@ function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
   );
 }
 
-/** 공용 이벤트 결과 발표 컨테이너 — 개봉 연출, 주인공 발표 무대, 내 참여 결과 3분기를 통합 제공한다 */
+/** 공용 이벤트 결과 발표 컨테이너 (개봉 연출, 주인공 발표 무대, 내 참여 결과 3분기를 통합 제공한다) */
 export default function EventResultStage({
   stage,
   onPullSfx,
   children,
 }: {
   stage: EventResultStageModel;
-  onPullSfx?: () => void;
+  onPullSfx?: (cue?: PullRevealSfxCue) => void;
   children?: ReactNode;
 }) {
   const revealedIds = useRevealedEventIds();
@@ -73,9 +73,9 @@ export default function EventResultStage({
     setReplaying(false);
   }, [stage.eventId]);
 
-  const handlePullSfx = useCallback(() => {
-    if (onPullSfx) onPullSfx();
-    else emitHitSound('perfect');
+  const handlePullSfx = useCallback((cue?: PullRevealSfxCue) => {
+    if (onPullSfx) onPullSfx(cue);
+    else emitEventPullCue(cue ?? 'hook');
   }, [onPullSfx]);
 
   if (showReveal) {
