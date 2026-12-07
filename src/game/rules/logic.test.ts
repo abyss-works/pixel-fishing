@@ -1363,6 +1363,14 @@ describe('아이템 (세이브 v8 접기 — 가산 필드 자가 치유)', () =
     expect(retiredVest.outfits).toEqual(['coat']);
     expect(retiredVest.look.outfit).toBe('base');
 
+    // 은퇴한 강태공 모자는 착용이 null로 치유되고 hats 목록에서도 빠진다
+    const retiredHat = mig({
+      v: 10, hats: ['event-hat-angler-champion', 'santa-hat'],
+      look: { shirt: 1, pants: 2, outfit: 'base', hat: 'event-hat-angler-champion', costume: null },
+    } as never);
+    expect(retiredHat.hats).toEqual(['santa-hat']);
+    expect(retiredHat.look.hat).toBeNull();
+
     // 배 스킨 위생: 보유 중이고 배 1단계 이상일 때만 착용 유지, 배 0단계나 미보유면 null 치유
     const noBoat = mig({
       v: 10, boat: 0, boatSkins: ['angler-raft', 'angler-raft', 'nope'],

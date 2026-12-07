@@ -350,9 +350,6 @@ function drawAchievementHat(ctx: Ctx, x: number, y: number, hat: Hat) {
       R(ctx, x - 4, y - 17, 8, 1, c);
       R(ctx, x - 4, y - 16, 8, 2, a);
       return;
-    case 'event-hat-angler-champion':
-      drawAnglerChampionHat(ctx, x, y);
-      return;
     default:
       R(ctx, x - 4, y - 19, 8, 3, c);
       R(ctx, x + 3, y - 16, 3, 1, c);

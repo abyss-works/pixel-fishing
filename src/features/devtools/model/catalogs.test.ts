@@ -92,7 +92,7 @@ describe('devtools 카탈로그 정합성', () => {
     expect(DEV_FORTUNES.every(f => f.name.length > 0 && f.summary.length > 0)).toBe(true);
 
     expect(DEV_HATS).toHaveLength(HATS.length);
-    expect(DEV_HATS).toHaveLength(61);
+    expect(DEV_HATS).toHaveLength(60);
     expect(DEV_OUTFITS).toHaveLength(OUTFITS.length);
     expect(DEV_OUTFITS).toHaveLength(6);
     expect(DEV_COSTUMES).toHaveLength(COSTUMES.length);

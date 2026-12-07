@@ -47,7 +47,7 @@ function makeFakeCtx(): { ctx: Ctx; rects: RectCall[]; texts: { text: string; x:
 }
 
 describe('drawPerson 모자 픽셀 경계', () => {
-  it('61종 모든 모자의 fillRect 좌표가 person(16x22, 원점 7,21) 경계 안에 들어간다', () => {
+  it('60종 모든 모자의 fillRect 좌표가 person(16x22, 원점 7,21) 경계 안에 들어간다', () => {
     const px = 7;
     const py = 21;
     // drawPerson 호출 시 머리, 몸통, 바지 외에 모자가 그리는 rect만 추출
@@ -85,22 +85,6 @@ describe('drawPerson 모자 픽셀 경계', () => {
     const santaRects = santa.rects.slice(1, -2);
     expect(santaRects.some(r => r.color === '#c62828')).toBe(true);
     expect(santaRects.some(r => r.color === '#eceff1')).toBe(true);
-
-    const championHat = makeFakeCtx();
-    drawPerson(championHat.ctx, px, py, { shirt: 0, pants: 0, outfit: 'default', hat: 'event-hat-angler-champion', costume: null, boatSkin: null });
-    const championHatRects = championHat.rects.slice(1, -2);
-    expect(championHatRects).toHaveLength(12);
-    expect(championHatRects.some(r => r.color === '#c9b27c')).toBe(true);
-    expect(championHatRects.some(r => r.color === '#c94a4a')).toBe(true);
-    expect(championHatRects.some(r => r.color === '#38404d')).toBe(true);
-    expect(championHatRects.some(r => r.color === '#eef3f7')).toBe(true);
-    expect(championHatRects.some(r => r.color === '#8c7647')).toBe(true);
-    for (const r of championHatRects) {
-      expect(r.x).toBeGreaterThanOrEqual(px - 6);
-      expect(r.x + r.w).toBeLessThanOrEqual(px + 6);
-      expect(r.y).toBeGreaterThanOrEqual(py - 20);
-      expect(r.y + r.h).toBeLessThanOrEqual(py - 15);
-    }
   });
 });
 
@@ -121,17 +105,6 @@ describe('drawHead 모자 픽셀 경계 (headOnly 12x10)', () => {
         expect(r.y, `${hatId ?? 'none'} y`).toBeGreaterThanOrEqual(0);
         expect(r.y + r.h, `${hatId ?? 'none'} y+h`).toBeLessThanOrEqual(h);
       }
-    }
-
-    const headChampion = makeFakeCtx();
-    drawHead(headChampion.ctx, hx, hy, { shirt: 0, pants: 0, outfit: 'default', hat: 'event-hat-angler-champion', costume: null, boatSkin: null });
-    const hatOnlyRects = headChampion.rects.slice(1);
-    expect(hatOnlyRects).toHaveLength(12);
-    for (const r of hatOnlyRects) {
-      expect(r.x).toBeGreaterThanOrEqual(0);
-      expect(r.x + r.w).toBeLessThanOrEqual(12);
-      expect(r.y).toBeGreaterThanOrEqual(0);
-      expect(r.y + r.h).toBeLessThanOrEqual(5);
     }
   });
 });

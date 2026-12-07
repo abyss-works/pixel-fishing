@@ -1063,7 +1063,7 @@ export async function devSendTestMail(
             body: '이벤트 모자, 의상, 전신 코스튬이 첨부된 테스트 우편입니다.',
             gold: 0,
             items: [] as MailItemAttachment[],
-            hats: ['event-hat-angler-champion'],
+            hats: ['event-hat-basin-conical'],
             outfits: ['vest'],
             costumes: ['angler-champion'],
             boatSkins: [] as string[],

@@ -1,4 +1,5 @@
 import type { EventTrioView } from '../../../../features/events/model/events';
+import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import Badge from '../../../ui/Badge';
 import { cx } from '../../../ui/cx';
 import Inset from '../../../ui/Inset';
@@ -7,7 +8,7 @@ import FishSprite from '../../../ui/fish/FishSprite';
 import { RarityText } from '../../../ui/fish/RarityTag';
 import { fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
-import EventResultStage from './EventResultStage';
+import EventResultOverlay, { EventResultButton, useEventResultOverlay } from './EventResultOverlay';
 import { EventDepthHeader, EventWinnerRewardBox } from './eventParts';
 
 function trioSlotGridClass(count: number): string {
@@ -16,16 +17,20 @@ function trioSlotGridClass(count: number): string {
   return 'grid-cols-3 mobile:grid-cols-1';
 }
 
-/** 목표 어종 추첨형 이벤트 상세 화면 (1~5종 가변 슬롯과 공용 결과 발표 무대) */
+/** 목표 어종 추첨형 이벤트 상세 화면 (1~5종 가변 슬롯과 결과 확인 전용 오버레이) */
 export default function EventTrioDetail({
   view,
+  dialogHost,
   onPullSfx,
   onBack,
 }: {
   view: EventTrioView;
-  onPullSfx?: () => void;
+  dialogHost?: HTMLElement | null;
+  onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
+  const { open, openOverlay, closeOverlay, revealed } = useEventResultOverlay(view.resultStage);
+
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
       <EventDepthHeader
@@ -33,6 +38,7 @@ export default function EventTrioDetail({
         summary={view.summary}
         remainingText={view.remainingText}
         badge={<Badge tone={view.statusTone}>{view.statusLabel}</Badge>}
+        action={view.resultStage ? <EventResultButton revealed={revealed} onClick={openOverlay} /> : undefined}
         onBack={onBack}
       />
       <div className={`flex-1 min-h-0 flex flex-col gap-3 pr-1 ${SCROLL_Y}`}>
@@ -75,7 +81,16 @@ export default function EventTrioDetail({
         </div>
 
         {view.resultStage ? (
-          <EventResultStage stage={view.resultStage} onPullSfx={onPullSfx} />
+          <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">
+            <p className="m-0 text-text font-bold break-keep">
+              추첨 결과가 발표됐어요. 오른쪽 위 결과 확인 버튼에서 당첨자와 내 참여 결과를 확인할 수 있어요.
+            </p>
+            {view.eligibleCount > 0 && (
+              <p className="m-0">
+                총 응모 인원 {fmtNum(view.eligibleCount)}명
+              </p>
+            )}
+          </Inset>
         ) : view.status === 'ended' ? (
           <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">
             <p className="m-0 text-text font-bold break-keep">
@@ -123,6 +138,13 @@ export default function EventTrioDetail({
           </Inset>
         )}
       </div>
+      <EventResultOverlay
+        open={open}
+        stage={view.resultStage}
+        dialogHost={dialogHost}
+        onClose={closeOverlay}
+        onPullSfx={onPullSfx}
+      />
     </div>
   );
 }

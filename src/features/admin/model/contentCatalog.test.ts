@@ -121,13 +121,13 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     expect(summaryOf('bonus-fame-rod')).toBe('명성 현재값');
   });
 
-  it('5) 모자 61종(상점 5 + 업적 52 + 이벤트 4), 의상 6종, 코스튬 2종, 배 스킨 1종이 정본과 일치한다', () => {
+  it('5) 모자 60종(상점 5 + 업적 52 + 이벤트 3), 의상 6종, 코스튬 2종, 배 스킨 1종이 정본과 일치한다', () => {
     const w = CONTENT_CATALOG.wardrobe;
     expect(w.hats).toHaveLength(HATS.length);
-    expect(w.hats).toHaveLength(61);
+    expect(w.hats).toHaveLength(60);
     expect(w.shopHatCount).toBe(5);
     expect(w.achievementHatCount).toBe(52);
-    expect(w.eventHatCount).toBe(4);
+    expect(w.eventHatCount).toBe(3);
     expect(w.outfits).toHaveLength(OUTFITS.length);
     expect(w.outfits).toHaveLength(6);
     expect(w.starterOutfitCount).toBe(1);
@@ -147,7 +147,7 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
     ]);
     expect(w.defaultLook).toEqual({ shirt: 0, pants: 0, outfit: 'base', hat: null, costume: null, boatSkin: null });
     const wardrobeSummary = CONTENT_AXES.find(a => a.id === 'wardrobe')?.summary ?? '';
-    expect(wardrobeSummary).toContain('모자 61종, 의상 6종, 코스튬 2종, 배 스킨 1종');
+    expect(wardrobeSummary).toContain('모자 60종, 의상 6종, 코스튬 2종, 배 스킨 1종');
     expect(wardrobeSummary).not.toContain('팔레트');
     expect(wardrobeSummary).not.toContain('프리셋');
 
@@ -159,7 +159,6 @@ describe('관리자 콘텐츠 카탈로그 모델', () => {
       { id: 'event-hat-basin-conical', sourceLabel: '이벤트' },
       { id: 'event-hat-abyss-crown', sourceLabel: '이벤트' },
       { id: 'santa-hat', sourceLabel: '이벤트' },
-      { id: 'event-hat-angler-champion', sourceLabel: '이벤트' },
     ]);
   });
 

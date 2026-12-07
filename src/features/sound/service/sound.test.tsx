@@ -136,7 +136,7 @@ describe('sound feature service', () => {
     ]);
   });
 
-  it('emitEventPullCue는 결과 연출 단계 큐를 기존 합성 효과음으로 매핑한다', () => {
+  it('emitEventPullCue는 결과 개봉 연출 큐를 대응 효과음으로 전달한다', () => {
     const spy = vi.spyOn(soundApi, 'playSfx').mockReturnValue(true);
 
     emitEventPullCue('hook');

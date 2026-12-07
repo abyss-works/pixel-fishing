@@ -44,15 +44,27 @@ export interface EventBadgeView {
   tone: 'gold' | 'accent' | 'dim';
 }
 
+export type EventListGroup = 'live' | 'past';
+
 export interface EventListItemView {
   id: string;
   kind: LiveEventKind;
+  group: EventListGroup;
   title: string;
   summary: string;
   remainingText: string;
   badges: readonly EventBadgeView[];
   hasAlert: boolean;
+  unrevealedResult: boolean;
   glyph: 'trophy' | 'fish' | 'clover';
+}
+
+export interface EventListPartition {
+  readonly live: readonly EventListItemView[];
+  readonly past: readonly EventListItemView[];
+  readonly liveHasAlert: boolean;
+  readonly pastHasAlert: boolean;
+  readonly defaultTab: EventListGroup;
 }
 
 export interface EventTrioSlotView {
@@ -496,6 +508,7 @@ export function selectEventList(
     const status = eventLifecycleStatus(ev, resolvedNow);
     const badges: EventBadgeView[] = [];
     let hasAlert = false;
+    let unrevealedResult = false;
     let remainingText = '';
     const revealed = isEventResultRevealed(ev.id);
 
@@ -510,7 +523,7 @@ export function selectEventList(
         const s = raw && raw.eventId === ev.id ? raw : null;
         const resultReady = Boolean(s?.drawn);
         const participated = Boolean(s && (s.slots.some(slot => slot.completed) || s.completedAt));
-        const unrevealedResult = resultReady && participated && !revealed;
+        unrevealedResult = resultReady && participated && !revealed;
 
         if (unrevealedResult) {
           badges.push({ label: '결과 확인', tone: 'gold' });
@@ -533,7 +546,7 @@ export function selectEventList(
         const raw = snap.championshipById[ev.id] ?? null;
         const s = raw && raw.eventId === ev.id ? raw : null;
         const participated = Boolean(s && (s.catches >= 1 || s.score > 0));
-        const unrevealedResult = participated && !revealed;
+        unrevealedResult = participated && !revealed;
         const hasPendingSettle = (s?.pendingGold ?? 0) > 0 || (s?.pendingFame ?? 0) > 0;
 
         if (unrevealedResult) {
@@ -555,7 +568,7 @@ export function selectEventList(
         const s = raw && raw.eventId === ev.id ? raw : null;
         const resultReady = Boolean(s?.drawn);
         const participated = Boolean(s && (s.attendedDays >= 1 || s.totalScore > 0));
-        const unrevealedResult = resultReady && participated && !revealed;
+        unrevealedResult = resultReady && participated && !revealed;
 
         if (unrevealedResult) {
           badges.push({ label: '결과 확인', tone: 'gold' });
@@ -581,7 +594,7 @@ export function selectEventList(
         const s = raw && raw.eventId === ev.id ? raw : null;
         const resultReady = Boolean(s?.drawn);
         const participated = Boolean(s && (s.slots.some(slot => slot.completed) || s.completedAt));
-        const unrevealedResult = resultReady && participated && !revealed;
+        unrevealedResult = resultReady && participated && !revealed;
 
         if (unrevealedResult) {
           badges.push({ label: '결과 확인', tone: 'gold' });
@@ -618,7 +631,7 @@ export function selectEventList(
         const s = raw && raw.eventId === ev.id ? raw : null;
         const resultReady = Boolean(s?.drawn);
         const participated = Boolean(s && (s.attendedDays >= 1 || s.totalScore > 0));
-        const unrevealedResult = resultReady && participated && !revealed;
+        unrevealedResult = resultReady && participated && !revealed;
 
         if (unrevealedResult) {
           badges.push({ label: '결과 확인', tone: 'gold' });
@@ -640,14 +653,35 @@ export function selectEventList(
     return {
       id: ev.id,
       kind: ev.kind,
+      group: status === 'ended' ? 'past' : 'live',
       title: ev.title,
       summary: ev.description || KIND_DEFAULT_SUMMARY[ev.kind],
       remainingText,
       badges,
       hasAlert,
+      unrevealedResult,
       glyph: KIND_GLYPH[ev.kind],
     };
   });
+}
+
+/** 이벤트 목록을 진행 중과 지난 이벤트로 나누고 탭 알림 여부와 기본 탭을 계산한다 */
+export function partitionEventList(items: readonly EventListItemView[]): EventListPartition {
+  const live: EventListItemView[] = [];
+  const past: EventListItemView[] = [];
+  let liveHasAlert = false;
+  let pastHasAlert = false;
+  for (const item of items) {
+    if (item.group === 'past') {
+      past.push(item);
+      if (item.hasAlert) pastHasAlert = true;
+    } else {
+      live.push(item);
+      if (item.hasAlert) liveHasAlert = true;
+    }
+  }
+  const defaultTab: EventListGroup = live.length > 0 ? 'live' : (past.length > 0 ? 'past' : 'live');
+  return { live, past, liveHasAlert, pastHasAlert, defaultTab };
 }
 
 /** 어종의 출현 구역과 수역, 밤 조건을 UI 문구 형식으로 조합한다 */

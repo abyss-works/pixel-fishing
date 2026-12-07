@@ -52,7 +52,7 @@ function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
   );
 }
 
-/** 공용 이벤트 결과 발표 컨테이너 — 개봉 연출, 주인공 발표 무대, 내 참여 결과 3분기를 통합 제공한다 */
+/** 공용 이벤트 결과 발표 컨테이너 (개봉 연출, 주인공 발표 무대, 내 참여 결과 3분기를 통합 제공한다) */
 export default function EventResultStage({
   stage,
   onPullSfx,
