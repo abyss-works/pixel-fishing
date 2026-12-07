@@ -25,7 +25,7 @@ describe('테스트 데이터베이스', () => {
     const names = rows.map(r => r.name);
     for (const t of ['saves_current', 'fish_instances', 'records', 'saves', 'profiles', 'events', 'letters',
       'coupons', 'reliefs', 'bounty_accepts', 'bounty_progress', 'bounty_tickets', 'bounty_licenses',
-      'bounty_clears', 'mails', 'daily_fortunes', 'notices', 'ranking_weekly_fame', 'ranking_weekly_sell_gold', 'widget_auth_codes', 'widget_tokens',
+      'bounty_clears', 'mails', 'mail_attachments', 'daily_fortunes', 'notices', 'ranking_weekly_fame', 'ranking_weekly_sell_gold', 'widget_auth_codes', 'widget_tokens',
       'integrity_states', 'integrity_events', 'v_bounty_funnel_daily']) {
       expect(names).toContain(t);
     }
@@ -1648,6 +1648,114 @@ describe('테스트 데이터베이스', () => {
            values ($1, $2, 'costume', 'angler-champion', 1), ($1, $2, 'boatSkin', 'angler-raft', 1)`,
           [eventId, uid],
         );
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
+
+  describe('mail_attachments (0073)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    it('mime_type·size_bytes·unique mail_id·cascade 삭제·서버 전용 RLS·부분 인덱스와 다운/업 라운드트립을 검증한다', async () => {
+      const uid = randomUUID();
+      await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, false)`, [uid, `${uid}@example.test`]);
+      const { rows: [mail] } = await client.query<{ id: string }>(
+        `insert into public.mails (user_id, title, body) values ($1, '기프티콘', '안내') returning id`,
+        [uid],
+      );
+      const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+      // 기본값(id, created_at) 및 미연결(mail_id null) 다건 허용
+      const { rows: [orphan1] } = await client.query<{ id: string; created_at: Date }>(
+        `insert into public.mail_attachments (mime_type, filename, size_bytes, data, uploaded_by)
+         values ('image/png', 'a.png', $1, $2, $3) returning id, created_at`,
+        [pngBytes.length, pngBytes, uid],
+      );
+      expect(orphan1.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(orphan1.created_at).toBeInstanceOf(Date);
+
+      await client.query(
+        `insert into public.mail_attachments (mime_type, filename, size_bytes, data, uploaded_by)
+         values ('image/jpeg', 'b.jpg', 1024, $1, $2), ('image/webp', 'c.webp', 2097152, $1, $2)`,
+        [pngBytes, uid],
+      );
+
+      // 허용되지 않은 mime_type 거부
+      await expect(client.query(
+        `insert into public.mail_attachments (mime_type, filename, size_bytes, data, uploaded_by)
+         values ('image/svg+xml', 'bad.svg', 100, $1, $2)`,
+        [pngBytes, uid],
+      )).rejects.toMatchObject({ code: '23514' });
+
+      // size_bytes 범위(1..2097152) 위반 거부
+      await expect(client.query(
+        `insert into public.mail_attachments (mime_type, filename, size_bytes, data, uploaded_by)
+         values ('image/png', 'zero.png', 0, $1, $2)`,
+        [pngBytes, uid],
+      )).rejects.toMatchObject({ code: '23514' });
+      await expect(client.query(
+        `insert into public.mail_attachments (mime_type, filename, size_bytes, data, uploaded_by)
+         values ('image/png', 'huge.png', 2097153, $1, $2)`,
+        [pngBytes, uid],
+      )).rejects.toMatchObject({ code: '23514' });
+
+      // mail_id 1:1 unique 제약 검증
+      await client.query(
+        `insert into public.mail_attachments (mail_id, mime_type, filename, size_bytes, data, uploaded_by)
+         values ($1, 'image/png', 'linked.png', $2, $3, $4)`,
+        [mail.id, pngBytes.length, pngBytes, uid],
+      );
+      await expect(client.query(
+        `insert into public.mail_attachments (mail_id, mime_type, filename, size_bytes, data, uploaded_by)
+         values ($1, 'image/png', 'dup.png', $2, $3, $4)`,
+        [mail.id, pngBytes.length, pngBytes, uid],
+      )).rejects.toMatchObject({ code: '23505' });
+
+      // 부분 인덱스 존재 확인
+      const { rows: idxRows } = await client.query<{ indexname: string }>(
+        `select indexname from pg_indexes
+         where schemaname = 'public' and tablename = 'mail_attachments' and indexname = 'idx_mail_attachments_orphan_created_at'`,
+      );
+      expect(idxRows).toHaveLength(1);
+
+      // 인증 사용자는 읽거나 쓰지 못한다 — 서버 전용 RLS
+      await client.query('begin');
+      try {
+        await client.query('set local role authenticated');
+        await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]);
+        expect((await client.query('select id from public.mail_attachments')).rows).toEqual([]);
+        await expect(client.query(
+          `insert into public.mail_attachments (mime_type, filename, size_bytes, data, uploaded_by)
+           values ('image/png', 'rls.png', 8, $1, $2)`,
+          [pngBytes, uid],
+        )).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        await client.query('rollback');
+      }
+
+      // mails 삭제 시 on delete cascade
+      await client.query(`delete from public.mails where id = $1`, [mail.id]);
+      expect((await client.query(
+        `select 1 from public.mail_attachments where mail_id = $1`, [mail.id],
+      )).rows).toHaveLength(0);
+
+      // 다운/업 라운드트립 및 멱등 재적용
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(migration('0073_mail_attachments.down.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'mail_attachments'`,
+        )).rows).toHaveLength(0);
+
+        await other.query(migration('0073_mail_attachments.sql'));
+        await other.query(migration('0073_mail_attachments.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'mail_attachments'`,
+        )).rows).toHaveLength(1);
       } finally {
         await other.end();
         await copy.drop();

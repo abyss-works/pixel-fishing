@@ -312,14 +312,14 @@ describe('어종 검색 및 선수권 기간 중복 탐지', () => {
 describe('추첨 보상 6종 포맷과 서버 오류 문구 변환', () => {
   it('6종 보상 라벨과 표시 문자열을 한글 이름으로 변환한다', () => {
     expect(EVENT_DRAW_REWARD_KIND_LABEL).toEqual({
-      none: '없음 (교환권 안내만)',
+      none: '없음 (기프티콘 사진 또는 안내만)',
       gold: '골드',
       item: '아이템',
       hat: '모자',
       costume: '코스튬',
       boatSkin: '배 스킨',
     });
-    expect(formatEventDrawReward('none', null, 0, 0)).toBe('없음 (교환권 안내만)');
+    expect(formatEventDrawReward('none', null, 0, 0)).toBe('없음 (기프티콘 사진 또는 안내만)');
     expect(formatEventDrawReward('gold', null, 0, 5000)).toBe('골드 5,000G');
     expect(formatEventDrawReward('item', 'luck-small', 3, 0)).toContain('작은 바다 영약');
     expect(formatEventDrawReward('item', 'luck-small', 3, 0)).toContain('3');

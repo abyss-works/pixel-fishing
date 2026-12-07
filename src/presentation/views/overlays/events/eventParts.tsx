@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import type { EventPodiumSlot, EventRankMeView, EventRankRowView } from '../../../../features/events/model/events';
+import type { ReactNode } from 'react';
+import type { EventPodiumSlot, EventRankMeView, EventRankRowView, MailImageAttachment } from '../../../../features/events/model/events';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
@@ -11,6 +11,7 @@ import PixelIcon from '../../../ui/PixelIcon';
 import ProgressCount from '../../../ui/ProgressCount';
 import { RankMeBar } from '../../../ui/RankList';
 import { fmtNum } from '../../../ui/format';
+import GifticonAttachmentCard from '../mailbox/GifticonAttachmentCard';
 
 /** 이벤트 2단계 상세 머리글 — 목록으로 돌아가기, 제목, 한 줄 설명, 우측 보조 동작 */
 export function EventDepthHeader({
@@ -168,76 +169,36 @@ export function EventRankRows({
   );
 }
 
-/** 교환권 번호 복사·바코드·유효기간·공유 주의 블록 — 삼총사·행운왕 공용 */
-export function EventRewardPinBlock({
-  rewardPin,
+/** 당첨자 기프티콘 사진 보상 상자 */
+export function EventWinnerRewardBox({
+  imageAttachment,
   expiryText,
+  dialogHost,
+  showRetentionNotice = true,
 }: {
-  rewardPin: string | null;
-  expiryText: string | null;
+  imageAttachment?: MailImageAttachment | null;
+  expiryText?: string | null;
+  dialogHost?: HTMLElement | null;
+  showRetentionNotice?: boolean;
 }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    if (!rewardPin) return;
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(rewardPin).then(() => setCopied(true), () => {});
-    } else {
-      setCopied(true);
-    }
-  };
+  if (!imageAttachment) return null;
 
   return (
-    <>
-      <Inset tone="deep" className="w-full px-3 py-2 flex items-center justify-center gap-2 flex-wrap">
-        <span className="pf-accent text-base text-gold tracking-wider select-all">
-          {rewardPin ?? ''}
-        </span>
-        <Button size="sm" onClick={handleCopy}>
-          {copied ? '복사됨' : '번호 복사'}
-        </Button>
-      </Inset>
-      {rewardPin && <EventBarcode code={rewardPin} />}
+    <div className="w-full flex flex-col gap-2.5">
+      <GifticonAttachmentCard
+        attachment={imageAttachment}
+        dialogHost={dialogHost}
+        title="당첨 기프티콘 사진"
+        description="당첨 기프티콘 사진이 도착했어요. 바로 크게 보거나 기기에 저장해 두세요."
+      />
       {expiryText && (
-        <span className="text-xs text-text-dim">유효기간 {expiryText}</span>
+        <span className="text-xs text-text-dim text-center">유효기간 {expiryText}</span>
       )}
-      <Note tone="warn" size="xs" className="my-0">
-        교환권 번호가 유출되지 않도록 다른 사람에게 공유하지 마세요.
-      </Note>
-    </>
-  );
-}
-
-/** 교환권 번호에서 결정적인 픽셀 바코드 SVG 막대를 만든다 */
-export function EventBarcode({ code }: { code: string }) {
-  const digits = code.replace(/[^0-9A-Za-z]/g, '');
-  const bars: { x: number; w: number }[] = [];
-  let cursor = 4;
-  for (let i = 0; i < digits.length; i++) {
-    const n = digits.charCodeAt(i);
-    const w1 = (n % 2) + 1;
-    const gap1 = ((n >> 1) % 2) + 1;
-    const w2 = ((n >> 2) % 2) + 1;
-    const gap2 = ((n >> 3) % 2) + 1;
-    bars.push({ x: cursor, w: w1 });
-    cursor += w1 + gap1;
-    bars.push({ x: cursor, w: w2 });
-    cursor += w2 + gap2;
-  }
-  const width = Math.max(80, cursor + 4);
-  return (
-    <div className="bg-text text-bg px-3 py-1.5 inline-block" aria-label="교환권 바코드">
-      <svg
-        viewBox={`0 0 ${width} 28`}
-        width={Math.min(240, width * 2)}
-        height={32}
-        shapeRendering="crispEdges"
-        aria-hidden="true"
-      >
-        {bars.map((b, idx) => (
-          <rect key={idx} x={b.x} y={0} width={b.w} height={28} fill="currentColor" />
-        ))}
-      </svg>
+      {showRetentionNotice && (
+        <Note size="2xs" className="my-0 text-left">
+          이 당첨 상자는 이벤트 종료 후 14일 동안 표시되며, 우편함에서는 기간 제한 없이 언제든 다시 열람할 수 있어요.
+        </Note>
+      )}
     </div>
   );
 }

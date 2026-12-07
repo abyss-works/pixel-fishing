@@ -16,6 +16,13 @@ import devQa from '../devQa.js';
 import events from '../events.js';
 import { blocksHandler, chatReportHandler } from '../chat.js';
 import mail from '../mail.js';
+import {
+  adminReadMailAttachmentHandler,
+  adminUploadMailAttachmentHandler,
+  mailAttachmentRawErrorHandler,
+  playerMailAttachmentHandler,
+  requireAdminMailAttachmentAuth,
+} from '../mailAttachments.js';
 import fortune from '../fortune.js';
 import friends from '../friends.js';
 import { guildRoutes } from '../guilds.js';
@@ -124,6 +131,7 @@ const routes: Record<string, NodeHandler> = {
   '/api/blocks/:uid': blocks,
   '/api/chat/messages/:id/reports': chatReportHandler,
   '/api/mail': mail,
+  '/api/mail/attachments/:id': playerMailAttachmentHandler,
   '/api/fortune/history': fortune,
   '/api/friends': friends,
   '/api/friends/:uid': friends,
@@ -180,6 +188,16 @@ if (embeddedAdmin) {
   // 관리자 인증은 구글 로그인(시작과 콜백)과 로그아웃만 연다. 나머지 경로는 아래의 404로 간다.
   app.post(['/api/admin/auth/sign-in/social', '/api/admin/auth/sign-out'], toNodeHandler(adminAuth()));
   app.get('/api/admin/auth/callback/google', toNodeHandler(adminAuth()));
+  app.post(
+    '/api/admin/mail-attachments',
+    requireAdminMailAttachmentAuth,
+    express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '2mb' }),
+    mailAttachmentRawErrorHandler,
+    (req: Request, res: Response) => { void adminUploadMailAttachmentHandler(req as never, res as never); },
+  );
+  app.get('/api/admin/mail-attachments/:id', (req: Request, res: Response) => {
+    void adminReadMailAttachmentHandler(req as never, res as never);
+  });
 }
 // API 계약 버전 호환성 검사 — 제외 경로와 POST /api/action 외의 /api 요청에서 구 계약 버전을 426으로 차단한다.
 app.use('/api', apiVersionGate());

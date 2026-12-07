@@ -1,9 +1,9 @@
 // 우편함 파생 모델 — 우편 목록에서 할 일이 남은 우편과 받을 보상을 가린다.
-import type { MailItem } from '../../../platform/api';
+import type { MailImageAttachment, MailItem } from '../../../platform/api';
 import { boatSkinById, costumeById, hatById, outfitById } from '../../../game/content/wardrobe';
 import { findStackableItem, formatItemQtyText } from '../../inventory/model/items';
 
-export type { MailItem };
+export type { MailImageAttachment, MailItem };
 
 const mailHats = (m: Pick<MailItem, 'hats'>): readonly string[] => m.hats ?? [];
 const mailOutfits = (m: Pick<MailItem, 'outfits'>): readonly string[] => m.outfits ?? [];
@@ -15,6 +15,7 @@ const costumeDisplayName = (id: string): string => costumeById(id)?.name ?? id;
 const boatSkinDisplayName = (id: string): string => boatSkinById(id)?.name ?? id;
 
 type MailReward = Pick<MailItem, 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins'>;
+type MailWithAttachment = MailReward & Pick<MailItem, 'imageAttachment'>;
 
 /** 받을 보상(골드, 아이템, 모자, 의상, 코스튬 또는 배 스킨)이 있는 우편인가 */
 export const hasReward = (m: MailReward): boolean =>
@@ -24,6 +25,21 @@ export const hasReward = (m: MailReward): boolean =>
   || mailOutfits(m).length > 0
   || mailCostumes(m).length > 0
   || mailBoatSkins(m).length > 0;
+
+/** 기프티콘 이미지 첨부가 있는 우편인가 */
+export const hasImageAttachment = (m: Pick<MailItem, 'imageAttachment'>): boolean =>
+  Boolean(m.imageAttachment);
+
+/** 첨부 파일 크기 표기 */
+export function formatMailAttachmentBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)}MB`;
+}
+
+/** 인게임 보상 또는 기프티콘 이미지 첨부가 있는 우편인가 */
+export const hasAttachment = (m: MailWithAttachment): boolean =>
+  hasReward(m) || hasImageAttachment(m);
 
 /** 보상을 받을 수 있는 우편인가 */
 export const isClaimable = (m: MailReward & Pick<MailItem, 'claimedAt'>): boolean =>
@@ -37,38 +53,38 @@ export const isPending = (m: MailReward & Pick<MailItem, 'readAt' | 'claimedAt'>
 export const pendingCount = (mails: readonly MailItem[]): number => mails.filter(isPending).length;
 
 /** 목록 표의 보상 칸 요약 문구 */
-export function mailRewardSummary(m: MailReward): string {
+export function mailRewardSummary(m: MailWithAttachment): string {
   const hats = mailHats(m);
   const outfits = mailOutfits(m);
   const costumes = mailCostumes(m);
   const boatSkins = mailBoatSkins(m);
   const extraCount = m.items.length + hats.length + outfits.length + costumes.length + boatSkins.length;
   const goldText = m.gold > 0 ? `${m.gold.toLocaleString('ko-KR')}G` : '';
-  if (extraCount === 0) return goldText;
-  if (goldText) return `${goldText} 외 ${extraCount}종`;
-  if (m.items.length > 0) {
+  let base = '';
+  if (extraCount === 0) {
+    base = goldText;
+  } else if (goldText) {
+    base = `${goldText} 외 ${extraCount}종`;
+  } else if (m.items.length > 0) {
     const firstName = findStackableItem(m.items[0].id)?.name ?? m.items[0].id;
-    if (m.items.length === 1 && extraCount === 1) return `${firstName} ×${m.items[0].qty.toLocaleString('ko-KR')}`;
-    return `${firstName} 외 ${extraCount - 1}종`;
-  }
-  if (hats.length > 0) {
+    base = m.items.length === 1 && extraCount === 1
+      ? `${firstName} ×${m.items[0].qty.toLocaleString('ko-KR')}`
+      : `${firstName} 외 ${extraCount - 1}종`;
+  } else if (hats.length > 0) {
     const firstHat = hatDisplayName(hats[0]);
-    if (hats.length === 1 && extraCount === 1) return firstHat;
-    return `${firstHat} 외 ${extraCount - 1}종`;
-  }
-  if (outfits.length > 0) {
+    base = hats.length === 1 && extraCount === 1 ? firstHat : `${firstHat} 외 ${extraCount - 1}종`;
+  } else if (outfits.length > 0) {
     const firstName = outfitDisplayName(outfits[0]);
-    if (extraCount === 1) return firstName;
-    return `${firstName} 외 ${extraCount - 1}종`;
-  }
-  if (costumes.length > 0) {
+    base = extraCount === 1 ? firstName : `${firstName} 외 ${extraCount - 1}종`;
+  } else if (costumes.length > 0) {
     const firstCostume = costumeDisplayName(costumes[0]);
-    if (extraCount === 1) return firstCostume;
-    return `${firstCostume} 외 ${extraCount - 1}종`;
+    base = extraCount === 1 ? firstCostume : `${firstCostume} 외 ${extraCount - 1}종`;
+  } else {
+    const firstBoatSkin = boatSkinDisplayName(boatSkins[0]);
+    base = extraCount === 1 ? firstBoatSkin : `${firstBoatSkin} 외 ${extraCount - 1}종`;
   }
-  const firstBoatSkin = boatSkinDisplayName(boatSkins[0]);
-  if (extraCount === 1) return firstBoatSkin;
-  return `${firstBoatSkin} 외 ${extraCount - 1}종`;
+  if (!hasImageAttachment(m)) return base;
+  return base ? `${base} + 사진` : '기프티콘 사진';
 }
 
 /** 우편 수령 안내 문구 */

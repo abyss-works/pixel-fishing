@@ -40,6 +40,7 @@ describe('우편함 HTTP 어댑터', () => {
         outfits: [],
         costumes: [],
         boatSkins: ['angler-raft'],
+        imageAttachment: null,
         createdAt: '2026-11-25T00:00:00.000Z', readAt: null, claimedAt: null,
       },
       {
@@ -49,6 +50,7 @@ describe('우편함 HTTP 어댑터', () => {
         outfits: [],
         costumes: [],
         boatSkins: [],
+        imageAttachment: null,
         createdAt: '2026-11-24T00:00:00.000Z', readAt: null, claimedAt: null,
       },
     ]);

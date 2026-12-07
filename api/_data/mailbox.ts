@@ -6,8 +6,15 @@ import type { SQL } from 'drizzle-orm';
 import { isAttachableItemId, itemStorageAmount } from '../../src/game/content/itemCatalog.js';
 import { boatSkinById, costumeById, hatById, outfitById } from '../../src/game/content/wardrobe.js';
 import { ITEM_CAP } from '../../src/game/rules/logic.js';
+import { inTransaction } from '../_db/client.js';
 import type { Executor } from '../_db/client.js';
 import { at, jsonParam } from './json.js';
+import {
+  hasUnlinkedMailAttachment,
+  linkMailAttachment,
+  toMailImageAttachment,
+} from './mailAttachments.js';
+import type { JoinedAttachmentColumns, MailImageAttachmentMeta } from './mailAttachments.js';
 
 export const MAIL_TITLE_MAX = 60;
 export const MAIL_BODY_MAX = 2000;
@@ -35,6 +42,7 @@ export interface MailRow {
   outfits: string[];
   costumes: string[];
   boatSkins: string[];
+  imageAttachment: MailImageAttachmentMeta | null;
   createdAt: string;
   readAt: string | null;
   claimedAt: string | null;
@@ -62,7 +70,7 @@ type RawMail = {
   created_at: Date | string;
   read_at: Date | string | null;
   claimed_at: Date | string | null;
-};
+} & Partial<JoinedAttachmentColumns>;
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : new Date(v).toISOString());
 
@@ -135,19 +143,25 @@ const toMail = (r: RawMail): MailRow => ({
   outfits: parseStoredOutfits(r.outfits),
   costumes: parseStoredCostumes(r.costumes),
   boatSkins: parseStoredBoatSkins(r.boat_skins),
+  imageAttachment: toMailImageAttachment(r),
   createdAt: iso(r.created_at)!, readAt: iso(r.read_at), claimedAt: iso(r.claimed_at),
 });
 
 /**
- * 본인 우편 목록(최근 순). 할 일이 남은 우편(골드·아이템·모자·의상·코스튬·배 스킨 첨부는 받기 전, 글은 읽기 전)은 모두 넣고,
- * 그 밖의 우편은 최근 MAIL_LIST_LIMIT통만 넣는다. 오래 쌓여도 받을 우편이 목록에서 빠지지 않는다.
+ * 본인 우편 목록(최근 순). 할 일이 남은 우편(골드·아이템·모자·의상·코스튬·배 스킨 첨부는 받기 전, 글은 읽기 전)과
+ * 기프티콘 이미지가 첨부된 우편은 모두 넣고, 그 밖의 우편은 최근 MAIL_LIST_LIMIT통만 넣는다.
  */
 export async function listMails(db: Executor, uid: string): Promise<MailRow[]> {
-  const { rows } = await db.execute<RawMail>(sql`select id, title, body, gold, items, hats, outfits, costumes, boat_skins, created_at, read_at, claimed_at
+  const { rows } = await db.execute<RawMail>(sql`select
+      m.id, m.title, m.body, m.gold, m.items, m.hats, m.outfits, m.costumes, m.boat_skins,
+      m.created_at, m.read_at, m.claimed_at,
+      a.id::text as att_id, a.mime_type as att_mime, a.filename as att_filename, a.size_bytes as att_size
     from public.mails m
+    left join public.mail_attachments a on a.mail_id = m.id
     where m.user_id = ${uid}
       and (((m.gold > 0 or jsonb_array_length(m.items) > 0 or jsonb_array_length(m.hats) > 0 or jsonb_array_length(m.outfits) > 0 or jsonb_array_length(m.costumes) > 0 or jsonb_array_length(m.boat_skins) > 0) and m.claimed_at is null)
         or (m.gold = 0 and jsonb_array_length(m.items) = 0 and jsonb_array_length(m.hats) = 0 and jsonb_array_length(m.outfits) = 0 and jsonb_array_length(m.costumes) = 0 and jsonb_array_length(m.boat_skins) = 0 and m.read_at is null)
+        or a.id is not null
         or m.id in (select r.id from public.mails r where r.user_id = ${uid}
                     order by r.created_at desc, r.id desc limit ${MAIL_LIST_LIMIT}))
     order by m.created_at desc, m.id desc`);
@@ -222,9 +236,10 @@ export interface MailDraft {
   outfits?: readonly string[];
   costumes?: readonly string[];
   boatSkins?: readonly string[];
+  attachmentId?: string;
 }
 
-export type DraftProblem = 'title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins' | 'empty' | 'recipients' | 'duplicate' | 'totalGold';
+export type DraftProblem = 'title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins' | 'attachment' | 'attachmentTarget' | 'empty' | 'recipients' | 'duplicate' | 'totalGold';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -366,7 +381,12 @@ export function draftProblems(draft: MailDraft): DraftProblem[] {
   const invalidDraftBoatSkins = draft.boatSkins !== undefined && !boatSkinsValid(draft.boatSkins);
   const invalidRecipientBoatSkins = draft.recipients.some(r => !boatSkinsValid(recipientBoatSkins(r, draft.boatSkins)));
   if (invalidDraftBoatSkins || invalidRecipientBoatSkins) out.push('boatSkins');
-  if (draft.recipients.some(r =>
+  const hasAttachment = draft.attachmentId !== undefined;
+  if (hasAttachment) {
+    if (!UUID.test(draft.attachmentId!)) out.push('attachment');
+    if (draft.recipients.length !== 1) out.push('attachmentTarget');
+  }
+  if (!hasAttachment && draft.recipients.some(r =>
     recipientGold(r) === 0
     && recipientItems(r, draft.items).length === 0
     && recipientHats(r, draft.hats).length === 0
@@ -434,6 +454,19 @@ export async function sendMails(db: Executor, draft: MailDraft, nowISO: string):
       returning 1)
     select count(*)::int as n from ins`);
   return rows[0].n;
+}
+
+/** 단건 우편을 삽입하고 생성된 우편 id를 돌려준다(이미지 첨부 원자 연결용) */
+async function sendMailsReturningIds(db: Executor, draft: MailDraft, nowISO: string): Promise<number[]> {
+  const payload = recipientRows(draft);
+  const { rows } = await db.execute<{ id: number | string }>(sql`
+    insert into public.mails (user_id, title, body, gold, items, hats, outfits, costumes, boat_skins, created_at)
+    select r."userId", ${draft.title.trim()}, ${draft.body.trim()}, r.gold, r.items, r.hats, r.outfits, r.costumes, r."boatSkins", ${at(nowISO)}
+    from json_to_recordset(${jsonParam(payload)}) as r("userId" uuid, gold bigint, items jsonb, hats jsonb, outfits jsonb, costumes jsonb, "boatSkins" jsonb)
+    join auth.users u on u.id = r."userId"
+    returning id
+  `);
+  return rows.map(r => Number(r.id));
 }
 
 export interface IdempotentMailRequest {
@@ -538,6 +571,14 @@ export class DuplicateMailError extends Error {
   }
 }
 
+/** 이미지 첨부 미존재·중복 연결 실패 오류 */
+export class AttachmentLinkError extends Error {
+  constructor() {
+    super('invalid-attachment');
+    this.name = 'AttachmentLinkError';
+  }
+}
+
 /** 전체 대상 — 저장 상태가 있는 제재되지 않은 계정 */
 export async function allPlayerIds(db: Executor): Promise<string[]> {
   const { rows } = await db.execute<{ id: string }>(sql`select user_id::text as id from public.saves_current
@@ -559,6 +600,7 @@ export interface MailRequest {
   outfits?: readonly string[];
   costumes?: readonly string[];
   boatSkins?: readonly string[];
+  attachmentId?: string;
   idempotencyKey?: string;
 }
 
@@ -597,7 +639,12 @@ function mailFingerprint(req: MailRequest): string {
         boatSkins: normalizeMailBoatSkins(recipientBoatSkins(r, req.boatSkins)),
       })),
     };
-  return JSON.stringify({ title: req.title.trim(), body: req.body.trim(), target });
+  return JSON.stringify({
+    title: req.title.trim(),
+    body: req.body.trim(),
+    target,
+    ...(req.attachmentId !== undefined ? { attachmentId: req.attachmentId.trim().toLowerCase() } : {}),
+  });
 }
 
 function quickRequestProblems(req: MailRequest): { problems: DraftProblem[]; duplicates?: string[] } | null {
@@ -611,6 +658,7 @@ function quickRequestProblems(req: MailRequest): { problems: DraftProblem[]; dup
       ...(req.outfits !== undefined ? { outfits: req.outfits } : {}),
       ...(req.costumes !== undefined ? { costumes: req.costumes } : {}),
       ...(req.boatSkins !== undefined ? { boatSkins: req.boatSkins } : {}),
+      ...(req.attachmentId !== undefined ? { attachmentId: req.attachmentId } : {}),
     };
     const problems = draftProblems(draft);
     if (problems.length > 0) {
@@ -641,7 +689,11 @@ function quickRequestProblems(req: MailRequest): { problems: DraftProblem[]; dup
     ...(req.outfits !== undefined ? { outfits: req.outfits } : {}),
     ...(req.costumes !== undefined ? { costumes: req.costumes } : {}),
     ...(req.boatSkins !== undefined ? { boatSkins: req.boatSkins } : {}),
+    ...(req.attachmentId !== undefined ? { attachmentId: req.attachmentId } : {}),
   });
+  if (req.attachmentId !== undefined && !problems.includes('attachmentTarget')) {
+    problems.push('attachmentTarget');
+  }
   return problems.length > 0 ? { problems } : null;
 }
 
@@ -682,6 +734,7 @@ async function draftOf(db: Executor, req: MailRequest): Promise<MailDraft> {
     ...(req.outfits !== undefined ? { outfits: req.outfits } : {}),
     ...(req.costumes !== undefined ? { costumes: req.costumes } : {}),
     ...(req.boatSkins !== undefined ? { boatSkins: req.boatSkins } : {}),
+    ...(req.attachmentId !== undefined ? { attachmentId: req.attachmentId } : {}),
   };
 }
 
@@ -697,6 +750,9 @@ export async function planMail(db: Executor, req: MailRequest): Promise<MailPlan
   if (problems.length > 0) {
     const duplicates = duplicateRecipientIds(draft.recipients);
     return { problems, ...(duplicates.length > 0 ? { duplicates } : {}), preview: null };
+  }
+  if (req.attachmentId !== undefined && !(await hasUnlinkedMailAttachment(db, req.attachmentId))) {
+    return { problems: ['attachment'], preview: null };
   }
   const preview = await previewMails(db, draft);
   if (preview.capExceeded) return { problems: ['totalGold'], preview };
@@ -715,6 +771,13 @@ async function runSend(db: Executor, req: MailRequest, nowISO: string): Promise<
   if (preview.capExceeded) return { problems: ['totalGold'], preview, sent: 0 };
   if (preview.count === 0) return { problems: ['recipients'], preview, sent: 0 };
   if (await hasRecentDuplicateMail(db, draft, nowISO)) throw new DuplicateMailError();
+  if (req.attachmentId !== undefined) {
+    const ids = await sendMailsReturningIds(db, draft, nowISO);
+    if (ids.length !== 1) throw new AttachmentLinkError();
+    const linked = await linkMailAttachment(db, req.attachmentId, ids[0], nowISO);
+    if (!linked) throw new AttachmentLinkError();
+    return { problems: [], preview, sent: ids.length };
+  }
   const sent = await sendMails(db, draft, nowISO);
   return { problems: [], preview, sent };
 }
@@ -731,16 +794,18 @@ export async function deliverMail(db: Executor, req: MailRequest, nowISO: string
   if (quick) return { ...quick, preview: null, sent: 0 };
 
   const key = req.idempotencyKey;
-  if (!key) return runSend(db, req, nowISO);
+  if (!key) {
+    if (req.attachmentId !== undefined) {
+      return inTransaction(db, tx => runSend(tx, req, nowISO));
+    }
+    return runSend(db, req, nowISO);
+  }
 
   const fingerprint = mailFingerprint(req);
   const nowMs = Date.now();
   const expiresAtISO = new Date(nowMs + MAIL_IDEMPOTENCY_TTL_MS).toISOString();
-  const runInTx = <T>(work: (tx: Executor) => Promise<T>): Promise<T> => (
-    typeof db.transaction === 'function' ? db.transaction(work) : work(db)
-  );
 
-  return runInTx(async tx => {
+  return inTransaction(db, async tx => {
     let occupied = false;
     for (let attempt = 0; attempt < 3; attempt++) {
       const inserted = await tx.execute<{ key: string }>(sql`
@@ -817,9 +882,12 @@ function parseRawOutfits(raw: unknown): string[] | null {
 /** 요청 본문을 보내기 요청으로 읽는다. 형태가 틀리면 null — 값의 범위 검증은 draftProblems가 한다 */
 export function parseMailRequest(raw: unknown): MailRequest | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { title, body, target, idempotencyKey, items, hats, outfits, costumes, boatSkins } = raw as Record<string, unknown>;
+  const { title, body, target, idempotencyKey, items, hats, outfits, costumes, boatSkins, attachmentId } = raw as Record<string, unknown>;
   if (typeof title !== 'string' || typeof body !== 'string' || typeof target !== 'object' || target === null) return null;
   if (idempotencyKey !== undefined && (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length === 0 || idempotencyKey.length > 128)) {
+    return null;
+  }
+  if (attachmentId !== undefined && (typeof attachmentId !== 'string' || attachmentId.trim().length === 0 || attachmentId.length > 64)) {
     return null;
   }
   let topItemsProp: { items: MailItemAttachment[] } | Record<string, never> = {};
@@ -853,6 +921,7 @@ export function parseMailRequest(raw: unknown): MailRequest | null {
     topBoatSkinsProp = { boatSkins: parsed };
   }
   const keyProp = typeof idempotencyKey === 'string' ? { idempotencyKey: idempotencyKey.trim() } : {};
+  const attachmentProp = typeof attachmentId === 'string' ? { attachmentId: attachmentId.trim() } : {};
   const t = target as Record<string, unknown>;
   if (t.kind === 'all') {
     if (t.gold !== undefined && typeof t.gold !== 'number') return null;
@@ -889,7 +958,7 @@ export function parseMailRequest(raw: unknown): MailRequest | null {
     return {
       title, body,
       target: { kind: 'all', gold: t.gold ?? 0, ...targetItemsProp, ...targetHatsProp, ...targetOutfitsProp, ...targetCostumesProp, ...targetBoatSkinsProp },
-      ...topItemsProp, ...topHatsProp, ...topOutfitsProp, ...topCostumesProp, ...topBoatSkinsProp, ...keyProp,
+      ...topItemsProp, ...topHatsProp, ...topOutfitsProp, ...topCostumesProp, ...topBoatSkinsProp, ...attachmentProp, ...keyProp,
     };
   }
   if (t.kind !== 'users' || !Array.isArray(t.recipients)) return null;
@@ -933,7 +1002,7 @@ export function parseMailRequest(raw: unknown): MailRequest | null {
   }
   return {
     title, body, target: { kind: 'users', recipients },
-    ...topItemsProp, ...topHatsProp, ...topOutfitsProp, ...topCostumesProp, ...topBoatSkinsProp, ...keyProp,
+    ...topItemsProp, ...topHatsProp, ...topOutfitsProp, ...topCostumesProp, ...topBoatSkinsProp, ...attachmentProp, ...keyProp,
   };
 }
 
@@ -943,8 +1012,13 @@ export interface SentMailRow extends MailRow { userId: string }
 
 /** 최근 보낸 우편(관리자) */
 export async function recentSentMails(db: Executor, limit = 200): Promise<SentMailRow[]> {
-  const { rows } = await db.execute<RawMail & { user_id: string }>(sql`select id, user_id::text as user_id, title, body, gold, items, hats, outfits, costumes, boat_skins,
-    created_at, read_at, claimed_at from public.mails order by created_at desc, id desc limit ${limit}`);
+  const { rows } = await db.execute<RawMail & { user_id: string }>(sql`select
+      m.id, m.user_id::text as user_id, m.title, m.body, m.gold, m.items, m.hats, m.outfits, m.costumes, m.boat_skins,
+      m.created_at, m.read_at, m.claimed_at,
+      a.id::text as att_id, a.mime_type as att_mime, a.filename as att_filename, a.size_bytes as att_size
+    from public.mails m
+    left join public.mail_attachments a on a.mail_id = m.id
+    order by m.created_at desc, m.id desc limit ${limit}`);
   return rows.map(r => ({ ...toMail(r), userId: r.user_id }));
 }
 

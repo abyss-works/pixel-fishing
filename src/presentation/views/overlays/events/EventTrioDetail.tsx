@@ -9,7 +9,7 @@ import { RarityText } from '../../../ui/fish/RarityTag';
 import { fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import EventResultOverlay, { EventResultButton, useEventResultOverlay } from './EventResultOverlay';
-import { EventDepthHeader, EventRewardPinBlock } from './eventParts';
+import { EventDepthHeader, EventWinnerRewardBox } from './eventParts';
 
 function trioSlotGridClass(count: number): string {
   if (count <= 1) return 'grid-cols-1';
@@ -109,13 +109,17 @@ export default function EventTrioDetail({
             <div className="inline-flex items-center gap-1.5 text-base font-bold text-gold break-keep">
               <PixelIcon glyph="trophy" size={16} className="shrink-0" />
               <span>
-                {view.rewardPin
+                {view.imageAttachment
                   ? '당첨을 축하해요'
                   : '당첨을 축하해요! 보상은 우편함에서 확인해 주세요.'}
               </span>
             </div>
-            {view.rewardPin && (
-              <EventRewardPinBlock rewardPin={view.rewardPin} expiryText={view.expiryText} />
+            {view.imageAttachment && (
+              <EventWinnerRewardBox
+                imageAttachment={view.imageAttachment}
+                expiryText={view.expiryText}
+                dialogHost={dialogHost}
+              />
             )}
           </Inset>
         ) : (
@@ -129,7 +133,7 @@ export default function EventTrioDetail({
               이벤트 기간 안에 정해진 형태로 새로 낚아야 달성할 수 있어요.
             </p>
             <p className="m-0">
-              당첨되면 게임 내 우편함과 이 화면에서 교환권 번호를 바로 확인할 수 있어요.
+              당첨되면 게임 내 우편함과 결과 확인 창에서 당첨 보상을 바로 확인할 수 있어요.
             </p>
           </Inset>
         )}

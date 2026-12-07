@@ -99,6 +99,14 @@ export interface MailItemAttachment {
   qty: number;
 }
 
+/** 우편 기프티콘 이미지 첨부 메타데이터 */
+export interface MailImageAttachment {
+  id: string;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  filename: string;
+  sizeBytes: number;
+}
+
 /** 우편 한 통 — 골드·첨부 아이템·모자가 모두 없으면 글만 있는 우편이다. 시각은 ISO 문자열 */
 export interface MailItem {
   id: number; title: string; body: string; gold: number;
@@ -107,6 +115,7 @@ export interface MailItem {
   outfits?: string[];
   costumes?: string[];
   boatSkins?: string[];
+  imageAttachment?: MailImageAttachment | null;
   createdAt: string; readAt: string | null; claimedAt: string | null;
 }
 
@@ -438,11 +447,12 @@ export interface AdminMailRequest {
   outfits?: string[];
   costumes?: string[];
   boatSkins?: readonly string[];
+  attachmentId?: string;
   idempotencyKey?: string;
 }
 /** 관리자 — 우편 미리보기·보내기 결과. problems가 있으면 미리보기가 없고 보내지 않는다 */
 export interface AdminMailPlan {
-  problems: ('title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins' | 'empty' | 'recipients' | 'duplicate' | 'totalGold')[];
+  problems: ('title' | 'body' | 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins' | 'attachment' | 'attachmentTarget' | 'empty' | 'recipients' | 'duplicate' | 'totalGold')[];
   duplicates?: string[];
   preview: {
     count: number;
@@ -953,6 +963,8 @@ export interface AdminApi {
   sentMails(): Promise<AdminSentMailRow[]>;
   /** 우편 미리보기(preview, 쓰지 않음) 또는 보내기(send) */
   mail(op: 'preview' | 'send', request: AdminMailRequest): Promise<AdminMailPlan>;
+  /** 우편 기프티콘 이미지 첨부 선업로드 */
+  uploadMailAttachment(file: Blob, filename: string): Promise<MailImageAttachment>;
   /** 계정 제재(true) 또는 해제(false). 저장 상태가 없는 계정은 실패한다 */
   restrict(userId: string, restricted: boolean): Promise<{ restricted: boolean }>;
   /** 편지 처리 표시(true) 또는 취소(false) */
@@ -1101,7 +1113,6 @@ export interface EventTrioState {
   completedAt: string | null;
   claimedAt: string | null;
   won: boolean;
-  rewardPin: string | null;
   rewardExpiresAt: string | null;
   readonly myDrawReward: EventMyDrawReward | null;
   /** 응모 자격을 갖춘 인원 수 — 서버가 항상 채워 돌려준다 */
@@ -1112,6 +1123,8 @@ export interface EventTrioState {
   drawnAt?: string | null;
   /** 공개 당첨자 목록 — 서버가 항상 채워 돌려준다 */
   winners?: EventPublicWinner[];
+  /** 본인 당첨 기프티콘 이미지 첨부 메타데이터 */
+  imageAttachment?: MailImageAttachment | null;
 }
 
 export interface EventLeaderboardRow {
@@ -1193,12 +1206,12 @@ export interface EventDrawState {
   tieCount?: number;
   /** 공개 당첨자 목록 — 서버가 항상 채워 돌려준다 */
   winners?: EventPublicWinner[];
-  /** 본인 당첨 교환권 번호 — 서버가 항상 채워 돌려준다 */
-  rewardPin?: string | null;
-  /** 본인 당첨 교환권 유효기간 — 서버가 항상 채워 돌려준다 */
+  /** 본인 당첨 기프티콘 유효기간 — 서버가 항상 채워 돌려준다 */
   rewardExpiresAt?: string | null;
   /** 본인 당첨 보상 수령 시각(ISO) — 서버가 항상 채워 돌려준다 */
   claimedAt?: string | null;
+  /** 본인 당첨 기프티콘 이미지 첨부 메타데이터 */
+  imageAttachment?: MailImageAttachment | null;
   readonly myDrawReward: EventMyDrawReward | null;
 }
 
@@ -1240,7 +1253,7 @@ export interface AdminLiveEventDrawRequest {
   rewardId?: string | null;
   rewardQty?: number;
   gold?: number;
-  rewardPins?: readonly string[];
+  rewardAttachmentIds?: string[];
   rewardExpiresAt?: string | null;
   mailTitle?: string;
   mailBody?: string;
@@ -1282,8 +1295,8 @@ export interface AdminEventDrawRow {
   rewardId: string | null;
   rewardQty: number;
   gold: number;
-  rewardPin: string | null;
   rewardExpiresAt: string | null;
+  imageAttachment?: MailImageAttachment | null;
   mailId: number | null;
   seed: string;
   drawnBy: string | null;

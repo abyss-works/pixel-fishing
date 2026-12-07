@@ -79,7 +79,7 @@ export const EVENT_DRAW_REWARD_KINDS: readonly EventDrawRewardKind[] = [
 ];
 
 export const EVENT_DRAW_REWARD_KIND_LABEL: Record<EventDrawRewardKind, string> = {
-  none: '없음 (교환권 안내만)',
+  none: '없음 (기프티콘 사진 또는 안내만)',
   gold: '골드',
   item: '아이템',
   hat: '모자',

@@ -5,6 +5,7 @@ import type { GameAction } from '../../../../game/rules/actions';
 import {
   claimMailNoticeText,
   claimMailToastText,
+  hasImageAttachment,
   hasReward,
   isClaimable,
   isPending,
@@ -40,6 +41,7 @@ import PixelIcon from '../../../ui/PixelIcon';
 import Tip, { TipCard } from '../../../ui/Tip';
 import { useDialogs } from '../../../ui/useDialogs';
 import { SCROLL_Y } from '../../../ui/scrollArea';
+import GifticonAttachmentCard from './GifticonAttachmentCard';
 
 // 우편함 창. 게임 스테이지 안에 뜨고, 680 폭에 탭이 없어 내용 높이를 따른다.
 // 위는 우편 표(아이콘, 제목, 받은 날, 골드)로 표 머리와 다섯 줄 높이이고 넘치면 칸 안에서 굴린다. 아래는 고른 우편의 본문 칸이다.
@@ -56,6 +58,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
   const { mails, loading, failed, markRead, claim, refresh } = useMailbox();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [claiming, setClaiming] = useState(false);
+  const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null);
   const { notice, dialogs } = useDialogs();
   const selected = mails?.find(m => m.id === selectedId) ?? null;
 
@@ -169,7 +172,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                         <td className={cx(cell, 'px-2 truncate', pending ? 'font-bold' : 'font-normal',
                           on ? 'text-gold' : pending ? 'text-text' : 'text-text-dim')}>{m.title}</td>
                         <td className={cx(cell, 'px-2 text-right pf-accent text-2xs text-text-dim')}>{dateOf(m.createdAt)}</td>
-                        <td className={cx(cell, 'pl-2 text-right pf-accent text-xs truncate', isClaimable(m) ? 'text-gold' : 'text-text-dim')}>
+                        <td className={cx(cell, 'pl-2 text-right pf-accent text-xs truncate', (isClaimable(m) || (hasImageAttachment(m) && isPending(m))) ? 'text-gold' : 'text-text-dim')}>
                           {mailRewardSummary(m)}
                         </td>
                       </tr>
@@ -190,14 +193,29 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
               </div>
             )}
           </TableBox>
-          <Inset className="h-[190px] px-3 pt-2.5 pb-2 flex flex-col gap-2">
+          <Inset className="h-[260px] px-3 pt-2.5 pb-2 flex flex-col gap-2">
             {selected ? (
               <>
-                <div className="flex items-baseline justify-between gap-3">
-                  <b className="text-gold truncate">{selected.title}</b>
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <b className="text-gold truncate">{selected.title}</b>
+                    {selected.imageAttachment && (
+                      <Badge tone="gold" size="2xs" className="shrink-0">사진 보호</Badge>
+                    )}
+                  </div>
                   <span className="pf-accent text-2xs text-text-dim shrink-0">{dateOf(selected.createdAt)}</span>
                 </div>
-                <p className={`${SCROLL_Y} flex-1 min-h-0 whitespace-pre-line text-sm leading-relaxed`}>{selected.body}</p>
+                <div className={`${SCROLL_Y} flex-1 min-h-0 flex flex-col gap-2.5 pr-1`}>
+                  <p className="m-0 whitespace-pre-line text-sm leading-relaxed break-words">{selected.body}</p>
+                  {selected.imageAttachment && (
+                    <>
+                      <GifticonAttachmentCard attachment={selected.imageAttachment} dialogHost={dialogHost} />
+                      <Note size="2xs" className="my-0">
+                        사진이 첨부된 우편은 일반 우편 보관 한도에서 제외되어 오래 지나도 자동으로 지워지지 않아요.
+                      </Note>
+                    </>
+                  )}
+                </div>
                 {/* 받기 버튼(41px)과 구분선 아래 8px이 들어가는 높이. 첨부 배지가 많으면 줄을 늘린다 */}
                 <div className="min-h-[50px] shrink-0 flex items-center justify-between gap-2 border-t border-line pt-2">
                   {hasReward(selected) && (
@@ -269,6 +287,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
           </Inset>
         </div>
         </ModalCard>
+        <div ref={setDialogHost} />
       </Modal>
       {dialogs}
     </>

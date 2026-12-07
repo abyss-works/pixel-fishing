@@ -68,6 +68,10 @@ export const readAdminMails = () => api.admin.sentMails();
 /** 우편 미리보기(쓰지 않음) 또는 보내기 */
 export const writeAdminMail = (op: 'preview' | 'send', request: AdminMailRequest) => api.admin.mail(op, request);
 
+/** 우편 기프티콘 이미지 첨부 선업로드 */
+export const uploadAdminMailAttachment = (file: Blob, filename: string) =>
+  api.admin.uploadMailAttachment(file, filename);
+
 /** 계정 제재(true) 또는 해제(false) */
 export const writeAdminRestrict = (userId: string, restricted: boolean) => api.admin.restrict(userId, restricted);
 
