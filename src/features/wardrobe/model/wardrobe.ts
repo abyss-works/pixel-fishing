@@ -18,7 +18,6 @@ const EVENT_HAT_UNOWNED_HINT: Readonly<Record<string, string>> = {
 };
 const EVENT_HAT_OWNED_HINT: Readonly<Record<string, string>> = {
   'santa-hat': '겨울 이벤트 접속 선물',
-  'event-hat-angler-champion': '강태공 선수권 대회 1위 보상',
 };
 const DEFAULT_EVENT_HAT_UNOWNED_HINT = '이벤트에서 얻을 수 있는 한정 모자예요.';
 const BOAT_SKIN_DESCRIPTION: Readonly<Record<string, string>> = {

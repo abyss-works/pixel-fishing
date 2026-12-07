@@ -69,9 +69,9 @@ describe('옷장 콘텐츠', () => {
     expect(outfitById(3)).toBeUndefined();
   });
 
-  it('모자는 골드 5종, 업적 52종, 이벤트 4종으로 총 61종이고 id가 겹치지 않는다', () => {
-    expect(HATS).toHaveLength(61);
-    expect(new Set(HATS.map(h => h.id)).size).toBe(61);
+  it('모자는 골드 5종, 업적 52종, 이벤트 3종으로 총 60종이고 id가 겹치지 않는다', () => {
+    expect(HATS).toHaveLength(60);
+    expect(new Set(HATS.map(h => h.id)).size).toBe(60);
 
     const goldHats = HATS.slice(0, 5);
     expect(goldHats.map(h => h.id)).toEqual(['cap-red', 'cap-blue', 'cap-yellow', 'cap-green', 'cap-black']);
@@ -114,12 +114,11 @@ describe('옷장 콘텐츠', () => {
     }
 
     const eventHats = HATS.slice(57);
-    expect(eventHats).toHaveLength(4);
+    expect(eventHats).toHaveLength(3);
     expect(eventHats.map(h => h.id)).toEqual([
       'event-hat-basin-conical',
       'event-hat-abyss-crown',
       'santa-hat',
-      'event-hat-angler-champion',
     ]);
     for (const h of eventHats) {
       expect(h.source).toBe('event');
@@ -137,15 +136,7 @@ describe('옷장 콘텐츠', () => {
       price: 0,
       source: 'event',
     });
-    expect(eventHats[3]).toEqual({
-      id: 'event-hat-angler-champion',
-      name: '강태공 모자',
-      color: '#c9b27c',
-      accentColor: '#c94a4a',
-      price: 0,
-      source: 'event',
-    });
-    expect(hatById('event-hat-angler-champion')).toEqual(eventHats[3]);
+    expect(hatById('event-hat-angler-champion')).toBeUndefined();
     expect(hatById('snowman-head')).toBeUndefined();
   });
 
