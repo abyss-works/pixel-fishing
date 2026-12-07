@@ -58,6 +58,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
   const { mails, loading, failed, markRead, claim, refresh } = useMailbox();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [claiming, setClaiming] = useState(false);
+  const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null);
   const { notice, dialogs } = useDialogs();
   const selected = mails?.find(m => m.id === selectedId) ?? null;
 
@@ -208,7 +209,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                   <p className="m-0 whitespace-pre-line text-sm leading-relaxed break-words">{selected.body}</p>
                   {selected.imageAttachment && (
                     <>
-                      <GifticonAttachmentCard attachment={selected.imageAttachment} />
+                      <GifticonAttachmentCard attachment={selected.imageAttachment} dialogHost={dialogHost} />
                       <Note size="2xs" className="my-0">
                         사진이 첨부된 우편은 일반 우편 보관 한도에서 제외되어 오래 지나도 자동으로 지워지지 않아요.
                       </Note>
@@ -288,6 +289,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
           </Inset>
         </div>
         </ModalCard>
+        <div ref={setDialogHost} />
       </Modal>
       {dialogs}
     </>

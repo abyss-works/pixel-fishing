@@ -55,8 +55,8 @@ const sampleDraw = (overrides: Partial<AdminEventDrawRow> = {}): AdminEventDrawR
   rewardId: 'snowman',
   rewardQty: 1,
   gold: 0,
-  rewardPin: null,
   rewardExpiresAt: null,
+  imageAttachment: null,
   mailId: 10,
   seed: 'seed-abc',
   drawnBy: 'admin-1',
@@ -234,7 +234,14 @@ describe('EventsTab', () => {
     mockApi.events = [endedEvent];
     mockApi.drawsByEvent = {
       'ev-draw-ended': [
-        sampleDraw({ id: 1, eventId: 'ev-draw-ended', rewardKind: 'costume', rewardId: 'snowman', nickname: '겨울어부' }),
+        sampleDraw({
+          id: 1,
+          eventId: 'ev-draw-ended',
+          rewardKind: 'costume',
+          rewardId: 'snowman',
+          nickname: '겨울어부',
+          rewardExpiresAt: '2026-12-31T14:59:00.000Z',
+        }),
         sampleDraw({ id: 2, eventId: 'ev-draw-ended', rewardKind: 'boatSkin', rewardId: 'angler-raft', nickname: '뗏목어부' }),
       ],
     };
@@ -248,6 +255,8 @@ describe('EventsTab', () => {
 
     const kindSelect = within(drawModal).getByLabelText(/^보상 종류/);
     expect(within(kindSelect).getAllByRole('option')).toHaveLength(6);
+    expect(within(drawModal).queryByLabelText(/교환권 번호/)).toBeNull();
+    expect(within(drawModal).getByLabelText(/^기프티콘 유효기간 \(KST\)/)).toBeInTheDocument();
 
     fireEvent.change(kindSelect, { target: { value: 'costume' } });
     fireEvent.change(within(drawModal).getByLabelText(/^보상 코스튬 찾기/), { target: { value: '눈사람' } });
@@ -276,9 +285,11 @@ describe('EventsTab', () => {
       rewardId: 'angler-raft',
     }));
 
-    // 추첨 확정 후 하단 내역 표에 코스튬과 배 스킨 한글 배지가 표시된다
+    // 추첨 확정 후 하단 내역 표에 코스튬과 배 스킨 한글 배지, 유효기간이 표시되고 교환권 번호 열은 노출되지 않는다
     expect(await screen.findByText('겨울어부')).toBeInTheDocument();
     expect(screen.getByText('눈사람')).toBeInTheDocument();
     expect(screen.getByText('강태공 뗏목')).toBeInTheDocument();
+    expect(screen.getByText('유효기간 2026-12-31 23:59')).toBeInTheDocument();
+    expect(screen.queryByText('교환권 번호')).toBeNull();
   });
 });

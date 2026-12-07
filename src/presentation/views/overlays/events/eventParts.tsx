@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { EventPodiumSlot, EventRankMeView, EventRankRowView, MailImageAttachment } from '../../../../features/events/model/events';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
@@ -169,116 +169,36 @@ export function EventRankRows({
   );
 }
 
-/** 당첨자 보상 상자 — 기프티콘 사진 단독, 사진과 교환권 번호 병행, 교환권 번호 단독 3가지를 모두 호환한다 */
+/** 당첨자 기프티콘 사진 보상 상자 */
 export function EventWinnerRewardBox({
   imageAttachment,
-  rewardPin,
   expiryText,
+  dialogHost,
   showRetentionNotice = true,
 }: {
   imageAttachment?: MailImageAttachment | null;
-  rewardPin?: string | null;
   expiryText?: string | null;
+  dialogHost?: HTMLElement | null;
   showRetentionNotice?: boolean;
 }) {
-  if (!imageAttachment && !rewardPin) return null;
+  if (!imageAttachment) return null;
 
   return (
     <div className="w-full flex flex-col gap-2.5">
-      {imageAttachment && (
-        <GifticonAttachmentCard
-          attachment={imageAttachment}
-          title="당첨 기프티콘 사진"
-          description="당첨 기프티콘 사진이 도착했어요. 바로 크게 보거나 기기에 저장해 두세요."
-        />
-      )}
-      {imageAttachment && !rewardPin && expiryText && (
+      <GifticonAttachmentCard
+        attachment={imageAttachment}
+        dialogHost={dialogHost}
+        title="당첨 기프티콘 사진"
+        description="당첨 기프티콘 사진이 도착했어요. 바로 크게 보거나 기기에 저장해 두세요."
+      />
+      {expiryText && (
         <span className="text-xs text-text-dim text-center">유효기간 {expiryText}</span>
-      )}
-      {rewardPin && (
-        <div className="w-full flex flex-col items-center gap-2 text-center">
-          <EventRewardPinBlock rewardPin={rewardPin} expiryText={expiryText ?? null} />
-        </div>
       )}
       {showRetentionNotice && (
         <Note size="2xs" className="my-0 text-left">
           이 당첨 상자는 이벤트 종료 후 14일 동안 표시되며, 우편함에서는 기간 제한 없이 언제든 다시 열람할 수 있어요.
         </Note>
       )}
-    </div>
-  );
-}
-
-/** 교환권 번호 복사·바코드·유효기간·공유 주의 블록 — 삼총사·행운왕 공용 */
-export function EventRewardPinBlock({
-  rewardPin,
-  expiryText,
-}: {
-  rewardPin: string | null;
-  expiryText: string | null;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    if (!rewardPin) return;
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(rewardPin).then(() => setCopied(true), () => {});
-    } else {
-      setCopied(true);
-    }
-  };
-
-  return (
-    <>
-      <Inset tone="deep" className="w-full px-3 py-2 flex items-center justify-center gap-2 flex-wrap">
-        <span className="pf-accent text-base text-gold tracking-wider select-all">
-          {rewardPin ?? ''}
-        </span>
-        <Button size="sm" onClick={handleCopy}>
-          {copied ? '복사됨' : '번호 복사'}
-        </Button>
-      </Inset>
-      {rewardPin && <EventBarcode code={rewardPin} />}
-      {expiryText && (
-        <span className="text-xs text-text-dim">유효기간 {expiryText}</span>
-      )}
-      <Note tone="warn" size="xs" className="my-0">
-        교환권 번호가 유출되지 않도록 다른 사람에게 공유하지 마세요.
-      </Note>
-    </>
-  );
-}
-
-/** 교환권 번호에서 결정적인 픽셀 바코드 SVG 막대를 만든다 */
-export function EventBarcode({ code }: { code: string }) {
-  const digits = code.replace(/[^0-9A-Za-z]/g, '');
-  const bars: { x: number; w: number }[] = [];
-  let cursor = 4;
-  for (let i = 0; i < digits.length; i++) {
-    const n = digits.charCodeAt(i);
-    const w1 = (n % 2) + 1;
-    const gap1 = ((n >> 1) % 2) + 1;
-    const w2 = ((n >> 2) % 2) + 1;
-    const gap2 = ((n >> 3) % 2) + 1;
-    bars.push({ x: cursor, w: w1 });
-    cursor += w1 + gap1;
-    bars.push({ x: cursor, w: w2 });
-    cursor += w2 + gap2;
-  }
-  const width = Math.max(80, cursor + 4);
-  return (
-    <div className="bg-text text-bg px-3 py-1.5 inline-block" aria-label="교환권 바코드">
-      <svg
-        viewBox={`0 0 ${width} 28`}
-        width={Math.min(240, width * 2)}
-        height={32}
-        shapeRendering="crispEdges"
-        aria-hidden="true"
-      >
-        {bars.map((b, idx) => (
-          <rect key={idx} x={b.x} y={0} width={b.w} height={28} fill="currentColor" />
-        ))}
-      </svg>
     </div>
   );
 }

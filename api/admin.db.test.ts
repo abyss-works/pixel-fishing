@@ -850,7 +850,6 @@ describe('관리자 조치', () => {
         op: 'draw',
         id: 'evt-admin-trio',
         count: 1,
-        rewardPin: 'PIN-ADMIN-9999',
         rewardExpiresAt: '2030-08-01T00:00:00.000Z',
       });
       expect(stillActiveRes).toMatchObject({
@@ -868,7 +867,6 @@ describe('관리자 조치', () => {
         op: 'draw',
         id: 'evt-admin-trio',
         count: 1,
-        rewardPin: 'PIN-ADMIN-9999',
         rewardExpiresAt: '2030-08-01T00:00:00.000Z',
       });
       expect(drawRes).toMatchObject({
@@ -879,7 +877,8 @@ describe('관리자 조치', () => {
           eligibleCount: 1,
           draws: [expect.objectContaining({
             userId: PLAYER,
-            rewardPin: 'PIN-ADMIN-9999',
+            rewardExpiresAt: '2030-08-01T00:00:00.000Z',
+            imageAttachment: null,
             drawnBy: ADMIN,
           })],
         },
@@ -891,7 +890,6 @@ describe('관리자 조치', () => {
         op: 'draw',
         id: 'evt-admin-trio',
         count: 1,
-        rewardPin: 'PIN-ADMIN-9999',
       });
       expect(duplicateRes).toMatchObject({
         status: 409,
@@ -908,7 +906,8 @@ describe('관리자 조치', () => {
       expect.objectContaining({
         eventId: 'evt-admin-trio',
         userId: PLAYER,
-        rewardPin: 'PIN-ADMIN-9999',
+        rewardExpiresAt: '2030-08-01T00:00:00.000Z',
+        imageAttachment: null,
         drawnBy: ADMIN,
       }),
     ]);
@@ -921,7 +920,9 @@ describe('관리자 조치', () => {
     );
     expect(mailRes.rows).toHaveLength(1);
     expect(mailRes.rows[0].user_id).toBe(PLAYER);
-    expect(mailRes.rows[0].body).toContain('PIN-ADMIN-9999');
+    expect(mailRes.rows[0].body).toContain('유효기간: 2030-08-01T00:00:00.000Z');
+    expect(mailRes.rows[0].body).toContain('우편함에 지급된 당첨 보상을 확인해 주세요.');
+    expect(mailRes.rows[0].body).not.toContain('교환권 번호(PIN)');
 
     expect(await post('events', { op: 'delete', id: 'evt-admin-trio' })).toMatchObject({
       status: 200, body: { deleted: true, id: 'evt-admin-trio' },

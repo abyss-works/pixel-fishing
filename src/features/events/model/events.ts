@@ -105,12 +105,8 @@ export interface EventMyOutcomeView {
   readonly body: string;
   readonly metrics: readonly EventResultMetric[];
   readonly inGameRewardLabel: string | null;
-  readonly pinReward: {
-    readonly pin: string;
-    readonly expiresAt: string | null;
-    readonly expiryText: string | null;
-  } | null;
-  readonly imageAttachment?: MailImageAttachment | null;
+  readonly imageAttachment: MailImageAttachment | null;
+  readonly expiryText: string | null;
   readonly extraHint?: string | null;
 }
 
@@ -141,7 +137,6 @@ export interface EventTrioView {
   slots: readonly EventTrioSlotView[];
   completed: boolean;
   won: boolean;
-  rewardPin: string | null;
   expiryText: string | null;
   imageAttachment: MailImageAttachment | null;
   eligibleCount: number;
@@ -289,7 +284,6 @@ export interface EventDrawView {
   drawnAt: string | null;
   tieCount: number;
   winners: readonly EventWinnerView[];
-  rewardPin: string | null;
   rewardExpiresAt: string | null;
   expiryText: string | null;
   imageAttachment: MailImageAttachment | null;
@@ -475,7 +469,7 @@ function upcomingStartsText(startsAt: string, nowMs: number): string {
   return `${days}일 후 시작`;
 }
 
-/** HUD 이벤트 버튼 알림 점 표시 여부 (미개봉 참여 결과, 미수령 당첨 교환권, 미정산 보상 포함) */
+/** HUD 이벤트 버튼 알림 점 표시 여부 (미개봉 참여 결과, 미수령 당첨 보상, 미정산 보상 포함) */
 export function hasEventsAlert(
   snap: EventsSnapshot | null,
   account: AccountLockState,
@@ -536,7 +530,7 @@ export function selectEventList(
           } else {
             badges.push({ label: '결과 발표', tone: 'gold' });
           }
-        } else if (s?.won && (s.rewardPin || s.imageAttachment)) {
+        } else if (s?.won && Boolean(s.imageAttachment)) {
           badges.push({ label: '당첨 확정', tone: 'gold' });
           hasAlert = account === 'account' && !s.claimedAt;
         } else if (s?.completedAt) {
@@ -599,7 +593,7 @@ export function selectEventList(
         if (unrevealedResult) {
           badges.push({ label: '결과 확인', tone: 'gold' });
           hasAlert = account === 'account';
-        } else if (s?.won && (s.rewardPin || s.imageAttachment)) {
+        } else if (s?.won && Boolean(s.imageAttachment)) {
           badges.push({ label: '당첨 확정', tone: 'gold' });
           hasAlert = account === 'account' && !s.claimedAt;
         } else if (resultReady) {
@@ -767,7 +761,6 @@ export function selectEventTrioView(
   const completed = Boolean(matched?.completedAt) || (totalCount > 0 && doneCount === totalCount);
   const drawn = Boolean(matched?.drawn);
   const eligibleCount = matched?.eligibleCount ?? 0;
-  const rewardPin = matched?.rewardPin ?? null;
   const rewardExpiresAt = matched?.rewardExpiresAt ?? null;
   const expiryText = formatEventExpiryText(rewardExpiresAt);
   const imageAttachment = matched?.imageAttachment ?? null;
@@ -825,12 +818,10 @@ export function selectEventTrioView(
         body: OUTCOME_COPY[outcomeKind].body,
         metrics,
         inGameRewardLabel: won ? formatDrawRewardLabel(matched?.myDrawReward) : null,
-        pinReward: won && rewardPin
-          ? { pin: rewardPin, expiresAt: rewardExpiresAt, expiryText }
-          : null,
         imageAttachment: won ? imageAttachment : null,
+        expiryText: won ? expiryText : null,
         extraHint: won
-          ? (rewardPin || imageAttachment
+          ? (imageAttachment
             ? '당첨 내역은 이벤트 종료 후 14일 동안 표시되며 우편함에서는 기간 제한 없이 다시 열람할 수 있어요.'
             : '보상은 우편함에서 확인해 주세요.')
           : null,
@@ -851,9 +842,8 @@ export function selectEventTrioView(
     slots,
     completed,
     won,
-    rewardPin,
-    expiryText,
-    imageAttachment,
+    expiryText: won ? expiryText : null,
+    imageAttachment: won ? imageAttachment : null,
     eligibleCount,
     drawn,
     drawnAt: matched?.drawnAt ?? null,
@@ -1022,7 +1012,8 @@ export function selectEventChampionshipView(
         body: OUTCOME_COPY[outcomeKind].body,
         metrics,
         inGameRewardLabel: null,
-        pinReward: null,
+        imageAttachment: null,
+        expiryText: null,
         extraHint: canSettle ? '미정산 골드와 명성은 정산 탭에서 받을 수 있어요.' : null,
       },
     };
@@ -1179,7 +1170,6 @@ export function selectEventDrawView(
   const eligibleCount = matched?.eligibleCount ?? matched?.top.length ?? 0;
   const tieCount = matched?.tieCount ?? 0;
   const winners = (matched?.winners ?? []).map(normalizeWinner);
-  const rewardPin = matched?.rewardPin ?? null;
   const rewardExpiresAt = matched?.rewardExpiresAt ?? null;
   const expiryText = formatEventExpiryText(rewardExpiresAt);
   const imageAttachment = matched?.imageAttachment ?? null;
@@ -1230,12 +1220,10 @@ export function selectEventDrawView(
         body: OUTCOME_COPY[outcomeKind].body,
         metrics,
         inGameRewardLabel: won ? formatDrawRewardLabel(matched?.myDrawReward) : null,
-        pinReward: won && rewardPin
-          ? { pin: rewardPin, expiresAt: rewardExpiresAt, expiryText }
-          : null,
         imageAttachment: won ? imageAttachment : null,
+        expiryText: won ? expiryText : null,
         extraHint: won
-          ? (rewardPin || imageAttachment
+          ? (imageAttachment
             ? '당첨 내역은 이벤트 종료 후 14일 동안 표시되며 우편함에서는 기간 제한 없이 다시 열람할 수 있어요.'
             : '보상은 우편함에서 확인해 주세요.')
           : null,
@@ -1260,10 +1248,9 @@ export function selectEventDrawView(
     drawnAt: matched?.drawnAt ?? null,
     tieCount,
     winners,
-    rewardPin,
-    rewardExpiresAt,
-    expiryText,
-    imageAttachment,
+    rewardExpiresAt: won ? rewardExpiresAt : null,
+    expiryText: won ? expiryText : null,
+    imageAttachment: won ? imageAttachment : null,
     claimedAt: matched?.claimedAt ?? null,
     todayDay: currentDay,
     podium: board.podium,

@@ -65,7 +65,6 @@ export interface EventTrioState {
   completedAt: string | null;
   claimedAt: string | null;
   won: boolean;
-  rewardPin: string | null;
   rewardExpiresAt: string | null;
   readonly myDrawReward: EventMyDrawReward | null;
   eligibleCount: number;
@@ -148,7 +147,6 @@ export interface EventDrawState {
   drawnAt: string | null;
   tieCount: number;
   winners: EventPublicWinner[];
-  rewardPin: string | null;
   rewardExpiresAt: string | null;
   claimedAt: string | null;
   imageAttachment: MailImageAttachmentMeta | null;
@@ -194,7 +192,6 @@ export interface AdminEventDrawRow {
   rewardId: string | null;
   rewardQty: number;
   gold: number;
-  rewardPin: string | null;
   rewardExpiresAt: string | null;
   imageAttachment: MailImageAttachmentMeta | null;
   mailId: number | null;
@@ -533,7 +530,6 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
       reward_id: string | null;
       reward_qty: number | null;
       gold: number | null;
-      reward_pin: string | null;
       reward_expires_at: string | null;
       has_draw: boolean;
     } & Partial<JoinedAttachmentColumns>>(sql`select
@@ -545,7 +541,6 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
         d.reward_id,
         d.reward_qty,
         d.gold,
-        d.reward_pin,
         d.reward_expires_at,
         (d.id is not null) as has_draw,
         a.id::text as att_id,
@@ -555,7 +550,7 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
       from (select 1) dummy
       left join public.event_trio_progress p on p.event_id = ${event.id} and p.user_id = ${uid}::uuid
       left join lateral (
-        select id, mail_id, reward_kind, reward_id, reward_qty, gold, reward_pin, reward_expires_at
+        select id, mail_id, reward_kind, reward_id, reward_qty, gold, reward_expires_at
         from public.event_draws
         where event_id = ${event.id} and user_id = ${uid}::uuid
         order by created_at desc, id desc
@@ -602,7 +597,6 @@ async function loadTrioState(db: Executor, uid: string, event: LiveEventSummary)
     completedAt: r?.completed_at ?? null,
     claimedAt: r?.claimed_at ?? null,
     won,
-    rewardPin: won ? (r?.reward_pin ?? null) : null,
     rewardExpiresAt: won ? (r?.reward_expires_at ?? null) : null,
     myDrawReward,
     eligibleCount: Number(eligibleRes.rows[0]?.count ?? 0),
@@ -1016,7 +1010,6 @@ async function loadDrawState(
       reward_id: string | null;
       reward_qty: number | null;
       gold: number | null;
-      reward_pin: string | null;
       reward_expires_at: string | null;
       claimed_at: string | null;
     } & Partial<JoinedAttachmentColumns>>(sql`select
@@ -1025,7 +1018,6 @@ async function loadDrawState(
         d.reward_id,
         d.reward_qty,
         d.gold,
-        d.reward_pin,
         d.reward_expires_at,
         ${nullableIsoOf(`coalesce(m.claimed_at, ${UNATTACHED_MAIL_READ_SQL})`)} as claimed_at,
         a.id::text as att_id,
@@ -1034,7 +1026,7 @@ async function loadDrawState(
         a.size_bytes as att_size
       from (select 1) dummy
       left join lateral (
-        select id, mail_id, reward_kind, reward_id, reward_qty, gold, reward_pin, reward_expires_at
+        select id, mail_id, reward_kind, reward_id, reward_qty, gold, reward_expires_at
         from public.event_draws
         where event_id = ${event.id} and user_id = ${uid}::uuid
         order by created_at desc, id desc
@@ -1132,7 +1124,6 @@ async function loadDrawState(
     drawnAt: publicWinners.drawnAt,
     tieCount,
     winners,
-    rewardPin: won ? (myDraw?.reward_pin ?? null) : null,
     rewardExpiresAt: won ? (myDraw?.reward_expires_at ?? null) : null,
     claimedAt: won ? (myDraw?.claimed_at ?? null) : null,
     imageAttachment: won ? toMailImageAttachment(myDraw) : null,
@@ -1219,7 +1210,7 @@ function pickRepresentativeEvent(
   return latestEnded;
 }
 
-/** GET /api/events 응답용 전체 스냅샷을 조회한다. 게스트는 활성 요약 목록만 받고 개인·순위·PIN 정보는 숨긴다 */
+/** GET /api/events 응답용 전체 스냅샷을 조회한다. 게스트는 활성 요약 목록만 받고 개인·순위·당첨 첨부 정보는 숨긴다 */
 export async function loadEventsSnapshot(
   db: Executor,
   uid: string | null,
@@ -1537,7 +1528,6 @@ type RawDrawRow = {
   reward_id: string | null;
   reward_qty: number;
   gold: number;
-  reward_pin: string | null;
   reward_expires_at: string | null;
   mail_id: number | null;
   seed: string;
@@ -1554,7 +1544,6 @@ const toAdminDrawRow = (r: RawDrawRow, linkedAttachment?: MailImageAttachmentMet
   rewardId: r.reward_id,
   rewardQty: Number(r.reward_qty),
   gold: Number(r.gold),
-  rewardPin: r.reward_pin,
   rewardExpiresAt: r.reward_expires_at,
   imageAttachment: linkedAttachment !== undefined ? linkedAttachment : toMailImageAttachment(r),
   mailId: r.mail_id === null ? null : Number(r.mail_id),
@@ -1574,7 +1563,6 @@ export async function listEventDraws(db: Executor, eventId: string): Promise<Adm
       d.reward_id,
       d.reward_qty,
       d.gold,
-      d.reward_pin,
       d.reward_expires_at,
       d.mail_id,
       d.seed,
@@ -1599,7 +1587,6 @@ export interface EventDrawInput {
   rewardId: string | null;
   rewardQty: number;
   gold: number;
-  rewardPins?: readonly string[];
   rewardAttachmentIds?: readonly string[];
   rewardExpiresAt?: string | null;
   mailTitle?: string;
@@ -1658,16 +1645,6 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
     rewardQty = 1;
   }
 
-  let rewardPins: string[] | undefined;
-  if (b.rewardPins !== undefined) {
-    if (!Array.isArray(b.rewardPins) || !b.rewardPins.every(p => typeof p === 'string' && p.trim().length > 0)) return null;
-    rewardPins = (b.rewardPins as string[]).map(p => p.trim());
-  } else if (b.rewardPin !== undefined) {
-    if (typeof b.rewardPin !== 'string' || b.rewardPin.trim().length === 0) return null;
-    rewardPins = [b.rewardPin.trim()];
-  }
-  if (rewardPins && rewardPins.length > 0 && rewardPins.length < count) return null;
-
   let rewardAttachmentIds: string[] | undefined;
   if (b.rewardAttachmentIds !== undefined) {
     if (!Array.isArray(b.rewardAttachmentIds)) return null;
@@ -1705,7 +1682,6 @@ export function parseEventDrawInput(raw: unknown): EventDrawInput | null {
     rewardId,
     rewardQty,
     gold,
-    ...(rewardPins && rewardPins.length > 0 ? { rewardPins } : {}),
     ...(rewardAttachmentIds && rewardAttachmentIds.length > 0 ? { rewardAttachmentIds } : {}),
     ...(rewardExpiresAt !== undefined ? { rewardExpiresAt } : {}),
     ...(typeof b.mailTitle === 'string' ? { mailTitle: b.mailTitle.trim() } : {}),
@@ -1728,27 +1704,28 @@ function seededPrng(seed: string): () => number {
 
 function defaultEventMailBody(
   event: LiveEventSummary,
-  pin: string | null,
+  hasImageAttachment: boolean,
   expiresAt: string | null,
 ): string {
   const lines = [`[${event.title}] 이벤트 당첨을 축하드립니다.`];
-  if (pin) lines.push(`교환권 번호(PIN): ${pin}`);
   if (expiresAt) lines.push(`유효기간: ${expiresAt}`);
-  lines.push('교환권 번호가 타인에게 노출되지 않도록 주의해 주세요.');
+  lines.push(
+    hasImageAttachment
+      ? '첨부된 기프티콘 사진을 확인하거나 기기에 저장해 이용해 주세요. 사진이 타인에게 노출되지 않도록 주의해 주세요.'
+      : '우편함에 지급된 당첨 보상을 확인해 주세요.',
+  );
   return lines.join('\n');
 }
 
-function resolveEventMailBody(
-  event: LiveEventSummary,
+export function resolveEventMailBody(
+  event: Pick<LiveEventSummary, 'title'>,
   customBody: string | undefined,
-  pin: string | null,
+  hasImageAttachment: boolean,
   expiresAt: string | null,
 ): string {
-  if (!customBody) return defaultEventMailBody(event, pin, expiresAt);
-  if (pin !== null && !customBody.includes(pin)) {
-    const suffix = [`교환권 번호(PIN): ${pin}`];
-    if (expiresAt) suffix.push(`유효기간: ${expiresAt}`);
-    return `${customBody}\n\n${suffix.join('\n')}`;
+  if (!customBody) return defaultEventMailBody(event as LiveEventSummary, hasImageAttachment, expiresAt);
+  if (expiresAt !== null && !customBody.includes(expiresAt)) {
+    return `${customBody}\n\n유효기간: ${expiresAt}`;
   }
   return customBody;
 }
@@ -1886,7 +1863,7 @@ export async function drawEventWinners(
 
     for (let i = 0; i < winners.length; i++) {
       const winner = winners[i];
-      const rewardPin = input.rewardPins?.[i] ?? null;
+      const attachmentId = input.rewardAttachmentIds?.[i] ?? null;
       const rewardExpiresAt = input.rewardExpiresAt ?? null;
       const mailItems: MailItemAttachment[] = input.rewardKind === 'item' && input.rewardId && input.rewardQty > 0
         ? [{ id: input.rewardId, qty: input.rewardQty }]
@@ -1901,7 +1878,7 @@ export async function drawEventWinners(
         ? [input.rewardId]
         : [];
       const mailTitle = (input.mailTitle ?? `[이벤트 당첨] ${event.title}`).trim();
-      const mailBody = resolveEventMailBody(event, input.mailBody, rewardPin, rewardExpiresAt);
+      const mailBody = resolveEventMailBody(event, input.mailBody, attachmentId !== null, rewardExpiresAt);
 
       const sent = await sendMails(tx, {
         title: mailTitle,
@@ -1926,7 +1903,6 @@ export async function drawEventWinners(
         mailId = mailRows[0] ? Number(mailRows[0].id) : null;
       }
 
-      const attachmentId = input.rewardAttachmentIds?.[i] ?? null;
       let linkedAttachment: MailImageAttachmentMeta | null = null;
       if (attachmentId !== null) {
         if (mailId === null) throw new DrawAttachmentRollbackError();
@@ -1944,7 +1920,7 @@ export async function drawEventWinners(
           ${input.rewardId},
           ${input.rewardQty},
           ${input.gold},
-          ${rewardPin},
+          null,
           ${rewardExpiresAt},
           ${mailId},
           ${seed},
@@ -1960,7 +1936,6 @@ export async function drawEventWinners(
           reward_id,
           reward_qty,
           gold,
-          reward_pin,
           reward_expires_at,
           mail_id,
           seed,

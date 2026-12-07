@@ -113,11 +113,6 @@ function isDrawableEvent(
   return Number.isFinite(endMs) && endMs <= nowMs;
 }
 
-function maskPin(pin: string): string {
-  if (pin.length <= 4) return '****';
-  return `${'*'.repeat(Math.min(8, pin.length - 4))}${pin.slice(-4)}`;
-}
-
 function renderDrawRewardCell(row: AdminEventDrawRow) {
   if (row.rewardKind === 'item' && row.rewardId) {
     return <ItemBadge id={row.rewardId} qty={Math.max(1, row.rewardQty || 1)} />;
@@ -152,7 +147,6 @@ export default function EventsTab() {
 
   const [nowMs, setNowMs] = useState(currentNowMs);
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [revealedPinIds, setRevealedPinIds] = useState<ReadonlySet<number>>(() => new Set());
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
@@ -187,7 +181,6 @@ export default function EventsTab() {
   const [drawRewardQty, setDrawRewardQty] = useState(1);
   const [drawCatalogQuery, setDrawCatalogQuery] = useState('');
   const [drawGold, setDrawGold] = useState('0');
-  const [drawPinsText, setDrawPinsText] = useState('');
   const [drawExpiresInput, setDrawExpiresInput] = useState('');
   const [drawMailTitle, setDrawMailTitle] = useState('');
   const [drawMailBody, setDrawMailBody] = useState('');
@@ -204,15 +197,6 @@ export default function EventsTab() {
       const next = new Set(prev);
       if (active) next.add(eventId);
       else next.delete(eventId);
-      return next;
-    });
-  };
-
-  const togglePinReveal = (drawId: number) => {
-    setRevealedPinIds(prev => {
-      const next = new Set(prev);
-      if (next.has(drawId)) next.delete(drawId);
-      else next.add(drawId);
       return next;
     });
   };
@@ -359,7 +343,6 @@ export default function EventsTab() {
     setDrawRewardQty(1);
     setDrawCatalogQuery('');
     setDrawGold('0');
-    setDrawPinsText('');
     setDrawExpiresInput('');
     setDrawMailTitle('');
     setDrawMailBody('');
@@ -491,19 +474,10 @@ export default function EventsTab() {
       return;
     }
 
-    const rewardPins = drawPinsText
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .filter(Boolean);
-    if (rewardPins.length > 0 && rewardPins.length < count) {
-      setDrawFailure(`교환권 번호는 당첨 인원(${count}명) 이상 입력하거나 모두 비워 주세요.`);
-      return;
-    }
-
     const hasExpiresInput = drawExpiresInput.trim() !== '';
     const expiresIso = hasExpiresInput ? kstInputToIso(drawExpiresInput) : null;
     if (hasExpiresInput && expiresIso === null) {
-      setDrawFailure('교환권 유효기간 형식을 확인해 주세요.');
+      setDrawFailure('기프티콘 유효기간 형식을 확인해 주세요.');
       return;
     }
 
@@ -524,7 +498,6 @@ export default function EventsTab() {
     const summaryParts = [
       `당첨 인원 ${count}명`,
       `보상 ${rewardSummary}`,
-      ...(rewardPins.length > 0 ? [`교환권 ${rewardPins.length}건`] : []),
       ...(rewardAttachmentIds.length > 0 ? [`기프티콘 사진 ${rewardAttachmentIds.length}장`] : []),
     ];
 
@@ -548,7 +521,6 @@ export default function EventsTab() {
       ...(needsCatalogId ? { rewardId: trimmedRewardId } : {}),
       ...(drawRewardKind === 'item' ? { rewardQty: drawRewardQty } : {}),
       ...(goldNum > 0 ? { gold: goldNum } : {}),
-      ...(rewardPins.length > 0 ? { rewardPins } : {}),
       ...(rewardAttachmentIds.length > 0 ? { rewardAttachmentIds } : {}),
       ...(expiresIso !== null ? { rewardExpiresAt: expiresIso } : {}),
       ...(drawMailTitle.trim() ? { mailTitle: drawMailTitle.trim() } : {}),
@@ -568,7 +540,6 @@ export default function EventsTab() {
         : '';
       const seedPart = outcome?.seed ? ` 시드 ${outcome.seed}` : '';
       setSelectedEventId(targetEvent.id);
-      setRevealedPinIds(new Set());
       setDrawAttachments([]);
       setDrawAttachError(null);
       setDrawTarget(null);
@@ -681,7 +652,7 @@ export default function EventsTab() {
                             size="xs"
                             variant={selected ? 'accent' : 'ghost'}
                             pressed={selected}
-                            onClick={() => { setSelectedEventId(ev.id); setRevealedPinIds(new Set()); }}
+                            onClick={() => setSelectedEventId(ev.id)}
                           >
                             당첨 내역
                           </Button>
@@ -747,16 +718,13 @@ export default function EventsTab() {
                   <th className="text-left">당첨자</th>
                   <th className="text-left">보상</th>
                   <th className="text-right">골드</th>
-                  <th className="text-left">교환권 번호</th>
                   <th className="text-left">기프티콘 사진</th>
                   <th className="text-left">시드</th>
                   <th className="text-left">추첨 시각 (KST)</th>
                 </tr>
               </thead>
               <tbody>
-                {draws.map((row, idx) => {
-                  const pinRevealed = revealedPinIds.has(row.id);
-                  return (
+                {draws.map((row, idx) => (
                     <tr key={row.id}>
                       <td className="whitespace-nowrap text-xs font-medium text-gold">{`${idx + 1}위`}</td>
                       <td className="text-xs">
@@ -773,22 +741,25 @@ export default function EventsTab() {
                       <td className="text-xs text-right whitespace-nowrap">
                         {row.gold > 0 ? fmtGold(row.gold) : '-'}
                       </td>
-                      <td className="text-xs">
-                        {row.rewardPin ? (
+                      <td className="text-xs whitespace-nowrap">
+                        {row.imageAttachment || row.rewardExpiresAt ? (
                           <div className="flex flex-col gap-0.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-xs text-text">
-                                {pinRevealed ? row.rewardPin : maskPin(row.rewardPin)}
-                              </span>
-                              <Button
-                                size="xs"
-                                variant="ghost"
-                                onClick={() => togglePinReveal(row.id)}
-                                aria-label={pinRevealed ? '교환권 번호 숨기기' : '교환권 번호 확인'}
-                              >
-                                {pinRevealed ? '숨기기' : '확인'}
-                              </Button>
-                            </div>
+                            {row.imageAttachment && (
+                              <div className="flex items-center gap-1.5">
+                                <img
+                                  src={`/api/admin/mail-attachments/${encodeURIComponent(row.imageAttachment.id)}`}
+                                  alt={row.imageAttachment.filename || '당첨 기프티콘 사진'}
+                                  className="h-9 w-9 shrink-0 border border-line bg-bg object-contain"
+                                />
+                                <Button
+                                  size="xs"
+                                  variant="ghost"
+                                  onClick={() => setPreviewAttachment(row.imageAttachment!)}
+                                >
+                                  보기
+                                </Button>
+                              </div>
+                            )}
                             {row.rewardExpiresAt && (
                               <span className="text-2xs text-text-dim">
                                 {`유효기간 ${fmtKstDateTime(row.rewardExpiresAt)}`}
@@ -799,31 +770,10 @@ export default function EventsTab() {
                           <span className="text-text-dim">-</span>
                         )}
                       </td>
-                      <td className="text-xs whitespace-nowrap">
-                        {row.imageAttachment ? (
-                          <div className="flex items-center gap-1.5">
-                            <img
-                              src={`/api/admin/mail-attachments/${encodeURIComponent(row.imageAttachment.id)}`}
-                              alt={row.imageAttachment.filename || '당첨 기프티콘 사진'}
-                              className="h-9 w-9 shrink-0 border border-line bg-bg object-contain"
-                            />
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              onClick={() => setPreviewAttachment(row.imageAttachment!)}
-                            >
-                              보기
-                            </Button>
-                          </div>
-                        ) : (
-                          <span className="text-text-dim">-</span>
-                        )}
-                      </td>
                       <td className="font-mono text-2xs text-text-dim whitespace-nowrap">{row.seed}</td>
                       <td className="text-2xs text-text-dim whitespace-nowrap">{fmtKstDateTime(row.createdAt)}</td>
                     </tr>
-                  );
-                })}
+                ))}
               </tbody>
             </DataTable>
           </AdminTableWrap>
@@ -1285,15 +1235,6 @@ export default function EventsTab() {
                 </Inset>
               )}
 
-              <Field label="교환권 번호" hint="줄바꿈으로 구분해 입력해요. 비워 두면 교환권 없이 추첨해요.">
-                <TextArea
-                  rows={3}
-                  value={drawPinsText}
-                  className="font-mono text-xs"
-                  onChange={e => { setDrawPinsText(e.target.value); setDrawFailure(null); }}
-                />
-              </Field>
-
               <Inset as="section" tone="deep" className="flex flex-col gap-2.5 p-3" aria-label="당첨자별 기프티콘 사진 첨부">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Subheading className="mb-0 text-text">기프티콘 사진 첨부 (선택, 당첨자 1:1)</Subheading>
@@ -1372,7 +1313,7 @@ export default function EventsTab() {
               </Inset>
 
               <AdminSplit variant="2">
-                <Field label="교환권 유효기간 (KST)" hint="비워 두면 지정하지 않아요.">
+                <Field label="기프티콘 유효기간 (KST)" hint="비워 두면 지정하지 않아요.">
                   <TextInput
                     type="datetime-local"
                     value={drawExpiresInput}

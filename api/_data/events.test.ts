@@ -5,6 +5,7 @@ import {
   parseEventCreateDraft,
   parseEventDrawInput,
   parseEventUpdateDraft,
+  resolveEventMailBody,
   trioTargetsOf,
 } from './events.js';
 
@@ -195,5 +196,24 @@ describe('parseEventDrawInput 추첨 보상 6종 검증', () => {
       rewardAttachmentIds: twenty,
     });
     expect(maxRes?.rewardAttachmentIds).toEqual(twenty);
+  });
+
+  it('resolveEventMailBody는 사진 첨부 여부와 유효기간, 커스텀 본문을 조합하며 구형 교환권 번호 문구를 넣지 않는다', () => {
+    const withPhoto = resolveEventMailBody({ title: '봄 삼총사' }, undefined, true, '2030-12-31');
+    expect(withPhoto).toBe(
+      '[봄 삼총사] 이벤트 당첨을 축하드립니다.\n유효기간: 2030-12-31\n첨부된 기프티콘 사진을 확인하거나 기기에 저장해 이용해 주세요. 사진이 타인에게 노출되지 않도록 주의해 주세요.',
+    );
+    expect(withPhoto).not.toContain('교환권 번호');
+
+    const withoutPhoto = resolveEventMailBody({ title: '봄 삼총사' }, undefined, false, null);
+    expect(withoutPhoto).toBe(
+      '[봄 삼총사] 이벤트 당첨을 축하드립니다.\n우편함에 지급된 당첨 보상을 확인해 주세요.',
+    );
+
+    const customWithAppend = resolveEventMailBody({ title: '봄 삼총사' }, '당첨을 축하해요!', true, '2030-12-31');
+    expect(customWithAppend).toBe('당첨을 축하해요!\n\n유효기간: 2030-12-31');
+
+    const customInline = resolveEventMailBody({ title: '봄 삼총사' }, '유효기간은 2030-12-31 까지예요.', true, '2030-12-31');
+    expect(customInline).toBe('유효기간은 2030-12-31 까지예요.');
   });
 });
