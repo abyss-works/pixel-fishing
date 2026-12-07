@@ -1170,7 +1170,6 @@ export function selectEventDrawView(
         subtext: w.score !== undefined ? `${formatCount(w.score)}점` : `${w.rank}위`,
         me: w.me,
       })),
-      ...(isSingle ? {} : { podium: board.podium }),
       myOutcome: {
         kind: outcomeKind,
         title: OUTCOME_COPY[outcomeKind].title,

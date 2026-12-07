@@ -435,6 +435,9 @@ describe('EventsModal', () => {
     expect(within(overlay).getByText('내캐릭터').className).toContain('text-accent');
     expect(within(overlay).getByText('나')).toBeInTheDocument();
     expect(within(overlay).getByText('다른당첨자').className).not.toContain('text-accent');
+    expect(within(overlay).queryByText('1등 당첨')).toBeNull();
+    expect(within(overlay).getAllByText('당첨')).toHaveLength(2);
+    expect(within(overlay).getAllByText('3종 완주')).toHaveLength(2);
 
     const myCard = screen.getByLabelText('내 참여 결과');
     expect(within(myCard).getByText('축하해요, 기쁜 결과를 낚았어요!')).toBeInTheDocument();
@@ -820,5 +823,39 @@ describe('EventsModal', () => {
     expect(within(myCard).queryByLabelText('첨부 기프티콘 사진')).toBeNull();
     expect(within(myCard).queryByRole('button', { name: /복사/ })).toBeNull();
     expect(myCard.querySelector('[aria-label*="바코드"]')).toBeNull();
+  });
+
+  it('복수 당첨자 행운왕 결과 오버레이는 등수 오표기 없이 당첨자 점수를 표시한다', async () => {
+    window.localStorage.setItem('pf-event-revealed-v1', JSON.stringify(['ev-draw']));
+    const endedDraw = { ...SAMPLE_SNAP.events[2], endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    apiMock.readEvents.mockResolvedValue({
+      ...SAMPLE_SNAP,
+      events: [endedDraw],
+      drawById: {
+        'ev-draw': {
+          ...SAMPLE_DRAW,
+          drawn: true,
+          drawnAt: NOW,
+          eligibleCount: 40,
+          won: false,
+          winners: [
+            { rank: 1, nickname: '운빨일등', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: false, score: 290 },
+            { rank: 2, nickname: '행운이등', look: { shirt: 1, pants: 1, hat: null, outfit: 'base', costume: null, boatSkin: null }, me: false, score: 240 },
+          ],
+        },
+      },
+    });
+    renderModal();
+
+    await waitFor(() => expect(screen.getByText('천하제일 행운왕')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /천하제일 행운왕/ }));
+    fireEvent.click(screen.getByRole('button', { name: '결과 확인' }));
+
+    const resultDialog = screen.getByRole('dialog', { name: '당첨자 발표' });
+    expect(within(resultDialog).queryByText('1등 당첨')).toBeNull();
+    expect(within(resultDialog).getByText('운빨일등')).toBeInTheDocument();
+    expect(within(resultDialog).getByText('290')).toBeInTheDocument();
+    expect(within(resultDialog).getByText('행운이등')).toBeInTheDocument();
+    expect(within(resultDialog).getByText('240')).toBeInTheDocument();
   });
 });

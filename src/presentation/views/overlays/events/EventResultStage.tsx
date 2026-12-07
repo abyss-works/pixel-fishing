@@ -22,7 +22,13 @@ function splitScoreUnit(text: string): { num: string; unit: string } | null {
   return m ? { num: m[1], unit: m[2] } : null;
 }
 
-function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
+function WinnerCardGrid({
+  catches,
+  scoreIcon = 'none',
+}: {
+  catches: readonly EventPullCatch[];
+  scoreIcon?: 'none' | 'clover';
+}) {
   if (catches.length === 0) {
     return <span className="text-xs text-text-dim">발표된 당첨자가 없어요.</span>;
   }
@@ -33,27 +39,48 @@ function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
       : 'grid-cols-3 mobile:grid-cols-1';
   return (
     <div className={cx('grid gap-2', colsClass)}>
-      {catches.map((c, idx) => (
-        <Inset
-          key={`${c.rank ?? idx}-${c.nickname}-${idx}`}
-          tone={c.me ? 'light' : 'base'}
-          border={c.me ? 'accent' : 'line'}
-          className="p-2.5 flex flex-col mobile:flex-row items-center gap-1.5 mobile:gap-2.5 text-center mobile:text-left"
-        >
-          <PersonSprite look={c.look} scale={2} ariaLabel={c.nickname} className="shrink-0" />
-          <div className="flex flex-col items-center mobile:items-start gap-0.5 min-w-0">
-            <div className="inline-flex items-center gap-1 flex-wrap justify-center mobile:justify-start">
-              <span className={cx('text-xs font-bold break-keep', c.me ? 'text-accent' : 'text-text')}>
-                {c.nickname}
-              </span>
-              {c.me && <Badge tone="accent" size="2xs">나</Badge>}
+      {catches.map((c, idx) => {
+        const showSubtext = Boolean(c.subtext && c.subtext !== c.badge);
+        const scoreParts = showSubtext && scoreIcon === 'clover' ? splitScoreUnit(c.subtext) : null;
+        return (
+          <Inset
+            key={`${c.rank ?? idx}-${c.nickname}-${idx}`}
+            tone={c.me ? 'light' : 'base'}
+            border={c.me ? 'accent' : 'line'}
+            className="p-2.5 flex flex-col mobile:flex-row items-center gap-1.5 mobile:gap-2.5 text-center mobile:text-left"
+          >
+            <PersonSprite look={c.look} scale={2} ariaLabel={c.nickname} className="shrink-0" />
+            <div className="flex flex-col items-center mobile:items-start gap-0.5 min-w-0">
+              <div className="inline-flex items-center gap-1 flex-wrap justify-center mobile:justify-start">
+                <span className={cx('text-xs font-bold break-keep', c.me ? 'text-accent' : 'text-text')}>
+                  {c.nickname}
+                </span>
+                {c.me && <Badge tone="accent" size="2xs">나</Badge>}
+              </div>
+              <div className="inline-flex items-baseline gap-1.5 flex-wrap justify-center mobile:justify-start text-2xs text-text-dim">
+                <span>{c.badge}</span>
+                {showSubtext && (
+                  scoreIcon === 'clover' ? (
+                    <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">
+                      <PixelIcon glyph="clover" size={11} className="text-gold shrink-0 self-center mr-0.5" />
+                      {scoreParts ? (
+                        <>
+                          <span className="pf-accent text-xs text-gold">{scoreParts.num}</span>
+                          <span className="text-2xs text-text-dim">{scoreParts.unit}</span>
+                        </>
+                      ) : (
+                        <span className="pf-accent text-xs text-gold">{c.subtext}</span>
+                      )}
+                    </span>
+                  ) : (
+                    <span>{c.subtext}</span>
+                  )
+                )}
+              </div>
             </div>
-            <span className="text-2xs text-text-dim">
-              {c.rank ? `${c.rank}등 당첨` : c.badge}
-            </span>
-          </div>
-        </Inset>
-      ))}
+          </Inset>
+        );
+      })}
     </div>
   );
 }
@@ -88,7 +115,6 @@ export default function EventResultStage({
     return (
       <EventPullReveal
         mode={stage.mode}
-        stageTitle={stage.stageTitle}
         promptText={stage.pullPrompt}
         catches={stage.catches}
         onComplete={handleComplete}
@@ -161,7 +187,7 @@ export default function EventResultStage({
           <span className="text-xs text-text-dim">발표된 당첨자가 없어요.</span>
         )
       ) : (
-        <WinnerCardGrid catches={stage.catches} />
+        <WinnerCardGrid catches={stage.catches} scoreIcon={stage.scoreIcon ?? 'none'} />
       )}
 
       <Inset

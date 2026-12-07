@@ -662,6 +662,8 @@ describe('events 모델 셀렉터', () => {
       },
     }, 'ev-draw')!;
     expect(multiDrawn.resultStage?.mode).toBe('multi-winner');
+    expect(multiDrawn.resultStage?.podium).toBeUndefined();
+    expect(multiDrawn.podium.map(p => p.place)).toEqual([2, 1, 3]);
     expect(multiDrawn.resultStage?.myOutcome).toMatchObject({
       kind: 'spectator',
       title: '참여 기록 없음',

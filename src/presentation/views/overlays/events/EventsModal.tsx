@@ -62,12 +62,16 @@ function LiveEventCard({ item, onSelect }: { item: EventListItemView; onSelect: 
         )}
       </div>
       <span className="ml-auto shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-gold whitespace-nowrap">
-        {inlineBadge && (
-          <Badge tone={inlineBadge.tone} size="2xs" inline>
-            {inlineBadge.label}
-          </Badge>
+        {(inlineBadge || item.remainingText) && (
+          <span className="flex items-center gap-1.5 mobile:flex-col mobile:items-end mobile:gap-0.5">
+            {inlineBadge && (
+              <Badge tone={inlineBadge.tone} size="2xs" inline>
+                {inlineBadge.label}
+              </Badge>
+            )}
+            {item.remainingText && <span>{item.remainingText}</span>}
+          </span>
         )}
-        {item.remainingText && <span>{item.remainingText}</span>}
         <PixelIcon glyph="caretRight" size={12} className="text-text-dim" />
       </span>
     </Frame>

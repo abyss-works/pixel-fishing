@@ -33,7 +33,7 @@ export function EventDepthHeader({
             <PixelIcon glyph="back" size={11} />
             목록
           </Button>
-          <span className="m-0 text-base font-bold text-text truncate">{title}</span>
+          <span className="text-base font-bold text-text truncate">{title}</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {badge}

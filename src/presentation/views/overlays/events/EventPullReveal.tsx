@@ -816,7 +816,6 @@ export default function EventPullReveal({
   onPullSfx,
 }: {
   mode: EventResultStageMode;
-  stageTitle?: string;
   promptText: string;
   catches: readonly EventPullCatch[];
   onComplete: () => void;
@@ -985,7 +984,7 @@ export default function EventPullReveal({
         />
       </div>
 
-      <div className="w-full max-w-[440px] min-h-[38px] flex flex-col justify-center gap-1">
+      <div className="w-full max-w-[440px] min-h-[44px] mobile:min-h-[56px] flex flex-col justify-center gap-1">
         {showGauge ? (
           <>
             <div className="flex items-center justify-between text-2xs">
@@ -1013,13 +1012,14 @@ export default function EventPullReveal({
         )}
       </div>
 
-      <div className="flex items-center justify-center gap-2 flex-wrap">
+      <div className="flex items-center justify-center gap-2 mobile:flex-col">
         <Button
           ref={buttonRef}
           variant="primary"
           disabled={isLocked}
           aria-busy={isLocked}
           onClick={handleTap}
+          className="min-w-[196px]"
         >
           <PixelIcon glyph="rod" size={14} />
           {primaryLabel}
