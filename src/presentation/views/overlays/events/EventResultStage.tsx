@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import {
   markEventResultRevealed,
   type EventPullCatch,
@@ -9,12 +9,18 @@ import { emitEventPullCue, type PullRevealSfxCue } from '../../../../features/so
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
+import Divider from '../../../ui/Divider';
 import Inset from '../../../ui/Inset';
-import Note from '../../../ui/Note';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
+import ProgressCount from '../../../ui/ProgressCount';
 import EventPullReveal from './EventPullReveal';
 import { EventPodium } from './eventParts';
+
+function splitScoreUnit(text: string): { num: string; unit: string } | null {
+  const m = /^([\d,]+)(.+)$/.exec(text.trim());
+  return m ? { num: m[1], unit: m[2] } : null;
+}
 
 function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
   if (catches.length === 0) {
@@ -30,8 +36,8 @@ function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
       {catches.map((c, idx) => (
         <Inset
           key={`${c.rank ?? idx}-${c.nickname}-${idx}`}
-          tone="light"
-          border={c.me ? 'accent' : 'gold'}
+          tone={c.me ? 'light' : 'base'}
+          border={c.me ? 'accent' : 'line'}
           className="p-2.5 flex flex-col mobile:flex-row items-center gap-1.5 mobile:gap-2.5 text-center mobile:text-left"
         >
           <PersonSprite look={c.look} scale={2} ariaLabel={c.nickname} className="shrink-0" />
@@ -43,7 +49,7 @@ function WinnerCardGrid({ catches }: { catches: readonly EventPullCatch[] }) {
               {c.me && <Badge tone="accent" size="2xs">나</Badge>}
             </div>
             <span className="text-2xs text-text-dim">
-              {c.badge} ({c.subtext})
+              {c.rank ? `${c.rank}등 당첨` : c.badge}
             </span>
           </div>
         </Inset>
@@ -92,125 +98,127 @@ export default function EventResultStage({
   }
 
   const soloCatch = stage.mode === 'single-winner' ? (stage.catches[0] ?? null) : null;
+  const soloScoreParts = soloCatch ? splitScoreUnit(soloCatch.subtext) : null;
   const my = stage.myOutcome;
 
   return (
     <div className="flex flex-col gap-2.5">
-      <Inset tone="base" className="p-3 flex flex-col gap-2.5" aria-label={stage.stageTitle}>
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-            <PixelIcon
-              glyph={stage.mode === 'single-winner' ? 'crown' : 'trophy'}
-              size={14}
-              className="text-gold shrink-0"
-            />
-            <span className="text-xs font-bold text-text">{stage.stageTitle}</span>
-            {stage.tieBadge && <Badge tone="gold" size="2xs">{stage.tieBadge}</Badge>}
-            {stage.participantSummary && (
-              <span className="text-2xs text-text-dim whitespace-nowrap">
-                {stage.participantSummary}
-              </span>
-            )}
-          </div>
-          {stage.catches.length > 0 && (
-            <Button size="xs" onClick={() => setReplaying(true)}>
-              <PixelIcon glyph="refresh" size={11} />
-              연출 다시 보기
-            </Button>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+          {stage.participantSummary && (
+            <span className="text-xs text-text-dim">{stage.participantSummary}</span>
+          )}
+          {stage.tieBadge ? (
+            <Badge tone="gold" size="2xs">{stage.tieBadge}</Badge>
+          ) : (
+            stage.mode === 'single-winner' && soloCatch ? (
+              <Badge tone="dim" size="2xs">단독 1위</Badge>
+            ) : null
           )}
         </div>
-
-        {stage.note && (
-          <Note size="xs" className="my-0">{stage.note}</Note>
+        {stage.catches.length > 0 && (
+          <Button size="xs" variant="ghost" onClick={() => setReplaying(true)}>
+            <PixelIcon glyph="refresh" size={11} />
+            연출 다시 보기
+          </Button>
         )}
+      </div>
 
-        {stage.mode === 'podium' ? (
-          stage.podium && <EventPodium podium={stage.podium} scoreIcon={stage.scoreIcon ?? 'none'} />
-        ) : stage.mode === 'single-winner' ? (
-          <div className="flex flex-col gap-2.5">
-            {soloCatch ? (
-              <Inset
-                tone="light"
-                border={soloCatch.me ? 'accent' : 'gold'}
-                className="p-3 flex items-center justify-center gap-3.5 flex-wrap"
-              >
-                <PersonSprite look={soloCatch.look} scale={3} ariaLabel={soloCatch.nickname} className="shrink-0" />
-                <div className="flex flex-col gap-1 text-left">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className={cx('text-sm font-bold', soloCatch.me ? 'text-accent' : 'text-gold')}>
-                      {soloCatch.nickname}
-                    </span>
-                    {soloCatch.me && <Badge tone="accent" size="2xs">나</Badge>}
-                    <Badge tone="gold" size="2xs">{soloCatch.badge}</Badge>
-                  </div>
-                  <span className="inline-flex items-center gap-1 pf-accent text-xs font-bold text-gold">
-                    {stage.scoreIcon === 'clover' && <PixelIcon glyph="clover" size={12} className="shrink-0" />}
-                    {soloCatch.subtext}
-                  </span>
-                </div>
-              </Inset>
-            ) : (
-              <span className="text-xs text-text-dim">발표된 당첨자가 없어요.</span>
-            )}
-            {stage.podium && <EventPodium podium={stage.podium} scoreIcon={stage.scoreIcon ?? 'none'} />}
-          </div>
+      {stage.mode === 'podium' ? (
+        stage.podium && <EventPodium podium={stage.podium} scoreIcon={stage.scoreIcon ?? 'none'} />
+      ) : stage.mode === 'single-winner' ? (
+        soloCatch ? (
+          <Inset
+            tone="light"
+            border="gold"
+            className="px-3.5 py-3.5 flex items-center justify-center gap-4 flex-wrap"
+          >
+            <PersonSprite look={soloCatch.look} scale={3} ariaLabel={soloCatch.nickname} className="shrink-0" />
+            <div className="flex flex-col gap-1 text-left">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <PixelIcon glyph="crown" size={13} className="text-gold shrink-0" />
+                <span className={cx('text-sm font-bold', soloCatch.me ? 'text-accent' : 'text-gold')}>
+                  {soloCatch.nickname}
+                </span>
+                {soloCatch.me && <Badge tone="accent" size="2xs">나</Badge>}
+              </div>
+              <span className="inline-flex items-baseline gap-0.5">
+                {stage.scoreIcon === 'clover' && (
+                  <PixelIcon glyph="clover" size={12} className="text-gold shrink-0 self-center mr-0.5" />
+                )}
+                {soloScoreParts ? (
+                  <>
+                    <span className="pf-accent text-sm text-gold">{soloScoreParts.num}</span>
+                    <span className="text-2xs text-text-dim">{soloScoreParts.unit}</span>
+                  </>
+                ) : (
+                  <span className="pf-accent text-sm text-gold">{soloCatch.subtext}</span>
+                )}
+              </span>
+            </div>
+          </Inset>
         ) : (
-          <div className="flex flex-col gap-2.5">
-            <WinnerCardGrid catches={stage.catches} />
-            {stage.podium && <EventPodium podium={stage.podium} scoreIcon={stage.scoreIcon ?? 'none'} />}
-          </div>
-        )}
-      </Inset>
+          <span className="text-xs text-text-dim">발표된 당첨자가 없어요.</span>
+        )
+      ) : (
+        <WinnerCardGrid catches={stage.catches} />
+      )}
 
       <Inset
         tone={my.kind === 'won' ? 'light' : 'deep'}
-        border={my.kind === 'won' ? 'gold' : my.kind === 'participated' ? 'line' : 'line-dim'}
-        className="p-3 flex flex-col gap-2.5"
+        border={my.kind === 'won' ? 'line' : 'line-dim'}
+        className="px-3 py-2.5 flex flex-col gap-2"
         aria-label="내 참여 결과"
       >
-        <div className="flex items-center gap-1.5">
-          {my.kind === 'won' && <PixelIcon glyph="trophy" size={15} className="text-gold shrink-0" />}
-          {my.kind === 'participated' && <PixelIcon glyph="fish" size={14} className="text-accent shrink-0" />}
-          <span
-            className={cx(
-              'text-sm font-bold break-keep',
-              my.kind === 'won'
-                ? 'text-gold'
-                : my.kind === 'participated'
-                  ? 'text-text'
-                  : 'text-text-dim',
-            )}
-          >
-            {my.title}
-          </span>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {my.kind === 'won' && <PixelIcon glyph="trophy" size={14} className="text-gold shrink-0" />}
+            {my.kind === 'participated' && <PixelIcon glyph="fish" size={14} className="text-accent shrink-0" />}
+            <span
+              className={cx(
+                'text-xs font-bold break-keep',
+                my.kind === 'won'
+                  ? 'text-gold'
+                  : my.kind === 'participated'
+                    ? 'text-text'
+                    : 'text-text-dim',
+              )}
+            >
+              {my.title}
+            </span>
+          </div>
+
+          {my.metrics.length > 0 && (
+            <div className="flex items-center gap-2.5 flex-wrap text-xs" aria-label="내 참여 기록">
+              {my.metrics.map((m, idx) => (
+                <Fragment key={m.label}>
+                  {idx > 0 && <Divider vertical className="h-3 self-center" />}
+                  <span className="inline-flex items-baseline gap-1">
+                    <span className="text-text-dim">{m.label}</span>
+                    <ProgressCount value={m.value} />
+                  </span>
+                </Fragment>
+              ))}
+            </div>
+          )}
         </div>
 
-        <p className="m-0 text-xs text-text-dim leading-relaxed break-keep">{my.body}</p>
-
-        {my.metrics.length > 0 && (
-          <div className="grid grid-cols-2 gap-1.5 mobile:grid-cols-1" aria-label="내 참여 기록">
-            {my.metrics.map(m => (
-              <Inset
-                key={m.label}
-                tone="deep"
-                className="px-2.5 py-1.5 flex items-center justify-between gap-2"
-              >
-                <span className="text-2xs text-text-dim">{m.label}</span>
-                <span className="text-xs font-bold text-gold tabular-nums">{m.value}</span>
-              </Inset>
-            ))}
-          </div>
+        {my.metrics.length === 0 && my.body && (
+          <p className="m-0 text-xs text-text-dim leading-relaxed break-keep">{my.body}</p>
         )}
 
-        {my.inGameRewardLabel && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Badge tone="gold" size="2xs">지급 보상</Badge>
-            <span className="text-xs font-bold text-text">{my.inGameRewardLabel}</span>
+        {(my.inGameRewardLabel || my.extraHint) && (
+          <div className="border-t border-line pt-2 flex items-center justify-between gap-2 flex-wrap">
+            {my.inGameRewardLabel && (
+              <div className="inline-flex items-baseline gap-1.5">
+                <span className="text-2xs text-text-dim">지급 보상</span>
+                <ProgressCount value={my.inGameRewardLabel} className="text-xs" />
+              </div>
+            )}
+            {my.extraHint && (
+              <span className="text-2xs text-text-dim break-keep">{my.extraHint}</span>
+            )}
           </div>
-        )}
-
-        {my.extraHint && (
-          <p className="m-0 text-2xs text-text-dim break-keep">{my.extraHint}</p>
         )}
       </Inset>
 
