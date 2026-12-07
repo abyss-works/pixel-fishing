@@ -28,6 +28,15 @@ export const NIGHT_HALF_STEPS = 24;
 /** 밤 전체 스텝 수 (22:00~06:00 총 48스텝) */
 export const NIGHT_TOTAL_STEPS = 48;
 
+/** 해 뜨는 게임 시각(06:00) — DAY_START_MIN 파생 */
+export const DAY_START_HOUR = (DAY_START_MIN / DAY_CYCLE_MIN) * 24;
+/** 해 지는 게임 시각(22:00) — NIGHT_START_MIN 파생 */
+export const NIGHT_START_HOUR = (NIGHT_START_MIN / DAY_CYCLE_MIN) * 24;
+/** 밤 깊이 정점 게임 시각(02:00) — NIGHT_PEAK_MIN 파생 */
+export const NIGHT_PEAK_HOUR = (NIGHT_PEAK_MIN / DAY_CYCLE_MIN) * 24;
+/** 낮 기본 대표 게임 시각(12:00) — 강제 낮 전환·기본 폴백용 */
+export const DAY_DEFAULT_HOUR = 12;
+
 const DAY_START_STEP = (DAY_START_MIN * 60) / CLOCK_STEP_SEC;     // 36 (06:00)
 const NIGHT_START_STEP = (NIGHT_START_MIN * 60) / CLOCK_STEP_SEC; // 132 (22:00)
 const NIGHT_OFFSET_STEPS = NIGHT_HALF_STEPS - (NIGHT_PEAK_MIN * 60) / CLOCK_STEP_SEC; // 12 (22:00→00:00 스텝)
@@ -55,6 +64,11 @@ export function isNight(nowIso: string): boolean {
 
 export function dayPhase(nowIso: string): DayPhase {
   return isNight(nowIso) ? 'night' : 'day';
+}
+
+/** 낮/밤 단계에 대응하는 대표 게임 시각(0~24). 강제 전환·폴백의 단일 근원이다 */
+export function defaultHourForPhase(phase: DayPhase): number {
+  return phase === 'night' ? NIGHT_PEAK_HOUR : DAY_DEFAULT_HOUR;
 }
 
 /** 게임 시각(0~24시 미만, 소수) — 스텝당 10게임분(하루 144스텝 = 게임 24시간).
@@ -179,6 +193,20 @@ export function nightDepth(nowIso: string): number {
   if (step >= DAY_START_STEP && step < NIGHT_START_STEP) return 0;
   const k = step >= NIGHT_START_STEP ? step - NIGHT_START_STEP : step + NIGHT_OFFSET_STEPS;
   return nightDepthOfStep(k);
+}
+
+/** 게임 시각(0~24, 순환)의 밤 깊이(0~1). 낮[06:00, 22:00)은 0, 밤[22:00, 06:00)은 02:00을 정점 1로 대칭 전이한다 */
+export function nightDepthAtHour(hour: number): number {
+  if (!Number.isFinite(hour)) return 0;
+  const h = ((hour % 24) + 24) % 24;
+  if (h >= DAY_START_HOUR && h < NIGHT_START_HOUR) return 0;
+  const nightSpan = 24 - NIGHT_START_HOUR + DAY_START_HOUR;
+  const halfSpan = nightSpan / 2;
+  const elapsed = h >= NIGHT_START_HOUR ? h - NIGHT_START_HOUR : (24 - NIGHT_START_HOUR) + h;
+  const raw = elapsed <= halfSpan
+    ? elapsed / halfSpan
+    : (nightSpan - elapsed) / halfSpan;
+  return Math.max(0, Math.min(1, raw));
 }
 
 /** 어둠 강도 0~1 — 밤 깊이(nightDepth)와 연동되는 UI 연출용 지표 */

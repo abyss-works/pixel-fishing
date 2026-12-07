@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FIELD_BOAT_DECK_COL, FIELD_BOAT_FEET, FIELD_BOAT_H, FIELD_BOAT_W, FIELD_BOAT_WATERLINE } from '../../../content/sprites/fieldBoatSprites';
-import { fieldBoatHand, fieldBoatLayout, nameplateLayout, PERSON_TOP } from './fieldBoat';
+import { fieldBoatHand, fieldBoatLayout, nameplateLayout, PERSON_TOP, stepWakeTrail, WAKE_LIFETIME_S, WAKE_MAX_PARTICLES } from './fieldBoat';
 
 describe('fieldBoatLayout 필드 배 배치', () => {
   it('배 그림은 흘수선이 수면(y)에 오고 가운데가 x에 온다', () => {
@@ -88,5 +88,39 @@ describe('nameplateLayout 이름표 줄 배치', () => {
 
   it('길드가 있으면 길드 줄이 이름표 자리, 닉네임은 8 위, 말풍선은 18 위다', () => {
     expect(nameplateLayout(50, true)).toEqual({ nickY: 42, guildY: 50, bubbleY: 32 });
+  });
+});
+
+describe('배 좌우 방향 대칭과 항적 버퍼', () => {
+  it('facing=1일 때 fieldBoatLayout과 fieldBoatHand가 배 중심 X 기준 정확히 좌우 대칭이다', () => {
+    const cx = 100;
+    for (let tier = 1; tier <= 10; tier++) {
+      const left = fieldBoatLayout(tier, cx, 80, 0, null, -1);
+      const right = fieldBoatLayout(tier, cx, 80, 0, null, 1);
+      const handL = fieldBoatHand(left);
+      const handR = fieldBoatHand(right);
+      expect(handL.x + handR.x, `tier=${tier}`).toBe(cx * 2);
+      expect(handL.y, `tier=${tier}`).toBe(handR.y);
+    }
+    const skinL = fieldBoatHand(fieldBoatLayout(8, cx, 80, 0, 'angler-raft', -1));
+    const skinR = fieldBoatHand(fieldBoatLayout(8, cx, 80, 0, 'angler-raft', 1));
+    expect(skinL.x + skinR.x).toBe(cx * 2);
+  });
+
+  it('stepWakeTrail은 최대 14개 상한을 유지하고 수명(0.9s)이 지난 입자를 제거한다', () => {
+    let trail = [] as ReturnType<typeof stepWakeTrail>['trail'];
+    let accum = 0.09;
+    // 25회 연속 이동 스텝(각 0.05s = 총 1.25s) — 상한 14개를 넘지 않는다
+    for (let i = 0; i < 25; i++) {
+      const res = stepWakeTrail(trail, accum, { x: 100 + i * 4, y: 80, facing: 1, moving: true, dt: 0.05 });
+      trail = res.trail;
+      accum = res.accum;
+      expect(trail.length).toBeLessThanOrEqual(WAKE_MAX_PARTICLES);
+    }
+    expect(trail.length).toBeGreaterThan(0);
+
+    // 정지 상태에서 수명(0.9s)을 넘기면 모든 항적이 만료된다
+    const expired = stepWakeTrail(trail, accum, { x: 200, y: 80, facing: 1, moving: false, dt: WAKE_LIFETIME_S + 0.05 });
+    expect(expired.trail).toHaveLength(0);
   });
 });

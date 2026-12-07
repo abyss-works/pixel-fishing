@@ -116,4 +116,13 @@ describe('필드 배 레이어 그리기', () => {
       expect(s.opts?.outline).toBeUndefined();
     }
   });
+
+  it('우측 이동(facing=1, moving=true) 프레임에서도 상부 → 사람 → 하부 순서를 유지하며 오류 없이 그린다', () => {
+    log.length = 0;
+    drawBoat(makeCtx(), 100, 120, 0.8, undefined, 6, 1, true);
+    const sprites = log.filter(o => o.kind === 'sprite');
+    expect(sprites).toHaveLength(2);
+    expect(sprites[0].sprite).toBe(FIELD_BOAT_UPPER_SPRITES[6]);
+    expect(sprites[1].sprite).toBe(FIELD_BOAT_LOWER_SPRITES[6]);
+  });
 });

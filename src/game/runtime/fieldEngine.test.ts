@@ -1628,3 +1628,215 @@ describe('GameFieldEngine 파워 미달 알림과 스냅샷', () => {
     engine.dispose();
   });
 });
+
+describe('GameFieldEngine 배 방향·이동·항적·포획 목표', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  const lastRenderView = () => vi.mocked(renderRegion).mock.calls.at(-1)?.[2];
+
+  const withOpenWrapPack = (run: (id: keyof typeof REGION_PACKS, w: number) => void) => {
+    const id = '__test_open_wrap__' as unknown as keyof typeof REGION_PACKS;
+    const map = compileMap(8, 11, { '.': { water: true } }, Array.from({ length: 24 }, () => '.'.repeat(40)));
+    const bounds = mapBounds(map); // w=320, h=264
+    REGION_PACKS[id] = {
+      ...WORLD,
+      id,
+      bounds,
+      map,
+      wrapX: true,
+      triggers: [],
+      buildings: [],
+      decks: [],
+      spawn: { x: 160, y: 120 },
+    };
+    try { run(id, bounds.w); } finally { delete (REGION_PACKS as Record<string, RegionPack>)[id]; }
+  };
+
+  const makeEngine = (
+    region: keyof typeof REGION_PACKS,
+    game = { ...newState(), boat: 5, rod: 10 },
+    schools: { id: string; spot: 'pond'; x: number; y: number }[] = [],
+    initialPos?: { x: number; y: number },
+  ) => {
+    const engine = new GameFieldEngine(region, game, schools, initialPos);
+    const events: FieldEvent[] = [];
+    engine.updateContext(game, false, {
+      dispatch: () => ({
+        status: 'ok',
+        result: {
+          type: 'catch',
+          uid: 'c1',
+          fishId: 'goldfish',
+          info: { form: 'normal', isNew: false, cm: 12, kg: 0.2, price: 10 },
+          isPersonalBest: false,
+        },
+      }) as never,
+      onEvent: event => { events.push(event); },
+      onScene: noop,
+    });
+    const frame = (now: number, last: number) =>
+      (engine as unknown as { updateFrame(c: unknown, n: number, l: number): boolean }).updateFrame(ctx, now, last);
+    return { engine, events, frame };
+  };
+
+  it('0.05 임계값 이하 이동은 정지로, 초과 이동은 이동 중과 방향으로 판정한다', () => {
+    withOpenWrapPack(id => {
+      const { engine, frame } = makeEngine(id);
+      // 초기 방향은 -1, 정지 상태
+      frame(1000, 950);
+      expect(lastRenderView()?.boatFacing).toBe(-1);
+      expect(lastRenderView()?.boatMoving).toBe(false);
+
+      // 아주 미세한 dt(0.1ms -> ~0.008px <= 0.05)는 정지로 취급하고 기존 방향 유지
+      engine.handleKeyDown('ArrowRight', noop);
+      frame(1000.1, 1000);
+      expect(lastRenderView()?.boatMoving).toBe(false);
+      expect(lastRenderView()?.boatFacing).toBe(-1);
+
+      // 충분한 이동(dt=50ms -> >0.05px)은 moving=true, facing=1
+      frame(1050.1, 1000.1);
+      expect(lastRenderView()?.boatMoving).toBe(true);
+      expect(lastRenderView()?.boatFacing).toBe(1);
+
+      // 왼쪽 이동 시 facing=-1
+      engine.releaseKey('ArrowRight');
+      engine.handleKeyDown('ArrowLeft', noop);
+      frame(1100.1, 1050.1);
+      expect(lastRenderView()?.boatMoving).toBe(true);
+      expect(lastRenderView()?.boatFacing).toBe(-1);
+
+      engine.dispose();
+    });
+  });
+
+  it('수직 이동(dx === 0, dy !== 0) 중에는 기존 facing을 유지한다', () => {
+    withOpenWrapPack(id => {
+      const { engine, frame } = makeEngine(id);
+      engine.handleKeyDown('ArrowRight', noop);
+      frame(1050, 1000);
+      expect(lastRenderView()?.boatFacing).toBe(1);
+
+      engine.releaseKey('ArrowRight');
+      engine.handleKeyDown('ArrowDown', noop);
+      frame(1100, 1050);
+      expect(lastRenderView()?.boatMoving).toBe(true);
+      expect(lastRenderView()?.boatFacing).toBe(1);
+
+      engine.releaseKey('ArrowDown');
+      engine.handleKeyDown('ArrowUp', noop);
+      frame(1150, 1100);
+      expect(lastRenderView()?.boatMoving).toBe(true);
+      expect(lastRenderView()?.boatFacing).toBe(1);
+
+      engine.dispose();
+    });
+  });
+
+  it('동서 경계(wrapX)를 횡단할 때 래핑된 dx로 올바른 facing을 유지한다', () => {
+    withOpenWrapPack((id, W) => {
+      // 서쪽 경계(x=1)에서 왼쪽 이동 -> x가 W 근처로 래핑되지만 wrappedDx < 0 이므로 facing=-1
+      const west = makeEngine(id, { ...newState(), boat: 5 }, [], { x: 1, y: 120 });
+      west.engine.handleKeyDown('ArrowRight', noop);
+      west.frame(1050, 1000);
+      expect(lastRenderView()?.boatFacing).toBe(1);
+
+      west.engine.placePlayer({ x: 1, y: 120 });
+      west.engine.releaseKey('ArrowRight');
+      west.engine.handleKeyDown('ArrowLeft', noop);
+      west.frame(1100, 1050);
+      expect(west.engine.getPosition().x).toBeGreaterThan(W - 40);
+      expect(lastRenderView()?.boatMoving).toBe(true);
+      expect(lastRenderView()?.boatFacing).toBe(-1);
+      west.engine.dispose();
+
+      // 동쪽 경계(x=W-1)에서 오른쪽 이동 -> x가 0 근처로 래핑되지만 wrappedDx > 0 이므로 facing=1
+      const east = makeEngine(id, { ...newState(), boat: 5 }, [], { x: W - 1, y: 120 });
+      east.engine.handleKeyDown('ArrowRight', noop);
+      east.frame(1050, 1000);
+      expect(east.engine.getPosition().x).toBeLessThan(40);
+      expect(lastRenderView()?.boatMoving).toBe(true);
+      expect(lastRenderView()?.boatFacing).toBe(1);
+      east.engine.dispose();
+    });
+  });
+
+  it('이동 중 선미 항적(wakeTrail)을 생성하고 정지 후 수명이 지나면 비워진다', () => {
+    withOpenWrapPack(id => {
+      const { engine, frame } = makeEngine(id);
+      engine.handleKeyDown('ArrowRight', noop);
+      let now = 1000;
+      for (let i = 0; i < 6; i++) {
+        frame(now + 50, now);
+        now += 50;
+      }
+      expect((lastRenderView()?.wakeTrail?.length ?? 0)).toBeGreaterThan(0);
+
+      // 정지 후 1.2초(WAKE_LIFETIME_S=0.9s 초과) 경과 시 항적 비워짐
+      engine.releaseKey('ArrowRight');
+      for (let i = 0; i < 24; i++) {
+        frame(now + 50, now);
+        now += 50;
+      }
+      expect(lastRenderView()?.boatMoving).toBe(false);
+      expect(lastRenderView()?.wakeTrail).toEqual([]);
+      engine.dispose();
+    });
+  });
+
+  it('facing(-1 vs 1)에 따라 포획 점프 목표(fieldBoatHand) 좌표가 좌우 반전된다', () => {
+    vi.useFakeTimers();
+    withOpenWrapPack(id => {
+      const game = { ...newState(), boat: 5, rod: 10 };
+      const school = { id: 's-1', spot: 'pond' as const, x: 160, y: 120 };
+      const { engine, events, frame } = makeEngine(id, game, [school], { x: 160, y: 120 });
+
+      const catchOnce = () => {
+        engine.action(); // idle -> wait
+        vi.advanceTimersByTime(60_000); // wait -> bite
+        if (engine.getSnapshot().phase === 'bite') engine.action(); // bite -> catch
+        const ev = [...events].reverse().find(e => e.type === 'catch');
+        engine.cancelFishing();
+        return ev?.type === 'catch' ? ev.jump.to : null;
+      };
+
+      // 기본 facing=-1
+      const posLeft = engine.getPosition();
+      const toLeft = catchOnce();
+      expect(toLeft).toEqual(fieldBoatHand(fieldBoatLayout(game.boat, posLeft.x, posLeft.y, 0, game.look.boatSkin, -1)));
+
+      // 오른쪽 이동으로 facing=1 전환 후 같은 어군 범위에서 포획
+      engine.handleKeyDown('ArrowRight', noop);
+      frame(1050, 1000);
+      engine.releaseKey('ArrowRight');
+      expect(lastRenderView()?.boatFacing).toBe(1);
+
+      const posRight = engine.getPosition();
+      const toRight = catchOnce();
+      expect(toRight).toEqual(fieldBoatHand(fieldBoatLayout(game.boat, posRight.x, posRight.y, 0, game.look.boatSkin, 1)));
+      expect(toRight?.x).not.toBe(
+        fieldBoatHand(fieldBoatLayout(game.boat, posRight.x, posRight.y, 0, game.look.boatSkin, -1)).x,
+      );
+
+      engine.dispose();
+    });
+    vi.useRealTimers();
+  });
+
+  it('setGameHour로 설정한 게임 시각은 이후 gameHour 없는 updateContext 호출에서도 유지된다', () => {
+    withOpenWrapPack(id => {
+      const { engine, frame } = makeEngine(id);
+      engine.setGameHour(20.5);
+      frame(1050, 1000);
+      expect(lastRenderView()?.gameHour).toBe(20.5);
+
+      engine.updateContext({ ...newState(), gold: 123 }, false, {
+        dispatch: () => ({ status: 'rejected', error: 'bad-request' }),
+        onEvent: noop,
+        onScene: noop,
+      });
+      frame(1100, 1050);
+      expect(lastRenderView()?.gameHour).toBe(20.5);
+      engine.dispose();
+    });
+  });
+});
