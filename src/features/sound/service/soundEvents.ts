@@ -75,6 +75,43 @@ export function emitEventSettleSound(): boolean {
   return playSfx('eventSettle');
 }
 
+export type PullRevealSfxCue =
+  | 'hook'
+  | 'reel1'
+  | 'reel2'
+  | 'reel3'
+  | 'reel4'
+  | 'preCrown'
+  | 'splash'
+  | 'epic'
+  | 'legend'
+  | 'settle';
+
+export function emitEventPullCue(cue: PullRevealSfxCue): boolean {
+  switch (cue) {
+    case 'hook':
+      return playSfx('hitPerfect');
+    case 'reel1':
+      return playSfx('namedHit', 1);
+    case 'reel2':
+      return playSfx('namedHit', 2);
+    case 'reel3':
+      return playSfx('namedHit', 3);
+    case 'reel4':
+      return playSfx('namedHit', 4);
+    case 'preCrown':
+      return playSfx('namedHit', 5);
+    case 'splash':
+      return playSfx('catchSplash');
+    case 'epic':
+      return playSfx('catchEpic');
+    case 'legend':
+      return playSfx('catchLegend');
+    case 'settle':
+      return playSfx('eventSettle');
+  }
+}
+
 export function emitButtonClickSound(): boolean {
   return playSfx('buttonClick');
 }

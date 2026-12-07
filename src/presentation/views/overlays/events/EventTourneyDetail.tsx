@@ -5,6 +5,7 @@ import {
   EVENT_SCORE_TIERS,
 } from '../../../../features/events/model/events';
 import type { EventChampionshipView, EventDexEntryView } from '../../../../features/events/model/events';
+import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import type { FormId } from '../../../../game/content/fish';
 import { DEFAULT_LOOK } from '../../../../game/content/wardrobe';
 import Badge from '../../../ui/Badge';
@@ -22,7 +23,7 @@ import FishSprite from '../../../ui/fish/FishSprite';
 import { DIM_CARD, RARITY_CARD, RarityDot, RarityText } from '../../../ui/fish/RarityTag';
 import { fmtGold, fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
-import EventResultStage from './EventResultStage';
+import EventResultOverlay, { EventResultButton, useEventResultOverlay } from './EventResultOverlay';
 import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
 type TourneyTab = 'rank' | 'settle' | 'dex';
@@ -52,26 +53,13 @@ function TourneySpecBox() {
   );
 }
 
-function TourneyRankTab({
-  view,
-  onPullSfx,
-}: {
-  view: EventChampionshipView;
-  onPullSfx?: () => void;
-}) {
-  if (view.resultStage) {
-    return (
-      <EventResultStage stage={view.resultStage} onPullSfx={onPullSfx}>
-        <EventRankRows rows={view.rows} myRow={view.myRow} />
-        <TourneySpecBox />
-      </EventResultStage>
-    );
-  }
-
+function TourneyRankTab({ view }: { view: EventChampionshipView }) {
   return (
     <div className="flex flex-col gap-2.5">
       <Note size="xs" className="my-0">
-        모두 같은 표준 장비로 낚은 누적 점수로 순위를 겨뤄요.
+        {view.status === 'ended'
+          ? '이번 회차 최종 순위가 확정됐어요. 오른쪽 위 결과 확인 버튼에서 시상대 발표를 다시 볼 수 있어요.'
+          : '모두 같은 표준 장비로 낚은 누적 점수로 순위를 겨뤄요.'}
       </Note>
       <EventPodium podium={view.podium} />
       <EventRankRows rows={view.rows} myRow={view.myRow} />
@@ -282,6 +270,7 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
 export default function EventTourneyDetail({
   view,
   busy,
+  dialogHost,
   onEnterZone,
   onLeaveZone,
   onSettle,
@@ -290,18 +279,30 @@ export default function EventTourneyDetail({
 }: {
   view: EventChampionshipView;
   busy: boolean;
+  dialogHost?: HTMLElement | null;
   onEnterZone: () => void;
   onLeaveZone: () => void;
   onSettle: () => void;
-  onPullSfx?: () => void;
+  onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<TourneyTab>('rank');
+  const { open, openOverlay, closeOverlay, revealed } = useEventResultOverlay(view.resultStage);
+
+  const resultBtn = view.resultStage
+    ? <EventResultButton revealed={revealed} onClick={openOverlay} />
+    : null;
+
   const headerAction = view.status === 'ended'
-    ? (view.inEventZone ? (
-        <Button variant="primary" size="sm" disabled={busy} onClick={onLeaveZone}>
-          나가기
-        </Button>
+    ? (resultBtn || view.inEventZone ? (
+        <div className="flex items-center gap-1.5">
+          {resultBtn}
+          {view.inEventZone && (
+            <Button variant="primary" size="sm" disabled={busy} onClick={onLeaveZone}>
+              나가기
+            </Button>
+          )}
+        </div>
       ) : undefined)
     : (
       <div className="flex items-center gap-2">
@@ -335,10 +336,18 @@ export default function EventTourneyDetail({
       />
 
       <div className={`flex-1 min-h-0 flex flex-col gap-2.5 pr-1 ${SCROLL_Y}`}>
-        {tab === 'rank' && <TourneyRankTab view={view} onPullSfx={onPullSfx} />}
+        {tab === 'rank' && <TourneyRankTab view={view} />}
         {tab === 'settle' && <TourneySettleTab view={view} busy={busy} onSettle={onSettle} />}
         {tab === 'dex' && <TourneyDexTab view={view} />}
       </div>
+
+      <EventResultOverlay
+        open={open}
+        stage={view.resultStage}
+        dialogHost={dialogHost}
+        onClose={closeOverlay}
+        onPullSfx={onPullSfx}
+      />
     </div>
   );
 }

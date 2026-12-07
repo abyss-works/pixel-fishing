@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useReducedMotion } from '../../../../features/display/service/reducedMotion';
+import {
+  MASH_BREAK_HOLD_SEC,
+  applyMashTap,
+  createMashState,
+  mashSfxCueForGauge,
+  stepMashState,
+  type MashPhase,
+  type MashState,
+} from '../../../../features/events/model/eventPullMash';
 import type { EventPullCatch, EventResultStageMode } from '../../../../features/events/model/events';
+import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import { drawPerson } from '../../../../game/rendering/pixel/sprites/actors';
+import { useMobileLayout } from '../../../layouts/useMobileLayout';
 import Button from '../../../ui/Button';
+import { cx } from '../../../ui/cx';
+import { HOTKEY_TIER, hasModifier, useKeyScope } from '../../../ui/hotkeys';
 import Inset from '../../../ui/Inset';
 import PixelIcon from '../../../ui/PixelIcon';
 
@@ -12,8 +24,21 @@ const PX = 2;
 const WATER_Y = 74;
 const BOBBER_X = 110;
 const MAX_CANVAS_CATCHES = 5;
-const PULL_DURATION_SINGLE_MS = 1650;
-const PULL_DURATION_MULTI_MS = 2200;
+
+const HOOK_END_SEC = 0.55;
+const PRE_CROWN_DURATION_SEC = 0.65;
+
+const PULL_TIMING: Record<
+  EventResultStageMode,
+  { readonly totalSec: number; readonly reelEndSec: number; readonly holdStartSec: number }
+> = {
+  'single-winner': { totalSec: 3.6, reelEndSec: 1.6, holdStartSec: 2.25 },
+  'multi-winner': { totalSec: 5.0, reelEndSec: 1.5, holdStartSec: 3.6 },
+  podium: { totalSec: 5.3, reelEndSec: 1.55, holdStartSec: 3.95 },
+};
+
+const REEL_CUES: readonly PullRevealSfxCue[] = ['reel1', 'reel2', 'reel3', 'reel4'];
+const CONFETTI_COLORS = ['#ffd54f', '#4fc3f7', '#f472b6', '#f2f7fb', '#fb923c'] as const;
 
 interface StarSpec {
   readonly x: number;
@@ -64,13 +89,25 @@ interface PullSlot {
   readonly item: EventPullCatch;
   readonly x: number;
   readonly landY: number;
-  readonly start: number;
-  readonly dur: number;
+  readonly startSec: number;
+  readonly durSec: number;
   readonly pedH: number;
   readonly pedW: number;
+  readonly cue: PullRevealSfxCue;
   readonly rankText?: string;
   readonly trophy?: boolean;
   readonly crownBeam?: boolean;
+}
+
+interface PullPlan {
+  readonly totalSec: number;
+  readonly reelEndSec: number;
+  readonly holdStartSec: number;
+  readonly preCrownStartSec: number | null;
+  readonly preCrownEndSec: number | null;
+  readonly preCrownX: number;
+  readonly flashPeakSec: number | null;
+  readonly slots: readonly PullSlot[];
 }
 
 function fillPx(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
@@ -199,22 +236,79 @@ function drawNightSea(ctx: CanvasRenderingContext2D, elapsedSec: number) {
 
 function drawSplash(ctx: CanvasRenderingContext2D, cx: number, cy: number, t: number) {
   for (const d of SPLASH_DROPS) {
-    const dx = cx + d[0] * t;
-    const dy = cy + d[1] * t + 52 * t * t;
+    const dx = Math.round(cx + d[0] * t);
+    const dy = Math.round(cy + d[1] * t + 52 * t * t);
     if (dy <= cy + 4 && dy >= 4) {
       fillPx(ctx, dx, dy, d[3], d[3], d[2]);
     }
   }
 }
 
+function drawWaterBubbles(ctx: CanvasRenderingContext2D, cx: number, t: number, golden: boolean, intensity: number) {
+  const count = golden ? 12 : 8;
+  for (let b = 0; b < count; b++) {
+    const spread = golden ? 10 + intensity * 12 : 14;
+    const bx = Math.round(cx + Math.sin(b * 1.4 + t * (golden ? 14 : 10)) * spread);
+    const rise = Math.round(((t * (golden ? 36 : 24) + b * 5) % (golden ? 18 : 10)) * (golden ? 0.5 + intensity : 1));
+    const by = WATER_Y + 2 - rise;
+    const color = golden
+      ? (b % 2 === 0 ? '#ffd54f' : '#f2f7fb')
+      : (b % 2 === 0 ? '#f2f7fb' : '#4fc3f7');
+    fillPx(ctx, bx, by, 2, 2, color);
+  }
+}
+
+function drawQuestionSilhouette(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  y: number,
+  golden: boolean,
+) {
+  const sx = Math.round(cx);
+  const sy = Math.round(y);
+  fillPx(ctx, sx - 10, sy, 20, 10, '#071426');
+  fillPx(ctx, sx - 8, sy - 2, 16, 2, golden ? '#5c4714' : '#14375c');
+  fillPx(ctx, sx - 8, sy + 10, 16, 1, golden ? '#ffd54f' : '#2d6ea3');
+  ctx.save();
+  ctx.font = 'bold 16px "Noto Sans KR", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#07111f';
+  ctx.fillText('?', sx * PX + 1, (sy + 5) * PX + 1);
+  ctx.fillStyle = golden ? '#ffd54f' : '#4fc3f7';
+  ctx.fillText('?', sx * PX, (sy + 5) * PX);
+  ctx.restore();
+}
+
 function drawGoldSparks(ctx: CanvasRenderingContext2D, cx: number, cy: number, t: number) {
   for (const s of GOLD_SPARKS) {
-    const sx = cx + s[0] * t;
-    const sy = cy + s[1] * t + 18 * t * t;
+    const sx = Math.round(cx + s[0] * t);
+    const sy = Math.round(cy + s[1] * t + 18 * t * t);
     if (sx > 2 && sx < LOGICAL_W - 4 && sy > 2 && sy < LOGICAL_H - 4) {
       fillPx(ctx, sx, sy, s[3], s[3], s[2]);
     }
   }
+}
+
+function drawConfetti(ctx: CanvasRenderingContext2D, holdElapsedSec: number) {
+  const count = 26;
+  for (let i = 0; i < count; i++) {
+    const sx = ((i * 29 + 17) % (LOGICAL_W - 20)) + 10;
+    const speed = 18 + (i % 5) * 6;
+    const sy = Math.round(((holdElapsedSec * speed + i * 19) % 88) + 6);
+    const drift = Math.round(Math.sin(holdElapsedSec * 3.2 + i) * 3);
+    fillPx(ctx, sx + drift, sy, 2, 2, CONFETTI_COLORS[i % CONFETTI_COLORS.length]);
+  }
+}
+
+function drawGoldPillar(ctx: CanvasRenderingContext2D, cx: number, bottomY: number, alpha: number) {
+  if (alpha <= 0) return;
+  const outer = Math.min(0.48, alpha);
+  const inner = Math.min(0.55, alpha * 1.15);
+  ctx.fillStyle = `rgba(255, 213, 79, ${outer.toFixed(2)})`;
+  ctx.fillRect(Math.round(cx - 15) * PX, 0, 30 * PX, Math.round(bottomY) * PX);
+  ctx.fillStyle = `rgba(255, 243, 196, ${inner.toFixed(2)})`;
+  ctx.fillRect(Math.round(cx - 7) * PX, 0, 14 * PX, Math.round(bottomY) * PX);
 }
 
 function drawPixelBubble(ctx: CanvasRenderingContext2D, cx: number, topY: number, text: string) {
@@ -233,7 +327,7 @@ function drawPixelBubble(ctx: CanvasRenderingContext2D, cx: number, topY: number
   ctx.font = 'bold 16px "Noto Sans KR", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, cx * PX, (by + bh / 2) * PX + 1);
+  ctx.fillText(text, Math.round(cx) * PX, Math.round(by + bh / 2) * PX + 1);
   ctx.restore();
 }
 
@@ -253,7 +347,7 @@ function drawNamePlate(ctx: CanvasRenderingContext2D, cx: number, y: number, lab
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const maxChars = bw >= 52 ? 6 : bw >= 42 ? 5 : 4;
-  ctx.fillText(clipText(label, maxChars), cx * PX, (y + 5.5) * PX + 0.5);
+  ctx.fillText(clipText(label, maxChars), Math.round(cx) * PX, Math.round(y + 5.5) * PX);
   ctx.restore();
 }
 
@@ -269,7 +363,7 @@ function drawOverflowBadge(ctx: CanvasRenderingContext2D, extraCount: number) {
   ctx.font = 'bold 13px "Noto Sans KR", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`+${extraCount}명`, (bx + bw / 2) * PX, (by + bh / 2) * PX + 0.5);
+  ctx.fillText(`+${extraCount}명`, Math.round(bx + bw / 2) * PX, Math.round(by + bh / 2) * PX);
   ctx.restore();
 }
 
@@ -280,22 +374,44 @@ function drawMiniTrophy(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
   fillPx(ctx, cx - 3, cy + 2, 6, 1, '#ffd54f');
 }
 
-function buildPullSlots(mode: EventResultStageMode, catches: readonly EventPullCatch[]): PullSlot[] {
-  if (catches.length === 0) return [];
-  if (mode === 'single-winner') {
-    return [{
-      item: catches[0],
-      x: 110,
-      landY: 62,
-      start: 0.16,
-      dur: 0.50,
-      pedH: 16,
-      pedW: 68,
-      crownBeam: true,
-    }];
+function buildPullPlan(mode: EventResultStageMode, catches: readonly EventPullCatch[]): PullPlan {
+  const timing = PULL_TIMING[mode];
+  if (catches.length === 0) {
+    return {
+      ...timing,
+      preCrownStartSec: null,
+      preCrownEndSec: null,
+      preCrownX: BOBBER_X,
+      flashPeakSec: null,
+      slots: [],
+    };
   }
+
+  if (mode === 'single-winner') {
+    const startSec = timing.reelEndSec;
+    const durSec = timing.holdStartSec - startSec;
+    return {
+      ...timing,
+      preCrownStartSec: null,
+      preCrownEndSec: null,
+      preCrownX: BOBBER_X,
+      flashPeakSec: startSec + 0.04,
+      slots: [{
+        item: catches[0],
+        x: 110,
+        landY: 62,
+        startSec,
+        durSec,
+        pedH: 16,
+        pedW: 68,
+        cue: 'legend',
+        crownBeam: true,
+      }],
+    };
+  }
+
   if (mode === 'podium') {
-    // 3위 -> 2위 -> 1위 순서로 낚아 올려 2-1-3 단상에 착지시킨다
+    // 3위 -> 2위 -> 0.65초 뜸 들이기 -> 1위 순서로 낚아 올려 2-1-3 단상에 착지시킨다
     const byRank = new Map<number, EventPullCatch>();
     for (const c of catches) {
       if (c.rank !== undefined && !byRank.has(c.rank)) byRank.set(c.rank, c);
@@ -303,23 +419,70 @@ function buildPullSlots(mode: EventResultStageMode, catches: readonly EventPullC
     const p3 = byRank.get(3) ?? catches[2];
     const p2 = byRank.get(2) ?? catches[1];
     const p1 = byRank.get(1) ?? catches[0];
-    const ordered: Array<{ item: EventPullCatch; x: number; landY: number; pedH: number; rankText: string; trophy?: boolean }> = [];
-    if (p3) ordered.push({ item: p3, x: 170, landY: 68, pedH: 12, rankText: '3위' });
-    if (p2) ordered.push({ item: p2, x: 50, landY: 64, pedH: 16, rankText: '2위' });
-    if (p1) ordered.push({ item: p1, x: 110, landY: 58, pedH: 22, rankText: '1위', trophy: true });
-    const count = ordered.length;
-    const span = count > 1 ? 0.42 / (count - 1) : 0;
-    return ordered.map((o, idx) => ({
-      item: o.item,
-      x: o.x,
-      landY: o.landY,
-      start: 0.16 + idx * span,
-      dur: idx === count - 1 ? 0.28 : 0.24,
-      pedH: o.pedH,
-      pedW: 48,
-      rankText: o.rankText,
-      trophy: o.trophy,
-    }));
+
+    const slots: PullSlot[] = [];
+    let cursor = timing.reelEndSec;
+    if (p3) {
+      slots.push({
+        item: p3,
+        x: 170,
+        landY: 68,
+        startSec: cursor,
+        durSec: 0.5,
+        pedH: 12,
+        pedW: 48,
+        cue: 'splash',
+        rankText: '3위',
+      });
+      cursor += 0.6;
+    }
+    if (p2) {
+      slots.push({
+        item: p2,
+        x: 50,
+        landY: 64,
+        startSec: cursor,
+        durSec: 0.5,
+        pedH: 16,
+        pedW: 48,
+        cue: 'splash',
+        rankText: '2위',
+      });
+      cursor += 0.5;
+    }
+
+    let preCrownStartSec: number | null = null;
+    let preCrownEndSec: number | null = null;
+    let flashPeakSec: number | null = null;
+    if (p1) {
+      preCrownStartSec = cursor;
+      preCrownEndSec = cursor + PRE_CROWN_DURATION_SEC;
+      const firstStart = preCrownEndSec;
+      const firstDur = Math.max(0.55, timing.holdStartSec - firstStart);
+      flashPeakSec = firstStart + 0.04;
+      slots.push({
+        item: p1,
+        x: 110,
+        landY: 58,
+        startSec: firstStart,
+        durSec: firstDur,
+        pedH: 22,
+        pedW: 48,
+        cue: 'legend',
+        rankText: '1위',
+        trophy: true,
+        crownBeam: true,
+      });
+    }
+
+    return {
+      ...timing,
+      preCrownStartSec,
+      preCrownEndSec,
+      preCrownX: 110,
+      flashPeakSec,
+      slots,
+    };
   }
 
   const visible = catches.slice(0, MAX_CANVAS_CATCHES);
@@ -331,71 +494,236 @@ function buildPullSlots(mode: EventResultStageMode, catches: readonly EventPullC
     5: { xs: [26, 68, 110, 152, 194], pedW: 36 },
   };
   const preset = presets[visible.length] ?? presets[5];
-  const step = visible.length > 1 ? 0.44 / (visible.length - 1) : 0;
-  return visible.map((item, idx) => ({
+  const pullSpan = timing.holdStartSec - timing.reelEndSec;
+  const step = pullSpan / visible.length;
+  const durSec = Math.min(0.45, step * 0.9);
+  const slots: PullSlot[] = visible.map((item, idx) => ({
     item,
     x: preset.xs[idx],
     landY: 66,
-    start: 0.16 + idx * step,
-    dur: 0.24,
+    startSec: timing.reelEndSec + idx * step,
+    durSec,
     pedH: 10,
     pedW: preset.pedW,
+    cue: idx === visible.length - 1 ? 'epic' : 'splash',
   }));
+
+  return {
+    ...timing,
+    preCrownStartSec: null,
+    preCrownEndSec: null,
+    preCrownX: BOBBER_X,
+    flashPeakSec: null,
+    slots,
+  };
+}
+
+function triggerTimelineCues(
+  t: number,
+  plan: PullPlan,
+  fired: Set<string>,
+  emit: (cue: PullRevealSfxCue) => void,
+) {
+  const fireOnce = (key: string, cue: PullRevealSfxCue) => {
+    if (fired.has(key)) return;
+    fired.add(key);
+    emit(cue);
+  };
+
+  // 릴링 단계 4단 피치 상승 효과음
+  if (t >= HOOK_END_SEC) {
+    const reelSpan = Math.max(0.01, plan.reelEndSec - HOOK_END_SEC);
+    for (let i = 0; i < REEL_CUES.length; i++) {
+      const cueAt = HOOK_END_SEC + (reelSpan * i) / REEL_CUES.length;
+      if (t >= cueAt) {
+        fireOnce(REEL_CUES[i], REEL_CUES[i]);
+      }
+    }
+  }
+
+  // 시상대 1위 직전 뜸 들이기 긴장음
+  if (plan.preCrownStartSec !== null && t >= plan.preCrownStartSec) {
+    fireOnce('preCrown', 'preCrown');
+  }
+
+  // 슬롯별 순차 인양 효과음
+  for (let i = 0; i < plan.slots.length; i++) {
+    if (t >= plan.slots[i].startSec) {
+      fireOnce(`slot-${i}`, plan.slots[i].cue);
+    }
+  }
+
+  // 착지 여운 팡파르
+  if (t >= plan.holdStartSec) {
+    fireOnce('settle', 'settle');
+  }
 }
 
 function drawPullScene(
   ctx: CanvasRenderingContext2D,
   elapsedSec: number,
-  progress: number | null,
+  mash: MashState,
+  pullSec: number | null,
   mode: EventResultStageMode,
   catches: readonly EventPullCatch[],
+  plan: PullPlan,
 ) {
+  ctx.imageSmoothingEnabled = false;
+
+  const isStruggle = mash.phase === 'struggle';
+  const isBreak = mash.phase === 'break';
+  const isReeling = mash.phase === 'pulling' && pullSec !== null && pullSec >= HOOK_END_SEC && pullSec < plan.reelEndSec;
+  const isPreCrown =
+    mash.phase === 'pulling' &&
+    pullSec !== null &&
+    plan.preCrownStartSec !== null &&
+    plan.preCrownEndSec !== null &&
+    pullSec >= plan.preCrownStartSec &&
+    pullSec < plan.preCrownEndSec;
+
+  // 힘겨루기, 돌파, 릴링, 1위 직전 뜸 들이기 동안 1-2px 정수 흔들림
+  let shakeX = 0;
+  let shakeY = 0;
+  if (isStruggle) {
+    const amp = mash.lastTapFlash > 0.2 ? 2 : 1;
+    shakeX = Math.round(Math.sin(elapsedSec * 48) * amp);
+    shakeY = mash.lastTapFlash > 0.35 ? Math.round(Math.cos(elapsedSec * 52) * 1) : 0;
+  } else if (isBreak) {
+    shakeX = Math.round(Math.sin(elapsedSec * 60) * 2);
+    shakeY = Math.round(Math.cos(elapsedSec * 56) * 1);
+  } else if (isReeling || isPreCrown) {
+    shakeX = Math.round(Math.sin((pullSec ?? 0) * (isPreCrown ? 52 : 44)) * 1);
+    shakeY = isPreCrown ? Math.round(Math.cos((pullSec ?? 0) * 46) * 1) : 0;
+  }
+
+  ctx.save();
+  if (shakeX !== 0 || shakeY !== 0) {
+    ctx.translate(shakeX * PX, shakeY * PX);
+  }
+
   drawNightSea(ctx, elapsedSec);
 
-  if (progress === null) {
-    // 입질 대기 상태
-    const bobWave = Math.sin(elapsedSec * 5.2) * 2;
-    const by = WATER_Y + Math.round(bobWave);
+  // 1) 입질 대기: 찌 톡톡 2단 잠김 + 2단 파문 + 말풍선
+  if (mash.phase === 'idle') {
+    const bobCycle = elapsedSec % 1.8;
+    const dip = (bobCycle > 0.25 && bobCycle < 0.42) || (bobCycle > 0.56 && bobCycle < 0.75) ? 3 : 0;
+    const bobWave = Math.sin(elapsedSec * 4.5) * 1.2;
+    const by = WATER_Y + Math.round(bobWave) + dip;
     const rodTipX = 166;
-    const rodTipY = 20 + Math.round(Math.sin(elapsedSec * 5.2) * 1);
+    const rodTipY = 20 + Math.round(Math.sin(elapsedSec * 4.5) * 1);
     drawQuadRod(ctx, LOGICAL_W - 2, 42, 192, 22, rodTipX, rodTipY);
     drawLinePx(ctx, rodTipX, rodTipY, BOBBER_X, by - 7, '#cbd8e8');
     drawBobber(ctx, BOBBER_X, by, WATER_Y + 1);
-    const r1 = 6 + (Math.floor(elapsedSec * 6) % 8);
-    fillPx(ctx, BOBBER_X - r1, WATER_Y + 1, 3, 1, '#79a8d8');
-    fillPx(ctx, BOBBER_X + r1 - 2, WATER_Y + 1, 3, 1, '#79a8d8');
-    const bubbleY = 38 + Math.round(Math.sin(elapsedSec * 4) * 1.5);
+
+    // 2단 파문
+    const r1 = 5 + (Math.floor(elapsedSec * 12) % 12);
+    const r2 = 5 + (Math.floor((elapsedSec + 0.45) * 12) % 12);
+    fillPx(ctx, BOBBER_X - r1, WATER_Y + 1, r1 * 2, 1, '#4fc3f7');
+    fillPx(ctx, BOBBER_X - r2, WATER_Y + 3, r2 * 2, 1, '#2d6ea3');
+
+    const bubbleY = 36 + Math.round(Math.sin(elapsedSec * 4) * 1.5);
     drawPixelBubble(ctx, BOBBER_X, bubbleY, '입질이 왔어요');
+    ctx.restore();
     return;
   }
 
-  // 챔질 및 아바타 인양 진행
-  const bend = progress < 0.25
-    ? Math.sin((progress / 0.25) * Math.PI) * 16
-    : Math.max(0, (1 - progress) * 10);
-  const lift = progress < 0.16 ? 0 : Math.min(1, (progress - 0.16) / 0.35);
-  const rodTipX = Math.round(166 - bend * 0.5 + lift * 12);
-  const rodTipY = Math.round(20 + bend - lift * 12);
-  drawQuadRod(ctx, LOGICAL_W - 2, 42, 188, 12 + bend * 0.6, rodTipX, rodTipY);
+  // 2) 힘겨루기 연타 구간
+  if (isStruggle) {
+    const ratio = Math.min(1, Math.max(0, mash.gauge / 100));
+    const bend = 5 + ratio * 13 + mash.lastTapFlash * 3;
+    const rodTipX = Math.round(166 - bend * 0.45);
+    const rodTipY = Math.round(20 + bend);
+    drawQuadRod(ctx, LOGICAL_W - 2, 42, 188, Math.round(12 + bend * 0.6), rodTipX, rodTipY);
 
-  if (progress < 0.18) {
-    const t = progress / 0.18;
-    const by = WATER_Y + Math.round(t * 10);
+    const bobX = BOBBER_X + Math.round(Math.sin(elapsedSec * 28) * (2 + ratio * 2));
+    const bobY = WATER_Y + Math.round(3 + ratio * 5);
+    drawLinePx(ctx, rodTipX, rodTipY, bobX, bobY - 5, ratio >= 0.6 ? '#ffd54f' : '#f2f7fb');
+    drawBobber(ctx, bobX, bobY, WATER_Y + 1);
+    drawWaterBubbles(ctx, bobX, elapsedSec, ratio >= 0.75, ratio);
+    if (mash.lastTapFlash > 0.05) {
+      drawSplash(ctx, bobX, WATER_Y, 1 - mash.lastTapFlash * 0.75);
+    }
+    drawPixelBubble(ctx, BOBBER_X, 26, '줄이 팽팽해요');
+    ctx.restore();
+    return;
+  }
+
+  // 3) 100% 돌파 구간: 낚싯대 최대 휨 + 수면 파열 물보라 + 올라와요
+  if (isBreak) {
+    const bp = Math.min(1, mash.breakElapsedSec / MASH_BREAK_HOLD_SEC);
+    const bend = 20;
+    const rodTipX = Math.round(166 - bend * 0.45);
+    const rodTipY = Math.round(20 + bend);
+    drawQuadRod(ctx, LOGICAL_W - 2, 42, 188, Math.round(12 + bend * 0.6), rodTipX, rodTipY);
+    const by = WATER_Y + Math.round(bp * 11);
     drawLinePx(ctx, rodTipX, rodTipY, BOBBER_X, by - 5, '#ffd54f');
     drawBobber(ctx, BOBBER_X, by, WATER_Y + 1);
-    drawSplash(ctx, BOBBER_X, WATER_Y, t);
+    drawSplash(ctx, BOBBER_X, WATER_Y, bp);
+    drawWaterBubbles(ctx, BOBBER_X, elapsedSec, true, 1);
+    drawPixelBubble(ctx, BOBBER_X, 24, '올라와요');
+    ctx.restore();
     return;
   }
 
-  const slots = buildPullSlots(mode, catches);
-  let activeSlot: PullSlot | null = null;
-  for (const s of slots) {
-    if (progress >= s.start && progress < s.start + s.dur) activeSlot = s;
+  // 4) 인양 타임라인 구간
+  const t = Math.min(plan.totalSec, Math.max(0, pullSec ?? HOOK_END_SEC));
+  const inHook = t < HOOK_END_SEC;
+  const inHold = t >= plan.holdStartSec;
+
+  // 낚싯대 휨 계산
+  let bend = 0;
+  let lift = 0;
+  if (inHook) {
+    bend = Math.sin((t / HOOK_END_SEC) * Math.PI) * 18;
+  } else if (isReeling) {
+    bend = 11 + Math.sin(t * 28) * 3;
+    lift = 0.25;
+  } else if (isPreCrown) {
+    bend = 15 + Math.sin(t * 36) * 2.5;
+    lift = 0.4;
+  } else if (!inHold) {
+    const pullRatio = (t - plan.reelEndSec) / Math.max(0.01, plan.holdStartSec - plan.reelEndSec);
+    bend = Math.max(2, (1 - pullRatio) * 10);
+    lift = Math.min(1, 0.4 + pullRatio * 0.6);
+  } else {
+    bend = 1;
+    lift = 1;
   }
 
-  for (const s of slots) {
-    if (progress < s.start) continue;
-    const localT = Math.min(1, (progress - s.start) / s.dur);
+  const rodTipX = Math.round(166 - bend * 0.45 + lift * 12);
+  const rodTipY = Math.round(20 + bend - lift * 11);
+  drawQuadRod(ctx, LOGICAL_W - 2, 42, 188, Math.round(12 + bend * 0.6), rodTipX, rodTipY);
+
+  // 물음표 실루엣 릴링 구간
+  if (isReeling) {
+    const rp = (t - HOOK_END_SEC) / Math.max(0.01, plan.reelEndSec - HOOK_END_SEC);
+    const silX = BOBBER_X + Math.round(Math.sin(t * 32) * 4);
+    const silY = WATER_Y + 14 - Math.round(rp * 8);
+    drawLinePx(ctx, rodTipX, rodTipY, silX, WATER_Y + 2, '#f2f7fb');
+    drawWaterBubbles(ctx, BOBBER_X, t, false, rp);
+    drawQuestionSilhouette(ctx, silX, silY, false);
+  }
+
+  // 시상대 1위 직전 0.65초 뜸 들이기 (수면 기포 고조 + 황금 빛기둥)
+  if (isPreCrown && plan.preCrownStartSec !== null && plan.preCrownEndSec !== null) {
+    const pp = (t - plan.preCrownStartSec) / Math.max(0.01, plan.preCrownEndSec - plan.preCrownStartSec);
+    const silX = plan.preCrownX + Math.round(Math.sin(t * 42) * 3);
+    drawGoldPillar(ctx, plan.preCrownX, WATER_Y, 0.14 + pp * 0.34);
+    drawLinePx(ctx, rodTipX, rodTipY, silX, WATER_Y + 2, '#ffd54f');
+    drawWaterBubbles(ctx, plan.preCrownX, t, true, pp);
+    drawQuestionSilhouette(ctx, silX, WATER_Y + 6, true);
+  }
+
+  // 순차 인양 및 단상 착지
+  let activeSlot: PullSlot | null = null;
+  for (const s of plan.slots) {
+    if (t >= s.startSec && t < s.startSec + s.durSec) activeSlot = s;
+  }
+
+  for (let idx = 0; idx < plan.slots.length; idx++) {
+    const s = plan.slots[idx];
+    if (t < s.startSec) continue;
+    const localT = Math.min(1, (t - s.startSec) / Math.max(0.01, s.durSec));
     const landed = localT >= 1;
 
     // 착지 받침대
@@ -410,7 +738,7 @@ function drawPullScene(
       ctx.font = 'bold 12px "Noto Sans KR", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(pedLabel, s.x * PX, (pedTop + s.pedH / 2) * PX + 0.5);
+      ctx.fillText(pedLabel, Math.round(s.x) * PX, Math.round(pedTop + s.pedH / 2) * PX);
       ctx.restore();
     }
 
@@ -423,15 +751,13 @@ function drawPullScene(
       const arc = Math.sin(localT * Math.PI) * 32;
       ay = Math.round((WATER_Y + 14) * (1 - ease) + s.landY * ease - arc);
       drawSplash(ctx, BOBBER_X, WATER_Y, Math.min(1, localT * 1.4));
-    } else {
-      const hopT = Math.max(0, (progress - 0.80) / 0.20);
-      const hop = hopT > 0 ? Math.round(Math.abs(Math.sin(hopT * Math.PI * 2)) * 4) : 0;
+    } else if (inHold) {
+      const hop = Math.round(Math.abs(Math.sin((t - plan.holdStartSec) * 8 + idx) * 4));
       ay = s.landY - hop;
     }
 
-    if (s.crownBeam && localT > 0.3) {
-      fillPx(ctx, s.x - 14, 14, 28, s.landY - 14, 'rgba(255, 213, 79, 0.14)');
-      fillPx(ctx, s.x - 7, 10, 14, s.landY - 10, 'rgba(255, 213, 79, 0.22)');
+    if (s.crownBeam && localT > 0.15) {
+      drawGoldPillar(ctx, s.x, s.landY, inHold ? 0.24 : 0.34);
     }
 
     if (activeSlot === s) {
@@ -451,17 +777,39 @@ function drawPullScene(
     }
 
     if (landed) {
-      drawGoldSparks(ctx, s.x, s.landY - 12, Math.min(1, (progress - (s.start + s.dur)) * 2.5));
+      const sparkElapsed = t - (s.startSec + s.durSec);
+      if (sparkElapsed <= 0.9) {
+        drawGoldSparks(ctx, s.x, s.landY - 12, Math.min(1, sparkElapsed * 1.35));
+      }
       drawNamePlate(ctx, s.x, pedTop + s.pedH + 2, s.item.nickname, Math.max(36, s.pedW), isGoldPed);
     }
   }
 
-  if (mode === 'multi-winner' && catches.length > MAX_CANVAS_CATCHES && progress >= 0.72) {
+  // 착지 여운: 픽셀 축하 꽃가루
+  if (inHold) {
+    drawConfetti(ctx, t - plan.holdStartSec);
+  }
+
+  // 복수 당첨자 6명 이상 오버플로 배지
+  const lastSlot = plan.slots[plan.slots.length - 1];
+  if (mode === 'multi-winner' && catches.length > MAX_CANVAS_CATCHES && lastSlot && t >= lastSlot.startSec) {
     drawOverflowBadge(ctx, catches.length - MAX_CANVAS_CATCHES);
   }
+
+  // 1위 등장 순간 짧은 화이트/황금 플래시
+  if (plan.flashPeakSec !== null) {
+    const dist = Math.abs(t - plan.flashPeakSec);
+    if (dist <= 0.18) {
+      const flashAlpha = Math.max(0, 1 - dist / 0.18) * 0.42;
+      ctx.fillStyle = `rgba(255, 246, 214, ${flashAlpha.toFixed(2)})`;
+      ctx.fillRect(0, 0, LOGICAL_W * PX, LOGICAL_H * PX);
+    }
+  }
+
+  ctx.restore();
 }
 
-/** 공용 이벤트 결과 낚아올림 연출 — 낚싯대로 실제 주인공 아바타를 수면 위로 인양한다 */
+/** 공용 이벤트 결과 낚아올림 연출 (연타 힘겨루기 후 실제 주인공 아바타를 수면 위로 인양한다) */
 export default function EventPullReveal({
   mode,
   stageTitle = '결과 발표',
@@ -475,19 +823,26 @@ export default function EventPullReveal({
   promptText: string;
   catches: readonly EventPullCatch[];
   onComplete: () => void;
-  onPullSfx?: () => void;
+  onPullSfx?: (cue?: PullRevealSfxCue) => void;
 }) {
-  const reducedMotion = useReducedMotion();
-  const [pulling, setPulling] = useState(false);
+  const isMobile = useMobileLayout();
+  const [phase, setPhase] = useState<MashPhase>('idle');
+  const [gaugePct, setGaugePct] = useState(0);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const pullingRef = useRef(false);
+  const mashRef = useRef<MashState>(createMashState());
   const pullStartRef = useRef<number | null>(null);
   const completedRef = useRef(false);
+  const firedCuesRef = useRef<Set<string>>(new Set());
+  const uiGaugeRef = useRef(0);
+  const uiPhaseRef = useRef<MashPhase>('idle');
+
   const onCompleteRef = useRef(onComplete);
   const onPullSfxRef = useRef(onPullSfx);
   const modeRef = useRef(mode);
   const catchesRef = useRef(catches);
+  const planRef = useRef<PullPlan>(buildPullPlan(mode, catches));
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
@@ -500,11 +855,20 @@ export default function EventPullReveal({
   useEffect(() => {
     modeRef.current = mode;
     catchesRef.current = catches;
-    if (reducedMotion && !pullingRef.current && !completedRef.current) {
-      const ctx = canvasRef.current?.getContext('2d') ?? null;
-      if (ctx) drawPullScene(ctx, 0, null, mode, catches);
+    planRef.current = buildPullPlan(mode, catches);
+  }, [mode, catches]);
+
+  const syncUi = useCallback((next: MashState) => {
+    const rounded = Math.round(next.gauge);
+    if (uiPhaseRef.current !== next.phase) {
+      uiPhaseRef.current = next.phase;
+      setPhase(next.phase);
     }
-  }, [mode, catches, reducedMotion]);
+    if (uiGaugeRef.current !== rounded) {
+      uiGaugeRef.current = rounded;
+      setGaugePct(rounded);
+    }
+  }, []);
 
   const finishReveal = useCallback(() => {
     if (completedRef.current) return;
@@ -512,49 +876,65 @@ export default function EventPullReveal({
     onCompleteRef.current();
   }, []);
 
-  const startPull = useCallback(() => {
-    if (pullingRef.current || completedRef.current) return;
-    pullingRef.current = true;
-    pullStartRef.current = null;
-    onPullSfxRef.current?.();
-    if (reducedMotion) {
-      const ctx = canvasRef.current?.getContext('2d') ?? null;
-      if (ctx) drawPullScene(ctx, 0, 1, modeRef.current, catchesRef.current);
-      finishReveal();
-      return;
+  const handleTap = useCallback(() => {
+    if (completedRef.current) return;
+    const prev = mashRef.current;
+    if (prev.phase === 'break' || prev.phase === 'pulling') return;
+    const next = applyMashTap(prev);
+    mashRef.current = next;
+    syncUi(next);
+    if (next.phase === 'break') {
+      firedCuesRef.current = new Set(['hook']);
+      onPullSfxRef.current?.('hook');
+    } else {
+      onPullSfxRef.current?.(mashSfxCueForGauge(next.gauge));
     }
-    setPulling(true);
-  }, [finishReveal, reducedMotion]);
+  }, [syncUi]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d') ?? null;
 
-    if (reducedMotion) {
-      if (ctx) drawPullScene(ctx, 0, null, modeRef.current, catchesRef.current);
-      return;
-    }
-
     let rafId = 0;
     let baseTime: number | null = null;
+    let lastTime: number | null = null;
     let active = true;
 
     const frame = (now: number) => {
       if (!active) return;
       if (baseTime === null) baseTime = now;
+      const rawDt = lastTime === null ? 0 : Math.max(0, (now - lastTime) / 1000);
+      lastTime = now;
       const elapsedSec = (now - baseTime) / 1000;
 
-      if (pullingRef.current) {
+      const cur = mashRef.current;
+      if (cur.phase === 'struggle' || cur.phase === 'break') {
+        const dtSec = Math.min(cur.phase === 'break' ? 1 : 0.25, rawDt);
+        const next = stepMashState(cur, dtSec);
+        if (next !== cur) {
+          mashRef.current = next;
+          syncUi(next);
+        }
+        if (next.phase === 'pulling' && pullStartRef.current === null) {
+          pullStartRef.current = now;
+        }
+      }
+
+      const activeMash = mashRef.current;
+      if (activeMash.phase === 'pulling') {
         if (pullStartRef.current === null) pullStartRef.current = now;
-        const durationMs = modeRef.current === 'single-winner' ? PULL_DURATION_SINGLE_MS : PULL_DURATION_MULTI_MS;
-        const progress = Math.min(1, (now - pullStartRef.current) / durationMs);
-        if (ctx) drawPullScene(ctx, elapsedSec, progress, modeRef.current, catchesRef.current);
-        if (progress >= 1) {
+        const plan = planRef.current;
+        const pullSec = Math.min(plan.totalSec, HOOK_END_SEC + (now - pullStartRef.current) / 1000);
+        triggerTimelineCues(pullSec, plan, firedCuesRef.current, cue => {
+          onPullSfxRef.current?.(cue);
+        });
+        if (ctx) drawPullScene(ctx, elapsedSec, activeMash, pullSec, modeRef.current, catchesRef.current, plan);
+        if (pullSec >= plan.totalSec) {
           finishReveal();
           return;
         }
       } else if (ctx) {
-        drawPullScene(ctx, elapsedSec, null, modeRef.current, catchesRef.current);
+        drawPullScene(ctx, elapsedSec, activeMash, null, modeRef.current, catchesRef.current, planRef.current);
       }
 
       rafId = window.requestAnimationFrame(frame);
@@ -565,26 +945,42 @@ export default function EventPullReveal({
       active = false;
       window.cancelAnimationFrame(rafId);
     };
-  }, [finishReveal, reducedMotion]);
+  }, [finishReveal, syncUi]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const isTriggerKey = e.code === 'Space' || e.key === ' ' || e.code === 'Enter' || e.key === 'Enter';
-      if (!isTriggerKey) return;
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (pullingRef.current || completedRef.current) return;
-      const target = e.target as HTMLElement | null;
-      if (target) {
-        const tag = target.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
-        if ((tag === 'BUTTON' || tag === 'A') && target !== buttonRef.current) return;
-      }
-      e.preventDefault();
-      startPull();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [startPull]);
+  useKeyScope(e => {
+    const isTriggerKey = e.code === 'Space' || e.key === ' ' || e.code === 'Enter' || e.key === 'Enter';
+    if (!isTriggerKey) return;
+    if (hasModifier(e)) return;
+    if (completedRef.current) return;
+    const curPhase = mashRef.current.phase;
+    if (curPhase === 'break' || curPhase === 'pulling') return;
+    const target = e.target as HTMLElement | null;
+    if (target) {
+      const tag = target.tagName;
+      if ((tag === 'BUTTON' || tag === 'A') && target !== buttonRef.current) return;
+    }
+    e.preventDefault();
+    if (e.repeat) return true;
+    handleTap();
+    return true;
+  }, { tier: HOTKEY_TIER.STAGE_CONFIRM + 1 });
+
+  const isLocked = phase === 'break' || phase === 'pulling';
+  const showGauge = phase === 'struggle' || phase === 'break';
+  const primaryLabel = phase === 'idle'
+    ? '챔질해서 결과 낚기'
+    : phase === 'struggle'
+      ? '힘껏 당기기'
+      : '결과를 낚아 올리는 중';
+  const guideText = phase === 'idle'
+    ? (isMobile
+      ? '버튼이나 화면을 눌러 챔질해 결과를 낚아올려 보세요.'
+      : '버튼이나 Space, Enter 키로 챔질해 결과를 낚아올려 보세요.')
+    : phase === 'struggle'
+      ? (isMobile
+        ? '버튼이나 화면을 연속으로 눌러 게이지를 채워 주세요.'
+        : '버튼이나 Space, Enter 키를 연타해 게이지를 채워 주세요.')
+      : '잠시만 기다리면 결과가 수면 위로 올라와요.';
 
   return (
     <Inset
@@ -604,31 +1000,58 @@ export default function EventPullReveal({
           ref={canvasRef}
           width={LOGICAL_W * PX}
           height={LOGICAL_H * PX}
+          onClick={handleTap}
           aria-label="밤바다 낚싯대 결과 낚아올림 캔버스"
-          className="block w-full max-w-[440px] aspect-[220/116] [image-rendering:pixelated]"
+          className="block w-full max-w-[440px] aspect-[220/116] [image-rendering:pixelated] cursor-pointer select-none touch-manipulation"
         />
       </div>
-      <p className="m-0 text-xs text-text leading-relaxed break-keep">{promptText}</p>
-      <div className="flex items-center justify-center gap-2 flex-wrap">
-        <Button
-          ref={buttonRef}
-          variant="primary"
-          disabled={pulling}
-          aria-busy={pulling}
-          onClick={startPull}
+
+      <div
+        className={cx('w-full max-w-[440px] flex flex-col gap-1', !showGauge && 'invisible')}
+        aria-hidden={!showGauge || undefined}
+      >
+        <div className="flex items-center justify-between text-2xs">
+          <span className="font-bold text-text">당기는 힘</span>
+          <span className="pf-accent font-bold text-gold tabular-nums">{gaugePct}%</span>
+        </div>
+        <div
+          role={showGauge ? 'progressbar' : undefined}
+          aria-label={showGauge ? '당기는 힘' : undefined}
+          aria-valuemin={showGauge ? 0 : undefined}
+          aria-valuemax={showGauge ? 100 : undefined}
+          aria-valuenow={showGauge ? gaugePct : undefined}
+          className="w-full h-3 bg-bg border border-line p-0.5"
         >
-          <PixelIcon glyph="rod" size={14} />
-          {pulling ? '결과를 낚아 올리는 중' : '챔질해서 결과 낚기'}
-        </Button>
-        {pulling && (
-          <Button size="sm" onClick={finishReveal}>
-            결과 바로 보기
-          </Button>
-        )}
+          <div
+            className={gaugePct >= 100 ? 'h-full bg-gold' : 'h-full bg-accent'}
+            style={{ width: `${gaugePct}%` }}
+          />
+        </div>
       </div>
-      <span className="text-2xs text-text-dim">
-        버튼이나 Space, Enter 키로 챔질하면 결과를 확인할 수 있어요.
-      </span>
+
+      <p className="m-0 text-xs text-text leading-relaxed break-keep">{promptText}</p>
+      <div className="flex flex-col items-center gap-1.5">
+        <div className="flex items-center justify-center">
+          <Button
+            ref={buttonRef}
+            variant="primary"
+            disabled={isLocked}
+            aria-busy={isLocked}
+            onClick={handleTap}
+          >
+            <PixelIcon glyph="rod" size={14} />
+            {primaryLabel}
+          </Button>
+        </div>
+        <div className="min-h-[28px] flex items-center justify-center">
+          {phase !== 'idle' && (
+            <Button size="sm" onClick={finishReveal}>
+              결과 바로 보기
+            </Button>
+          )}
+        </div>
+      </div>
+      <span className="text-2xs text-text-dim break-keep">{guideText}</span>
     </Inset>
   );
 }

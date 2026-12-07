@@ -7,6 +7,7 @@ import type {
   EventDrawView,
 } from '../../../../features/events/model/events';
 import { fortuneShortName } from '../../../../features/fortune/model/fortune';
+import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import Badge from '../../../ui/Badge';
 import Inset from '../../../ui/Inset';
 import Note from '../../../ui/Note';
@@ -17,7 +18,7 @@ import { cx } from '../../../ui/cx';
 import { fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import { FortuneMotifIcon } from '../fortune/fortuneParts';
-import EventResultStage from './EventResultStage';
+import EventResultOverlay, { EventResultButton, useEventResultOverlay } from './EventResultOverlay';
 import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
 type LuckTab = 'rank' | 'board';
@@ -31,27 +32,15 @@ function initialLuckDay(view: EventDrawView): EventDrawDayView | null {
   return past ?? days[0] ?? null;
 }
 
-function LuckRankTab({
-  view,
-  onPullSfx,
-}: {
-  view: EventDrawView;
-  onPullSfx?: () => void;
-}) {
-  if (view.resultStage) {
-    return (
-      <EventResultStage stage={view.resultStage} onPullSfx={onPullSfx}>
-        <EventRankRows rows={view.rows} myRow={view.myRow} scoreIcon="clover" />
-      </EventResultStage>
-    );
-  }
-
+function LuckRankTab({ view }: { view: EventDrawView }) {
   return (
     <div className="flex flex-col gap-2.5">
       <Note size="xs" className="my-0">
-        {view.status === 'ended'
-          ? '운세 점수 집계가 마감됐어요. 최종 발표가 나면 이곳에서 결과를 확인할 수 있어요.'
-          : '매일 모은 오늘의 운세 누적 점수로 순위를 겨뤄요.'}
+        {view.drawn
+          ? '최종 결과가 발표됐어요. 오른쪽 위 결과 확인 버튼에서 발표 무대를 볼 수 있어요.'
+          : view.status === 'ended'
+            ? '운세 점수 집계가 마감됐어요. 최종 발표가 나면 이곳에서 결과를 확인할 수 있어요.'
+            : '매일 모은 오늘의 운세 누적 점수로 순위를 겨뤄요.'}
       </Note>
       <EventPodium podium={view.podium} scoreIcon="clover" />
       <EventRankRows rows={view.rows} myRow={view.myRow} scoreIcon="clover" />
@@ -242,14 +231,17 @@ function LuckBoardTab({ view }: { view: EventDrawView }) {
 /** 행운왕 추첨형 이벤트 상세 화면 */
 export default function EventLuckDetail({
   view,
+  dialogHost,
   onPullSfx,
   onBack,
 }: {
   view: EventDrawView;
-  onPullSfx?: () => void;
+  dialogHost?: HTMLElement | null;
+  onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<LuckTab>('rank');
+  const { open, openOverlay, closeOverlay, revealed } = useEventResultOverlay(view.resultStage);
 
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
@@ -258,6 +250,7 @@ export default function EventLuckDetail({
         summary={view.summary}
         remainingText={view.remainingText}
         badge={view.statusLabel ? <Badge tone={view.statusTone}>{view.statusLabel}</Badge> : undefined}
+        action={view.resultStage ? <EventResultButton revealed={revealed} onClick={openOverlay} /> : undefined}
         onBack={onBack}
       />
 
@@ -273,11 +266,19 @@ export default function EventLuckDetail({
 
       <div className={`flex-1 min-h-0 flex flex-col gap-2.5 pr-1 ${SCROLL_Y}`}>
         {tab === 'rank' ? (
-          <LuckRankTab view={view} onPullSfx={onPullSfx} />
+          <LuckRankTab view={view} />
         ) : (
           <LuckBoardTab view={view} />
         )}
       </div>
+
+      <EventResultOverlay
+        open={open}
+        stage={view.resultStage}
+        dialogHost={dialogHost}
+        onClose={closeOverlay}
+        onPullSfx={onPullSfx}
+      />
     </div>
   );
 }

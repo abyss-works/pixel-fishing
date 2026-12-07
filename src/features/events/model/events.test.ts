@@ -21,6 +21,7 @@ import {
   isEventLiveNow,
   isEventResultRevealed,
   markEventResultRevealed,
+  partitionEventList,
   remainingDaysText,
   resetRevealedEventsForTest,
   selectEventChampionshipView,
@@ -768,5 +769,59 @@ describe('로컬 이벤트 결과 개봉 저장 및 리액티브 구독 헬퍼',
     expect(getRevealedEventIdsSnapshot()).toEqual([]);
 
     unsub();
+  });
+
+  it('selectEventList는 group과 unrevealedResult를 채우고 partitionEventList가 진행 중과 지난 이벤트를 나눈다', () => {
+    stubMemoryStorage();
+    const endedTrio: LiveEventSummary = { ...EV_TRIO, id: 'ev-trio-ended', endsAt: '2026-11-30T21:00:00.000Z', active: false };
+    const upcomingDraw: LiveEventSummary = {
+      ...EV_DRAW,
+      id: 'ev-draw-up',
+      startsAt: '2026-12-03T00:00:00.000Z',
+      endsAt: '2026-12-10T00:00:00.000Z',
+    };
+    const mixedSnap: EventsSnapshot = {
+      now: NOW,
+      events: [EV_CHAMP, upcomingDraw, endedTrio],
+      trioById: {
+        'ev-trio-ended': {
+          ...TRIO_STATE,
+          eventId: 'ev-trio-ended',
+          completedAt: NOW,
+          drawn: true,
+          drawnAt: NOW,
+          won: false,
+          winners: [{ rank: 1, nickname: '우승자', look: { shirt: 0, pants: 0, hat: null, outfit: 'base', costume: null, boatSkin: null } }],
+        },
+      },
+      championshipById: { 'ev-champ': { ...CHAMP_STATE, pendingGold: 0, pendingFame: 0 } },
+      drawById: {},
+      eventDex: EMPTY_DEX,
+    };
+
+    const items = selectEventList(mixedSnap, 'account');
+    expect(items.map(i => [i.id, i.group, i.unrevealedResult])).toEqual([
+      ['ev-champ', 'live', false],
+      ['ev-draw-up', 'live', false],
+      ['ev-trio-ended', 'past', true],
+    ]);
+
+    const part = partitionEventList(items);
+    expect(part.live.map(i => i.id)).toEqual(['ev-champ', 'ev-draw-up']);
+    expect(part.past.map(i => i.id)).toEqual(['ev-trio-ended']);
+    expect(part.liveHasAlert).toBe(false);
+    expect(part.pastHasAlert).toBe(true);
+    expect(part.defaultTab).toBe('live');
+
+    // 진행 중 이벤트가 없고 지난 이벤트만 있으면 기본 탭은 past다
+    const pastOnly = partitionEventList(items.filter(i => i.group === 'past'));
+    expect(pastOnly.defaultTab).toBe('past');
+    expect(pastOnly.pastHasAlert).toBe(true);
+
+    // 둘 다 비어 있으면 기본 탭은 live다
+    const empty = partitionEventList([]);
+    expect(empty.defaultTab).toBe('live');
+    expect(empty.liveHasAlert).toBe(false);
+    expect(empty.pastHasAlert).toBe(false);
   });
 });
