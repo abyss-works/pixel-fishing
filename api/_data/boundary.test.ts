@@ -12,7 +12,7 @@ const WRITE_OWNERS: Record<string, readonly string[]> = {
   '_data/profile.ts': ['profiles'],
   '_data/bounty.ts': ['bounty_accepts', 'bounty_clears', 'bounty_progress', 'bounty_tickets', 'bounty_licenses'],
   '_data/codes.ts': ['coupons', 'coupon_redemptions', 'reliefs'],
-  '_data/events.ts': ['live_events', 'event_trio_progress', 'event_championship_scores', 'event_draws'],
+  '_data/events.ts': ['live_events', 'event_trio_progress', 'event_championship_scores', 'event_draws', 'event_reveals'],
   '_data/mail.ts': ['letters'],
   '_data/mailbox.ts': ['mails', 'admin_mail_idempotency'],
   '_data/mailAttachments.ts': ['mail_attachments'],

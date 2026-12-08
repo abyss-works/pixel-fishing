@@ -79,7 +79,7 @@ import type {
   AdminApi, AdminAccessResult,
   AdminUserRow, AdminUserState, AdminOverview, AdminRetentionRow, AdminSocialAdoption, AdminEconomyRow, AdminBountyFunnelRow,
   AdminOnboardingFunnel, AdminHttpMetrics, AdminClientMetrics, AdminOpsHealth,
-  AdminLive, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, AdminLiveEventRow, AdminEventDrawRow, AdminLiveEventRequest, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult, BalanceLive,
+  AdminLive, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, AdminLiveEventRow, AdminEventDrawRow, AdminLiveEventDrawsResponse, AdminLiveEventRequest, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult, BalanceLive,
   AdminIntegrityStageSummary, AdminIntegrityEventRow, AdminIntegrityMetrics,
   AdminSentMailRow, AdminMailRequest, AdminMailPlan, MailImageAttachment,
 } from '../api/types';
@@ -329,8 +329,9 @@ class HttpAdmin implements AdminApi {
   events(): Promise<AdminLiveEventRow[]> {
     return readAdmin('events');
   }
-  eventDraws(eventId: string): Promise<AdminEventDrawRow[]> {
-    return readAdmin('eventDraws', { eventId });
+  async eventEmission(eventId: string): Promise<AdminLiveEventDrawsResponse> {
+    const raw = await readAdmin<AdminLiveEventDrawsResponse | AdminEventDrawRow[]>('eventDraws', { eventId });
+    return Array.isArray(raw) ? { draws: raw } : raw;
   }
   writeEvent(req: AdminLiveEventRequest): Promise<unknown> {
     return writeAdmin('events', req, `이벤트 ${req.op}`);

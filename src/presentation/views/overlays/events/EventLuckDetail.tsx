@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type {
   EventDrawDayBoardMyView,
   EventDrawDayBoardRowView,
   EventDrawDayBoardView,
   EventDrawDayView,
   EventDrawView,
+  EventPersonalPullSummary,
 } from '../../../../features/events/model/events';
 import { fortuneShortName } from '../../../../features/fortune/model/fortune';
 import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
@@ -25,7 +26,7 @@ import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
 type LuckTab = 'rank' | 'board';
 
-/** 점괘판에서 처음 고를 날짜 — 오늘(없으면 가장 최근 지난 날) */
+/** 점괘판에서 처음 고를 날짜 - 오늘(없으면 가장 최근 지난 날) */
 function initialLuckDay(view: EventDrawView): EventDrawDayView | null {
   const days = view.days;
   const today = days.find(d => d.day === view.todayDay);
@@ -37,10 +38,15 @@ function initialLuckDay(view: EventDrawView): EventDrawDayView | null {
 function LuckRankTab({ view }: { view: EventDrawView }) {
   return (
     <div className="flex flex-col gap-2.5">
-      {!view.drawn && (
+      {view.resultStage?.staticNotice ? (
+        <Inset tone="deep" border="line-dim" className="p-2.5 flex flex-col gap-0.5 text-xs">
+          <span className="font-bold text-text-dim">{view.resultStage.staticNotice.title}</span>
+          <p className="m-0 text-text-dim break-keep">{view.resultStage.staticNotice.body}</p>
+        </Inset>
+      ) : !view.resultReady && (
         <Note size="xs" className="my-0">
           {view.status === 'ended'
-            ? '운세 점수 집계가 마감됐어요. 최종 발표가 나면 이곳에서 결과를 확인할 수 있어요.'
+            ? '운세 점수 집계가 마감됐어요. 결과 준비가 끝나면 직접 낚아 확인할 수 있어요.'
             : '매일 모은 오늘의 운세 누적 점수로 순위를 겨뤄요.'}
         </Note>
       )}
@@ -81,7 +87,7 @@ function DayBoardRow({ row }: { row: EventDrawDayBoardRowView }) {
   );
 }
 
-/** 상위 10명 밖일 때 목록 맨 아래에 붙는 내 순위 줄 — 목록과 같은 칸 폭을 유지한다 */
+/** 상위 10명 밖일 때 목록 맨 아래에 붙는 내 순위 줄 - 목록과 같은 칸 폭을 유지한다 */
 function DayBoardMyRow({ my }: { my: EventDrawDayBoardMyView }) {
   return (
     <div className="grid grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-1.5 text-xs bg-accent/10 -mx-2.5 px-2.5">
@@ -237,17 +243,29 @@ function LuckBoardTab({ view }: { view: EventDrawView }) {
 /** 행운왕 추첨형 이벤트 상세 화면 */
 export default function EventLuckDetail({
   view,
+  remainingCount = 0,
   dialogHost,
+  onRequestReveal,
+  onNextEvent,
+  onGoSettle,
   onPullSfx,
   onBack,
 }: {
   view: EventDrawView;
+  remainingCount?: number;
   dialogHost?: HTMLElement | null;
+  onRequestReveal?: () => Promise<EventPersonalPullSummary>;
+  onNextEvent?: () => void;
+  onGoSettle?: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<LuckTab>('rank');
   const { open, openOverlay, closeOverlay, revealed } = useEventResultOverlay(view.resultStage);
+  const handleGoSettle = useCallback(() => {
+    closeOverlay();
+    onGoSettle?.();
+  }, [closeOverlay, onGoSettle]);
 
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
@@ -256,7 +274,7 @@ export default function EventLuckDetail({
         summary={view.summary}
         remainingText={view.remainingText}
         badge={view.statusLabel ? <Badge tone={view.statusTone}>{view.statusLabel}</Badge> : undefined}
-        action={view.resultStage ? <EventResultButton revealed={revealed} onClick={openOverlay} /> : undefined}
+        action={view.resultStage?.canPull ? <EventResultButton revealed={revealed} onClick={openOverlay} /> : undefined}
         onBack={onBack}
       />
 
@@ -281,7 +299,12 @@ export default function EventLuckDetail({
       <EventResultOverlay
         open={open}
         stage={view.resultStage}
+        remainingCount={remainingCount}
         dialogHost={dialogHost}
+        onRequestReveal={onRequestReveal}
+        onNextEvent={onNextEvent}
+        onGoSettle={onGoSettle ? handleGoSettle : undefined}
+        onGoList={onBack}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}
       />

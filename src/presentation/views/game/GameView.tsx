@@ -45,7 +45,11 @@ import GameMenu from '../overlays/menu/GameMenu';
 import EventHudButton from '../overlays/events/EventHudButton';
 import MobileEventHudButton from '../overlays/events/MobileEventHudButton';
 import EventsModal from '../overlays/events/EventsModal';
-import { hasEventsAlert } from '../../../features/events/model/events';
+import {
+  hasEventsAlert,
+  selectEndedSettleableChampionshipId,
+  selectUnrevealedEventIds,
+} from '../../../features/events/model/events';
 import { useEvents, useRevealedEventIds } from '../../../features/events/service/useEvents';
 import { clearEventReturn, readEventReturn, rememberEventReturn } from '../../../features/events/service/eventReturnSpot';
 import MailboxModal from '../overlays/mailbox/MailboxModal';
@@ -188,6 +192,7 @@ export default function GameView(props: GameViewProps) {
   const [rankingOpen, setRankingOpen] = useState(false);
   const [mailboxOpen, setMailboxOpen] = useState(false);
   const [eventsOpen, setEventsOpen] = useState(false);
+  const [eventsInitial, setEventsInitial] = useState<{ eventId: string | null; tourneyTab?: 'rank' | 'settle' | 'dex' } | null>(null);
   const [eventBusy, setEventBusy] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [guildOpen, setGuildOpen] = useState(false);
@@ -232,9 +237,19 @@ export default function GameView(props: GameViewProps) {
   const [player, setPlayer] = useState<PlayerTarget | null>(null);
   const { guild } = useGuild(props.account !== null);
   const accountState = accountLockState(props.account, props.accountFailed);
-  const { snap: eventsSnap } = useEvents({ enabled: true });
+  const { snap: eventsSnap, takeLoginNotice: takeEventsLoginNotice } = useEvents({ enabled: true });
   useRevealedEventIds();
   const eventsAlert = hasEventsAlert(eventsSnap, accountState);
+  useEffect(() => {
+    if (accountState !== 'account') return;
+    const count = takeEventsLoginNotice(accountState);
+    if (count > 0) {
+      sendNotice(props.setToast, {
+        kind: 'events.unrevealedOnLogin',
+        text: `확인할 종료 이벤트 결과 ${count}건이 도착했어요.`,
+      });
+    }
+  }, [eventsSnap, takeEventsLoginNotice, accountState, props.setToast]);
   const progress = props.guestProgress;
   // 길드 보너스는 서버가 적용한다. 화면은 서버가 알려 준 레벨과 효과를 보이기만 한다(스탯 창 보너스 탭, 가방 칸)
   const guildBonus = guild ? { level: guild.growth.level, effects: guild.effects, bonuses: guild.bonuses } : null;
@@ -401,6 +416,7 @@ export default function GameView(props: GameViewProps) {
     setFortuneOpen(false);
     setRankingOpen(false);
     setEventsOpen(false);
+    setEventsInitial(null);
     setTracking(null);
   };
 
@@ -499,7 +515,16 @@ export default function GameView(props: GameViewProps) {
   const openRewardWindow = (target: RewardWindow) => {
     if (target === 'quests') setQuestsOpen(true);
     else if (target === 'achievements') setAchievementsOpen(true);
-    else setMailboxOpen(true);
+    else if (target === 'events') {
+      const unrevealed = selectUnrevealedEventIds(eventsSnap, accountState);
+      if (unrevealed.length > 0) {
+        setEventsInitial({ eventId: unrevealed[0] });
+      } else {
+        const settleId = selectEndedSettleableChampionshipId(eventsSnap, accountState);
+        setEventsInitial(settleId ? { eventId: settleId, tourneyTab: 'settle' } : null);
+      }
+      setEventsOpen(true);
+    } else setMailboxOpen(true);
   };
   // 승부 결과 확정 — 서버가 도감·진행도·도전권을 바꾼다. 승부 패배는 감사만 남아 창을 그대로 두고, 규칙 거부·통신 실패는 안전하게 닫는다
   const resolveEncounter = (r: EncounterResult) => {
@@ -707,13 +732,19 @@ export default function GameView(props: GameViewProps) {
                      <MobileEventHudButton
                        open={eventsOpen}
                        alert={eventsAlert}
-                       onClick={() => setEventsOpen(open => !open)}
+                       onClick={() => {
+                         setEventsInitial(null);
+                         setEventsOpen(open => !open);
+                       }}
                      />
                    ) : (
                      <EventHudButton
                        open={eventsOpen}
                        alert={eventsAlert}
-                       onClick={() => setEventsOpen(open => !open)}
+                       onClick={() => {
+                         setEventsInitial(null);
+                         setEventsOpen(open => !open);
+                       }}
                      />
                    )}
                    menu={(
@@ -817,14 +848,20 @@ export default function GameView(props: GameViewProps) {
             game={game}
             nickname={props.nickname}
             busy={eventBusy || eventTrip !== null}
+            initialEventId={eventsInitial?.eventId ?? null}
+            initialTourneyTab={eventsInitial?.tourneyTab}
             onEnterEventZone={enterEventZone}
             onLeaveEventZone={leaveEventZone}
             onSettleEventReward={settleEventReward}
             onConnectGoogle={() => {
               setEventsOpen(false);
+              setEventsInitial(null);
               openAccount(false);
             }}
-            onClose={() => setEventsOpen(false)}
+            onClose={() => {
+              setEventsOpen(false);
+              setEventsInitial(null);
+            }}
           />
         )}
 

@@ -1,10 +1,9 @@
 import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  isEventResultRevealed,
-  type EventResultStageModel,
+import type {
+  EventPersonalPullSummary,
+  EventPersonalResultModel,
 } from '../../../../features/events/model/events';
-import { useRevealedEventIds } from '../../../../features/events/service/useEvents';
 import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import Button from '../../../ui/Button';
 import { HOTKEY_TIER } from '../../../ui/hotkeys';
@@ -14,12 +13,9 @@ import PixelIcon from '../../../ui/PixelIcon';
 import EventResultStage from './EventResultStage';
 
 /** 상세 화면 진입 시 미개봉 결과 오버레이의 열림 상태와 개봉 여부를 관리한다 */
-export function useEventResultOverlay(stage: EventResultStageModel | null) {
-  const revealedIds = useRevealedEventIds();
-  const [open, setOpen] = useState<boolean>(() =>
-    Boolean(stage && stage.catches.length > 0 && !isEventResultRevealed(stage.eventId)),
-  );
-  const revealed = stage ? revealedIds.includes(stage.eventId) : false;
+export function useEventResultOverlay(stage: EventPersonalResultModel | null) {
+  const [open, setOpen] = useState<boolean>(() => Boolean(stage?.autoOpen));
+  const revealed = Boolean(stage?.revealed);
 
   const openOverlay = useCallback(() => setOpen(true), []);
   const closeOverlay = useCallback(() => setOpen(false), []);
@@ -44,7 +40,7 @@ export function EventResultButton({
       <PixelIcon glyph="trophy" size={12} />
       <span>결과 확인</span>
       {!revealed && (
-        <span className="ml-0.5 inline-block size-[7px] bg-danger shrink-0" aria-hidden="true" data-alert="true" />
+        <span className="ml-0.5 inline-block size-[7px] bg-danger shrink-0" aria-hidden="true" data-mark="gold" />
       )}
     </Button>
   );
@@ -54,13 +50,23 @@ export function EventResultButton({
 export default function EventResultOverlay({
   open,
   stage,
+  remainingCount = 0,
   dialogHost,
+  onRequestReveal,
+  onNextEvent,
+  onGoSettle,
+  onGoList,
   onClose,
   onPullSfx,
 }: {
   open: boolean;
-  stage: EventResultStageModel | null;
+  stage: EventPersonalResultModel | null;
+  remainingCount?: number;
   dialogHost?: HTMLElement | null;
+  onRequestReveal?: () => Promise<EventPersonalPullSummary>;
+  onNextEvent?: () => void;
+  onGoSettle?: () => void;
+  onGoList?: () => void;
   onClose: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
 }) {
@@ -73,8 +79,18 @@ export default function EventResultOverlay({
       onClose={onClose}
       hotkeyTier={HOTKEY_TIER.STAGE_CONFIRM}
     >
-      <ModalCard title={stage.stageTitle} onClose={onClose}>
-        <EventResultStage stage={stage} onPullSfx={onPullSfx} />
+      <ModalCard title={stage.overlayTitle} onClose={onClose}>
+        <EventResultStage
+          key={stage.eventId}
+          stage={stage}
+          remainingCount={remainingCount}
+          onRequestReveal={onRequestReveal}
+          onNextEvent={onNextEvent}
+          onGoSettle={onGoSettle}
+          onGoList={onGoList}
+          onCloseDetail={onClose}
+          onPullSfx={onPullSfx}
+        />
       </ModalCard>
     </Modal>
   );

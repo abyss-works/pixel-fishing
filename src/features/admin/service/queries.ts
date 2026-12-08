@@ -52,10 +52,10 @@ export const writeAdminCoupon = (request: AdminCouponRequest) => api.admin.write
 /** 라이브 이벤트 목록(최신 생성순) */
 export const readAdminEvents = () => api.admin.events();
 
-/** 특정 라이브 이벤트의 추첨 확정 내역 */
-export const readAdminEventDraws = (eventId: string) => api.admin.eventDraws(eventId);
+/** 특정 라이브 이벤트의 실시간 당첨 배출 현황과 입상자 내역 */
+export const readAdminEventEmission = (eventId: string) => api.admin.eventEmission(eventId);
 
-/** 라이브 이벤트 생성·수정·조기 종료·삭제·추첨 실행 */
+/** 라이브 이벤트 생성·수정·조기 종료·삭제 */
 export const writeAdminEvent = (request: AdminLiveEventRequest) => api.admin.writeEvent(request);
 
 /** 변경 기록(최신 버전부터, 철회된 항목 포함) */

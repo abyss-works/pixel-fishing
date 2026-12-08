@@ -23,6 +23,7 @@ export type SystemEventKind =
   | 'guild.levelOrBonusUp'
   | 'friend.realtimeAlert'
   | 'mail.unreadOnLogin'
+  | 'events.unrevealedOnLogin'
   | 'system.criticalError'
   | 'account.authMilestone'
   | 'school.dayChanged'
@@ -120,6 +121,7 @@ export const TOAST_POLICY: Record<SystemEventKind, ToastRule> = {
   'guild.levelOrBonusUp': { tier: 'A', defaultTone: 'guild', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
   'friend.realtimeAlert': { tier: 'A', defaultTone: 'accent', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
   'mail.unreadOnLogin': { tier: 'A', defaultTone: 'gold', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
+  'events.unrevealedOnLogin': { tier: 'A', defaultTone: 'gold', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
   'system.criticalError': { tier: 'A', defaultTone: 'danger', priority: 0, ttlMs: TTL_BY_PRIORITY[0] },
   'account.authMilestone': { tier: 'A', defaultTone: 'accent', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },
   'school.dayChanged': { tier: 'A', defaultTone: 'accent', priority: 1, ttlMs: TTL_BY_PRIORITY[1] },

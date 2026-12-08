@@ -381,6 +381,17 @@ export const eventDraws = pgTable('event_draws', {
   createdAt: at('created_at').notNull().defaultNow(),
 });
 
+export const eventReveals = pgTable('event_reveals', {
+  eventId: text('event_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  outcome: text('outcome').notNull(),
+  rank: integer('rank'),
+  drawId: bigint('draw_id', { mode: 'number' }),
+  mailId: bigint('mail_id', { mode: 'number' }),
+  seed: text('seed').notNull().default(''),
+  revealedAt: at('revealed_at').notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.eventId, t.userId] })]);
+
 export const widgetAuthCodes = pgTable('widget_auth_codes', {
   codeHash: text('code_hash').primaryKey(),
   userId: uuid('user_id').notNull(),

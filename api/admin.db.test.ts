@@ -835,9 +835,21 @@ describe('관리자 조치', () => {
 
     const listRes = await callAdmin({ q: 'events' }, userToken(ADMIN));
     expect(listRes.status).toBe(200);
-    expect((listRes.body as { id: string }[]).map(e => e.id)).toContain('evt-admin-trio');
+    const createdRow = (listRes.body as Array<{ id: string; drawPool: unknown; emission: unknown }>).find(e => e.id === 'evt-admin-trio');
+    expect(createdRow).toMatchObject({
+      id: 'evt-admin-trio',
+      drawPool: null,
+      emission: {
+        emittedCount: 0,
+        targetCount: null,
+        revealedCount: 0,
+        eligibleCount: 0,
+        expired: false,
+        legacyPreDrawn: false,
+      },
+    });
 
-    // 완료자 시드 후 종료 전 추첨은 409 event-still-active, 종료 후 추첨은 200, 재추첨은 409 already-drawn
+    // 완료자 시드 후 구형 op: 'draw'는 410 거부되고, 개봉 0건 종료 후 drawPool 설정(update)은 200으로 허용된다
     await env.client.query(
       `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
        values ('evt-admin-trio', $1, '{"crucian:normal":1}'::jsonb, '2030-07-02T00:00:00.000Z')`,
@@ -846,76 +858,51 @@ describe('관리자 조치', () => {
     const notified: Array<{ uid: string; msg: ServerMessage }> = [];
     provideNotify((uid, msg) => { notified.push({ uid, msg }); });
     try {
-      const stillActiveRes = await post('events', {
-        op: 'draw',
-        id: 'evt-admin-trio',
-        count: 1,
-      });
-      expect(stillActiveRes).toMatchObject({
-        status: 409,
-        body: { error: 'event-still-active' },
+      expect(await post('events', { op: 'draw', id: 'evt-admin-trio', count: 1 })).toMatchObject({
+        status: 410,
+        body: { error: 'event-draw-retired' },
       });
       expect(notified).toEqual([]);
 
       const endedRes = await post('events', { op: 'end', id: 'evt-admin-trio' });
       expect(endedRes.status).toBe(200);
-      expect(Date.parse((endedRes.body as { event: { endsAt: string } }).event.endsAt))
-        .toBeLessThan(Date.parse('2030-07-11T00:00:00.000Z'));
+      const endedEvent = (endedRes.body as { event: { startsAt: string; endsAt: string } }).event;
+      expect(Date.parse(endedEvent.endsAt)).toBeLessThan(Date.parse('2030-07-11T00:00:00.000Z'));
 
-      const drawRes = await post('events', {
-        op: 'draw',
+      // 개봉 0건 종료 상태에서 사후 drawPool 보완 허용
+      const poolConfigured = await post('events', {
+        op: 'update',
         id: 'evt-admin-trio',
-        count: 1,
+        title: '수정된 삼총사',
+        description: '설명 수정',
+        startsAt: endedEvent.startsAt,
+        endsAt: endedEvent.endsAt,
+        active: true,
+        config: {},
+        drawPool: { winnerCount: 1, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 },
       });
-      expect(drawRes).toMatchObject({
+      expect(poolConfigured).toMatchObject({
         status: 200,
-        body: {
-          event: { id: 'evt-admin-trio' },
-          seed: expect.any(String),
-          eligibleCount: 1,
-          draws: [expect.objectContaining({
-            userId: PLAYER,
-            drawnBy: ADMIN,
-          })],
-        },
+        body: { event: { id: 'evt-admin-trio', drawPool: { winnerCount: 1, rewardKind: 'none', gold: 0 } } },
       });
-      expect((drawRes.body as { seed: string }).seed.length).toBeGreaterThan(0);
-      expect(notified).toEqual([{ uid: PLAYER, msg: { t: 'mail' } }]);
-
-      const duplicateRes = await post('events', {
-        op: 'draw',
-        id: 'evt-admin-trio',
-        count: 1,
-      });
-      expect(duplicateRes).toMatchObject({
-        status: 409,
-        body: { error: 'already-drawn' },
-      });
-      expect(notified).toHaveLength(1);
     } finally {
       provideNotify(() => {});
     }
 
     const drawsRes = await callAdmin({ q: 'eventDraws', eventId: 'evt-admin-trio' }, userToken(ADMIN));
     expect(drawsRes.status).toBe(200);
-    expect(drawsRes.body).toEqual([
-      expect.objectContaining({
-        eventId: 'evt-admin-trio',
-        userId: PLAYER,
-        drawnBy: ADMIN,
-      }),
-    ]);
-
-    const drawMailId = (drawsRes.body as { mailId: number | null }[])[0].mailId;
-    expect(drawMailId).toBeGreaterThan(0);
-    const mailRes = await env.client.query<{ user_id: string; title: string; body: string }>(
-      `select user_id::text, title, body from public.mails where id = $1`,
-      [drawMailId],
-    );
-    expect(mailRes.rows).toHaveLength(1);
-    expect(mailRes.rows[0].user_id).toBe(PLAYER);
-    expect(mailRes.rows[0].body).toContain('추가 경품이 있는 이벤트는 운영자가 확인 후 별도 우편으로 보내드려요.');
-    expect(mailRes.rows[0].body).not.toContain('교환권 번호(PIN)');
+    expect(drawsRes.body).toEqual({
+      draws: [],
+      emission: {
+        emittedCount: 0,
+        targetCount: 1,
+        revealedCount: 0,
+        eligibleCount: 1,
+        expired: false,
+        legacyPreDrawn: false,
+      },
+      podiumWinners: [],
+    });
 
     expect(await post('events', { op: 'delete', id: 'evt-admin-trio' })).toMatchObject({
       status: 200, body: { deleted: true, id: 'evt-admin-trio' },
@@ -925,7 +912,7 @@ describe('관리자 조치', () => {
     });
   });
 
-  it('라이브 이벤트 선수권 기간 중복(409), 추첨 완료 수정 잠금(409), 가변 슬롯(1..5), 코스튬·배 스킨 추첨을 검증한다', async () => {
+  it('라이브 이벤트 선수권 기간 중복(409), 개봉 시작 후 수정 잠금(409), 가변 슬롯(1..5), drawPool 저장 및 종료 선수권 입상자 조회를 검증한다', async () => {
     const post = (q: string, body: unknown) => callAdmin({ q }, userToken(ADMIN), 'POST', body);
 
     // 1) 선수권 1회차 생성 후 겹치는 활성 2회차 차단(409 championship-overlap), 비겹침 2회차는 200
@@ -1002,41 +989,24 @@ describe('관리자 조치', () => {
       endsAt: '2020-01-10T00:00:00.000Z',
       active: true,
       config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
-    })).toMatchObject({ status: 200 });
+      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+    })).toMatchObject({
+      status: 200,
+      body: {
+        event: {
+          id: 'evt-trio-costume',
+          drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+        },
+      },
+    });
 
+    // 3) 첫 개봉(event_reveals 1건) 기록 시 기간·목표·drawPool 수정은 409 already-drawn 차단, 제목·설명·활성 여부는 200 허용
     await env.client.query(
-      `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
-       values ('evt-trio-costume', $1, '{"crucian:normal":1}'::jsonb, '2020-01-02T00:00:00.000Z')`,
+      `insert into public.event_reveals (event_id, user_id, outcome)
+       values ('evt-trio-costume', $1, 'missed')`,
       [PLAYER],
     );
 
-    // 3) costume 추첨 실행 -> mails.costumes 저장 확인
-    const costumeDraw = await post('events', {
-      op: 'draw',
-      id: 'evt-trio-costume',
-      count: 1,
-      rewardKind: 'costume',
-      rewardId: 'angler-champion',
-    });
-    expect(costumeDraw).toMatchObject({
-      status: 200,
-      body: {
-        draws: [expect.objectContaining({
-          userId: PLAYER,
-          rewardKind: 'costume',
-          rewardId: 'angler-champion',
-          rewardQty: 1,
-        })],
-      },
-    });
-    const costumeMailId = (costumeDraw.body as { draws: { mailId: number }[] }).draws[0].mailId;
-    const costumeMail = await env.client.query<{ costumes: unknown; boat_skins: unknown }>(
-      `select costumes, boat_skins from public.mails where id = $1`,
-      [costumeMailId],
-    );
-    expect(costumeMail.rows[0]).toEqual({ costumes: ['angler-champion'], boat_skins: [] });
-
-    // 4) 추첨 완료 이벤트 수정: 제목·설명·노출 변경 200 vs 기간·설정 변경 409 already-drawn
     expect(await post('events', {
       op: 'update',
       id: 'evt-trio-costume',
@@ -1046,6 +1016,7 @@ describe('관리자 조치', () => {
       endsAt: '2020-01-10T00:00:00.000Z',
       active: false,
       config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
+      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
     })).toMatchObject({ status: 200, body: { event: { title: '단일 슬롯 코스튬(종료)', active: false } } });
 
     expect(await post('events', {
@@ -1057,6 +1028,7 @@ describe('관리자 조치', () => {
       endsAt: '2020-01-11T00:00:00.000Z',
       active: false,
       config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
+      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
     })).toMatchObject({ status: 409, body: { error: 'already-drawn' } });
 
     expect(await post('events', {
@@ -1068,52 +1040,48 @@ describe('관리자 조치', () => {
       endsAt: '2020-01-10T00:00:00.000Z',
       active: false,
       config: { targets: [{ fishId: 'minnow', form: 'normal' }] },
+      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
     })).toMatchObject({ status: 409, body: { error: 'already-drawn' } });
 
-    // 5) boatSkin 추첨 실행 -> mails.boat_skins 저장 확인
+    expect(await post('events', {
+      op: 'update',
+      id: 'evt-trio-costume',
+      title: '단일 슬롯 코스튬(종료)',
+      description: '발표 완료',
+      startsAt: '2020-01-01T00:00:00.000Z',
+      endsAt: '2020-01-10T00:00:00.000Z',
+      active: false,
+      config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
+      drawPool: { winnerCount: 2, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+    })).toMatchObject({ status: 409, body: { error: 'already-drawn' } });
+
+    // 4) 종료된 선수권 대회의 eventDraws 조회는 1~3위 podiumWinners를 포함한다
     expect(await post('events', {
       op: 'create',
-      id: 'evt-trio-boat',
-      kind: 'trio',
-      title: '배 스킨 추첨',
-      description: '배 스킨',
+      id: 'evt-champ-ended-podium',
+      kind: 'championship',
+      title: '종료 선수권 입상',
+      description: '입상자 확인',
       startsAt: '2020-02-01T00:00:00.000Z',
       endsAt: '2020-02-10T00:00:00.000Z',
       active: true,
-      config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
     })).toMatchObject({ status: 200 });
     await env.client.query(
-      `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
-       values ('evt-trio-boat', $1, '{"crucian:normal":1}'::jsonb, '2020-02-02T00:00:00.000Z')`,
+      `insert into public.event_championship_scores (event_id, user_id, score, catches, updated_at)
+       values ('evt-champ-ended-podium', $1, 2500, 12, '2020-02-05T00:00:00.000Z')`,
       [PLAYER],
     );
-    const boatDraw = await post('events', {
-      op: 'draw',
-      id: 'evt-trio-boat',
-      count: 1,
-      rewardKind: 'boatSkin',
-      rewardId: 'angler-raft',
-    });
-    expect(boatDraw).toMatchObject({
+    const champDraws = await callAdmin({ q: 'eventDraws', eventId: 'evt-champ-ended-podium' }, userToken(ADMIN));
+    expect(champDraws).toMatchObject({
       status: 200,
       body: {
-        draws: [expect.objectContaining({
-          userId: PLAYER,
-          rewardKind: 'boatSkin',
-          rewardId: 'angler-raft',
-          rewardQty: 1,
-        })],
+        draws: [],
+        podiumWinners: [{ rank: 1, userId: PLAYER, score: 2500 }],
       },
     });
-    const boatMailId = (boatDraw.body as { draws: { mailId: number }[] }).draws[0].mailId;
-    const boatMail = await env.client.query<{ costumes: unknown; boat_skins: unknown }>(
-      `select costumes, boat_skins from public.mails where id = $1`,
-      [boatMailId],
-    );
-    expect(boatMail.rows[0]).toEqual({ costumes: [], boat_skins: ['angler-raft'] });
 
     // 정리
-    for (const id of ['evt-champ-s1', 'evt-champ-s2', 'evt-trio-costume', 'evt-trio-boat']) {
+    for (const id of ['evt-champ-s1', 'evt-champ-s2', 'evt-trio-costume', 'evt-champ-ended-podium']) {
       expect(await post('events', { op: 'delete', id })).toMatchObject({ status: 200 });
     }
   });

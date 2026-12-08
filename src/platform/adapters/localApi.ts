@@ -101,7 +101,7 @@ class LocalAdmin implements AdminApi {
   notices(): Promise<never[]> { return rejected(); }
   writeNotice(_request: AdminNoticeRequest): Promise<never> { return rejected(); }
   events(): Promise<never[]> { return rejected(); }
-  eventDraws(_eventId: string): Promise<never[]> { return rejected(); }
+  eventEmission(_eventId: string): Promise<never> { return rejected(); }
   writeEvent(_req: AdminLiveEventRequest): Promise<never> { return rejected(); }
   coupons(): Promise<never[]> { return rejected(); }
   writeCoupon(_request: AdminCouponRequest): Promise<never> { return rejected(); }

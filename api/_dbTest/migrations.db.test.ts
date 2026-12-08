@@ -1762,4 +1762,119 @@ describe('테스트 데이터베이스', () => {
       }
     });
   });
+
+  describe('event_reveals (0074)', () => {
+    const migration = (file: string) => readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'migrations', file), 'utf8');
+
+    it('복합 PK·outcome/rank CHECK·FK cascade/set null·인덱스·서버 전용 RLS·다운/업 라운드트립 및 2회 재적용 멱등성을 검증한다', async () => {
+      const uid = randomUUID();
+      const eventId = `mig-0074-${uid.slice(0, 8)}`;
+      await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, false)`, [uid, `${uid}@example.test`]);
+      await client.query(
+        `insert into public.live_events (id, kind, title, starts_at, ends_at)
+         values ($1, 'trio', '0074 개봉 원장 테스트', '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z')`,
+        [eventId],
+      );
+      const { rows: [drawRow] } = await client.query<{ id: string }>(
+        `insert into public.event_draws (event_id, user_id, reward_kind) values ($1, $2, 'none') returning id`,
+        [eventId, uid],
+      );
+
+      // 기본값(seed='', revealed_at) 및 정상 삽입
+      const { rows: [inserted] } = await client.query<{ seed: string; revealed_at: Date }>(
+        `insert into public.event_reveals (event_id, user_id, outcome, rank, draw_id, mail_id)
+         values ($1, $2, 'won', 1, $3, 42)
+         returning seed, revealed_at`,
+        [eventId, uid, drawRow.id],
+      );
+      expect(inserted.seed).toBe('');
+      expect(inserted.revealed_at).toBeInstanceOf(Date);
+
+      // 복합 PK (event_id, user_id) 중복 거부
+      await expect(client.query(
+        `insert into public.event_reveals (event_id, user_id, outcome) values ($1, $2, 'missed')`,
+        [eventId, uid],
+      )).rejects.toMatchObject({ code: '23505' });
+
+      // outcome CHECK 위반 거부
+      const uid2 = randomUUID();
+      await client.query(`insert into auth.users (id, email, is_anonymous) values ($1, $2, false)`, [uid2, `${uid2}@example.test`]);
+      await expect(client.query(
+        `insert into public.event_reveals (event_id, user_id, outcome) values ($1, $2, 'invalid')`,
+        [eventId, uid2],
+      )).rejects.toMatchObject({ code: '23514' });
+
+      // rank CHECK 위반(0, 음수) 거부 및 null·양수 허용
+      await expect(client.query(
+        `insert into public.event_reveals (event_id, user_id, outcome, rank) values ($1, $2, 'ranked', 0)`,
+        [eventId, uid2],
+      )).rejects.toMatchObject({ code: '23514' });
+      await expect(client.query(
+        `insert into public.event_reveals (event_id, user_id, outcome, rank) values ($1, $2, 'ranked', -3)`,
+        [eventId, uid2],
+      )).rejects.toMatchObject({ code: '23514' });
+      await client.query(
+        `insert into public.event_reveals (event_id, user_id, outcome, rank) values ($1, $2, 'ranked', null)`,
+        [eventId, uid2],
+      );
+
+      // 보조 인덱스 존재 확인
+      const { rows: idxRows } = await client.query<{ indexname: string }>(
+        `select indexname from pg_indexes
+         where schemaname = 'public' and tablename = 'event_reveals' and indexname = 'idx_event_reveals_event_outcome'`,
+      );
+      expect(idxRows).toHaveLength(1);
+
+      // 인증 사용자는 본인 개봉 원장도 읽거나 쓰지 못한다 — 서버 전용 RLS
+      await client.query('begin');
+      try {
+        await client.query('set local role authenticated');
+        await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]);
+        expect((await client.query('select event_id from public.event_reveals')).rows).toEqual([]);
+        await expect(client.query(
+          `insert into public.event_reveals (event_id, user_id, outcome) values ($1, $2, 'missed')`,
+          [eventId, uid],
+        )).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        await client.query('rollback');
+      }
+
+      // event_draws 삭제 시 draw_id on delete set null
+      await client.query(`delete from public.event_draws where id = $1`, [drawRow.id]);
+      const { rows: [afterDrawDel] } = await client.query<{ draw_id: string | null }>(
+        `select draw_id from public.event_reveals where event_id = $1 and user_id = $2`,
+        [eventId, uid],
+      );
+      expect(afterDrawDel.draw_id).toBeNull();
+
+      // auth.users 삭제 시 cascade, live_events 삭제 시 cascade
+      await client.query(`delete from auth.users where id = $1`, [uid2]);
+      expect((await client.query(`select 1 from public.event_reveals where user_id = $1`, [uid2])).rows).toHaveLength(0);
+      await client.query(`delete from public.live_events where id = $1`, [eventId]);
+      expect((await client.query(`select 1 from public.event_reveals where event_id = $1`, [eventId])).rows).toHaveLength(0);
+
+      // 다운/업 라운드트립 및 2회 적용 멱등성
+      const copy = await createTestDatabase();
+      const other = new Client({ connectionString: copy.url });
+      await other.connect();
+      try {
+        await other.query(migration('0074_event_reveals.down.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'event_reveals'`,
+        )).rows).toHaveLength(0);
+
+        await other.query(migration('0074_event_reveals.sql'));
+        await other.query(migration('0074_event_reveals.sql'));
+        expect((await other.query(
+          `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'event_reveals'`,
+        )).rows).toHaveLength(1);
+        expect((await other.query(
+          `select 1 from pg_indexes where schemaname = 'public' and tablename = 'event_reveals' and indexname = 'idx_event_reveals_event_outcome'`,
+        )).rows).toHaveLength(1);
+      } finally {
+        await other.end();
+        await copy.drop();
+      }
+    });
+  });
 });

@@ -27,8 +27,8 @@ import {
 } from './_data/codes.js';
 import type { AdminCouponRow } from './_data/codes.js';
 import {
-  EVENT_ID_PATTERN, createAdminEvent, deleteAdminEvent, drawEventWinners, endAdminEventNow,
-  listAdminEvents, listEventDraws, parseEventCreateDraft, parseEventDrawInput, parseEventUpdateDraft, updateAdminEvent,
+  EVENT_ID_PATTERN, createAdminEvent, deleteAdminEvent, endAdminEventNow,
+  listAdminEvents, loadAdminEventDraws, parseEventCreateDraft, parseEventUpdateDraft, updateAdminEvent,
 } from './_data/events.js';
 import { readClientMetrics } from './_data/clientMetrics.js';
 import { readHttpMetrics } from './_data/httpMetrics.js';
@@ -203,11 +203,11 @@ function parse(name: string | undefined, req: Req, role: read.AdminRole, pool: D
     case 'changelog': return db => read.changelog(db, role);
     case 'chatReports': return db => read.chatReports(db, role);
     case 'notices': return listAllAdminNotices;
-    case 'events': return listAdminEvents;
+    case 'events': return db => listAdminEvents(db);
     case 'eventDraws': {
       const eventId = param(req, 'eventId');
       if (eventId === undefined || !EVENT_ID_PATTERN.test(eventId)) throw new ApiError(400, 'bad-event');
-      return db => listEventDraws(db, eventId);
+      return db => loadAdminEventDraws(db, eventId);
     }
     case 'coupons': return listAdminCoupons;
     case 'mails': return db => recentSentMails(db);
@@ -505,8 +505,8 @@ async function notices(db: Executor, raw: unknown, adminId: string, role: read.A
   }
 }
 
-/** 라이브 이벤트 생성·수정·조기 종료·삭제·당첨 추첨(당첨자 우편 발송·감사 로그 포함) */
-async function eventsWrite({ db, withTransaction }: Database, raw: unknown, adminId: string, role: read.AdminRole): Promise<unknown> {
+/** 라이브 이벤트 생성·수정·조기 종료·삭제(감사 로그 포함). 구형 관리자 일괄 사전 추첨(op: 'draw')은 410으로 거부한다 */
+async function eventsWrite({ withTransaction }: Database, raw: unknown, adminId: string, role: read.AdminRole): Promise<unknown> {
   const body = (raw !== null && typeof raw === 'object' ? raw : {}) as { op?: unknown; id?: unknown };
   const parseId = (): string => {
     if (typeof body.id !== 'string' || !EVENT_ID_PATTERN.test(body.id.trim())) throw new ApiError(400, 'bad-event');
@@ -591,33 +591,8 @@ async function eventsWrite({ db, withTransaction }: Database, raw: unknown, admi
       if (!deleted) throw new ApiError(404, 'no-event');
       return { deleted: true, id };
     }
-    case 'draw': {
-      const input = parseEventDrawInput(body);
-      if (!input) throw new ApiError(400, 'bad-event');
-      const outcome = await dbWrite(() => drawEventWinners(withTransaction, { ...input, drawnBy: adminId }, new Date().toISOString()));
-      if (outcome === 'no-event') throw new ApiError(404, 'no-event');
-      if (outcome === 'event-still-active') throw new ApiError(409, 'event-still-active');
-      if (outcome === 'already-drawn') throw new ApiError(409, 'already-drawn');
-      await dbWrite(() => read.insertAdminAuditLog(db, {
-        actorId: adminId,
-        actorRole: role,
-        action: 'events.draw',
-        targetId: null,
-        reason: input.eventId,
-        detail: {
-          eventId: input.eventId,
-          seed: outcome.seed,
-          eligibleCount: outcome.eligibleCount,
-          drawnCount: outcome.draws.length,
-          rewardKind: input.rewardKind,
-          gold: input.gold,
-        },
-      }));
-      for (const draw of outcome.draws) {
-        notifyUser(draw.userId, { t: 'mail' });
-      }
-      return outcome;
-    }
+    case 'draw':
+      throw new ApiError(410, 'event-draw-retired');
     default:
       throw new ApiError(400, 'bad-event');
   }

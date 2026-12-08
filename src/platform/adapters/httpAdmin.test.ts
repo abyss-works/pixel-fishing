@@ -31,7 +31,7 @@ const CALLS: [method: string, call: () => Promise<unknown>, url: string][] = [
   ['chatReports', () => admin.chatReports(), '/api/admin?q=chatReports'],
   ['notices', () => admin.notices(), '/api/admin?q=notices'],
   ['events', () => admin.events(), '/api/admin?q=events'],
-  ['eventDraws', () => admin.eventDraws('ev-trio-1'), '/api/admin?q=eventDraws&eventId=ev-trio-1'],
+  ['eventEmission', () => admin.eventEmission('ev-trio-1'), '/api/admin?q=eventDraws&eventId=ev-trio-1'],
   ['coupons', () => admin.coupons(), '/api/admin?q=coupons'],
   ['balanceLive', () => admin.balanceLive(3), '/api/admin?q=balanceLive&days=3'],
   ['sentMails', () => admin.sentMails(), '/api/admin?q=mails'],
@@ -157,11 +157,25 @@ describe('HttpAdmin', () => {
     }));
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'bad-window' }), { status: 400 }));
     await expect(admin.writeNotice({ op: 'end', id: 7 })).rejects.toThrow('공지 end 실패: 400 bad-window');
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ event: { id: 'ev-1' }, seed: 's1', eligibleCount: 5, draws: [] }), { status: 200 }));
-    await expect(admin.writeEvent({ op: 'draw', eventId: 'ev-1', count: 3, rewardKind: 'costume', rewardId: 'angler-champion', seed: 's1' })).resolves.toEqual({
-      event: { id: 'ev-1' }, seed: 's1', eligibleCount: 5, draws: [],
-    });
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({ op: 'draw', eventId: 'ev-1', count: 3, rewardKind: 'costume', rewardId: 'angler-champion', seed: 's1' }));
+    const drawPool = { winnerCount: 3, rewardKind: 'gold' as const, rewardId: null, rewardQty: 0, gold: 5000, mailTitle: '당첨 안내', mailBody: '축하해요' };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'ev-trio-2', drawPool }), { status: 200 }));
+    await expect(admin.writeEvent({
+      op: 'create', id: 'ev-trio-2', kind: 'trio', title: '삼총사', description: '설명',
+      startsAt: '2030-03-01T00:00:00.000Z', endsAt: '2030-03-05T00:00:00.000Z', drawPool,
+    })).resolves.toEqual({ id: 'ev-trio-2', drawPool });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({
+      op: 'create', id: 'ev-trio-2', kind: 'trio', title: '삼총사', description: '설명',
+      startsAt: '2030-03-01T00:00:00.000Z', endsAt: '2030-03-05T00:00:00.000Z', drawPool,
+    }));
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'ev-trio-2', drawPool }), { status: 200 }));
+    await expect(admin.writeEvent({
+      op: 'update', id: 'ev-trio-2', title: '삼총사', description: '수정',
+      startsAt: '2030-03-01T00:00:00.000Z', endsAt: '2030-03-05T00:00:00.000Z', active: true, config: {}, drawPool,
+    })).resolves.toEqual({ id: 'ev-trio-2', drawPool });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({
+      op: 'update', id: 'ev-trio-2', title: '삼총사', description: '수정',
+      startsAt: '2030-03-01T00:00:00.000Z', endsAt: '2030-03-05T00:00:00.000Z', active: true, config: {}, drawPool,
+    }));
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'championship-overlap' }), { status: 409 }));
     await expect(admin.writeEvent({
       op: 'create', id: 'ev-c2', kind: 'championship', title: '대회', description: '',
@@ -280,6 +294,15 @@ describe('HttpAdmin', () => {
     };
     fetchMock.mockResolvedValue(new Response(JSON.stringify(overview), { status: 200 }));
     await expect(admin.overview(30)).resolves.toEqual(overview);
+    const emissionRes = {
+      draws: [],
+      emission: { emittedCount: 1, targetCount: 3, revealedCount: 4, eligibleCount: 10, expired: false, legacyPreDrawn: false },
+      podiumWinners: [{ rank: 1 as const, userId: 'u-1', nickname: '강태공', score: 900 }],
+    };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(emissionRes), { status: 200 }));
+    await expect(admin.eventEmission('ev-trio-1')).resolves.toEqual(emissionRes);
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+    await expect(admin.eventEmission('ev-legacy-1')).resolves.toEqual({ draws: [] });
   });
 
   it('관리자 세션이 없어 서버가 거절하면(401) 접근 판정은 signedOut이고 나머지 조회는 실패한다', async () => {

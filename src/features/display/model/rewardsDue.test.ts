@@ -65,4 +65,52 @@ describe('받을 보상 모음', () => {
     const due = selectRewardsDue({ ...none, claimable: 1, mailPending: 1, snapshot: snap([{ questId: 'pacific-easy-epic', progress: 2 }]) });
     expect(due.lines.map(l => l.windowName)).toEqual(['의뢰 창', '업적 창', '우편함 창']);
   });
+
+  it('미개봉 종료 이벤트 결과가 있으면 금색 이벤트 결과 줄과 2줄 툴팁을 최상단에 둔다', () => {
+    const due = selectRewardsDue({
+      ...none,
+      mailPending: 1,
+      eventUnrevealed: 3,
+      eventSettlePending: true,
+    });
+    expect(due.lines[0]).toEqual({
+      key: 'events-result',
+      window: 'events',
+      windowName: '이벤트 창',
+      text: '이벤트 결과 3건',
+      tip: [
+        '확인하지 않은 종료 이벤트 결과가 3건 있어요.',
+        '눌러서 내 결과를 직접 낚아 보세요.',
+      ],
+      count: 3,
+    });
+    expect(due.lines.map(l => l.window)).toEqual(['events', 'mailbox']);
+    expect(due.total).toBe(4);
+  });
+
+  it('미개봉 이벤트 결과가 0건이고 종료 선수권 미정산 보상이 남아 있으면 선수권 정산 줄을 둔다', () => {
+    const due = selectRewardsDue({
+      ...none,
+      eventUnrevealed: 0,
+      eventSettlePending: true,
+    });
+    expect(due.lines).toEqual([{
+      key: 'events-settle',
+      window: 'events',
+      windowName: '이벤트 창',
+      text: '선수권 정산',
+      tip: [
+        '아직 정산하지 않은 선수권 보상이 남아 있어요.',
+        '눌러서 남은 골드와 명성을 정산해 보세요.',
+      ],
+      count: 1,
+    }]);
+    expect(due.total).toBe(1);
+  });
+
+  it('게스트와 확인 실패 상태에서는 이벤트 결과와 선수권 정산 줄을 절대 두지 않는다', () => {
+    const input = { ...none, eventUnrevealed: 2, eventSettlePending: true };
+    expect(selectRewardsDue({ ...input, accountState: 'guest' }).lines).toEqual([]);
+    expect(selectRewardsDue({ ...input, accountState: 'unverified' }).lines).toEqual([]);
+  });
 });

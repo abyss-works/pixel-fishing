@@ -1,40 +1,36 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type {
-  AdminEventDrawOutcome,
-  AdminLiveEventDrawRequest,
+  AdminLiveEventCreateRequest,
   AdminLiveEventRequest,
+  AdminLiveEventUpdateRequest,
 } from '../../../platform/api';
-import { readAdminEventDraws, readAdminEvents, writeAdminEvent } from './queries';
+import { readAdminEventEmission, readAdminEvents, writeAdminEvent } from './queries';
 import { adminKeys } from './queryKeys';
 import { useAdminQuery } from './useAdminQuery';
 
-type CreateEventPayload = Omit<Extract<AdminLiveEventRequest, { op: 'create' }>, 'op'>;
-type UpdateEventPayload = Omit<Extract<AdminLiveEventRequest, { op: 'update' }>, 'op'>;
+type CreateEventPayload = Omit<AdminLiveEventCreateRequest, 'op'>;
+type UpdateEventPayload = Omit<AdminLiveEventUpdateRequest, 'op'>;
 
-/** 특정 라이브 이벤트의 추첨 확정 내역을 단독 조회한다 */
-export function useAdminEventDraws(granted: boolean, eventId: string | null) {
+/** 특정 라이브 이벤트의 실시간 당첨 배출 현황과 입상자 내역을 단독 조회한다 */
+export function useAdminEventEmission(granted: boolean, eventId: string | null) {
   return useAdminQuery(
-    adminKeys.eventDraws(eventId ?? ''),
-    () => readAdminEventDraws(eventId!),
+    adminKeys.eventEmission(eventId ?? ''),
+    () => readAdminEventEmission(eventId!),
     granted && eventId !== null,
   );
 }
 
-/** 라이브 이벤트 목록과 선택한 이벤트의 추첨 확정 내역을 조회하고, 생성과 수정 및 조기 종료와 추첨 실행 뒤 캐시를 무효화한다 */
+/** 라이브 이벤트 목록과 선택한 이벤트의 실시간 당첨 배출 현황을 조회하고, 생성·수정·조기 종료 뒤 캐시를 무효화한다 */
 export function useAdminEvents(granted: boolean, selectedEventId: string | null) {
   const client = useQueryClient();
   const eventsQuery = useAdminQuery(adminKeys.events(), readAdminEvents, granted);
-  const drawsQuery = useAdminEventDraws(granted, selectedEventId);
+  const emissionQuery = useAdminEventEmission(granted, selectedEventId);
 
   const writeEvent = async (request: AdminLiveEventRequest) => {
     const result = await writeAdminEvent(request);
-    const eventId = request.op === 'draw' ? request.eventId : request.id;
     await Promise.all([
       client.invalidateQueries({ queryKey: adminKeys.events() }),
-      client.invalidateQueries({ queryKey: adminKeys.eventDraws(eventId) }),
-      ...(request.op === 'draw'
-        ? [client.invalidateQueries({ queryKey: adminKeys.mails })]
-        : []),
+      client.invalidateQueries({ queryKey: adminKeys.eventEmission(request.id) }),
     ]);
     return result;
   };
@@ -45,22 +41,18 @@ export function useAdminEvents(granted: boolean, selectedEventId: string | null)
 
   const endEvent = (id: string) => writeEvent({ op: 'end', id });
 
-  const drawEvent = (request: Omit<AdminLiveEventDrawRequest, 'op'>) =>
-    writeEvent({ op: 'draw', ...request }) as Promise<AdminEventDrawOutcome>;
-
   const refresh = () => {
     eventsQuery.refresh();
-    if (selectedEventId !== null) drawsQuery.refresh();
+    if (selectedEventId !== null) emissionQuery.refresh();
   };
 
   return {
     eventsQuery,
-    drawsQuery,
+    emissionQuery,
     writeEvent,
     createEvent,
     updateEvent,
     endEvent,
-    drawEvent,
     refresh,
   };
 }

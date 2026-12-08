@@ -1,4 +1,5 @@
 import type { HTMLAttributes } from 'react';
+import { MarkDot } from '../../../ui/AttentionMark';
 import PixelIcon from '../../../ui/PixelIcon';
 import { cx } from '../../../ui/cx';
 import MobileHeaderFrame from '../../../ui/hud/MobileHeaderFrame';
@@ -22,7 +23,7 @@ export default function MobileEventHudButton({ open = false, alert = false, clas
     >
       <PixelIcon glyph="trophy" size={16} />
       <span className="text-[9px] font-bold leading-none tracking-tight" aria-hidden="true">이벤트</span>
-      {alert && !open && <span className="absolute right-1 top-1 size-[7px] bg-danger" aria-hidden="true" data-alert="true" />}
+      {alert && !open && <MarkDot tone="gold" motion="blink" />}
     </MobileHeaderFrame>
   );
 }
