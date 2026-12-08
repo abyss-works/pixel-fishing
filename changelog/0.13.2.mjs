@@ -1,0 +1,40 @@
+export default {
+  version: '0.13.2',
+  date: '2026-10-22',
+  summary: '낚싯대 강화를 조정했어요',
+  approvedHash: 'sha256:ac049dd8b277e788ff6e3281a9047fc4f098ec095dc7fe05525cb72bb83c7991',
+  entries: [
+    {
+      id: '0.13.2-01',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '낚싯대를 강화할 때 입질이 빨라지는 정도를 조정했어요.',
+      refs: { commits: ['8364bad', '1b5b7a0', 'daf8726', '0413485', 'b6cab5e', '84c7f4e', '5dcb859'] },
+    },
+    {
+      id: '0.13.2-02',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '높은 단계의 낚싯대 강화 비용을 낮췄어요.',
+      refs: { commits: ['8364bad', '1b5b7a0', 'daf8726', '0413485', 'b6cab5e', '84c7f4e', '5dcb859'] },
+    },
+    {
+      id: '0.13.2-03',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '남인도양, 모잠비크 해협, 코모로 심해에 필요한 파워를 조정했어요.',
+      refs: { commits: ['8364bad', '1b5b7a0', 'daf8726', '0413485', 'b6cab5e', '84c7f4e', '5dcb859'] },
+    },
+    {
+      id: '0.13.2-04',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '정크선의 가방 크기를 조정했어요. 이미 담아 둔 물고기는 그대로 남아요.',
+      refs: { commits: ['8364bad', '1b5b7a0', 'daf8726', '0413485', 'b6cab5e', '84c7f4e', '5dcb859'] },
+    },
+  ],
+};

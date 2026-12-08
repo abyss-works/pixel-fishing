@@ -1,0 +1,40 @@
+export default {
+  version: '0.18.4',
+  date: '2026-11-11',
+  summary: '좁은 창의 PC 화면 배치를 고쳤어요',
+  approvedHash: 'sha256:ddcec0fb1aaa91d53d1d404a974537154a713da27a6a17472b9240efa74b734d',
+  entries: [
+    {
+      id: '0.18.4-01',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      public: 'PC에서 창이 좁으면 집과 항구를 모바일 화면처럼 보여 줘요. 그림은 가운데에 두고 시설 카드는 화면 세로 가운데에 놓여요.',
+      refs: { commits: ['7f28da7', 'df5de52'] },
+    },
+    {
+      id: '0.18.4-02',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      public: 'PC에서 창이 좁으면 바다의 자리를 비운 사이 카드와 흔적 카드를 줄여서 보여 줘요. 카드에 마우스를 올리면 숨긴 내용을 볼 수 있어요.',
+      refs: { commits: ['7f28da7'] },
+    },
+    {
+      id: '0.18.4-03',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      public: '그 밖의 좁은 창의 PC 화면을 다듬었어요.',
+      refs: { commits: ['7f28da7'] },
+    },
+    {
+      id: '0.18.4-04',
+      tier: 'public',
+      tag: '수정',
+      kind: 'fix',
+      public: 'PC에서 창이 좁을 때 바다에서 메시지 창이 미니맵이나 카드와 겹치던 문제를 고쳤어요. 모바일 화면처럼 메시지 창을 아래에 두고 그 위에 쌓아요.',
+      refs: { commits: ['7f28da7'] },
+    },
+  ],
+};

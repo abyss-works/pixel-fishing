@@ -1,0 +1,48 @@
+export default {
+  version: '0.7.1',
+  date: '2026-08-27',
+  summary: '콜롬보항에서 미끼를 살 수 있어요',
+  approvedHash: 'sha256:8549a733d9a199c1a0ba1fa620a3a35ffefd5de8bce1ae3109833633ea3ea095',
+  entries: [
+    {
+      id: '0.7.1-01',
+      tier: 'public',
+      tag: '기능',
+      kind: 'feat',
+      public: '미끼가 생겼어요. 콜롬보항에서 사서 쓰면 직접 챔질할 때 그 등급의 물고기가 더 잘 낚여요.',
+      refs: { commits: ['c3c1b62', '165dacd', '9510852', '48594c1', '8442347'] },
+    },
+    {
+      id: '0.7.1-02',
+      tier: 'public',
+      tag: '기능',
+      kind: 'feat',
+      public: '미끼는 가방 탭에서 골라 쓰고, 물고기를 낚아 올릴 때마다 줄어요. 방치 낚시에는 효과가 없어요.',
+      refs: { commits: ['c3c1b62', '165dacd', '9510852', '48594c1', '8442347'] },
+    },
+    {
+      id: '0.7.1-03',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      public: '가방 탭이 물고기와 아이템으로 나뉘었어요. 물고기는 등급이 높은 순으로 보여요.',
+      refs: { commits: ['c3c1b62', '165dacd', '9510852', '48594c1', '8442347'] },
+    },
+    {
+      id: '0.7.1-04',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      public: '가방의 물고기 목록을 어종마다 접어서 보여 줘요.',
+      refs: { commits: ['c3c1b62', '165dacd', '9510852', '48594c1', '8442347'] },
+    },
+    {
+      id: '0.7.1-05',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      public: '상점에서 수량을 숫자로 직접 입력할 수 있어요.',
+      refs: { commits: ['c3c1b62', '165dacd', '9510852', '48594c1', '8442347'] },
+    },
+  ],
+};

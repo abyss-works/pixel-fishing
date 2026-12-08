@@ -1,0 +1,40 @@
+export default {
+  version: '0.4.0',
+  date: '2026-08-21',
+  summary: '계정을 만들 수 있어요',
+  approvedHash: 'sha256:31c6eb69e4f8df675d1f783f6a3b2fee2251ef7dd881f5ae669ad3a697f17738',
+  entries: [
+    {
+      id: '0.4.0-01',
+      tier: 'public',
+      tag: '기능',
+      kind: 'feat',
+      public: '설정 탭에서 이메일로 계정을 만들 수 있어요. 지금까지의 진행은 계정에 그대로 담겨요.',
+      refs: { commits: ['6c6d189'] },
+    },
+    {
+      id: '0.4.0-02',
+      tier: 'public',
+      tag: '기능',
+      kind: 'feat',
+      public: '계정으로 로그인하면 어느 브라우저나 기기에서든 진행이 이어져요.',
+      refs: { commits: ['6c6d189'] },
+    },
+    {
+      id: '0.4.0-03',
+      tier: 'public',
+      tag: '기능',
+      kind: 'feat',
+      public: '비밀번호를 잊으면 재설정 메일을 받을 수 있어요.',
+      refs: { commits: ['6c6d189'] },
+    },
+    {
+      id: '0.4.0-04',
+      tier: 'public',
+      tag: '기능',
+      kind: 'feat',
+      public: '명성이 쌓인 게스트에게 계정 연동을 안내해요. 게스트는 브라우저 데이터가 지워지면 진행을 잃을 수 있어요.',
+      refs: { commits: ['6c6d189'] },
+    },
+  ],
+};

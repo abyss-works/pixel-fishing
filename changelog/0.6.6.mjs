@@ -1,0 +1,48 @@
+export default {
+  version: '0.6.6',
+  date: '2026-08-26',
+  summary: '해역마다 낚이는 등급 확률을 조정했어요',
+  approvedHash: 'sha256:dfd5b29bb92463d9ef63855e34b945783cbf3663ff472f3b7e393b44feae3151',
+  entries: [
+    {
+      id: '0.6.6-01',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '같은 해역에서 같은 등급의 물고기가 낚이는 비율을 비슷하게 맞췄어요.',
+      refs: { commits: ['e87bd77', '1b4086f'] },
+    },
+    {
+      id: '0.6.6-02',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '마을 연못, 드래곤 홀, 그레이트 배리어 리프에서 높은 등급의 물고기가 더 자주 낚여요.',
+      refs: { commits: ['e87bd77', '1b4086f'] },
+    },
+    {
+      id: '0.6.6-03',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '마리아나 해구와 코론 침선 지대의 영웅 등급 확률을 조정했어요.',
+      refs: { commits: ['e87bd77', '1b4086f'] },
+    },
+    {
+      id: '0.6.6-04',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '그레이트 배리어 리프에서 전설 등급 물고기가 더 자주 낚이고, 전설 어종마다 나오는 비율이 같아졌어요.',
+      refs: { commits: ['e87bd77', '1b4086f'] },
+    },
+    {
+      id: '0.6.6-05',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '돌연변이가 다시 더 자주 나와요.',
+      refs: { commits: ['e87bd77', '1b4086f'] },
+    },
+  ],
+};

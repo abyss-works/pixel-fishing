@@ -1,0 +1,40 @@
+export default {
+  version: '0.20.3',
+  date: '2026-11-24',
+  summary: '밤 시간대와 밤 어종 출현을 조정하고, 시계 표시를 다듬었어요',
+  approvedHash: 'sha256:59112113cf3a3d7af65ed3117e0a4b2d3bf88bc0bd621b42f3eca13eba990cec',
+  entries: [
+    {
+      id: '0.20.3-01',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      public: '게임 속 시계와 밤 어둠이 더 촘촘한 간격으로 자연스럽게 넘어가도록 다듬었어요.',
+      refs: { commits: ['bd2e52e2'] },
+    },
+    {
+      id: '0.20.3-02',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '낮과 밤 시간대를 늦춰 밤이 늦은 밤부터 이른 아침까지 이어지도록 조정했어요.',
+      refs: { commits: ['bd2e52e2'] },
+    },
+    {
+      id: '0.20.3-03',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '깊은 밤으로 갈수록 밤 어종이 더 잘 낚이고, 밤 어종 출현 미끼를 쓰면 시간대와 관계없이 심야 기준 비중이 적용돼요.',
+      refs: { commits: ['bd2e52e2'] },
+    },
+    {
+      id: '0.20.3-04',
+      tier: 'public',
+      tag: '수정',
+      kind: 'fix',
+      public: '밤이 시작되거나 끝나는 무렵에 실제 밤 시간대인데도 시계에 해 아이콘이 뜨던 문제를 고쳤어요. 이제 낮과 밤 판정에 맞춰 해와 달 아이콘이 알맞게 바뀌어요.',
+      refs: { commits: ['bd2e52e2'] },
+    },
+  ],
+};
