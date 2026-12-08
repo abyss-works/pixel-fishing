@@ -1,4 +1,7 @@
-import type { EventTrioView } from '../../../../features/events/model/events';
+import type {
+  EventPersonalPullSummary,
+  EventTrioView,
+} from '../../../../features/events/model/events';
 import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import Badge from '../../../ui/Badge';
 import { cx } from '../../../ui/cx';
@@ -18,15 +21,21 @@ function trioSlotGridClass(count: number): string {
   return 'grid-cols-3 mobile:grid-cols-1';
 }
 
-/** 목표 어종 추첨형 이벤트 상세 화면 (1~5종 가변 슬롯과 결과 확인 전용 오버레이) */
+/** 목표 어종 추첨형 이벤트 상세 화면 (1~5종 가변 슬롯과 본인 결과 확인 전용 오버레이) */
 export default function EventTrioDetail({
   view,
+  remainingCount = 0,
   dialogHost,
+  onRequestReveal,
+  onNextEvent,
   onPullSfx,
   onBack,
 }: {
   view: EventTrioView;
+  remainingCount?: number;
   dialogHost?: HTMLElement | null;
+  onRequestReveal?: () => Promise<EventPersonalPullSummary>;
+  onNextEvent?: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
@@ -39,7 +48,7 @@ export default function EventTrioDetail({
         summary={view.summary}
         remainingText={view.remainingText}
         badge={<Badge tone={view.statusTone}>{view.statusLabel}</Badge>}
-        action={view.resultStage ? <EventResultButton revealed={revealed} onClick={openOverlay} /> : undefined}
+        action={view.resultStage?.canPull ? <EventResultButton revealed={revealed} onClick={openOverlay} /> : undefined}
         onBack={onBack}
       />
       <div className={`flex-1 min-h-0 flex flex-col gap-3 pr-1 ${SCROLL_Y}`}>
@@ -84,7 +93,12 @@ export default function EventTrioDetail({
           ))}
         </div>
 
-        {view.resultStage ? (
+        {view.resultStage?.staticNotice ? (
+          <Inset tone="deep" border="line-dim" className="p-3 flex flex-col gap-1 text-xs">
+            <span className="font-bold text-text-dim">{view.resultStage.staticNotice.title}</span>
+            <p className="m-0 text-text-dim break-keep">{view.resultStage.staticNotice.body}</p>
+          </Inset>
+        ) : view.resultStage ? (
           view.eligibleCount > 0 && (
             <Note size="xs" className="my-0">
               총 응모 인원 {fmtNum(view.eligibleCount)}명
@@ -94,21 +108,14 @@ export default function EventTrioDetail({
           <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">
             <p className="m-0 text-text font-bold break-keep">
               {view.completed
-                ? '자동 응모가 완료됐어요. 추첨 결과가 나오면 이곳에서 확인할 수 있어요.'
-                : `기간 안에 목표 어종 ${view.totalCount}종을 모두 낚지 못해 이번 추첨 대상에는 들지 못했어요.`}
+                ? '자동 응모가 완료됐어요. 결과 준비가 끝나면 직접 낚아 확인할 수 있어요.'
+                : '기간 안에 목표 어종을 다 낚지 못해 응모되지 않았어요.'}
             </p>
-            {view.completed && (
+            {view.completed && view.eligibleCount > 0 && (
               <p className="m-0">
                 총 응모 인원 {fmtNum(view.eligibleCount)}명
               </p>
             )}
-          </Inset>
-        ) : view.won ? (
-          <Inset tone="light" border="gold" className="p-3 flex flex-col items-center gap-2.5 text-center">
-            <div className="inline-flex items-center gap-1.5 text-base font-bold text-gold break-keep">
-              <PixelIcon glyph="trophy" size={16} className="shrink-0" />
-              <span>당첨을 축하해요! 보상은 우편함에서 확인해 주세요.</span>
-            </div>
           </Inset>
         ) : (
           <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">
@@ -121,7 +128,7 @@ export default function EventTrioDetail({
               이벤트 기간 안에 정해진 형태로 새로 낚아야 달성할 수 있어요.
             </p>
             <p className="m-0">
-              당첨되면 게임 내 우편함과 결과 확인 창에서 당첨 보상을 바로 확인할 수 있어요.
+              종료 뒤 결과 확인 창에서 직접 결과를 낚아 당첨 여부를 확인할 수 있어요.
             </p>
           </Inset>
         )}
@@ -129,7 +136,11 @@ export default function EventTrioDetail({
       <EventResultOverlay
         open={open}
         stage={view.resultStage}
+        remainingCount={remainingCount}
         dialogHost={dialogHost}
+        onRequestReveal={onRequestReveal}
+        onNextEvent={onNextEvent}
+        onGoList={onBack}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}
       />

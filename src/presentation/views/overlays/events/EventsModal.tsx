@@ -7,12 +7,16 @@ import {
   selectEventDrawView,
   selectEventList,
   selectEventTrioView,
+  selectUnrevealedEventIds,
+  summarizePersonalReveal,
   type EventListGroup,
   type EventListItemView,
 } from '../../../../features/events/model/events';
 import { useEvents } from '../../../../features/events/service/useEvents';
 import { emitEventPullCue, type PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
+import type { Look } from '../../../../game/content/wardrobe';
 import type { GameState } from '../../../../game/rules/logic';
+import { MarkDot } from '../../../ui/AttentionMark';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
@@ -26,7 +30,7 @@ import Skeleton from '../../../ui/Skeleton';
 import TabBar from '../../../ui/TabBar';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import EventLuckDetail from './EventLuckDetail';
-import EventTourneyDetail from './EventTourneyDetail';
+import EventTourneyDetail, { type TourneyTab } from './EventTourneyDetail';
 import EventTrioDetail from './EventTrioDetail';
 
 function LiveEventCard({ item, onSelect }: { item: EventListItemView; onSelect: () => void }) {
@@ -44,9 +48,7 @@ function LiveEventCard({ item, onSelect }: { item: EventListItemView; onSelect: 
         className="relative size-[46px] mobile:size-[40px] shrink-0 flex items-center justify-center"
       >
         <PixelIcon glyph={item.glyph} size={22} className="text-gold" />
-        {item.hasAlert && (
-          <span className="absolute right-1 top-1 size-[7px] bg-danger" aria-hidden="true" data-alert="true" />
-        )}
+        {item.hasAlert && <MarkDot tone="gold" />}
       </Inset>
       <div className="flex flex-col gap-1 min-w-0 flex-1">
         <span className="text-sm font-bold text-text truncate">{item.title}</span>
@@ -97,9 +99,7 @@ function PastEventCard({ item, onSelect }: { item: EventListItemView; onSelect: 
         className="relative size-[42px] mobile:size-[38px] shrink-0 flex items-center justify-center"
       >
         <PixelIcon glyph={item.glyph} size={20} className={highlight ? 'text-gold' : 'text-text-dim'} />
-        {highlight && (
-          <span className="absolute right-1 top-1 size-[7px] bg-danger" aria-hidden="true" data-alert="true" />
-        )}
+        {highlight && <MarkDot tone="gold" />}
       </Inset>
       <div className="flex flex-col gap-1 min-w-0 flex-1">
         <span className={cx('text-sm font-bold truncate', highlight ? 'text-text' : 'text-text-dim')}>
@@ -128,12 +128,14 @@ function PastEventCard({ item, onSelect }: { item: EventListItemView; onSelect: 
   );
 }
 
-/** 이벤트 창 (1단계 진행 중/지난 이벤트 목록과 2단계 이벤트별 상세 화면을 제공한다) */
+/** 이벤트 창 (1단계 진행 중/지난 이벤트 목록과 2단계 이벤트별 상세 화면, 연속 결과 확인을 제공한다) */
 export default function EventsModal({
   accountState,
   game,
   nickname = null,
   busy = false,
+  initialEventId = null,
+  initialTourneyTab,
   onEnterEventZone,
   onLeaveEventZone,
   onSettleEventReward,
@@ -141,17 +143,20 @@ export default function EventsModal({
   onClose,
 }: {
   accountState: AccountLockState;
-  game: Pick<GameState, 'boat' | 'hats' | 'location'>;
+  game: Pick<GameState, 'boat' | 'hats' | 'location'> & { look?: Look };
   nickname?: string | null;
   busy?: boolean;
+  initialEventId?: string | null;
+  initialTourneyTab?: TourneyTab;
   onEnterEventZone: (eventId: string) => void;
   onLeaveEventZone: () => void;
   onSettleEventReward: (eventId: string) => void;
   onConnectGoogle?: () => void;
   onClose: () => void;
 }) {
-  const { snap, loaded, failed, offline, refresh } = useEvents({ enabled: accountState === 'account' });
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { snap, loaded, failed, offline, refresh, reveal } = useEvents({ enabled: accountState === 'account' });
+  const [selectedId, setSelectedId] = useState<string | null>(initialEventId);
+  const [tourneyTab, setTourneyTab] = useState<TourneyTab | undefined>(initialTourneyTab);
   const [selectedTab, setSelectedTab] = useState<EventListGroup | null>(null);
   const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null);
 
@@ -159,7 +164,13 @@ export default function EventsModal({
     emitEventPullCue(cue);
   }, []);
 
+  const handleBackToList = useCallback(() => {
+    setTourneyTab(undefined);
+    setSelectedId(null);
+  }, []);
+
   const selectedEvent = snap?.events.find(e => e.id === selectedId) ?? null;
+  const unrevealedIds = selectUnrevealedEventIds(snap, accountState);
 
   const renderBody = () => {
     if (accountState === 'guest') {
@@ -221,16 +232,33 @@ export default function EventsModal({
     }
 
     if (selectedEvent) {
+      const remainingIds = unrevealedIds.filter(id => id !== selectedEvent.id);
+      const remainingCount = remainingIds.length;
+      const nextEventId = remainingIds[0] ?? null;
+      const onNextEvent = nextEventId
+        ? () => {
+            setTourneyTab(undefined);
+            setSelectedId(nextEventId);
+          }
+        : undefined;
+      const onRequestReveal = async () => {
+        const res = await reveal(selectedEvent.id);
+        return summarizePersonalReveal(selectedEvent.kind, res.reveal);
+      };
+
       if (selectedEvent.kind === 'trio') {
-        const trioView = selectEventTrioView(snap, selectedEvent.id);
+        const trioView = selectEventTrioView(snap, selectedEvent.id, undefined, game.look, nickname);
         if (trioView) {
           return (
             <EventTrioDetail
               key={selectedEvent.id}
               view={trioView}
+              remainingCount={remainingCount}
               dialogHost={dialogHost}
+              onRequestReveal={onRequestReveal}
+              onNextEvent={onNextEvent}
               onPullSfx={handlePullSfx}
-              onBack={() => setSelectedId(null)}
+              onBack={handleBackToList}
             />
           );
         }
@@ -242,25 +270,32 @@ export default function EventsModal({
               key={selectedEvent.id}
               view={champView}
               busy={busy}
+              initialTab={tourneyTab}
+              remainingCount={remainingCount}
               dialogHost={dialogHost}
               onEnterZone={() => onEnterEventZone(selectedEvent.id)}
               onLeaveZone={onLeaveEventZone}
               onSettle={() => onSettleEventReward(selectedEvent.id)}
+              onRequestReveal={onRequestReveal}
+              onNextEvent={onNextEvent}
               onPullSfx={handlePullSfx}
-              onBack={() => setSelectedId(null)}
+              onBack={handleBackToList}
             />
           );
         }
       } else {
-        const drawView = selectEventDrawView(snap, selectedEvent.id, undefined, nickname);
+        const drawView = selectEventDrawView(snap, selectedEvent.id, undefined, nickname, game.look);
         if (drawView) {
           return (
             <EventLuckDetail
               key={selectedEvent.id}
               view={drawView}
+              remainingCount={remainingCount}
               dialogHost={dialogHost}
+              onRequestReveal={onRequestReveal}
+              onNextEvent={onNextEvent}
               onPullSfx={handlePullSfx}
-              onBack={() => setSelectedId(null)}
+              onBack={handleBackToList}
             />
           );
         }
@@ -305,9 +340,23 @@ export default function EventsModal({
           >
             {visibleItems.map(item => (
               activeTab === 'live' ? (
-                <LiveEventCard key={item.id} item={item} onSelect={() => setSelectedId(item.id)} />
+                <LiveEventCard
+                  key={item.id}
+                  item={item}
+                  onSelect={() => {
+                    setTourneyTab(undefined);
+                    setSelectedId(item.id);
+                  }}
+                />
               ) : (
-                <PastEventCard key={item.id} item={item} onSelect={() => setSelectedId(item.id)} />
+                <PastEventCard
+                  key={item.id}
+                  item={item}
+                  onSelect={() => {
+                    setTourneyTab(undefined);
+                    setSelectedId(item.id);
+                  }}
+                />
               )
             ))}
           </div>

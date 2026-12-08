@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   EVENT2_STANDARD_SPEC_VIEW,
   EVENT2_UPGRADE_TIP,
   EVENT_SCORE_TIERS,
 } from '../../../../features/events/model/events';
-import type { EventChampionshipView, EventDexEntryView } from '../../../../features/events/model/events';
+import type {
+  EventChampionshipView,
+  EventDexEntryView,
+  EventPersonalPullSummary,
+} from '../../../../features/events/model/events';
 import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import type { FormId } from '../../../../game/content/fish';
 import { DEFAULT_LOOK } from '../../../../game/content/wardrobe';
@@ -27,7 +31,7 @@ import { SCROLL_Y } from '../../../ui/scrollArea';
 import EventResultOverlay, { EventResultButton, useEventResultOverlay } from './EventResultOverlay';
 import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
-type TourneyTab = 'rank' | 'settle' | 'dex';
+export type TourneyTab = 'rank' | 'settle' | 'dex';
 
 function TourneySpecBox() {
   return (
@@ -57,6 +61,12 @@ function TourneySpecBox() {
 function TourneyRankTab({ view }: { view: EventChampionshipView }) {
   return (
     <div className="flex flex-col gap-2.5">
+      {view.resultStage?.staticNotice && (
+        <Inset tone="deep" border="line-dim" className="p-2.5 flex flex-col gap-0.5 text-xs">
+          <span className="font-bold text-text-dim">{view.resultStage.staticNotice.title}</span>
+          <p className="m-0 text-text-dim break-keep">{view.resultStage.staticNotice.body}</p>
+        </Inset>
+      )}
       {view.status !== 'ended' && (
         <Note size="xs" className="my-0">
           모두 같은 표준 장비로 누적 점수를 겨루며, 첫 입장 때 눈사람 코스튬을 우편으로 받아요.
@@ -273,26 +283,39 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
 export default function EventTourneyDetail({
   view,
   busy,
+  initialTab = 'rank',
+  remainingCount = 0,
   dialogHost,
   onEnterZone,
   onLeaveZone,
   onSettle,
+  onRequestReveal,
+  onNextEvent,
   onPullSfx,
   onBack,
 }: {
   view: EventChampionshipView;
   busy: boolean;
+  initialTab?: TourneyTab;
+  remainingCount?: number;
   dialogHost?: HTMLElement | null;
   onEnterZone: () => void;
   onLeaveZone: () => void;
   onSettle: () => void;
+  onRequestReveal?: () => Promise<EventPersonalPullSummary>;
+  onNextEvent?: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
-  const [tab, setTab] = useState<TourneyTab>('rank');
+  const [tab, setTab] = useState<TourneyTab>(initialTab);
   const { open, openOverlay, closeOverlay, revealed } = useEventResultOverlay(view.resultStage);
 
-  const resultBtn = view.resultStage
+  const handleGoSettle = useCallback(() => {
+    closeOverlay();
+    setTab('settle');
+  }, [closeOverlay]);
+
+  const resultBtn = view.resultStage?.canPull
     ? <EventResultButton revealed={revealed} onClick={openOverlay} />
     : null;
 
@@ -344,7 +367,12 @@ export default function EventTourneyDetail({
       <EventResultOverlay
         open={open}
         stage={view.resultStage}
+        remainingCount={remainingCount}
         dialogHost={dialogHost}
+        onRequestReveal={onRequestReveal}
+        onNextEvent={onNextEvent}
+        onGoSettle={handleGoSettle}
+        onGoList={onBack}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}
       />

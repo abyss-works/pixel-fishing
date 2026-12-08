@@ -82,6 +82,28 @@ describe('toastPolicy — 이벤트 분류 및 미러링 결정', () => {
     }
   });
 
+  it('events.unrevealedOnLogin은 Tier A 골드 톤 priority 1로 즉시 토스트와 시스템 로그에 노출된다', () => {
+    expect(TOAST_POLICY['events.unrevealedOnLogin']).toMatchObject({
+      tier: 'A',
+      defaultTone: 'gold',
+      priority: 1,
+    });
+    const history = createMirrorHistory();
+    const d = decideToastMirror(
+      { kind: 'events.unrevealedOnLogin', text: '확인할 종료 이벤트 결과 3건이 도착했어요.' },
+      baseEnv({ hasOpenWindows: false, folded: false }),
+      1000,
+      history,
+    );
+    expect(d.action).toBe('emit');
+    if (d.action === 'emit') {
+      expect(d.toast.tone).toBe('gold');
+      expect(d.toast.priority).toBe(1);
+      expect(d.toast.text).toBe('확인할 종료 이벤트 결과 3건이 도착했어요.');
+    }
+    expect(logToneOf({ kind: 'events.unrevealedOnLogin', text: '확인할 종료 이벤트 결과 3건이 도착했어요.' })).toBe('gold');
+  });
+
   it('2초 이내 동일 kind+text 재발행은 중복 억제되고, 2초가 지나면 다시 허용된다', () => {
     const history = createMirrorHistory();
     const env = baseEnv();

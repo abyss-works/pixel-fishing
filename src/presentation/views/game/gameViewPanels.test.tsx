@@ -31,6 +31,8 @@ const noticeMock = vi.hoisted(() => ({
 const eventMock = vi.hoisted(() => ({
   snap: null as EventsSnapshot | null,
   players: [] as Array<{ uid: string; nick: string; boat: number; fame: number; look: { outfit: string; hat: string | null } }>,
+  reveal: vi.fn(),
+  loginNoticed: false,
 }));
 
 const bountyMock = vi.hoisted(() => ({
@@ -47,6 +49,7 @@ vi.mock('../../../features/live/service/useNotices', () => ({
 }));
 vi.mock('../../../features/events/service/useEvents', async importOriginal => {
   const mod = await importOriginal<typeof import('../../../features/events/service/useEvents')>();
+  const { selectUnrevealedEventIds } = await import('../../../features/events/model/events');
   return {
     ...mod,
     useEvents: () => ({
@@ -54,6 +57,12 @@ vi.mock('../../../features/events/service/useEvents', async importOriginal => {
       loaded: true,
       failed: false,
       offline: eventMock.snap === null,
+      reveal: eventMock.reveal,
+      takeLoginNotice: (accountState: 'account' | 'guest' | 'unverified') => {
+        if (accountState !== 'account' || !eventMock.snap || eventMock.loginNoticed) return 0;
+        eventMock.loginNoticed = true;
+        return selectUnrevealedEventIds(eventMock.snap, accountState).length;
+      },
       refresh: vi.fn(),
     }),
   };
@@ -109,6 +118,8 @@ beforeEach(() => {
   noticeMock.dismissNotice.mockReset();
   eventMock.snap = null;
   eventMock.players = [];
+  eventMock.reveal.mockReset();
+  eventMock.loginNoticed = false;
   bountyMock.snap = null;
   fieldMock.onLeaveEventZone = undefined;
   fieldMock.playerPosRef = undefined;
@@ -395,7 +406,7 @@ describe('GameView 패널 초기화', () => {
     renderView('dev@localhost');
     const idleBtn = screen.getByRole('button', { name: '이벤트' });
     expect(idleBtn).toBeInTheDocument();
-    expect(idleBtn.querySelector('[data-alert="true"]')).toBeNull();
+    expect(idleBtn.querySelector('[data-mark="gold"]')).toBeNull();
     cleanup();
 
     eventMock.snap = {
@@ -435,16 +446,183 @@ describe('GameView 패널 초기화', () => {
     api.auth.isConfigured = true;
     renderView(null);
     const guestBtn = screen.getByRole('button', { name: '이벤트' });
-    expect(guestBtn.querySelector('[data-alert="true"]')).toBeNull();
+    expect(guestBtn.querySelector('[data-mark="gold"]')).toBeNull();
     fireEvent.click(guestBtn);
     expect(screen.getByRole('dialog', { name: '이벤트' })).toBeInTheDocument();
     expect(screen.getByText('계정 연결 필요')).toBeInTheDocument();
     cleanup();
 
-    // 정식 계정은 정산 가능한 보상이 있으면 알림 점을 켠다
+    // 정식 계정은 정산 가능한 보상이 있으면 금색 알림 점을 켠다
     renderView('dev@localhost');
     const accountBtn = screen.getByRole('button', { name: '이벤트' });
-    expect(accountBtn.querySelector('[data-alert="true"]')).not.toBeNull();
+    expect(accountBtn.querySelector('[data-mark="gold"]')).not.toBeNull();
+  });
+
+  it('미개봉 종료 이벤트 결과가 있으면 접속 1회 토스트와 받을 보상 카드 줄을 띄우고 클릭 시 첫 미개봉 결과 오버레이로 바로 진입한다', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const setToast = vi.fn();
+    eventMock.snap = {
+      now: '2026-12-08T12:00:00.000Z',
+      events: [
+        {
+          id: 'ev-trio-ended',
+          kind: 'trio',
+          title: '삼총사를 낚아라',
+          description: '종료된 삼총사',
+          startsAt: '2026-12-01T00:00:00.000Z',
+          endsAt: '2026-12-07T12:00:00.000Z',
+          active: false,
+          config: {},
+        },
+        {
+          id: 'ev-champ-ended',
+          kind: 'championship',
+          title: '강태공 선수권 대회',
+          description: '종료된 선수권',
+          startsAt: '2026-12-01T00:00:00.000Z',
+          endsAt: '2026-12-07T12:00:00.000Z',
+          active: false,
+          config: {},
+        },
+      ],
+      trioById: {
+        'ev-trio-ended': {
+          eventId: 'ev-trio-ended',
+          slots: [{ fishId: 'salmon', form: 'normal', completed: true, completedAt: '2026-12-05T00:00:00.000Z' }],
+          completedAt: '2026-12-05T00:00:00.000Z',
+          claimedAt: null,
+          won: false,
+          myDrawReward: null,
+          resultReady: true,
+          canReveal: true,
+          reveal: null,
+        },
+      },
+      championshipById: {
+        'ev-champ-ended': {
+          eventId: 'ev-champ-ended',
+          score: 300,
+          bestFishId: null,
+          bestFishScore: 0,
+          catches: 3,
+          dex: {},
+          hatsGranted: [],
+          pendingGold: 900,
+          pendingFame: 4,
+          rank: 2,
+          participantCount: 10,
+          top: [],
+          resultReady: true,
+          canReveal: true,
+          reveal: null,
+        },
+      },
+      drawById: {},
+      eventDex: { counts: {}, appearances: {} },
+    };
+
+    render(
+      <QueryClientProvider client={client}>
+        <GameView
+          game={{ ...newState(), tutorials: [...TUTORIAL_IDS] }}
+          scene={{ kind: 'base', id: 'home' }}
+          entryPos={null}
+          placeSeq={0}
+          dispatch={() => ({ status: 'ok', state: newState(), result: { type: 'none' } })}
+          setToast={setToast}
+          onScene={() => {}}
+          onPlace={() => {}}
+          log={[]}
+          syncLabel={null}
+          syncState="on"
+          guestProgress="nothing"
+          account="dev@localhost"
+          accountChecked={true}
+          accountFailed={false}
+          uid="u1"
+          nickname="테스터"
+          onRename={async () => null}
+          onAuthChanged={async () => {}}
+          onResync={async () => {}}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(setToast).toHaveBeenCalledWith('확인할 종료 이벤트 결과 2건이 도착했어요.', 'gold');
+    const rewardBtn = screen.getByRole('button', { name: '이벤트 결과 2건, 이벤트 창 열기' });
+    fireEvent.click(rewardBtn);
+    expect(screen.getByRole('dialog', { name: '삼총사를 낚아라 결과' })).toBeInTheDocument();
+    expect(screen.getByText('내 결과에 입질이 왔어요.')).toBeInTheDocument();
+  });
+
+  it('미개봉 결과가 0건이고 종료 선수권 미정산 저금통이 남아 있으면 선수권 정산 줄이 정산 탭으로 바로 연다', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    eventMock.snap = {
+      now: '2026-12-08T12:00:00.000Z',
+      events: [{
+        id: 'ev-champ-ended',
+        kind: 'championship',
+        title: '강태공 선수권 대회',
+        description: '종료된 선수권',
+        startsAt: '2026-12-01T00:00:00.000Z',
+        endsAt: '2026-12-07T12:00:00.000Z',
+        active: false,
+        config: {},
+      }],
+      trioById: {},
+      championshipById: {
+        'ev-champ-ended': {
+          eventId: 'ev-champ-ended',
+          score: 300,
+          bestFishId: null,
+          bestFishScore: 0,
+          catches: 3,
+          dex: {},
+          hatsGranted: [],
+          pendingGold: 900,
+          pendingFame: 4,
+          rank: 2,
+          participantCount: 10,
+          top: [],
+          resultReady: true,
+          canReveal: false,
+          reveal: { outcome: 'ranked', rank: 2, reward: null, mailId: null, revealedAt: '2026-12-08T00:00:00.000Z' },
+        },
+      },
+      drawById: {},
+      eventDex: { counts: {}, appearances: {} },
+    };
+
+    render(
+      <QueryClientProvider client={client}>
+        <GameView
+          game={{ ...newState(), tutorials: [...TUTORIAL_IDS] }}
+          scene={{ kind: 'base', id: 'home' }}
+          entryPos={null}
+          placeSeq={0}
+          dispatch={() => ({ status: 'ok', state: newState(), result: { type: 'none' } })}
+          setToast={() => {}}
+          onScene={() => {}}
+          onPlace={() => {}}
+          log={[]}
+          syncLabel={null}
+          syncState="on"
+          guestProgress="nothing"
+          account="dev@localhost"
+          accountChecked={true}
+          accountFailed={false}
+          uid="u1"
+          nickname="테스터"
+          onRename={async () => null}
+          onAuthChanged={async () => {}}
+          onResync={async () => {}}
+        />
+      </QueryClientProvider>,
+    );
+
+    const settleBtn = screen.getByRole('button', { name: '선수권 정산, 이벤트 창 열기' });
+    fireEvent.click(settleBtn);
+    expect(screen.getByText('미정산 보상')).toBeInTheDocument();
   });
 
   it('진행 중 이벤트가 없거나 종료·예정 이벤트만 있어도 상단 이벤트 버튼이 계속 보인다', () => {

@@ -134,7 +134,7 @@ describe('거점 카드의 진행 조건', () => {
 });
 
 describe('게스트에게 닫힌 화면 기능의 잠금 문안', () => {
-  const closed: GuestFeature[] = ['quests', 'guild', 'friends', 'mailbox', 'chat', 'letter', 'nickname', 'player'];
+  const closed: GuestFeature[] = ['quests', 'guild', 'friends', 'mailbox', 'chat', 'letter', 'nickname', 'player', 'events'];
 
   it('운세 메뉴 줄은 게스트와 확인 실패 상태에서도 열려 있어 창을 열 수 있다', () => {
     expect(guestLock('fortune', 'guest')).toBeNull();
