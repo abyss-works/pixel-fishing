@@ -32,6 +32,7 @@ const CALLS: [method: string, call: () => Promise<unknown>, url: string][] = [
   ['notices', () => admin.notices(), '/api/admin?q=notices'],
   ['events', () => admin.events(), '/api/admin?q=events'],
   ['eventDraws', () => admin.eventDraws('ev-trio-1'), '/api/admin?q=eventDraws&eventId=ev-trio-1'],
+  ['eventEmission', () => admin.eventEmission('ev-trio-1'), '/api/admin?q=eventDraws&eventId=ev-trio-1'],
   ['coupons', () => admin.coupons(), '/api/admin?q=coupons'],
   ['balanceLive', () => admin.balanceLive(3), '/api/admin?q=balanceLive&days=3'],
   ['sentMails', () => admin.sentMails(), '/api/admin?q=mails'],
@@ -299,6 +300,15 @@ describe('HttpAdmin', () => {
     };
     fetchMock.mockResolvedValue(new Response(JSON.stringify(overview), { status: 200 }));
     await expect(admin.overview(30)).resolves.toEqual(overview);
+    const emissionRes = {
+      draws: [],
+      emission: { emittedCount: 1, targetCount: 3, revealedCount: 4, eligibleCount: 10, expired: false, legacyPreDrawn: false },
+      podiumWinners: [{ rank: 1 as const, userId: 'u-1', nickname: '강태공', score: 900 }],
+    };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(emissionRes), { status: 200 }));
+    await expect(admin.eventEmission('ev-trio-1')).resolves.toEqual(emissionRes);
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+    await expect(admin.eventEmission('ev-legacy-1')).resolves.toEqual({ draws: [] });
   });
 
   it('관리자 세션이 없어 서버가 거절하면(401) 접근 판정은 signedOut이고 나머지 조회는 실패한다', async () => {

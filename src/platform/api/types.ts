@@ -953,6 +953,8 @@ export interface AdminApi {
   events(): Promise<AdminLiveEventRow[]>;
   /** 특정 라이브 이벤트의 추첨·당첨 결과 목록 */
   eventDraws(eventId: string): Promise<AdminEventDrawRow[]>;
+  /** 특정 라이브 이벤트의 실시간 당첨 배출 현황·입상자 조회 */
+  eventEmission(eventId: string): Promise<AdminLiveEventDrawsResponse>;
   /** 라이브 이벤트 생성·수정·조기 종료·삭제·당첨 추첨 */
   writeEvent(req: AdminLiveEventRequest): Promise<unknown>;
   /** 동적 쿠폰 목록(최신 생성순) */
