@@ -46,7 +46,8 @@ import {
   resolveSpotSeaTheme,
   widgetFishById,
 } from '../src/game/rules/widget.js';
-import type { WidgetBagSummary, WidgetCatchValue } from '../src/game/rules/widget.js';
+import type { WidgetBagSummary, WidgetCatchItem, WidgetCatchValue, WidgetSeaTheme } from '../src/game/rules/widget.js';
+import { spotNameOrFallback } from '../src/game/content/catalogLabels.js';
 import { fishById } from '../src/game/content/fish.js';
 import { catalogFishById } from '../src/game/content/catalog.js';
 import { demoteJudgment, evaluateCatchTiming, isEventCatchPayload, spotRuleProfileOf } from '../src/game/rules/catchPipeline.js';
@@ -136,6 +137,32 @@ export type { BountyRows } from './_data/load.js';
 export const SANTA_HAT_GIFT_KEY = 'santa-hat-2026-gift';
 const SANTA_HAT_GIFT_START_MS = Date.parse('2026-11-26T15:00:00.000Z');
 const SANTA_HAT_GIFT_END_EXCLUSIVE_MS = Date.parse('2026-12-31T15:00:00.000Z');
+
+/** 위젯 SSE 포획 푸시 페이로드를 조립한다. 미등록 수역 ID는 원시 슬러그 대신 안전 한글 기본명으로 폴백한다 */
+export function buildWidgetCatchPush(input: {
+  spotId: string;
+  catchItem: WidgetCatchItem;
+  bag: WidgetBagSummary;
+  serverTimeMs: number;
+}): {
+  catchItem: WidgetCatchItem;
+  bag: WidgetBagSummary;
+  fishingState: 'active';
+  spotId: string;
+  spotName: string;
+  seaTheme: WidgetSeaTheme;
+  serverTimeMs: number;
+} {
+  return {
+    catchItem: input.catchItem,
+    bag: input.bag,
+    fishingState: 'active',
+    spotId: input.spotId,
+    spotName: spotNameOrFallback(input.spotId),
+    seaTheme: resolveSpotSeaTheme(input.spotId),
+    serverTimeMs: input.serverTimeMs,
+  };
+}
 
 /** 겨울맞이 산타모자 기간 접속 선물 활성 여부를 판정한다 (KST 2026-11-27 00:00 ~ 2026-12-31 23:59:59) */
 export function isSantaHatGiftActive(nowIso: string): boolean {
@@ -1388,7 +1415,6 @@ async function route(req: Req, res: Res): Promise<void> {
         const value: WidgetCatchValue = isEventCatch
           ? resolveEventCatchValue(p)
           : (regularFish ? { kind: 'gold', amount: priceOf(regularFish, form) } : resolveEventCatchValue(p));
-        const spotDef = findWidgetSpot(action.spot);
         const catchItem = buildWidgetCatchItem({
           eventId: typeof p?.uid === 'string' && p.uid.length > 0 ? p.uid : crypto.randomUUID(),
           fish: fishDef,
@@ -1402,15 +1428,12 @@ async function route(req: Req, res: Res): Promise<void> {
           afterResponse(
             loadWidgetSummary(db, uid, { isOnline: true, nowMs: serverTimeMs })
               .then(summary => {
-                hub.publishCatch(uid, {
+                hub.publishCatch(uid, buildWidgetCatchPush({
+                  spotId: action.spot,
                   catchItem,
                   bag: summary.bag,
-                  fishingState: 'active',
-                  spotId: action.spot,
-                  spotName: spotDef?.name ?? action.spot,
-                  seaTheme: resolveSpotSeaTheme(action.spot),
                   serverTimeMs,
-                });
+                }));
               })
               .catch(e => reportServerIssue('후속 쓰기 실패 — 이벤트 위젯 포획 전송 실패', e, { uid, action: actionType })),
           );
@@ -1421,15 +1444,12 @@ async function route(req: Req, res: Res): Promise<void> {
           const ctx = createPlayerContext({ state: committedOut.state, guild: guildEffects, now, achievements: ach });
           return buildWidgetBagSummary(committedOut.state.bag.length, bagCapacityOf(ctx, committedOut.state.bag.length).value);
         })();
-        hub.publishCatch(uid, {
+        hub.publishCatch(uid, buildWidgetCatchPush({
+          spotId: action.spot,
           catchItem,
           bag,
-          fishingState: 'active',
-          spotId: action.spot,
-          spotName: spotDef?.name ?? action.spot,
-          seaTheme: resolveSpotSeaTheme(action.spot),
           serverTimeMs,
-        });
+        }));
         return;
       }
 

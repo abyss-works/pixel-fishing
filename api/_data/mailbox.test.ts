@@ -2,10 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Executor } from '../_db/client.js';
 import {
-  clearMailIdempotencyCache, deliverMail, draftProblems, DuplicateMailError,
-  duplicateRecipientIds, MAIL_IDEMPOTENCY_TTL_MS, MAX_MAIL_BATCH_TOTAL_GOLD,
-  parseMailRequest, planMail, sendIdempotentMail,
+  claimableMail, clearMailIdempotencyCache, deliverMail, devSendTestMail, draftProblems, DuplicateMailError,
+  duplicateRecipientIds, listMails, MAIL_IDEMPOTENCY_TTL_MS, MAX_MAIL_BATCH_TOTAL_GOLD,
+  parseMailRequest, parseMailRow, planMail, recentSentMails, sendIdempotentMail,
 } from './mailbox.js';
+import type { RawMail } from './mailbox.js';
 
 const A = '00000000-0000-4000-8000-000000000001';
 const B = '00000000-0000-4000-8000-000000000002';
@@ -690,5 +691,228 @@ describe('우편 요청 해석 및 중복/상한 검증', () => {
     });
     expect(plan.preview).toBeNull();
     expect(plan.problems).toContain('attachmentTarget');
+  });
+});
+
+function rawMail(overrides: Partial<RawMail> = {}): RawMail {
+  return {
+    id: 1,
+    title: '제목',
+    body: '본문',
+    gold: 0,
+    items: [],
+    hats: [],
+    outfits: [],
+    costumes: [],
+    boat_skins: [],
+    created_at: NOW,
+    read_at: null,
+    claimed_at: null,
+    ...overrides,
+  };
+}
+
+describe('우편 읽기 정규화 및 수령 가능 판정', () => {
+  it('① 정상 우편은 활성 골드·아이템·외형 첨부를 그대로 유지하고 claimableMail도 동일하게 반환한다', async () => {
+    const row = rawMail({
+      id: 10,
+      gold: 500,
+      items: [{ id: 'luck-small', qty: 2 }, { id: 'energy-common', qty: 3 }],
+      hats: ['santa-hat'],
+      outfits: ['coat'],
+      costumes: ['snowman'],
+      boat_skins: ['angler-raft'],
+    });
+    const parsed = parseMailRow(row);
+    expect(parsed).toMatchObject({
+      id: 10,
+      gold: 500,
+      items: [{ id: 'luck-small', qty: 2 }, { id: 'energy-common', qty: 3 }],
+      hats: ['santa-hat'],
+      outfits: ['coat'],
+      costumes: ['snowman'],
+      boatSkins: ['angler-raft'],
+      claimedAt: null,
+    });
+
+    const db = {
+      execute: vi.fn(async () => ({ rows: [row] })),
+    } as unknown as Executor;
+    await expect(claimableMail(db, A, 10)).resolves.toEqual({
+      gold: 500,
+      items: [{ id: 'luck-small', qty: 2 }, { id: 'energy-common', qty: 3 }],
+      hats: ['santa-hat'],
+      outfits: ['coat'],
+      costumes: ['snowman'],
+      boatSkins: ['angler-raft'],
+    });
+  });
+
+  it('② angler-champion 코스튬이 함께 있는 우편의 중복 event-hat-angler-champion 모자를 수령 여부와 무관하게 제거한다', async () => {
+    const unclaimedRow = rawMail({
+      id: 21,
+      hats: ['event-hat-angler-champion', 'santa-hat'],
+      outfits: ['angler-champion-vest', 'coat'],
+      costumes: ['angler-champion'],
+      claimed_at: null,
+    });
+    const claimedRow = rawMail({
+      id: 22,
+      hats: ['event-hat-angler-champion'],
+      outfits: ['angler-champion-vest'],
+      costumes: ['angler-champion'],
+      claimed_at: NOW,
+    });
+
+    expect(parseMailRow(unclaimedRow)).toMatchObject({
+      hats: ['santa-hat'],
+      outfits: ['coat'],
+      costumes: ['angler-champion'],
+    });
+    expect(parseMailRow(claimedRow)).toMatchObject({
+      hats: [],
+      outfits: [],
+      costumes: ['angler-champion'],
+    });
+
+    const listDb = {
+      execute: vi.fn(async () => ({
+        rows: [
+          { ...unclaimedRow, user_id: A },
+          { ...claimedRow, user_id: A },
+        ],
+      })),
+    } as unknown as Executor;
+    const listed = await listMails(listDb, A);
+    expect(listed[0].hats).toEqual(['santa-hat']);
+    expect(listed[1].hats).toEqual([]);
+    const recent = await recentSentMails(listDb);
+    expect(recent[0].hats).toEqual(['santa-hat']);
+    expect(recent[1].hats).toEqual([]);
+
+    const claimDb = {
+      execute: vi.fn(async () => ({ rows: [unclaimedRow] })),
+    } as unknown as Executor;
+    await expect(claimableMail(claimDb, A, 21)).resolves.toEqual({
+      gold: 0,
+      items: [],
+      hats: ['santa-hat'],
+      outfits: ['coat'],
+      costumes: ['angler-champion'],
+      boatSkins: [],
+    });
+  });
+
+  it('③ 미수령 은퇴 모자·의상·미등록 아이템 단독 우편은 빈 첨부로 정리하고 claimableMail은 null을 반환한다', async () => {
+    const retiredOnlyRows = [
+      rawMail({ id: 31, hats: ['event-hat-angler-champion'] }),
+      rawMail({ id: 32, hats: ['snowman-head'], outfits: ['snowman-body'] }),
+      rawMail({ id: 33, items: [{ id: 'retired-sentinel-item', qty: 2 }] }),
+    ];
+
+    for (const row of retiredOnlyRows) {
+      const parsed = parseMailRow(row);
+      expect(parsed.gold).toBe(0);
+      expect(parsed.items).toEqual([]);
+      expect(parsed.hats).toEqual([]);
+      expect(parsed.outfits).toEqual([]);
+      expect(parsed.costumes).toEqual([]);
+      expect(parsed.boatSkins).toEqual([]);
+
+      const db = {
+        execute: vi.fn(async () => ({ rows: [row] })),
+      } as unknown as Executor;
+      await expect(claimableMail(db, A, Number(row.id))).resolves.toBeNull();
+    }
+  });
+
+  it('④ 이미 수령 완료된 단독 은퇴 외형 우편은 과거 기록을 보존한다', () => {
+    const row = rawMail({
+      id: 41,
+      hats: ['event-hat-angler-champion', 'snowman-head'],
+      outfits: ['snowman-body'],
+      costumes: [],
+      claimed_at: NOW,
+    });
+    const parsed = parseMailRow(row);
+    expect(parsed.hats).toEqual(['event-hat-angler-champion', 'snowman-head']);
+    expect(parsed.outfits).toEqual(['snowman-body']);
+    expect(parsed.costumes).toEqual([]);
+    expect(parsed.claimedAt).toBe(NOW);
+  });
+
+  it('⑤ 미수령 우편의 미등록 센티넬 슬러그와 starter 의상은 필터하고 유효 보상만 남긴다', async () => {
+    const row = rawMail({
+      id: 51,
+      gold: 0,
+      items: [
+        { id: 'sentinel-unknown-item', qty: 3 },
+        { id: 'luck-small', qty: 1 },
+      ],
+      hats: ['sentinel-unknown-hat', 'cap-red', 'cap-red'],
+      outfits: ['base', 'sentinel-unknown-outfit', 'vest'],
+      costumes: ['sentinel-unknown-costume', 'snowman'],
+      boat_skins: ['sentinel-unknown-boat', 'angler-raft'],
+      claimed_at: null,
+    });
+    const parsed = parseMailRow(row);
+    expect(parsed).toMatchObject({
+      items: [{ id: 'luck-small', qty: 1 }],
+      hats: ['cap-red'],
+      outfits: ['vest'],
+      costumes: ['snowman'],
+      boatSkins: ['angler-raft'],
+    });
+
+    const sentinelOnly = rawMail({
+      id: 52,
+      gold: 0,
+      items: [{ id: 'sentinel-unknown-item', qty: 1 }],
+      hats: ['sentinel-unknown-hat'],
+      outfits: ['base', 'sentinel-unknown-outfit'],
+      costumes: ['sentinel-unknown-costume'],
+      boat_skins: ['sentinel-unknown-boat'],
+      claimed_at: null,
+    });
+    const db = {
+      execute: vi.fn(async () => ({ rows: [sentinelOnly] })),
+    } as unknown as Executor;
+    await expect(claimableMail(db, A, 52)).resolves.toBeNull();
+  });
+
+  it('⑥ 우편 100통·통당 40건 첨부 대량 입력도 빠른 O(N) 인메모리 필터로 정규화한다', () => {
+    const rows: RawMail[] = Array.from({ length: 100 }, (_, i) => rawMail({
+      id: 1000 + i,
+      gold: i % 2 === 0 ? 100 : 0,
+      items: Array.from({ length: 10 }, (__, j) => ({ id: j % 2 === 0 ? 'luck-small' : `sentinel-item-${j}`, qty: 1 })),
+      hats: Array.from({ length: 10 }, (__, j) => (j === 0 ? 'event-hat-angler-champion' : j % 2 === 0 ? 'cap-red' : `sentinel-hat-${j}`)),
+      outfits: Array.from({ length: 10 }, (__, j) => (j % 2 === 0 ? 'coat' : `sentinel-outfit-${j}`)),
+      costumes: ['angler-champion', 'sentinel-costume'],
+      boat_skins: Array.from({ length: 8 }, (__, j) => (j === 0 ? 'angler-raft' : `sentinel-boat-${j}`)),
+      claimed_at: i % 3 === 0 ? NOW : null,
+    }));
+
+    const start = performance.now();
+    const parsed = rows.map(parseMailRow);
+    const elapsedMs = performance.now() - start;
+
+    expect(parsed).toHaveLength(100);
+    expect(elapsedMs).toBeLessThan(50);
+    for (const mail of parsed) {
+      expect(mail.hats).not.toContain('event-hat-angler-champion');
+    }
+  });
+
+  it('devSendTestMail은 4개 프리셋의 카탈로그 검증을 통과하고 잘못된 uid는 거부한다', async () => {
+    const db = {
+      execute: vi.fn(async () => ({ rows: [{ id: '99' }] })),
+    } as unknown as Executor;
+    for (const preset of ['notice', 'rewards', 'cosmetics', 'boatSkin'] as const) {
+      await expect(devSendTestMail(db, A, preset, NOW)).resolves.toEqual({ id: '99' });
+    }
+    expect(db.execute).toHaveBeenCalledTimes(4);
+
+    await expect(devSendTestMail(db, 'not-a-uuid', 'cosmetics', NOW)).rejects.toThrow();
+    expect(db.execute).toHaveBeenCalledTimes(4);
   });
 });

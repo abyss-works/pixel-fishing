@@ -4,7 +4,7 @@
 // NodeNext 설정이 서버 모듈의 해상도를 정적으로 검사하므로 여기서는 중복하지 않는다.
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import handler, {
-  fastCatch, guildLogsOf, isIdleSettleDisabled, isSantaHatGiftActive, parseFortuneSetArgs, parseServerAction, recordsToDex,
+  buildWidgetCatchPush, fastCatch, guildLogsOf, isIdleSettleDisabled, isSantaHatGiftActive, parseFortuneSetArgs, parseServerAction, recordsToDex,
   SANTA_HAT_GIFT_KEY, SKIP_DETAIL,
 } from './action.js';
 import type { RecordRow, StateRow } from './_data/load.js';
@@ -552,5 +552,48 @@ describe('fortune.set 파싱·검증', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('위젯 포획 푸시 수역명 안전 폴백', () => {
+  const sampleItem = {
+    eventId: 'evt-1',
+    spriteKey: 'crucian',
+    name: '붕어',
+    rarity: 'common' as const,
+    sizeText: '20cm',
+    priceText: '100G',
+    isBig: false,
+    isMutant: false,
+    caughtAtMs: 1_700_000_000_000,
+  };
+  const sampleBag = { count: 1, cap: 10, percent: 10 };
+
+  it('등록된 정규·이벤트 수역은 한글 수역명을 반환하고 미등록 수역은 원시 ID 대신 안전 한글 폴백을 반환한다', () => {
+    const sea = buildWidgetCatchPush({
+      spotId: 'sea',
+      catchItem: sampleItem,
+      bag: sampleBag,
+      serverTimeMs: 1_700_000_000_000,
+    });
+    expect(sea.spotName).toBe('태평양 연안');
+
+    const champ = buildWidgetCatchPush({
+      spotId: 'championship',
+      catchItem: sampleItem,
+      bag: sampleBag,
+      serverTimeMs: 1_700_000_000_000,
+    });
+    expect(champ.spotName).toBe('강태공 분지 호수');
+
+    const unknown = buildWidgetCatchPush({
+      spotId: 'sentinel-unknown-spot',
+      catchItem: sampleItem,
+      bag: sampleBag,
+      serverTimeMs: 1_700_000_000_000,
+    });
+    expect(unknown.spotId).toBe('sentinel-unknown-spot');
+    expect(unknown.spotName).toBe('알 수 없는 수역');
+    expect(unknown.spotName).not.toContain('sentinel-unknown-spot');
   });
 });

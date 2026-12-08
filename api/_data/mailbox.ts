@@ -3,8 +3,8 @@
 // 보내기는 관리자 서버 함수와 운영 스크립트가 같은 함수를 쓴다.
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
-import { isAttachableItemId, itemStorageAmount } from '../../src/game/content/itemCatalog.js';
-import { boatSkinById, costumeById, hatById, outfitById } from '../../src/game/content/wardrobe.js';
+import { findStackableItem, isAttachableItemId, itemStorageAmount } from '../../src/game/content/itemCatalog.js';
+import { boatSkinById, costumeById, hatById, normalizeStoredMailCosmetics, outfitById } from '../../src/game/content/wardrobe.js';
 import { ITEM_CAP } from '../../src/game/rules/logic.js';
 import { inTransaction } from '../_db/client.js';
 import type { Executor } from '../_db/client.js';
@@ -57,7 +57,7 @@ export interface ClaimableMail {
   boatSkins: string[];
 }
 
-type RawMail = {
+export type RawMail = {
   id: string | number;
   title: string;
   body: string;
@@ -74,78 +74,114 @@ type RawMail = {
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : new Date(v).toISOString());
 
-function parseStoredItems(raw: unknown): MailItemAttachment[] {
+function parseStoredItems(raw: unknown, opts?: { activeOnly?: boolean }): MailItemAttachment[] {
   if (!Array.isArray(raw)) return [];
+  const activeOnly = opts?.activeOnly === true;
   const out: MailItemAttachment[] = [];
   for (const el of raw) {
     if (typeof el !== 'object' || el === null) continue;
     const { id, qty } = el as { id?: unknown; qty?: unknown };
-    if (typeof id === 'string' && typeof qty === 'number' && Number.isFinite(qty) && qty > 0) {
-      out.push({ id, qty });
+    if (typeof id !== 'string' || id.length === 0 || typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0) {
+      continue;
+    }
+    if (activeOnly && (!findStackableItem(id) || itemStorageAmount(id, qty) < 1)) continue;
+    out.push({ id, qty });
+  }
+  return out;
+}
+
+function parseStoredStringIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const el of raw) {
+    if (typeof el === 'string' && el.length > 0 && !seen.has(el)) {
+      seen.add(el);
+      out.push(el);
     }
   }
   return out;
 }
 
 function parseStoredHats(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const el of raw) {
-    if (typeof el === 'string' && el.length > 0 && !seen.has(el)) {
-      seen.add(el);
-      out.push(el);
-    }
-  }
-  return out;
+  return parseStoredStringIds(raw);
 }
 
 function parseStoredOutfits(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const out: string[] = [];
-  for (const el of raw) {
-    const outfit = outfitById(el);
-    if (outfit && outfit.source !== 'starter' && !out.includes(outfit.id)) out.push(outfit.id);
-  }
-  return out;
+  return parseStoredStringIds(raw);
 }
 
 function parseStoredCostumes(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const el of raw) {
-    if (typeof el === 'string' && el.length > 0 && !seen.has(el)) {
-      seen.add(el);
-      out.push(el);
-    }
-  }
-  return out;
+  return parseStoredStringIds(raw);
 }
 
 function parseStoredBoatSkins(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const el of raw) {
-    if (typeof el === 'string' && el.length > 0 && !seen.has(el)) {
-      seen.add(el);
-      out.push(el);
-    }
-  }
-  return out;
+  return parseStoredStringIds(raw);
 }
 
-const toMail = (r: RawMail): MailRow => ({
-  id: Number(r.id), title: r.title, body: r.body, gold: Number(r.gold),
-  items: parseStoredItems(r.items),
-  hats: parseStoredHats(r.hats),
-  outfits: parseStoredOutfits(r.outfits),
-  costumes: parseStoredCostumes(r.costumes),
-  boatSkins: parseStoredBoatSkins(r.boat_skins),
-  imageAttachment: toMailImageAttachment(r),
-  createdAt: iso(r.created_at)!, readAt: iso(r.read_at), claimedAt: iso(r.claimed_at),
-});
+/** DB 우편 행을 읽기 모델로 변환한다.
+ *  전신 코스튬과 중복되는 은퇴 모자·의상은 수령 여부와 무관하게 제거하고,
+ *  미수령 우편에서는 지급 불가한 은퇴·미등록 외형/아이템을 걸러 유령 수령을 막는다. */
+export function parseMailRow(r: RawMail): MailRow {
+  const claimed = r.claimed_at !== null;
+  const cosmetics = normalizeStoredMailCosmetics({
+    hats: parseStoredHats(r.hats),
+    outfits: parseStoredOutfits(r.outfits),
+    costumes: parseStoredCostumes(r.costumes),
+    boatSkins: parseStoredBoatSkins(r.boat_skins),
+    claimed,
+  });
+  return {
+    id: Number(r.id),
+    title: r.title,
+    body: r.body,
+    gold: Number(r.gold),
+    items: parseStoredItems(r.items, { activeOnly: !claimed }),
+    hats: cosmetics.hats,
+    outfits: cosmetics.outfits,
+    costumes: cosmetics.costumes,
+    boatSkins: cosmetics.boatSkins,
+    imageAttachment: toMailImageAttachment(r),
+    createdAt: iso(r.created_at)!,
+    readAt: iso(r.read_at),
+    claimedAt: iso(r.claimed_at),
+  };
+}
+
+function normalizeClaimableMail(row: {
+  gold: string | number;
+  items: unknown;
+  hats: unknown;
+  outfits: unknown;
+  costumes: unknown;
+  boat_skins: unknown;
+}): ClaimableMail | null {
+  const rawGold = Number(row.gold);
+  const gold = Number.isFinite(rawGold) && rawGold > 0 ? rawGold : 0;
+  const items = parseStoredItems(row.items, { activeOnly: true });
+  const cosmetics = normalizeStoredMailCosmetics({
+    hats: parseStoredHats(row.hats),
+    outfits: parseStoredOutfits(row.outfits),
+    costumes: parseStoredCostumes(row.costumes),
+    boatSkins: parseStoredBoatSkins(row.boat_skins),
+    claimed: false,
+  });
+  const hasReward = gold > 0
+    || items.length > 0
+    || cosmetics.hats.length > 0
+    || cosmetics.outfits.length > 0
+    || cosmetics.costumes.length > 0
+    || cosmetics.boatSkins.length > 0;
+  if (!hasReward) return null;
+  return {
+    gold,
+    items,
+    hats: cosmetics.hats,
+    outfits: cosmetics.outfits,
+    costumes: cosmetics.costumes,
+    boatSkins: cosmetics.boatSkins,
+  };
+}
 
 /**
  * 본인 우편 목록(최근 순). 할 일이 남은 우편(골드·아이템·모자·의상·코스튬·배 스킨 첨부는 받기 전, 글은 읽기 전)과
@@ -165,7 +201,7 @@ export async function listMails(db: Executor, uid: string): Promise<MailRow[]> {
         or m.id in (select r.id from public.mails r where r.user_id = ${uid}
                     order by r.created_at desc, r.id desc limit ${MAIL_LIST_LIMIT}))
     order by m.created_at desc, m.id desc`);
-  return rows.map(toMail);
+  return rows.map(parseMailRow);
 }
 
 /** 처음 열어 본 시각을 남긴다. 이미 읽었거나 본인 우편이 아니면 바꾸지 않는다 */
@@ -174,18 +210,13 @@ export async function markMailRead(db: Executor, uid: string, id: number, nowISO
     where id = ${id} and user_id = ${uid} and read_at is null`);
 }
 
-/** 받을 수 있는 우편 보상 — 본인 우편이고 첨부가 있으며 아직 받지 않았을 때만 반환, 아니면 null */
+/** 받을 수 있는 우편 보상 — 본인 우편이고 지급 가능한 활성 첨부가 있으며 아직 받지 않았을 때만 반환, 아니면 null */
 export async function claimableMail(db: Executor, uid: string, id: number): Promise<ClaimableMail | null> {
   const { rows } = await db.execute<{ gold: string | number; items: unknown; hats: unknown; outfits: unknown; costumes: unknown; boat_skins: unknown }>(sql`select gold, items, hats, outfits, costumes, boat_skins from public.mails
     where id = ${id} and user_id = ${uid} and claimed_at is null
       and (gold > 0 or jsonb_array_length(items) > 0 or jsonb_array_length(hats) > 0 or jsonb_array_length(outfits) > 0 or jsonb_array_length(costumes) > 0 or jsonb_array_length(boat_skins) > 0)`);
   if (!rows[0]) return null;
-  return {
-    gold: Number(rows[0].gold), items: parseStoredItems(rows[0].items),
-    hats: parseStoredHats(rows[0].hats), outfits: parseStoredOutfits(rows[0].outfits),
-    costumes: parseStoredCostumes(rows[0].costumes),
-    boatSkins: parseStoredBoatSkins(rows[0].boat_skins),
-  };
+  return normalizeClaimableMail(rows[0]);
 }
 
 /**
@@ -1019,7 +1050,7 @@ export async function recentSentMails(db: Executor, limit = 200): Promise<SentMa
     from public.mails m
     left join public.mail_attachments a on a.mail_id = m.id
     order by m.created_at desc, m.id desc limit ${limit}`);
-  return rows.map(r => ({ ...toMail(r), userId: r.user_id }));
+  return rows.map(r => ({ ...parseMailRow(r), userId: r.user_id }));
 }
 
 // ---------- 개발 샌드박스 전용 헬퍼 ----------
@@ -1078,6 +1109,23 @@ export async function devSendTestMail(
             costumes: [] as string[],
             boatSkins: ['angler-raft'],
           };
+
+  const problems = draftProblems({
+    title: spec.title,
+    body: spec.body,
+    recipients: [{
+      userId: uid,
+      gold: spec.gold,
+      items: spec.items,
+      hats: spec.hats,
+      outfits: spec.outfits,
+      costumes: spec.costumes,
+      boatSkins: spec.boatSkins,
+    }],
+  }).filter(p => !(preset === 'notice' && p === 'empty'));
+  if (problems.length > 0) {
+    throw new Error(`invalid dev test mail (${preset}): ${problems.join(', ')}`);
+  }
 
   const { rows } = await db.execute<{ id: string }>(sql`
     insert into public.mails (user_id, title, body, gold, items, hats, outfits, costumes, boat_skins, created_at)
