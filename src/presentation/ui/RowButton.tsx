@@ -13,7 +13,7 @@ export default function RowButton({ glyph, title, pressed = false, onClick }: {
 }) {
   return (
     <Frame as="button" type="button" aria-pressed={pressed} onClick={onClick}
-           className={cx('flex items-center gap-2.5 h-12 px-2.5 w-full text-left cursor-pointer bg-surface-2',
+           className={cx('flex items-center gap-2.5 min-h-12 py-1.5 px-2.5 w-full text-left cursor-pointer bg-surface-2',
              pressed
                ? 'border-gold translate-y-px shadow-[inset_-1px_-1px_0_var(--bevel-lo),inset_1px_1px_0_var(--bevel-hi)]'
                : 'hover:border-accent')}>

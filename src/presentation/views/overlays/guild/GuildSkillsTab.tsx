@@ -175,9 +175,9 @@ export default function GuildSkillsTab({ guild, gold, busy, run, dialogHost, onR
               <span className="inline-flex items-center gap-1.5">
                 <span>개인</span>
                 {unlocked && pool.remaining > 0 && (
-                  <span className={cx('pf-accent px-1 text-2xs leading-tight bg-bg border border-epic text-guild', NOTCH_SM)}>
+                  <Badge tone="guild" size="2xs" pixel>
                     +{pool.remaining}
-                  </span>
+                  </Badge>
                 )}
               </span>
             ),
@@ -187,7 +187,7 @@ export default function GuildSkillsTab({ guild, gold, busy, run, dialogHost, onR
 
       <div className={`flex flex-col gap-2 flex-1 min-h-0 ${SCROLL_Y}`}>
         <Inset className="shrink-0 flex flex-col gap-2 px-3 py-2.5 mobile:px-2 mobile:py-2">
-          <div className="h-9 mobile:h-auto mobile:min-h-9 flex items-center justify-between gap-2 pb-1.5 border-b border-line">
+          <div className="min-h-9 flex items-center justify-between gap-2 pb-1.5 border-b border-line">
             {track === 'shared' ? (
               <>
                 <div className="flex items-center gap-2 flex-wrap min-w-0">
@@ -482,8 +482,8 @@ function Branch({ row, track, unlocked, remaining, active, onPick }: {
           ariaLabel={`${row.name} 고르기`}
           onSelect={onPick}
           className={cx(
-            'w-full h-11 px-1 flex flex-col items-center justify-center gap-0.5 text-2xs leading-tight',
-            'mobile:h-7 mobile:flex-row mobile:justify-start mobile:gap-1.5 mobile:px-2 mobile:text-left',
+            'w-full min-h-11 py-1 px-1 flex flex-col items-center justify-center gap-0.5 text-2xs leading-tight',
+            'mobile:min-h-7 mobile:flex-row mobile:justify-start mobile:gap-1.5 mobile:px-2 mobile:text-left',
             !row.locked && active
               ? cx(isPersonal ? 'text-guild' : 'text-gold', 'bg-[color-mix(in_oklab,var(--c-surface-2)_70%,var(--c-bg))]')
               : !row.locked && 'text-text hover:border-accent',
@@ -532,11 +532,11 @@ function Branch({ row, track, unlocked, remaining, active, onPick }: {
         </div>
       )}
 
-      <div className={cx(
-        'mt-1.5 w-full h-7 px-1.5 flex items-center justify-center bg-bg border',
-        'mobile:contents',
-        footerActive ? (isPersonal ? 'border-epic' : 'border-gold-dark') : 'border-line-dim',
-      )}>
+      <Inset
+        tone="deep"
+        border={footerActive ? (isPersonal ? 'epic' : 'gold') : 'line-dim'}
+        className="mt-1.5 w-full min-h-7 px-1.5 py-0.5 flex items-center justify-center mobile:contents"
+      >
         <span className={cx(
           'pf-accent text-2xs whitespace-nowrap',
           'mobile:col-start-2 mobile:row-start-1 mobile:justify-self-end',
@@ -544,7 +544,7 @@ function Branch({ row, track, unlocked, remaining, active, onPick }: {
         )}>
           {footerText}
         </span>
-      </div>
+      </Inset>
     </div>
   );
 }

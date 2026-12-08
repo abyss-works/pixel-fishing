@@ -25,7 +25,7 @@ export default function RewardCard({ game, accountState, onOpen }: {
       {lines.map(line => (
         <Tip key={line.key} wraps className="flex min-w-0 flex-1" text={<TipBullets items={line.tip} />}>
           <HudPanel as="button" tone="gold" aria-label={`${line.text}, ${line.windowName} 열기`} onClick={() => onOpen(line.window)}
-                    className="flex h-7 w-full min-w-0 items-center gap-1.5 px-2 text-left text-xs text-text cursor-pointer hover:border-gold">
+                    className="flex min-h-7 py-0.5 w-full min-w-0 items-center gap-1.5 px-2 text-left text-xs text-text cursor-pointer hover:border-gold">
             <PixelIcon glyph={GLYPH[line.window]} size={12} className="shrink-0 text-gold" />
             <span className={cx('truncate', STACK_COMPACT_HIDE_CLASS)}>{line.text}</span>
             <span className={cx('pf-accent', STACK_COMPACT_ONLY_CLASS)} aria-hidden="true">{line.count}</span>

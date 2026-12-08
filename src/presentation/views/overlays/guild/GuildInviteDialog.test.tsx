@@ -54,13 +54,13 @@ describe('GuildInviteDialog 비동기 상태 구분', () => {
     const { rerender } = render(
       <GuildInviteDialog code="K7QX2MAB" inviteKey={null} account="u@example.com" onAccount={vi.fn()} onClose={vi.fn()} setToast={vi.fn()} />,
     );
-    expect(screen.getByText('초대를 불러오는 중이에요.')).toBeTruthy();
+    expect(screen.getByRole('status', { name: '초대를 불러오는 중이에요.' })).toBeTruthy();
 
     state.loading = false;
     state.failed = true;
     rerender(<GuildInviteDialog code="K7QX2MAB" inviteKey={null} account="u@example.com" onAccount={vi.fn()} onClose={vi.fn()} setToast={vi.fn()} />);
     expect(screen.getByText('길드 초대 정보를 열지 못했어요.')).toBeTruthy();
-    expect(screen.queryByText('초대를 불러오는 중이에요.')).toBeNull();
+    expect(screen.queryByRole('status', { name: '초대를 불러오는 중이에요.' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(state.inviteRefresh).toHaveBeenCalledTimes(1);
 
@@ -70,7 +70,7 @@ describe('GuildInviteDialog 비동기 상태 구분', () => {
     state.guildFailed = true;
     rerender(<GuildInviteDialog code="K7QX2MAB" inviteKey={null} account="u@example.com" onAccount={vi.fn()} onClose={vi.fn()} setToast={vi.fn()} />);
     expect(screen.getByText('길드 초대 정보를 열지 못했어요.')).toBeTruthy();
-    expect(screen.queryByText('초대를 불러오는 중이에요.')).toBeNull();
+    expect(screen.queryByRole('status', { name: '초대를 불러오는 중이에요.' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(state.guildRefresh).toHaveBeenCalledTimes(1);
   });
@@ -113,7 +113,9 @@ describe('GuildInviteDialog 비동기 상태 구분', () => {
     );
     expect(screen.getByRole('status').textContent).toBe('링크 기간이 지났어요.\n길드원에게 새 링크를 받아 주세요.');
     expect(screen.queryByRole('button', { name: '들어가기' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '확인' }));
+    const confirmBtn = screen.getByRole('button', { name: '확인' });
+    expect(confirmBtn).not.toHaveClass('full');
+    fireEvent.click(confirmBtn);
     expect(onClose).toHaveBeenCalledTimes(1);
 
     state.preview = { ...state.preview, key: 'expired' };

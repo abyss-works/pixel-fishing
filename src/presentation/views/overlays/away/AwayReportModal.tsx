@@ -5,7 +5,9 @@ import type { Fish, GameState } from '../../../../game/rules/logic';
 import { FISH, formName } from '../../../../game/rules/logic';
 import { spotById } from '../../../../game/content/spots';
 import { selectStatsSummary } from '../../../../features/gameplay/model/stats';
+import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
+import ButtonRow from '../../../ui/ButtonRow';
 import { cx } from '../../../ui/cx';
 import Frame from '../../../ui/Frame';
 import FishSprite from '../../../ui/fish/FishSprite';
@@ -14,7 +16,6 @@ import { fmtCompact, fmtNum, fmtSize } from '../../../ui/format';
 import KpiTile from '../../../ui/KpiTile';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
-import NoteTag from '../../../ui/NoteTag';
 import ProgressMeter from '../../../ui/ProgressMeter';
 import SectionTitle from '../../../ui/SectionTitle';
 import DexDetail from '../../game/tabs/dex/DexDetail';
@@ -42,10 +43,9 @@ export default function AwayReportModal({ report, game, onClose, onOpenBag }: {
     <>
     <Modal layer="stage" onClose={onClose}>
       <ModalCard title="자리를 비운 사이" onClose={onClose} confirm={(
-        <div className="flex gap-2">
-          <Button full onClick={onClose}>닫기</Button>
-          <Button full variant="primary" onClick={onOpenBag}>가방 열기</Button>
-        </div>
+        <ButtonRow>
+          <Button variant="primary" onClick={onOpenBag}>가방 열기</Button>
+        </ButtonRow>
       )}>
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="pf-accent text-gold text-2xl">{awayDuration(report.awayMs)}</span>
@@ -72,10 +72,10 @@ export default function AwayReportModal({ report, game, onClose, onOpenBag }: {
                          className={cx(RARITY_CARD, 'flex flex-col items-center gap-0.5 px-1 py-1.5 text-xs cursor-pointer hover:border-accent')}>
                     <FishSprite fish={fish} form={n.form} preset="icon" className="max-w-full" />
                     <span>{formName(fish, n.form)}</span>
-                    <span className="text-2xs text-text-dim"><RarityText rarity={n.rarity} />, {fmtSize(n.maxSize)}</span>
+                    <span className="text-2xs text-text-dim">{fmtSize(n.maxSize)}</span>
                     {n.form === 'variant'
-                      ? <NoteTag tag="돌연변이" className="text-mutation border-mutation" />
-                      : <NoteTag tag="새 도감" className="text-accent border-accent" />}
+                      ? <Badge tone="mutation" size="2xs">돌연변이</Badge>
+                      : <Badge tone="accent" size="2xs">새 도감</Badge>}
                   </Frame>
                 );
               })}
@@ -88,9 +88,9 @@ export default function AwayReportModal({ report, game, onClose, onOpenBag }: {
             <span>등급</span>
             <span className="text-xs text-text-dim"><HighlightRarityText text="돌연변이" /> {fmtNum(report.variants.count)}마리 ({pct(report.variants.share)})</span>
           </SectionTitle>
-          <div className="flex h-2.5 border border-line" aria-hidden>
+          <div className="flex h-2 border border-line bg-bg overflow-hidden" aria-hidden="true">
             {report.grades.map(g => g.count > 0 && (
-              <span key={g.rarity} data-rarity={g.rarity} className="h-full bg-(--rarity-color)"
+              <span key={g.rarity} data-rarity={g.rarity} className="block h-full bg-(--rarity-color)"
                     style={{ width: `${g.share * 100}%` }} />
             ))}
           </div>

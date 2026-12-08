@@ -4,7 +4,9 @@ import { selectActiveEffectsView, slotPollIntervalMs } from '../../../../feature
 import type { ActiveEffectEntry } from '../../../../features/kitchen/model/slots';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
+import ButtonRow from '../../../ui/ButtonRow';
 import { cx } from '../../../ui/cx';
+import EmptyState from '../../../ui/EmptyState';
 import { GradeName, HighlightRarityText } from '../../../ui/fish/RarityTag';
 import Inset from '../../../ui/Inset';
 import Modal from '../../../ui/Modal';
@@ -12,6 +14,7 @@ import ModalCard from '../../../ui/ModalCard';
 import PixelIcon from '../../../ui/PixelIcon';
 import type { GlyphId } from '../../../ui/PixelIcon';
 import { SCROLL_Y } from '../../../ui/scrollArea';
+import Subheading from '../../../ui/Subheading';
 
 function EffectGroup({
   glyph,
@@ -32,11 +35,11 @@ function EffectGroup({
   return (
     <section className="flex flex-col gap-1.5 text-left">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-text-dim">
+        <Subheading className="mb-0 inline-flex items-center gap-1.5 text-xs font-bold">
           <PixelIcon glyph={glyph} size={12} className={glyphClassName} />
           <span>{label}</span>
           {slotCount && <span className="pf-accent text-2xs font-normal text-text-dim">{slotCount}</span>}
-        </span>
+        </Subheading>
         {scopeBadge && (
           <Badge tone={scopeBadge.tone} size="2xs">
             {scopeBadge.text}
@@ -101,23 +104,23 @@ export default function ActiveEffectsModal({
         fixed
         onClose={onClose}
         confirm={(
-          <div className="grid grid-cols-2 gap-2">
-            <Button full onClick={onOpenBag}>가방 열기</Button>
-            <Button variant="primary" full onClick={onOpenStatsBonus}>전체 보너스 보기</Button>
-          </div>
+          <ButtonRow>
+            <Button onClick={onOpenBag}>가방 열기</Button>
+            <Button variant="primary" onClick={onOpenStatsBonus}>전체 보너스 보기</Button>
+          </ButtonRow>
         )}
       >
         <div className={cx('flex flex-col gap-2.5 flex-1 min-h-0', SCROLL_Y)}>
           {!view.hasAny ? (
-            <Inset className="p-4 flex flex-col gap-2 items-start text-left">
-              <div className="inline-flex items-center gap-2">
-                <PixelIcon glyph="sparkle" size={14} className="text-accent shrink-0" />
-                <p className="m-0 text-base font-bold text-text">지금 적용 중인 효과가 없어요.</p>
-              </div>
-              <p className="m-0 text-sm text-text-dim leading-relaxed">
-                가방에서 도시락, 미끼, 비약을 사용해 보세요.
-              </p>
-            </Inset>
+            <EmptyState
+              glyph="sparkle"
+              message={(
+                <div className="flex flex-col gap-1">
+                  <b className="text-sm text-text">지금 적용 중인 효과가 없어요.</b>
+                  <span>가방에서 도시락, 미끼, 비약을 사용해 보세요.</span>
+                </div>
+              )}
+            />
           ) : (
             <>
               <EffectGroup
@@ -129,7 +132,7 @@ export default function ActiveEffectsModal({
               />
               <EffectGroup
                 glyph="bait"
-                glyphClassName="text-special"
+                glyphClassName="text-accent"
                 label="미끼"
                 slotCount={view.bait.maxSlots > 1 ? `${view.bait.slots.length}/${view.bait.maxSlots}` : undefined}
                 scopeBadge={{ text: '수동', tone: 'accent' }}

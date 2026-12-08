@@ -11,7 +11,7 @@ export default function HudChip({ className, children, onClick, ...rest }: {
   children: ReactNode;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 } & Omit<HTMLAttributes<HTMLElement>, 'onClick'>) {
-  const cls = cx('pf-glass pointer-events-auto inline-flex items-center gap-1.5 border border-line h-[26px] px-2 text-xs', NOTCH_SM, className);
+  const cls = cx('pf-glass pointer-events-auto inline-flex items-center gap-1.5 border border-line min-h-[26px] py-0.5 px-2 text-xs', NOTCH_SM, className);
   if (onClick) {
     return (
       <button type="button" onClick={onClick} className={cx(cls, 'cursor-pointer text-text hover:border-accent')} {...rest}>

@@ -29,6 +29,7 @@ import KeyValueRow from '../../../ui/KeyValueRow';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
+import Subheading from '../../../ui/Subheading';
 import Tip, { TipCard } from '../../../ui/Tip';
 import { cx } from '../../../ui/cx';
 import { useDialogs } from '../../../ui/useDialogs';
@@ -252,7 +253,7 @@ export default function AccountModal({
   const perksAside = connectMode && guest && showPerks ? (
     <Frame className="w-[220px] p-3 flex flex-col gap-2 shadow-panel">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-bold text-accent leading-[1.3]">연결하면 열리는 것</span>
+        <Subheading className="mb-0 text-sm font-bold text-accent leading-[1.3]">연결하면 열리는 것</Subheading>
         <IconButton
           type="button"
           glyph="close"

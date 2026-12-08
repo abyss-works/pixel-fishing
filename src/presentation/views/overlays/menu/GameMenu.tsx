@@ -169,7 +169,7 @@ export default function GameMenu({ game, account, accountState, onQuests, onAchi
                 lock: e.lock ?? undefined,
                 onSelect: () => { setOpen(false); e.onOpen(); },
                 content: (
-                  <span className="relative grid w-full grid-cols-[1fr_auto_20px] items-center gap-2.5 h-9 px-2 text-sm">
+                  <span className="relative grid w-full grid-cols-[1fr_auto_20px] items-center gap-2.5 min-h-9 py-1 px-2 text-sm">
                     <span className="truncate">{e.label}</span>
                     <span className="flex min-w-[54px] items-center justify-end gap-1">
                       {e.lock ? <LockIcon /> : e.badges.map(b => <CountBadge key={b.tone} tone={b.tone} count={b.count} />)}

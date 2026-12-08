@@ -10,14 +10,15 @@ import type { GuildConfirm, GuildInfo, GuildOp } from '../../../../features/guil
 import { useGuild } from '../../../../features/guild/service/useGuild';
 import Button from '../../../ui/Button';
 import ConfirmDialog from '../../../ui/ConfirmDialog';
+import EmptyState from '../../../ui/EmptyState';
 import type { Notify } from '../../../ui/hud/messageFeed';
 import Inset from '../../../ui/Inset';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
-import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
 import ProgressCount from '../../../ui/ProgressCount';
 import ProgressMeter from '../../../ui/ProgressMeter';
+import Skeleton from '../../../ui/Skeleton';
 import TabBar from '../../../ui/TabBar';
 import Tip, { TipBullets } from '../../../ui/Tip';
 import { splitTipLines } from '../../../ui/tipText';
@@ -102,22 +103,37 @@ export default function GuildModal({ gold, artifacts, accountState = 'account', 
   const inGuild = isAccount && Boolean(guild && you);
   const body = !isAccount
     ? (
-      <div className="flex h-40 items-center justify-center text-center">
-        <Note>정식 계정으로 로그인하면 길드를 이용할 수 있어요.</Note>
-      </div>
+      <EmptyState
+        className="flex-1"
+        glyph="flag"
+        message="정식 계정으로 로그인하면 길드를 이용할 수 있어요."
+      />
     )
     : loading
     ? (
-      <div className="flex h-40 items-center justify-center">
-        <Note>길드 정보를 불러오는 중이에요.</Note>
+      <div
+        role="status"
+        aria-label="길드 정보를 불러오는 중이에요."
+        className="flex flex-1 flex-col gap-3 py-2"
+      >
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <div className="flex flex-col gap-2 pt-1">
+          <Skeleton className="h-4 w-2/5" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
       </div>
     )
     : failed || (guild !== null && !you)
       ? (
-        <div className="flex h-40 flex-col items-center justify-center gap-2 text-center">
-          <Note tone="warn" className="my-0">길드 정보를 열지 못했어요.</Note>
-          <Button size="sm" onClick={() => { void retryGuild(); }}>다시 시도</Button>
-        </div>
+        <EmptyState
+          className="flex-1"
+          glyph="warn"
+          iconTone="danger"
+          message="길드 정보를 열지 못했어요."
+          action={<Button size="sm" onClick={() => { void retryGuild(); }}>다시 시도</Button>}
+        />
       )
       : guild && you
         ? (

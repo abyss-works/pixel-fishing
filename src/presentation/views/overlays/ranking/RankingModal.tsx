@@ -136,7 +136,7 @@ function RankingPeriodBar({
 }) {
   if (!periodSupported) {
     return (
-      <div className="h-8 shrink-0 flex items-center justify-between gap-2 px-0.5">
+      <div className="min-h-8 shrink-0 flex items-center justify-between gap-2 px-0.5 mobile:flex-wrap">
         <Badge tone="dim" size="xs">전체 누적 기준</Badge>
         <span className="min-w-0 truncate text-2xs text-text-dim text-right">
           전체 누적 기록으로만 순위를 매겨요.
@@ -152,7 +152,7 @@ function RankingPeriodBar({
   const nextWeek = idx > 0 ? weeks[idx - 1] : null;
 
   return (
-    <div className="h-8 mobile:h-auto shrink-0 flex items-center justify-between gap-2 px-0.5 mobile:flex-wrap">
+    <div className="min-h-8 shrink-0 flex items-center justify-between gap-2 px-0.5 mobile:flex-wrap">
       <div role="group" aria-label="집계 기간" className="flex items-center gap-1 shrink-0">
         <ToggleChip
           size="sm"

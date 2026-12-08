@@ -4,6 +4,7 @@ import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import { cx } from '../../../ui/cx';
 import Button from '../../../ui/Button';
+import { NOTCH_SM } from '../../../ui/notch';
 import PixelIcon from '../../../ui/PixelIcon';
 import {
   FULL_VIEW, MAP_ZOOM_MAX, MAP_ZOOM_MIN, MAP_ZOOM_STEP, clampView, loadMapView, panBy, saveMapView, zoomAt,
@@ -148,7 +149,7 @@ export default function WorldMapModal({ world, onClose }: {
               <p className="text-xs text-text-dim">계속 실패하면 새로고침해 주세요.</p>
             </div>
           )}
-          <div className="absolute top-2 right-2 flex items-center gap-1 pf-glass p-1 rounded-sm">
+          <div className={cx('absolute top-2 right-2 flex items-center gap-1 pf-glass border border-line p-1', NOTCH_SM)}>
             <Button size="sm" aria-label="축소" disabled={view.scale <= MAP_ZOOM_MIN}
                     onClick={() => zoomBy(1 / MAP_ZOOM_STEP)}>
               <PixelIcon glyph="minus" size={10} />

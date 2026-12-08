@@ -9,6 +9,7 @@ import { REJECT_TEXT } from '../../../../game/rules/logic';
 import { checkNickname } from '../../../../game/rules/nickname';
 import type { RejectReason } from '../../../../game/rules/rules';
 import Button from '../../../ui/Button';
+import { copyText } from '../../../ui/copyText';
 import { HOTKEY_TIER, useKeyScope } from '../../../ui/hotkeys';
 import Inset from '../../../ui/Inset';
 import KeyValueRow from '../../../ui/KeyValueRow';
@@ -80,14 +81,13 @@ export default function MyInfoModal({ setToast, onClose, account, accountChecked
   // body에 user-select:none이 걸려 있어 드래그 복사가 안 된다 - 버튼이 유일한 경로다.
   const copyId = async (value: string | null) => {
     if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       sendNotice(setToast, {
         kind: 'system.modalConfirmUtility',
         text: '내 ID를 복사했어요. 문의하실 때 함께 보내 주세요.',
         toastText: '내 ID를 복사했어요.',
       });
-    } catch {
+    } else {
       void notice({ layer: 'app', title: '직접 복사', body: '복사가 막혀 있어요.\n아래 값을 직접 복사해 주세요.', value });
     }
   };
