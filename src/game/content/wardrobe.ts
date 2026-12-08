@@ -95,11 +95,94 @@ export function boatSkinById(id: unknown): BoatSkin | undefined {
   return typeof id === 'string' ? BOAT_SKINS.find(s => s.id === id) : undefined;
 }
 
-/** 카탈로그에서 은퇴한 눈사람 세트 id — 과거 우편·세이브를 코스튬으로 읽는다 */
+export type RetiredCatalogKind = 'hat' | 'outfit' | 'costume' | 'boatSkin';
+
+export interface RetiredCatalogItem {
+  readonly kind: RetiredCatalogKind;
+  readonly name: string;
+  readonly replacedByCostume?: string;
+}
+
+/** 통합 은퇴 카탈로그 사전 — 과거 우편·기록 표시와 대체 코스튬 중복 정리에 쓴다 */
+export const RETIRED_CATALOG_ITEMS: Readonly<Record<string, RetiredCatalogItem>> = {
+  'snowman-head': { kind: 'hat', name: '눈사람 머리', replacedByCostume: 'snowman' },
+  'snowman-body': { kind: 'outfit', name: '눈사람 몸통', replacedByCostume: 'snowman' },
+  'event-hat-angler-champion': { kind: 'hat', name: '강태공 모자', replacedByCostume: 'angler-champion' },
+  'angler-champion-vest': { kind: 'outfit', name: '강태공 조끼', replacedByCostume: 'angler-champion' },
+};
+
+/** 하위 호환 별칭 — 기존 눈사람 세트 세이브·우편 이관 호출부용 */
 export const LEGACY_SNOWMAN_ITEMS: Readonly<Record<string, { name: string; costume: string }>> = {
   'snowman-head': { name: '눈사람 머리', costume: 'snowman' },
   'snowman-body': { name: '눈사람 몸', costume: 'snowman' },
 };
+
+export interface StoredMailCosmeticsInput {
+  readonly hats: readonly string[];
+  readonly outfits: readonly string[];
+  readonly costumes: readonly string[];
+  readonly boatSkins: readonly string[];
+  readonly claimed: boolean;
+}
+
+export interface NormalizedMailCosmetics {
+  hats: string[];
+  outfits: string[];
+  costumes: string[];
+  boatSkins: string[];
+}
+
+function dedupeCatalogIds(ids: readonly string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (typeof id !== 'string' || id.length === 0 || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+function isSupersededByCostume(id: string, costumeSet: ReadonlySet<string>): boolean {
+  if (!Object.hasOwn(RETIRED_CATALOG_ITEMS, id)) return false;
+  const replaced = RETIRED_CATALOG_ITEMS[id].replacedByCostume;
+  return replaced !== undefined && costumeSet.has(replaced);
+}
+
+/** 저장된 우편의 외형 첨부를 읽기 시점에 정규화한다.
+ *  - replacedByCostume가 costumes에 함께 있으면 수령 여부와 무관하게 중복 은퇴 모자·의상을 제거한다.
+ *  - 미수령(claimed=false)이면 현재 활성 카탈로그에 등록된 지급 가능 ID만 남기고 중복 제거한다.
+ *  - 수령 완료(claimed=true)이면 대체 중복 제거 후 단독 과거 기록을 중복 없이 보존한다. */
+export function normalizeStoredMailCosmetics(input: StoredMailCosmeticsInput): NormalizedMailCosmetics {
+  const rawCostumes = dedupeCatalogIds(input.costumes);
+  const costumes = input.claimed
+    ? rawCostumes
+    : rawCostumes.filter(id => costumeById(id) !== undefined);
+  const costumeSet = new Set(costumes);
+
+  const rawHats = dedupeCatalogIds(input.hats).filter(id => !isSupersededByCostume(id, costumeSet));
+  const rawOutfits = dedupeCatalogIds(input.outfits).filter(id => !isSupersededByCostume(id, costumeSet));
+  const rawBoatSkins = dedupeCatalogIds(input.boatSkins);
+
+  if (!input.claimed) {
+    return {
+      hats: rawHats.filter(id => hatById(id) !== undefined),
+      outfits: rawOutfits.filter(id => {
+        const outfit = outfitById(id);
+        return outfit !== undefined && outfit.source !== 'starter';
+      }),
+      costumes,
+      boatSkins: rawBoatSkins.filter(id => boatSkinById(id) !== undefined),
+    };
+  }
+
+  return {
+    hats: rawHats,
+    outfits: rawOutfits,
+    costumes,
+    boatSkins: rawBoatSkins,
+  };
+}
 
 export function outfitById(id: unknown): Outfit | undefined {
   return typeof id === 'string' ? OUTFITS.find(o => o.id === id) : undefined;

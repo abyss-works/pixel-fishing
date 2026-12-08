@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   BOAT_SKINS, COSTUMES, DEFAULT_LOOK, HATS, LEGACY_SNOWMAN_ITEMS, OUTFITS,
-  boatSkinById, costumeById, hatById, isAchievementHat, isEventHat, isStarterOutfit,
-  outfitById, safeBoatSkins, safeCostumes, safeLook, safeOutfits,
+  RETIRED_CATALOG_ITEMS, boatSkinById, costumeById, hatById, isAchievementHat,
+  isEventHat, isStarterOutfit, normalizeStoredMailCosmetics, outfitById,
+  safeBoatSkins, safeCostumes, safeLook, safeOutfits,
 } from './wardrobe.js';
 
 const HEX = /^#[0-9a-f]{6}$/;
@@ -207,5 +208,126 @@ describe('보유 목록 위생', () => {
     expect(safeBoatSkins(['angler-raft', 'angler-raft', 'nope', 3])).toEqual(['angler-raft']);
     expect(safeBoatSkins(null)).toEqual([]);
     expect(safeBoatSkins('angler-raft')).toEqual([]);
+  });
+});
+
+describe('은퇴 카탈로그 사전과 우편 외형 정규화', () => {
+  it('RETIRED_CATALOG_ITEMS에 은퇴 항목 4종과 대체 코스튬 매핑이 등록돼 있다', () => {
+    expect(RETIRED_CATALOG_ITEMS).toEqual({
+      'snowman-head': { kind: 'hat', name: '눈사람 머리', replacedByCostume: 'snowman' },
+      'snowman-body': { kind: 'outfit', name: '눈사람 몸통', replacedByCostume: 'snowman' },
+      'event-hat-angler-champion': { kind: 'hat', name: '강태공 모자', replacedByCostume: 'angler-champion' },
+      'angler-champion-vest': { kind: 'outfit', name: '강태공 조끼', replacedByCostume: 'angler-champion' },
+    });
+  });
+
+  it('정상 활성 첨부는 수령 여부와 무관하게 중복을 제거하고 순서를 유지한다', () => {
+    const input = {
+      hats: ['santa-hat', 'cap-red', 'santa-hat'],
+      outfits: ['raincoat', 'hood', 'raincoat'],
+      costumes: ['snowman', 'angler-champion', 'snowman'],
+      boatSkins: ['angler-raft', 'angler-raft'],
+    };
+    const expected = {
+      hats: ['santa-hat', 'cap-red'],
+      outfits: ['raincoat', 'hood'],
+      costumes: ['snowman', 'angler-champion'],
+      boatSkins: ['angler-raft'],
+    };
+    expect(normalizeStoredMailCosmetics({ ...input, claimed: false })).toEqual(expected);
+    expect(normalizeStoredMailCosmetics({ ...input, claimed: true })).toEqual(expected);
+  });
+
+  it('replacedByCostume이 costumes에 함께 있으면 수령 여부와 무관하게 중복 은퇴 모자·의상을 정리한다', () => {
+    const anglerInput = {
+      hats: ['event-hat-angler-champion', 'santa-hat', 'event-hat-angler-champion'],
+      outfits: ['angler-champion-vest', 'raincoat'],
+      costumes: ['angler-champion'],
+      boatSkins: ['angler-raft'],
+    };
+    expect(normalizeStoredMailCosmetics({ ...anglerInput, claimed: true })).toEqual({
+      hats: ['santa-hat'],
+      outfits: ['raincoat'],
+      costumes: ['angler-champion'],
+      boatSkins: ['angler-raft'],
+    });
+    expect(normalizeStoredMailCosmetics({ ...anglerInput, claimed: false })).toEqual({
+      hats: ['santa-hat'],
+      outfits: ['raincoat'],
+      costumes: ['angler-champion'],
+      boatSkins: ['angler-raft'],
+    });
+
+    const snowmanInput = {
+      hats: ['snowman-head'],
+      outfits: ['snowman-body'],
+      costumes: ['snowman'],
+      boatSkins: [],
+    };
+    expect(normalizeStoredMailCosmetics({ ...snowmanInput, claimed: true })).toEqual({
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+      boatSkins: [],
+    });
+    expect(normalizeStoredMailCosmetics({ ...snowmanInput, claimed: false })).toEqual({
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+      boatSkins: [],
+    });
+  });
+
+  it('수령 완료 우편은 대체 코스튬이 없는 단독 은퇴 기록과 과거 기록을 중복 제거해 보존한다', () => {
+    expect(normalizeStoredMailCosmetics({
+      hats: ['event-hat-angler-champion', 'snowman-head', 'event-hat-angler-champion', '__retired-slug-sentinel__'],
+      outfits: ['angler-champion-vest', 'snowman-body', 'snowman-body'],
+      costumes: [],
+      boatSkins: ['__retired-slug-sentinel__'],
+      claimed: true,
+    })).toEqual({
+      hats: ['event-hat-angler-champion', 'snowman-head', '__retired-slug-sentinel__'],
+      outfits: ['angler-champion-vest', 'snowman-body'],
+      costumes: [],
+      boatSkins: ['__retired-slug-sentinel__'],
+    });
+  });
+
+  it('미수령 우편은 활성 카탈로그에 없는 은퇴·미등록 항목과 기본 의상을 걸러낸다', () => {
+    expect(normalizeStoredMailCosmetics({
+      hats: ['event-hat-angler-champion', 'snowman-head', '__retired-slug-sentinel__', 'santa-hat'],
+      outfits: ['angler-champion-vest', 'snowman-body', 'base', '__retired-slug-sentinel__', 'raincoat'],
+      costumes: ['__retired-slug-sentinel__', 'snowman'],
+      boatSkins: ['__retired-slug-sentinel__', 'angler-raft'],
+      claimed: false,
+    })).toEqual({
+      hats: ['santa-hat'],
+      outfits: ['raincoat'],
+      costumes: ['snowman'],
+      boatSkins: ['angler-raft'],
+    });
+
+    expect(normalizeStoredMailCosmetics({
+      hats: ['event-hat-angler-champion'],
+      outfits: ['angler-champion-vest'],
+      costumes: ['__retired-slug-sentinel__'],
+      boatSkins: ['__retired-slug-sentinel__'],
+      claimed: false,
+    })).toEqual({
+      hats: [],
+      outfits: [],
+      costumes: [],
+      boatSkins: [],
+    });
+  });
+
+  it('빈 배열과 빈 문자열 경계를 안전하게 처리한다', () => {
+    expect(normalizeStoredMailCosmetics({
+      hats: [], outfits: [], costumes: [], boatSkins: [], claimed: false,
+    })).toEqual({ hats: [], outfits: [], costumes: [], boatSkins: [] });
+
+    expect(normalizeStoredMailCosmetics({
+      hats: ['', ''], outfits: [''], costumes: [''], boatSkins: [''], claimed: true,
+    })).toEqual({ hats: [], outfits: [], costumes: [], boatSkins: [] });
   });
 });
