@@ -2,15 +2,11 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import Badge from '../../ui/Badge';
-import BoatSkinBadge from '../../ui/BoatSkinBadge';
 import Button from '../../ui/Button';
-import HatBadge from '../../ui/HatBadge';
-import CostumeBadge from '../../ui/CostumeBadge';
 import Inset from '../../ui/Inset';
-import ItemBadge from '../../ui/ItemBadge';
 import Modal from '../../ui/Modal';
-import OutfitBadge from '../../ui/OutfitBadge';
 import KeyValueRow from '../../ui/KeyValueRow';
+import { RewardChipList, type RewardSpec } from '../../ui/RewardChip';
 import { fmtGold } from '../../ui/format';
 import type { AdminIdentity } from '../../../features/admin/model/adminViews';
 import { fmtDT } from '../../../features/admin/model/metrics';
@@ -36,6 +32,14 @@ export default function SentMailCard({ mail, recipient }: {
   const imageAttachment = mail.imageAttachment ?? null;
   const status = sentMailStatus(mail);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const rewardSpecs: RewardSpec[] = [
+    ...(imageAttachment ? [{ kind: 'photo' as const }] : []),
+    ...items.map(att => ({ kind: 'item' as const, id: att.id, qty: att.qty })),
+    ...hats.map(hatId => ({ kind: 'hat' as const, id: hatId })),
+    ...outfits.map(outfitId => ({ kind: 'outfit' as const, id: outfitId })),
+    ...costumes.map(costumeId => ({ kind: 'costume' as const, id: costumeId })),
+    ...boatSkins.map(skinId => ({ kind: 'boatSkin' as const, id: skinId })),
+  ];
 
   const previewModal = previewOpen && imageAttachment ? (
     <Modal
@@ -77,16 +81,7 @@ export default function SentMailCard({ mail, recipient }: {
         <KeyValueRow compact label="수령 시각" value={mail.claimedAt ? fmtDT(mail.claimedAt) : '미수령'} />
       </Inset>
 
-      {(items.length > 0 || hats.length > 0 || outfits.length > 0 || costumes.length > 0 || boatSkins.length > 0 || imageAttachment) && (
-        <div className="flex flex-wrap items-center gap-1">
-          {imageAttachment && <Badge tone="gold" size="xs">사진 첨부</Badge>}
-          {items.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
-          {hats.map(hatId => <HatBadge key={hatId} id={hatId} />)}
-          {outfits.map(outfitId => <OutfitBadge key={outfitId} id={outfitId} />)}
-          {costumes.map(costumeId => <CostumeBadge key={costumeId} id={costumeId} />)}
-          {boatSkins.map(skinId => <BoatSkinBadge key={skinId} id={skinId} />)}
-        </div>
-      )}
+      <RewardChipList items={rewardSpecs} gap="gap-1" />
 
       {imageAttachment && (
         <Inset tone="deep" border="gold" className="flex items-center gap-3 p-2.5">

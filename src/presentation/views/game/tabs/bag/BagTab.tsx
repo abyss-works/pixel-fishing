@@ -5,7 +5,7 @@ import Subheading from '../../../../ui/Subheading';
 import { fmtGold, fmtNum, fmtSize, josa } from '../../../../ui/format';
 import type { Notify } from '../../../../ui/hud/messageFeed';
 import { EXHIBIT_SLOTS } from '../../../../../game/rules/balance';
-import { selectBagOverview } from '../../../../../features/inventory/model/selectors';
+import { fishNameOrFallback, selectBagArtifacts, selectBagOverview } from '../../../../../features/inventory/model/selectors';
 import { selectBagEnergyEntry } from '../../../../../features/kitchen/model/energy';
 import { useNow } from '../../../../../features/gameplay/service/useGameTime';
 import type { AccountLockState } from '../../../../../features/display/model/menuLock';
@@ -32,12 +32,12 @@ import BagCards from './BagCards';
 import { setBagLayout, setBagSection, toggleBagRow, useBagView } from './bagView';
 import type { BagSection } from './bagView';
 import { levelText, selectArtifactLevel } from '../../../../../features/inventory/model/artifactLevel';
-import { selectBagArtifacts } from '../../../../../features/inventory/model/selectors';
 import { ARTIFACTS } from '../../../../../game/content/artifacts';
 import { artifactEffectLines, artifactSystemLines } from '../../../../ui/artifactEffects';
 import Inset from '../../../../ui/Inset';
 import ItemSprite from '../../../../ui/ItemSprite';
 import PressRow from '../../../../ui/PressRow';
+import SpriteSlot from '../../../../ui/SpriteSlot';
 import ArtifactDetail from './ArtifactDetail';
 import ItemSection from './ItemSection';
 import EnergyPanel from '../../../overlays/facility/EnergyPanel';
@@ -107,12 +107,14 @@ function ArtifactSection({ game, dispatch, setToast }: {
             const lineTone = owned ? 'text-accent' : 'text-text-dim';
             const body = (
               <>
-                <ItemSprite
-                  kind="artifact"
-                  id={a.id}
-                  preset="list"
-                  className={cx('shrink-0 mt-0.5', !owned && 'grayscale brightness-75')}
-                />
+                <SpriteSlot size="md" className="mt-0.5">
+                  <ItemSprite
+                    kind="artifact"
+                    id={a.id}
+                    preset="list"
+                    className={cx(!owned && 'grayscale brightness-75')}
+                  />
+                </SpriteSlot>
                 <span className="flex flex-col gap-0.5 min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="flex items-baseline gap-1.5 min-w-0">
@@ -165,7 +167,7 @@ function ExhibitShelf({ exhibit, onWithdraw }: {
         {slots.map((inst, i) => {
           if (!inst) return <div key={i} className="px-2 py-1.5 text-xs text-text-dim">빈 칸</div>;
           const fish = instanceFish(inst);
-          const name = fish ? formName(fish, inst.form) : inst.fishId;
+          const name = fish ? formName(fish, inst.form) : fishNameOrFallback(inst.fishId, inst.form);
           return (
             <div key={inst.uid}
                  className="grid grid-cols-[30px_1fr_60px_auto] items-center gap-1 px-1 py-1 text-sm">
@@ -254,7 +256,7 @@ export default function BagTab({ game, accountState = 'account', sellBonus, bagB
     if (!lockConfirm) return { lock: '', unlock: '' };
     // 개체는 가방 전체에서 찾는다 — 행 그룹핑에서 빠지는 삭제된 어종도 계획에는 들어가므로
     // 내역에서 빠뜨리면 마릿수와 맞지 않는다. 이름은 행의 대표 이름을 써 개체 줄(InstanceLine)과
-    // 같은 라벨을 만들고(일반 미발견 + 변이만 보유면 변이 고유명), 행이 없으면 어종 기본명, 그마저 없으면 id다
+    // 같은 라벨을 만들고(일반 미발견 + 변이만 보유면 변이 고유명), 행이 없으면 어종 기본명, 그마저 없으면 안전 한글 폴백이다
     const rowName = new Map(rows.flatMap(r => r.items.map(i => [i.uid, r.name] as const)));
     const byUid = new Map(game.bag.map(i => [i.uid, i]));
     const summarize = (uids: string[]): string => {
@@ -262,7 +264,7 @@ export default function BagTab({ game, accountState = 'account', sellBonus, bagB
         .sort((a, b) => (b.size ?? -1) - (a.size ?? -1));
       const label = (inst: typeof items[number]) =>
         [inst.size === null ? '미상' : fmtSize(inst.size), inst.form === 'variant' ? '돌연변이' : null,
-          rowName.get(inst.uid) ?? instanceFish(inst)?.name ?? inst.fishId]
+          rowName.get(inst.uid) ?? fishNameOrFallback(inst.fishId)]
           .filter(Boolean).join(' ');
       const shown = items.slice(0, 3).map(label);
       const rest = items.length - shown.length;

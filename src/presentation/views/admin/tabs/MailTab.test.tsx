@@ -230,7 +230,7 @@ describe('MailTab', () => {
 
     fireEvent.change(screen.getByLabelText(/모자 찾기/), { target: { value: '산타' } });
     fireEvent.click(screen.getByRole('option', { name: /산타모자/ }));
-    expect(screen.getByLabelText('첨부된 모자')).toHaveTextContent('모자 산타모자');
+    expect(screen.getByLabelText('첨부된 모자')).toHaveTextContent('산타모자');
 
     fireEvent.click(screen.getByRole('button', { name: '미리보기' }));
     expect(await screen.findByText(/1인당 첨부 모자 산타모자/)).toBeTruthy();
@@ -346,8 +346,7 @@ describe('MailTab', () => {
     expect(within(dialog).getByText(USER_B.slice(0, 8))).toBeTruthy();
     expect(within(dialog).getByText('1,200G')).toBeTruthy();
     expect(within(dialog).getByText('일반 생명의 기운')).toBeTruthy();
-    expect(within(dialog).getByText('×1')).toBeTruthy();
-    expect(within(dialog).getByText('모자 산타모자')).toBeTruthy();
+    expect(within(dialog).getByText('산타모자')).toBeTruthy();
     expect(within(dialog).getByText('강태공 뗏목')).toBeTruthy();
     expect(within(dialog).queryByText('일반 생명의 기운 1개')).toBeNull();
     expect(within(dialog).getByText('10-24 09:00')).toBeTruthy();

@@ -17,6 +17,7 @@ import ItemSprite from '../../../ui/ItemSprite';
 import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
 import { SCROLL_Y } from '../../../ui/scrollArea';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import ToggleChip from '../../../ui/ToggleChip';
 import type { Notify } from '../../../ui/hud/messageFeed';
 import { ConfirmButton } from './facilityParts';
@@ -41,10 +42,14 @@ export default function TransmuteTab({ game, busy, act, setToast }: {
             <Inset key={card.from} as="section" aria-label={`${card.fromLabel} 변환`} className="p-3 flex flex-col gap-2.5 min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <ItemSprite kind="energy" id={card.fromId} preset="list" className="size-6 shrink-0" />
+                  <SpriteSlot size="sm">
+                    <ItemSprite kind="energy" id={card.fromId} preset="row" />
+                  </SpriteSlot>
                   <span className="text-xs font-bold"><RarityText rarity={card.from} /></span>
                   <PixelIcon glyph="caretRight" size={11} className="text-text-dim shrink-0" />
-                  <ItemSprite kind="energy" id={card.toId} preset="list" className="size-6 shrink-0" />
+                  <SpriteSlot size="sm">
+                    <ItemSprite kind="energy" id={card.toId} preset="row" />
+                  </SpriteSlot>
                   <span className="text-xs font-bold"><RarityText rarity={card.to} /></span>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 // 운영 지표 파생, 일별 집계, 접속 세션, 실시간 접속, 코호트 리텐션을 화면이 그대로 그릴 값으로 바꾼다.
 // 날짜는 서버 집계와 같은 KST 하루 기준이다.
+import { zoneNameOrFallback } from '../../../game/content/catalogLabels';
 import { zoneById } from '../../../game/content/zones';
 import type { ZoneId } from '../../../game/content/zones';
 import { REGION_NAMES } from './regions';
@@ -180,7 +181,7 @@ export function placeName(region: string | null, zone: string | null): string {
   if (region === 'village') return REGION_NAMES.village;
   const zoneName = zone ? zoneById(zone as ZoneId)?.name : undefined;
   if (zoneName) return zoneName;
-  return region ? (REGION_NAMES[region] ?? region) : '--';
+  return region ? (REGION_NAMES[region] ?? zoneNameOrFallback(region)) : '--';
 }
 
 export interface LiveRow {

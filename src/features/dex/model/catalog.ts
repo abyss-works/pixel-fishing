@@ -1,5 +1,6 @@
 import { BOUNTIES } from '../../../game/content/bounties';
 import type { BountyQuest } from '../../../game/content/bounties';
+import { namedNameOrFallback } from '../../../game/content/catalogLabels';
 import { namedById, namedFishOf } from '../../../game/content/named';
 import { rarityRank } from '../../../game/content/rarity';
 import { ZONE_IDS, subtreeSpots, topZoneOfSpot } from '../../../game/content/zones';
@@ -166,7 +167,7 @@ export function selectNamedDex(game: GameState, requested: ZoneId): NamedDexData
       quest,
       found: isFound,
       fish: named ? namedFishOf(named) : null,
-      displayName: isFound ? named?.name ?? quest.targetFish : null,
+      displayName: isFound ? named?.name ?? namedNameOrFallback(quest.targetFish) : null,
     };
   });
 

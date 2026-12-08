@@ -2,7 +2,7 @@
 // 같은 방식으로 어긋난다 — 그래서 뷰(Row) 없이 검증할 수 있는 순수 함수로만 구성했다.
 import { describe, it, expect, vi } from 'vitest';
 import {
-  todayKST, lastNDays, fmtNum, fmtPct, fmtDT,
+  todayKST, lastNDays, fmtNum, fmtPct, fmtDT, adminGradeName,
   toLocalInputValue, isoToLocalInput,
   fillSeries, percentile, sumLast, eventSummary, EVENT_LABELS,
 } from './metrics';
@@ -47,6 +47,12 @@ describe('포맷', () => {
     expect(isoToLocalInput(sample.toISOString())).toBe('2026-11-27T09:05');
     expect(isoToLocalInput(null)).toBe('');
     expect(isoToLocalInput('invalid-date')).toBe('');
+  });
+
+  it('adminGradeName — 미등록 등급 id는 원시 영문 대신 한글 폴백을 돌려준다', () => {
+    expect(adminGradeName('common')).toBe('일반');
+    expect(adminGradeName('unknown-grade')).toBe('알 수 없는 등급');
+    expect(adminGradeName(null)).toBe('');
   });
 });
 

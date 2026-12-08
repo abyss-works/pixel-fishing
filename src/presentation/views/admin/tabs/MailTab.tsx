@@ -2,20 +2,16 @@
 // 상세 보기에서는 하단에 전체 보낸 우편 상세 표를 펼친다. 보내기는 미리보기 확인 뒤에만 열린다.
 import { useEffect, useMemo, useState } from 'react';
 import Badge from '../../../ui/Badge';
-import BoatSkinBadge from '../../../ui/BoatSkinBadge';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
 import Field from '../../../ui/Field';
 import FilePickerButton from '../../../ui/FilePickerButton';
 import { fmtGold } from '../../../ui/format';
-import HatBadge from '../../../ui/HatBadge';
 import Inset from '../../../ui/Inset';
-import ItemBadge from '../../../ui/ItemBadge';
-import CostumeBadge from '../../../ui/CostumeBadge';
-import OutfitBadge from '../../../ui/OutfitBadge';
 import Modal from '../../../ui/Modal';
 import Note from '../../../ui/Note';
 import NumberStepper from '../../../ui/NumberStepper';
+import RewardChip, { RewardChipList, type RewardSpec } from '../../../ui/RewardChip';
 import SelectList from '../../../ui/SelectList';
 import Subheading from '../../../ui/Subheading';
 import TextArea from '../../../ui/TextArea';
@@ -36,12 +32,12 @@ import {
   addRecipient,
   boatSkinDisplayName,
   costumeDisplayName,
-  findStackableItem,
   formatAttachmentBytes,
   formatMailBoatSkinsSummary,
   formatMailCostumesSummary,
   formatMailHatsSummary,
   formatMailItemsSummary,
+  itemNameOrFallback,
   parseRecipients,
   removeMailAttachment,
   removeMailBoatSkin,
@@ -366,6 +362,17 @@ export default function MailTab({ to = null }: {
     parsed.duplicates.length > 0 ? `중복된 계정 id:\n${parsed.duplicates.join('\n')}` : null,
   ].filter(Boolean).join('\n') || undefined;
   const visibleProblems = plan?.problems.filter(p => !(p === 'totalGold' && plan.preview?.capExceeded)) ?? [];
+  const previewRewards: RewardSpec[] = [
+    ...(kind === 'all' && gold > 0 ? [{ kind: 'gold' as const, amount: gold }] : []),
+    ...(kind === 'users' && (clientTotalGold ?? 0) > 0
+      ? [{ kind: 'gold' as const, amount: clientTotalGold ?? 0, label: `합계 ${fmtGold(clientTotalGold ?? 0)}` }]
+      : []),
+    ...(effectiveAttachment ? [{ kind: 'photo' as const }] : []),
+    ...attachments.map(att => ({ kind: 'item' as const, id: att.id, qty: att.qty })),
+    ...hatAttachments.map(hatId => ({ kind: 'hat' as const, id: hatId })),
+    ...costumeAttachments.map(costumeId => ({ kind: 'costume' as const, id: costumeId })),
+    ...boatSkinAttachments.map(skinId => ({ kind: 'boatSkin' as const, id: skinId })),
+  ];
 
   return (
     <>
@@ -540,7 +547,7 @@ export default function MailTab({ to = null }: {
                     renderItem={item => (
                       <span className="flex min-w-0 items-center gap-2">
                         <Badge size="2xs">{STACKABLE_ITEM_KIND_LABEL[item.kind]}</Badge>
-                        <ItemBadge id={item.id} />
+                        <RewardChip spec={{ kind: 'item', id: item.id }} />
                       </span>
                     )}
                   />
@@ -552,11 +559,12 @@ export default function MailTab({ to = null }: {
                   <div className="flex min-w-0 flex-wrap gap-1.5" aria-label="첨부된 아이템">
                     {attachments.map(att => (
                       <span key={att.id} className="inline-flex min-w-0 items-center gap-1">
-                        <ItemBadge id={att.id} qty={att.qty} />
+                        <RewardChip spec={{ kind: 'item', id: att.id, qty: att.qty }} />
                         <Button
-                          size="xs"
+                          size="sm"
+                          className="shrink-0"
                           onClick={() => removeItem(att.id)}
-                          aria-label={`${findStackableItem(att.id)?.name ?? att.id} 첨부 빼기`}
+                          aria-label={`${itemNameOrFallback(att.id)} 첨부 빼기`}
                         >
                           빼기
                         </Button>
@@ -586,7 +594,7 @@ export default function MailTab({ to = null }: {
                     renderItem={hat => (
                       <span className="flex min-w-0 items-center gap-2">
                         <Badge size="2xs">{HAT_SOURCE_LABEL[hat.source]}</Badge>
-                        <HatBadge id={hat.id} />
+                        <RewardChip spec={{ kind: 'hat', id: hat.id }} />
                       </span>
                     )}
                   />
@@ -598,9 +606,10 @@ export default function MailTab({ to = null }: {
                   <div className="flex min-w-0 flex-wrap gap-1.5" aria-label="첨부된 모자">
                     {hatAttachments.map(hatId => (
                       <span key={hatId} className="inline-flex min-w-0 items-center gap-1">
-                        <HatBadge id={hatId} />
+                        <RewardChip spec={{ kind: 'hat', id: hatId }} />
                         <Button
-                          size="xs"
+                          size="sm"
+                          className="shrink-0"
                           onClick={() => removeHat(hatId)}
                           aria-label={`${resolveHatDisplay(hatId).name} 첨부 빼기`}
                         >
@@ -630,7 +639,7 @@ export default function MailTab({ to = null }: {
                     renderItem={costume => (
                       <span className="flex min-w-0 items-center gap-2">
                         <Badge size="2xs">{COSTUME_SOURCE_LABEL[costume.source]}</Badge>
-                        <CostumeBadge id={costume.id} />
+                        <RewardChip spec={{ kind: 'costume', id: costume.id }} />
                       </span>
                     )}
                   />
@@ -642,9 +651,10 @@ export default function MailTab({ to = null }: {
                   <div className="flex min-w-0 flex-wrap gap-1.5" aria-label="첨부된 코스튬">
                     {costumeAttachments.map(costumeId => (
                       <span key={costumeId} className="inline-flex min-w-0 items-center gap-1">
-                        <CostumeBadge id={costumeId} />
+                        <RewardChip spec={{ kind: 'costume', id: costumeId }} />
                         <Button
-                          size="xs"
+                          size="sm"
+                          className="shrink-0"
                           onClick={() => removeCostume(costumeId)}
                           aria-label={`${costumeDisplayName(costumeId)} 첨부 빼기`}
                         >
@@ -674,7 +684,7 @@ export default function MailTab({ to = null }: {
                     renderItem={skin => (
                       <span className="flex min-w-0 items-center gap-2">
                         <Badge size="2xs">{BOAT_SKIN_SOURCE_LABEL[skin.source]}</Badge>
-                        <BoatSkinBadge id={skin.id} />
+                        <RewardChip spec={{ kind: 'boatSkin', id: skin.id }} />
                       </span>
                     )}
                   />
@@ -686,9 +696,10 @@ export default function MailTab({ to = null }: {
                   <div className="flex min-w-0 flex-wrap gap-1.5" aria-label="첨부된 배 스킨">
                     {boatSkinAttachments.map(skinId => (
                       <span key={skinId} className="inline-flex min-w-0 items-center gap-1">
-                        <BoatSkinBadge id={skinId} />
+                        <RewardChip spec={{ kind: 'boatSkin', id: skinId }} />
                         <Button
-                          size="xs"
+                          size="sm"
+                          className="shrink-0"
                           onClick={() => removeBoatSkin(skinId)}
                           aria-label={`${boatSkinDisplayName(skinId)} 첨부 빼기`}
                         >
@@ -817,17 +828,7 @@ export default function MailTab({ to = null }: {
               <p className="whitespace-pre-wrap text-xs text-text">
                 {body.trim() || '본문을 입력하면 이곳에 미리보기가 표시돼요.'}
               </p>
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-line">
-                {kind === 'all' && gold > 0 && <Badge tone="gold" size="xs">{fmtGold(gold)}</Badge>}
-                {kind === 'users' && (clientTotalGold ?? 0) > 0 && (
-                  <Badge tone="gold" size="xs">합계 {fmtGold(clientTotalGold ?? 0)}</Badge>
-                )}
-                {effectiveAttachment && <Badge tone="gold" size="xs">사진 첨부</Badge>}
-                {attachments.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
-                {hatAttachments.map(hatId => <HatBadge key={hatId} id={hatId} />)}
-                {costumeAttachments.map(costumeId => <CostumeBadge key={costumeId} id={costumeId} />)}
-                {boatSkinAttachments.map(skinId => <BoatSkinBadge key={skinId} id={skinId} />)}
-              </div>
+              <RewardChipList items={previewRewards} className="pt-1 border-t border-line" />
               {effectiveAttachment && (
                 <div className="flex items-center gap-2 pt-1">
                   <img
@@ -903,11 +904,14 @@ export default function MailTab({ to = null }: {
               </thead>
               <tbody>
                 {filteredMails.map(m => {
-                  const items = m.items ?? [];
-                  const hats = m.hats ?? [];
-                  const outfits = m.outfits ?? [];
-                  const costumes = m.costumes ?? [];
-                  const boatSkins = m.boatSkins ?? [];
+                  const rowRewards: RewardSpec[] = [
+                    ...(m.imageAttachment ? [{ kind: 'photo' as const }] : []),
+                    ...(m.items ?? []).map(att => ({ kind: 'item' as const, id: att.id, qty: att.qty })),
+                    ...(m.hats ?? []).map(hatId => ({ kind: 'hat' as const, id: hatId })),
+                    ...(m.outfits ?? []).map(outfitId => ({ kind: 'outfit' as const, id: outfitId })),
+                    ...(m.costumes ?? []).map(costumeId => ({ kind: 'costume' as const, id: costumeId })),
+                    ...(m.boatSkins ?? []).map(skinId => ({ kind: 'boatSkin' as const, id: skinId })),
+                  ];
                   return (
                     <tr key={m.id}>
                       <td className="text-2xs text-text-dim whitespace-nowrap">{fmtDT(m.createdAt)}</td>
@@ -915,15 +919,8 @@ export default function MailTab({ to = null }: {
                       <td className="text-xs">{m.title}</td>
                       <td className="text-xs text-right">{m.gold > 0 ? fmtGold(m.gold) : '-'}</td>
                       <td className="text-xs">
-                        {items.length > 0 || hats.length > 0 || outfits.length > 0 || costumes.length > 0 || boatSkins.length > 0 || m.imageAttachment ? (
-                          <div className="flex flex-wrap items-center gap-1">
-                            {m.imageAttachment && <Badge tone="gold" size="2xs">사진 첨부</Badge>}
-                            {items.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
-                            {hats.map(hatId => <HatBadge key={hatId} id={hatId} />)}
-                            {outfits.map(outfitId => <OutfitBadge key={outfitId} id={outfitId} />)}
-                            {costumes.map(costumeId => <CostumeBadge key={costumeId} id={costumeId} />)}
-                            {boatSkins.map(skinId => <BoatSkinBadge key={skinId} id={skinId} />)}
-                          </div>
+                        {rowRewards.length > 0 ? (
+                          <RewardChipList items={rowRewards} gap="gap-1" />
                         ) : <span className="text-text-dim">-</span>}
                       </td>
                       <td className="text-xs text-text-dim">{sentMailStatus(m)}</td>

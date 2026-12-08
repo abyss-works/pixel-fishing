@@ -38,10 +38,10 @@ describe('관리자 지역 및 위치 포맷', () => {
     expect(formatAdminLocation('zone:bermuda')).toBe('버뮤다 삼각지대');
     expect(formatAdminLocation({ kind: 'base', id: 'walvisbay' })).toBe('월비스베이항');
     expect(formatAdminLocation({ kind: 'region', id: 'ocean' })).toBe('태평양');
-    expect(formatAdminLocation('base:unknown-port')).toBe('unknown-port');
-    expect(formatAdminLocation('region:unknown-sea')).toBe('unknown-sea');
-    expect(formatAdminLocation('unknown-token')).toBe('unknown-token');
-    expect(formatAdminLocation({ kind: 'other', id: 'x' })).toBe('x');
+    expect(formatAdminLocation('base:unknown-port')).toBe('알 수 없는 거점');
+    expect(formatAdminLocation('region:unknown-sea')).toBe('알 수 없는 해역');
+    expect(formatAdminLocation('unknown-token')).toBe('알 수 없는 위치');
+    expect(formatAdminLocation({ kind: 'other', id: 'x' })).toBe('알 수 없는 위치');
     expect(formatAdminLocation({ kind: null, id: null })).toBe('--');
     expect(formatAdminLocation('')).toBe('--');
     expect(formatAdminLocation('   ')).toBe('--');

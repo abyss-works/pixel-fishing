@@ -33,31 +33,33 @@ export default function BagCards({ bag, game }: { bag: readonly FishInstance[]; 
           <>
             <NightMark fish={f} discovered={known} />
             <FishSprite fish={f} preset="icon" form={shown.form} discovered={known}
-                        ariaLabel="" className="block mx-auto mb-1" />
+                        ariaLabel="" className="block mx-auto mb-1 shrink-0" />
             {/* 가방은 "내가 지금 뭘 들고 있나"만 본다 — 등급은 테두리가, 미발견은 ???가 말한다.
                 안 들고 있는 종에 0을 적거나 "미확인"을 덧붙이면 읽을 게 늘기만 한다. */}
-            <b className="block truncate">{known ? name : '???'}</b>
-            {n > 0 && (
+            <b className="block w-full truncate leading-5">{known ? name : '???'}</b>
+            {n > 0 ? (
               /* 일반/변이를 한 행에 — 흰 글씨 일반, 자홍 변이, 사이에 얇은 구분 바 */
-              <span className="pf-accent inline-flex items-center justify-center gap-1.5">
+              <span className="pf-accent inline-flex items-center justify-center gap-1.5 leading-5">
                 <span className={normalCount > 0 ? 'text-text' : 'text-text-dim'}>{normalCount}</span>
                 <Divider vertical className="h-2.5 min-h-0" />
                 <span className={variantCount > 0 ? 'text-mutation' : 'text-text-dim'}>{variantCount}</span>
               </span>
+            ) : (
+              <span aria-hidden="true" className="block w-full h-5" />
             )}
           </>
         );
         return known ? (
           <Frame as="button" type="button" key={f.id} data-rarity={f.rarity}
                  onClick={() => setDetail({ fish: f, initialForm: shown.index })}
-                 className={cx(RARITY_CARD, 'p-2 text-sm text-center cursor-pointer hover:border-accent',
+                 className={cx(RARITY_CARD, 'min-w-0 p-2 text-sm text-center cursor-pointer hover:border-accent',
                    n === 0 && DIM_CARD)}
                  aria-label={label}>
             {body}
           </Frame>
         ) : (
           <div key={f.id} data-rarity={f.rarity}
-               className={cx(RARITY_CARD, 'p-2 text-sm bg-bg border-line text-text-dim')}
+               className={cx(RARITY_CARD, 'min-w-0 p-2 text-sm bg-bg border-line text-text-dim')}
                aria-label={label}>
             {body}
           </div>

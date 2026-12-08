@@ -52,11 +52,11 @@ export default function WardrobeCatalogSection({
   return (
     <div className="flex flex-col gap-4">
       <Inset className="flex flex-wrap items-center justify-between gap-4 p-3">
-        <div className="flex items-center gap-4">
-          <PersonSprite look={previewLook} scale={4} ariaLabel="확대한 캐릭터 미리보기" />
-          <PersonSprite look={previewLook} scale={2} boatTier={1} ariaLabel="배 위 캐릭터 미리보기" />
-          <PersonSprite look={previewLook} scale={3} headOnly ariaLabel="머리 미리보기" />
-          <div className="flex flex-col gap-1 text-xs">
+        <div className="flex flex-wrap items-center gap-4 min-w-0">
+          <PersonSprite look={previewLook} scale={4} ariaLabel="확대한 캐릭터 미리보기" className="shrink-0" />
+          <PersonSprite look={previewLook} scale={2} boatTier={1} ariaLabel="배 위 캐릭터 미리보기" className="shrink-0" />
+          <PersonSprite look={previewLook} scale={3} headOnly ariaLabel="머리 미리보기" className="shrink-0" />
+          <div className="flex flex-col gap-1 text-xs min-w-0">
             <span className="pf-accent text-sm text-gold">
               {selectedCostume ? `${selectedCostume.name} 코스튬` : selectedHat ? selectedHat.name : '모자 없음'}
             </span>
@@ -171,8 +171,8 @@ export default function WardrobeCatalogSection({
                           picked={selectedHatId === h.id}
                           onSelect={() => setSelectedHatId(h.id)}
                           className="flex flex-col items-center gap-1 p-2">
-                  <PersonSprite look={{ ...wardrobe.defaultLook, outfit: outfitId, hat: h.id }} scale={3} headOnly />
-                  <span className="text-xs text-center leading-tight">{h.name}</span>
+                  <PersonSprite look={{ ...wardrobe.defaultLook, outfit: outfitId, hat: h.id }} scale={3} headOnly className="shrink-0" />
+                  <span className="text-xs text-center leading-tight line-clamp-1 max-w-full">{h.name}</span>
                   <span className="text-2xs text-text-dim">
                     {h.source === 'gold' ? fmtGold(h.price) : h.source === 'event' ? eventHatAcquired(h.id) : (h.zoneName ?? '업적')}
                   </span>

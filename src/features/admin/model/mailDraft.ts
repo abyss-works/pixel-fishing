@@ -2,6 +2,7 @@
 // 한 줄에 한 사람이고 "계정 id 골드"(공백 또는 쉼표 구분)다. 골드를 생략하면 0이다. 빈 줄은 건너뛴다.
 // 검색으로 고른 계정도 같은 입력에 한 줄로 더해진다.
 import type { MailItemAttachment } from '../../../platform/api';
+import { hatLabelOrFallback } from '../../../game/content/catalogLabels';
 import {
   BOAT_SKINS, COSTUMES, HATS, boatSkinById, costumeById, hatById,
   type BoatSkin, type BoatSkinSource, type Costume, type CostumeSource, type Hat, type HatSource,
@@ -11,6 +12,7 @@ import {
   STACKABLE_ITEM_KIND_LABEL,
   findStackableItem,
   formatItemQtyText,
+  itemNameOrFallback,
   maxAttachableQty,
   type StackableItem,
 } from '../../inventory/model/items';
@@ -18,7 +20,7 @@ import { boatSkinName, costumeName, resolveHatDisplay } from '../../wardrobe/mod
 import { filterAdminUsers } from './adminViews';
 import type { AdminUserRow } from './types';
 
-export { STACKABLE_ITEM_KIND_LABEL, findStackableItem, formatItemQtyText, resolveHatDisplay };
+export { STACKABLE_ITEM_KIND_LABEL, findStackableItem, formatItemQtyText, itemNameOrFallback, resolveHatDisplay };
 export type { BoatSkin, BoatSkinSource, Costume, CostumeSource, Hat, HatSource, MailItemAttachment };
 
 export const HAT_SOURCE_LABEL: Record<HatSource, string> = {
@@ -227,7 +229,7 @@ export function removeMailHat(list: readonly string[], id: string): string[] {
 
 /** 첨부 모자 목록 요약 문구 */
 export function formatMailHatsSummary(hats: readonly string[]): string {
-  return hats.map(id => hatById(id)?.name ?? id).join(' 및 ');
+  return hats.map(hatLabelOrFallback).join(' 및 ');
 }
 
 const COSTUME_SEARCH_LIMIT = 10;

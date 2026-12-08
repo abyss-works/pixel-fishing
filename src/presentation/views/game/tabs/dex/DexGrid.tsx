@@ -86,32 +86,35 @@ export default function DexGrid({ game, form, onToggleForm, sub, onSub }: {
                     <NightMark fish={f} discovered={ok} />
                     <FishSprite fish={f} preset="icon" form={form} discovered={ok}
                                 ariaLabel={ok ? name : '미확인 어종'}
-                                className="block mx-auto mb-1" />
+                                className="block mx-auto mb-1 shrink-0" />
                     {ok ? (
                       <>
-                        <b>{name}</b><br />
-                        <span className="pf-accent">{fmtGold(price)}</span><br />
-                        <span className="text-text-dim text-xs">
+                        <b className="block w-full truncate leading-5">{name}</b>
+                        <span className="pf-accent block w-full truncate leading-5">{fmtGold(price)}</span>
+                        <span className="block w-full truncate text-text-dim text-xs leading-4">
                           {count}마리 잡음
                         </span>
                       </>
                     ) : (
                       <>
-                        <b>???</b><br />
-                        <span className="text-text-dim text-xs"><RarityDot rarity={f.rarity} />미확인</span>
+                        <b className="block w-full truncate leading-5">???</b>
+                        <span className="block w-full truncate text-text-dim text-xs leading-5">
+                          <RarityDot rarity={f.rarity} />미확인
+                        </span>
+                        <span aria-hidden="true" className="block w-full h-4" />
                       </>
                     )}
                   </>
                 );
                 return ok ? (
                   <Frame as="button" type="button" key={f.id} data-rarity={f.rarity}
-                         className={cx(RARITY_CARD, 'p-2 text-sm text-center cursor-pointer')}
+                         className={cx(RARITY_CARD, 'min-w-0 p-2 text-sm text-center cursor-pointer')}
                          onClick={() => setDetail(f)}>
                     {body}
                   </Frame>
                 ) : (
                   <div key={f.id} data-rarity={f.rarity}
-                       className={cx(RARITY_CARD, 'p-2 text-sm', DIM_CARD)}>
+                       className={cx(RARITY_CARD, 'min-w-0 p-2 text-sm', DIM_CARD)}>
                     {body}
                   </div>
                 );

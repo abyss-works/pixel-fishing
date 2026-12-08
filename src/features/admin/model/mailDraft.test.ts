@@ -141,6 +141,7 @@ describe('첨부 모자 검색과 편집', () => {
     expect(invalid.error).toBeTruthy();
 
     expect(formatMailHatsSummary(['santa-hat'])).toBe('산타모자');
+    expect(formatMailHatsSummary(['snowman-head', 'no-such-hat'])).toBe('눈사람 머리 및 알 수 없는 모자');
     expect(removeMailHat(['santa-hat', 'cap-red'], 'santa-hat')).toEqual(['cap-red']);
   });
 });
@@ -168,7 +169,7 @@ describe('첨부 코스튬 검색과 편집', () => {
     expect(invalid.error).toBeTruthy();
 
     expect(formatMailCostumesSummary(['snowman', 'angler-champion'])).toBe('눈사람 및 강태공 세트');
-    expect(costumeDisplayName('snowman-head')).toBe('눈사람 머리');
+    expect(costumeDisplayName('snowman-head')).toBe('알 수 없는 코스튬');
     expect(removeMailCostume(['snowman'], 'snowman')).toEqual([]);
   });
 
@@ -199,7 +200,7 @@ describe('첨부 배 스킨 검색과 편집', () => {
 
     expect(formatMailBoatSkinsSummary(['angler-raft'])).toBe('강태공 뗏목');
     expect(boatSkinDisplayName('angler-raft')).toBe('강태공 뗏목');
-    expect(boatSkinDisplayName('unknown-skin')).toBe('unknown-skin');
+    expect(boatSkinDisplayName('unknown-skin')).toBe('알 수 없는 배 스킨');
     expect(removeMailBoatSkin(['angler-raft'], 'angler-raft')).toEqual([]);
   });
 

@@ -6,6 +6,7 @@ import BoatSprite from '../../../ui/BoatSprite';
 import { cx } from '../../../ui/cx';
 import Inset from '../../../ui/Inset';
 import KeyValueRow from '../../../ui/KeyValueRow';
+import PixelIcon from '../../../ui/PixelIcon';
 import ProgressCount from '../../../ui/ProgressCount';
 import ProgressMeter from '../../../ui/ProgressMeter';
 import TableBox from '../../../ui/TableBox';
@@ -23,7 +24,13 @@ export default function BoatTab({ game, summary, row, zones }: {
   return (
     <div className="flex flex-col gap-3 flex-1 min-h-0">
       <div className="flex items-center gap-3 min-h-12">
-        {game.boat > 0 && <BoatSprite tier={game.boat} preset="hero" />}
+        <span className="w-24 h-12 shrink-0 overflow-hidden inline-flex items-center justify-center">
+          {game.boat > 0 ? (
+            <BoatSprite tier={game.boat} preset="hero" className="shrink-0" />
+          ) : (
+            <PixelIcon glyph="boat" size={18} className="text-text-dim" />
+          )}
+        </span>
         <b className="pf-accent text-base font-normal text-gold truncate">{boatNameOf(game.boat, '배 없음')}</b>
       </div>
       <Inset className="px-3 py-2.5 flex flex-col gap-1.5">

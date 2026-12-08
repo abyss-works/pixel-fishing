@@ -35,6 +35,7 @@ import PageTitle from '../../../../ui/PageTitle';
 import PixelIcon from '../../../../ui/PixelIcon';
 import PressRow from '../../../../ui/PressRow';
 import SlotCell from '../../../../ui/SlotCell';
+import SpriteSlot from '../../../../ui/SpriteSlot';
 import Subheading from '../../../../ui/Subheading';
 import Tip, { TipBullets, TipCard } from '../../../../ui/Tip';
 import { splitTipLines } from '../../../../ui/tipText';
@@ -150,7 +151,9 @@ function ItemCards({ title, hint, rows, busy, selectedId, onSelect, onEat }: {
                   onPress={() => onSelect(row.recipe.id)}
                   className="flex items-start gap-2 min-w-0 -m-1 p-1"
                 >
-                  <ItemSprite kind={row.slot} id={row.recipe.id} preset="list" className="shrink-0" />
+                  <SpriteSlot size="md">
+                    <ItemSprite kind={row.slot} id={row.recipe.id} preset="list" />
+                  </SpriteSlot>
                   <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                     <div className="text-xs leading-snug break-keep">
                       <GradeName name={row.title.name} grade={row.title.grade} />
@@ -213,7 +216,9 @@ function EnergyCards({ energy, lockLines, selectedId, onSelect }: {
               className="flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 min-w-0 text-center"
             >
               <span className="flex items-center justify-center gap-1 min-w-0" aria-hidden="true">
-                <ItemSprite kind="energy" id={cell.id} preset="row" className="shrink-0" />
+                <SpriteSlot size="sm">
+                  <ItemSprite kind="energy" id={cell.id} preset="row" />
+                </SpriteSlot>
                 <span className="text-2xs leading-none"><RarityText rarity={cell.grade} /></span>
               </span>
               <span className="pf-accent text-xs leading-tight truncate max-w-full" aria-hidden="true">{formatEnergy(cell.stored)}</span>
@@ -304,7 +309,9 @@ function PotionCards({ title, rows, busy, selectedId, onSelect, onUse }: {
                   onPress={() => onSelect(row.potion.id)}
                   className="flex items-start gap-2 min-w-0 -m-1 p-1"
                 >
-                  <ItemSprite kind="potion" id={row.potion.id} preset="list" className="shrink-0" />
+                  <SpriteSlot size="md">
+                    <ItemSprite kind="potion" id={row.potion.id} preset="list" />
+                  </SpriteSlot>
                   <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                     <div className="text-xs leading-snug break-keep">
                       <GradeName name={row.potion.name} grade={row.potion.grade} />
@@ -362,7 +369,9 @@ function MaterialCards({ title, hint, rows, selectedId, onSelect }: {
                 className="flex-1 p-2 flex flex-col gap-1.5 min-w-0"
               >
                 <span className="flex items-start gap-2 min-w-0">
-                  <ItemSprite kind="material" id={row.id} preset="list" className="shrink-0" />
+                  <SpriteSlot size="md">
+                    <ItemSprite kind="material" id={row.id} preset="list" />
+                  </SpriteSlot>
                   <span className="min-w-0 flex-1 flex flex-col gap-0.5">
                     <span className="text-xs leading-snug break-keep">{row.name}</span>
                   </span>

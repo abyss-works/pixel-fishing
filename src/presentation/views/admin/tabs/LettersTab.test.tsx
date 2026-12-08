@@ -114,7 +114,7 @@ describe('LettersTab', () => {
     expect(within(dialog).getByText('1,000G')).toBeTruthy();
     expect(within(dialog).getByText('작은 바다 영약')).toBeTruthy();
     expect(within(dialog).getByText('×2')).toBeTruthy();
-    expect(within(dialog).getByText('모자 산타모자')).toBeTruthy();
+    expect(within(dialog).getByText('산타모자')).toBeTruthy();
     expect(within(dialog).queryByText('작은 바다 영약 2개')).toBeNull();
     expect(within(dialog).getByText('10-07 10:00')).toBeTruthy();
     expect(within(dialog).getByText('10-07 11:00')).toBeTruthy();

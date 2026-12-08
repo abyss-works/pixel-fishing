@@ -1,5 +1,6 @@
 import type { BaseId } from '../../../game/content/places';
 import { BOUNTY_ZONES } from '../../../game/content/bounties';
+import { zoneNameOrFallback } from '../../../game/content/catalogLabels';
 import { ZONES, zoneById } from '../../../game/content/zones';
 import type { ZoneId } from '../../../game/content/zones';
 
@@ -72,7 +73,7 @@ export function formatAdminLocation(
     if (!trimmed) return '--';
     const colon = trimmed.indexOf(':');
     if (colon < 0) {
-      return BASE_NAMES[trimmed as BaseId] ?? REGION_NAMES[trimmed] ?? zoneById(trimmed as ZoneId)?.name ?? trimmed;
+      return BASE_NAMES[trimmed as BaseId] ?? REGION_NAMES[trimmed] ?? zoneById(trimmed as ZoneId)?.name ?? '알 수 없는 위치';
     }
     kind = trimmed.slice(0, colon);
     id = trimmed.slice(colon + 1);
@@ -81,8 +82,8 @@ export function formatAdminLocation(
     id = raw.id;
   }
   if (!kind || !id) return '--';
-  if (kind === 'base') return BASE_NAMES[id as BaseId] ?? id;
-  if (kind === 'region') return REGION_NAMES[id] ?? zoneById(id as ZoneId)?.name ?? id;
-  if (kind === 'zone') return zoneById(id as ZoneId)?.name ?? REGION_NAMES[id] ?? id;
-  return id;
+  if (kind === 'base') return BASE_NAMES[id as BaseId] ?? '알 수 없는 거점';
+  if (kind === 'region') return REGION_NAMES[id] ?? zoneNameOrFallback(id);
+  if (kind === 'zone') return zoneById(id as ZoneId)?.name ?? REGION_NAMES[id] ?? zoneNameOrFallback(id);
+  return '알 수 없는 위치';
 }

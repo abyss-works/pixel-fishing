@@ -17,6 +17,7 @@ import Inset from '../../../ui/Inset';
 import ItemSprite from '../../../ui/ItemSprite';
 import Modal from '../../../ui/Modal';
 import Note from '../../../ui/Note';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import Tip from '../../../ui/Tip';
 import ToggleChip from '../../../ui/ToggleChip';
 import { GradeName, RarityText } from '../../../ui/fish/RarityTag';
@@ -95,7 +96,9 @@ export default function EnergyPanel({ game, dispatch, setToast, onClose }: {
         <div className="grid grid-cols-2 gap-2 mobile:grid-cols-1">
           {view.tiles.map(tile => (
             <Inset key={tile.grade} tone={tile.on ? 'base' : 'deep'} className="flex items-center gap-2 p-2 min-w-0">
-              <ItemSprite kind="energy" id={tile.itemId} preset="list" className="shrink-0" />
+              <SpriteSlot size="md">
+                <ItemSprite kind="energy" id={tile.itemId} preset="list" />
+              </SpriteSlot>
               <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-xs">
                   <span className={tile.on ? 'text-text' : 'text-text-dim'}>
