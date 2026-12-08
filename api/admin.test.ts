@@ -92,8 +92,7 @@ const mocks = vi.hoisted(() => ({
   updateAdminEvent: vi.fn(),
   endAdminEventNow: vi.fn(),
   deleteAdminEvent: vi.fn(),
-  listEventDraws: vi.fn(async (): Promise<unknown[]> => []),
-  drawEventWinners: vi.fn(),
+  loadAdminEventDraws: vi.fn(async (): Promise<unknown> => ({ draws: [], podiumWinners: [] })),
   listAdminCoupons: vi.fn(async (): Promise<unknown[]> => []),
   createAdminCoupon: vi.fn(),
   updateAdminCoupon: vi.fn(),
@@ -170,8 +169,7 @@ vi.mock('./_data/events.js', async () => {
     updateAdminEvent: mocks.updateAdminEvent,
     endAdminEventNow: mocks.endAdminEventNow,
     deleteAdminEvent: mocks.deleteAdminEvent,
-    listEventDraws: mocks.listEventDraws,
-    drawEventWinners: mocks.drawEventWinners,
+    loadAdminEventDraws: mocks.loadAdminEventDraws,
   };
 });
 vi.mock('./_data/codes.js', async () => {
@@ -553,56 +551,27 @@ describe('api/admin 핸들러 단위 테스트', () => {
     expect(mocks.notifyAll).toHaveBeenCalledTimes(4);
   });
 
-  it('GET/POST ?q=events, ?q=eventDraws, ?q=coupons 검증 및 draw 실시간 우편 알림을 확인한다', async () => {
+  it('GET/POST ?q=events, ?q=eventDraws, ?q=coupons 검증 및 구형 draw 410 거부를 확인한다', async () => {
     expect(await call('GET', { q: 'eventDraws', eventId: 'bad id' })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
-    mocks.listEventDraws.mockResolvedValueOnce([{ id: 1, eventId: 'evt-1', userId: TARGET_UID }]);
+    const drawsPayload = {
+      draws: [{ id: 1, eventId: 'evt-1', userId: TARGET_UID }],
+      emission: { emittedCount: 1, targetCount: 3, revealedCount: 2, eligibleCount: 5, expired: false, legacyPreDrawn: false },
+      podiumWinners: [],
+    };
+    mocks.loadAdminEventDraws.mockResolvedValueOnce(drawsPayload);
     expect(await call('GET', { q: 'eventDraws', eventId: 'evt-1' })).toMatchObject({
       status: 200,
-      body: [{ id: 1, eventId: 'evt-1', userId: TARGET_UID }],
+      body: drawsPayload,
     });
-    expect(mocks.listEventDraws).toHaveBeenCalledWith(mocks.db, 'evt-1');
+    expect(mocks.loadAdminEventDraws).toHaveBeenCalledWith(mocks.db, 'evt-1');
 
     expect(await call('POST', { q: 'events' }, { op: 'unknown' })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
-    expect(mocks.drawEventWinners).not.toHaveBeenCalled();
-    mocks.drawEventWinners.mockResolvedValueOnce({
-      event: {
-        id: 'evt-1',
-        kind: 'trio',
-        title: '삼총사',
-        description: '설명',
-        startsAt: '2030-01-01T00:00:00.000Z',
-        endsAt: '2030-01-02T00:00:00.000Z',
-        active: true,
-        config: {},
-        createdAt: '2030-01-01T00:00:00.000Z',
-        updatedAt: '2030-01-01T00:00:00.000Z',
-      },
-      seed: 'seed-evt-1',
-      eligibleCount: 5,
-      draws: [{ userId: TARGET_UID }],
-    });
     expect(await call('POST', { q: 'events' }, { op: 'draw', id: 'evt-1', count: 1 })).toMatchObject({
-      status: 200,
-      body: { seed: 'seed-evt-1', eligibleCount: 5, draws: [{ userId: TARGET_UID }] },
+      status: 410,
+      body: { error: 'event-draw-retired' },
     });
-    expect(mocks.drawEventWinners).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ eventId: 'evt-1', count: 1, drawnBy: ADMIN_UID }),
-      expect.any(String),
-    );
-    expect(mocks.insertAdminAuditLog).toHaveBeenCalledWith(
-      mocks.db,
-      expect.objectContaining({
-        actorId: ADMIN_UID,
-        actorRole: 'admin',
-        action: 'events.draw',
-        targetId: null,
-        reason: 'evt-1',
-        detail: expect.objectContaining({ eventId: 'evt-1', seed: 'seed-evt-1', eligibleCount: 5, drawnCount: 1 }),
-      }),
-    );
-    expect(mocks.notifyUser).toHaveBeenCalledWith(TARGET_UID, { t: 'mail' });
-    mocks.insertAdminAuditLog.mockClear();
+    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
+    expect(mocks.notifyUser).not.toHaveBeenCalled();
 
     expect(await call('POST', { q: 'coupons' }, { op: 'create', code: '출항준비', gold: 100, description: '차단' })).toMatchObject({
       status: 400,
@@ -885,8 +854,8 @@ describe('api/admin 핸들러 단위 테스트', () => {
     expect(await call('GET', { q: 'userState', uid: TARGET_UID })).toMatchObject({ status: 200, body: { hasSave: true } });
     mocks.listAdminEvents.mockResolvedValueOnce([]);
     expect(await call('GET', { q: 'events' })).toMatchObject({ status: 200, body: [] });
-    mocks.listEventDraws.mockResolvedValueOnce([]);
-    expect(await call('GET', { q: 'eventDraws', eventId: 'evt-1' })).toMatchObject({ status: 200, body: [] });
+    mocks.loadAdminEventDraws.mockResolvedValueOnce({ draws: [], podiumWinners: [] });
+    expect(await call('GET', { q: 'eventDraws', eventId: 'evt-1' })).toMatchObject({ status: 200, body: { draws: [], podiumWinners: [] } });
 
     // maintainer도 mail preview 등 게임 내 쓰기를 호출할 수 있다
     mocks.db.execute.mockResolvedValueOnce({ rows: [{ id: TARGET_UID }] });
@@ -1134,7 +1103,7 @@ describe('api/admin 핸들러 단위 테스트', () => {
     }
   });
 
-  it('POST ?q=events는 draw 409 오류(event-still-active·already-drawn)를 매핑하고 5개 성공 경로에 감사 로그를 기록한다', async () => {
+  it('POST ?q=events는 구형 draw 410 거부 및 create·update·end·delete 성공 경로 감사 로그를 기록한다', async () => {
     const sampleEvent = {
       id: 'evt-audit',
       kind: 'trio' as const,
@@ -1144,23 +1113,15 @@ describe('api/admin 핸들러 단위 테스트', () => {
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
       config: {},
+      drawPool: null,
       createdAt: '2030-03-01T00:00:00.000Z',
       updatedAt: '2030-03-01T00:00:00.000Z',
     };
 
-    // draw 가드 거부 시 409 응답 및 감사 로그·알림 미호출
-    mocks.drawEventWinners.mockResolvedValueOnce('event-still-active');
+    // 구형 관리자 일괄 추첨(op: 'draw')은 410 거부 및 감사 로그·알림 미호출
     expect(await call('POST', { q: 'events' }, { op: 'draw', id: 'evt-audit', count: 1 })).toMatchObject({
-      status: 409,
-      body: { error: 'event-still-active' },
-    });
-    expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
-    expect(mocks.notifyUser).not.toHaveBeenCalled();
-
-    mocks.drawEventWinners.mockResolvedValueOnce('already-drawn');
-    expect(await call('POST', { q: 'events' }, { op: 'draw', id: 'evt-audit', count: 1 })).toMatchObject({
-      status: 409,
-      body: { error: 'already-drawn' },
+      status: 410,
+      body: { error: 'event-draw-retired' },
     });
     expect(mocks.insertAdminAuditLog).not.toHaveBeenCalled();
     expect(mocks.notifyUser).not.toHaveBeenCalled();
@@ -1249,43 +1210,10 @@ describe('api/admin 핸들러 단위 테스트', () => {
         detail: expect.objectContaining({ eventId: 'evt-audit' }),
       }),
     );
-
-    // draw 성공 -> 감사 로그 기록
-    mocks.drawEventWinners.mockResolvedValueOnce({
-      event: sampleEvent,
-      seed: 'audit-seed-1',
-      eligibleCount: 12,
-      draws: [{ userId: TARGET_UID }],
-    });
-    expect(await call('POST', { q: 'events' }, {
-      op: 'draw',
-      id: 'evt-audit',
-      count: 1,
-      rewardKind: 'gold',
-      gold: 500,
-    })).toMatchObject({ status: 200, body: { seed: 'audit-seed-1' } });
-    expect(mocks.insertAdminAuditLog).toHaveBeenLastCalledWith(
-      mocks.db,
-      expect.objectContaining({
-        actorId: ADMIN_UID,
-        actorRole: 'admin',
-        action: 'events.draw',
-        targetId: null,
-        reason: 'evt-audit',
-        detail: expect.objectContaining({
-          eventId: 'evt-audit',
-          seed: 'audit-seed-1',
-          eligibleCount: 12,
-          drawnCount: 1,
-          rewardKind: 'gold',
-          gold: 500,
-        }),
-      }),
-    );
-    expect(mocks.insertAdminAuditLog).toHaveBeenCalledTimes(5);
+    expect(mocks.insertAdminAuditLog).toHaveBeenCalledTimes(4);
   });
 
-  it('POST ?q=events는 championship-overlap·already-drawn 409 매핑과 costume·boatSkin 추첨 및 가변 슬롯 거부를 검증한다', async () => {
+  it('POST ?q=events는 championship-overlap·already-drawn 409 매핑과 drawPool·가변 슬롯 검증을 수행한다', async () => {
     mocks.createAdminEvent.mockResolvedValueOnce('championship-overlap');
     expect(await call('POST', { q: 'events' }, {
       op: 'create',
@@ -1338,43 +1266,50 @@ describe('api/admin 핸들러 단위 테스트', () => {
       config: { targets: [] },
     })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
 
-    mocks.drawEventWinners.mockResolvedValueOnce({
-      event: { id: 'evt-costume' },
-      seed: 'costume-seed',
-      eligibleCount: 1,
-      draws: [{ userId: TARGET_UID, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1 }],
-    });
     expect(await call('POST', { q: 'events' }, {
-      op: 'draw',
-      id: 'evt-costume',
-      count: 1,
-      rewardKind: 'costume',
-      rewardId: 'angler-champion',
-      rewardQty: 3,
-    })).toMatchObject({ status: 200, body: { seed: 'costume-seed' } });
-    expect(mocks.drawEventWinners).toHaveBeenLastCalledWith(
-      expect.any(Function),
-      expect.objectContaining({ rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1 }),
-      expect.any(String),
-    );
+      op: 'create',
+      id: 'trio-bad-pool',
+      kind: 'trio',
+      title: '잘못된 풀',
+      description: '설명',
+      startsAt: '2030-03-01T00:00:00.000Z',
+      endsAt: '2030-03-05T00:00:00.000Z',
+      active: true,
+      drawPool: { winnerCount: 0, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 },
+    })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
 
-    mocks.drawEventWinners.mockResolvedValueOnce({
-      event: { id: 'evt-boat' },
-      seed: 'boat-seed',
-      eligibleCount: 1,
-      draws: [{ userId: TARGET_UID, rewardKind: 'boatSkin', rewardId: 'angler-raft', rewardQty: 1 }],
+    mocks.createAdminEvent.mockResolvedValueOnce({
+      id: 'evt-costume',
+      kind: 'trio',
+      title: '코스튬 포획',
+      description: '설명',
+      startsAt: '2030-03-01T00:00:00.000Z',
+      endsAt: '2030-03-05T00:00:00.000Z',
+      active: true,
+      config: { drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 } },
+      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+      createdAt: '2030-03-01T00:00:00.000Z',
+      updatedAt: '2030-03-01T00:00:00.000Z',
     });
     expect(await call('POST', { q: 'events' }, {
-      op: 'draw',
-      id: 'evt-boat',
-      count: 1,
-      rewardKind: 'boatSkin',
-      rewardId: 'angler-raft',
-    })).toMatchObject({ status: 200, body: { seed: 'boat-seed' } });
-    expect(mocks.drawEventWinners).toHaveBeenLastCalledWith(
-      expect.any(Function),
-      expect.objectContaining({ rewardKind: 'boatSkin', rewardId: 'angler-raft', rewardQty: 1 }),
-      expect.any(String),
+      op: 'create',
+      id: 'evt-costume',
+      kind: 'trio',
+      title: '코스튬 포획',
+      description: '설명',
+      startsAt: '2030-03-01T00:00:00.000Z',
+      endsAt: '2030-03-05T00:00:00.000Z',
+      active: true,
+      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 3, gold: 0 },
+    })).toMatchObject({ status: 200 });
+    expect(mocks.createAdminEvent).toHaveBeenLastCalledWith(
+      mocks.db,
+      expect.objectContaining({
+        id: 'evt-costume',
+        config: expect.objectContaining({
+          drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+        }),
+      }),
     );
   });
 
