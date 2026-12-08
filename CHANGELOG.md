@@ -2,6 +2,24 @@
 
 이 파일은 생성된다. 직접 고치지 않는다. 형식은 Keep a Changelog를 따른다.
 
+## [0.22.6] - 2026-12-09
+
+### UI
+
+- 공용 고정 그림 칸(SpriteSlot: 9종 고정 치수 프리셋, 기본 24×20·배 스킨 32×20, shrink-0 overflow-hidden, 원화 누락 시 기본 픽셀 아이콘 폴백)과 단일 28px 고정 높이 공용 보상 칩(RewardChip·RewardChipList: 화폐·스택 아이템·모자·의상·전신 코스튬·배 스킨·사진 칩 통합, 클릭 가능 아이템 칩 버튼 통일)을 우편함, 이벤트 상세·결과, 업적, 수배, 계정 연동 보상, 가방·도감·시설 등 주요 보상 표시 화면에 적용하고 구형 개별 보상 배지 5종(ItemBadge, HatBadge, OutfitBadge, CostumeBadge, BoatSkinBadge)을 제거해 보상 줄 높이 충돌과 비정수 축소, 원화 누락 시 열 밀림을 해소했다.
+  - 공용 SpriteSlot·RewardChip 구축 및 구형 보상 배지 5종 제거 (src/presentation/ui/SpriteSlot.tsx, RewardChip.tsx, ItemSprite.tsx): 이전 보상 유형별로 개별 배지 5종과 비고정 스프라이트 슬롯이 혼재해 보상 줄 높이 충돌(16px\~50px), 비정수 축소, 원화 누락 시 열 밀림이 발생함, 이후 9종 고정 치수 프리셋 SpriteSlot과 단일 28px 고정 높이 RewardChip·RewardChipList로 통일하고 구형 배지 5종을 제거함
+  - 커밋: 8cb28c8d, e90d8589, d574b83b, 84f16ed7, a9fb0df7
+- 공용 보상 칩(RewardChip)에서 모자·의상·전신 코스튬 항목을 단일 28px 높이(headOnly 축약 아이콘)로 유지하면서 호버·클릭 시 공용 안내 카드(TipCard)에 착용한 전신 미리보기를 표시하도록 구현해 보상 목록의 줄 높이를 깨지 않고 외형 보상을 미리 확인할 수 있게 했다.
+  - 외형 보상 칩 전신 미리보기 안내 카드 (src/presentation/ui/RewardChip.tsx, src/presentation/views/overlays/mailbox/MailboxModal.tsx, src/presentation/views/overlays/events/eventParts.tsx, src/presentation/views/overlays/achievements/AchievementCard.tsx): 이전 보상 목록의 의상·코스튬 칩에서 착용한 전신 모습을 미리 볼 수 없거나 높은 전신 스프라이트를 인라인으로 넣어 줄 높이가 어긋남, 이후 28px 단일 높이 headOnly 칩과 TipCard 착용 전신 미리보기를 연동해 목록 정렬을 유지하면서 전신 외형을 미리 확인할 수 있게 함
+  - 커밋: 8cb28c8d, e90d8589, a9fb0df7
+
+### 수정
+
+- 은퇴 카탈로그 한글 사전(RETIRED_CATALOG_ITEMS)과 범주별 안전 한글 폴백 헬퍼(src/game/content/catalogLabels.ts), 우편 외형 읽기 정규화(전신 코스튬 동반 중복 은퇴 모자 제거, 미수령 은퇴 항목의 대상 코스튬 승격 및 활성 카탈로그 기준 수령 가능 판정 일치, 단독 과거 수령 이력 한글 보존)를 서버(api/_data/mailbox.ts, api/_data/admin.ts, api/action.ts)와 플레이어·관리자 화면 전반에 적용해 영문 원시 식별자 폴백 노출을 차단했다. 아울러 우편함·업적·도감·옷장·활성 효과·가방·지역·시설 오버레이와 게임 탭 전반의 텍스트 버튼·가변 행 고정 높이(h-*)를 최소 높이(min-h-*)로 전환하고 공용 컴포넌트(EmptyState, Subheading, Note, PixelList, Inset) 스타일 충돌·버튼 내부 블록 중첩·ActiveEffectsModal의 text-special 오용·돌연변이 도감 진척도 강조색 어긋남을 정리했다.
+  - 은퇴 카탈로그 한글 사전·안전 폴백 및 우편 외형 읽기 정규화 (src/game/content/wardrobe.ts, catalogLabels.ts, api/_data/mailbox.ts, api/_data/admin.ts, api/action.ts, src/features/*, src/presentation/views/*): 이전 카탈로그 조회 실패·은퇴 항목에서 영문 내부 식별자가 노출됐고 우편 읽기·수령 가능 판정이 활성 카탈로그·은퇴 코스튬 승격과 어긋남, 이후 RETIRED_CATALOG_ITEMS 사전과 범주별 안전 한글 폴백, 우편 외형 결정론적 읽기 정규화(중복 은퇴 모자 제거·미수령 코스튬 승격·활성 보상 기준 수령 판정)를 서버·클라이언트에 적용함
+  - 오버레이·게임 탭 고정 높이 잘림 및 공용 컴포넌트 스타일 충돌 정비 (src/presentation/ui/*, src/presentation/views/overlays/*, src/presentation/views/game/*, src/presentation/layouts/game-stage/EventZoneVeil.tsx): 이전 텍스트 버튼·가변 행 고정 높이, 인라인 테두리·둥근 모서리·중복 닫기·비표준 로딩/빈 상태, 버튼 내 블록 중첩과 강조색 오용이 여러 화면에 혼재함, 이후 min-h-* 전환(단일 줄 26px HudChip 규격 유지)과 Inset(span 지원)·Badge·ButtonRow·Subheading·SlotCell·TableBox·ProgressCount·ProgressMeter·Skeleton·EmptyState·copyText 통일로 표시 어긋남과 스타일 충돌을 해소함
+  - 커밋: f53e523e, 84d0bd45, e90d8589, d574b83b, a9fb0df7, 848d8460, 88c97cfd, d9f4662b
+
 ## [0.22.5] - 2026-12-08
 
 ### 기능
@@ -2298,6 +2316,7 @@
 - 미확인
   - 커밋: 92257ad
 
+[0.22.6]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.6
 [0.22.5]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.5
 [0.22.4]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.4
 [0.22.3]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.3
