@@ -2,6 +2,42 @@
 
 이 파일은 생성된다. 직접 고치지 않는다. 형식은 Keep a Changelog를 따른다.
 
+## [0.22.7] - 2026-12-09
+
+### 기능
+
+- 라이브 이벤트 종료·추첨 구조를 관리자 사전 일괄 추첨에서 참여자 개봉 시점 서버 직접 뽑기 구조로 전환했다. supabase/migrations/0074_event_reveals.sql(.down.sql)로 계정별 개봉 원장 테이블(public.event_reveals, PK event_id·user_id, 서버 전용 RLS)을 추가하고 api/_db/schema.ts·소유 경계·마이그레이션 왕복 검증을 반영했다. 플랫폼 계약(src/platform/api/types.ts, src/platform/adapters/events.ts, httpApi.ts, localApi.ts)에 revealEventResult와 drawPool을 도입하고, 서버(api/_data/events.ts, api/events.ts)의 POST /api/events(op: "reveal")에서 live_events FOR UPDATE 행 잠금 아래 무편향 초기하 분포(W_rem / N_rem)로 삼총사·행운왕 공동 1위 동점 그룹을 즉시 추첨·당첨 우편 발송·event_reveals 기록을 단일 트랜잭션으로 멱등 처리하도록 구현했다. 선수권·행운왕 단독 1위 자동 확정, 레거시 기추첨 호환(중복 우편 차단), 종료 후 14일 확인 기한 만료(410), 미개봉 스냅샷 당첨 여부 비공개 및 게스트 이벤트 차단을 함께 적용했다.
+  - 개봉 원장 마이그레이션 및 플랫폼 계약 정비 (supabase/migrations/0074_event_reveals.sql, .down.sql, src/platform/api/types.ts, src/platform/adapters/events.ts, httpApi.ts, localApi.ts): 이전 계정별 결과 개봉 원장 테이블과 클라이언트 개봉 요청(revealEventResult)·drawPool 계약이 없고 구형 일괄 추첨 타입이 남아 있었음, 이후 public.event_reveals(PK event_id·user_id, 서버 전용 RLS) 마이그레이션과 revealEventResult·drawPool 계약을 추가하고 구형 추첨 타입을 제거함
+  - 서버 개봉 시점 직접 뽑기 원자 엔진 (api/_data/events.ts, api/events.ts, api/events.db.test.ts): 이전 관리자가 종료 후 op: "draw"로 당첨자를 일괄 사전 추첨·우편 발송하고 스냅샷이 타인 당첨자 명단을 내려 줬음, 이후 POST /api/events(op: "reveal")에서 live_events 행 잠금·초기하 분포(W_rem / N_rem) 직접 추첨·즉석 우편 발송·14일 만료·레거시 기추첨 호환·선수권/행운왕 단독 1위 자동 확정을 단일 트랜잭션으로 처리함
+  - 커밋: c0a69253, 16c4f33c, cffdf5e1
+
+### UI
+
+- 이벤트 결과 확인 인양 연출(EventPullReveal)과 결과 카드(EventResultStage)를 타인 아바타 5명·2-1-3 시상대 중심 공개에서 플레이어 본인 아바타 단일 인양과 본인 참여 기록·당첨 결과 전용 카드로 전환하고, 종료된 이벤트 상세 머리말의 결과 발표 배지를 통일했다.
+  - 본인 결과 전용 인양 연출 및 결과 카드 (src/presentation/views/overlays/events/EventPullReveal.tsx, EventResultStage.tsx, EventResultOverlay.tsx, EventsModal.tsx): 이전 타인 아바타 5명과 2-1-3 시상대를 인양·표시해 내 참여 결과에 집중하기 어려웠음, 이후 본인 아바타 단일 인양과 본인 참여 기록·결과 전용 카드로 전환하고 종료 상세 머리말 결과 발표 배지를 통일함
+  - 커밋: 0b5d91db, cffdf5e1
+- 접속 시 미확인 종료 이벤트 3종(삼총사·행운왕·선수권)을 놓치지 않도록 접속 세션 1회 토스트·로그(events.unrevealedOnLogin), 상단 이벤트 HUD 버튼 골드 깜빡임 점, 받을 보상 카드(RewardCard)의 이벤트 결과·선수권 정산 줄을 구현하고, 결과 확인 창에서 남은 미확인 종료 이벤트 결과("다음 결과 N건 보기")와 미정산 보상("남은 보상 정산하기")으로 차례로 이어지는 연속 이동 동선을 추가했다.
+  - 최초 접속 미확인 종료 이벤트 알림 및 연속 확인·정산 동선 (src/features/display/*, src/features/events/*, src/presentation/views/game/GameView.tsx, src/presentation/views/overlays/rewards/RewardCard.tsx, src/presentation/views/overlays/events/EventResultOverlay.tsx): 이전 최초 접속 시 미확인 종료 이벤트 3종을 유도하거나 결과 확인 후 남은 결과·선수권 정산으로 이어 주는 동선이 없었음, 이후 HUD 골드 깜빡임 점·받을 보상 카드(이벤트 결과·선수권 정산)·접속 세션 1회 토스트 및 다음 결과 N건 보기/남은 보상 정산하기 연속 이동을 구현함
+  - 커밋: 0b5d91db, cffdf5e1
+
+## [0.22.6] - 2026-12-09
+
+### UI
+
+- 공용 고정 그림 칸(SpriteSlot: 9종 고정 치수 프리셋, 기본 24×20·배 스킨 32×20, shrink-0 overflow-hidden, 원화 누락 시 기본 픽셀 아이콘 폴백)과 단일 28px 고정 높이 공용 보상 칩(RewardChip·RewardChipList: 화폐·스택 아이템·모자·의상·전신 코스튬·배 스킨·사진 칩 통합, 클릭 가능 아이템 칩 버튼 통일)을 우편함, 이벤트 상세·결과, 업적, 수배, 계정 연결 보상, 가방·도감·시설 등 주요 보상 표시 화면에 적용하고 구형 개별 보상 배지 5종(ItemBadge, HatBadge, OutfitBadge, CostumeBadge, BoatSkinBadge)을 제거해 보상 줄 높이 충돌과 비정수 축소, 원화 누락 시 열 밀림을 해소했다.
+  - 공용 SpriteSlot·RewardChip 구축 및 구형 보상 배지 5종 제거 (src/presentation/ui/SpriteSlot.tsx, RewardChip.tsx, ItemSprite.tsx): 이전 보상 유형별로 개별 배지 5종과 비고정 스프라이트 슬롯이 혼재해 보상 줄 높이 충돌(16px\~50px), 비정수 축소, 원화 누락 시 열 밀림이 발생함, 이후 9종 고정 치수 프리셋 SpriteSlot과 단일 28px 고정 높이 RewardChip·RewardChipList로 통일하고 구형 배지 5종을 제거함
+  - 커밋: 8cb28c8d, e90d8589, d574b83b, 84f16ed7, a9fb0df7
+- 공용 보상 칩(RewardChip)에서 모자·의상·전신 코스튬 항목을 단일 28px 높이(headOnly 축약 아이콘)로 유지하면서 호버·클릭 시 공용 안내 카드(TipCard)에 착용한 전신 미리보기를 표시하도록 구현해 보상 목록의 줄 높이를 깨지 않고 외형 보상을 미리 확인할 수 있게 했다.
+  - 외형 보상 칩 전신 미리보기 안내 카드 (src/presentation/ui/RewardChip.tsx, src/presentation/views/overlays/mailbox/MailboxModal.tsx, src/presentation/views/overlays/events/eventParts.tsx, src/presentation/views/overlays/achievements/AchievementCard.tsx): 이전 보상 목록의 의상·코스튬 칩에서 착용한 전신 모습을 미리 볼 수 없거나 높은 전신 스프라이트를 인라인으로 넣어 줄 높이가 어긋남, 이후 28px 단일 높이 headOnly 칩과 TipCard 착용 전신 미리보기를 연동해 목록 정렬을 유지하면서 전신 외형을 미리 확인할 수 있게 함
+  - 커밋: 8cb28c8d, e90d8589, a9fb0df7
+
+### 수정
+
+- 은퇴 카탈로그 한글 사전(RETIRED_CATALOG_ITEMS)과 범주별 안전 한글 폴백 헬퍼(src/game/content/catalogLabels.ts), 우편 외형 읽기 정규화(전신 코스튬 동반 중복 은퇴 모자 제거, 미수령 은퇴 항목의 대상 코스튬 승격 및 활성 카탈로그 기준 수령 가능 판정 일치, 단독 과거 수령 이력 한글 보존)를 서버(api/_data/mailbox.ts, api/_data/admin.ts, api/action.ts)와 플레이어·관리자 화면 전반에 적용해 영문 원시 식별자 폴백 노출을 차단했다. 아울러 우편함·업적·도감·옷장·활성 효과·가방·지역·시설 오버레이와 게임 탭 전반의 텍스트 버튼·가변 행 고정 높이(h-*)를 최소 높이(min-h-*)로 전환하고 공용 컴포넌트(EmptyState, Subheading, Note, PixelList, Inset) 스타일 충돌·버튼 내부 블록 중첩·ActiveEffectsModal의 text-special 오용·돌연변이 도감 진척도 강조색 어긋남을 정리했다.
+  - 은퇴 카탈로그 한글 사전·안전 폴백 및 우편 외형 읽기 정규화 (src/game/content/wardrobe.ts, catalogLabels.ts, api/_data/mailbox.ts, api/_data/admin.ts, api/action.ts, src/features/*, src/presentation/views/*): 이전 카탈로그 조회 실패·은퇴 항목에서 영문 내부 식별자가 노출됐고 우편 읽기·수령 가능 판정이 활성 카탈로그·은퇴 코스튬 승격과 어긋남, 이후 RETIRED_CATALOG_ITEMS 사전과 범주별 안전 한글 폴백, 우편 외형 결정론적 읽기 정규화(중복 은퇴 모자 제거·미수령 코스튬 승격·활성 보상 기준 수령 판정)를 서버·클라이언트에 적용함
+  - 오버레이·게임 탭 고정 높이 잘림 및 공용 컴포넌트 스타일 충돌 정비 (src/presentation/ui/*, src/presentation/views/overlays/*, src/presentation/views/game/*, src/presentation/layouts/game-stage/EventZoneVeil.tsx): 이전 텍스트 버튼·가변 행 고정 높이, 인라인 테두리·둥근 모서리·중복 닫기·비표준 로딩/빈 상태, 버튼 내 블록 중첩과 강조색 오용이 여러 화면에 혼재함, 이후 min-h-* 전환(단일 줄 26px HudChip 규격 유지)과 Inset(span 지원)·Badge·ButtonRow·Subheading·SlotCell·TableBox·ProgressCount·ProgressMeter·Skeleton·EmptyState·copyText 통일로 표시 어긋남과 스타일 충돌을 해소함
+  - 커밋: f53e523e, 84d0bd45, e90d8589, d574b83b, a9fb0df7, 848d8460, 88c97cfd, d9f4662b
+
 ## [0.22.5] - 2026-12-08
 
 ### 기능
@@ -2298,6 +2334,8 @@
 - 미확인
   - 커밋: 92257ad
 
+[0.22.7]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.7
+[0.22.6]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.6
 [0.22.5]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.5
 [0.22.4]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.4
 [0.22.3]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.3
