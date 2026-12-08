@@ -63,6 +63,13 @@ describe('classifyPath', () => {
     expect(classifyPath('tools/spec-lint.mjs', policy)).toBe('red');
     expect(classifyPath('tools/spec-lint-allow.txt', policy)).toBe('red');
     expect(classifyPath('tools/spec-check.mjs', policy)).toBe('red');
+    expect(classifyPath('tools/changelog.mjs', policy)).toBe('red');
+    expect(classifyPath('tools/changelog.test.ts', policy)).toBe('red');
+    expect(classifyPath('tools/check-html-mockup.mjs', policy)).toBe('red');
+    expect(classifyPath('tools/worktree-open.mjs', policy)).toBe('red');
+    expect(classifyPath('tools/pr-gate.mjs', policy)).toBe('red');
+    expect(classifyPath('tools/release-precheck.mjs', policy)).toBe('red');
+    expect(classifyPath('changelog/0.22.7.mjs', policy)).toBe('red');
     expect(classifyPath('AGENTS.md', policy)).toBe('red');
     expect(classifyPath('CLAUDE.md', policy)).toBe('red');
     expect(classifyPath('CONTRIBUTING.md', policy)).toBe('red');
@@ -309,6 +316,15 @@ describe('evaluatePrPolicy', () => {
     expect(summary).toContain('[RISK:RED]');
     expect(summary).toContain('| `api/_server/statelessGuard.test.ts` | Guard Test (Red) |');
     expect(summary).toContain('| `.github/workflows/ci.yml` | Red Zone |');
+
+    const changelogGuardInput = makeInput({
+      fileStatuses: [{ status: 'M', path: 'tools/changelog.test.ts' }],
+    });
+    const changelogGuardResult = evaluatePrPolicy(changelogGuardInput, policy);
+    expect(changelogGuardResult.ok).toBe(true);
+    expect(formatStepSummary(changelogGuardInput, changelogGuardResult)).toContain(
+      '| `tools/changelog.test.ts` | Guard Test (Red) |',
+    );
   });
 
   it('blocks modifying, deleting, or renaming historical main migrations while allowing new additions', () => {
