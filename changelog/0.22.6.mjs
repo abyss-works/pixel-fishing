@@ -1,0 +1,37 @@
+export default {
+  version: '0.22.6',
+  date: '2026-12-09',
+  summary: '보상 표기를 통일하고 화면 어긋남을 고쳤어요.',
+  entries: [
+    {
+      id: '0.22.6-01',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      important: false,
+      compact: '보상 표시 틀과 아이콘 크기 통일',
+      public: '우편함, 이벤트 결과, 업적 등에서 보상을 같은 크기와 틀로 보여 주도록 통일했어요. 그림과 글자 크기가 달라 줄이 어긋나거나 내용이 잘리던 현상을 정비했어요.',
+      refs: { commits: ['8cb28c8d', 'e90d8589', 'd574b83b', '84f16ed7', 'a9fb0df7'] },
+    },
+    {
+      id: '0.22.6-02',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      important: false,
+      compact: '외형 보상 전신 미리보기 추가',
+      public: '보상 목록에 나온 의상과 코스튬을 가리키거나 누르면, 안내 카드에서 착용한 전신 모습을 미리 볼 수 있어요.',
+      refs: { commits: ['8cb28c8d', 'e90d8589', 'a9fb0df7'] },
+    },
+    {
+      id: '0.22.6-03',
+      tier: 'public',
+      tag: '수정',
+      kind: 'fix',
+      important: false,
+      compact: '단종 보상 한글 표기 및 화면 표시 수정',
+      public: '단종되었거나 알 수 없는 우편 보상에 영문 코드 대신 한글 이름이 보이게 고쳤어요. 우편함, 업적, 도감, 옷장 등 여러 화면의 작은 표시 문제도 함께 정리했어요.',
+      refs: { commits: ['f53e523e', '84d0bd45', 'e90d8589', 'd574b83b', 'a9fb0df7', '848d8460', '88c97cfd', 'd9f4662b'] },
+    },
+  ],
+};

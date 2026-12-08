@@ -1,0 +1,40 @@
+export default {
+  version: '0.7.0',
+  date: '2026-08-27',
+  summary: '인도양이 열렸어요',
+  approvedHash: 'sha256:103f4ff9261b1089e719ba7c9520becb2dbdfd6800569bf903571bc4ffeaed4a',
+  entries: [
+    {
+      id: '0.7.0-01',
+      tier: 'public',
+      tag: '기능',
+      kind: 'feat',
+      public: '동남아&오세아니아 서쪽의 말라카 해협 너머로 인도양이 열렸어요. 인도양에 가려면 증기선이 필요해요.',
+      refs: { commits: ['3f39abb', '06a3a30'] },
+    },
+    {
+      id: '0.7.0-02',
+      tier: 'public',
+      tag: '기능',
+      kind: 'feat',
+      public: '목공소에 새 배가 생겼어요.',
+      refs: { commits: ['3f39abb', '06a3a30'] },
+    },
+    {
+      id: '0.7.0-03',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      public: '일부 배의 이름이 바뀌었어요.',
+      refs: { commits: ['3f39abb', '06a3a30'] },
+    },
+    {
+      id: '0.7.0-04',
+      tier: 'public',
+      tag: '밸런스',
+      kind: 'balance',
+      public: '해역마다 낚시 밸런스를 조정했어요.',
+      refs: { commits: ['3f39abb', '06a3a30'] },
+    },
+  ],
+};

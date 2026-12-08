@@ -85,6 +85,12 @@
     "tools/spec-lint.mjs",
     "tools/spec-lint-allow.txt",
     "tools/spec-check.mjs",
+    "tools/changelog.mjs",
+    "tools/check-html-mockup.mjs",
+    "tools/worktree-open.mjs",
+    "tools/pr-gate.mjs",
+    "tools/release-precheck.mjs",
+    "changelog/**",
     ".oxlintrc.json",
     "src/version.ts",
     "CHANGELOG.md",
@@ -106,7 +112,9 @@
     "api/_server/legalDocs.test.ts",
     "tools/sprite-draft/spriteRules.test.ts",
     "tools/ci/prPolicyCheck.test.ts",
-    "tools/ci/governanceCheck.test.ts"
+    "tools/ci/governanceCheck.test.ts",
+    "tools/changelog.test.ts",
+    "tools/standaloneTools.test.ts"
   ],
   "generatedFiles": [
     "src/game/content/patchnotes.ts",

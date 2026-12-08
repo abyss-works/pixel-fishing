@@ -1,0 +1,37 @@
+export default {
+  version: '0.22.7',
+  date: '2026-12-09',
+  summary: '추첨 이벤트를 직접 뽑아 확인하고, 종료 결과 알림이 생겼어요.',
+  entries: [
+    {
+      id: '0.22.7-01',
+      tier: 'public',
+      tag: '기능',
+      kind: 'feat',
+      important: true,
+      compact: '이벤트 결과 직접 뽑기 추가',
+      public: '추첨으로 당첨자를 정하는 이벤트에서 종료 후 결과를 확인할 때, 플레이어가 직접 뽑아 당첨 여부와 보상이 즉시 결정되도록 바꿨어요. 직접 확인하기 전까지는 당첨 여부가 미리 보이지 않으며, 당첨되면 보상이 우편함으로 바로 도착해요.',
+      refs: { commits: ['c0a69253', '16c4f33c', 'cffdf5e1'] },
+    },
+    {
+      id: '0.22.7-02',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      important: false,
+      compact: '내 결과 중심 이벤트 결과 화면 정비',
+      public: '이벤트 결과 확인 화면에서는 내 캐릭터가 내 결과만 낚아올려 확인해요. 결과 카드에서도 다른 사람 시상대를 빼고 내 참여 기록과 결과에 집중해 보여 줘요.',
+      refs: { commits: ['0b5d91db', 'cffdf5e1'] },
+    },
+    {
+      id: '0.22.7-03',
+      tier: 'public',
+      tag: 'UI',
+      kind: 'ui',
+      important: false,
+      compact: '미확인 종료 이벤트 알림과 연속 확인',
+      public: '접속했을 때 아직 확인하지 않은 종료 이벤트 결과가 있으면 알림과 상단 이벤트 버튼, 받을 보상 목록으로 알려 줘요. 결과를 확인한 뒤에는 남은 종료 이벤트 결과와 미정산 보상까지 차례로 이어서 볼 수 있어요.',
+      refs: { commits: ['0b5d91db', 'cffdf5e1'] },
+    },
+  ],
+};

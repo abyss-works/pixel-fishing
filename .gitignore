@@ -13,6 +13,7 @@ dist-ssr
 dist-migrate
 dist-admin
 *.local
+.local/
 
 # Editor directories and files
 .vscode/*

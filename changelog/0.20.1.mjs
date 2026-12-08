@@ -1,0 +1,5 @@
+export default {
+  version: '0.20.1',
+  date: '2026-11-24',
+  entries: [],
+};
