@@ -13,7 +13,7 @@ skills: [pf-patchnote]
 
 1. `docs/principles/LORE.md` 전체와 `docs/principles/UI-UX.md`의 문구·툴팁·간결화 절. 패치노트와 업데이트 소식은 `docs/workflows/patchnotes.md`와 `.agents/skills/pf-patchnote/SKILL.md`도 읽는다.
 2. 대상 기능 명세(`docs/specs/*.md`). 동작, 조건, 용어, 화면 이름 확인에만 쓴다.
-3. 변경 이력이 근거인 패치노트는 `run_command`로 읽기 전용 Git 조회 명령(`git log`, `git show`, `git diff`)만 단독 실행해 사실을 확인한다. 쓰기 명령, 파이프, 리다이렉트는 쓰지 않는다.
+3. 변경 이력이 근거인 패치노트는 `Bash` 도구로 읽기 전용 Git 조회 명령(`git log`, `git show`, `git diff`)만 단독 실행해 사실을 확인한다. 쓰기 명령, 파이프, 리다이렉트는 쓰지 않는다.
 
 명세에 없는 사실·수치·이름은 지어내지 않고 `모자란 맥락`에 적는다. 밸런스 수치는 자리표시(예: `{가격}`)로 둔다.
 

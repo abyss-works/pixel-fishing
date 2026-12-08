@@ -504,6 +504,22 @@ export function checkPatchNotes(versions, patchnotesSource) {
   return errors;
 }
 
+export function checkDiskChangelog(changelogSource, currentVersion) {
+  const errors = [];
+  if (changelogSource == null) {
+    errors.push(`${CHANGELOG_PATH}를 읽을 수 없습니다`);
+    return errors;
+  }
+  if (isStr(currentVersion)) {
+    const headerRe = new RegExp(`^## \\[${currentVersion.replace(/\./g, '\\.')}\\]`, 'm');
+    if (!headerRe.test(changelogSource)) {
+      errors.push(`${CHANGELOG_PATH}에 현재 버전 헤더(## [${currentVersion}])가 없습니다`);
+    }
+  }
+  errors.push(...findLeaks(CHANGELOG_PATH, changelogSource));
+  return errors;
+}
+
 // ---------- Git 태그 읽기 & 로더 ----------
 
 export function createGit(repoDir) {
@@ -633,6 +649,12 @@ export async function run(argv, ctx) {
       errors.push(...checkPatchNotes(included, patchnotesSrc));
       errors.push(...findLeaks(PATCHNOTES_PATH, renderPatchNotesRegion(patchNotesView(included))));
       errors.push(...findLeaks('공개 체인지로그', renderChangelog(included)));
+
+      const diskChangelogPath = join(root, CHANGELOG_PATH);
+      const diskChangelogSrc = existsSync(diskChangelogPath)
+        ? readFileSync(diskChangelogPath, 'utf8')
+        : null;
+      errors.push(...checkDiskChangelog(diskChangelogSrc, pkgVersion));
     } catch (e) {
       errors.push(e.message);
     }

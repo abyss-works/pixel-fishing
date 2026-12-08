@@ -65,6 +65,7 @@ describe('classifyPath', () => {
     expect(classifyPath('tools/spec-check.mjs', policy)).toBe('red');
     expect(classifyPath('tools/changelog.mjs', policy)).toBe('red');
     expect(classifyPath('tools/changelog.test.ts', policy)).toBe('red');
+    expect(classifyPath('tools/standaloneTools.test.ts', policy)).toBe('red');
     expect(classifyPath('tools/check-html-mockup.mjs', policy)).toBe('red');
     expect(classifyPath('tools/worktree-open.mjs', policy)).toBe('red');
     expect(classifyPath('tools/pr-gate.mjs', policy)).toBe('red');
@@ -318,12 +319,17 @@ describe('evaluatePrPolicy', () => {
     expect(summary).toContain('| `.github/workflows/ci.yml` | Red Zone |');
 
     const changelogGuardInput = makeInput({
-      fileStatuses: [{ status: 'M', path: 'tools/changelog.test.ts' }],
+      fileStatuses: [
+        { status: 'M', path: 'tools/changelog.test.ts' },
+        { status: 'M', path: 'tools/standaloneTools.test.ts' },
+      ],
     });
     const changelogGuardResult = evaluatePrPolicy(changelogGuardInput, policy);
     expect(changelogGuardResult.ok).toBe(true);
-    expect(formatStepSummary(changelogGuardInput, changelogGuardResult)).toContain(
-      '| `tools/changelog.test.ts` | Guard Test (Red) |',
+    const changelogGuardSummary = formatStepSummary(changelogGuardInput, changelogGuardResult);
+    expect(changelogGuardSummary).toContain('| `tools/changelog.test.ts` | Guard Test (Red) |');
+    expect(changelogGuardSummary).toContain(
+      '| `tools/standaloneTools.test.ts` | Guard Test (Red) |',
     );
   });
 

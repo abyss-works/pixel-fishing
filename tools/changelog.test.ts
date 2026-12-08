@@ -198,7 +198,11 @@ describe('rendering & CLI workflow', () => {
         'utf8',
       );
       writeFileSync(join(root, 'src', 'version.ts'), "export const APP_VERSION = '0.2.0';\n", 'utf8');
-      writeFileSync(join(root, 'CHANGELOG.md'), '# Historical Changelog\nPreserved content.\n', 'utf8');
+      writeFileSync(
+        join(root, 'CHANGELOG.md'),
+        '# Historical Changelog\n\n## [0.2.0] - 2026-02-01\n\nPreserved content.\n',
+        'utf8',
+      );
       writeFileSync(
         join(root, 'src', 'game', 'content', 'patchnotes.ts'),
         [
@@ -258,12 +262,32 @@ describe('rendering & CLI workflow', () => {
       expect(genRes.code).toBe(0);
       // Historical CHANGELOG.md must remain untouched unless --changelog is explicitly passed
       expect(readFileSync(join(root, 'CHANGELOG.md'), 'utf8')).toBe(
-        '# Historical Changelog\nPreserved content.\n',
+        '# Historical Changelog\n\n## [0.2.0] - 2026-02-01\n\nPreserved content.\n',
       );
 
       const checkRes = await runCmd(['--check', '--release', 'v0.2.0']);
       expect(checkRes.code).toBe(0);
       expect(checkRes.out).toContain('체인지로그 검사 통과');
+
+      // Disk CHANGELOG.md missing current version header or containing leak must fail --check
+      writeFileSync(
+        join(root, 'CHANGELOG.md'),
+        ['# Historical Changelog', '## [0.1.0] - 2026-01-01', `leak ${['P', 'F', '-999'].join('')}`].join(
+          '\n',
+        ),
+        'utf8',
+      );
+      const badDiskRes = await runCmd(['--check']);
+      expect(badDiskRes.code).toBe(1);
+      expect(badDiskRes.err).toContain('## [0.2.0]');
+      expect(badDiskRes.err).toContain('tracker-key');
+
+      // Restore valid disk CHANGELOG.md
+      writeFileSync(
+        join(root, 'CHANGELOG.md'),
+        '# Historical Changelog\n\n## [0.2.0] - 2026-02-01\n\nPreserved content.\n',
+        'utf8',
+      );
 
       const relRes = await runCmd(['release', 'v0.2.0']);
       expect(relRes.code).toBe(0);

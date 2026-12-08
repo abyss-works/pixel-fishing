@@ -113,7 +113,8 @@
     "tools/sprite-draft/spriteRules.test.ts",
     "tools/ci/prPolicyCheck.test.ts",
     "tools/ci/governanceCheck.test.ts",
-    "tools/changelog.test.ts"
+    "tools/changelog.test.ts",
+    "tools/standaloneTools.test.ts"
   ],
   "generatedFiles": [
     "src/game/content/patchnotes.ts",

@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  checkDiskChangelog,
   checkPatchNotes,
   checkRelease,
   compareVersions,
@@ -139,7 +140,7 @@ export function checkProdKustomizationAndSentry(rootDir, { release = null } = {}
     const sentryMatch = /name:\s*SENTRY_DSN\s*\r?\n\s*value:\s*["']?([^"'\r\n#]*)["']?/.exec(yaml);
     if (sentryMatch) {
       const val = sentryMatch[1].trim();
-      if (!val || /placeholder|changeme|example/i.test(val)) {
+      if (!val || /placeholder|replace|your_|change_me|todo|example\.com/i.test(val)) {
         errors.push(`${rel}: SENTRY_DSN 값이 비어 있거나 플레이스홀더입니다.`);
       }
     } else if (!hasSecretRef) {
@@ -214,7 +215,7 @@ function runOptionalRemoteCheck({ env = process.env, execFn = execFileSync } = {
         { encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] },
       );
     } else if (sshHost) {
-      if (!/^[a-zA-Z0-9._@-]+$/.test(sshHost)) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._@-]*$/.test(sshHost)) {
         return {
           executed: true,
           source: 'ssh',
@@ -228,6 +229,7 @@ function runOptionalRemoteCheck({ env = process.env, execFn = execFileSync } = {
         [
           '-o',
           'BatchMode=yes',
+          '--',
           sshHost,
           `kubectl -n ${PROD_NAMESPACE} get secret ${APP_SECRET} -o 'go-template={{range $k, $v := .data}}{{println $k}}{{end}}'`,
         ],
@@ -282,37 +284,50 @@ export async function runReleasePrecheck(
   if (!existsSync(changelogDir)) {
     errors.push('changelog 디렉터리가 없습니다.');
   } else {
-    const versions = await loadVersions(changelogDir);
-    const git = deps.git === undefined ? createGit(rootDir) : deps.git;
-    const tagVersions = git ? git.tagVersions : null;
-    const lastReleased =
-      tagVersions && tagVersions.length > 0 ? [...tagVersions].sort(compareVersions).pop() : null;
-    const releasedVersions =
-      tagVersions && tagVersions.length > 0 ? [...tagVersions].sort(compareVersions) : null;
-
-    const val = validate(versions, { lastReleased, releasedVersions });
-    errors.push(...val.errors);
-    warnings.push(...val.warnings);
-
-    if (ver.pkgVersion) {
-      const included = versions.filter((v) => compareVersions(v.version, ver.pkgVersion) <= 0);
-      const patchnotesPath = join(rootDir, PATCHNOTES_PATH);
-      const patchnotesSrc = existsSync(patchnotesPath)
-        ? readFileSync(patchnotesPath, 'utf8')
-        : null;
-      errors.push(...checkPatchNotes(included, patchnotesSrc));
-      errors.push(...findLeaks(PATCHNOTES_PATH, renderPatchNotesRegion(patchNotesView(included))));
-      errors.push(...findLeaks('공개 체인지로그', renderChangelog(included)));
+    let versions = null;
+    try {
+      versions = await loadVersions(changelogDir);
+    } catch (e) {
+      errors.push(`체인지로그를 읽지 못했습니다: ${e.message}`);
     }
 
-    if (release) {
-      const tags = tagVersions ?? [];
-      errors.push(...checkRelease(versions, release, tags));
-      const range = releaseRange(versions, release, tags).map((v) => v.version);
-      errors.push(...findLeaks('릴리즈 본문', renderReleaseBody(versions, range)));
-    }
+    if (versions !== null) {
+      const git = deps.git === undefined ? createGit(rootDir) : deps.git;
+      const tagVersions = git ? git.tagVersions : null;
+      const lastReleased =
+        tagVersions && tagVersions.length > 0 ? [...tagVersions].sort(compareVersions).pop() : null;
+      const releasedVersions =
+        tagVersions && tagVersions.length > 0 ? [...tagVersions].sort(compareVersions) : null;
 
-    changelogSummary = `버전 ${versions.length}개`;
+      const val = validate(versions, { lastReleased, releasedVersions });
+      errors.push(...val.errors);
+      warnings.push(...val.warnings);
+
+      if (ver.pkgVersion) {
+        const included = versions.filter((v) => compareVersions(v.version, ver.pkgVersion) <= 0);
+        const patchnotesPath = join(rootDir, PATCHNOTES_PATH);
+        const patchnotesSrc = existsSync(patchnotesPath)
+          ? readFileSync(patchnotesPath, 'utf8')
+          : null;
+        errors.push(...checkPatchNotes(included, patchnotesSrc));
+        errors.push(...findLeaks(PATCHNOTES_PATH, renderPatchNotesRegion(patchNotesView(included))));
+        errors.push(...findLeaks('공개 체인지로그', renderChangelog(included)));
+        const diskChangelogPath = join(rootDir, 'CHANGELOG.md');
+        const diskChangelogSrc = existsSync(diskChangelogPath)
+          ? readFileSync(diskChangelogPath, 'utf8')
+          : null;
+        errors.push(...checkDiskChangelog(diskChangelogSrc, ver.pkgVersion));
+      }
+
+      if (release) {
+        const tags = tagVersions ?? [];
+        errors.push(...checkRelease(versions, release, tags));
+        const range = releaseRange(versions, release, tags).map((v) => v.version);
+        errors.push(...findLeaks('릴리즈 본문', renderReleaseBody(versions, range)));
+      }
+
+      changelogSummary = `버전 ${versions.length}개`;
+    }
   }
 
   // 3. k8s/prod kustomization 및 SENTRY_DSN 확인

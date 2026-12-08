@@ -9,7 +9,7 @@ Standard release, preview verification, production deployment, emergency hotfix,
 - Direct commits or pushes to `dev` or `main` are prohibited; all changes merge through GitHub pull requests from isolated worktrees.
 - **Production deployment window**: Do not merge to `main` or deploy to production during weekday daytime hours **KST 09:00-18:00** (Monday-Friday).
   - Preview builds and `chore/release-vX.Y.Z -> dev` PRs may run at any time.
-  - Scheduled production releases during weekday KST 09:00-18:00 require explicit maintainer confirmation.
+  - Scheduled production releases during weekday KST 09:00-18:00 require explicitly notifying the maintainer that it is weekday daytime hours and receiving an **explicit re-confirmation (repeated explicit instruction)** before merging to `main` or pushing tags.
   - Emergency hotfixes (`hotfix/* -> main`) are exempt from the daytime freeze after verifying zero-lock rolling compatibility.
 
 Check current KST time before production deployment:
@@ -28,10 +28,12 @@ TZ=Asia/Seoul date '+%a %H:%M'
    - `package.json` (`version`)
    - `src/version.ts` (`APP_VERSION`)
    - `k8s/prod/kustomization.yaml` (both `pixel-fishing` and `pixel-fishing-admin` `newTag: vX.Y.Z`)
-3. Finalize public changelog manifests (`changelog/<version>.mjs`), approve player-facing copy when public entries exist, and regenerate `src/game/content/patchnotes.ts`:
+3. Finalize public changelog manifests (`changelog/<version>.mjs`), approve player-facing copy when public entries exist, and regenerate `src/game/content/patchnotes.ts` (use `node tools/changelog.mjs gen --changelog` on release branches when also regenerating public `CHANGELOG.md`):
    ```bash
    node tools/changelog.mjs approve X.Y.Z
    pnpm run changelog:gen
+   # Optional on release branches when regenerating public CHANGELOG.md:
+   # node tools/changelog.mjs gen --changelog
    pnpm run changelog:check
    pnpm run release:precheck
    ```
@@ -56,23 +58,29 @@ TZ=Asia/Seoul date '+%a %H:%M'
    - Deployment window rule (KST 09:00-18:00 weekday restriction) is satisfied or explicitly approved.
 2. Open a PR from `dev` to `main` titled `vX.Y.Z`.
 3. Pass all required PR checks (`gate`, `release-gate`) and local cross-review (`node tools/pr-gate.mjs <PR>`).
-4. After explicit maintainer approval, merge into `main` using a **merge commit** whose subject is strictly `vX.Y.Z`:
+4. Before merging to `main` or pushing the release tag, present a **4-item final approval** summary and obtain explicit approval (plus an explicit weekday-daytime re-confirmation if currently KST 09:00-18:00 Mon-Fri):
+   1. **Target version & branch**: `dev -> main`, `vX.Y.Z`
+   2. **Change scope**: Included commits, key changes, and public/internal release scope
+   3. **Risk & rollback plan**: DB migration/lock impact and data-first rollback criteria
+   4. **Deployment time**: Current KST time and deployment window compliance
+5. After explicit approval, merge into `main` using a **merge commit** whose subject is strictly `vX.Y.Z`:
    ```bash
    gh pr merge <PR> -R abyss-works/pixel-fishing --merge --subject "vX.Y.Z" --body ""
    ```
-5. Create and push the annotated tag on `origin/main`:
+6. Create and push the annotated tag on `origin/main`:
    ```bash
    git fetch origin main
    git tag -a vX.Y.Z origin/main -m "vX.Y.Z"
    git push origin vX.Y.Z
    ```
-6. Publish the GitHub Release using the generated public notes:
+7. Publish the GitHub Release using the generated public notes:
    ```bash
+   mkdir -p .local
    node tools/changelog.mjs release vX.Y.Z > .local/release-vX.Y.Z.md
    gh release create vX.Y.Z -R abyss-works/pixel-fishing --verify-tag --notes-file .local/release-vX.Y.Z.md
    ```
-7. Synchronize `main` back into `dev` via a sync PR (`chore(release): sync main vX.Y.Z into dev`) so both branches share the release merge commit.
-8. Perform post-deploy verification:
+8. Synchronize `main` back into `dev` via a sync PR (`chore(release): sync main vX.Y.Z into dev`) so both branches share the release merge commit.
+9. Perform post-deploy verification:
    - Confirm production CI image build and ArgoCD `Synced`/`Healthy` rollout.
    - Check application logs for zero `5xx` errors and verify a live save roundtrip.
 

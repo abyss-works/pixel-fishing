@@ -78,13 +78,15 @@ Entries within a version must follow this exact tag order (entries with the same
    ```bash
    node tools/changelog.mjs approve 0.22.7
    ```
-3. Regenerate the managed region in `src/game/content/patchnotes.ts` (preserves existing historical `CHANGELOG.md` by default; pass `--changelog` only when regenerating public `CHANGELOG.md`):
+3. Regenerate the managed region in `src/game/content/patchnotes.ts` (`pnpm run changelog:gen` updates `src/game/content/patchnotes.ts` while preserving existing historical `CHANGELOG.md`; on release branches where public `CHANGELOG.md` should also be regenerated, run `node tools/changelog.mjs gen --changelog`):
    ```bash
    pnpm run changelog:gen
+   # On release branches when also regenerating public CHANGELOG.md:
+   node tools/changelog.mjs gen --changelog
    ```
 4. Print public GitHub Release notes to stdout for a release version:
    ```bash
    node tools/changelog.mjs release v0.22.7
    ```
 
-Never hand-edit inside the `// changelog-generated:begin` .. `// changelog-generated:end` region of `src/game/content/patchnotes.ts`.
+`pnpm run changelog:check` validates both the generated region in `src/game/content/patchnotes.ts` and the on-disk `CHANGELOG.md` (verifying the current `package.json` version header `## [<version>]` exists and zero public boundary leaks appear). Never hand-edit inside the `// changelog-generated:begin` .. `// changelog-generated:end` region of `src/game/content/patchnotes.ts`.

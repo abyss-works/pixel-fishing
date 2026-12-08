@@ -14,6 +14,39 @@ function printUsage() {
   );
 }
 
+function validateBaseRef(raw) {
+  const val = String(raw ?? '').trim();
+  if (
+    !val ||
+    val.startsWith('-') ||
+    val.startsWith('.') ||
+    val.endsWith('/') ||
+    val.includes('..') ||
+    val.includes('//') ||
+    val.includes('/-') ||
+    val.includes('/.') ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(val)
+  ) {
+    throw new Error(`--base 기준 브랜치 형식이 올바르지 않습니다: ${raw ?? '(없음)'}`);
+  }
+  return val;
+}
+
+function validateSafeSegment(val, label) {
+  if (
+    !val ||
+    val === '.' ||
+    val === '..' ||
+    val.startsWith('-') ||
+    val.startsWith('.') ||
+    val.includes('..') ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(val)
+  ) {
+    throw new Error(`${label} 형식이 올바르지 않습니다: ${val}`);
+  }
+  return val;
+}
+
 export function parseArgs(argv) {
   let base = 'origin/dev';
   let dryRun = false;
@@ -27,13 +60,13 @@ export function parseArgs(argv) {
       dryRun = true;
     } else if (arg === '--base') {
       const next = argv[i + 1];
-      if (!next || next.startsWith('-')) {
+      if (!next) {
         throw new Error('--base 옵션에는 기준 브랜치(예: origin/dev)가 필요합니다.');
       }
-      base = next;
+      base = validateBaseRef(next);
       i += 1;
     } else if (arg.startsWith('--base=')) {
-      base = arg.slice('--base='.length);
+      base = validateBaseRef(arg.slice('--base='.length));
     } else if (arg.startsWith('-')) {
       throw new Error(`알 수 없는 옵션: ${arg}`);
     } else {
@@ -47,19 +80,12 @@ export function parseArgs(argv) {
 
   const branch = positional[0];
   const parts = branch.split('/');
-  if (
-    parts.length !== 2 ||
-    !/^[a-z0-9-]+$/i.test(parts[0]) ||
-    !/^[a-z0-9._-]+$/i.test(parts[1]) ||
-    parts[1].includes('..')
-  ) {
+  if (parts.length !== 2 || !/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(parts[0])) {
     throw new Error(`브랜치 형식이 올바르지 않습니다(<type>/<slug>): ${branch}`);
   }
+  validateSafeSegment(parts[1], '브랜치 슬러그');
 
-  const slug = positional[1] ?? parts[1];
-  if (!/^[a-z0-9._-]+$/i.test(slug) || slug.includes('..')) {
-    throw new Error(`워크트리 슬러그 형식이 올바르지 않습니다: ${slug}`);
-  }
+  const slug = validateSafeSegment(positional[1] ?? parts[1], '워크트리 슬러그');
 
   return { help: false, branch, slug, base, dryRun };
 }
@@ -71,9 +97,9 @@ export function buildCommands({ branch, slug, base }, rootDir = ROOT) {
   const nodeModulesDst = join(worktreeAbs, 'node_modules');
 
   const fetchArgs = base.startsWith('origin/')
-    ? ['fetch', 'origin', base.slice('origin/'.length)]
+    ? ['fetch', 'origin', '--', base.slice('origin/'.length)]
     : ['fetch', 'origin'];
-  const worktreeArgs = ['worktree', 'add', '-b', branch, worktreeRel, base];
+  const worktreeArgs = ['worktree', 'add', '-b', branch, '--', worktreeRel, base];
 
   return {
     worktreeRel,

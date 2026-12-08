@@ -27,19 +27,20 @@ description: pixel-fishing 운영 긴급 결함을 origin/main 기준 hotfix/* �
    npx tsc -b api/tsconfig.json
    pnpm run check:governance
    ```
-3. 패치 버전 `vX.Y.(Z+1)` 반영:
-   - `package.json`, `src/version.ts`, `k8s/prod/kustomization.yaml` 이미지 태그 두 줄을 `vX.Y.(Z+1)`로 갱신한다.
-   - `changelog/X.Y.(Z+1).mjs`를 작성한다. 플레이어 체감 변경이 있으면 문안 승인(`node tools/changelog.mjs approve X.Y.(Z+1)`) 후 `pnpm run changelog:gen`으로 `src/game/content/patchnotes.ts`를 갱신하고, 내부 수정만 있으면 `entries: []`로 둔다.
-   - `pnpm run changelog:check`와 `pnpm run release:precheck`를 통과시켜 `chore(release): vX.Y.(Z+1)`로 커밋한다.
+3. 패치 버전(`<version>`, 예: `v0.22.8`) 반영:
+   - `package.json`, `src/version.ts`, `k8s/prod/kustomization.yaml` 이미지 태그 두 줄을 `<version>`으로 갱신한다.
+   - `changelog/<semver>.mjs`를 작성한다. 플레이어 체감 변경이 있으면 문안 승인(`node tools/changelog.mjs approve <semver>`) 후 `pnpm run changelog:gen`으로 `src/game/content/patchnotes.ts`를 갱신(필요 시 `node tools/changelog.mjs gen --changelog`)하고, 내부 수정만 있으면 `entries: []`로 둔다.
+   - `pnpm run changelog:check`와 `pnpm run release:precheck`를 통과시켜 `chore(release): <version>`으로 커밋한다.
 4. `hotfix/<slug> -> main` PR을 열고 PR CI(`gate`, `release-gate`)와 `node tools/pr-gate.mjs <PR번호>`를 통과시킨다.
 5. 추가형 DB 마이그레이션이 있으면 `docs/workflows/database.md` 절차로 호환성과 선적용을 확인한다.
-6. 명시적 운영 배포 승인 후 merge commit(제목 `vX.Y.(Z+1)`)으로 병합하고 annotated 태그와 GitHub 릴리즈를 발행한다:
+6. 4항목 최종 승인(대상 버전·브랜치, 변경 범위, 위험·롤백 계획, 배포 시각)을 받은 뒤 merge commit(제목 `<version>`)으로 병합하고 annotated 태그와 GitHub 릴리즈를 발행한다:
    ```bash
-   gh pr merge <PR번호> -R abyss-works/pixel-fishing --merge --subject "vX.Y.(Z+1)" --body "" --delete-branch
+   gh pr merge <PR번호> -R abyss-works/pixel-fishing --merge --subject "<version>" --body "" --delete-branch
    git fetch origin main
-   git tag -a vX.Y.(Z+1) origin/main -m "vX.Y.(Z+1)"
-   git push origin vX.Y.(Z+1)
-   node tools/changelog.mjs release vX.Y.(Z+1) > .local/release-vX.Y.(Z+1).md
-   gh release create vX.Y.(Z+1) -R abyss-works/pixel-fishing --verify-tag --notes-file .local/release-vX.Y.(Z+1).md
+   git tag -a <version> origin/main -m "<version>"
+   git push origin <version>
+   mkdir -p .local
+   node tools/changelog.mjs release <version> > .local/release-<version>.md
+   gh release create <version> -R abyss-works/pixel-fishing --verify-tag --notes-file .local/release-<version>.md
    ```
 7. 배포 후 ArgoCD 상태, 파드 5xx 부재, 데이터 정합성을 확인하고 로컬 핫픽스 워크트리를 정리한다. 장애 시 데이터 선복구 후 코드 롤백 원칙을 따른다.
