@@ -12,6 +12,7 @@
     "build:server": "vite build --ssr api/_server/main.ts --outDir dist-ssr && vite build --ssr api/_server/realtimeMain.ts --outDir dist-ssr --emptyOutDir=false && vite build --ssr api/migrate.ts --outDir dist-migrate",
     "start": "node dist-ssr/main.js",
     "lint": "oxlint",
+    "lint:spec": "node tools/spec-lint.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:db": "vitest run --config vitest.db.config.ts",

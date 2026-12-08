@@ -60,6 +60,9 @@ describe('classifyPath', () => {
     expect(classifyPath('tools/ci/prPolicyCheck.test.ts', policy)).toBe('red');
     expect(classifyPath('tools/ci/governanceCheck.test.ts', policy)).toBe('red');
     expect(classifyPath('tools/setup-hooks.mjs', policy)).toBe('red');
+    expect(classifyPath('tools/spec-lint.mjs', policy)).toBe('red');
+    expect(classifyPath('tools/spec-lint-allow.txt', policy)).toBe('red');
+    expect(classifyPath('tools/spec-check.mjs', policy)).toBe('red');
     expect(classifyPath('AGENTS.md', policy)).toBe('red');
     expect(classifyPath('CLAUDE.md', policy)).toBe('red');
     expect(classifyPath('CONTRIBUTING.md', policy)).toBe('red');
