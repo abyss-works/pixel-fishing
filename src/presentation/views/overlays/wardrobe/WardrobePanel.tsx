@@ -9,9 +9,9 @@ import {
   visibleCostumes, visibleHats,
 } from '../../../../features/wardrobe/model/wardrobe';
 import type { Screen } from '../../../../features/wardrobe/model/wardrobe';
+import Badge from '../../../ui/Badge';
 import BoatSprite from '../../../ui/BoatSprite';
 import Button from '../../../ui/Button';
-import Frame from '../../../ui/Frame';
 import ColorSwatch from '../../../ui/ColorSwatch';
 import Inset from '../../../ui/Inset';
 import ModalCard from '../../../ui/ModalCard';
@@ -33,13 +33,6 @@ type ItemPick = { kind: 'outfit'; id: string } | { kind: 'costume'; id: string }
 function defaultPick(look: Look): ItemPick {
   return look.costume !== null ? { kind: 'costume', id: look.costume } : { kind: 'outfit', id: look.outfit };
 }
-
-const CARD = 'relative flex flex-col items-stretch gap-1 min-w-0 min-h-[96px] border p-1.5';
-const CARD_FORM = {
-  raised: 'bg-surface-2 border-line',
-  pressed: 'bg-surface-2 border-gold translate-y-px',
-  sunken: 'bg-bg text-text-dim border-line-dim',
-} as const;
 
 // 옷장 창 — 680 폭, 높이 고정. 제목 아래 미리보기 줄(확대 그림, 배 위 필드 크기 그림, 이름)은 어느 탭에서나 같은 자리에 두고,
 // 그 아래 탭 셋(옷, 모자 가진 수/전체, 배 스킨)을 둔다.
@@ -168,25 +161,27 @@ export default function WardrobePanel({
                 {costumes.map(c => {
                   const d = costumeDetail(game, c.id);
                   const locked = d.action === 'locked';
+                  const isPicked = pick.kind === 'costume' && pick.id === c.id;
                   return (
-                    <div key={c.id}
-                         className={cx(CARD, locked ? CARD_FORM.sunken : d.worn ? CARD_FORM.pressed : CARD_FORM.raised,
-                           pick.kind === 'costume' && pick.id === c.id && 'border-accent')}>
-                      {d.worn && <span className="absolute left-1 top-1 z-1 bg-gold px-1 text-[10px] font-bold leading-4 text-bg">입는 중</span>}
+                    <SlotCell
+                      key={c.id}
+                      form={locked ? 'sunken' : d.worn ? 'pressed' : 'raised'}
+                      picked={isPicked}
+                      ariaPressed={isPicked}
+                      ariaLabel={`${d.name} 코스튬 고르기${locked ? ', 잠김' : d.worn ? ', 입는 중' : ''}`}
+                      onSelect={() => setPick({ kind: 'costume', id: c.id })}
+                      className="relative flex flex-col items-center gap-1 min-w-0 min-h-[96px] p-1.5"
+                    >
+                      {d.worn && <Badge tone="gold" size="2xs" className="absolute left-1 top-1 z-1">입는 중</Badge>}
                       {locked && <PixelIcon glyph="lock" size={12} className="absolute right-1 top-1 z-1 text-text-dim" />}
-                      <Frame as="button" type="button"
-                              aria-label={`${d.name} 코스튬 고르기${locked ? ', 잠김' : d.worn ? ', 입는 중' : ''}`}
-                              onClick={() => setPick({ kind: 'costume', id: c.id })}
-                              className="flex flex-col items-center gap-1 min-w-0">
-                        <span className="shrink-0 bg-(--c-line) px-2 pt-1">
-                          <PersonSprite look={{ ...DEFAULT_LOOK, costume: c.id }} scale={3} />
-                        </span>
-                        <span className="text-xs truncate max-w-full px-1">{d.name}</span>
-                        <span className="text-2xs text-text-dim text-center break-keep leading-tight">
-                          {d.worn ? '입는 중' : d.owned ? '가지고 있어요' : d.hint}
-                        </span>
-                      </Frame>
-                    </div>
+                      <Inset tone="deep" borderless className="shrink-0 px-2 pt-1 flex items-center justify-center">
+                        <PersonSprite look={{ ...DEFAULT_LOOK, costume: c.id }} scale={3} />
+                      </Inset>
+                      <span className="text-xs truncate max-w-full px-1">{d.name}</span>
+                      <span className="text-2xs text-text-dim text-center break-keep leading-tight">
+                        {d.worn ? '입는 중' : d.owned ? '가지고 있어요' : d.hint}
+                      </span>
+                    </SlotCell>
                   );
                 })}
               </div>
@@ -200,25 +195,27 @@ export default function WardrobePanel({
                 {OUTFIT_GRID.map(o => {
                   const d = outfitDetail(game, o.id);
                   const locked = !d.owned;
+                  const isPicked = pick.kind === 'outfit' && pick.id === o.id;
                   return (
-                    <div key={o.id}
-                         className={cx(CARD, locked ? CARD_FORM.sunken : d.worn ? CARD_FORM.pressed : CARD_FORM.raised,
-                           pick.kind === 'outfit' && pick.id === o.id && 'border-accent')}>
-                      {d.worn && <span className="absolute left-1 top-1 z-1 bg-gold px-1 text-[10px] font-bold leading-4 text-bg">입는 중</span>}
+                    <SlotCell
+                      key={o.id}
+                      form={locked ? 'sunken' : d.worn ? 'pressed' : 'raised'}
+                      picked={isPicked}
+                      ariaPressed={isPicked}
+                      ariaLabel={`${d.name} 의상 고르기${locked ? ', 잠김' : d.worn ? ', 입는 중' : ''}`}
+                      onSelect={() => setPick({ kind: 'outfit', id: o.id })}
+                      className="relative flex flex-col items-center gap-1 min-w-0 min-h-[96px] p-1.5"
+                    >
+                      {d.worn && <Badge tone="gold" size="2xs" className="absolute left-1 top-1 z-1">입는 중</Badge>}
                       {locked && <PixelIcon glyph="lock" size={12} className="absolute right-1 top-1 z-1 text-text-dim" />}
-                      <Frame as="button" type="button"
-                              aria-label={`${d.name} 의상 고르기${locked ? ', 잠김' : d.worn ? ', 입는 중' : ''}`}
-                              onClick={() => setPick({ kind: 'outfit', id: o.id })}
-                              className="flex flex-col items-center gap-1 min-w-0">
-                        <span className="shrink-0 bg-(--c-line) px-2 pt-1">
-                          <PersonSprite look={{ ...game.look, outfit: o.id, hat: null, costume: null }} scale={3} />
-                        </span>
-                        <span className="text-xs truncate max-w-full px-1">{d.name}</span>
-                        <span className="text-2xs text-text-dim">
-                          {d.source === 'starter' ? '무료' : locked ? fmtGold(d.price) : '보유'}
-                        </span>
-                      </Frame>
-                    </div>
+                      <Inset tone="deep" borderless className="shrink-0 px-2 pt-1 flex items-center justify-center">
+                        <PersonSprite look={{ ...game.look, outfit: o.id, hat: null, costume: null }} scale={3} />
+                      </Inset>
+                      <span className="text-xs truncate max-w-full px-1">{d.name}</span>
+                      <span className="text-2xs text-text-dim">
+                        {d.source === 'starter' ? '무료' : locked ? fmtGold(d.price) : '보유'}
+                      </span>
+                    </SlotCell>
                   );
                 })}
               </div>
@@ -359,9 +356,9 @@ export default function WardrobePanel({
 /** 코스튬이 옷·모자를 덮고 있음을 알리는 배너 — 벗기는 아래 액션 줄 하나로 모은다 */
 function CoverBanner({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border border-accent bg-accent/10 px-2 py-1.5 text-2xs leading-tight">
+    <Inset tone="light" border="accent" className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-2xs leading-tight shrink-0">
       <span className="min-w-0 break-keep">{children}</span>
-    </div>
+    </Inset>
   );
 }
 

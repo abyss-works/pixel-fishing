@@ -23,6 +23,7 @@ import { DIM_CARD, RARITY_CARD, RarityText } from '../../../../ui/fish/RarityTag
 import { RARITY_ORDER } from '../../../../../game/content/rarity';
 import DataTable from '../../../../ui/DataTable';
 import Inset from '../../../../ui/Inset';
+import TableBox from '../../../../ui/TableBox';
 import DexDetail from '../dex/DexDetail';
 import EventFishDetail from '../dex/EventFishDetail';
 import RegionLoreModal from './RegionLoreModal';
@@ -105,7 +106,7 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
           <span>등급 분포</span>
           <span className="text-xs text-text-dim">{tableZone.name}</span>
         </SectionTitle>
-        <Inset className={cx(TABLE_H, 'p-2 overflow-x-auto overflow-y-hidden pf-scroll-panel')}>
+        <TableBox scroll="x" className={cx(TABLE_H, 'p-2 overflow-y-hidden!')}>
           <DataTable className="text-2xs">
             <thead>
               <tr className="text-text-dim">
@@ -128,7 +129,7 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
               ))}
             </tbody>
           </DataTable>
-        </Inset>
+        </TableBox>
       </div>
 
       {/* 수역 정보 — 등급 분포 표 아래에 두고, 사거리 내 어군(4등급 3열 격자) ⇄ 가까운 어군 목록 배타 교체 */}

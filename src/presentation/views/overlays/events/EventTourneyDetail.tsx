@@ -16,6 +16,7 @@ import Inset from '../../../ui/Inset';
 import Note from '../../../ui/Note';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
+import ProgressCount from '../../../ui/ProgressCount';
 import SubTabs from '../../../ui/SubTabs';
 import TabBar from '../../../ui/TabBar';
 import ToggleChip from '../../../ui/ToggleChip';
@@ -94,11 +95,11 @@ function TourneySettleTab({
         <div className="grid grid-cols-2 gap-2">
           <Inset tone="light" border="gold" className="px-2.5 py-2 flex flex-col items-center gap-0.5 text-center">
             <span className="text-2xs text-text-dim">미정산 골드</span>
-            <span className="font-sans text-base font-bold tabular-nums text-gold">{fmtGold(view.pendingGold)}</span>
+            <ProgressCount value={fmtGold(view.pendingGold)} className="text-base" />
           </Inset>
           <Inset tone="light" border="accent" className="px-2.5 py-2 flex flex-col items-center gap-0.5 text-center">
             <span className="text-2xs text-text-dim">미정산 명성</span>
-            <span className="font-sans text-base font-bold tabular-nums text-accent">{fmtNum(view.pendingFame)}</span>
+            <ProgressCount value={fmtNum(view.pendingFame)} tone="accent" className="text-base" />
           </Inset>
         </div>
       </Inset>
@@ -111,15 +112,15 @@ function TourneySettleTab({
         <div className="grid grid-cols-3 gap-2">
           <Inset tone="deep" className="p-2 flex flex-col items-center gap-0.5 text-center">
             <span className="text-2xs text-text-dim">방치</span>
-            <span className="font-sans text-sm font-bold tabular-nums text-gold">{fmtGold(view.idleRate)}</span>
+            <ProgressCount value={fmtGold(view.idleRate)} className="text-sm" />
           </Inset>
           <Inset tone="deep" className="p-2 flex flex-col items-center gap-0.5 text-center">
             <span className="text-2xs text-text-dim">수동</span>
-            <span className="font-sans text-sm font-bold tabular-nums text-gold">{fmtGold(view.manualRate)}</span>
+            <ProgressCount value={fmtGold(view.manualRate)} className="text-sm" />
           </Inset>
           <Inset tone="deep" className="p-2 flex flex-col items-center gap-0.5 text-center">
             <span className="text-2xs text-text-dim">명성 (고정)</span>
-            <span className="font-sans text-sm font-bold tabular-nums text-accent">{fmtNum(view.fameRate)}</span>
+            <ProgressCount value={fmtNum(view.fameRate)} tone="accent" className="text-sm" />
           </Inset>
         </div>
       </Inset>
@@ -200,10 +201,11 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
               as="button"
               type="button"
               data-rarity={entry.rarity}
+              aria-pressed={picked}
               className={cx(
                 RARITY_CARD,
                 !shown && DIM_CARD,
-                picked && 'ring-1 ring-gold',
+                picked && 'border-gold! bg-(--inset-light) translate-y-px',
                 'p-2 text-xs text-center cursor-pointer flex flex-col items-center gap-0.5',
               )}
               onClick={() => setSelectedId(entry.id)}

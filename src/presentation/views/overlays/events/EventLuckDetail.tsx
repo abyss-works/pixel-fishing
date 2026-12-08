@@ -9,6 +9,7 @@ import type {
 import { fortuneShortName } from '../../../../features/fortune/model/fortune';
 import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import Badge from '../../../ui/Badge';
+import EmptyState from '../../../ui/EmptyState';
 import Inset from '../../../ui/Inset';
 import Note from '../../../ui/Note';
 import PersonSprite from '../../../ui/PersonSprite';
@@ -157,7 +158,7 @@ function LuckDayBoard({ view, activeDay }: { view: EventDrawView; activeDay: Eve
       <DayBoardHead board={board} selected={activeDay} todayDay={view.todayDay} dayIndex={dayIndex} />
       <div className="border-t border-line">
         {showEmpty ? (
-          <p className="m-0 px-3 py-3 text-2xs text-text-dim">{emptyText}</p>
+          <EmptyState framed={false} className="px-3 py-3 text-2xs" message={emptyText} />
         ) : (
           <Inset divided borderless className="px-2.5 py-0">
             {board.rows.map(row => <DayBoardRow key={`${row.rank}-${row.nickname}`} row={row} />)}

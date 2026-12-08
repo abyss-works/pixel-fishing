@@ -92,7 +92,7 @@ export default function KitchenPanel({ game, busy, act, setToast, onClose }: {
                     <span className="truncate"><GradeName name={item.title.name} grade={item.title.grade} /></span>
                   </span>
                   <span className="flex items-center gap-3 shrink-0 ml-auto">
-                    <span className="pf-accent text-text">{item.completed}/{item.count}</span>
+                    <ProgressCount current={item.completed} target={item.count} tight />
                     <span className="text-text-dim">예상 <span className="pf-accent text-text">{fmtMinutes(item.estimatedMin)}</span></span>
                     <Button size="xs" variant="danger" disabled={busy} onClick={() => setCancelTargetId(item.id)}>
                       취소

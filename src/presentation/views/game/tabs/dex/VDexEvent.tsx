@@ -7,6 +7,7 @@ import { cx } from '../../../../ui/cx';
 import Frame from '../../../../ui/Frame';
 import PageTitle from '../../../../ui/PageTitle';
 import PixelIcon from '../../../../ui/PixelIcon';
+import ProgressCount from '../../../../ui/ProgressCount';
 import ToggleChip from '../../../../ui/ToggleChip';
 import FishSprite from '../../../../ui/fish/FishSprite';
 import { DIM_CARD, RARITY_CARD, RarityDot } from '../../../../ui/fish/RarityTag';
@@ -30,10 +31,9 @@ export default function VDexEvent({
     <div>
       <div className="flex items-center justify-between gap-2 mb-2">
         <PageTitle>
-          이벤트 어종
-          {' '}
-          <span className={form === 'variant' ? 'text-mutation' : undefined}>
-            ({data.foundCount}/{data.totalCount})
+          이벤트 어종{' '}
+          <span className="text-text-dim">
+            (<ProgressCount current={data.foundCount} target={data.totalCount} tone={form === 'variant' ? 'mutation' : 'gold'} tight />)
           </span>
         </PageTitle>
         <ToggleChip

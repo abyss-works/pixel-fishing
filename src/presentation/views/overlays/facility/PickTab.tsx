@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import EmptyState from '../../../ui/EmptyState';
 import Note from '../../../ui/Note';
 import { cx } from '../../../ui/cx';
 import { CompareTable, FacilityTabBody } from './facilityParts';
@@ -33,7 +34,8 @@ export default function PickTab({ empty, table, compareHeads, compareRows, summa
 }) {
   const rows = toSummaryRows(summary);
   return (
-    <FacilityTabBody list={empty ? <Note>가방이 비어 있어요.<br />어군을 찾아 낚시해 보세요.</Note> : table}
+    <FacilityTabBody
+      list={empty ? <EmptyState glyph="fish" className="flex-1" message={<>가방이 비어 있어요.<br />어군을 찾아 낚시해 보세요.</>} /> : table}
       detail={<CompareTable heads={compareHeads} rows={compareRows} />}
       foot={(
         <>

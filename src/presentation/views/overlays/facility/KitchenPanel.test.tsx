@@ -97,9 +97,9 @@ describe('부엌 창 틀과 대기열', () => {
     const rows = within(drawer).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText('조리 중')).toBeInTheDocument();
-    expect(within(rows[0]).getByText('1/3')).toBeInTheDocument();
+    expect(rows[0].querySelector('[data-progress-count]')).toHaveTextContent('1/3');
     expect(within(rows[1]).getByText('대기 1')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('0/2')).toBeInTheDocument();
+    expect(rows[1].querySelector('[data-progress-count]')).toHaveTextContent('0/2');
 
     // 바깥 취소 버튼 라벨은 반드시 짧은 '취소'만 적는다
     const cancelBtn = within(rows[0]).getByRole('button', { name: '취소' });

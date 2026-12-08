@@ -15,10 +15,11 @@ import type { GameAction } from '../../../../../game/rules/actions';
 import { when } from '../../../../../shared/lib/when';
 import type { DispatchResult, MaybePromise } from '../../../../../features/gameplay/service/types';
 import { cx } from '../../../../ui/cx';
-import Note from '../../../../ui/Note';
 import ConfirmDialog from '../../../../ui/ConfirmDialog';
+import EmptyState from '../../../../ui/EmptyState';
 import FishSprite from '../../../../ui/fish/FishSprite';
 import PixelIcon from '../../../../ui/PixelIcon';
+import ProgressCount from '../../../../ui/ProgressCount';
 import Badge from '../../../../ui/Badge';
 import Button from '../../../../ui/Button';
 import IconButton from '../../../../ui/IconButton';
@@ -83,7 +84,7 @@ function ArtifactSection({ game, dispatch, setToast }: {
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2 mb-1">
         <PageTitle>
-          유물 <span className="pf-accent">{ownedCount}/{ARTIFACTS.length}</span>
+          유물 <ProgressCount current={ownedCount} target={ARTIFACTS.length} tight />
         </PageTitle>
         <ToggleChip
           size="sm"
@@ -95,7 +96,16 @@ function ArtifactSection({ game, dispatch, setToast }: {
         </ToggleChip>
       </div>
       {shown.length === 0 ? (
-        <Note>아직 유물이 없어요.<br /><HighlightRarityText text="네임드를 토벌하고 받은 교환 재료를 수배판의 유물 탭에서 유물로 바꿔 보세요." /></Note>
+        <EmptyState
+          glyph="gem"
+          className="p-4"
+          message={(
+            <>
+              아직 유물이 없어요.<br />
+              <HighlightRarityText text="네임드를 토벌하고 받은 교환 재료를 수배판의 유물 탭에서 유물로 바꿔 보세요." />
+            </>
+          )}
+        />
       ) : (
         <Inset divided>
           {shown.map(({ artifact: a, owned, zoneName }) => {
@@ -161,7 +171,7 @@ function ExhibitShelf({ exhibit, onWithdraw }: {
   return (
     <div className="mb-2">
       <Subheading>
-        전시대 <span className="pf-accent">{shown}/{EXHIBIT_SLOTS}</span>
+        전시대 <ProgressCount current={shown} target={EXHIBIT_SLOTS} tight />
       </Subheading>
       <Inset divided>
         {slots.map((inst, i) => {
@@ -398,7 +408,11 @@ export default function BagTab({ game, accountState = 'account', sellBonus, bagB
           {layout === 'cards' ? (
             <BagCards bag={game.bag} game={game} />
           ) : rows.length === 0 ? (
-            <Note>가방이 비어 있어요.<br />어군을 찾아 낚시해 보세요.</Note>
+            <EmptyState
+              glyph="fish"
+              className="p-4"
+              message={<>가방이 비어 있어요.<br />어군을 찾아 낚시해 보세요.</>}
+            />
           ) : (
             <>
               <Inset divided>

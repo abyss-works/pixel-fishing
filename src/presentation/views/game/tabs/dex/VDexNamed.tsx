@@ -5,13 +5,14 @@ import { zoneById } from '../../../../../game/content/zones';
 import type { ZoneId } from '../../../../../game/content/zones';
 import { selectNamedDex } from '../../../../../features/dex/model/catalog';
 import { cx } from '../../../../ui/cx';
+import EmptyState from '../../../../ui/EmptyState';
 import Frame from '../../../../ui/Frame';
 import SubTabs from '../../../../ui/SubTabs';
 import FishSprite from '../../../../ui/fish/FishSprite';
 import { RARITY_CARD, DIM_CARD } from '../../../../ui/fish/RarityTag';
 import PageTitle from '../../../../ui/PageTitle';
 import PixelIcon from '../../../../ui/PixelIcon';
-import Note from '../../../../ui/Note';
+import ProgressCount from '../../../../ui/ProgressCount';
 import NamedDetail from './NamedDetail';
 
 // 도감 네임드 화면 — 네임드는 구역별 1칸. 수배가 없는 존(마을)은 서브탭에 두지 않는다.
@@ -29,7 +30,10 @@ export default function DexNamedView({ game, sub, onSub }: {
   return (
     <div>
       <PageTitle className="mb-1">
-        네임드 ({data.foundCount}/{data.totalCount})
+        네임드{' '}
+        <span className="text-text-dim">
+          (<ProgressCount current={data.foundCount} target={data.totalCount} tight />)
+        </span>
       </PageTitle>
       <SubTabs
         items={data.zones.map(({ id, foundCount, totalCount }) => ({
@@ -64,7 +68,7 @@ export default function DexNamedView({ game, sub, onSub }: {
           );
         })}
         {data.quests.length === 0 && (
-          <Note className="my-0">이 구역의 네임드는 아직 없어요.</Note>
+          <EmptyState glyph="target" className="p-4" message="이 구역의 네임드는 아직 없어요." />
         )}
       </div>
       {detail && <NamedDetail quest={detail} game={game} onClose={() => setDetail(null)} />}

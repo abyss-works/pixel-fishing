@@ -113,7 +113,10 @@ describe('BagTab - 유물 섹션 전체 목록·미보유·보유 중만 보기'
   it('기본 꺼짐 상태에서는 유물 10종 전체를 보이고 보유·미보유가 같은 틀에 이름(등급)·구역을 보이며 미보유도 눌러 상세 창을 연다', () => {
     setBagSection('artifacts');
     show(game({ artifacts: ['varuna-scale'] }));
-    expect(screen.getByRole('heading', { level: 3, name: /유물 1\/10/ })).toBeInTheDocument();
+    const artifactHeading = screen.getByRole('heading', { level: 3, name: /^유물/ });
+    expect(artifactHeading).toHaveTextContent('유물 1/10');
+    expect(artifactHeading.querySelector('[data-progress-current]')).toHaveClass('text-gold');
+    expect(artifactHeading.querySelector('[data-progress-target]')).toHaveClass('text-text-dim');
     expect(screen.getByRole('button', { name: '보유 중만 보기' })).toHaveAttribute('aria-pressed', 'false');
 
     // 보유 유물은 버튼(PressRow)으로 상세 창을 열고 32px 스프라이트·흰색 이름(등급색 괄호)·Lv.를 왼쪽에, 구역만 오른쪽에 보이며 바깥 행에는 로어가 보이지 않는다

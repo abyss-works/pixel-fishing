@@ -125,7 +125,8 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
       />,
     );
     const variantHeading = screen.getByRole('heading', { level: 3, name: /^일반 어종/ });
-    expect(within(variantHeading).getByText(/^\(\d+\/\d+\)$/)).toHaveClass('text-mutation');
+    expect(variantHeading.querySelector('[data-progress-current]')).toHaveClass('text-mutation');
+    expect(variantHeading.querySelector('[data-progress-target]')).toHaveClass('text-text-dim');
 
     const variantPondHeading = screen.getByRole('heading', { level: 5, name: /마을 연못/ });
     expect(variantPondHeading).toHaveTextContent(`0/${pondFish.length}`);
@@ -167,9 +168,11 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
       />,
     );
 
-    const normalEventHeading = screen.getByRole('heading', { level: 3, name: '이벤트 어종 (1/9)' });
-    expect(normalEventHeading).toBeInTheDocument();
-    expect(within(normalEventHeading).getByText('(1/9)')).not.toHaveClass('text-mutation');
+    const normalEventHeading = screen.getByRole('heading', { level: 3, name: /^이벤트 어종/ });
+    expect(normalEventHeading).toHaveTextContent('이벤트 어종 (1/9)');
+    expect(normalEventHeading.querySelector('[data-progress-current]')).toHaveClass('text-gold');
+    expect(normalEventHeading.querySelector('[data-progress-current]')).not.toHaveClass('text-mutation');
+    expect(normalEventHeading.querySelector('[data-progress-target]')).toHaveClass('text-text-dim');
     expect(screen.getByRole('button', { name: '돌연변이' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('4마리')).toBeInTheDocument();
 
@@ -184,8 +187,10 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
         onSub={vi.fn()}
       />,
     );
-    const variantEventHeading = screen.getByRole('heading', { level: 3, name: '이벤트 어종 (1/9)' });
-    expect(within(variantEventHeading).getByText('(1/9)')).toHaveClass('text-mutation');
+    const variantEventHeading = screen.getByRole('heading', { level: 3, name: /^이벤트 어종/ });
+    expect(variantEventHeading).toHaveTextContent('이벤트 어종 (1/9)');
+    expect(variantEventHeading.querySelector('[data-progress-current]')).toHaveClass('text-mutation');
+    expect(variantEventHeading.querySelector('[data-progress-target]')).toHaveClass('text-text-dim');
 
     fireEvent.click(screen.getByRole('button', { name: /거북복/ }));
     const dialog = screen.getByRole('dialog');

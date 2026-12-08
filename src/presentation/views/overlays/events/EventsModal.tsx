@@ -91,17 +91,16 @@ function PastEventCard({ item, onSelect }: { item: EventListItemView; onSelect: 
       onClick={onSelect}
       className="w-full p-3 mobile:p-2.5 flex items-center gap-3 text-left cursor-pointer min-h-[78px] mobile:min-h-[70px]"
     >
-      <div
-        className={cx(
-          'relative size-[42px] mobile:size-[38px] shrink-0 flex items-center justify-center bg-bg/60 border',
-          highlight ? 'border-gold-dark' : 'border-line-dim',
-        )}
+      <Inset
+        tone="deep"
+        border={highlight ? 'gold' : 'line-dim'}
+        className="relative size-[42px] mobile:size-[38px] shrink-0 flex items-center justify-center"
       >
         <PixelIcon glyph={item.glyph} size={20} className={highlight ? 'text-gold' : 'text-text-dim'} />
         {highlight && (
           <span className="absolute right-1 top-1 size-[7px] bg-danger" aria-hidden="true" data-alert="true" />
         )}
-      </div>
+      </Inset>
       <div className="flex flex-col gap-1 min-w-0 flex-1">
         <span className={cx('text-sm font-bold truncate', highlight ? 'text-text' : 'text-text-dim')}>
           {item.title}
