@@ -60,8 +60,8 @@ Additional targeted checks:
 
 ## Rule Precedence (3-Tier Summary)
 
-1. **Tier 1**: Repository mandatory contracts (`AGENTS.md`, `CONTRIBUTING.md`, `AI_POLICY.md`, `SECURITY.md`, `.github/pr-policy.json`, guard tests, CI gates)
-2. **Tier 2**: Repository procedures & built-in skills (`docs/principles/*`, `docs/specs/*`, `docs/workflows/*`, `.agents/skills/*`)
+1. **Tier 1**: Repository mandatory contracts (`CONTRIBUTING.md`, `AI_POLICY.md`, `SECURITY.md`, `AGENTS.md`, `docs/principles/*`, `docs/specs/*`, `.github/*`, `.githooks/*`, guard tests, CI gates)
+2. **Tier 2**: Repository workflows & built-in agent definitions (`docs/workflows/*`, `.agents/skills/*`, `.agents/agents/*`)
 3. **Tier 3**: Personal agent constitutions & local preferences
 
 Repository contracts always take precedence over personal preferences, and lower tiers may only strengthen safety (full contract in [AI_POLICY.md](./AI_POLICY.md)).
@@ -76,4 +76,4 @@ Repository contracts always take precedence over personal preferences, and lower
 | Product, architecture, UI, sprite, balance, and lore principles | `docs/principles/*` |
 | Feature and domain specifications | `docs/specs/*` |
 | Repository development, QA, and release workflows | `docs/workflows/*` |
-| Built-in repository agent skills | `.agents/skills/*` |
+| Built-in repository agent skills & definitions | `.agents/skills/*`, `.agents/agents/*` |

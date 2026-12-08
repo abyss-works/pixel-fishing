@@ -4,7 +4,7 @@ set -euo pipefail
 ZERO_SHA="0000000000000000000000000000000000000000"
 repo_root="$(git rev-parse --show-toplevel)"
 
-while read -r _local_ref local_oid remote_ref remote_oid; do
+while read -r local_ref local_oid remote_ref remote_oid; do
   if [ -z "${remote_ref:-}" ]; then
     continue
   fi
@@ -12,20 +12,40 @@ while read -r _local_ref local_oid remote_ref remote_oid; do
     echo "pre-push: dev·main 직접 푸시는 금지되어 있습니다. 작업 브랜치를 푸시한 뒤 GitHub PR을 생성해 주세요." >&2
     exit 1
   fi
+  case "$remote_ref" in
+    refs/tags/*)
+      continue
+      ;;
+  esac
   if [ "${local_oid}" = "${ZERO_SHA}" ]; then
     continue
   fi
 
   if [ "${remote_oid}" = "${ZERO_SHA}" ]; then
-    if git rev-parse --verify origin/dev >/dev/null 2>&1; then
-      base_oid="$(git merge-base origin/dev "${local_oid}")"
-    elif git rev-parse --verify origin/main >/dev/null 2>&1; then
-      base_oid="$(git merge-base origin/main "${local_oid}")"
-    elif git rev-parse --verify "${local_oid}~1" >/dev/null 2>&1; then
-      base_oid="${local_oid}~1"
-    else
-      continue
-    fi
+    case "${local_ref}" in
+      refs/heads/hotfix/*)
+        if git rev-parse --verify origin/main >/dev/null 2>&1; then
+          base_oid="$(git merge-base origin/main "${local_oid}")"
+        elif git rev-parse --verify origin/dev >/dev/null 2>&1; then
+          base_oid="$(git merge-base origin/dev "${local_oid}")"
+        elif git rev-parse --verify "${local_oid}~1" >/dev/null 2>&1; then
+          base_oid="${local_oid}~1"
+        else
+          continue
+        fi
+        ;;
+      *)
+        if git rev-parse --verify origin/dev >/dev/null 2>&1; then
+          base_oid="$(git merge-base origin/dev "${local_oid}")"
+        elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+          base_oid="$(git merge-base origin/main "${local_oid}")"
+        elif git rev-parse --verify "${local_oid}~1" >/dev/null 2>&1; then
+          base_oid="${local_oid}~1"
+        else
+          continue
+        fi
+        ;;
+    esac
   else
     base_oid="${remote_oid}"
   fi

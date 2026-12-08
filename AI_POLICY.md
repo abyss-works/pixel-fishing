@@ -4,16 +4,16 @@ This policy applies to all contributors (maintainers and pre-approved external c
 
 ## Mandatory Disclosure
 
-Every pull request must explicitly declare its AI assistance status:
+Every pull request must explicitly complete the `## AI 도구 사용 고지 / AI Assistance Disclosure` checkbox section in the pull request template (enforced by CI `pr-policy`):
 
 1. **When AI tools or LLMs were used** to generate, edit, or refactor any part of a pull request:
-   - Check the AI usage box in the pull request template (`## AI 도구 사용 고지 / AI Assistance Disclosure`) and name the tool/model used, **and/or**
-   - Include an `Assisted-by:` trailer in the relevant commit message(s):
+   - **Required (PR template)**: Check the AI usage box in the pull request template (`## AI 도구 사용 고지 / AI Assistance Disclosure`) and name the tool/model used.
+   - **Recommended (commit-level supplementary record)**: You may additionally include an `Assisted-by:` trailer in the relevant commit message(s) alongside the PR template disclosure:
      ```text
      Assisted-by: Tool or Model Name
      ```
 2. **When no AI tools were used (human-only contribution)**:
-   - Explicitly check the "No AI tools were used" checkbox in the pull request template.
+   - **Required (PR template)**: Explicitly check the "No AI tools were used" checkbox in the pull request template.
 
 ## Human Responsibility & Guard Integrity
 
@@ -31,11 +31,11 @@ Every pull request must explicitly declare its AI assistance status:
 When contributors use coding agents or automated assistants in this repository, instructions follow a strict 3-tier precedence hierarchy:
 
 1. **Tier 1 (Repository Mandatory Contracts, Highest Priority)**:
-   - Root governance documents (`AGENTS.md`, `CONTRIBUTING.md`, `AI_POLICY.md`, `SECURITY.md`), `.github/pr-policy.json`, automated guard tests, and CI verification gates.
-2. **Tier 2 (Repository Procedures & Built-in Skills)**:
-   - Repository principles (`docs/principles/*`), domain specifications (`docs/specs/*`), workflows (`docs/workflows/*`), and built-in skills (`.agents/skills/*`).
+   - Root policies (`CONTRIBUTING.md`, `AI_POLICY.md`, `SECURITY.md`, `AGENTS.md`), repository principles (`docs/principles/*`), domain specifications (`docs/specs/*`), GitHub policies & workflows (`.github/*`), Git hooks (`.githooks/*`), automated guard tests, and CI verification gates.
+2. **Tier 2 (Repository Workflows & Built-in Agent Definitions)**:
+   - Repository workflows (`docs/workflows/*`), built-in skills (`.agents/skills/*`), and built-in agent definitions (`.agents/agents/*`).
 3. **Tier 3 (Personal Agent Constitutions & Local Preferences)**:
-   - Individual developer prompt files, global user instructions, and IDE/agent runtime defaults.
+   - Contributor personal agent constitutions, global user instructions, and local IDE/agent runtime preferences.
 
 ### Three Precedence Principles
 

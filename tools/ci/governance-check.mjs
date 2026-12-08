@@ -10,15 +10,20 @@ export const BOUNDARY_RULES = [
   },
   {
     name: 'unix-home-path',
-    re: new RegExp(['/', 'home/', '[a-zA-Z0-9_-]+/'].join('')),
+    re: new RegExp(['/', 'home/', '[a-zA-Z0-9._-]+/'].join('')),
   },
   {
     name: 'macos-users-path',
-    re: new RegExp(['/', 'Users/', '[a-zA-Z0-9_-]+/'].join('')),
+    re: new RegExp(['/', 'Users/', '[a-zA-Z0-9._-]+/'].join('')),
   },
   {
     name: 'windows-users-path',
-    re: new RegExp(['[A-Za-z]:', '[\\\\/]', 'Users', '[\\\\/]', '[a-zA-Z0-9._-]+[\\\\/]'].join(''), 'i'),
+    re: new RegExp(
+      ['[A-Za-z]:', '[\\\\/]{1,2}', 'Users', '[\\\\/]{1,2}', '[a-zA-Z0-9._-]+[\\\\/]{1,2}'].join(
+        '',
+      ),
+      'i',
+    ),
   },
   {
     name: 'private-key',
@@ -48,6 +53,7 @@ export const BOUNDARY_RULES = [
 
 const ALLOWED_SUBJECT_PATTERNS = [
   /^(feat|fix|refactor|perf|test|docs|chore|ci|build|revert)(\([a-z0-9-]+\))?!?: .+/,
+  /^merge(\([a-z0-9-]+\))?: .+/,
   /^Merge /,
   /^Revert "/,
   /^v\d+\.\d+\.\d+$/,
@@ -68,8 +74,8 @@ export function checkCommitSubject(subject) {
   }
   const matchesAllowed = ALLOWED_SUBJECT_PATTERNS.some((pattern) => {
     if (!pattern.test(cleaned)) return false;
-    // Reject conventional subjects with trailing whitespace-only summary like "feat(ui): "
-    if (pattern === ALLOWED_SUBJECT_PATTERNS[0]) {
+    // Reject conventional/merge subjects with trailing whitespace-only summary like "feat(ui): " or "merge(away): "
+    if (pattern === ALLOWED_SUBJECT_PATTERNS[0] || pattern === ALLOWED_SUBJECT_PATTERNS[1]) {
       const colonIdx = cleaned.indexOf(': ');
       return colonIdx !== -1 && cleaned.slice(colonIdx + 2).trim().length > 0;
     }
@@ -80,7 +86,7 @@ export function checkCommitSubject(subject) {
     return {
       ok: false,
       reason:
-        'Commit subject must match `<type>(<scope>): <summary>` (or `Merge ...`, `Revert "..."`, `vX.Y.Z`).',
+        'Commit subject must match `<type>(<scope>): <summary>` (or `merge[(<scope>)]: ...`, `Merge ...`, `Revert "..."`, `vX.Y.Z`).',
     };
   }
   return { ok: true };
@@ -137,32 +143,47 @@ export function scanDiff(diffText) {
 }
 
 /**
- * Validates a full commit message (subject format + public-boundary rules),
- * ignoring git comment lines and diff content below scissor markers.
+ * Validates a full commit message (subject format + public-boundary rules).
+ * When `stripComments` is true (used only for the local `--commit-msg` hook),
+ * git editor comment lines and diff content below scissor markers are ignored.
+ * When `skipSubjectCheck` is true (used for 2+ parent merge commits in ranges),
+ * subject format validation is skipped while boundary scanning still runs on all lines.
  */
-export function checkCommitMessage(rawMessage, label = 'commit message') {
+export function checkCommitMessage(rawMessage, optionsOrLabel = {}) {
+  const options =
+    typeof optionsOrLabel === 'string' ? { label: optionsOrLabel } : (optionsOrLabel ?? {});
+  const {
+    label = 'commit message',
+    stripComments = false,
+    skipSubjectCheck = false,
+  } = options;
+
   const rawLines = String(rawMessage ?? '').split('\n');
   const activeLines = [];
   for (const rawLine of rawLines) {
     const line = rawLine.replace(/\r$/, '');
-    if (/^# -+ >8 -+$/.test(line)) {
-      break;
-    }
-    if (line.startsWith('#')) {
-      continue;
+    if (stripComments) {
+      if (/^# -+ >8 -+$/.test(line)) {
+        break;
+      }
+      if (line.startsWith('#')) {
+        continue;
+      }
     }
     activeLines.push(line);
   }
 
   const violations = [];
-  const firstNonEmpty = activeLines.find((line) => line.trim().length > 0) ?? '';
-  const subjectResult = checkCommitSubject(firstNonEmpty);
-  if (!subjectResult.ok) {
-    violations.push({
-      location: `${label} subject`,
-      rule: 'commit-subject',
-      detail: subjectResult.reason,
-    });
+  if (!skipSubjectCheck) {
+    const firstNonEmpty = activeLines.find((line) => line.trim().length > 0) ?? '';
+    const subjectResult = checkCommitSubject(firstNonEmpty);
+    if (!subjectResult.ok) {
+      violations.push({
+        location: `${label} subject`,
+        rule: 'commit-subject',
+        detail: subjectResult.reason,
+      });
+    }
   }
 
   violations.push(...scanLines(activeLines, label));
@@ -223,14 +244,22 @@ export function resolveRangeFromEnv(env) {
 
 function checkRange(logRange, diffRange) {
   const violations = [];
-  const rawLog = runGit(['log', '--format=%H%x1f%B%x1e', logRange]);
+  const rawLog = runGit(['log', '--format=%H%x1f%P%x1f%B%x1e', logRange]);
   const records = rawLog.split('\x1e').filter((entry) => entry.trim().length > 0);
 
   for (const record of records) {
-    const sepIdx = record.indexOf('\x1f');
-    const hash = sepIdx === -1 ? '<unknown>' : record.slice(0, sepIdx).trim().slice(0, 8);
-    const body = sepIdx === -1 ? record : record.slice(sepIdx + 1);
-    const msgResult = checkCommitMessage(body, `commit ${hash}`);
+    const firstSep = record.indexOf('\x1f');
+    const secondSep = firstSep === -1 ? -1 : record.indexOf('\x1f', firstSep + 1);
+    const hash = firstSep === -1 ? '<unknown>' : record.slice(0, firstSep).trim().slice(0, 8);
+    const parentsRaw =
+      firstSep === -1 || secondSep === -1 ? '' : record.slice(firstSep + 1, secondSep).trim();
+    const parentCount = parentsRaw ? parentsRaw.split(/\s+/).filter(Boolean).length : 0;
+    const body = secondSep === -1 ? record : record.slice(secondSep + 1);
+    const msgResult = checkCommitMessage(body, {
+      label: `commit ${hash}`,
+      stripComments: false,
+      skipSubjectCheck: parentCount >= 2,
+    });
     violations.push(...msgResult.violations);
   }
 
@@ -259,7 +288,10 @@ function main() {
       process.exit(1);
     }
     const rawMessage = readFileSync(msgPath, 'utf8');
-    violations = checkCommitMessage(rawMessage, 'commit message').violations;
+    violations = checkCommitMessage(rawMessage, {
+      label: 'commit message',
+      stripComments: true,
+    }).violations;
   } else if (argv.includes('--range')) {
     const idx = argv.indexOf('--range');
     const base = argv[idx + 1];

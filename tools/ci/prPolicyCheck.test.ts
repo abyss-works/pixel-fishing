@@ -59,6 +59,7 @@ describe('classifyPath', () => {
     expect(classifyPath('src/platform/adapters/auth.ts', policy)).toBe('red');
     expect(classifyPath('tools/ci/prPolicyCheck.test.ts', policy)).toBe('red');
     expect(classifyPath('tools/ci/governanceCheck.test.ts', policy)).toBe('red');
+    expect(classifyPath('tools/setup-hooks.mjs', policy)).toBe('red');
     expect(classifyPath('AGENTS.md', policy)).toBe('red');
     expect(classifyPath('CLAUDE.md', policy)).toBe('red');
     expect(classifyPath('CONTRIBUTING.md', policy)).toBe('red');
@@ -592,6 +593,60 @@ describe('checkPrBody', () => {
     });
     expect(boundaryRes.ok).toBe(false);
     expect(boundaryRes.errors.some((e: string) => e.includes('Public Boundary'))).toBe(true);
+  });
+
+  it('ignores ## headings inside multiline HTML comments before splitting sections', () => {
+    const commentedOutSections = [
+      '<!--',
+      '## 변경 요약 / Summary',
+      '- Fake summary inside comment',
+      '## 검증 실행 결과 / Local Verification',
+      '- [x] `pnpm test`',
+      '## AI 도구 사용 고지 / AI Assistance Disclosure',
+      '- [x] Fake AI check inside comment',
+      '## 공개 경계 점검 / Public Boundary Check',
+      '- [x] Fake boundary check inside comment',
+      '-->',
+      '',
+      '## 변경 요약 / Summary',
+      '',
+      '- Real summary',
+    ].join('\n');
+
+    const commentedResult = checkPrBody(commentedOutSections, {
+      baseRef: 'dev',
+      headRef: 'feat/comment-test',
+      isExternal: false,
+      author: 'wsk0715',
+    });
+    expect(commentedResult.ok).toBe(false);
+    expect(commentedResult.errors.some((e: string) => e.includes('AI'))).toBe(true);
+    expect(commentedResult.errors.some((e: string) => e.includes('Public Boundary'))).toBe(true);
+
+    const bodyWithCommentedHeadingInsideSection = [
+      '## 변경 요약 / Summary',
+      '<!--',
+      '## Ignored Fake Heading',
+      '-->',
+      '- Real summary after comment',
+      '',
+      '## 검증 실행 결과 / Local Verification',
+      '- [x] `pnpm test`',
+      '',
+      '## AI 도구 사용 고지 / AI Assistance Disclosure',
+      '- [x] AI 도구를 사용하지 않았습니다.',
+      '',
+      '## 공개 경계 점검 / Public Boundary Check',
+      '- [x] 비밀값·로컬 경로·비공개 메모가 포함되지 않았습니다.',
+    ].join('\n');
+
+    const validResult = checkPrBody(bodyWithCommentedHeadingInsideSection, {
+      baseRef: 'dev',
+      headRef: 'feat/comment-test',
+      isExternal: false,
+      author: 'wsk0715',
+    });
+    expect(validResult).toEqual({ ok: true, skipped: false, errors: [] });
   });
 
   it('integrates PR body validation into evaluatePrPolicy when prBody is provided', () => {

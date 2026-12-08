@@ -105,7 +105,7 @@ function stripHtmlComments(text) {
 
 function parseH2Sections(markdown) {
   const sections = [];
-  const lines = String(markdown ?? '').split('\n');
+  const lines = stripHtmlComments(markdown).split('\n');
   let inFence = false;
   let current = null;
 
@@ -131,7 +131,7 @@ function parseH2Sections(markdown) {
 
   return sections.map((s) => ({
     heading: s.heading,
-    body: stripHtmlComments(s.lines.join('\n')).trim(),
+    body: s.lines.join('\n').trim(),
   }));
 }
 
