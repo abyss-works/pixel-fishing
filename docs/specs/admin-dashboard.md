@@ -45,7 +45,7 @@
 | `v_admin_letters` | 편지 목록 — `letters`(계정이 있는 동안 보존) 최신순. is_admin 게이트 (0012) |
 | `v_events_recent` | 최신 80행 피드 |
 | `v_bounty_funnel_daily` | 일별 바운티 퍼널 — 네임드 수주·흔적 발급·결투 승패·토벌 보상·일반 수주·일반 의뢰 완료 (0017). 진행 탭 끝 "바운티 퍼널(최근 7일)" 섹션이 합계·흔적→결투 비율·승률·결투 없이 남은 흔적을 보인다 |
-| `fn_user_events(uid, limit)` | 유저 드릴다운 RPC(security definer, is_admin 내장, 행수 1~2000 클램프) — 파라미터화 |
+| `fn_user_events(uid, limit)` | 파라미터화된 유저 드릴다운 RPC(security definer, is_admin 내장, 행수 1~2000 클램프) |
 
 모든 뷰는 anon SELECT 회수 + authenticated 허용. 실제 방어선은 뷰 본문의
 `where public.is_admin()`이다(definer 우회는 postgres만 가능).

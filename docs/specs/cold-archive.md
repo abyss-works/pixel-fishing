@@ -89,7 +89,7 @@ where e.type = 'letter'
 - **동작**: 컷오프 = now − `ARCHIVE_CUTOFF_DAYS`(기본값은 1절). events, saves 순서로 실행한다.
   각 단계: 스캔(`events` R2 스테이징은 `type = 'letter'` 제외, 제외 후 남는 행이 0건이면 R2 업로드·manifest 없이 삭제만 진행) → 비식별화(`user_id` 및 `events.payload.adminId` 제거) → `/tmp`에 gzip 스테이징(메모리 적재 금지) → R2 업로드 → HEAD 검증 →
   manifest 업로드 → 검증 통과분만 DELETE(events는 id≤max·날짜 범위의 `letter` 포함 전체, saves는 id 청크).
-- **이식 원본**: `archive-to-r2.mjs` — 순위 선정·SigV4 서명·검증
+- **이식 원본**: 아카이브 배치 스크립트의 순위 선정·SigV4 서명·검증
   로직 그대로. CLI 요소(argv·.env 로더·exit)만 핸들러로 치환하고 Node `(req,res)` 시그니처를 쓴다.
 - **응답**: 200 `{ events: {rows, r2Key}, saves: {rows, r2Key} }`. 요청이 실패하면 `api/observability.ts`로
   Sentry 보고하고, CronJob은 실패한 Job을 최대 2회 다시 실행한다. 재시도까지 실패한 몫은 다음 날 실행이 회수한다.
@@ -112,7 +112,7 @@ where e.type = 'letter'
 
 - **단위(신규 테스트)**: 컷오프·saves 순위 선정·`letter` 제외 및 `user_id`·`payload.adminId` 비식별 제거 순수 함수 · CRON_SECRET 거부(401) ·
   letters 이중 쓰기 실패 500.
-- **서명(SigV4)**: 단위 동결 테스트를 두지 않는다 — 이식 원본(archive-to-r2.mjs) 라인 대조와
+- **서명(SigV4)**: 단위 동결 테스트를 두지 않는다 — 아카이브 배치 스크립트 기준 대조와
   스테이징 업로드 실증으로 검증하고, 회귀는 cron 실패(500+Sentry)로 즉시 표면화된다.
 - **스테이징**: `R2_PREFIX` 분리로 실행 1회 — 행수·manifest·삭제 카운트 일치, 관리자 뷰 rowcount.
 - **운영 첫 실행**: events 먼저 → 확인 → saves. DB 용량(대시보드)과 런타임 로그 확인.
