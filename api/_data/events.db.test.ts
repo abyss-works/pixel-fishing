@@ -13,6 +13,7 @@ import {
   createAdminEvent,
   deleteAdminEvent,
   deleteUserEventRows,
+  devManageEvent,
   endAdminEventNow,
   listAdminEvents,
   listEventDraws,
@@ -1504,5 +1505,253 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
     expect(guestSnap.trio).toBeNull();
     expect(guestSnap.championship).toBeNull();
     expect(guestSnap.draw).toBeNull();
+  });
+
+  it('개발 도구 삼총사(qa-trio) seedComplete 후 미종료 거부·end 복구·게스트 차단·50,000G 당첨 우편 발송·빈 설정 보강을 검증한다', async () => {
+    const member = await seedMember('삼총사샌드박스');
+    const guestUid = await seedUser(env.client, { uid: testUid(nextUid++), email: null });
+    const seedNow = '2031-07-01T05:00:00.000Z';
+    const endNow = '2031-07-01T05:01:00.000Z';
+
+    await env.client.query(`update public.live_events set active = false`);
+
+    try {
+      const seeded = await devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow);
+      expect(seeded.eventId).toBe('qa-trio');
+
+      // 실패/재시도 복구: 종료 전에는 개봉이 event-not-ended(HTTP 409)로 거부되고 스냅샷도 미준비다
+      const beforeEndSnap = await loadEventsSnapshot(database.db, member, false, seedNow);
+      expect(beforeEndSnap.trioById['qa-trio']).toMatchObject({
+        resultReady: false,
+        canReveal: false,
+      });
+      expect(await revealEventResult(database.db, member, false, 'qa-trio', seedNow)).toEqual({
+        ok: false,
+        reason: 'event-not-ended',
+      });
+
+      // end 호출 직후 별도 보상 설정 없이 개봉·당첨 우편 발송으로 정상 복구된다
+      const ended = await devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow);
+      expect(ended.eventId).toBe('qa-trio');
+
+      // 권한·게스트 거부: 익명 계정은 개봉 거부(account-only) 및 개인 스냅샷 비노출
+      expect(await revealEventResult(database.db, guestUid, true, 'qa-trio', endNow)).toEqual({
+        ok: false,
+        reason: 'account-only',
+      });
+      const guestSnap = await loadEventsSnapshot(database.db, guestUid, true, endNow);
+      expect(guestSnap.trioById).toEqual({});
+      expect(guestSnap.trio).toBeNull();
+
+      const snap = await loadEventsSnapshot(database.db, member, false, endNow);
+      const trioState = snap.trioById['qa-trio'];
+      expect(trioState).toBeDefined();
+      expect(trioState?.slots).toHaveLength(EVENT1_TRIO_TARGETS.length);
+      expect(trioState?.slots.every(s => s.completed)).toBe(true);
+      expect(trioState?.resultReady).toBe(true);
+      expect(trioState?.canReveal).toBe(true);
+
+      const revealed = await revealEventResult(database.db, member, false, 'qa-trio', endNow);
+      expect(revealed).toMatchObject({
+        ok: true,
+        notifyMail: true,
+        reveal: {
+          outcome: 'won',
+          rank: null,
+          reward: {
+            kind: 'gold',
+            id: null,
+            qty: 0,
+            gold: 50_000,
+          },
+        },
+      });
+      if (!revealed.ok) throw new Error('expected ok reveal');
+      expect(revealed.reveal.mailId).toBeGreaterThan(0);
+
+      const mailRes = await env.client.query<{ user_id: string; gold: string }>(
+        `select user_id::text as user_id, gold from public.mails where id = $1`,
+        [revealed.reveal.mailId],
+      );
+      expect(mailRes.rows).toHaveLength(1);
+      expect(mailRes.rows[0].user_id).toBe(member);
+      expect(Number(mailRes.rows[0].gold)).toBe(50_000);
+
+      // 기존에 drawPool 없이 생성된 활성 qa-trio에서도 seedComplete 시 기본 당첨 설정이 보강된다
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'clear', endNow);
+      await createAdminEvent(database.db, {
+        id: 'qa-trio',
+        kind: 'trio',
+        title: '[QA] 삼총사를 낚아라',
+        description: '기존 빈 설정',
+        startsAt: '2031-06-30T05:00:00.000Z',
+        endsAt: '2031-07-08T05:00:00.000Z',
+        active: true,
+        config: {},
+      });
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow);
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow);
+      const backfilledSnap = await loadEventsSnapshot(database.db, member, false, endNow);
+      expect(backfilledSnap.trioById['qa-trio']).toMatchObject({
+        resultReady: true,
+        canReveal: true,
+      });
+    } finally {
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'clear', endNow);
+    }
+  });
+
+  it('개발 도구 삼총사(qa-trio) 커스텀 drawPool 반복 시딩 보존과 동시 seedComplete·end 직렬 수렴을 검증한다', async () => {
+    const member = await seedMember('삼총사커스텀');
+    const seedNow = '2031-07-02T05:00:00.000Z';
+    const endNow = '2031-07-02T05:01:00.000Z';
+    const customPool = {
+      winnerCount: 2,
+      rewardKind: 'gold' as const,
+      rewardId: null,
+      rewardQty: 0,
+      gold: 123_456,
+    };
+
+    await env.client.query(`update public.live_events set active = false`);
+
+    try {
+      // 1) 커스텀 drawPool이 이미 설정된 활성 qa-trio에 seedComplete를 반복 호출해도 커스텀 설정이 유지된다
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'clear', seedNow);
+      await createAdminEvent(database.db, {
+        id: 'qa-trio',
+        kind: 'trio',
+        title: '[QA] 삼총사를 낚아라',
+        description: '커스텀 보상 설정',
+        startsAt: '2031-07-01T05:00:00.000Z',
+        endsAt: '2031-07-09T05:00:00.000Z',
+        active: true,
+        config: { drawPool: customPool },
+      });
+
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow);
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow);
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow);
+
+      const adminEvents = await listAdminEvents(database.db, endNow);
+      const qaRow = adminEvents.find(e => e.id === 'qa-trio');
+      expect(qaRow?.drawPool).toEqual(customPool);
+
+      const customReveal = await revealEventResult(database.db, member, false, 'qa-trio', endNow);
+      expect(customReveal).toMatchObject({
+        ok: true,
+        notifyMail: true,
+        reveal: {
+          outcome: 'won',
+          rank: null,
+          reward: { kind: 'gold', id: null, qty: 0, gold: 123_456 },
+        },
+      });
+      if (!customReveal.ok) throw new Error('expected custom reveal ok');
+      const customMail = await env.client.query<{ gold: string }>(
+        `select gold from public.mails where id = $1`,
+        [customReveal.reveal.mailId],
+      );
+      expect(Number(customMail.rows[0].gold)).toBe(123_456);
+
+      // 2) 동시성: 비존재 상태에서 다수 seedComplete 및 다수 end를 Promise.all로 동시 호출해도 손상 없이 직렬 수렴한다
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'clear', endNow);
+      const concurrentSeeds = await Promise.all([
+        devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow),
+        devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow),
+        devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow),
+        devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow),
+      ]);
+      for (const r of concurrentSeeds) expect(r.eventId).toBe('qa-trio');
+
+      const concurrentEnds = await Promise.all([
+        devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow),
+        devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow),
+        devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow),
+        devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow),
+      ]);
+      for (const r of concurrentEnds) expect(r.eventId).toBe('qa-trio');
+
+      const afterRaceAdmin = (await listAdminEvents(database.db, endNow)).find(e => e.id === 'qa-trio');
+      expect(afterRaceAdmin?.drawPool).toEqual({
+        winnerCount: 1,
+        rewardKind: 'gold',
+        rewardId: null,
+        rewardQty: 0,
+        gold: 50_000,
+      });
+
+      const afterRaceSnap = await loadEventsSnapshot(database.db, member, false, endNow);
+      expect(afterRaceSnap.trioById['qa-trio']).toMatchObject({
+        resultReady: true,
+        canReveal: true,
+      });
+      const raceReveal = await revealEventResult(database.db, member, false, 'qa-trio', endNow);
+      expect(raceReveal).toMatchObject({
+        ok: true,
+        reveal: { outcome: 'won', reward: { kind: 'gold', id: null, qty: 0, gold: 50_000 } },
+      });
+    } finally {
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'clear', endNow);
+    }
+  });
+
+  it('개발 도구 삼총사(qa-trio) 다수 참여자(200명) 규모에서 seedComplete·end·개봉이 1,000ms 내에 완료된다', async () => {
+    const member = await seedMember('삼총사성능');
+    const seedNow = '2031-07-03T05:00:00.000Z';
+    const endNow = '2031-07-03T05:01:00.000Z';
+    const bulkCount = 200;
+    const bulkIds: string[] = [];
+    for (let i = 0; i < bulkCount; i++) {
+      bulkIds.push(testUid(nextUid++));
+    }
+
+    await env.client.query(`update public.live_events set active = false`);
+
+    try {
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'create', seedNow);
+      await env.client.query(
+        `insert into auth.users (id, email, is_anonymous)
+         select id, 'qa-trio-scale-' || row_number() over () || '@example.test', false
+         from unnest($1::uuid[]) as id`,
+        [bulkIds],
+      );
+      await env.client.query(
+        `insert into public.saves_current (user_id, data, restricted)
+         select id, '{}'::jsonb, false
+         from unnest($1::uuid[]) as id`,
+        [bulkIds],
+      );
+      const bulkAtMs = Date.parse(seedNow) - 5_000;
+      const bulkCounts = Object.fromEntries(
+        EVENT1_TRIO_TARGETS.flatMap(t => [
+          [`${t.fishId}:${t.form}`, 1],
+          [`${t.fishId}:${t.form}:at`, bulkAtMs],
+        ]),
+      );
+      await env.client.query(
+        `insert into public.event_trio_progress (event_id, user_id, counts, completed_at, updated_at)
+         select 'qa-trio', id, $2::jsonb, $3::timestamptz, $3::timestamptz
+         from unnest($1::uuid[]) as id`,
+        [bulkIds, JSON.stringify(bulkCounts), new Date(bulkAtMs).toISOString()],
+      );
+
+      const t0 = performance.now();
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow);
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow);
+      const revealed = await revealEventResult(database.db, member, false, 'qa-trio', endNow);
+      const elapsedMs = performance.now() - t0;
+
+      expect(revealed.ok).toBe(true);
+      if (revealed.ok) {
+        expect(['won', 'missed']).toContain(revealed.reveal.outcome);
+      }
+      expect(elapsedMs).toBeLessThan(1_000);
+
+      const snap = await loadEventsSnapshot(database.db, member, false, endNow);
+      expect(snap.trioById['qa-trio']?.eligibleCount).toBe(bulkCount + 1);
+    } finally {
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'clear', endNow);
+    }
   });
 });
