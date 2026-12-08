@@ -1072,11 +1072,41 @@ export type LiveEventKind = 'trio' | 'championship' | 'draw';
 
 export type EventDrawRewardKind = 'none' | 'gold' | 'item' | 'hat' | 'costume' | 'boatSkin';
 
+/** 라이브 이벤트 직접 뽑기 당첨 정원 및 6종 인게임 보상 설정 */
+export interface LiveEventDrawPoolConfig {
+  winnerCount: number;
+  rewardKind: EventDrawRewardKind;
+  rewardId: string | null;
+  rewardQty: number;
+  gold: number;
+  mailTitle?: string | null;
+  mailBody?: string | null;
+}
+
+/** 라이브 이벤트 계정별 결과 개봉 판정 */
+export type EventRevealOutcome = 'won' | 'missed' | 'ranked';
+
 export interface EventMyDrawReward {
   readonly kind: EventDrawRewardKind;
   readonly id: string | null;
   readonly qty: number;
   readonly gold: number;
+}
+
+/** 라이브 이벤트 계정별 개인 결과 개봉 기록 */
+export interface EventPersonalReveal {
+  outcome: EventRevealOutcome;
+  rank: number | null;
+  reward: EventMyDrawReward | null;
+  mailId: number | null;
+  revealedAt: string;
+}
+
+/** 라이브 이벤트 결과 개봉 응답(본인 결과와 최신 스냅샷) */
+export interface EventRevealResponse {
+  eventId: string;
+  reveal: EventPersonalReveal;
+  snapshot: EventsSnapshot;
 }
 
 export interface LiveEventSummary {
@@ -1122,6 +1152,14 @@ export interface EventTrioState {
   drawnAt?: string | null;
   /** 공개 당첨자 목록 — 서버가 항상 채워 돌려준다 */
   winners?: EventPublicWinner[];
+  /** 종료 후 결과 확인 준비 여부 */
+  resultReady?: boolean;
+  /** 본인이 결과를 개봉할 수 있는지 여부 */
+  canReveal?: boolean;
+  /** 본인의 결과 개봉 기록(미개봉이면 null) */
+  reveal?: EventPersonalReveal | null;
+  /** 기존 사전 추첨 및 우편 발송 완료 레거시 회차 여부 */
+  legacyPreDrawn?: boolean;
 }
 
 export interface EventLeaderboardRow {
@@ -1147,6 +1185,14 @@ export interface EventChampionshipState {
   rank: number | null;
   readonly participantCount: number;
   top: readonly EventLeaderboardRow[];
+  /** 종료 후 결과 확인 준비 여부 */
+  resultReady?: boolean;
+  /** 본인이 결과를 개봉할 수 있는지 여부 */
+  canReveal?: boolean;
+  /** 본인의 결과 개봉 기록(미개봉이면 null) */
+  reveal?: EventPersonalReveal | null;
+  /** 기존 사전 추첨 및 우편 발송 완료 레거시 회차 여부 */
+  legacyPreDrawn?: boolean;
 }
 
 export interface EventLuckDayStamp {
@@ -1206,6 +1252,14 @@ export interface EventDrawState {
   /** 본인 당첨 보상 수령 시각(ISO) — 서버가 항상 채워 돌려준다 */
   claimedAt?: string | null;
   readonly myDrawReward: EventMyDrawReward | null;
+  /** 종료 후 결과 확인 준비 여부 */
+  resultReady?: boolean;
+  /** 본인이 결과를 개봉할 수 있는지 여부 */
+  canReveal?: boolean;
+  /** 본인의 결과 개봉 기록(미개봉이면 null) */
+  reveal?: EventPersonalReveal | null;
+  /** 기존 사전 추첨 및 우편 발송 완료 레거시 회차 여부 */
+  legacyPreDrawn?: boolean;
 }
 
 export interface EventDexAppearance {
@@ -1233,9 +1287,54 @@ export interface EventsSnapshot {
   readonly eventDex: EventDexSnapshot;
 }
 
+/** 관리자 라이브 이벤트 실시간 당첨 배출·개봉 현황 요약 */
+export interface AdminLiveEventEmissionSummary {
+  emittedCount: number;
+  targetCount: number | null;
+  revealedCount: number;
+  eligibleCount: number;
+  expired: boolean;
+  legacyPreDrawn: boolean;
+}
+
+/** 종료된 선수권 대회 1-3위 입상자 행 */
+export interface AdminChampionshipPodiumWinner {
+  rank: 1 | 2 | 3;
+  userId: string;
+  nickname: string;
+  score: number;
+}
+
 export interface AdminLiveEventRow extends LiveEventSummary {
   createdAt: string;
   updatedAt: string;
+  drawPool?: LiveEventDrawPoolConfig | null;
+  emission?: AdminLiveEventEmissionSummary;
+}
+
+export interface AdminLiveEventCreateRequest {
+  op: 'create';
+  id: string;
+  kind: LiveEventKind;
+  title: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  active?: boolean;
+  config?: Record<string, unknown>;
+  drawPool?: LiveEventDrawPoolConfig | null;
+}
+
+export interface AdminLiveEventUpdateRequest {
+  op: 'update';
+  id: string;
+  title: string;
+  description: string;
+  startsAt: string;
+  endsAt: string;
+  active: boolean;
+  config: Record<string, unknown>;
+  drawPool?: LiveEventDrawPoolConfig | null;
 }
 
 export interface AdminLiveEventDrawRequest {
@@ -1252,27 +1351,8 @@ export interface AdminLiveEventDrawRequest {
 }
 
 export type AdminLiveEventRequest =
-  | {
-    op: 'create';
-    id: string;
-    kind: LiveEventKind;
-    title: string;
-    description: string;
-    startsAt: string;
-    endsAt: string;
-    active?: boolean;
-    config?: Record<string, unknown>;
-  }
-  | {
-    op: 'update';
-    id: string;
-    title: string;
-    description: string;
-    startsAt: string;
-    endsAt: string;
-    active: boolean;
-    config: Record<string, unknown>;
-  }
+  | AdminLiveEventCreateRequest
+  | AdminLiveEventUpdateRequest
   | { op: 'end'; id: string }
   | { op: 'delete'; id: string }
   | AdminLiveEventDrawRequest;
@@ -1290,6 +1370,13 @@ export interface AdminEventDrawRow {
   seed: string;
   drawnBy: string | null;
   createdAt: string;
+}
+
+/** 관리자 라이브 이벤트 당첨 배출 목록과 현황 요약·입상자 응답 */
+export interface AdminLiveEventDrawsResponse {
+  draws: AdminEventDrawRow[];
+  emission?: AdminLiveEventEmissionSummary;
+  podiumWinners?: readonly AdminChampionshipPodiumWinner[];
 }
 
 export interface AdminEventDrawOutcome {

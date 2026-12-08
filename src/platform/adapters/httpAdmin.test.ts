@@ -162,6 +162,25 @@ describe('HttpAdmin', () => {
       event: { id: 'ev-1' }, seed: 's1', eligibleCount: 5, draws: [],
     });
     expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({ op: 'draw', eventId: 'ev-1', count: 3, rewardKind: 'costume', rewardId: 'angler-champion', seed: 's1' }));
+    const drawPool = { winnerCount: 3, rewardKind: 'gold' as const, rewardId: null, rewardQty: 0, gold: 5000, mailTitle: '당첨 안내', mailBody: '축하해요' };
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'ev-trio-2', drawPool }), { status: 200 }));
+    await expect(admin.writeEvent({
+      op: 'create', id: 'ev-trio-2', kind: 'trio', title: '삼총사', description: '설명',
+      startsAt: '2030-03-01T00:00:00.000Z', endsAt: '2030-03-05T00:00:00.000Z', drawPool,
+    })).resolves.toEqual({ id: 'ev-trio-2', drawPool });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({
+      op: 'create', id: 'ev-trio-2', kind: 'trio', title: '삼총사', description: '설명',
+      startsAt: '2030-03-01T00:00:00.000Z', endsAt: '2030-03-05T00:00:00.000Z', drawPool,
+    }));
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'ev-trio-2', drawPool }), { status: 200 }));
+    await expect(admin.writeEvent({
+      op: 'update', id: 'ev-trio-2', title: '삼총사', description: '수정',
+      startsAt: '2030-03-01T00:00:00.000Z', endsAt: '2030-03-05T00:00:00.000Z', active: true, config: {}, drawPool,
+    })).resolves.toEqual({ id: 'ev-trio-2', drawPool });
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({
+      op: 'update', id: 'ev-trio-2', title: '삼총사', description: '수정',
+      startsAt: '2030-03-01T00:00:00.000Z', endsAt: '2030-03-05T00:00:00.000Z', active: true, config: {}, drawPool,
+    }));
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'championship-overlap' }), { status: 409 }));
     await expect(admin.writeEvent({
       op: 'create', id: 'ev-c2', kind: 'championship', title: '대회', description: '',

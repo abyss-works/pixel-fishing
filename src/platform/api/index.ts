@@ -30,7 +30,7 @@ export type { LiveConnection };
 
 export { when } from '../../shared/lib/when';
 export { readBounty, kstDay, gameDay } from '../adapters/bounty';
-export { readEvents } from '../adapters/events';
+export { readEvents, revealEventResult } from '../adapters/events';
 export { readFortuneHistory } from '../adapters/fortune';
 export { readRanking } from '../adapters/ranking';
 export { readMails, markMailRead } from '../adapters/mailbox';
@@ -68,7 +68,7 @@ export type {
   AdminLive, AdminLiveConnection, AdminDailyStatsRow, AdminSessionRow, AdminSpamFlagRow, AdminEventRow, AdminLetterRow, AdminChangelogRow, AdminChatReportRow, AdminNoticeRow, AdminNoticeRequest, AdminNoticeMutationResult, BalanceLive,
   AdminSentMailRow, AdminMailRequest, AdminMailPlan,
   SoundSettings,
-  LiveEventKind, EventDrawRewardKind, EventMyDrawReward, LiveEventSummary, EventPublicWinner, EventTrioSlotStatus, EventTrioState, EventLeaderboardRow, EventChampionshipState, EventLuckDayStamp, EventDrawDayBoard, EventDrawDayBoardRow, EventDrawDayBoardMy, EventDrawState, EventDexAppearance, EventDexSnapshot, EventsSnapshot,
-  AdminLiveEventRow, AdminLiveEventDrawRequest, AdminLiveEventRequest, AdminEventDrawRow, AdminEventDrawOutcome, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult,
+  LiveEventKind, EventDrawRewardKind, LiveEventDrawPoolConfig, EventRevealOutcome, EventMyDrawReward, EventPersonalReveal, EventRevealResponse, LiveEventSummary, EventPublicWinner, EventTrioSlotStatus, EventTrioState, EventLeaderboardRow, EventChampionshipState, EventLuckDayStamp, EventDrawDayBoard, EventDrawDayBoardRow, EventDrawDayBoardMy, EventDrawState, EventDexAppearance, EventDexSnapshot, EventsSnapshot,
+  AdminLiveEventEmissionSummary, AdminChampionshipPodiumWinner, AdminLiveEventRow, AdminLiveEventCreateRequest, AdminLiveEventUpdateRequest, AdminLiveEventDrawRequest, AdminLiveEventRequest, AdminEventDrawRow, AdminLiveEventDrawsResponse, AdminEventDrawOutcome, AdminCouponRow, AdminCouponRequest, AdminCouponMutationResult,
   AdminIntegrityStageAccount, AdminIntegrityStageSummary, AdminIntegrityEventRow, AdminIntegrityMetricsCohort, AdminIntegrityMetrics,
 } from './types';
