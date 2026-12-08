@@ -13,6 +13,7 @@ import {
   createAdminEvent,
   deleteAdminEvent,
   deleteUserEventRows,
+  devManageEvent,
   endAdminEventNow,
   listAdminEvents,
   listEventDraws,
@@ -1504,5 +1505,77 @@ describe('live_events CRUD 및 진행·순위·추첨', () => {
     expect(guestSnap.trio).toBeNull();
     expect(guestSnap.championship).toBeNull();
     expect(guestSnap.draw).toBeNull();
+  });
+
+  it('개발 도구 삼총사(qa-trio) seedComplete 후 end 직후 별도 보상 설정 없이 개봉·50,000G 당첨 우편 발송까지 완료된다', async () => {
+    const member = await seedMember('삼총사샌드박스');
+    const seedNow = '2031-07-01T05:00:00.000Z';
+    const endNow = '2031-07-01T05:01:00.000Z';
+
+    await env.client.query(`update public.live_events set active = false`);
+
+    try {
+      const seeded = await devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow);
+      expect(seeded.eventId).toBe('qa-trio');
+
+      const ended = await devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow);
+      expect(ended.eventId).toBe('qa-trio');
+
+      const snap = await loadEventsSnapshot(database.db, member, false, endNow);
+      const trioState = snap.trioById['qa-trio'];
+      expect(trioState).toBeDefined();
+      expect(trioState?.slots).toHaveLength(EVENT1_TRIO_TARGETS.length);
+      expect(trioState?.slots.every(s => s.completed)).toBe(true);
+      expect(trioState?.resultReady).toBe(true);
+      expect(trioState?.canReveal).toBe(true);
+
+      const revealed = await revealEventResult(database.db, member, false, 'qa-trio', endNow);
+      expect(revealed).toMatchObject({
+        ok: true,
+        notifyMail: true,
+        reveal: {
+          outcome: 'won',
+          rank: null,
+          reward: {
+            kind: 'gold',
+            id: null,
+            qty: 0,
+            gold: 50_000,
+          },
+        },
+      });
+      if (!revealed.ok) throw new Error('expected ok reveal');
+      expect(revealed.reveal.mailId).toBeGreaterThan(0);
+
+      const mailRes = await env.client.query<{ user_id: string; gold: string }>(
+        `select user_id::text as user_id, gold from public.mails where id = $1`,
+        [revealed.reveal.mailId],
+      );
+      expect(mailRes.rows).toHaveLength(1);
+      expect(mailRes.rows[0].user_id).toBe(member);
+      expect(Number(mailRes.rows[0].gold)).toBe(50_000);
+
+      // 기존에 drawPool 없이 생성된 활성 qa-trio에서도 seedComplete 시 기본 당첨 설정이 보강된다
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'clear', endNow);
+      await createAdminEvent(database.db, {
+        id: 'qa-trio',
+        kind: 'trio',
+        title: '[QA] 삼총사를 낚아라',
+        description: '기존 빈 설정',
+        startsAt: '2031-06-30T05:00:00.000Z',
+        endsAt: '2031-07-08T05:00:00.000Z',
+        active: true,
+        config: {},
+      });
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'seedComplete', seedNow);
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'end', endNow);
+      const backfilledSnap = await loadEventsSnapshot(database.db, member, false, endNow);
+      expect(backfilledSnap.trioById['qa-trio']).toMatchObject({
+        resultReady: true,
+        canReveal: true,
+      });
+    } finally {
+      await devManageEvent(database.withTransaction, member, [], 'trio', 'clear', endNow);
+    }
   });
 });

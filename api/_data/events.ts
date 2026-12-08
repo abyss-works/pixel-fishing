@@ -2645,6 +2645,13 @@ const DEV_EVENT_META: Readonly<Record<LiveEventKind, { id: string; title: string
 
 const DEV_CHAMP_DUMMY_SCORES = [4_200, 2_800, 1_900, 950, 450] as const;
 const DEV_DRAW_START_ISO = '2000-01-01T00:00:00.000Z';
+const DEV_TRIO_DRAW_POOL: LiveEventDrawPoolConfig = {
+  winnerCount: 1,
+  rewardKind: 'gold',
+  rewardId: null,
+  rewardQty: 0,
+  gold: 50_000,
+};
 
 async function clearQaEventRecords(tx: Executor, qaId: string): Promise<void> {
   await tx.execute(sql`delete from public.event_reveals where event_id = ${qaId}`);
@@ -2661,7 +2668,11 @@ async function upsertDevEvent(tx: Executor, kind: LiveEventKind, nowISO: string)
   const nowMs = Date.parse(nowISO);
   const startsAt = kind === 'draw' ? DEV_DRAW_START_ISO : new Date(nowMs - DAY_MS).toISOString();
   const endsAt = new Date(nowMs + (kind === 'draw' ? 2 * DAY_MS : 7 * DAY_MS)).toISOString();
-  const config = kind === 'draw' ? { days: [...DEV_DRAW_EVENT_DAYS] } : {};
+  const config = kind === 'draw'
+    ? { days: [...DEV_DRAW_EVENT_DAYS] }
+    : kind === 'trio'
+      ? { drawPool: DEV_TRIO_DRAW_POOL }
+      : {};
   const { rows } = await tx.execute<RawLiveEventRow>(sql`
     insert into public.live_events (id, kind, title, description, starts_at, ends_at, active, config, created_at, updated_at)
     values (
@@ -2812,6 +2823,16 @@ export async function devManageEvent(
             returning ${EVENT_COLS}`);
           activeSummary = toSummaryAt(updatedRows[0], nowMs);
         }
+      } else if (kind === 'trio' && extractDrawPool(activeSummary.config) === null) {
+        const nextConfig = { ...activeSummary.config, drawPool: DEV_TRIO_DRAW_POOL };
+        const { rows: updatedRows } = await tx.execute<RawLiveEventRow>(sql`
+          update public.live_events
+          set
+            config = ${JSON.stringify(nextConfig)}::jsonb,
+            updated_at = ${at(nowISO)}
+          where id = ${qaId} and kind = ${kind}
+          returning ${EVENT_COLS}`);
+        activeSummary = toSummaryAt(updatedRows[0], nowMs);
       }
       await tx.execute(sql`delete from public.event_reveals where event_id = ${qaId}`);
       await tx.execute(sql`delete from public.event_draws where event_id = ${qaId}`);
