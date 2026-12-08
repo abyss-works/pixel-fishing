@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { BountyCatalogItem } from '../../../../../features/admin/model/contentCatalog';
 import Badge from '../../../../ui/Badge';
 import DataTable from '../../../../ui/DataTable';
+import EmptyState from '../../../../ui/EmptyState';
 import KpiTile from '../../../../ui/KpiTile';
-import Note from '../../../../ui/Note';
 import PillButton from '../../../../ui/PillButton';
 import TableBox from '../../../../ui/TableBox';
 import { fmtGold, fmtNum } from '../../../../ui/format';
@@ -37,7 +37,7 @@ export default function BountyCatalogSection({ items }: { items: readonly Bounty
       </div>
 
       {visible.length === 0 ? (
-        <Note className="my-0">조건에 맞는 현상금 의뢰가 없어요.</Note>
+        <EmptyState message="조건에 맞는 현상금 의뢰가 없어요." />
       ) : (
         <TableBox className="max-h-[600px] p-2">
           <DataTable>

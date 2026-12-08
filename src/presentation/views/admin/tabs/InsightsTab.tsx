@@ -1,5 +1,6 @@
 // 지표·밸런스 탭 — 경제·진행, 활동·리텐션, 밸런스 시뮬 세 구역을 한 탭에 모으고 요약/상세 모드를 전파한다.
 import { useState } from 'react';
+import Badge from '../../../ui/Badge';
 import { useAdminAuth } from '../../../../features/admin/service/accessContext';
 import { AdminSubnavExtra } from '../layout';
 import type { InsightsSection } from '../routes';
@@ -31,9 +32,9 @@ export default function InsightsTab({ section }: {
       )}
       {section === 'economy' && (
         <AdminSubnavExtra>
-          <span className="border border-line px-2 py-1 text-2xs text-text-dim">
+          <Badge size="xs" tone="dim">
             최근 7일(이벤트 보관 한도)
-          </span>
+          </Badge>
         </AdminSubnavExtra>
       )}
       {section === 'economy' && (

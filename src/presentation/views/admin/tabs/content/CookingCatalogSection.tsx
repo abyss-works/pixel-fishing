@@ -2,6 +2,7 @@ import type { CookingCatalog, RecipeCatalogItem } from '../../../../../features/
 import Badge from '../../../../ui/Badge';
 import ColorSwatch from '../../../../ui/ColorSwatch';
 import DataTable from '../../../../ui/DataTable';
+import EmptyState from '../../../../ui/EmptyState';
 import Inset from '../../../../ui/Inset';
 import ItemSprite from '../../../../ui/ItemSprite';
 import LoreParagraph from '../../../../ui/LoreParagraph';
@@ -26,7 +27,7 @@ export default function CookingCatalogSection({
 
       <div className="flex flex-col gap-1.5">
         <Subheading>생명의 기운 ({cooking.energies.length}종)</Subheading>
-        <Inset className="grid grid-cols-1 divide-y divide-line md:grid-cols-4 md:divide-x md:divide-y-0">
+        <Inset className="grid grid-cols-4 divide-x divide-line mobile:grid-cols-1 mobile:divide-x-0 mobile:divide-y">
           {cooking.energies.map(e => (
             <div key={e.id} className="flex flex-col gap-1 p-3">
               <div className="flex items-center gap-2">
@@ -45,7 +46,7 @@ export default function CookingCatalogSection({
       <div className="flex flex-col gap-1.5">
         <Subheading>요리 레시피 ({recipes.length}종이며 도시락 {cooking.lunchCount}종 및 미끼 {cooking.baitCount}종)</Subheading>
         {recipes.length === 0 ? (
-          <Note className="my-0">조건에 맞는 요리가 없어요.</Note>
+          <EmptyState message="조건에 맞는 요리가 없어요." />
         ) : (
           <TableBox className="p-2">
             <DataTable>

@@ -3,6 +3,7 @@
 import { SPOTS } from '../../../../game/content/spots';
 import { boatNameOf } from '../../../../game/rules/logic';
 import { BALANCE_LIVE_DAYS, useBalanceLive } from '../../../../features/admin/service/useBalanceLive';
+import Badge from '../../../ui/Badge';
 import DataTable from '../../../ui/DataTable';
 import KeyValueRow from '../../../ui/KeyValueRow';
 import { fmtGold, fmtNum } from '../../../ui/format';
@@ -122,13 +123,14 @@ export default function BalanceLiveSection({ granted, mode = 'detail' }: {
           <KeyValueRow label="연타 사용자" value={`${fmtNum(data.anomalies.fastUsers)}명`} />
           <KeyValueRow label="PERFECT 비율" value={pct(data.anomalies.perfectPct)} />
           <KeyValueRow
+            wrap
             label="명성 게이트 정체"
             value={data.fameGateStuck.length === 0 ? '없음' : (
               <span className="flex flex-wrap justify-end gap-1">
                 {data.fameGateStuck.map(r => (
-                  <span key={r.nextBoat} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
+                  <Badge key={r.nextBoat} size="xs" tone="dim">
                     {`${boatNameOf(r.nextBoat, '')} ${fmtNum(r.users)}명`}
-                  </span>
+                  </Badge>
                 ))}
               </span>
             )}

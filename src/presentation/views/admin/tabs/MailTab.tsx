@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Field from '../../../ui/Field';
 import FilePickerButton from '../../../ui/FilePickerButton';
 import { fmtGold } from '../../../ui/format';
@@ -869,7 +870,7 @@ export default function MailTab({ to = null }: {
                 })}
               </div>
             ) : (
-              <Note size="xs" className="my-0">보낸 우편이 없어요.</Note>
+              <EmptyState className="p-4" message="보낸 우편이 없어요." />
             )}
           </AdminCard>
         </div>

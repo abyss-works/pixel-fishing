@@ -151,51 +151,53 @@ export default function BalanceDesignSection() {
         </DataTable>
       </AdminTableWrap>
 
-      <div className="mt-3 grid gap-3 xl:grid-cols-2">
-        <div>
-          <p className="mb-1 text-xs text-text-dim">등급별 낮 대표 가격</p>
-          <AdminTableWrap scroll maxHeight={300}>
-            <DataTable aria-label="등급별 낮 대표 가격">
-              <thead>
-                <tr><th>해역</th><th>일반</th><th>희귀</th><th>영웅</th><th>전설</th><th>EV 검산</th></tr>
-              </thead>
-              <tbody>
-                {gradeResult.rows.map((g) => (
-                  <tr key={g.uid}>
-                    <td>{g.name}</td>
-                    <td>{n0(g.dayPrice.common)}</td>
-                    <td>{n0(g.dayPrice.rare)}</td>
-                    <td>{n0(g.dayPrice.epic)}</td>
-                    <td>{n0(g.dayPrice.legendary)}</td>
-                    <td>{n0(g.evCheck)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </AdminTableWrap>
-        </div>
-        <div>
-          <p className="mb-1 text-xs text-text-dim">배 게이트</p>
-          <AdminTableWrap scroll maxHeight={300}>
-            <DataTable aria-label="배 게이트">
-              <thead>
-                <tr><th>배</th><th>가격</th><th>명성 하한</th><th>명성 시간</th><th>골드 시간</th></tr>
-              </thead>
-              <tbody>
-                {boatRows.length === 0 ? (
-                  <tr><td colSpan={5} className="text-text-dim">배를 사는 해역이 없어요.</td></tr>
-                ) : boatRows.map((b) => (
-                  <tr key={`${b.toIdx}-${b.index}`}>
-                    <td>{b.toName}</td>
-                    <td>{n0(b.price)}</td>
-                    <td>{n0(b.fameReq)}</td>
-                    <td>{b.fameHours === null ? '--' : fmtDuration(b.fameHours)}</td>
-                    <td>{fmtDuration(b.goldHours)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </AdminTableWrap>
+      <div className="@container mt-3">
+        <div className="grid grid-cols-1 gap-3 @min-[1024px]:grid-cols-2">
+          <div>
+            <p className="mb-1 text-xs text-text-dim">등급별 낮 대표 가격</p>
+            <AdminTableWrap scroll maxHeight={300}>
+              <DataTable aria-label="등급별 낮 대표 가격">
+                <thead>
+                  <tr><th>해역</th><th>일반</th><th>희귀</th><th>영웅</th><th>전설</th><th>EV 검산</th></tr>
+                </thead>
+                <tbody>
+                  {gradeResult.rows.map((g) => (
+                    <tr key={g.uid}>
+                      <td>{g.name}</td>
+                      <td>{n0(g.dayPrice.common)}</td>
+                      <td>{n0(g.dayPrice.rare)}</td>
+                      <td>{n0(g.dayPrice.epic)}</td>
+                      <td>{n0(g.dayPrice.legendary)}</td>
+                      <td>{n0(g.evCheck)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </AdminTableWrap>
+          </div>
+          <div>
+            <p className="mb-1 text-xs text-text-dim">배 게이트</p>
+            <AdminTableWrap scroll maxHeight={300}>
+              <DataTable aria-label="배 게이트">
+                <thead>
+                  <tr><th>배</th><th>가격</th><th>명성 하한</th><th>명성 시간</th><th>골드 시간</th></tr>
+                </thead>
+                <tbody>
+                  {boatRows.length === 0 ? (
+                    <tr><td colSpan={5} className="text-text-dim">배를 사는 해역이 없어요.</td></tr>
+                  ) : boatRows.map((b) => (
+                    <tr key={`${b.toIdx}-${b.index}`}>
+                      <td>{b.toName}</td>
+                      <td>{n0(b.price)}</td>
+                      <td>{n0(b.fameReq)}</td>
+                      <td>{b.fameHours === null ? '--' : fmtDuration(b.fameHours)}</td>
+                      <td>{fmtDuration(b.goldHours)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </AdminTableWrap>
+          </div>
         </div>
       </div>
 

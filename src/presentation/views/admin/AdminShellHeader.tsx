@@ -76,7 +76,7 @@ export default function AdminShellHeader({
                 disabled={access !== 'granted' || refreshing}
                 aria-label="현재 탭 새로고침"
               >
-                {refreshing ? '...' : '↻'}
+                {refreshing ? '...' : <PixelIcon glyph="refresh" size={12} />}
               </Button>
             </Tip>
             <AdminStaffBadgeToggle />

@@ -4,6 +4,7 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import KeyValueRow from '../../../ui/KeyValueRow';
 import Note from '../../../ui/Note';
 import TableBox from '../../../ui/TableBox';
@@ -34,7 +35,7 @@ export default function BountyFunnelSection({ granted }: { granted: boolean }) {
   const { totals, duelRate, winRate, unresolved } = useMemo(() => selectBountyFunnel(rows), [rows]);
 
   return (
-    <Cell title={`바운티 퍼널 (이벤트 보관 한도 ${DAYS}일)`} className="xl:col-span-2" flush divided>
+    <Cell title={`바운티 퍼널 (이벤트 보관 한도 ${DAYS}일)`} className="col-span-full" flush divided>
       {((loading && granted) || error) && (
         <div className="px-3 py-2">
           <TabState loading={loading && granted} error={error} onRetry={refresh} />
@@ -48,7 +49,7 @@ export default function BountyFunnelSection({ granted }: { granted: boolean }) {
       <KeyValueRow label="일반 수주 / 납품"
                    value={total(`${fmtNum(totals.general_accepts)} / ${fmtNum(totals.general_rewards)}`)} />
       {rows.length === 0 ? (
-        <Note size="2xs" className="my-0 px-3 py-2">최근 7일(이벤트 보관 한도) 안에 바운티 이벤트가 없어요.</Note>
+        <EmptyState framed={false} className="p-3" message="최근 7일(이벤트 보관 한도) 안에 바운티 이벤트가 없어요." />
       ) : (
         <TableBox className="border-0 bg-transparent px-1 pb-1">
           <DataTable>

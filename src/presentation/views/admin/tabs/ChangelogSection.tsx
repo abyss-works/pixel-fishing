@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import Badge from '../../../ui/Badge';
 import CheckToggle from '../../../ui/CheckToggle';
+import EmptyState from '../../../ui/EmptyState';
 import Note from '../../../ui/Note';
 import NoteTag from '../../../ui/NoteTag';
 import { cx } from '../../../ui/cx';
@@ -57,7 +58,7 @@ export default function ChangelogSection() {
             </section>
           ))}
           {granted && !loading && !error && groups.length === 0 && (
-            <Note className="my-0">변경 기록이 없어요.</Note>
+            <EmptyState message="변경 기록이 없어요." />
           )}
         </div>
       </div>

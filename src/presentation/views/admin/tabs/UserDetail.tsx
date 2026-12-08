@@ -1,5 +1,6 @@
 // 유저 상세 모달, 스냅샷, 관리 조치(우편, 제재, 세션 강제 종료), 세션 기록, 게임 상태 상세, 이벤트 타임라인.
 import { useMemo, useState } from 'react';
+import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
 import KeyValueRow from '../../../ui/KeyValueRow';
@@ -112,13 +113,10 @@ export default function UserDetail({ user, onClose, onCompose }: {
               <Cell title="액션 유형 요약">
                 <div className="flex flex-wrap gap-1">
                   {byType.map(([type, count]) => (
-                    <span key={type}
-                          className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
-                            RISKY_EVENT_TYPES.has(type)
-                              ? 'border-danger/50 text-danger' : 'border-line text-text-dim')}>
+                    <Badge key={type} size="xs" tone={RISKY_EVENT_TYPES.has(type) ? 'danger' : 'dim'}>
                       {/* catalog-raw-id-ok: 관리자 디버그 이벤트 enum 표 */}
                       {EVENT_LABELS[type] ?? type} ×{count}
-                    </span>
+                    </Badge>
                   ))}
                   {byType.length === 0 && <span className="text-2xs text-text-dim">이벤트가 없어요.</span>}
                 </div>
@@ -198,65 +196,66 @@ function UserStateCell({ state, loading, error, onRetry }: {
             value={`${fmtNum(state.bounty.namedClears)}회 (${state.bounty.namedDistinctClears}/${state.bounty.namedTotal}종)`}
           />
           <KeyValueRow
+            wrap
             label={`보유 유물 (${state.artifacts.owned.length}/${state.artifacts.total})`}
             value={state.artifacts.owned.length === 0 ? '없음' : (
               <span className="flex flex-wrap justify-end gap-1">
                 {state.artifacts.owned.map(a => (
-                  <span key={a.id} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
-                    {a.name}
+                  <Badge key={a.id} size="xs" tone="dim">
+                    <span className="text-text">{a.name}</span>
                     <span className="text-text-dim ml-1">
                       ({a.id}{a.grade ? ` 및 ${adminGradeName(a.grade)}` : ''}{a.level !== null ? ` Lv.${a.level}` : ''})
                     </span>
-                  </span>
+                  </Badge>
                 ))}
               </span>
             )}
           />
           <KeyValueRow
+            wrap
             label={`보유 모자 (${state.hats.owned}/${state.hats.total})`}
             value={hatItems.length === 0 ? '없음' : (
               <span className="flex flex-wrap justify-end gap-1">
                 {hatItems.map(h => (
-                  <span key={h.id} className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
-                    equippedHatId === h.id ? 'border-gold text-gold' : 'border-line')}>
-                    {h.name}
+                  <Badge key={h.id} size="xs" tone={equippedHatId === h.id ? 'gold' : 'dim'}>
+                    <span className={equippedHatId === h.id ? undefined : 'text-text'}>{h.name}</span>
                     <span className="text-text-dim ml-1">
                       ({h.source === 'gold' ? '골드' : h.source === 'event' ? '이벤트' : '업적'}{equippedHatId === h.id ? ' 및 착용 중' : ''})
                     </span>
-                  </span>
+                  </Badge>
                 ))}
               </span>
             )}
           />
           <KeyValueRow
+            wrap
             label={`보유 코스튬 (${state.costumes.owned}/${state.costumes.total})`}
             value={costumeItems.length === 0 ? '없음' : (
               <span className="flex flex-wrap justify-end gap-1">
                 {costumeItems.map(c => (
-                  <span key={c.id} className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
-                    equippedCostumeId === c.id ? 'border-gold text-gold' : 'border-line')}>
-                    {c.name}
+                  <Badge key={c.id} size="xs" tone={equippedCostumeId === c.id ? 'gold' : 'dim'}>
+                    <span className={equippedCostumeId === c.id ? undefined : 'text-text'}>{c.name}</span>
                     <span className="text-text-dim ml-1">
                       ({c.source === 'event' ? '이벤트' : '골드'}{equippedCostumeId === c.id ? ' 및 착용 중' : ''})
                     </span>
-                  </span>
+                  </Badge>
                 ))}
               </span>
             )}
           />
           {boatSkinsState && (
             <KeyValueRow
+              wrap
               label={`보유 배 스킨 (${boatSkinsState.owned}/${boatSkinsState.total})`}
               value={boatSkinItems.length === 0 ? '없음' : (
                 <span className="flex flex-wrap justify-end gap-1">
                   {boatSkinItems.map(s => (
-                    <span key={s.id} className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
-                      equippedBoatSkinId === s.id ? 'border-gold text-gold' : 'border-line')}>
-                      {s.name}
+                    <Badge key={s.id} size="xs" tone={equippedBoatSkinId === s.id ? 'gold' : 'dim'}>
+                      <span className={equippedBoatSkinId === s.id ? undefined : 'text-text'}>{s.name}</span>
                       <span className="text-text-dim ml-1">
                         ({s.source === 'event' ? '이벤트' : s.source}{equippedBoatSkinId === s.id ? ' 및 적용 중' : ''})
                       </span>
-                    </span>
+                    </Badge>
                   ))}
                 </span>
               )}
@@ -267,13 +266,14 @@ function UserStateCell({ state, loading, error, onRetry }: {
             value={`${state.achievements.claimed}/${state.achievements.total}개${state.achievements.claimable > 0 ? ` (수령 가능 ${state.achievements.claimable})` : ''}`}
           />
           <KeyValueRow
+            wrap
             label="업적 카운터"
             value={counterEntries.length === 0 ? '기록 없음' : (
               <span className="flex flex-wrap justify-end gap-1">
                 {counterEntries.map(([k, v]) => (
-                  <span key={k} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
+                  <Badge key={k} size="xs" tone="dim">
                     {k} {fmtNum(v)}
-                  </span>
+                  </Badge>
                 ))}
               </span>
             )}
@@ -322,16 +322,17 @@ function UserStateCell({ state, loading, error, onRetry }: {
           <KeyValueRow label="가방" value={`${fmtNum(state.instances.bag)}마리`} />
           <KeyValueRow label="전시 개체" value={`${fmtNum(state.instances.exhibit)}마리`} />
           <KeyValueRow
+            wrap
             label={`최근 잡은 가방 어종 (${recentBag.length})`}
             value={recentBag.length === 0 ? '없음' : (
               <span className="flex flex-wrap justify-end gap-1">
                 {recentBag.map(f => (
-                  <span key={f.uid} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
+                  <Badge key={f.uid} size="xs" tone="dim">
                     {f.name}{f.form === 'variant' ? '(돌연변이)' : ''}
                     {f.size !== null ? ` ${f.size.toFixed(1)}cm` : ''}
                     {f.spot ? ` (${f.spot})` : ''}
                     {f.locked ? ' [잠금]' : ''}
-                  </span>
+                  </Badge>
                 ))}
               </span>
             )}
@@ -340,18 +341,20 @@ function UserStateCell({ state, loading, error, onRetry }: {
             <>
               <KeyValueRow label="활성 로그인 세션" value={`${fmtNum(progression.activeSessions)}건`} />
               <KeyValueRow
+                wrap
                 label="방문 지역"
                 value={progression.visited.length === 0 ? '없음' : (
                   <span className="flex flex-wrap justify-end gap-1">
                     {progression.visited.map(v => (
-                      <span key={v} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
+                      <Badge key={v} size="xs" tone="dim">
                         {formatAdminLocation({ kind: 'region', id: v })}
-                      </span>
+                      </Badge>
                     ))}
                   </span>
                 )}
               />
               <KeyValueRow
+                wrap
                 label={`사용 쿠폰 (${progression.coupons.length})`}
                 value={progression.coupons.length === 0 ? '없음' : (
                   <span className="flex flex-col items-end gap-0.5">
@@ -360,13 +363,14 @@ function UserStateCell({ state, loading, error, onRetry }: {
                 )}
               />
               <KeyValueRow
+                wrap
                 label={`진행 중 수배 (${progression.bountyProgress.length})`}
                 value={progression.bountyProgress.length === 0 ? '없음' : (
                   <span className="flex flex-wrap justify-end gap-1">
                     {progression.bountyProgress.map(b => (
-                      <span key={b.questId} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
+                      <Badge key={b.questId} size="xs" tone="dim">
                         {b.zone} {b.questId} ({b.progress}/{b.target ?? '?'})
-                      </span>
+                      </Badge>
                     ))}
                   </span>
                 )}

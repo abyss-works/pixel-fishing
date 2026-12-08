@@ -1,9 +1,9 @@
 import type { ArtifactCatalogItem } from '../../../../../features/admin/model/contentCatalog';
 import Badge from '../../../../ui/Badge';
 import DataTable from '../../../../ui/DataTable';
+import EmptyState from '../../../../ui/EmptyState';
 import Inset from '../../../../ui/Inset';
 import LoreParagraph from '../../../../ui/LoreParagraph';
-import Note from '../../../../ui/Note';
 import TableBox from '../../../../ui/TableBox';
 import TitledCell from '../../../../ui/TitledCell';
 import { fmtLevel } from '../../../../ui/format';
@@ -72,13 +72,15 @@ function ArtifactCatalogCard({ item }: { item: ArtifactCatalogItem }) {
 }
 
 export default function ArtifactCatalogSection({ items }: { items: readonly ArtifactCatalogItem[] }) {
-  if (items.length === 0) return <Note className="my-0">조건에 맞는 유물이 없어요.</Note>;
+  if (items.length === 0) return <EmptyState message="조건에 맞는 유물이 없어요." />;
 
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      {items.map(item => (
-        <ArtifactCatalogCard key={item.id} item={item} />
-      ))}
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-4 @min-[960px]:grid-cols-2">
+        {items.map(item => (
+          <ArtifactCatalogCard key={item.id} item={item} />
+        ))}
+      </div>
     </div>
   );
 }

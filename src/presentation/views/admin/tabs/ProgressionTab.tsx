@@ -1,6 +1,7 @@
 // 진행 구역 — 배 단계, 낚싯대 레벨, 오픈월드 존 해금, 명성 게이트 정체, 온보딩·바운티 퍼널을 상세 보기에서 보여준다.
 import { useMemo } from 'react';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Note from '../../../ui/Note';
 import { fmtNum, fmtPct } from '../../../../features/admin/model/metrics';
 import { adminNumber, selectProgressionDashboard, splitDormantGuests } from '../../../../features/admin/model/adminViews';
@@ -156,7 +157,7 @@ export default function ProgressionTab() {
               </DataTable>
             </AdminTableWrap>
           ) : (
-            <Note size="2xs" className="my-0">모두 다음 배의 명성 하한을 넘었어요.</Note>
+            <EmptyState className="p-3" message="모두 다음 배의 명성 하한을 넘었어요." />
           )}
         </AdminCard>
 

@@ -9,6 +9,7 @@ import {
 } from '../../../../features/admin/model/fishSimulation';
 import type { AxisEvs, SimOverrides, SpotHourlyEvs, SpotRarityFilter } from '../../../../features/admin/model/fishSimulation';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Inset from '../../../ui/Inset';
 import Note from '../../../ui/Note';
 import { useDialogs } from '../../../ui/useDialogs';
@@ -237,7 +238,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
             );
           })}
           {filteredSpots.length === 0 && (
-            <Note size="xs" className="my-0">조건에 맞는 해역이 없어요.</Note>
+            <EmptyState message="조건에 맞는 해역이 없어요." />
           )}
         </>
       )}
@@ -290,7 +291,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
   const hasOverride = hasSpotSimulationOverride(bid, sim, allSpotFish);
 
   return (
-    <TitledCell aria-labelledby={`h-${bid}`}
+    <TitledCell className="@container" aria-labelledby={`h-${bid}`}
       title={
         /* 칸 제목 줄, 해역 식별 + 펼침 토글, 오른쪽에 수역 초기화 */
         <span className="flex flex-wrap items-center justify-between gap-2">
@@ -320,7 +321,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
       }>
       {open && (
         // 넓은 화면에서는 통계 띠(내용 폭)와 어종 표(남는 폭)를 나란히 둔다
-        <Inset className="grid grid-cols-1 gap-3 p-2 xl:grid-cols-[auto_minmax(0,1fr)] xl:items-start">
+        <Inset className="grid grid-cols-1 gap-3 p-2 @min-[1100px]:grid-cols-[auto_minmax(0,1fr)] @min-[1100px]:items-start">
           {/* ── 기대값 띠, 행=축(수동 3 + 방치 2, 그룹 구분선 분리), 열=[축명|EV(1회)|1회 대비|지역 내|시간당(G/h)|시간당 대비] ──
               지역내Δ: 수동 사다리는 직전 판정 대비 %를 연쇄한다. 방치는 사다리가 아니라
               폭 하나, 마지막 방치 행(진입)에 한 번만 표기하고 플래토에는 붙이지 않는다. */}

@@ -4,8 +4,8 @@ import Badge from '../../../../ui/Badge';
 import BoatSprite from '../../../../ui/BoatSprite';
 import ColorSwatch from '../../../../ui/ColorSwatch';
 import DataTable from '../../../../ui/DataTable';
+import EmptyState from '../../../../ui/EmptyState';
 import Inset from '../../../../ui/Inset';
-import Note from '../../../../ui/Note';
 import PersonSprite from '../../../../ui/PersonSprite';
 import PillButton from '../../../../ui/PillButton';
 import SlotCell from '../../../../ui/SlotCell';
@@ -50,7 +50,7 @@ export default function WardrobeCatalogSection({
     : hats.filter(h => h.source === sourceFilter);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       <Inset className="flex flex-wrap items-center justify-between gap-4 p-3">
         <div className="flex flex-wrap items-center gap-4 min-w-0">
           <PersonSprite look={previewLook} scale={4} ariaLabel="확대한 캐릭터 미리보기" className="shrink-0" />
@@ -95,7 +95,7 @@ export default function WardrobeCatalogSection({
           <Subheading>
             의상 ({wardrobe.outfits.length}종, 기본 {wardrobe.starterOutfitCount} / 골드 {wardrobe.goldOutfitCount})
           </Subheading>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          <div className="grid grid-cols-3 gap-2 @min-[600px]:grid-cols-6">
             {wardrobe.outfits.map(o => (
               <SlotCell key={o.id} ariaLabel={`${o.name} 의상 미리보기`}
                         picked={selectedCostumeId === null && outfitId === o.id}
@@ -111,7 +111,7 @@ export default function WardrobeCatalogSection({
 
         <div className="flex flex-col gap-1">
           <Subheading>코스튬 ({wardrobe.costumes.length}종)</Subheading>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          <div className="grid grid-cols-3 gap-2 @min-[600px]:grid-cols-6">
             {wardrobe.costumes.map(c => (
               <SlotCell key={c.id} ariaLabel={`${c.name} 코스튬 미리보기`}
                         picked={selectedCostumeId === c.id}
@@ -127,7 +127,7 @@ export default function WardrobeCatalogSection({
 
         <div className="flex flex-col gap-1">
           <Subheading>배 스킨 ({wardrobe.boatSkins.length}종)</Subheading>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 @min-[600px]:grid-cols-4">
             {wardrobe.boatSkins.map(s => (
               <SlotCell key={s.id} ariaLabel={`${s.name} 배 스킨 미리보기`}
                         picked={selectedBoatSkinId === s.id}
@@ -162,10 +162,10 @@ export default function WardrobeCatalogSection({
         </div>
 
         {visibleHats.length === 0 ? (
-          <Note className="my-0">조건에 맞는 모자가 없어요.</Note>
+          <EmptyState message="조건에 맞는 모자가 없어요." />
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+            <div className="grid grid-cols-2 gap-2 @min-[520px]:grid-cols-4 @min-[760px]:grid-cols-6 @min-[1000px]:grid-cols-8">
               {visibleHats.map(h => (
                 <SlotCell key={h.id} ariaLabel={`${h.name} 미리보기`}
                           picked={selectedHatId === h.id}

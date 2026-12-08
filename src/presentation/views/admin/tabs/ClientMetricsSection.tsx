@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import Badge from '../../../ui/Badge';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Inset from '../../../ui/Inset';
 import Note from '../../../ui/Note';
 import {
@@ -155,7 +156,7 @@ export default function ClientMetricsSection({
         </Inset>
 
         {view.daily.length === 0 ? (
-          <Note size="2xs" className="my-0">수집된 클라이언트 성능 지표가 아직 없어요.</Note>
+          <EmptyState className="p-3" message="수집된 클라이언트 성능 지표가 아직 없어요." />
         ) : (
           <AdminTableWrap scroll>
             <DataTable aria-label="일별 클라이언트 체감 성능">
