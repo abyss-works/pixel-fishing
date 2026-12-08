@@ -29,16 +29,23 @@ export async function closeAll(): Promise<void> {
 const SEND_TIMEOUT_MS = 20_000;
 const SERVER_START_TIMEOUT_MS = 60_000;
 
-/** 통상 설치 경로 후보. CHROME_PATH가 있으면 그것만 쓴다 */
+/** 통상 설치 경로 후보. CHROME_PATH 또는 CHROME_BIN이 있으면 그것만 쓴다 */
 export function chromeCandidates(platform: NodeJS.Platform, env: Record<string, string | undefined>): string[] {
-  if (env.CHROME_PATH) return [env.CHROME_PATH];
+  const explicit = env.CHROME_PATH || env.CHROME_BIN;
+  if (explicit) return [explicit];
   if (platform === 'win32') {
     return ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA']
       .map(k => env[k]).filter((v): v is string => !!v)
       .map(base => join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'));
   }
   if (platform === 'darwin') return ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
-  return ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+  return [
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+  ];
 }
 
 export function findChrome(): string {
@@ -151,8 +158,12 @@ export async function launchChrome(): Promise<Chrome> {
   live.add(cleanup);
   try {
     // 실행할 수 없는 파일은 spawn이 바로 던지기도 하고 error 이벤트로 알리기도 한다
+    const linuxCiFlags = process.platform === 'linux' && process.env.CI
+      ? ['--no-sandbox', '--disable-dev-shm-usage']
+      : [];
     child = spawn(chrome, [
       '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+      ...linuxCiFlags,
       '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
     ], { stdio: 'ignore', detached: process.platform !== 'win32' });
     const started = child;

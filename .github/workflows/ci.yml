@@ -64,6 +64,8 @@ jobs:
       - run: pnpm exec tsc -b api/tsconfig.json
       - run: pnpm run lint
       - run: pnpm run build && pnpm run build:admin && pnpm run build:admin:server && pnpm run build:server
+      - name: Run layout fixture check in headless Chrome
+        run: pnpm run layout:check:fixture
       - name: Validate Kustomize manifests
         run: |
           KUBECONFORM_VERSION=v0.8.0

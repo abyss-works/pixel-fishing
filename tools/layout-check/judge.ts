@@ -156,3 +156,192 @@ export function formatReport(rows: readonly Row[]): string {
   if (obs.length > 0) out.push('', '관측(스테이지 안 누를 수 있는 요소끼리의 겹침, 실패로 치지 않음)', ...obs);
   return out.join('\n');
 }
+
+// ============================================================================
+// 보상 칩·어종 카드 픽스처 실측 판정
+// ============================================================================
+
+export const REWARD_CHIP_EXPECTED_HEIGHT = 28;
+const CHIP_HEIGHT_EPS = 0.5;
+const LINE_Y_TOLERANCE = 2;
+const SLUG_LEAK_RE = /__retired-slug-sentinel__|\b[a-z]{2,}(?:-[a-z0-9]+){2,}\b/g;
+
+export interface FixtureChipMeasure {
+  kind: string;
+  text: string;
+  rect: Rect;
+  protrudingChildren: { tag: string; rect: Rect }[];
+}
+
+export interface FixtureChipListMeasure {
+  rect: Rect;
+  scrollWidth: number;
+  clientWidth: number;
+  chips: FixtureChipMeasure[];
+}
+
+export interface FixtureFishCardMeasure {
+  state: string;
+  rect: Rect;
+  scrollWidth: number;
+  clientWidth: number;
+  canvas: Rect | null;
+  protrudingChildren: { tag: string; rect: Rect }[];
+}
+
+export interface FixtureMeasure {
+  label: string;
+  viewportWidth: number;
+  expectWrapped: boolean;
+  docScrollWidth: number;
+  docClientWidth: number;
+  lists: FixtureChipListMeasure[];
+  fishCards: FixtureFishCardMeasure[];
+  visibleText: string;
+}
+
+export const FIXTURE_CHECKS = [
+  ['chipHeight', '칩 높이'],
+  ['protrusion', '자식 돌출'],
+  ['overflow', '가로 넘침'],
+  ['slugLeak', '슬러그 노출'],
+] as const;
+export type FixtureCheckId = typeof FIXTURE_CHECKS[number][0];
+
+export interface FixtureCaseResult {
+  label: string;
+  viewportWidth: number;
+  chipCount: number;
+  lineCount: number;
+  fishCardCount: number;
+  checks: Record<FixtureCheckId, Check>;
+}
+
+/** 보상 칩들을 y 좌표 기준으로 시각 줄 단위로 묶는다 */
+function groupChipLines(chips: readonly FixtureChipMeasure[]): FixtureChipMeasure[][] {
+  const sorted = [...chips].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
+  const lines: FixtureChipMeasure[][] = [];
+  for (const chip of sorted) {
+    const last = lines[lines.length - 1];
+    if (last && Math.abs(last[0].rect.y - chip.rect.y) <= LINE_Y_TOLERANCE) {
+      last.push(chip);
+    } else {
+      lines.push([chip]);
+    }
+  }
+  return lines;
+}
+
+export function judgeFixtureCase(m: FixtureMeasure): FixtureCaseResult {
+  const heightIssues: string[] = [];
+  const protrusionIssues: string[] = [];
+  const overflowIssues: string[] = [];
+  let totalChips = 0;
+  let maxLines = 0;
+
+  if (m.lists.length === 0) {
+    heightIssues.push('보상 칩 목록([data-reward-chip-list])을 찾지 못했습니다');
+  }
+
+  for (let li = 0; li < m.lists.length; li++) {
+    const list = m.lists[li];
+    totalChips += list.chips.length;
+    if (list.chips.length === 0) {
+      heightIssues.push(`목록 #${li + 1}: 보상 칩이 0개입니다`);
+      continue;
+    }
+    if (list.scrollWidth > list.clientWidth) {
+      overflowIssues.push(`보상 목록 #${li + 1} scrollWidth(${list.scrollWidth}) > clientWidth(${list.clientWidth})`);
+    }
+    const lines = groupChipLines(list.chips);
+    if (lines.length > maxLines) maxLines = lines.length;
+    if (m.expectWrapped && lines.length < 2) {
+      heightIssues.push(`목록 #${li + 1}: 줄바꿈 기대(>=2줄)이나 실제 ${lines.length}줄`);
+    }
+
+    for (let ri = 0; ri < lines.length; ri++) {
+      const row = lines[ri];
+      const heights = row.map(c => c.rect.height);
+      const minH = Math.min(...heights);
+      const maxH = Math.max(...heights);
+      const spread = round(maxH - minH);
+      if (spread > CHIP_HEIGHT_EPS) {
+        heightIssues.push(`목록 #${li + 1} ${ri + 1}줄: 높이 편차 ${spread}px (min ${round(minH)}px, max ${round(maxH)}px)`);
+      }
+      for (const chip of row) {
+        if (Math.abs(chip.rect.height - REWARD_CHIP_EXPECTED_HEIGHT) > CHIP_HEIGHT_EPS) {
+          heightIssues.push(`칩(${chip.kind} "${chip.text}"): 높이 ${round(chip.rect.height)}px !== ${REWARD_CHIP_EXPECTED_HEIGHT}px`);
+        }
+        const chipBottom = chip.rect.y + chip.rect.height;
+        const listBottom = list.rect.y + list.rect.height;
+        const chipRight = chip.rect.x + chip.rect.width;
+        const listRight = list.rect.x + list.rect.width;
+        if (chipBottom > listBottom + EDGE_EPS || chipRight > listRight + EDGE_EPS) {
+          protrusionIssues.push(`칩(${chip.kind} "${chip.text}") 목록 경계 이탈: ${fmtRect(chip.rect)} vs ${fmtRect(list.rect)}`);
+        }
+        for (const child of chip.protrudingChildren) {
+          protrusionIssues.push(`칩(${chip.kind} "${chip.text}") 내부 ${child.tag} 돌출: ${fmtRect(child.rect)} vs ${fmtRect(chip.rect)}`);
+        }
+      }
+    }
+  }
+
+  if (m.docScrollWidth > m.docClientWidth) {
+    overflowIssues.push(`문서 가로 넘침: scrollWidth(${m.docScrollWidth}) > clientWidth(${m.docClientWidth})`);
+  }
+
+  if (m.fishCards.length === 0) {
+    protrusionIssues.push('어종 카드([data-audit-fish-card])를 찾지 못했습니다');
+  }
+  for (let fi = 0; fi < m.fishCards.length; fi++) {
+    const card = m.fishCards[fi];
+    if (card.scrollWidth > card.clientWidth) {
+      overflowIssues.push(`어종 카드 #${fi + 1}(${card.state}) 가로 넘침: ${card.scrollWidth} > ${card.clientWidth}`);
+    }
+    if (!card.canvas || card.canvas.width <= 0 || card.canvas.height <= 0) {
+      protrusionIssues.push(`어종 카드 #${fi + 1}(${card.state}) 스프라이트 캔버스 누락`);
+    }
+    for (const child of card.protrudingChildren) {
+      protrusionIssues.push(`어종 카드 #${fi + 1}(${card.state}) 내부 ${child.tag} 돌출: ${fmtRect(child.rect)} vs ${fmtRect(card.rect)}`);
+    }
+  }
+
+  const leakedSlugs = [...new Set(m.visibleText.match(SLUG_LEAK_RE) ?? [])];
+
+  return {
+    label: m.label,
+    viewportWidth: m.viewportWidth,
+    chipCount: totalChips,
+    lineCount: maxLines,
+    fishCardCount: m.fishCards.length,
+    checks: {
+      chipHeight: heightIssues.length === 0 ? pass : fail(heightIssues.join('; ')),
+      protrusion: protrusionIssues.length === 0 ? pass : fail(protrusionIssues.join('; ')),
+      overflow: overflowIssues.length === 0 ? pass : fail(overflowIssues.join('; ')),
+      slugLeak: leakedSlugs.length === 0 ? pass : fail(`가시 텍스트 내 슬러그 검출: ${leakedSlugs.join(', ')}`),
+    },
+  };
+}
+
+export function summarizeFixtures(rows: readonly FixtureCaseResult[]): { violations: number } {
+  return {
+    violations: rows.reduce((n, r) => n + Object.values(r.checks).filter(c => !c.ok).length, 0),
+  };
+}
+
+export function formatFixtureReport(rows: readonly FixtureCaseResult[]): string {
+  const head = ['픽스처', '폭', '칩', '줄', '카드', ...FIXTURE_CHECKS.map(([, label]) => label)];
+  const body = rows.map(r => [
+    r.label, String(r.viewportWidth), String(r.chipCount), String(r.lineCount), String(r.fishCardCount),
+    ...FIXTURE_CHECKS.map(([id]) => (r.checks[id].ok ? '통과' : '위반')),
+  ]);
+  const widths = head.map((h, i) => Math.max(...[h, ...body.map(b => b[i])].map(cellWidth)));
+  const line = (cells: string[]) => cells.map((c, i) => pad(c, widths[i])).join('  ').trimEnd();
+  const out = ['', '픽스처 실측 결과', line(head), ...body.map(line)];
+  const sum = summarizeFixtures(rows);
+  const violations = rows.flatMap(r => FIXTURE_CHECKS.filter(([id]) => !r.checks[id].ok)
+    .map(([id, label]) => `- ${r.label} (${r.viewportWidth}px) / ${label}: ${r.checks[id].detail}`));
+  out.push('', `픽스처 위반 ${sum.violations}건`);
+  if (violations.length > 0) out.push('', '픽스처 위반 상세', ...violations);
+  return out.join('\n');
+}

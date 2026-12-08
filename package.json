@@ -21,6 +21,7 @@
     "load:run": "tsx tools/load/run.ts",
     "mail:send": "tsx tools/mail-send.ts",
     "layout:check": "tsx tools/layout-check.ts",
+    "layout:check:fixture": "tsx tools/layout-check.ts --fixture",
     "verify:stage": "node tools/verify-stage.mjs"
   },
   "dependencies": {

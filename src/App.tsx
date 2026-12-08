@@ -56,6 +56,12 @@ const DEV_PREVIEW_CONSENT = DEV_TOOLS_BUILD
   : null;
 const LazyDevTools = DEV_TOOLS_BUILD ? lazy(() => import('./presentation/views/devtools/DevTools')) : null;
 const LazyEnvBadge = DEV_TOOLS_BUILD ? lazy(() => import('./presentation/views/devtools/EnvBadge')) : null;
+const LazyLayoutAuditFixture = DEV_TOOLS_BUILD
+  ? lazy(() => import('./presentation/views/devtools/LayoutAuditFixture'))
+  : null;
+const IS_LAYOUT_AUDIT = DEV_TOOLS_BUILD
+  && typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).has('__layout_audit');
 
 function AppContent() {
   useEffect(() => initClientMetrics(), []);
@@ -329,6 +335,13 @@ function AppContent() {
 
 // 읽기 캐시는 셸 바깥에서 연다 — useGame(dispatch 무효화)·useBounty가 Provider 안에서 돈다.
 export default function App() {
+  if (IS_LAYOUT_AUDIT && LazyLayoutAuditFixture) {
+    return (
+      <Suspense fallback={null}>
+        <LazyLayoutAuditFixture />
+      </Suspense>
+    );
+  }
   return (
     <QueryProvider>
       <AppContent />

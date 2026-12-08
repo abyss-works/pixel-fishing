@@ -1362,3 +1362,386 @@ describe('주석 제거(stripComments)', () => {
     expect(stripComments('`a${`n${y}`}z`', true)).toBe('`a${`n${y}`}z`');
   });
 });
+
+// ============================================================================
+// TS AST 기반 정적 가드 — 카탈로그 raw ID 폴백, 단일 보상 칩 경로, 스프라이트 비정수 CSS 리사이즈 차단
+// ============================================================================
+const apiSources = Object.entries(import.meta.glob('../../../api/**/*.{ts,tsx}', {
+  query: '?raw', import: 'default', eager: true,
+}) as Record<string, string>)
+  .filter(([key]) => !/\.test\.tsx?$/.test(key))
+  .map(([key, src]) => ({ path: key.replace(/^\.\.\/\.\.\/\.\.\//, ''), src }));
+
+const unwrapExpr = (expr: ts.Expression): ts.Expression => {
+  let cur = expr;
+  for (;;) {
+    if (ts.isParenthesizedExpression(cur)) cur = cur.expression;
+    else if (ts.isNonNullExpression(cur)) cur = cur.expression;
+    else if (ts.isAsExpression(cur)) cur = cur.expression;
+    else if (ts.isSatisfiesExpression(cur)) cur = cur.expression;
+    else if (ts.isTypeAssertionExpression(cur)) cur = cur.expression;
+    else return cur;
+  }
+};
+
+const isCatalogLookupCall = (expr: ts.Expression): boolean => {
+  const u = unwrapExpr(expr);
+  if (!ts.isCallExpression(u)) return false;
+  const callee = unwrapExpr(u.expression);
+  if (ts.isIdentifier(callee)) {
+    return /ById$/.test(callee.text) || callee.text === 'findStackableItem' || /^resolve[A-Z]/.test(callee.text);
+  }
+  if (ts.isPropertyAccessExpression(callee)) {
+    const prop = callee.name.text;
+    if (prop === 'resolve') return false; // Promise.resolve 제외
+    if (/ById$/.test(prop) || prop === 'findStackableItem' || /^resolve[A-Z]/.test(prop)) return true;
+    if (prop === 'get' && ts.isIdentifier(callee.expression) && /ById/i.test(callee.expression.text)) return true;
+  }
+  return false;
+};
+
+const isCatalogNameLookup = (expr: ts.Expression): boolean => {
+  const u = unwrapExpr(expr);
+  if (ts.isBinaryExpression(u)
+    && (u.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+      || u.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+    return isCatalogNameLookup(u.left) || isCatalogNameLookup(u.right);
+  }
+  if (ts.isPropertyAccessExpression(u)) {
+    const prop = u.name.text;
+    if (prop === 'name' || prop === 'shortName') {
+      if (u.questionDotToken !== undefined) return true;
+      return isCatalogLookupCall(u.expression);
+    }
+    return false;
+  }
+  return isCatalogLookupCall(u);
+};
+
+const RAW_ID_IDENT_RE = /^(?:id|zid|zone|spot|trimmed|[a-z][A-Za-z0-9]*(?:Id|_id))$/;
+const RAW_ID_PROP_RE = /^(?:id|zone|spot|parent|fish_id|reward_id|hat_id|item_id|zone_id|spot_id|[a-z][A-Za-z0-9]*(?:Id|_id))$/;
+
+const isRawIdExpr = (expr: ts.Expression): boolean => {
+  const u = unwrapExpr(expr);
+  if (ts.isIdentifier(u)) return RAW_ID_IDENT_RE.test(u.text);
+  if (ts.isPropertyAccessExpression(u)) return RAW_ID_PROP_RE.test(u.name.text);
+  return false;
+};
+
+const rootIdentName = (expr: ts.Expression): string | null => {
+  let cur = unwrapExpr(expr);
+  while (ts.isPropertyAccessExpression(cur)) cur = unwrapExpr(cur.expression);
+  return ts.isIdentifier(cur) ? cur.text : null;
+};
+
+const conditionMentionsCatalogOrTarget = (cond: ts.Expression, nameBranch: ts.Expression): boolean => {
+  const uBranch = unwrapExpr(nameBranch);
+  const targetRoot = ts.isPropertyAccessExpression(uBranch) ? rootIdentName(uBranch.expression) : null;
+  let found = false;
+  const walk = (n: ts.Node) => {
+    if (found) return;
+    if (ts.isCallExpression(n) && isCatalogLookupCall(n)) { found = true; return; }
+    if (targetRoot && ts.isIdentifier(n) && n.text === targetRoot) { found = true; return; }
+    n.forEachChild(walk);
+  };
+  walk(cond);
+  return found;
+};
+
+const isTernaryCatalogNameBranch = (expr: ts.Expression, cond: ts.Expression): boolean => {
+  const u = unwrapExpr(expr);
+  if (isCatalogNameLookup(u)) return true;
+  if (ts.isPropertyAccessExpression(u) && (u.name.text === 'name' || u.name.text === 'shortName')) {
+    return conditionMentionsCatalogOrTarget(cond, u);
+  }
+  return false;
+};
+
+const hasRawIdAllowComment = (lines: readonly string[], lineIdx: number): boolean =>
+  /catalog-raw-id-ok/.test(lines[lineIdx] ?? '') || /catalog-raw-id-ok/.test(lines[lineIdx - 1] ?? '');
+
+function findCatalogRawIdFallbacks(src: string, filePath: string): string[] {
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true, filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const lines = src.split(/\r?\n/);
+  const hits: string[] = [];
+  const record = (node: ts.Node) => {
+    const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+    if (hasRawIdAllowComment(lines, line)) return;
+    hits.push(`${filePath}:${line + 1}: ${node.getText(sf).replace(/\s+/g, ' ').slice(0, 96)}`);
+  };
+  const visit = (node: ts.Node) => {
+    if (ts.isBinaryExpression(node)
+      && (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+        || node.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+      if (isCatalogNameLookup(node.left) && isRawIdExpr(node.right)) {
+        record(node);
+      }
+    } else if (ts.isConditionalExpression(node)) {
+      if ((isTernaryCatalogNameBranch(node.whenTrue, node.condition) && isRawIdExpr(node.whenFalse))
+        || (isTernaryCatalogNameBranch(node.whenFalse, node.condition) && isRawIdExpr(node.whenTrue))) {
+        record(node);
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+const LEGACY_BADGE_NAMES = new Set([
+  'HatBadge',
+  'OutfitBadge',
+  'CostumeBadge',
+  'BoatSkinBadge',
+  'ItemBadge',
+]);
+const LEGACY_BADGE_MODULE_RE = /(?:^|\/)(?:HatBadge|OutfitBadge|CostumeBadge|BoatSkinBadge|ItemBadge)(?:\.(?:tsx?|jsx?|mjs))?$/;
+
+function findLegacyBadgeUsages(src: string, filePath: string): string[] {
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true, filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const hits: string[] = [];
+  const record = (node: ts.Node, label: string) => {
+    const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+    hits.push(`${filePath}:${line + 1}: ${label}`);
+  };
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node)) {
+      const spec = ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : '';
+      if (LEGACY_BADGE_MODULE_RE.test(spec)) {
+        record(node, `import '${spec}'`);
+      } else if (node.importClause) {
+        const { name, namedBindings } = node.importClause;
+        if (name && LEGACY_BADGE_NAMES.has(name.text)) record(node, `import ${name.text}`);
+        if (namedBindings && ts.isNamedImports(namedBindings)) {
+          for (const el of namedBindings.elements) {
+            const imported = el.propertyName?.text ?? el.name.text;
+            if (LEGACY_BADGE_NAMES.has(imported)) record(node, `import { ${imported} }`);
+          }
+        }
+      }
+    } else if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      if (ts.isIdentifier(node.tagName) && LEGACY_BADGE_NAMES.has(node.tagName.text)) {
+        record(node, `<${node.tagName.text}>`);
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+const jsxAttr = (el: ts.JsxOpeningLikeElement, name: string): ts.JsxAttribute | undefined =>
+  el.attributes.properties.find(
+    (p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && ts.isIdentifier(p.name) && p.name.text === name,
+  );
+
+const jsxStringAttr = (el: ts.JsxOpeningLikeElement, name: string): string | null => {
+  const attr = jsxAttr(el, name);
+  if (!attr?.initializer) return null;
+  if (ts.isStringLiteral(attr.initializer)) return attr.initializer.text;
+  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression && ts.isStringLiteral(attr.initializer.expression)) {
+    return attr.initializer.expression.text;
+  }
+  return null;
+};
+
+const jsxNumericAttr = (el: ts.JsxOpeningLikeElement, name: string): number | null => {
+  const attr = jsxAttr(el, name);
+  if (!attr?.initializer || !ts.isJsxExpression(attr.initializer) || !attr.initializer.expression) return null;
+  const u = unwrapExpr(attr.initializer.expression);
+  return ts.isNumericLiteral(u) ? Number(u.text) : null;
+};
+
+const jsxBoolTrueAttr = (el: ts.JsxOpeningLikeElement, name: string): boolean => {
+  const attr = jsxAttr(el, name);
+  if (!attr) return false;
+  if (!attr.initializer) return true; // shorthand e.g. headOnly
+  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
+    return unwrapExpr(attr.initializer.expression).kind !== ts.SyntaxKind.FalseKeyword;
+  }
+  return true;
+};
+
+function findInvalidRewardChipPersonSprites(src: string, filePath = 'ui/RewardChip.tsx'): string[] {
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const hits: string[] = [];
+  const visit = (node: ts.Node) => {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))
+      && ts.isIdentifier(node.tagName) && node.tagName.text === 'PersonSprite') {
+      let cur: ts.Node | undefined = node.parent;
+      let inTipCard = false;
+      let slotEl: ts.JsxOpeningElement | null = null;
+      let chipKind: string | null = null;
+      while (cur) {
+        if (ts.isJsxElement(cur)) {
+          const open = cur.openingElement;
+          const tag = ts.isIdentifier(open.tagName) ? open.tagName.text : '';
+          if (tag === 'TipCard') { inTipCard = true; break; }
+          if (tag === 'SpriteSlot' && !slotEl) slotEl = open;
+          if (!chipKind) {
+            const k = jsxStringAttr(open, 'data-reward-chip');
+            if (k) chipKind = k;
+          }
+        } else if (ts.isJsxSelfClosingElement(cur)) {
+          const tag = ts.isIdentifier(cur.tagName) ? cur.tagName.text : '';
+          if (tag === 'TipCard') { inTipCard = true; break; }
+        }
+        cur = cur.parent;
+      }
+      if (!inTipCard) {
+        const hasHeadOnly = jsxBoolTrueAttr(node, 'headOnly');
+        const scale = jsxNumericAttr(node, 'scale');
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+        if (!hasHeadOnly) {
+          const inOutfitTopSlot = slotEl !== null
+            && jsxStringAttr(slotEl, 'size') === 'chip'
+            && jsxStringAttr(slotEl, 'align') === 'top';
+          const allowedOutfitCrop = chipKind === 'outfit' && inOutfitTopSlot && scale === 1;
+          if (!allowedOutfitCrop) {
+            hits.push(`${filePath}:${line + 1}: ${node.getText(sf).replace(/\s+/g, ' ')}`);
+          }
+        }
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+const SPRITE_COMPONENTS = new Set([
+  'ItemSprite',
+  'FishSprite',
+  'BoatSprite',
+  'GearSprite',
+  'PersonSprite',
+]);
+const FORBIDDEN_SPRITE_CLASS_RE = /^(?:size-(?:\d+(?:\.\d+)?|\[[^\]]+\]|px|full|min|max|fit|auto)|(?:w|h)-\[[^\]]+\]|(?:w|h)-(?:\d+(?:\.\d+)?|px))$/;
+
+const stripVariantPrefix = (token: string): string => {
+  let depth = 0;
+  let lastColon = -1;
+  for (let i = 0; i < token.length; i++) {
+    const ch = token[i];
+    if (ch === '[') depth++;
+    else if (ch === ']') depth--;
+    else if (ch === ':' && depth === 0) lastColon = i;
+  }
+  return lastColon >= 0 ? token.slice(lastColon + 1) : token;
+};
+
+const collectStringChunks = (node: ts.Node, out: string[]): void => {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    out.push(node.text);
+    return;
+  }
+  if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+    out.push(node.text);
+    return;
+  }
+  node.forEachChild(child => collectStringChunks(child, out));
+};
+
+function findSpriteCssResizes(src: string, filePath: string): string[] {
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true, filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const hits: string[] = [];
+  const visit = (node: ts.Node) => {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))
+      && ts.isIdentifier(node.tagName) && SPRITE_COMPONENTS.has(node.tagName.text)) {
+      const attr = jsxAttr(node, 'className');
+      if (attr?.initializer) {
+        const chunks: string[] = [];
+        collectStringChunks(attr.initializer, chunks);
+        const badTokens = chunks
+          .flatMap(chunk => chunk.split(/\s+/))
+          .filter(Boolean)
+          .filter(tok => FORBIDDEN_SPRITE_CLASS_RE.test(stripVariantPrefix(tok)));
+        if (badTokens.length > 0) {
+          const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+          hits.push(`${filePath}:${line + 1}: <${node.tagName.text}> 금지 리사이즈 클래스 [${badTokens.join(', ')}]`);
+        }
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+describe('AST 정적 가드 — 카탈로그 폴백·단일 보상 칩·스프라이트 리사이즈', () => {
+  const presentationAll = Object.entries(sources)
+    .map(([key, src]) => ({ path: `src/presentation/${rel(key)}`, src }))
+    .filter(f => !isTestFile(f.path));
+  const featureAll = Object.entries(import.meta.glob('../../features/**/*.{ts,tsx}', {
+    query: '?raw', import: 'default', eager: true,
+  }) as Record<string, string>)
+    .map(([key, src]) => ({ path: `src/${key.replace(/^\.\.\/\.\.\//, '')}`, src }))
+    .filter(f => !isTestFile(f.path));
+  const gameAll = Object.entries(import.meta.glob('../../game/**/*.{ts,tsx}', {
+    query: '?raw', import: 'default', eager: true,
+  }) as Record<string, string>)
+    .map(([key, src]) => ({ path: `src/${key.replace(/^\.\.\/\.\.\//, '')}`, src }))
+    .filter(f => !isTestFile(f.path));
+
+  it('가드 1: 카탈로그 이름 조회가 실패할 때 원시 영문 ID로 폴백하지 않는다', () => {
+    const targets = [...presentationAll, ...featureAll, ...gameAll, ...apiSources].filter(
+      f => !f.path.startsWith('src/presentation/views/devtools/')
+        && !f.path.startsWith('src/features/devtools/')
+        && f.path !== 'api/devQa.ts',
+    );
+    expect(targets.length).toBeGreaterThan(0);
+    const offenders = targets.flatMap(f => findCatalogRawIdFallbacks(f.src, f.path));
+    expect(offenders).toEqual([]);
+  });
+
+  it('가드 1 감지기: 카탈로그 raw ID 폴백은 잡고 한글 폴백·비이름 필드는 통과시킨다', () => {
+    expect(findCatalogRawIdFallbacks('const a = hatById(id)?.name ?? id;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = zoneById(q.zone)?.shortName ?? q.zone;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = findStackableItem(att.id)?.name || att.id;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = fish ? fish.name : row.fish_id;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = resolveHatName(rewardId) ?? rewardId;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = hatById(id)?.name ?? "알 수 없는 모자";', 'x.ts')).toEqual([]);
+    expect(findCatalogRawIdFallbacks('const a = info?.name ?? itemNameOrFallback(spec.id);', 'x.ts')).toEqual([]);
+    expect(findCatalogRawIdFallbacks('const a = outfitById(look.outfit)?.id ?? DEFAULT_LOOK.outfit;', 'x.ts')).toEqual([]);
+    expect(findCatalogRawIdFallbacks('const a = namedById(q.targetFish)?.spot ?? spot;', 'x.ts')).toEqual([]);
+    expect(findCatalogRawIdFallbacks('const a = sortBy === "name" ? row.name : row.id;', 'x.ts')).toEqual([]);
+    expect(findCatalogRawIdFallbacks('/* catalog-raw-id-ok */\nconst a = hatById(id)?.name ?? id;', 'x.ts')).toEqual([]);
+  });
+
+  it('가드 2a: 레거시 보상 배지 5종을 import·사용하지 않는다', () => {
+    const badgeTargets = [...presentationAll, ...featureAll];
+    const badgeOffenders = badgeTargets.flatMap(f => findLegacyBadgeUsages(f.src, f.path));
+    expect(badgeOffenders).toEqual([]);
+  });
+
+  it('가드 2b: RewardChip 칩 본체는 안전 슬롯 규칙(hat·costume headOnly, outfit scale=1 상반신 크롭)을 지킨다', () => {
+    const rewardChipFile = presentationAll.find(f => f.path === 'src/presentation/ui/RewardChip.tsx');
+    expect(rewardChipFile).toBeDefined();
+    expect(findInvalidRewardChipPersonSprites(rewardChipFile!.src, rewardChipFile!.path)).toEqual([]);
+
+    expect(findLegacyBadgeUsages("import HatBadge from './HatBadge';\nexport const X = () => <HatBadge id='a' />;", 'x.tsx')).toHaveLength(2);
+    expect(findLegacyBadgeUsages("import { ItemBadge } from './ItemBadge';", 'x.tsx')).toHaveLength(1);
+    expect(findLegacyBadgeUsages("import RewardChip from './RewardChip';\nexport const X = () => <RewardChip spec={{ kind: 'gold', amount: 1 }} />;", 'x.tsx')).toEqual([]);
+    expect(findInvalidRewardChipPersonSprites('<span data-reward-chip="hat"><SpriteSlot size="chip"><PersonSprite look={l} scale={2} /></SpriteSlot></span>')).toHaveLength(1);
+    expect(findInvalidRewardChipPersonSprites('<span data-reward-chip="costume"><SpriteSlot size="chip"><PersonSprite look={l} scale={2} /></SpriteSlot></span>')).toHaveLength(1);
+    expect(findInvalidRewardChipPersonSprites('<span data-reward-chip="outfit"><SpriteSlot size="chip" align="top"><PersonSprite look={l} scale={2} /></SpriteSlot></span>')).toHaveLength(1);
+    expect(findInvalidRewardChipPersonSprites('<span data-reward-chip="outfit"><SpriteSlot size="chip"><PersonSprite look={l} scale={1} /></SpriteSlot></span>')).toHaveLength(1);
+    expect(findInvalidRewardChipPersonSprites('<span data-reward-chip="outfit"><SpriteSlot size="chip" align="top"><PersonSprite look={l} scale={1} /></SpriteSlot></span>')).toEqual([]);
+    expect(findInvalidRewardChipPersonSprites('<TipCard title="x" description={<PersonSprite look={l} scale={3} />} />')).toEqual([]);
+  });
+
+  it('가드 3: 스프라이트 컴포넌트에 비정수 CSS 리사이즈(size-*·w-[...]·h-[...])를 직접 부여하지 않는다', () => {
+    const offenders = presentationAll.flatMap(f => findSpriteCssResizes(f.src, f.path));
+    expect(offenders).toEqual([]);
+  });
+
+  it('가드 3 감지기: 스프라이트 비정수 리사이즈 클래스는 잡고 w-full·max-w-full·max-h-full은 통과시킨다', () => {
+    expect(findSpriteCssResizes('<ItemSprite kind="energy" id="a" preset="list" className="size-6 shrink-0" />', 'x.tsx')).toHaveLength(1);
+    expect(findSpriteCssResizes('<FishSprite fish={f} preset="icon" className="w-[42px]" />', 'x.tsx')).toHaveLength(1);
+    expect(findSpriteCssResizes('<BoatSprite tier={1} preset="row" className={cx("h-8", "shrink-0")} />', 'x.tsx')).toHaveLength(1);
+    expect(findSpriteCssResizes('<GearSprite kind="rod" preset="row" className="sm:size-5" />', 'x.tsx')).toHaveLength(1);
+    expect(findSpriteCssResizes('<PersonSprite look={l} scale={2} className="h-[30px]" />', 'x.tsx')).toHaveLength(1);
+    expect(findSpriteCssResizes('<FishSprite fish={f} preset="card" className="relative w-full h-auto max-h-full object-contain" />', 'x.tsx')).toEqual([]);
+    expect(findSpriteCssResizes('<BoatSprite tier={1} preset="row" className="max-w-full shrink-0" />', 'x.tsx')).toEqual([]);
+  });
+});
