@@ -8,7 +8,8 @@ import { cx } from '../../../ui/cx';
 import type { Notify } from '../../../ui/hud/messageFeed';
 import TableBox from '../../../ui/TableBox';
 import DataTable from '../../../ui/DataTable';
-import Note from '../../../ui/Note';
+import EmptyState from '../../../ui/EmptyState';
+import Skeleton from '../../../ui/Skeleton';
 import { SOCIAL_CELL, SOCIAL_HEAD } from './socialTable';
 
 // 친구 창의 차단 탭: 내가 차단한 사람 표와 행 끝의 해제. 차단은 플레이어 정보 창에서 한다.
@@ -54,21 +55,40 @@ export default function BlockList({ setToast }: { setToast: Notify }) {
         </DataTable>
       ) : (
         <div className="flex h-full items-center justify-center text-center">
-          {loading ? <Note>차단 목록을 불러오는 중이에요.</Note>
-            : failed ? (
-              <div className="flex flex-col items-center gap-2 text-center">
-                <Note tone="warn" className="my-0">차단 목록을 열지 못했어요.</Note>
-                <Button size="sm" onClick={reload}>다시 시도</Button>
-              </div>
-            )
-            : typeof blocks === 'string' ? <Note tone="warn">{ERROR_TEXT[blocks]}</Note>
-            : Array.isArray(blocks) ? <Note>차단한 사람이 없어요.<br />채팅 이름을 눌러 연 플레이어 정보에서 차단할 수 있어요.</Note>
-            : (
-              <div className="flex flex-col items-center gap-2 text-center">
-                <Note tone="warn" className="my-0">차단 목록을 열지 못했어요.</Note>
-                <Button size="sm" onClick={reload}>다시 시도</Button>
-              </div>
-            )}
+          {loading ? (
+            <div role="status" aria-label="차단 목록을 불러오는 중이에요." className="flex w-full flex-col gap-2 py-2">
+              <Skeleton className="h-7 w-full" />
+              <Skeleton className="h-7 w-full" />
+              <Skeleton className="h-7 w-full" />
+            </div>
+          ) : failed ? (
+            <EmptyState
+              framed={false}
+              glyph="warn"
+              iconTone="danger"
+              className="p-3"
+              message="차단 목록을 열지 못했어요."
+              action={<Button size="sm" onClick={reload}>다시 시도</Button>}
+            />
+          ) : typeof blocks === 'string' ? (
+            <EmptyState framed={false} glyph="warn" iconTone="danger" className="p-3" message={ERROR_TEXT[blocks]} />
+          ) : Array.isArray(blocks) ? (
+            <EmptyState
+              framed={false}
+              glyph="people"
+              className="p-3"
+              message={<>차단한 사람이 없어요.<br />채팅 이름을 눌러 연 플레이어 정보에서 차단할 수 있어요.</>}
+            />
+          ) : (
+            <EmptyState
+              framed={false}
+              glyph="warn"
+              iconTone="danger"
+              className="p-3"
+              message="차단 목록을 열지 못했어요."
+              action={<Button size="sm" onClick={reload}>다시 시도</Button>}
+            />
+          )}
         </div>
       )}
     </TableBox>

@@ -3,6 +3,7 @@ import { useWhatsNew } from '../../../../features/announcements/service/whatsNew
 import type { WhatsNewStep } from '../../../../features/announcements/model/whatsNew';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
+import ButtonRow from '../../../ui/ButtonRow';
 import { cx } from '../../../ui/cx';
 import Divider from '../../../ui/Divider';
 import Modal from '../../../ui/Modal';
@@ -24,7 +25,9 @@ function StepTrail({ steps, index }: { steps: readonly WhatsNewStep[]; index: nu
           <span className={cx('flex items-center gap-1',
             i === index ? 'text-gold' : i < index ? 'text-text' : 'text-text-dim')}
                 aria-current={i === index ? 'step' : undefined}>
-            <Badge size="square" pixel inline tone={i === index ? 'gold-plain' : 'dim-plain'}>{i + 1}</Badge>
+            <span aria-hidden="true" className="inline-flex">
+              <Badge size="square" pixel inline tone={i === index ? 'gold-plain' : 'dim-plain'}>{i + 1}</Badge>
+            </span>
             {STEP_TITLE[s]}
           </span>
         </li>
@@ -51,20 +54,13 @@ export default function WhatsNewModal({ game, ready }: {
         title={STEP_TITLE[w.step]}
         onClose={w.close}
         fixed
-        footer={w.step === 'news' ? (
-          <p className="text-xs leading-normal text-text-dim text-center">
-            자세한 전체 패치노트는 설정 &gt; 패치노트에서 언제든 볼 수 있어요.
-          </p>
-        ) : (
-          <p className="text-xs leading-normal invisible" aria-hidden="true">&nbsp;</p>
-        )}
         confirm={(
-          <div className="flex gap-2">
+          <ButtonRow>
             {w.index > 0 && <Button variant="ghost" onClick={w.back}>이전</Button>}
-            <Button variant="primary" className="flex-1" onClick={w.next}>
+            <Button variant="primary" onClick={w.next}>
               {last ? (w.step === 'settings' ? '완료' : '확인') : `다음: ${STEP_TITLE[nextStep]} 고르기`}
             </Button>
-          </div>
+          </ButtonRow>
         )}
       >
         <div className={cx('flex flex-col flex-1 min-h-0', SCROLL_Y)}>

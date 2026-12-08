@@ -28,6 +28,7 @@ import PersonSprite from '../../../ui/PersonSprite';
 import ProgressCount from '../../../ui/ProgressCount';
 import ProgressMeter from '../../../ui/ProgressMeter';
 import { SCROLL_Y } from '../../../ui/scrollArea';
+import Skeleton from '../../../ui/Skeleton';
 import SpriteSlot from '../../../ui/SpriteSlot';
 import Subheading from '../../../ui/Subheading';
 import TabBar from '../../../ui/TabBar';
@@ -79,8 +80,10 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
 
   if (loading) {
     return (
-      <div className="flex-1 min-h-0 flex items-center justify-center">
-        <Note>정보를 불러오는 중이에요.</Note>
+      <div role="status" aria-label="정보를 불러오는 중이에요." className="flex-1 min-h-0 flex flex-col gap-2.5">
+        <Skeleton className="h-[74px] w-full shrink-0" />
+        <Skeleton className="h-8 w-full shrink-0" />
+        <Skeleton className="flex-1 w-full min-h-0" />
       </div>
     );
   }

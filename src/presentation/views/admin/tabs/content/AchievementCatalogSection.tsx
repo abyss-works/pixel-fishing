@@ -5,8 +5,8 @@ import type {
 } from '../../../../../features/admin/model/contentCatalog';
 import Badge from '../../../../ui/Badge';
 import DataTable from '../../../../ui/DataTable';
+import EmptyState from '../../../../ui/EmptyState';
 import KpiTile from '../../../../ui/KpiTile';
-import Note from '../../../../ui/Note';
 import PillButton from '../../../../ui/PillButton';
 import Subheading from '../../../../ui/Subheading';
 import TableBox from '../../../../ui/TableBox';
@@ -64,7 +64,7 @@ export default function AchievementCatalogSection({
         <div className="flex flex-col gap-1.5">
           <Subheading>수령형 업적 ({visibleAchievements.length}종)</Subheading>
           {visibleAchievements.length === 0 ? (
-            <Note className="my-0">조건에 맞는 수령형 업적이 없어요.</Note>
+            <EmptyState message="조건에 맞는 수령형 업적이 없어요." />
           ) : (
             <TableBox className="max-h-[540px] p-2">
               <DataTable>
@@ -108,7 +108,7 @@ export default function AchievementCatalogSection({
         <div className="flex flex-col gap-1.5">
           <Subheading>누적 보너스 ({bonusSeries.length}계열 및 총 {cumulativeBonusCount}종)</Subheading>
           {bonusSeries.length === 0 ? (
-            <Note className="my-0">조건에 맞는 누적 보너스 계열이 없어요.</Note>
+            <EmptyState message="조건에 맞는 누적 보너스 계열이 없어요." />
           ) : (
             <TableBox className="max-h-[540px] p-2">
               <DataTable>

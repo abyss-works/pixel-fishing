@@ -3,9 +3,9 @@ import type { CatalogFishArtStyle, FishCatalogItem } from '../../../../../featur
 import Badge from '../../../../ui/Badge';
 import CheckToggle from '../../../../ui/CheckToggle';
 import ColorSwatch from '../../../../ui/ColorSwatch';
+import EmptyState from '../../../../ui/EmptyState';
 import Inset from '../../../../ui/Inset';
 import LoreParagraph from '../../../../ui/LoreParagraph';
-import Note from '../../../../ui/Note';
 import PillButton from '../../../../ui/PillButton';
 import { cx } from '../../../../ui/cx';
 import FishSprite from '../../../../ui/fish/FishSprite';
@@ -35,7 +35,7 @@ function FishCatalogCard({
   animate: boolean;
 }) {
   return (
-    <Inset className="flex flex-col gap-2.5 p-3">
+    <Inset className="@container flex flex-col gap-2.5 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="pf-accent text-base text-text">{item.name}</span>
@@ -50,7 +50,7 @@ function FishCatalogCard({
         </div>
       </div>
 
-      <Inset tone="deep" className="grid grid-cols-1 gap-2 p-2.5 sm:grid-cols-2">
+      <Inset tone="deep" className="grid grid-cols-1 gap-2 p-2.5 @min-[420px]:grid-cols-2">
         <div className="flex items-center gap-2.5">
           <FishSprite fish={item.fish} preset="icon" form="normal" artStyle={artStyle} animate={animate}
                       ariaLabel={`${item.name} 일반 그림`} className="shrink-0" />
@@ -64,7 +64,7 @@ function FishCatalogCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 sm:border-l sm:border-line sm:pl-2.5">
+        <div className="flex items-center gap-2.5 @min-[420px]:border-l @min-[420px]:border-line @min-[420px]:pl-2.5">
           <FishSprite fish={item.fish} preset="icon" form="variant" artStyle={artStyle} animate={animate}
                       ariaLabel={`${item.variant.name} 돌연변이 그림`} className="shrink-0" />
           <div className="flex min-w-0 flex-col gap-0.5 text-xs">
@@ -110,7 +110,7 @@ export default function FishCatalogSection({ items }: { items: readonly FishCata
   const v2OwnCount = items.filter(f => f.artSupport.v2HasNormalSprite).length;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       <Inset className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-text-dim">그림체</span>
@@ -128,9 +128,9 @@ export default function FishCatalogSection({ items }: { items: readonly FishCata
       </Inset>
 
       {items.length === 0 ? (
-        <Note className="my-0">조건에 맞는 어종이 없어요.</Note>
+        <EmptyState message="조건에 맞는 어종이 없어요." />
       ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 @min-[900px]:grid-cols-2">
           {items.map(item => (
             <FishCatalogCard key={item.id} item={item} artStyle={artStyle} animate={animate} />
           ))}

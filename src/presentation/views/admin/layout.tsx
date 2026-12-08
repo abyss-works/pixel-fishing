@@ -37,15 +37,19 @@ export function Cell({ title, className, flush, divided, children }: {
 // 지표 줄의 열 수, 타일 수에 맞춰 한 줄을 채운다(2~5장). Tailwind가 클래스를 찾을 수 있도록 문자열을 그대로 둔다
 const KPI_COLS: Record<number, string> = {
   2: 'grid-cols-2',
-  3: 'grid-cols-2 md:grid-cols-3',
-  4: 'grid-cols-2 md:grid-cols-4',
-  5: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5',
+  3: 'grid-cols-3 mobile:grid-cols-2',
+  4: 'grid-cols-4 mobile:grid-cols-2',
+  5: 'grid-cols-5 @max-[860px]:grid-cols-3 mobile:grid-cols-2',
 };
 
 /** 지표 줄, KpiTile 2~5장을 한 줄로 놓고, 좁으면 두 장씩 접는다 */
 export function KpiRow({ children }: { children: ReactNode }) {
   const count = Math.min(5, Math.max(2, Children.count(children)));
-  return <div className={cx('grid gap-2', KPI_COLS[count])}>{children}</div>;
+  return (
+    <div className="@container">
+      <div className={cx('grid gap-2', KPI_COLS[count])}>{children}</div>
+    </div>
+  );
 }
 
 /** 로딩, 오류, 빈값 상태, 모든 탭이 같은 모양으로 상태를 말한다 */
@@ -84,7 +88,7 @@ const KPI_VAL_TONE: Record<'default' | 'accent' | 'gold' | 'warn' | 'danger' | '
   gold: 'text-gold',
   warn: 'text-orange',
   danger: 'text-danger',
-  ok: 'text-special',
+  ok: 'text-accent',
   dim: 'text-text-dim',
 };
 

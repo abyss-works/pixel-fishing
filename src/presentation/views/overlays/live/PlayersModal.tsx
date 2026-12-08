@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { PLAYER_LIST_SORT_OPTIONS, selectPlayerList } from '../../../../features/live/model/live';
 import type { PlayerListSort } from '../../../../features/live/model/live';
 import { usePlayersIn } from '../../../../features/live/service/useLive';
+import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
 import EmptyState from '../../../ui/EmptyState';
@@ -22,13 +23,12 @@ import { PlayerInfo } from './PlayerInfo';
 
 // 같은 바다 접속 목록 — PC 920px(xl) 고정 높이 창에 좌측 280px 목록(검색·2종 정렬·2행 카드)과 우측 상세를 두고,
 // 모바일 레이아웃에서는 상단 목록과 하단 상세로 쌓는다. 고른 사람이 목록에서 빠지면 보이는 첫 사람을 따른다.
-function boatTierToneClass(boat: number): string {
-  if (boat < 1) return 'text-text-dim';
-  if (boat >= 9) return 'text-gold';
-  if (boat >= 7) return 'text-orange';
-  if (boat >= 5) return 'text-text';
-  if (boat >= 3) return 'text-accent';
-  return 'text-common';
+function boatTierBadgeTone(boat: number): 'gold' | 'orange' | 'accent' | 'dim' {
+  if (boat >= 9) return 'gold';
+  if (boat >= 7) return 'orange';
+  if (boat >= 5) return 'dim';
+  if (boat >= 3) return 'accent';
+  return 'dim';
 }
 
 export default function PlayersModal({ region, account, accountFailed = false, setToast, onClose }: {
@@ -112,14 +112,14 @@ export default function PlayersModal({ region, account, accountFailed = false, s
                         onSelect={() => setPicked(p.uid)}
                         className="p-1.5 grid grid-cols-[36px_minmax(0,1fr)] items-center gap-2 text-left min-w-0 shrink-0"
                       >
-                        <span
-                          className={cx(
-                            'w-9 h-[46px] bg-(--inset-light) border flex items-center justify-center shrink-0 overflow-hidden',
-                            on ? 'border-gold' : 'border-line-dim',
-                          )}
+                        <Inset
+                          as="span"
+                          tone="light"
+                          border={on ? 'gold' : 'line-dim'}
+                          className="w-9 h-[46px] flex items-center justify-center shrink-0 overflow-hidden"
                         >
                           <PersonSprite look={p.look} scale={2} />
-                        </span>
+                        </Inset>
                         <span className="flex flex-col gap-1 min-w-0">
                           <span className="flex items-center gap-1.5 min-w-0">
                             <span className="size-[7px] shrink-0 bg-accent" aria-hidden="true" />
@@ -136,14 +136,18 @@ export default function PlayersModal({ region, account, accountFailed = false, s
                             )}
                           </span>
                           <span className="flex items-center justify-between gap-2 min-w-0">
-                            <span
+                            <Badge
+                              tone={boatTierBadgeTone(p.boat)}
+                              size="2xs"
+                              pixel
                               className={cx(
-                                'pf-accent text-2xs px-1 py-px bg-bg border border-current leading-none shrink-0',
-                                boatTierToneClass(p.boat),
+                                'py-px leading-none',
+                                p.boat >= 5 && p.boat < 7 && 'text-text! border-text!',
+                                p.boat >= 1 && p.boat < 3 && 'text-common! border-common!',
                               )}
                             >
                               {p.boatTierLabel}
-                            </span>
+                            </Badge>
                             <span
                               className="inline-flex items-center gap-1 shrink-0 text-gold"
                               aria-label={`명성 ${fmtNum(p.fame)}`}

@@ -5,6 +5,7 @@ import type { ConsentStatus } from '../../../../features/account/service/consent
 import { clearPendingSailReturn } from '../../../../features/account/service/sailReturn';
 import AppBrandBar from '../../../ui/AppBrandBar';
 import Button from '../../../ui/Button';
+import ButtonRow from '../../../ui/ButtonRow';
 import Divider from '../../../ui/Divider';
 import Field from '../../../ui/Field';
 import { fmtKoreanDate } from '../../../ui/format';
@@ -118,29 +119,29 @@ export default function ConsentModal({
     <div className="mt-4 flex flex-col gap-3">
       <Divider className="my-0" />
       {step === 'consent' ? (
-        <div className="grid grid-cols-2 gap-2">
-          <Button full className="whitespace-nowrap px-2.5" disabled={busy} onClick={() => setStep('later')}>
+        <ButtonRow>
+          <Button disabled={busy} onClick={() => setStep('later')}>
             나중에 하기
           </Button>
-          <Button variant="primary" full className="whitespace-nowrap px-2.5" disabled={busy || !consent} onClick={() => void onAccept()}>
+          <Button variant="primary" disabled={busy || !consent} onClick={() => void onAccept()}>
             동의하고 시작
           </Button>
-        </div>
+        </ButtonRow>
       ) : step === 'later' ? (
-        <div className="flex justify-start">
-          <Button variant="primary" className="min-w-[212px] mobile:w-full mobile:min-w-0" onClick={() => setStep('consent')}>
+        <ButtonRow>
+          <Button variant="primary" onClick={() => setStep('consent')}>
             이용약관 다시 보기
           </Button>
-        </div>
+        </ButtonRow>
       ) : (
-        <div className="grid grid-cols-2 gap-2">
-          <Button full disabled={deleting} onClick={leaveDelete}>
+        <ButtonRow>
+          <Button disabled={deleting} onClick={leaveDelete}>
             취소
           </Button>
-          <Button variant="danger" full disabled={deleting} onClick={() => void handleDelete()}>
+          <Button variant="danger" disabled={deleting} onClick={() => void handleDelete()}>
             계정 삭제
           </Button>
-        </div>
+        </ButtonRow>
       )}
       <Divider className="my-0 bg-line-dim" />
       <div className="flex items-center justify-between gap-2 flex-wrap min-h-[38px]">

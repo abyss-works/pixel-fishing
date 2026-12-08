@@ -13,8 +13,10 @@ import type { PullRevealSfxCue } from '../../../../features/sound/service/soundE
 import { drawPerson } from '../../../../game/rendering/pixel/sprites/actors';
 import Button from '../../../ui/Button';
 import { HOTKEY_TIER, hasModifier, useKeyScope } from '../../../ui/hotkeys';
+import Inset from '../../../ui/Inset';
 import PixelIcon from '../../../ui/PixelIcon';
 import ProgressCount from '../../../ui/ProgressCount';
+import ProgressMeter from '../../../ui/ProgressMeter';
 
 const LOGICAL_W = 220;
 const LOGICAL_H = 116;
@@ -973,7 +975,7 @@ export default function EventPullReveal({
       className="flex flex-col items-center gap-2.5 text-center"
       aria-label="결과 개봉 연출"
     >
-      <div className="w-full flex justify-center bg-bg border border-line p-1">
+      <Inset tone="deep" className="w-full flex justify-center p-1">
         <canvas
           ref={canvasRef}
           width={LOGICAL_W * PX}
@@ -982,29 +984,21 @@ export default function EventPullReveal({
           aria-label="밤바다 낚싯대 결과 낚아올림 캔버스"
           className="block w-full max-w-[440px] aspect-[220/116] [image-rendering:pixelated] cursor-pointer select-none touch-manipulation"
         />
-      </div>
+      </Inset>
 
       <div className="w-full max-w-[440px] min-h-[44px] mobile:min-h-[56px] flex flex-col justify-center gap-1">
         {showGauge ? (
-          <>
-            <div className="flex items-center justify-between text-2xs">
-              <span className="font-bold text-text">당기는 힘</span>
-              <ProgressCount value={`${gaugePct}%`} className="text-2xs" />
-            </div>
-            <div
-              role="progressbar"
-              aria-label="당기는 힘"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={gaugePct}
-              className="w-full h-3 bg-bg border border-line p-0.5"
-            >
-              <div
-                className={gaugePct >= 100 ? 'h-full bg-gold' : 'h-full bg-accent'}
-                style={{ width: `${gaugePct}%` }}
-              />
-            </div>
-          </>
+          <ProgressMeter
+            current={gaugePct}
+            target={100}
+            tone={gaugePct >= 100 ? 'gold' : 'accent'}
+            stacked
+            heightClass="h-3"
+            ariaLabel="당기는 힘"
+            leftLabel={<span className="font-bold text-text">당기는 힘</span>}
+            rightLabel={<ProgressCount value={`${gaugePct}%`} className="text-2xs" />}
+            className="w-full"
+          />
         ) : (
           <p className="m-0 text-xs text-text-dim leading-relaxed break-keep">
             {phase === 'idle' ? promptText : '잠시만 기다리면 결과가 수면 위로 올라와요.'}

@@ -24,6 +24,7 @@ import ConfirmDialog from '../../../../ui/ConfirmDialog';
 import Badge from '../../../../ui/Badge';
 import Button from '../../../../ui/Button';
 import { cx } from '../../../../ui/cx';
+import EmptyState from '../../../../ui/EmptyState';
 import { GradeName, RarityText } from '../../../../ui/fish/RarityTag';
 import { fmtMinutes, fmtNum, josa } from '../../../../ui/format';
 import RecipeEffectTip from '../../../../ui/RecipeEffectTip';
@@ -489,11 +490,13 @@ export default function ItemSection({ game, accountState, dispatch, setToast }: 
         <Note>{view.unlockNotice}</Note>
       )}
       {shown.empty && (
-        <Note>
-          {view.state === 'locked'
+        <EmptyState
+          glyph={view.state === 'locked' ? 'lock' : 'backpack'}
+          className="p-4"
+          message={view.state === 'locked'
             ? view.empty.map(line => <span key={line} className="block">{line}</span>)
             : NO_ITEMS_TEXT}
-        </Note>
+        />
       )}
       {!shown.empty && (
         <>

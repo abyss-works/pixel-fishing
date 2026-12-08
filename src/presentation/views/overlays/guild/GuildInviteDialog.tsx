@@ -4,10 +4,14 @@ import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import { useGuild } from '../../../../features/guild/service/useGuild';
 import { useGuildInvite } from '../../../../features/guild/service/useGuildInvite';
 import Button from '../../../ui/Button';
+import ButtonRow from '../../../ui/ButtonRow';
+import EmptyState from '../../../ui/EmptyState';
 import type { Notify } from '../../../ui/hud/messageFeed';
+import Inset from '../../../ui/Inset';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
+import Skeleton from '../../../ui/Skeleton';
 import GuildInviteSummary, { GuildInviteAction } from './GuildInviteSummary';
 
 // 초대 링크 확인 창 — 초대 링크(/g/코드#키)로 열린 게임이 상태를 불러온 뒤 띄운다. 400 폭.
@@ -73,7 +77,7 @@ export default function GuildInviteDialog({ code, inviteKey, account, onAccount,
 
   // 주 버튼은 카드의 확정 자리(하단 고정)에 둔다
   const action = asyncFailed || asyncLoading || !view ? undefined
-    : view.state === 'bad' || view.state === 'expired' ? <Button full onClick={onClose}>확인</Button>
+    : view.state === 'bad' || view.state === 'expired' ? <ButtonRow><Button onClick={onClose}>확인</Button></ButtonRow>
     : view.state === 'guest' ? <Button full variant="primary" onClick={onAccount}>계정 관리</Button>
     : invite.preview ? <GuildInviteAction view={view} busy={busy} onConfirm={() => { void confirm(); }} /> : undefined;
 
@@ -82,17 +86,32 @@ export default function GuildInviteDialog({ code, inviteKey, account, onAccount,
       <ModalCard title="길드 초대" onClose={onClose} confirm={action}>
         <div className="flex flex-col gap-3">
           {asyncFailed ? (
-            <div className="flex flex-col items-center gap-2 py-2 text-center">
-              <Note tone="warn" className="my-0">길드 초대 정보를 열지 못했어요.</Note>
-              <Button size="sm" onClick={retry}>다시 시도</Button>
-            </div>
+            <EmptyState
+              glyph="warn"
+              iconTone="danger"
+              className="py-4"
+              message="길드 초대 정보를 열지 못했어요."
+              action={<Button size="sm" onClick={retry}>다시 시도</Button>}
+            />
           )
-            : asyncLoading ? <Note>초대를 불러오는 중이에요.</Note>
-            : !view ? (
-              <div className="flex flex-col items-center gap-2 py-2 text-center">
-                <Note tone="warn" className="my-0">길드 초대 정보를 열지 못했어요.</Note>
-                <Button size="sm" onClick={retry}>다시 시도</Button>
+            : asyncLoading ? (
+              <div role="status" aria-label="초대를 불러오는 중이에요." className="flex flex-col gap-2 py-1">
+                <Inset className="flex flex-col justify-center gap-2 min-h-28 px-3 py-2">
+                  <Skeleton className="h-3.5 w-2/5" />
+                  <Skeleton className="h-3 w-3/5" />
+                  <Skeleton className="h-3 w-1/2" />
+                </Inset>
+                <Skeleton className="h-3.5 w-4/5" />
               </div>
+            )
+            : !view ? (
+              <EmptyState
+                glyph="warn"
+                iconTone="danger"
+                className="py-4"
+                message="길드 초대 정보를 열지 못했어요."
+                action={<Button size="sm" onClick={retry}>다시 시도</Button>}
+              />
             )
             : view.state === 'bad' ? (
               <p className="m-0 text-sm text-text-dim whitespace-pre-line" role="status">{view.text}</p>

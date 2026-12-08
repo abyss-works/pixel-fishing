@@ -19,7 +19,7 @@ const SNOWFLAKES = Array.from({ length: 24 }, (_, i) => ({
   alpha: 0.25 + (i % 4) * 0.14,
 }));
 
-// 이벤트 구역(강태공 분지 호수) 입·퇴장 전환 덮개 — 깊은 겨울 남청(#071122) 암전과 은은한 픽셀 눈발, 중앙 안내 자막을 그린다.
+// 이벤트 구역(강태공 분지 호수) 입·퇴장 전환 덮개 — 깊은 심해 배경(bg-bg) 암전과 은은한 픽셀 눈발, 중앙 안내 자막을 그린다.
 // 창 층 자리에 fixed로 띄워 스테이지와 탭 줄·사이드바를 함께 덮고, 전환 중 Esc만 차단한다.
 export default function EventZoneVeil(props: EventZoneVeilProps) {
   useKeyScope(e => {
@@ -72,8 +72,8 @@ export default function EventZoneVeil(props: EventZoneVeilProps) {
     <div
       aria-hidden="true"
       data-event-zone-veil="true"
-      className="pointer-events-none fixed inset-0 z-(--z-veil) flex items-center justify-center overflow-hidden"
-      style={{ backgroundColor: '#071122', opacity: frameState.veil }}
+      className="pointer-events-none fixed inset-0 z-(--z-veil) flex items-center justify-center overflow-hidden bg-bg"
+      style={{ opacity: frameState.veil }}
     >
       {SNOWFLAKES.map((flake, i) => (
         <span

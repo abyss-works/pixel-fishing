@@ -24,7 +24,7 @@ export default function NightMark({ fish, discovered }: { fish: Fish; discovered
     >
       <span
         data-night-mark
-        className={cx('inline-flex items-center justify-center leading-none', discovered ? 'text-accent' : 'text-[#6797b8]')}
+        className={cx('inline-flex items-center justify-center leading-none', discovered ? 'text-accent' : 'text-accent/55')}
       >
         <PixelIcon glyph="moon" size={12} />
       </span>

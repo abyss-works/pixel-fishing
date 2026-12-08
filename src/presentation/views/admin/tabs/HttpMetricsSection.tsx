@@ -39,7 +39,7 @@ export function HttpMetricsOverviewCell({
 }) {
   const view = useMemo(() => selectHttpMetricsView(data, days), [data, days]);
   return (
-    <Cell title={`앱 서버 HTTP 오류율 및 429 (최근 ${days}일)`} className="xl:col-span-2">
+    <Cell title={`앱 서버 HTTP 오류율 및 429 (최근 ${days}일)`}>
       <HttpSummaryKpis view={view} days={days} />
       <Note size="2xs" className="my-0">
         {granted

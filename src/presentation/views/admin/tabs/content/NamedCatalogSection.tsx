@@ -2,10 +2,10 @@ import { useState } from 'react';
 import type { CatalogFishArtStyle, NamedCatalogItem } from '../../../../../features/admin/model/contentCatalog';
 import Badge from '../../../../ui/Badge';
 import CheckToggle from '../../../../ui/CheckToggle';
+import EmptyState from '../../../../ui/EmptyState';
 import Inset from '../../../../ui/Inset';
 import KeyValueRow from '../../../../ui/KeyValueRow';
 import LoreParagraph from '../../../../ui/LoreParagraph';
-import Note from '../../../../ui/Note';
 import PillButton from '../../../../ui/PillButton';
 import Subheading from '../../../../ui/Subheading';
 import TitledCell from '../../../../ui/TitledCell';
@@ -33,7 +33,7 @@ function NamedCatalogCard({
       }
     >
       <Inset className="flex flex-col gap-3 p-3">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-[200px_minmax(0,1fr)]">
+        <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-3 mobile:grid-cols-1">
           <Inset tone="deep" className="flex flex-col items-center justify-center p-3">
             <FishSprite fish={item.spriteFish} preset="card" artStyle={artStyle} animate={animate}
                         ariaLabel={`${item.name} 스프라이트`} />
@@ -62,7 +62,7 @@ function NamedCatalogCard({
           </Inset>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3 mobile:grid-cols-1">
           <div>
             <Subheading>도감 로어</Subheading>
             <LoreParagraph className="text-xs leading-relaxed text-text">{item.lore}</LoreParagraph>
@@ -114,7 +114,7 @@ export default function NamedCatalogSection({ items }: { items: readonly NamedCa
       </Inset>
 
       {items.length === 0 ? (
-        <Note className="my-0">조건에 맞는 네임드가 없어요.</Note>
+        <EmptyState message="조건에 맞는 네임드가 없어요." />
       ) : (
         <div className="flex flex-col gap-4">
           {items.map(item => (

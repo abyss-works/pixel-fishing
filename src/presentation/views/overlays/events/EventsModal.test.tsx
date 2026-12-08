@@ -414,7 +414,7 @@ describe('EventsModal', () => {
 
     // 1타: 챔질해서 결과 낚기 -> 힘겨루기 진입 및 당기는 힘 게이지 표시
     fireEvent.click(screen.getByRole('button', { name: '챔질해서 결과 낚기' }));
-    expect(screen.getByRole('progressbar', { name: '당기는 힘' })).toHaveAttribute('aria-valuenow', '14');
+    expect(screen.getByRole('meter', { name: '당기는 힘' })).toHaveAttribute('aria-valuenow', '14');
     expect(sfxMock.emitEventPullCue).toHaveBeenCalledWith('reel1');
 
     // 추가 7타(총 8타): 100% 돌파 -> break + hook 효과음
@@ -589,7 +589,7 @@ describe('EventsModal', () => {
 
     // e.repeat=true는 무시된다
     fireEvent.keyDown(document, { key: ' ', code: 'Space', repeat: true });
-    expect(screen.queryByRole('progressbar', { name: '당기는 힘' })).toBeNull();
+    expect(screen.queryByRole('meter', { name: '당기는 힘' })).toBeNull();
 
     // Space 8회 연타로 100% 돌파
     for (let i = 0; i < 8; i += 1) {
@@ -787,7 +787,7 @@ describe('EventsModal', () => {
 
     fireEvent.keyDown(document, { key: ' ', code: 'Space' });
     fireEvent.keyDown(document, { key: 'Enter', code: 'Enter' });
-    expect(screen.queryByRole('progressbar', { name: '당기는 힘' })).toBeNull();
+    expect(screen.queryByRole('meter', { name: '당기는 힘' })).toBeNull();
     expect(sfxMock.emitEventPullCue).not.toHaveBeenCalled();
   });
 

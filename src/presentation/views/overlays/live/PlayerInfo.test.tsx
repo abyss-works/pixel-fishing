@@ -291,7 +291,7 @@ describe('PlayerInfo', () => {
   it('불러오기 중과 불러오기 실패 상태를 구분해 표시하고 실패 시 다시 시도 버튼을 제공한다', () => {
     s.loading = true;
     const { rerender } = show();
-    expect(screen.getByText('정보를 불러오는 중이에요.')).toBeTruthy();
+    expect(screen.getByRole('status', { name: '정보를 불러오는 중이에요.' })).toBeTruthy();
 
     s.loading = false;
     s.failed = true;
@@ -319,7 +319,7 @@ describe('PlayerInfo', () => {
 
     s.loading = true;
     rerender(<PlayerInfo target={{ uid: 'u2', nick: '고등어' }} self={false} account="me@example.com" setToast={vi.fn()} />);
-    expect(screen.getByText('정보를 불러오는 중이에요.')).toBeTruthy();
+    expect(screen.getByRole('status', { name: '정보를 불러오는 중이에요.' })).toBeTruthy();
 
     s.loading = false;
     rerender(<PlayerInfo target={{ uid: 'u2', nick: '고등어' }} self={false} account="me@example.com" setToast={vi.fn()} />);

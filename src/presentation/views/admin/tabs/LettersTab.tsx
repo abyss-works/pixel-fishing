@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Modal from '../../../ui/Modal';
 import Note from '../../../ui/Note';
 import { cx } from '../../../ui/cx';
@@ -173,7 +174,7 @@ export default function LettersTab({ onCompose }: {
                 <SentMailCard key={reply.id} mail={reply} />
               ))
             ) : (
-              <Note className="my-0">보낸 답장 우편이 없어요.</Note>
+              <EmptyState message="보낸 답장 우편이 없어요." />
             )}
           </div>
         </Modal>

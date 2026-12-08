@@ -481,14 +481,16 @@ describe('R3: 도감 탭 (지역 서브탭)', () => {
     fireEvent.click(screen.getByRole('button', { name: '돌연변이' }));
     const variantHeading = screen.getByRole('heading', { name: /^일반 어종/ });
     expect(variantHeading).toBeInTheDocument();
-    expect(within(variantHeading).getByText(/^\(\d+\/\d+\)$/)).toHaveClass('text-mutation');
+    expect(variantHeading).toHaveTextContent(/^일반 어종 \(\d+\/\d+\)$/);
+    expect(variantHeading.querySelector('[data-progress-count]')).toHaveAttribute('data-tone', 'mutation');
     expect(screen.getByText('황금 붕어')).toBeInTheDocument(); // 발견한 변이는 변이 이름
     expect(screen.getByText('1마리 잡음')).toBeInTheDocument(); // 변이 폼 별도 마릿수 (v7)
     expect(screen.getAllByText('???').length).toBe(11); // 나머지 변이는 미확인
     fireEvent.click(screen.getByRole('button', { name: '돌연변이' }));
     const normalHeading = screen.getByRole('heading', { name: /^일반 어종/ });
     expect(normalHeading).toBeInTheDocument();
-    expect(within(normalHeading).getByText(/^\(\d+\/\d+\)$/)).not.toHaveClass('text-mutation');
+    expect(normalHeading).toHaveTextContent(/^일반 어종 \(\d+\/\d+\)$/);
+    expect(normalHeading.querySelector('[data-progress-count]')).toHaveAttribute('data-tone', 'gold');
 
     clickTab('도감'); // 활성 상태에서 한 번 더 → 네임드 보기
     expect(screen.getByRole('button', { name: '도감' })).toHaveClass('active');

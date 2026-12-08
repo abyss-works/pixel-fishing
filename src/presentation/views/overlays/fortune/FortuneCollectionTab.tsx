@@ -16,6 +16,7 @@ import KeyValueRow from '../../../ui/KeyValueRow';
 import Locked from '../../../ui/Locked';
 import ProgressCount from '../../../ui/ProgressCount';
 import Skeleton from '../../../ui/Skeleton';
+import SlotCell from '../../../ui/SlotCell';
 import ToggleChip from '../../../ui/ToggleChip';
 import { HighlightRarityText } from '../../../ui/fish/RarityTag';
 import {
@@ -212,31 +213,23 @@ export default function FortuneCollectionTab({
 
         <Inset tone="deep" border="line-dim" className="flex-1 min-h-0 p-1.5 mobile:p-1 flex flex-col">
           {visibleItems.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center text-xs text-text-dim text-center p-3">
-              아직 모은 점괘가 없어요.
-            </div>
+            <EmptyState framed={false} className="flex-1 p-3" message="아직 모은 점괘가 없어요." />
           ) : (
             <div
-              role="listbox"
+              role="radiogroup"
               aria-label="점괘첩 목록"
               className="grid grid-cols-3 grid-rows-7 gap-1 mobile:gap-0.5 flex-1 min-h-0"
             >
               {visibleItems.map(item => {
                 const isSelected = item.key === selected.key;
                 return (
-                  <Button
+                  <SlotCell
                     key={item.key}
-                    size="sm"
-                    role="option"
-                    aria-selected={isSelected}
-                    pressed={isSelected}
-                    aria-label={item.discovered ? `${item.name}, ${item.strengthLabel}` : `${item.name}, 미발견`}
-                    onClick={() => setSelectedKey(item.key)}
-                    className={cx(
-                      'min-h-0 min-w-0 w-full justify-start gap-1.5 mobile:gap-1 px-1.5 py-0.5 mobile:px-1 text-left font-normal overflow-hidden',
-                      isSelected && 'border-gold bg-(--inset-light)',
-                      !item.discovered && !isSelected && 'bg-(--inset-deep) border-line-dim text-text-dim',
-                    )}
+                    role="radio"
+                    form={isSelected ? 'pressed' : item.discovered ? 'raised' : 'sunken'}
+                    ariaLabel={item.discovered ? `${item.name}, ${item.strengthLabel}` : `${item.name}, 미발견`}
+                    onSelect={() => setSelectedKey(item.key)}
+                    className="flex items-center min-h-0 min-w-0 w-full justify-start gap-1.5 mobile:gap-1 px-1.5 py-0.5 mobile:px-1 text-left font-normal overflow-hidden"
                   >
                     <Inset
                       tone="deep"
@@ -273,7 +266,7 @@ export default function FortuneCollectionTab({
                         )}
                       </span>
                     </span>
-                  </Button>
+                  </SlotCell>
                 );
               })}
             </div>

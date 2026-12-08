@@ -35,6 +35,7 @@ import Locked from '../../../ui/Locked';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import Skeleton from '../../../ui/Skeleton';
+import SlotCell from '../../../ui/SlotCell';
 import SubTabs from '../../../ui/SubTabs';
 import { HighlightRarityText } from '../../../ui/fish/RarityTag';
 import FortuneCollectionTab from './FortuneCollectionTab';
@@ -135,9 +136,7 @@ function FortuneDetailPanel({
           </Inset>
         </>
       ) : (
-        <div className="flex-1 flex items-center justify-center text-xs text-text-dim text-center">
-          {emptyMessage}
-        </div>
+        <EmptyState framed={false} className="flex-1 p-3" message={emptyMessage} />
       )}
     </Inset>
   );
@@ -280,21 +279,18 @@ export default function FortuneCalendarModal({
                   : cell.isFuture ? '아직 오지 않은 날' : '운세를 뽑지 않은 날';
                 const ariaLabel = `${formatFortuneDay(cell.day)}${cell.isToday ? ', 오늘' : ''}, ${stateDesc}`;
                 return (
-                  <Button
+                  <SlotCell
                     key={cell.key}
-                    size="sm"
-                    pressed={isSelected}
+                    form={isSelected ? 'pressed' : f ? 'raised' : 'sunken'}
+                    picked={!isSelected && cell.isToday}
                     disabled={cell.isFuture || !f}
-                    data-day-state={dayState}
-                    onClick={() => setSelectedDay(cell.day)}
-                    aria-label={ariaLabel}
-                    aria-pressed={isSelected}
+                    ariaPressed={isSelected}
+                    ariaLabel={ariaLabel}
+                    onSelect={() => setSelectedDay(cell.day)}
                     className={cx(
                       'min-h-0 min-w-0 flex flex-col items-stretch justify-between gap-0.5 mobile:gap-0 px-0.5 py-1 mobile:py-px text-left font-normal',
-                      isSelected && 'border-gold bg-(--inset-light)',
-                      !isSelected && cell.isToday && 'border-accent',
-                      dayState === 'unvisited' && 'bg-(--inset-base) border-line-dim text-text-dim disabled:opacity-75',
-                      dayState === 'future' && 'bg-bg border-line-dim text-text-dim disabled:opacity-35',
+                      dayState === 'unvisited' && 'disabled:opacity-75',
+                      dayState === 'future' && 'disabled:opacity-35',
                     )}
                   >
                     <span className="flex items-center justify-between w-full text-2xs font-bold leading-none">
@@ -310,7 +306,7 @@ export default function FortuneCalendarModal({
                     ) : (
                       <span className="text-2xs leading-none" aria-hidden="true">&nbsp;</span>
                     )}
-                  </Button>
+                  </SlotCell>
                 );
               })}
               {Array.from({ length: Math.max(0, 42 - cells.length) }, (_, idx) => (

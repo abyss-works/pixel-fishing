@@ -21,6 +21,7 @@ import { when } from '../../../../shared/lib/when';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
+import EmptyState from '../../../ui/EmptyState';
 import { GradeName, HighlightRarityText } from '../../../ui/fish/RarityTag';
 import { fmtMinutes, fmtNum } from '../../../ui/format';
 import type { Notify } from '../../../ui/hud/messageFeed';
@@ -36,6 +37,7 @@ import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
 import { RewardChipList } from '../../../ui/RewardChip';
 import type { RewardSpec } from '../../../ui/RewardChip';
+import Skeleton from '../../../ui/Skeleton';
 import SpriteSlot from '../../../ui/SpriteSlot';
 import { useDialogs } from '../../../ui/useDialogs';
 import { SCROLL_Y } from '../../../ui/scrollArea';
@@ -176,16 +178,27 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                   })}
                 </tbody>
               </DataTable>
+            ) : loading ? (
+              <div role="status" aria-label="우편을 불러오는 중이에요." className="flex h-full flex-col justify-center gap-2 py-2">
+                <Skeleton className="h-7 w-full" />
+                <Skeleton className="h-7 w-full" />
+                <Skeleton className="h-7 w-full" />
+                <Skeleton className="h-7 w-full" />
+              </div>
+            ) : failed ? (
+              <div className="flex h-full items-center justify-center">
+                <EmptyState
+                  framed={false}
+                  glyph="warn"
+                  iconTone="danger"
+                  className="p-3"
+                  message={<>우편을 열지 못했어요.<br />잠시 뒤 다시 시도해 주세요.</>}
+                  action={<Button size="sm" onClick={refresh}>다시 시도</Button>}
+                />
+              </div>
             ) : (
               <div className="flex h-full items-center justify-center">
-                {loading ? <Note>우편을 불러오는 중이에요.</Note>
-                  : failed ? (
-                    <div className="flex flex-col items-center gap-2 text-center">
-                      <Note tone="warn" className="my-0">우편을 열지 못했어요.<br />잠시 뒤 다시 시도해 주세요.</Note>
-                      <Button size="sm" onClick={refresh}>다시 시도</Button>
-                    </div>
-                  )
-                  : <Note>받은 우편이 없어요.</Note>}
+                <EmptyState framed={false} glyph="letter" className="p-3" message="받은 우편이 없어요." />
               </div>
             )}
           </TableBox>
@@ -241,7 +254,9 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
               </>
             ) : (
               <div className="flex h-full items-center justify-center">
-                {mails && mails.length > 0 && <Note>위에서 우편을 골라 주세요.</Note>}
+                {mails && mails.length > 0 && (
+                  <EmptyState framed={false} glyph="letter" className="p-3" message="위에서 우편을 골라 주세요." />
+                )}
               </div>
             )}
           </Inset>

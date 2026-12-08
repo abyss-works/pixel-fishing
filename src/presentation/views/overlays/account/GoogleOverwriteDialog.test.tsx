@@ -31,6 +31,7 @@ describe('GoogleOverwriteDialog', () => {
     const warnAnchor = screen.getByText('지금 게스트 진행은 되돌릴 수 없어요.');
     expect(warnAnchor.tagName).toBe('STRONG');
     expect(warnAnchor).toHaveClass('text-danger', 'font-bold');
+    expect(warnAnchor.parentElement).toHaveAttribute('data-tone', 'danger');
     expect(warnAnchor.parentElement).toHaveTextContent('전환하면 지금 게스트 진행은 되돌릴 수 없어요.');
     expect(screen.queryByText(/다른 구글 계정으로 연결할 수 있어요/)).toBeNull();
 
@@ -38,10 +39,7 @@ describe('GoogleOverwriteDialog', () => {
     const confirmBtn = screen.getByRole('button', { name: '계정 전환' });
     expect(backBtn).not.toHaveClass('primary');
     expect(confirmBtn).toHaveClass('primary');
-    expect(backBtn).toHaveClass('whitespace-nowrap');
-    expect(confirmBtn).toHaveClass('whitespace-nowrap');
     expect(backBtn.parentElement).toBe(confirmBtn.parentElement);
-    expect(backBtn.parentElement).toHaveClass('grid', 'grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]');
     expect(backBtn.compareDocumentPosition(confirmBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

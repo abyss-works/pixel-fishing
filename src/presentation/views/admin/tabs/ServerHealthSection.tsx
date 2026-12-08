@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import Badge from '../../../ui/Badge';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Inset from '../../../ui/Inset';
 import Note from '../../../ui/Note';
 import { fmtNum } from '../../../../features/admin/model/metrics';
@@ -153,7 +154,7 @@ export default function ServerHealthSection({
         )}
 
         {view.slowRequests.length === 0 ? (
-          <Note size="2xs" className="my-0">최근 슬로우 요청이 없어요.</Note>
+          <EmptyState className="p-3" message="최근 슬로우 요청이 없어요." />
         ) : (
           <AdminTableWrap scroll>
             <DataTable aria-label="최근 슬로우 요청 목록">

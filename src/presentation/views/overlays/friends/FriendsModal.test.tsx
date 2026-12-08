@@ -107,7 +107,7 @@ describe('FriendsModal(친구 창)', () => {
     moderation.failed = false;
     const { unmount } = render(<FriendsModal setToast={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: '차단' }));
-    expect(screen.getByText('차단 목록을 불러오는 중이에요.')).toBeTruthy();
+    expect(screen.getByRole('status', { name: '차단 목록을 불러오는 중이에요.' })).toBeTruthy();
     unmount();
 
     moderation.blocks = null;
@@ -116,7 +116,7 @@ describe('FriendsModal(친구 창)', () => {
     render(<FriendsModal setToast={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: '차단' }));
     expect(screen.getByText('차단 목록을 열지 못했어요.')).toBeTruthy();
-    expect(screen.queryByText('차단 목록을 불러오는 중이에요.')).toBeNull();
+    expect(screen.queryByRole('status', { name: '차단 목록을 불러오는 중이에요.' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(moderation.reload).toHaveBeenCalledTimes(1);
     cleanup();

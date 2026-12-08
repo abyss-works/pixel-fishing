@@ -4,6 +4,8 @@ import { signOutAccount } from '../../../../features/account/service/accountActi
 import { clearPendingSailReturn } from '../../../../features/account/service/sailReturn';
 import AppBrandBar from '../../../ui/AppBrandBar';
 import Button from '../../../ui/Button';
+import ButtonRow from '../../../ui/ButtonRow';
+import { copyText } from '../../../ui/copyText';
 import Divider from '../../../ui/Divider';
 import Inset from '../../../ui/Inset';
 import KeyValueRow from '../../../ui/KeyValueRow';
@@ -39,16 +41,13 @@ export default function RestrictedModal({
 
   const copyUid = async () => {
     if (!uid) return;
-    try {
-      await navigator.clipboard.writeText(uid);
+    if (await copyText(uid)) {
       setCopied(true);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => {
         setCopied(false);
         copyTimerRef.current = null;
       }, 2000);
-    } catch {
-      // 클립보드 접근이 막힌 환경에서는 조용히 무시한다.
     }
   };
 
@@ -95,14 +94,14 @@ export default function RestrictedModal({
               <p className="m-0 text-sm font-bold text-text">{confirmTitle}</p>
               <p className="m-0 text-xs leading-relaxed text-text-dim">{confirmBody}</p>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button full disabled={busy} onClick={() => setStep('info')}>
+            <ButtonRow>
+              <Button disabled={busy} onClick={() => setStep('info')}>
                 취소
               </Button>
-              <Button variant="primary" full disabled={busy} onClick={() => void handleResetSession()}>
+              <Button variant="primary" disabled={busy} onClick={() => void handleResetSession()}>
                 {actionLabel}
               </Button>
-            </div>
+            </ButtonRow>
           </Inset>
         </>
       )}
@@ -116,7 +115,7 @@ export default function RestrictedModal({
       <div className="flex flex-col gap-3.5 text-left">
         <NoticeBody lead="운영정책에 따라 지금은 이 계정으로 게임을 플레이할 수 없어요.">
           <p>지금까지의 진행과 보유 자산은 그대로 남아 있어요.</p>
-          <p>이의가 있다면 계정 ID 또는 이메일과 함께 {INQUIRY_EMAIL}로 문의해 주세요.</p>
+          <p>이의가 있다면 계정 ID 또는 이메일과 함께 아래 문의 경로로 연락해 주세요.</p>
         </NoticeBody>
         <Inset divided aria-label="계정 정보" className="flex flex-col">
           <KeyValueRow

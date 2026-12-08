@@ -6,9 +6,9 @@ import type {
 } from '../../../../../features/admin/model/contentCatalog';
 import Badge from '../../../../ui/Badge';
 import DataTable from '../../../../ui/DataTable';
+import EmptyState from '../../../../ui/EmptyState';
 import Inset from '../../../../ui/Inset';
 import LoreParagraph from '../../../../ui/LoreParagraph';
-import Note from '../../../../ui/Note';
 import PillButton from '../../../../ui/PillButton';
 import Subheading from '../../../../ui/Subheading';
 import TableBox from '../../../../ui/TableBox';
@@ -64,7 +64,7 @@ export default function ZoneCatalogSection({
   const showBases = subView === 'all' || subView === 'bases';
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-1.5">
         <PillButton type="button" active={subView === 'all'} onClick={() => setSubView('all')}>
           전체 보기
@@ -84,7 +84,7 @@ export default function ZoneCatalogSection({
         <div className="flex flex-col gap-1.5">
           <Subheading>조업 해역 ({spots.length}개)</Subheading>
           {spots.length === 0 ? (
-            <Note className="my-0">조건에 맞는 조업 해역이 없어요.</Note>
+            <EmptyState message="조건에 맞는 조업 해역이 없어요." />
           ) : (
             <TableBox className="p-2">
               <DataTable>
@@ -134,9 +134,9 @@ export default function ZoneCatalogSection({
         <div className="flex flex-col gap-1.5">
           <Subheading>구역 계층 ({zones.length}개)</Subheading>
           {zones.length === 0 ? (
-            <Note className="my-0">조건에 맞는 구역이 없어요.</Note>
+            <EmptyState message="조건에 맞는 구역이 없어요." />
           ) : (
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 @min-[900px]:grid-cols-2">
               {zones.map(z => <ZoneHierarchyCard key={z.id} item={z} />)}
             </div>
           )}

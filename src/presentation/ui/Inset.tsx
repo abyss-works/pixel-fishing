@@ -28,7 +28,7 @@ const BORDER = {
 
 export type InsetBorder = keyof typeof BORDER;
 
-type InsetTag = 'div' | 'li' | 'section' | 'button';
+type InsetTag = 'div' | 'li' | 'section' | 'span' | 'button';
 
 export default function Inset({
   as: Tag = 'div',

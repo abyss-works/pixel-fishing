@@ -53,9 +53,7 @@ const RAW_HEADING_EXCEPTIONS = new Set<string>([]);
 /** 화면(views·layouts)의 overflow 직접 지정 — 세로 스크롤은 공용 스크롤 방식(pf-vscroll + pf-scroll-panel)이나 TableBox가 맡는다.
  *  아래는 칸 안에서 표를 가로로 굴려야 하는 자리(관리자 표, 지역 탭 표)와 양방향 표 상자라 직접 둔다(줄이기만 한다) */
 const OVERFLOW_DIRECT = /\boverflow-(?:x-|y-)?(?:auto|scroll)\b|\[overflow(?:-x|-y)?:(?:auto|scroll)\]|\boverflow(?:X|Y)?\s*:\s*['"`](?:auto|scroll)['"`]/;
-const OVERFLOW_EXCEPTIONS = new Set([
-  'views/game/tabs/region/VRegion.tsx',
-]);
+const OVERFLOW_EXCEPTIONS = new Set<string>([]);
 
 /** 막대를 숨기는 스크롤(pf-scroll) — 사이드바처럼 막대가 폭을 흔들면 안 되는 자리에만 쓴다. 창 안은 막대가 보이는 pf-scroll-panel */
 const HIDDEN_BAR = /(?<![\w-])pf-scroll(?![\w-])/;
@@ -720,21 +718,6 @@ describe('UI 시스템 가드', () => {
     p.startsWith('ui/') || p.startsWith('layouts/') || p.startsWith('views/game/') || p.startsWith('views/overlays/');
   const isGameOrAdminUi = (p: string) => isGameUi(p) || p.startsWith('views/admin/');
 
-  const ROUNDED_RE = /\brounded-(?:sm|md|lg|full|\[[^\]]+\])\b/;
-  const ROUNDED_EXCEPTIONS = new Set([
-    'ui/TooltipBubble.tsx',                   // 예외: 툴팁 버블
-    'ui/hud/Minimap.tsx',                     // 예외: 미니맵 지도 틀
-    'ui/GoogleButton.tsx',                    // Google 브랜드 가이드라인 버튼
-    'ui/PillButton.tsx',                      // admin/devtools 전용 잔존 유틸 (게임 화면에서 금지)
-    'layouts/game-stage/MovePad.tsx',         // 터치 조이스틱 원형 패드
-    'views/overlays/world-map/WorldMapModal.tsx', // 세계지도 틀
-  ]);
-  it('게임 UI는 예외 외에 둥근 모서리(rounded-*)를 쓰지 않는다', () => {
-    const targets = presentationFiles.filter(f => isGameUi(f.path) && !ROUNDED_EXCEPTIONS.has(f.path));
-    const offenders = targets.filter(f => ROUNDED_RE.test(f.src)).map(f => f.path);
-    expect(offenders).toEqual([]);
-  });
-
   const OPACITY_WASH_RE = /(?<!disabled:)\bopacity-(?:40|45|50|55|60|70|80|85|\[0\.(?:45|50|55|70|72)\])\b/;
   it('게임 UI는 완료·잠금·보조 텍스트에 비활성 외 opacity 흐림을 쓰지 않는다', () => {
     const targets = presentationFiles.filter(f => isGameUi(f.path) && f.path !== 'ui/PillButton.tsx' && f.path !== 'ui/ToggleChip.tsx');
@@ -802,13 +785,6 @@ describe('UI 시스템 가드', () => {
   it('게임 화면은 인라인 inset 그림자와 clip-path를 직접 쓰지 않고 공용 UI와 노치 토큰을 쓴다', () => {
     const targets = screenFiles.filter(f => f.path.startsWith('views/game/') || f.path.startsWith('views/overlays/'));
     const offenders = targets.filter(f => RAW_INSET_CLIP_RE.test(f.src)).map(f => f.path);
-    expect(offenders).toEqual([]);
-  });
-
-  const HARDCODED_HEX_RE = /(?:bg|border|text|from|to|via|ring|outline)-\[#/;
-  it('게임 화면은 16진 색상 클래스를 박지 않고 시맨틱 토큰을 쓴다', () => {
-    const targets = screenFiles.filter(f => f.path.startsWith('views/game/') || f.path.startsWith('views/overlays/'));
-    const offenders = targets.filter(f => HARDCODED_HEX_RE.test(f.src)).map(f => f.path);
     expect(offenders).toEqual([]);
   });
 
@@ -1785,5 +1761,364 @@ describe('AST 정적 가드 — 카탈로그 폴백·단일 보상 칩·스프�
     expect(findSpriteCssResizes('<PersonSprite look={l} scale={2} className="h-[30px]" />', 'x.tsx')).toHaveLength(1);
     expect(findSpriteCssResizes('<FishSprite fish={f} preset="card" className="relative w-full h-auto max-h-full object-contain" />', 'x.tsx')).toEqual([]);
     expect(findSpriteCssResizes('<BoatSprite tier={1} preset="row" className="max-w-full shrink-0" />', 'x.tsx')).toEqual([]);
+  });
+});
+
+// 디자인 시스템 6종 영구 엄격 가드 (표현 계층 전수 적용)
+const FORBIDDEN_ROUNDED_TOKEN_RE = /^rounded(?:-(?:[trblse]{1,2}))?(?:-(?:xs|sm|md|lg|xl|2xl|3xl|full|\[[^\]]+\]))?$/;
+const ROUNDED_CORNER_EXCEPTIONS = new Set([
+  'src/presentation/ui/TooltipBubble.tsx',                       // 툴팁 말풍선
+  'src/presentation/ui/hud/Minimap.tsx',                         // 미니맵 지도 캔버스 틀
+  'src/presentation/ui/GoogleButton.tsx',                        // Google 브랜드 가이드라인 버튼
+  'src/presentation/ui/PillButton.tsx',                          // 관리자 전용 잔존 유틸
+  'src/presentation/layouts/game-stage/MovePad.tsx',             // 모바일 원형 조이스틱 패드
+  'src/presentation/views/overlays/world-map/WorldMapModal.tsx', // 세계지도 캔버스 틀
+  'src/presentation/views/admin/charts.tsx',                     // 관리자 막대 차트 상단 모서리
+]);
+
+const VIEWPORT_PREFIX_SEGMENT_RE = /^(?:(?:max-)?(?:sm|md|lg|xl|2xl)|(?:min|max)-\[[^\]]+\])$/;
+
+const normalizeUtility = (utility: string) => utility.replace(/^!|!$/g, '');
+
+const ACTION_BUTTON_COMPONENTS = new Set(['Button', 'ConfirmButton', 'LinkButton', 'PillButton']);
+const TRANSPARENT_BUTTON_WRAPPERS = new Set(['Tip', 'LockTip', 'Fragment']);
+
+const SPECIAL_COLOR_TOKEN_RE = /^(?:text|bg|border|from|to|via|ring|outline)-special(?:\/\d+)?$/;
+const isSpecialColorAllowedPath = (filePath: string) =>
+  /(?:^|\/)(?:RarityTag|rarity[^/]*)\.tsx?$/i.test(filePath);
+
+const ARBITRARY_HEX_TOKEN_RE = /^(?:text|bg|border|from|to|via|ring|outline|fill|stroke|divide|accent|caret|decoration|placeholder|shadow)-\[[^\]]*#[0-9a-fA-F]{3,8}[^\]]*\](?:\/\d+)?$/;
+const ARBITRARY_HEX_EXCEPTIONS = new Set([
+  'src/presentation/ui/GoogleButton.tsx', // Google 브랜드 가이드라인 Light 테마 버튼 색상
+]);
+
+const splitVariantSegments = (token: string): { variants: string[]; utility: string } => {
+  const variants: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < token.length; i++) {
+    const ch = token[i];
+    if (ch === '[') depth++;
+    else if (ch === ']') depth = Math.max(0, depth - 1);
+    else if (ch === ':' && depth === 0) {
+      variants.push(token.slice(start, i));
+      start = i + 1;
+    }
+  }
+  return { variants, utility: token.slice(start) };
+};
+
+const visitStringLiterals = (
+  src: string,
+  filePath: string,
+  onLiteral: (text: string, line: number) => void,
+): void => {
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true, filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const visit = (node: ts.Node) => {
+    if (ts.isStringLiteral(node)
+      || ts.isNoSubstitutionTemplateLiteral(node)
+      || ts.isTemplateHead(node)
+      || ts.isTemplateMiddle(node)
+      || ts.isTemplateTail(node)) {
+      const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+      onLiteral(node.text, line + 1);
+    }
+    node.forEachChild(visit);
+  };
+  visit(sf);
+};
+
+function findForbiddenRoundedClasses(src: string, filePath: string): string[] {
+  const hits: string[] = [];
+  visitStringLiterals(src, filePath, (text, line) => {
+    for (const tok of text.split(/\s+/)) {
+      if (!tok) continue;
+      if (FORBIDDEN_ROUNDED_TOKEN_RE.test(normalizeUtility(stripVariantPrefix(tok)))) {
+        hits.push(`${filePath}:${line}: ${tok}`);
+      }
+    }
+  });
+  return hits;
+}
+
+function findViewportPrefixes(src: string, filePath: string): string[] {
+  const hits: string[] = [];
+  visitStringLiterals(src, filePath, (text, line) => {
+    for (const tok of text.split(/\s+/)) {
+      if (!tok) continue;
+      const { variants, utility } = splitVariantSegments(tok);
+      if (utility.length > 0 && variants.some(v => VIEWPORT_PREFIX_SEGMENT_RE.test(v))) {
+        hits.push(`${filePath}:${line}: ${tok}`);
+      }
+    }
+  });
+  return hits;
+}
+
+const getWrapperKind = (open: ts.JsxOpeningElement): 'button-row' | 'row' | null => {
+  const tagName = ts.isIdentifier(open.tagName) ? open.tagName.text : '';
+  if (tagName === 'ButtonRow') return 'button-row';
+  const clsAttr = jsxAttr(open, 'className');
+  if (!clsAttr?.initializer) return null;
+  const chunks: string[] = [];
+  collectStringChunks(clsAttr.initializer, chunks);
+  const tokens = chunks.flatMap(c => c.split(/\s+/)).filter(Boolean);
+  const unprefixed = tokens.filter(t => splitVariantSegments(t).variants.length === 0);
+  const hasFlex = unprefixed.some(t => t === 'flex' || t === 'inline-flex');
+  const hasFlexCol = unprefixed.some(t => t === 'flex-col' || t === 'flex-col-reverse');
+  const hasGrid = unprefixed.some(t => t === 'grid' || t === 'inline-grid');
+  const hasGridCols1 = unprefixed.some(t => t === 'grid-cols-1');
+  if ((hasFlex && !hasFlexCol) || (hasGrid && !hasGridCols1)) return 'row';
+  return null;
+};
+
+const collectActionButtonsInJsx = (
+  node: ts.JsxChild | ts.Expression,
+): ts.JsxOpeningLikeElement[][] => {
+  if (ts.isJsxElement(node)) {
+    const open = node.openingElement;
+    const tag = ts.isIdentifier(open.tagName) ? open.tagName.text : '';
+    if (ACTION_BUTTON_COMPONENTS.has(tag)) return [[open]];
+    if (TRANSPARENT_BUTTON_WRAPPERS.has(tag)) return combineSlotBranches(node.children.map(collectActionButtonsInJsx));
+    return [[]];
+  }
+  if (ts.isJsxSelfClosingElement(node)) {
+    const tag = ts.isIdentifier(node.tagName) ? node.tagName.text : '';
+    return ACTION_BUTTON_COMPONENTS.has(tag) ? [[node]] : [[]];
+  }
+  if (ts.isJsxFragment(node)) {
+    return combineSlotBranches(node.children.map(collectActionButtonsInJsx));
+  }
+  if (ts.isJsxExpression(node)) {
+    return node.expression ? collectActionButtonsInJsx(node.expression) : [[]];
+  }
+  if (ts.isJsxText(node)) {
+    return [[]];
+  }
+  const expr = unwrapExpr(node);
+  if (ts.isJsxElement(expr) || ts.isJsxSelfClosingElement(expr) || ts.isJsxFragment(expr)) {
+    return collectActionButtonsInJsx(expr);
+  }
+  if (ts.isBinaryExpression(expr)) {
+    if (expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return collectActionButtonsInJsx(expr.right);
+    }
+    if (expr.operatorToken.kind === ts.SyntaxKind.BarBarToken
+      || expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
+      return [...collectActionButtonsInJsx(expr.left), ...collectActionButtonsInJsx(expr.right)];
+    }
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return [...collectActionButtonsInJsx(expr.whenTrue), ...collectActionButtonsInJsx(expr.whenFalse)];
+  }
+  return [[]];
+};
+
+const combineSlotBranches = (slots: ts.JsxOpeningLikeElement[][][]): ts.JsxOpeningLikeElement[][] => {
+  const active = slots.filter(branches => branches.some(b => b.length > 0));
+  if (active.length === 0) return [[]];
+  let acc: ts.JsxOpeningLikeElement[][] = [[]];
+  for (const branches of active) {
+    const next: ts.JsxOpeningLikeElement[][] = [];
+    for (const a of acc) {
+      for (const b of branches) {
+        if (next.length < 32) next.push([...a, ...b]);
+      }
+    }
+    acc = next;
+  }
+  return acc;
+};
+
+function findMultiButtonRowFullProps(src: string, filePath: string): string[] {
+  if (!filePath.endsWith('.tsx')) return [];
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const hits: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxElement(node)) {
+      const kind = getWrapperKind(node.openingElement);
+      if (kind !== null) {
+        const slotBranches = node.children.map(collectActionButtonsInJsx);
+        const maxPerSlot = slotBranches.map(branches => Math.max(0, ...branches.map(b => b.length)));
+        const totalMax = maxPerSlot.reduce((sum, n) => sum + n, 0);
+        let reported = false;
+        for (let i = 0; i < slotBranches.length && !reported; i++) {
+          for (const branch of slotBranches[i]) {
+            const fullBtn = branch.find(btn => jsxBoolTrueAttr(btn, 'full'));
+            if (!fullBtn) continue;
+            const maxConcurrent = branch.length + (totalMax - maxPerSlot[i]);
+            if (kind === 'button-row' || maxConcurrent >= 2) {
+              const { line } = sf.getLineAndCharacterOfPosition(fullBtn.getStart(sf));
+              hits.push(`${filePath}:${line + 1}: 다중 버튼 행 내 <${ts.isIdentifier(fullBtn.tagName) ? fullBtn.tagName.text : 'Button'} full>`);
+              reported = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+function findSpecialColorMisuses(src: string, filePath: string): string[] {
+  if (isSpecialColorAllowedPath(filePath)) return [];
+  const hits: string[] = [];
+  visitStringLiterals(src, filePath, (text, line) => {
+    for (const tok of text.split(/\s+/)) {
+      if (!tok) continue;
+      if (SPECIAL_COLOR_TOKEN_RE.test(normalizeUtility(stripVariantPrefix(tok)))) {
+        hits.push(`${filePath}:${line}: ${tok}`);
+      }
+    }
+  });
+  return hits;
+}
+
+const collectJsxTextAndStrings = (node: ts.Node, out: string[]): void => {
+  if (ts.isJsxText(node) || ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
+    || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+    out.push(node.text);
+    return;
+  }
+  node.forEachChild(child => collectJsxTextAndStrings(child, out));
+};
+
+function findNoteLoadingFallbacks(src: string, filePath: string): string[] {
+  if (!filePath.endsWith('.tsx')) return [];
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const hits: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxElement(node)
+      && ts.isIdentifier(node.openingElement.tagName)
+      && node.openingElement.tagName.text === 'Note') {
+      const texts: string[] = [];
+      for (const child of node.children) collectJsxTextAndStrings(child, texts);
+      if (/불러오는 중/.test(texts.join(' '))) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+        hits.push(`${filePath}:${line + 1}: <Note> 비동기 로딩 폴백`);
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+function findRawRefreshGlyphs(src: string, filePath: string): string[] {
+  const clean = stripComments(src, filePath.endsWith('.tsx'));
+  const hits: string[] = [];
+  clean.split(/\r?\n/).forEach((line, i) => {
+    if (line.includes('↻')) hits.push(`${filePath}:${i + 1}: 원시 새로고침 기호 ↻`);
+  });
+  return hits;
+}
+
+function findArbitraryHexClasses(src: string, filePath: string): string[] {
+  const hits: string[] = [];
+  visitStringLiterals(src, filePath, (text, line) => {
+    for (const tok of text.split(/\s+/)) {
+      if (!tok) continue;
+      if (ARBITRARY_HEX_TOKEN_RE.test(normalizeUtility(stripVariantPrefix(tok)))) {
+        hits.push(`${filePath}:${line}: ${tok}`);
+      }
+    }
+  });
+  return hits;
+}
+
+describe('AST 정적 가드 — 디자인 시스템 6종 영구 잠금', () => {
+  const presentationAll = Object.entries(sources)
+    .map(([key, src]) => ({ path: `src/presentation/${rel(key)}`, src }))
+    .filter(f => !isTestFile(f.path));
+
+  it('영구 가드 1: 표현 계층은 허용 예외 외에 둥근 모서리(rounded-*)를 쓰지 않는다', () => {
+    const using = new Set(
+      presentationAll.filter(f => findForbiddenRoundedClasses(f.src, f.path).length > 0).map(f => f.path),
+    );
+    const offenders = presentationAll
+      .filter(f => !ROUNDED_CORNER_EXCEPTIONS.has(f.path))
+      .flatMap(f => findForbiddenRoundedClasses(f.src, f.path));
+    const stale = [...ROUNDED_CORNER_EXCEPTIONS].filter(p => !using.has(p));
+    expect(offenders).toEqual([]);
+    expect(stale).toEqual([]);
+
+    expect(findForbiddenRoundedClasses('<div className="rounded-sm border" />', 'x.tsx')).toHaveLength(1);
+    expect(findForbiddenRoundedClasses('<div className="rounded-t-[2px]" />', 'x.tsx')).toHaveLength(1);
+    expect(findForbiddenRoundedClasses('<div className="hover:rounded-full" />', 'x.tsx')).toHaveLength(1);
+    expect(findForbiddenRoundedClasses('<div className="!rounded-sm rounded-md!" />', 'x.tsx')).toHaveLength(2);
+    expect(findForbiddenRoundedClasses('<div className="rounded" />', 'x.tsx')).toHaveLength(1);
+    expect(findForbiddenRoundedClasses('<div className="rounded-none" />', 'x.tsx')).toEqual([]);
+    expect(findForbiddenRoundedClasses('const rounded = Math.round(n);', 'x.ts')).toEqual([]);
+  });
+
+  it('영구 가드 2: 표현 계층은 Tailwind 기본 뷰포트 프리픽스(sm/md/lg/xl/2xl)를 쓰지 않는다', () => {
+    const offenders = presentationAll.flatMap(f => findViewportPrefixes(f.src, f.path));
+    expect(offenders).toEqual([]);
+
+    expect(findViewportPrefixes('<div className="sm:flex md:grid-cols-2" />', 'x.tsx')).toHaveLength(2);
+    expect(findViewportPrefixes('<div className="lg:px-4 xl:w-96 2xl:block" />', 'x.tsx')).toHaveLength(3);
+    expect(findViewportPrefixes('<div className="max-md:hidden hover:sm:text-gold" />', 'x.tsx')).toHaveLength(2);
+    expect(findViewportPrefixes('<div className="min-[768px]:flex max-[640px]:hidden" />', 'x.tsx')).toHaveLength(2);
+    expect(findViewportPrefixes('<div className="mobile:flex-col @min-[880px]:grid-cols-2" />', 'x.tsx')).toEqual([]);
+    expect(findViewportPrefixes("const SIZE = { sm: 'text-xs', md: 'text-sm' };", 'x.ts')).toEqual([]);
+  });
+
+  it('영구 가드 3: 다중 버튼 행과 ButtonRow 안에는 전폭(full) 버튼을 두지 않는다', () => {
+    const offenders = presentationAll.flatMap(f => findMultiButtonRowFullProps(f.src, f.path));
+    expect(offenders).toEqual([]);
+
+    expect(findMultiButtonRowFullProps('<div className="flex gap-2"><Button>취소</Button><Button full>확인</Button></div>', 'x.tsx')).toHaveLength(1);
+    expect(findMultiButtonRowFullProps('<div className="grid grid-cols-2 gap-2"><Button full>가</Button><Button full>나</Button></div>', 'x.tsx')).toHaveLength(1);
+    expect(findMultiButtonRowFullProps('<ButtonRow><Button full>확인</Button></ButtonRow>', 'x.tsx')).toHaveLength(1);
+    expect(findMultiButtonRowFullProps('<div className="flex gap-2"><Button>취소</Button>{ok ? <Button full>확인</Button> : <Button>대기</Button>}</div>', 'x.tsx')).toHaveLength(1);
+    expect(findMultiButtonRowFullProps('<div className="flex gap-2">{ok ? <Button full>가</Button> : <Button full>나</Button>}</div>', 'x.tsx')).toEqual([]);
+    expect(findMultiButtonRowFullProps('<div className="flex flex-col gap-2"><Button full>가</Button><Button full>나</Button></div>', 'x.tsx')).toEqual([]);
+    expect(findMultiButtonRowFullProps('<ButtonRow><Button>취소</Button><Button variant="primary">확인</Button></ButtonRow>', 'x.tsx')).toEqual([]);
+  });
+
+  it('영구 가드 4: 등급 표기 공용 모듈 밖에서 특수 등급 초록(text/bg/border-special)을 쓰지 않는다', () => {
+    const offenders = presentationAll.flatMap(f => findSpecialColorMisuses(f.src, f.path));
+    expect(offenders).toEqual([]);
+
+    expect(findSpecialColorMisuses('<span className="text-special">완료</span>', 'src/presentation/views/game/X.tsx')).toHaveLength(1);
+    expect(findSpecialColorMisuses('<div className="bg-special/10 border-special" />', 'src/presentation/views/admin/X.tsx')).toHaveLength(2);
+    expect(findSpecialColorMisuses('<span className="!text-special border-special!">완료</span>', 'src/presentation/views/game/X.tsx')).toHaveLength(2);
+    expect(findSpecialColorMisuses('<span className="text-special">특수</span>', 'src/presentation/ui/fish/RarityTag.tsx')).toEqual([]);
+    expect(findSpecialColorMisuses('<span className="text-accent">완료</span>', 'src/presentation/views/game/X.tsx')).toEqual([]);
+  });
+
+  it('영구 가드 5: 표현 계층은 비동기 로딩 폴백으로 Note 안에 불러오는 중을 쓰지 않는다', () => {
+    const offenders = presentationAll.flatMap(f => findNoteLoadingFallbacks(f.src, f.path));
+    expect(offenders).toEqual([]);
+
+    expect(findNoteLoadingFallbacks('<Note>목록을 불러오는 중이에요.</Note>', 'x.tsx')).toHaveLength(1);
+    expect(findNoteLoadingFallbacks("<Note tone='dim'>{'불러오는 중...'}</Note>", 'x.tsx')).toHaveLength(1);
+    expect(findNoteLoadingFallbacks('<Note>목록을 불러오지 못했어요.</Note>', 'x.tsx')).toEqual([]);
+    expect(findNoteLoadingFallbacks('<div role="status" aria-label="불러오는 중"><Skeleton /></div>', 'x.tsx')).toEqual([]);
+  });
+
+  it('영구 가드 6: 표현 계층은 원시 새로고침 기호(↻)와 허용 예외 외 임의 16진 색상 클래스를 쓰지 않는다', () => {
+    const refreshOffenders = presentationAll.flatMap(f => findRawRefreshGlyphs(f.src, f.path));
+    expect(refreshOffenders).toEqual([]);
+
+    const hexUsing = new Set(
+      presentationAll.filter(f => findArbitraryHexClasses(f.src, f.path).length > 0).map(f => f.path),
+    );
+    const hexOffenders = presentationAll
+      .filter(f => !ARBITRARY_HEX_EXCEPTIONS.has(f.path))
+      .flatMap(f => findArbitraryHexClasses(f.src, f.path));
+    const hexStale = [...ARBITRARY_HEX_EXCEPTIONS].filter(p => !hexUsing.has(p));
+    expect(hexOffenders).toEqual([]);
+    expect(hexStale).toEqual([]);
+
+    expect(findRawRefreshGlyphs('<Button>↻ 새로고침</Button>', 'x.tsx')).toHaveLength(1);
+    expect(findRawRefreshGlyphs('<Button><PixelIcon glyph="refresh" /> 새로고침</Button>', 'x.tsx')).toEqual([]);
+    expect(findArbitraryHexClasses('<div className="bg-[#112233] text-[#fff] border-[#abcdef]/50" />', 'x.tsx')).toHaveLength(3);
+    expect(findArbitraryHexClasses('<div className="!bg-[#112233] text-[#fff]!" />', 'x.tsx')).toHaveLength(2);
+    expect(findArbitraryHexClasses('<div className="hover:bg-[color-mix(in_srgb,#303030_8%,white)]" />', 'x.tsx')).toHaveLength(1);
+    expect(findArbitraryHexClasses('<div className="bg-bg text-text border-line" />', 'x.tsx')).toEqual([]);
   });
 });

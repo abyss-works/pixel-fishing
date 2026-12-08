@@ -156,8 +156,8 @@ describe('운세 월간 달력 창 (FortuneCalendarModal)', () => {
     const futureDay = screen.getByRole('button', { name: /2026년 11월 26일/ });
     expect(unvisitedPast).toBeDisabled();
     expect(futureDay).toBeDisabled();
-    expect(unvisitedPast).toHaveAttribute('data-day-state', 'unvisited');
-    expect(futureDay).toHaveAttribute('data-day-state', 'future');
+    expect(unvisitedPast).toHaveAttribute('aria-label', expect.stringContaining('운세를 뽑지 않은 날'));
+    expect(futureDay).toHaveAttribute('aria-label', expect.stringContaining('아직 오지 않은 날'));
     expect(unvisitedPast.className).not.toBe(futureDay.className);
     fireEvent.click(unvisitedPast);
     expect(within(detail).getByText('2026년 11월 24일')).toBeInTheDocument();
@@ -192,14 +192,14 @@ describe('운세 월간 달력 창 (FortuneCalendarModal)', () => {
     expect(countEl.querySelector('[data-progress-target]')!).toHaveClass('text-text-dim');
 
     // 3열×7행 격자 21종 전체 무스크롤 배치
-    const listbox = screen.getByRole('listbox', { name: '점괘첩 목록' });
-    expect(listbox.className).toContain('grid-cols-3');
-    expect(listbox.className).toContain('grid-rows-7');
-    const tiles = within(listbox).getAllByRole('option');
+    const radiogroup = screen.getByRole('radiogroup', { name: '점괘첩 목록' });
+    expect(radiogroup.className).toContain('grid-cols-3');
+    expect(radiogroup.className).toContain('grid-rows-7');
+    const tiles = within(radiogroup).getAllByRole('radio');
     expect(tiles).toHaveLength(21);
 
     // 미발견 타일: 이름은 노출하고 효과만 '효과 ???'로 가린다
-    const unseenTile = within(listbox).getByRole('option', { name: /잔물결 풍어운, 미발견/ });
+    const unseenTile = within(radiogroup).getByRole('radio', { name: /잔물결 풍어운, 미발견/ });
     expect(unseenTile).toHaveTextContent('잔물결 풍어운');
     expect(unseenTile).toHaveTextContent('효과 ???');
 
@@ -213,7 +213,7 @@ describe('운세 월간 달력 창 (FortuneCalendarModal)', () => {
     expect(within(detail).getByText('0회')).toBeInTheDocument();
 
     // 발견된 복합 대길(만선 대길) 선택 시 상세 패널 확인 + 모바일 수집 2열 1행 압축
-    fireEvent.click(within(listbox).getByRole('option', { name: /만선 대길, 좋은 운/ }));
+    fireEvent.click(within(radiogroup).getByRole('radio', { name: /만선 대길, 좋은 운/ }));
     expect(within(detail).getByText('만선 대길')).toHaveClass('text-gold');
     expect(within(detail).getByText('1회')).toBeInTheDocument();
     expect(within(detail).getByText('2026년 11월 24일')).toBeInTheDocument();
@@ -231,7 +231,7 @@ describe('운세 월간 달력 창 (FortuneCalendarModal)', () => {
     const filterChip = screen.getByRole('button', { name: '모은 것만 보기' });
     fireEvent.click(filterChip);
     expect(filterChip).toHaveAttribute('aria-pressed', 'true');
-    expect(within(listbox).getAllByRole('option')).toHaveLength(5);
+    expect(within(radiogroup).getAllByRole('radio')).toHaveLength(5);
 
     // 내부 등급 및 확률 비노출 + "변이" 단축어 없음
     expect(dialog.textContent!.replace(/돌연변이/g, '')).not.toContain('변이');

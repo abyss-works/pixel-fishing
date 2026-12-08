@@ -127,6 +127,8 @@ describe('관리자 대시보드 탐색', () => {
     expect(screen.getAllByText('운영 DB에 연결하면 채워져요.').length).toBeGreaterThan(0);
     const refreshBtn = screen.getByRole('button', { name: '현재 탭 새로고침' });
     expect(refreshBtn).not.toHaveAttribute('title');
+    expect(refreshBtn.querySelector('[data-glyph="refresh"]')).not.toBeNull();
+    expect(refreshBtn.textContent).not.toContain('↻');
     fireEvent.mouseEnter(refreshBtn.parentElement!);
     expect(screen.getByRole('tooltip')).toHaveTextContent('마지막 조회 --');
     expect(refreshBtn).toBeDisabled();

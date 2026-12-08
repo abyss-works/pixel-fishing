@@ -126,11 +126,14 @@ describe('결과 창', () => {
     expect(screen.getByRole('region', { name: '등급' })).toBeInTheDocument();
   });
 
-  it('닫기와 가방 열기를 알린다', () => {
+  it('닫기와 가방 열기를 알리고 하단 중복 닫기 버튼을 두지 않는다', () => {
     const onClose = vi.fn(), onOpenBag = vi.fn();
     render(<AwayReportModal report={plain} game={newState()} onClose={onClose} onOpenBag={onOpenBag} />);
-    fireEvent.click(screen.getByRole('button', { name: '가방 열기' }));
-    fireEvent.click(screen.getAllByRole('button', { name: '닫기' }).at(-1)!);
+    const openBag = screen.getByRole('button', { name: '가방 열기' });
+    fireEvent.click(openBag);
+    const closeButtons = screen.getAllByRole('button', { name: '닫기' });
+    expect(closeButtons).toHaveLength(1);
+    fireEvent.click(closeButtons[0]);
     expect(onOpenBag).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });

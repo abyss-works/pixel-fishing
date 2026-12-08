@@ -2,6 +2,7 @@ import type { BoatCatalogItem } from '../../../../../features/admin/model/conten
 import Badge from '../../../../ui/Badge';
 import BoatSprite from '../../../../ui/BoatSprite';
 import DataTable from '../../../../ui/DataTable';
+import EmptyState from '../../../../ui/EmptyState';
 import Note from '../../../../ui/Note';
 import TableBox from '../../../../ui/TableBox';
 import { fmtFishCount, fmtGold, fmtNum } from '../../../../ui/format';
@@ -19,7 +20,7 @@ export default function BoatCatalogSection({
       </Note>
 
       {items.length === 0 ? (
-        <Note className="my-0">조건에 맞는 배가 없어요.</Note>
+        <EmptyState message="조건에 맞는 배가 없어요." />
       ) : (
         <TableBox className="p-2">
           <DataTable>

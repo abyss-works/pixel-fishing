@@ -12,10 +12,12 @@ import { cx } from '../../../ui/cx';
 import type { Notify } from '../../../ui/hud/messageFeed';
 import TableBox from '../../../ui/TableBox';
 import DataTable from '../../../ui/DataTable';
+import EmptyState from '../../../ui/EmptyState';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
 import SelectList from '../../../ui/SelectList';
+import Skeleton from '../../../ui/Skeleton';
 import Subheading from '../../../ui/Subheading';
 import TabBar from '../../../ui/TabBar';
 import TextInput from '../../../ui/TextInput';
@@ -58,13 +60,22 @@ export default function FriendsModal({ setToast, onClose }: { setToast: Notify; 
     }
   };
   /** 목록을 아직 못 받았을 때 표 자리에 띄우는 안내 */
-  const pending = loading ? <Note>친구 목록을 불러오는 중이에요.</Note>
-    : failed ? (
-      <div className="flex flex-col items-center gap-2 text-center">
-        <Note tone="warn" className="my-0">친구 목록을 열지 못했어요.<br />잠시 뒤 다시 시도해 주세요.</Note>
-        <Button size="sm" onClick={refresh}>다시 시도</Button>
-      </div>
-    ) : null;
+  const pending = loading ? (
+    <div role="status" aria-label="친구 목록을 불러오는 중이에요." className="flex w-full flex-col gap-1.5 py-1">
+      <Skeleton className="h-6 w-full" />
+      <Skeleton className="h-6 w-full" />
+      <Skeleton className="h-6 w-full" />
+    </div>
+  ) : failed ? (
+    <EmptyState
+      framed={false}
+      glyph="warn"
+      iconTone="danger"
+      className="p-3"
+      message={<>친구 목록을 열지 못했어요.<br />잠시 뒤 다시 시도해 주세요.</>}
+      action={<Button size="sm" onClick={refresh}>다시 시도</Button>}
+    />
+  ) : null;
 
   return (
     // 탭이 있는 창의 높이: 요청 탭(입력과 받은·보낸 요청 표 둘)이 들어가는 480px. 스테이지가 낮으면 위아래 16px을 남긴다
@@ -144,7 +155,14 @@ function FriendTable({ friends, pending, busy, onRemove }: {
         </DataTable>
       ) : (
         <div className="flex h-full items-center justify-center text-center">
-          {pending ?? <Note>아직 친구가 없어요.<br />요청 탭에서 닉네임으로 요청해 보세요.</Note>}
+          {pending ?? (
+            <EmptyState
+              framed={false}
+              glyph="people"
+              className="p-3"
+              message={<>아직 친구가 없어요.<br />요청 탭에서 닉네임으로 요청해 보세요.</>}
+            />
+          )}
         </div>
       )}
     </TableBox>
@@ -247,7 +265,7 @@ function FriendRequestTable({ label, rows, pending, empty, actions }: {
           </DataTable>
         ) : (
           <div className="flex h-full items-center justify-center text-center">
-            {pending ?? <Note size="xs" className="my-0">{empty}</Note>}
+            {pending ?? <EmptyState framed={false} className="p-2" message={empty} />}
           </div>
         )}
       </TableBox>

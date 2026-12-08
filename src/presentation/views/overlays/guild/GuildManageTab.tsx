@@ -13,8 +13,10 @@ import { sendNotice } from '../../../../features/display/model/toastPolicy';
 import Button from '../../../ui/Button';
 import { copyText } from '../../../ui/copyText';
 import { cx } from '../../../ui/cx';
+import EmptyState from '../../../ui/EmptyState';
 import { HOTKEY_TIER, useKeyScope } from '../../../ui/hotkeys';
 import Inset from '../../../ui/Inset';
+import Note from '../../../ui/Note';
 import SlotCell from '../../../ui/SlotCell';
 import TableBox from '../../../ui/TableBox';
 import DataTable from '../../../ui/DataTable';
@@ -99,7 +101,7 @@ export default function GuildManageTab({ guild, busy, run, dialogHost, setToast,
     <div className={cx('flex flex-col gap-2.5 flex-1 min-h-0', SCROLL_Y)}>
       <section aria-label="길드 이름" className="flex flex-col gap-1.5 shrink-0">
         <Subheading className="mb-0 text-xs">길드 이름</Subheading>
-        <Inset className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 h-10 px-3">
+        <Inset className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 min-h-10 py-1 px-3">
           <b className="truncate text-text">{guild.name}</b>
           {rename.reason === null ? (
             <Button size="sm" disabled={busy} onClick={() => setRenaming(true)}>이름 바꾸기</Button>
@@ -124,9 +126,9 @@ export default function GuildManageTab({ guild, busy, run, dialogHost, setToast,
           ))}
         </div>
         {guild.joinMode === 'approval' && (
-          <p className="m-0 px-2.5 py-1 bg-bg border border-line-dim text-2xs text-accent">
+          <Note size="2xs" className="my-0 text-accent">
             승인 가입이어도 초대 링크로 들어온 선원은 별도 승인 없이 바로 참가해요.
-          </p>
+          </Note>
         )}
       </section>
 
@@ -183,11 +185,13 @@ export default function GuildManageTab({ guild, busy, run, dialogHost, setToast,
         </Subheading>
         <TableBox scroll="x" className="px-3 pb-2">
           {guild.joinMode !== 'approval' && rows.length === 0 ? (
-            <p className="m-0 py-6 text-center text-sm text-text-dim">
-              {guild.joinMode === 'open' ? '자유 가입이라 신청 없이 바로 들어와요.' : '닫혀 있어 새 신청을 받지 않아요.'}
-            </p>
+            <EmptyState
+              framed={false}
+              className="py-6"
+              message={guild.joinMode === 'open' ? '자유 가입이라 신청 없이 바로 들어와요.' : '닫혀 있어 새 신청을 받지 않아요.'}
+            />
           ) : rows.length === 0 ? (
-            <p className="m-0 py-6 text-center text-sm text-text-dim">신청이 없어요.</p>
+            <EmptyState framed={false} className="py-6" message="신청이 없어요." />
           ) : (
             <DataTable cols={[null, '8rem', '4rem', '9rem']} nameMin="8rem">
               <thead>

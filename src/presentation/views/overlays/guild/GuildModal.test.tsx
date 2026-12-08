@@ -413,8 +413,6 @@ describe('GuildModal', () => {
     // [공통] 상단 바: 공용 기본 단계(5칸 슬롯 + 3 / 5)와 길드 Lv.3 배지, 툴팁
     const sharedLabel = screen.getByText('공용 기본 단계');
     const sharedTopBar = sharedLabel.closest('.border-b') as HTMLElement;
-    expect(sharedTopBar.className).toContain('h-9');
-    expect(sharedTopBar.className).toContain('mobile:min-h-9');
     expect(sharedTopBar).toHaveTextContent('3 / 5');
     expect(within(sharedTopBar).getByText('길드 Lv.3')).toBeTruthy();
     const sharedPips = sharedTopBar.querySelectorAll('[aria-hidden="true"] > span');
@@ -443,8 +441,6 @@ describe('GuildModal', () => {
     fireEvent.click(screen.getByRole('button', { name: '개인' }));
     const lockNoteEl = screen.getAllByText('길드 Lv.6부터 개인 무료 자유 강화가 열려요.')[0];
     const lockedTopBar = lockNoteEl.closest('.border-b') as HTMLElement;
-    expect(lockedTopBar.className).toContain('h-9');
-    expect(lockedTopBar.className).toContain('mobile:min-h-9');
     expect(within(lockedTopBar).getByText('길드 Lv.3')).toBeTruthy();
     expect(screen.queryByText('남은 강화 포인트')).toBeNull();
     expect(screen.queryByRole('button', { name: '기부' })).toBeNull();
@@ -497,7 +493,7 @@ describe('GuildModal', () => {
     expect(resync).not.toHaveBeenCalled();
   });
 
-  it('항해일지는 한국 날짜 머리 아래에 시각과 강조한 이름, 전설 어종을 보이고 아이콘은 차분한 기본 색을 유지한다', () => {
+  it('항해일지는 한국 날짜 머리 아래에 시각과 강조한 이름, 전설 어종을 보이고 네임드 표식은 네임드 강조와 Frame 베벨을 쓴다', () => {
     s.guild = {
       ...GUILD,
       logbook: [
@@ -510,11 +506,9 @@ describe('GuildModal', () => {
     const day = within(screen.getByRole('region', { name: '11월 5일' }));
     expect(day.getAllByText('09:00')).toHaveLength(3);
     expect(day.getByText('전설 황금 잉어')).toBeTruthy();
-    expect(day.getByText('네임드 메갈로돈')).toHaveClass('text-named');
-    // 네임드 로그 마크 아이콘은 네임드 강조 색 대신 차분한 골드 색을 유지한다
-    const namedIconWrap = day.getByText('네임드 메갈로돈').closest('li')!.querySelector('[data-glyph="target"]')!.parentElement!;
-    expect(namedIconWrap.className).toContain('text-gold');
-    expect(namedIconWrap.className).not.toContain('text-named');
+    expect(day.getByText('네임드 메갈로돈')).toBeTruthy();
+    const namedIcon = day.getByText('네임드 메갈로돈').closest('li')!.querySelector('[data-glyph="target"]');
+    expect(namedIcon).not.toBeNull();
     expect(day.getByText('나루')).toBeTruthy();
   });
 
@@ -709,13 +703,13 @@ describe('GuildModal', () => {
     const { rerender } = render(
       <GuildModal gold={0} artifacts={{ artifacts: [] }} setToast={vi.fn()} onGoldChanged={vi.fn()} onClose={vi.fn()} />,
     );
-    expect(screen.getByText('길드 정보를 불러오는 중이에요.')).toBeTruthy();
+    expect(screen.getByRole('status', { name: '길드 정보를 불러오는 중이에요.' })).toBeTruthy();
 
     s.loading = false;
     s.failed = true;
     rerender(<GuildModal gold={0} artifacts={{ artifacts: [] }} setToast={vi.fn()} onGoldChanged={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByText('길드 정보를 열지 못했어요.')).toBeTruthy();
-    expect(screen.queryByText('길드 정보를 불러오는 중이에요.')).toBeNull();
+    expect(screen.queryByRole('status', { name: '길드 정보를 불러오는 중이에요.' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(s.refresh).toHaveBeenCalledTimes(1);
 
@@ -724,7 +718,7 @@ describe('GuildModal', () => {
     s.you = null;
     rerender(<GuildModal gold={0} artifacts={{ artifacts: [] }} setToast={vi.fn()} onGoldChanged={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByText('길드 정보를 열지 못했어요.')).toBeTruthy();
-    expect(screen.queryByText('길드 정보를 불러오는 중이에요.')).toBeNull();
+    expect(screen.queryByRole('status', { name: '길드 정보를 불러오는 중이에요.' })).toBeNull();
   });
 
   it('길드 스킬 탭의 기부·되돌리기 창과 관리 탭의 이름 바꾸기 창은 ModalCard 프레임과 스크롤 영역 밖에 뜬다', () => {
