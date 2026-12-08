@@ -2,6 +2,29 @@
 
 이 파일은 생성된다. 직접 고치지 않는다. 형식은 Keep a Changelog를 따른다.
 
+## [0.22.5] - 2026-12-08
+
+### 기능
+
+- 종료된 행운왕·삼총사·선수권 이벤트의 공개 결과를 플레이어가 이벤트 탭에서 확인할 수 있도록 공용 낚싯대 아바타 인양 연출(EventPullReveal 3모드: champion/draw/group + 표준 9타 연타 게이지 단계, 고정 높이 상태 슬롯·고정 폭 버튼 1줄 배치), 공용 결과 발표 무대(EventResultStage 단일 주인공 무대·인라인 성적 요약·숫자 서체 통일), 전용 결과 확인 오버레이(EventResultOverlay), 당첨·미당첨·미참여 3분기 내 참여 결과 성적표, 미개봉 참여자 HUD 알림 점과 다시 보기 버튼을 구현했다. 이벤트 목록은 진행 중·지난 이벤트 2개 서브탭으로 분리해 탭 중복 배지·자명한 문구를 걷어내고 지난 이벤트를 평면 아이콘 칸으로 비강조하되 미개봉·알림 이벤트만 골드로 강조하며, 종료된 이벤트 상세 화면은 원래 탭 구조를 유지한 채 위치 지시 사족 없이 상단 결과 확인 버튼과 첫 진입 자동 오픈 전용 오버레이를 제공한다. 이벤트 창에서는 당첨 발표·인게임 보상 요약과 우편함 안내만 표시하도록 실물 경품 전달을 개별 우편으로 분리했다. 아울러 이벤트 스냅샷에 trioById·championshipById·drawById 복수 슬롯 맵과 가변 1..5 포획 슬롯 및 하위 호환 단수 필드를 병행 제공해 동일 유형 복수 회차 이벤트를 개별 조회·개봉할 수 있게 했다.
+  - 이벤트 스냅샷 복수 슬롯 맵 및 가변 포획 슬롯 계약 (src/platform/api/types.ts, api/_data/events.ts, api/events.ts): 이전 이벤트 유형별 단수 활성 슬롯만 반환하고 삼총사 포획 칸이 3종 고정이며 종료 결과 공개와 추첨 당첨자 조회 경로가 없었음, 이후 trioById·championshipById·drawById 맵과 하위 호환 단수 필드를 함께 반환하고 가변 1..5 포획 슬롯, 종료 결과 공개, 추첨 당첨자·내 참여 성적 조회를 지원함
+  - 플레이어 이벤트 목록 서브탭·전용 결과 오버레이·연타 낚아올림 연출 (src/features/events/model/eventPullMash.ts, src/presentation/views/overlays/events/EventPullReveal.tsx, src/presentation/views/overlays/events/EventResultOverlay.tsx, src/presentation/views/overlays/events/EventResultStage.tsx, src/presentation/views/overlays/events/EventsModal.tsx): 이전 종료된 이벤트가 목록에서 진행 중 이벤트와 구분 없이 섞여 있었고 결과 확인이 상세 서브탭을 대체하며 공용 연타 인양 연출과 참여 성적표가 없었음, 이후 진행 중·지난 이벤트 서브탭 분리와 중복 배지 제거·지난 이벤트 평면 아이콘 비강조, 원본 상세 UI 유지 + 포털 기반 EventResultOverlay 전용 창, 표준 9타 연타 게이지(고정 높이 슬롯·고정 폭 1줄 버튼) 후 단일 무대 결과 발표와 인라인 성적 요약을 제공함
+  - 커밋: 4a751155, 5c4fdc1b, 501e9c42, 91f788c7, 3e630122, 8536a344, 9714ade8, 30068926, 446e8b83, 1e680d28, 1be357a8, b4d05fd1, 2cbbfa3a, b5eab04e, d8e16d1c, 02d5939a, 7a41063e
+- 강태공 의상을 단일 전신 코스튬(costume 슬롯, 강태공 코스튬)으로 전환하고 이벤트 한정 의상·스킨은 보유 전 목록 숨김 정책을 적용했다. 집의 옷장에 3번째 배 스킨 탭과 강태공 뗏목 배 스킨(boat_skin_angler_raft)을 추가해 보유한 배의 속도·해역 진입 등급은 그대로 유지하면서 바다·옷장·실시간 타 플레이어 표시의 배 외형만 덮어쓰도록 구현했으며, 우편으로 지급된 전신 코스튬과 배 스킨 첨부를 우편함에서 수령해 영구 보유 목록에 즉시 반영하고 옷장에서 언제든 착용·적용할 수 있게 했다.
+  - 강태공 전신 코스튬 전환, 단독 모자 슬롯 제거 및 이벤트 의상 비노출 정책 (src/game/content/wardrobe.ts, src/game/rules/rules.ts, src/features/wardrobe/model/wardrobe.ts, src/game/rendering/pixel/sprites/actors.ts): 이전 강태공 모자·강태공복이 분리 슬롯으로 구성되고 배 스킨 슬롯이 없었음, 이후 강태공 세트를 전신 코스튬(costume)으로 단일화해 단독 강태공 모자 슬롯을 제거하고, 미보유 이벤트 한정 의상은 옷장에서 숨기며 배 스킨 보유·착용·해제 규칙(ownedBoatSkins, equippedBoatSkin)을 추가함
+  - 옷장 배 스킨 탭·강태공 뗏목 렌더링·우편 수령 및 실시간 외형 동기화 (src/presentation/views/overlays/wardrobe/WardrobePanel.tsx, src/game/rendering/pixel/sprites/fieldBoat.ts, api/_data/mailbox.ts, api/_server/live.ts): 이전 옷장이 일반 의상·코스튬 2개 탭으로만 구성되고 우편과 실시간 동기화가 배 스킨을 지원하지 않았음, 이후 옷장에 배 스킨 탭과 뗏목 픽셀 스프라이트 미리보기·적용 기능을 추가하고 우편 첨부 전신 코스튬·배 스킨 영구 수령 및 실시간 원격 플레이어 배 외형 전파를 지원함
+  - 커밋: 48c60f4b, 4b4340d4, e2942052, 1ed45298, 51160c27, 47cdd344
+- 우편함에서 본인 인증 보호 동일 오리진 경로(/api/mail/attachments/:id)로 수신한 첨부 사진을 확인할 수 있도록 컴팩트 1줄 썸네일 카드(GifticonAttachmentCard), 포털 기반 확대 모달(단일 닫기·키보드 접근성), 기기 이미지 저장 기능 및 100통 보관 상한 예외(사진 첨부 우편 자동 삭제 제외) 보존 규칙을 구현했다.
+  - 우편함 첨부 사진 조회·확대 모달·기기 저장 및 자동 삭제 제외 (api/mailAttachments.ts, api/_data/mailAttachments.ts, api/_data/mailbox.ts, src/features/mailbox/model/mailbox.ts, src/presentation/views/overlays/mailbox/GifticonAttachmentCard.tsx, MailboxModal.tsx): 이전 우편함에서 첨부 사진 미리보기·확대 보기·기기 저장을 지원하지 않았고 100통 초과 시 일반 우편과 동일하게 정리 대상이 됐음, 이후 인증 보호 동일 오리진 이미지 제공, 컴팩트 1줄 사진 카드, 포털 확대 모달, 기기 이미지 저장 및 사진 첨부 우편 자동 삭제 제외 보존을 제공함
+  - 커밋: b4d05fd1, 4d32d047, 8fe2fc14, 2cbbfa3a, 01c6ea14, b5eab04e, 02d5939a
+
+### UI
+
+- 해역별 도감 진척도 계산 함수 spotDexProgress(dex, spotId, form)를 일반·돌연변이 공용으로 확장하고, 도감 그리드의 일반 폼 전용 조건 분기를 제거해 돌연변이 보기에서도 해역 소제목 오른쪽에 수집 수(n/m)와 완성 배지가 동일한 높이와 위치(min-h-7)로 표시되도록 통일했다. 돌연변이 보기의 진척도 강조색과 도감·이벤트 어종 상세 창의 돌연변이 형태 표기에는 돌연변이 전용 강조색 토큰(text-mutation)을 적용했다.
+  - 도감 해역별 수집 진척도 계산 공용화 (src/game/rules/logic.ts, src/features/dex/model/catalog.ts): 이전 spotNormalDexProgress로 일반 폼 해역 수집 진척도만 계산해 돌연변이 보기에는 진행 데이터가 없었음, 이후 spotDexProgress(dex, spotId, form = "normal")로 일반과 돌연변이 모두 해역별 수집 수와 완성 여부를 계산함
+  - 도감 그리드·상세 창 돌연변이 진척도 및 강조색 통일 (src/presentation/views/game/tabs/dex/DexGrid.tsx, src/presentation/views/game/tabs/dex/DexDetail.tsx, src/presentation/views/game/tabs/dex/EventFishDetail.tsx, src/presentation/ui/ProgressCount.tsx): 이전 돌연변이 보기에서 해역별 n/m 수치와 완성 배지가 생략됐고 소제목 높이가 배지 유무에 따라 흔들렸으며 어종 상세 돌연변이 라벨이 회색 기본색이었음, 이후 일반·돌연변이 모두 min-h-7 소제목 줄에 ProgressCount와 완성 배지를 표시하고 돌연변이 진척도와 상세 형태 표기에 text-mutation을 적용함
+  - 커밋: d4a6ff8d, 58485a67, de7d2242
+
 ## [0.22.4] - 2026-12-02
 
 ### UI
@@ -17,6 +40,11 @@
   - 길드 창·초대 확인 창 대기 UI 제거 (src/features/guild/, src/platform/adapters/guild.ts, src/presentation/views/overlays/guild/): 이전 길드 창 대기 배너, 버튼 비활성, 탈퇴·내보내기 확인 창의 20시간 제한 문구와 useGuildCooldown 훅을 표시함, 이후 useGuildCooldown과 대기 배너·비활성·20시간 경고 문구를 제거하고 길드원 탭 하단 버튼을 우측 정렬함
   - 영향: 길드 탈퇴, 내보내기, 단독 해산 직후에도 대기 시간 없이 다른 길드에 바로 가입하거나 새 길드를 만들 수 있다.
   - 커밋: 2d375a82, c28ab73c
+- 네임드 결투 실패 시 적용되는 회당 상처 누적 상한과 전 구역 공통 결투 시작 최저 체력 하한 규칙을 분리해 결투 시작 체력 계산과 상처 조회에 일관되게 적용했다.
+  - 결투 실패 시 회당 상처 누적 규칙: 이전 별도 회당 상한 없이 하루 누적 범위 전체를 한 번에 반영, 이후 실패할 때마다 쌓이는 양에 회당 상한을 두어 단계적으로 반영
+  - 네임드 결투 시작 최저 체력 하한: 이전 구역별 고정 상처 차감만 적용해 구역마다 시작 최저 체력 하한이 달랐음, 이후 전 구역 네임드 결투에 공통 시작 최저 체력 하한을 적용함
+  - 영향: 전 구역 네임드 결투에서 상처로 줄어드는 시작 체력의 하한이 통일되고, 고체력 구역에서 여러 번 도전할 때의 부담이 완화된다.
+  - 커밋: de8bd78f, 9e2a9547, fdfc2441
 
 ### 수정
 
@@ -2270,6 +2298,7 @@
 - 미확인
   - 커밋: 92257ad
 
+[0.22.5]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.5
 [0.22.4]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.4
 [0.22.3]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.3
 [0.22.2]: https://github.com/abyss-works/pixel-fishing/releases/tag/v0.22.2
