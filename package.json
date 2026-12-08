@@ -23,7 +23,10 @@
     "mail:send": "tsx tools/mail-send.ts",
     "layout:check": "tsx tools/layout-check.ts",
     "layout:check:fixture": "tsx tools/layout-check.ts --fixture",
-    "verify:stage": "node tools/verify-stage.mjs"
+    "verify:stage": "node tools/verify-stage.mjs",
+    "prepare": "node -e \"const fs=require('node:fs');if(fs.existsSync('tools/setup-hooks.mjs'))require('node:child_process').execFileSync(process.execPath,['tools/setup-hooks.mjs'],{stdio:'inherit'})\"",
+    "setup:hooks": "node tools/setup-hooks.mjs",
+    "check:governance": "node tools/ci/governance-check.mjs"
   },
   "dependencies": {
     "@sentry/node": "^10.70.0",

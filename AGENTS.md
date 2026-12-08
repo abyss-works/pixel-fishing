@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Public agent and contributor guide for `abyss-works/pixel-fishing`.
+Public agent and contributor entrypoint for `abyss-works/pixel-fishing`.
 
 ## Project Overview
 
@@ -10,11 +10,11 @@ Public agent and contributor guide for `abyss-works/pixel-fishing`.
 - Backend HTTP & realtime server: `api/`
 - Database migrations: `supabase/migrations/`
 - Deployment manifests: `k8s/`
-- Developer tools & scripts: `tools/`
+- Developer tools & CI scripts: `tools/`
 
-## Verification Commands
+## Core Verification Commands
 
-Run these locally before opening a pull request:
+Run locally before opening or updating a pull request (full checklist in [CONTRIBUTING.md](./CONTRIBUTING.md)):
 
 ```bash
 pnpm test
@@ -23,58 +23,57 @@ npx tsc -b
 npx tsc -b api/tsconfig.json
 pnpm run build
 pnpm run build:server
+pnpm run check:governance
 ```
 
-Additional checks:
+Additional targeted checks:
 
-- `pnpm run build:admin && pnpm run build:admin:server` (admin client & server bundles)
+- `pnpm run setup:hooks` (activate `.githooks` and `.gitmessage`)
+- `pnpm run build:admin && pnpm run build:admin:server` (admin bundles)
+- `pnpm run layout:check:fixture` (headless layout fixture verification)
 - `pnpm run test:db` (PostgreSQL integration tests; requires Docker)
 
-## Architecture & Layering
+## Core Repository Invariants
 
-Dependencies flow strictly in one direction:
+1. **4-Layer Unidirectional Architecture**:
+   ```text
+   src/presentation -> src/features -> src/game | src/platform | src/core | src/shared
+   ```
+   - `src/presentation/`: views, layouts, and shared UI primitives (`src/presentation/ui/`). Never import server internals or bypass feature hooks.
+   - `src/features/`: feature models, state hooks, and client services.
+   - `src/game/`: pure game rules, content definitions, world logic, pixel rendering, and runtime loop.
+   - `src/platform/`: gateway contracts, HTTP/realtime adapters, and storage adapters.
+   - `api/`: Express server handlers, data access (`api/_data/`), auth (`api/_auth/`), and server wiring (`api/_server/`).
+   - Enforced by `src/platform/api/boundary.test.ts` and `api/_data/boundary.test.ts`.
+2. **Stateless Server Invariant**:
+   - Production backend runs across multiple replicas. Never introduce new module-level mutable `Map`/`Set`/`let` caches or in-memory `createRateLimiter` instances in `api/`. Use PostgreSQL or Redis/Valkey for shared state.
+   - Enforced by `api/_server/statelessGuard.test.ts`.
+3. **UI Guard Invariants**:
+   - All screens under `src/presentation/views/` and `src/presentation/layouts/` must compose shared primitives from `src/presentation/ui/` (`src/presentation/ui/uiGuard.test.ts`).
+   - Do not use raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<label>`, `<table>`, or `<h1>`-`<h6>` directly in screens.
+   - Do not call `window.alert`, `window.confirm`, or `window.prompt`; use the shared dialog system.
+   - Do not add direct `overflow-auto`/`overflow-scroll` styles in screens; use shared scroll containers.
+   - Do not weaken guard tests or add unauthorized allowlist exceptions.
+4. **Migration & Generated File Immutability**:
+   - Never modify, delete, or rename historical `supabase/migrations/*.sql` files already on `main`; always add a new numbered migration.
+   - Never manually edit generated release files (`CHANGELOG.md`, `src/game/content/patchnotes.ts`) outside release, hotfix, or version-bump PRs.
 
-```text
-src/presentation -> src/features -> src/game | src/platform | src/core | src/shared
-```
+## Rule Precedence (3-Tier Summary)
 
-- `src/presentation/`: views, layouts, and reusable UI primitives (`src/presentation/ui/`). Do not import server internals or bypass feature hooks.
-- `src/features/`: feature models, state hooks, and client services.
-- `src/game/`: pure game rules, content definitions, world logic, pixel rendering, and runtime loop.
-- `src/platform/`: gateway contracts, HTTP/realtime adapters, and storage adapters.
-- `api/`: Express server handlers, data access (`api/_data/`), auth (`api/_auth/`), and server wiring (`api/_server/`).
+1. **Tier 1**: Repository mandatory contracts (`CONTRIBUTING.md`, `AI_POLICY.md`, `SECURITY.md`, `AGENTS.md`, `docs/principles/*`, `docs/specs/*`, `.github/*`, `.githooks/*`, guard tests, CI gates)
+2. **Tier 2**: Repository workflows & built-in agent definitions (`docs/workflows/*`, `.agents/skills/*`, `.agents/agents/*`)
+3. **Tier 3**: Personal agent constitutions & local preferences
 
-Boundary rules are enforced by automated guard tests (`src/platform/api/boundary.test.ts`, `api/_data/boundary.test.ts`).
+Repository contracts always take precedence over personal preferences, and lower tiers may only strengthen safety (full contract in [AI_POLICY.md](./AI_POLICY.md)).
 
-## Stateless Server Invariant
+## Document Router (Read by Task Context)
 
-The production backend runs across multiple replicas. Never introduce new module-level mutable `Map`/`Set`/`let` caches or in-memory `createRateLimiter` instances in `api/`. Use PostgreSQL or Redis/Valkey for shared state. Enforced by `api/_server/statelessGuard.test.ts`.
-
-## UI Guard Rules
-
-All screens under `src/presentation/views/` and `src/presentation/layouts/` must compose shared primitives from `src/presentation/ui/` (`src/presentation/ui/uiGuard.test.ts`):
-
-- Do not use raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<label>`, `<table>`, or `<h1>`-`<h6>` directly in screens.
-- Do not call `window.alert`, `window.confirm`, or `window.prompt`; use the shared dialog system.
-- Do not add direct `overflow-auto`/`overflow-scroll` styles in screens; use shared scroll containers.
-- Do not add new exceptions to guard test allowlists.
-
-## Directory Boundaries (PR Policy)
-
-Declarative policy lives in `.github/pr-policy.json` and is enforced by CI:
-
-- **Green** (default external contributor scope):
-  `src/presentation/views/**` (excluding `admin/**` and `devtools/**`), `src/presentation/ui/**`, `src/presentation/layouts/**`, `src/game/rendering/**`, `src/features/display/**`, `src/features/sound/**`, `public/audio/**`, `tools/sprite-draft/**`, `tools/sprite-editor/**`
-- **Yellow** (requires maintainer `allow-yellow` label for external PRs):
-  `src/game/rules/**`, `src/game/content/**`, `src/game/runtime/**`, `src/game/world/**`, `src/features/**`, `src/platform/**`, `src/core/**`, `src/shared/**`, `api/*.ts`, `tools/balance/**`, `tools/load/**`, `tools/layout-check/**`, and any unclassified path
-- **Red** (maintainer-only; blocked on external PRs, flagged `[RISK:RED]` on internal PRs):
-  Auth/account/consents, game integrity/pacing/actionSchema/debug rules, `api/_data/**`, `api/_db/**`, `api/_server/**`, `api/admin.ts`, `api/cron/**`, `api/widget/**`, admin/devtools UI, `k8s/**`, `supabase/migrations/**`, `.github/**`, `.githooks/**`, Docker/build/lint/package configs, release/version files, and all guard test files
-
-## Branch, Git, and Public Safety Rules
-
-- Target branch for all feature and bugfix PRs is `dev`. PRs to `main` may only originate from `dev` or `hotfix/*`.
-- Never commit or push directly to `dev` or `main`. Use a feature branch and GitHub PR.
-- Never modify, delete, or rename historical `supabase/migrations/*.sql` files that exist on `main`; always add a new numbered migration file.
-- Never manually edit generated release files (`CHANGELOG.md`, `src/game/content/patchnotes.ts`) outside release or hotfix branches.
-- This is a public repository: never commit secrets, API tokens, private keys, raw database credentials, local home-directory paths, or internal notes.
-- Follow `CONTRIBUTING.md`, `AI_POLICY.md`, and `SECURITY.md`.
+| When you need... | Read |
+| --- | --- |
+| External allowlist, Green/Yellow/Red zones, PR size caps, branch/worktree rules, commit convention, PR templates, TDD & verification checklist | [CONTRIBUTING.md](./CONTRIBUTING.md) & `.github/pr-policy.json` |
+| AI disclosure requirements, asset/lore restrictions, 3-tier agent precedence contract | [AI_POLICY.md](./AI_POLICY.md) |
+| Private vulnerability reporting & public boundary prohibitions | [SECURITY.md](./SECURITY.md) |
+| Product, architecture, UI, sprite, balance, and lore principles | `docs/principles/*` |
+| Feature and domain specifications | `docs/specs/*` |
+| Repository development, QA, and release workflows | `docs/workflows/*` |
+| Built-in repository agent skills & definitions | `.agents/skills/*`, `.agents/agents/*` |

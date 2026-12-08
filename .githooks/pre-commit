@@ -8,48 +8,5 @@ if [ "$branch" = "dev" ] || [ "$branch" = "main" ]; then
   exit 1
 fi
 
-P_FILE="file"""":///"
-P_HOME="/""home/[a-zA-Z0-9_-]+/"
-P_USERS="/""Users/[a-zA-Z0-9_-]+/"
-P_KEY="BEGIN [A-Z ]*""PRIVATE KEY"
-P_GHP="ghp""_[A-Za-z0-9]{10,}"
-P_GPAT="github_pat""_[A-Za-z0-9_]{10,}"
-
-RULE_NAMES=(
-  "file-uri"
-  "unix-home-path"
-  "macos-users-path"
-  "private-key"
-  "github-classic-token"
-  "github-fine-token"
-)
-RULE_PATTERNS=(
-  "$P_FILE"
-  "$P_HOME"
-  "$P_USERS"
-  "$P_KEY"
-  "$P_GHP"
-  "$P_GPAT"
-)
-
-violations=()
-while IFS= read -r -d '' file; do
-  added_lines="$(git diff --cached -U0 -- "$file" | grep -E '^\+' | grep -vE '^\+\+\+ ' || true)"
-  if [ -z "$added_lines" ]; then
-    continue
-  fi
-  for idx in "${!RULE_NAMES[@]}"; do
-    count="$(printf '%s\n' "$added_lines" | grep -Ec "${RULE_PATTERNS[$idx]}" || true)"
-    if [ "$count" -gt 0 ]; then
-      violations+=("${file}: ${RULE_NAMES[$idx]} (${count}건)")
-    fi
-  done
-done < <(git diff --cached --name-only -z --diff-filter=ACMR)
-
-if [ "${#violations[@]}" -gt 0 ]; then
-  echo "pre-commit: 공개 저장소에 로컬 절대경로·비밀 키·토큰을 커밋할 수 없습니다." >&2
-  for v in "${violations[@]}"; do
-    echo "  - ${v}" >&2
-  done
-  exit 1
-fi
+repo_root="$(git rev-parse --show-toplevel)"
+node "${repo_root}/tools/ci/governance-check.mjs" --staged
