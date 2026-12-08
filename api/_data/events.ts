@@ -2713,8 +2713,9 @@ export async function devManageEvent(
   const qaId = DEV_EVENT_META[kind].id;
 
   return withTransaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`dev-event:${kind}`}))`);
+
     if (action === 'create') {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`dev-event:${kind}`}))`);
       if (opts?.reuseActive) {
         const active = await activeEventOfKind(tx, kind, nowISO);
         if (active) {
@@ -2821,7 +2822,7 @@ export async function devManageEvent(
               updated_at = ${at(nowISO)}
             where id = ${qaId} and kind = ${kind}
             returning ${EVENT_COLS}`);
-          activeSummary = toSummaryAt(updatedRows[0], nowMs);
+          activeSummary = toSummaryAt(updatedRows[0] ?? existing, nowMs);
         }
       } else if (kind === 'trio' && extractDrawPool(activeSummary.config) === null) {
         const nextConfig = { ...activeSummary.config, drawPool: DEV_TRIO_DRAW_POOL };
@@ -2832,7 +2833,7 @@ export async function devManageEvent(
             updated_at = ${at(nowISO)}
           where id = ${qaId} and kind = ${kind}
           returning ${EVENT_COLS}`);
-        activeSummary = toSummaryAt(updatedRows[0], nowMs);
+        activeSummary = toSummaryAt(updatedRows[0] ?? existing, nowMs);
       }
       await tx.execute(sql`delete from public.event_reveals where event_id = ${qaId}`);
       await tx.execute(sql`delete from public.event_draws where event_id = ${qaId}`);
