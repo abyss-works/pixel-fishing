@@ -6,7 +6,7 @@ import type { GameAction } from '../../../game/rules/actions';
 import type { RejectReason } from '../../../game/rules/rules';
 import { newState, newlyCompletedSpotDex, REJECT_TEXT } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
-import { spotById } from '../../../game/content/spots';
+import { spotNameOrFallback } from '../../../game/content/catalogLabels';
 import { sendNotice } from '../../display/model/toastPolicy';
 import type { NoticeSink } from '../../display/model/toastPolicy';
 import { fail, subscribeFailure, POLICY, AppError } from '../../../core/errors';
@@ -321,7 +321,7 @@ export function useGame({ setToast }: { setToast: NoticeSink }) {
           }
           const completedSpot = newlyCompletedSpotDex(prev.dex, r.state.dex, action.spot);
           if (completedSpot) {
-            const spotName = spotById(completedSpot)?.name ?? completedSpot;
+            const spotName = spotNameOrFallback(completedSpot);
             sendNotice(setToast, {
               kind: 'dex.spotCompleted',
               text: `${spotName} 일반 어종 도감을 완성했어요!`,

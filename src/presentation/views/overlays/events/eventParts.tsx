@@ -7,6 +7,7 @@ import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
 import ProgressCount from '../../../ui/ProgressCount';
 import { RankMeBar } from '../../../ui/RankList';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import { fmtNum } from '../../../ui/format';
 
 /** 이벤트 2단계 상세 머리글 (목록으로 돌아가기, 제목, 한 줄 설명, 우측 보조 동작) */
@@ -69,31 +70,35 @@ export function EventPodium({
     <div className="grid grid-cols-3 gap-2 items-end" aria-label="순위 시상대">
       {podium.map(({ place, entry }) => (
         <div key={place} className="flex flex-col items-center justify-end gap-1.5 min-w-0">
-          {entry ? (
-            <>
+          <SpriteSlot size="rankAvatar" align="bottom" fallback={false}>
+            {entry ? (
               <PersonSprite look={entry.look} scale={2} ariaLabel={`${place}위 ${entry.nickname}`} />
-              <Inset
-                tone={place === 1 ? 'light' : 'base'}
-                border={entry.me ? 'accent' : place === 1 ? 'gold' : 'line'}
-                data-place={place}
-                className={cx(
-                  'w-full px-2 py-1.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0',
-                  heightOf(place),
-                )}
-              >
-                <span className={cx('text-2xs font-bold', place === 1 ? 'text-gold' : 'text-text-dim')}>
-                  {place}위
-                </span>
-                <span className={cx('text-xs font-bold truncate max-w-full', entry.me ? 'text-accent' : 'text-text')}>
-                  {entry.nickname}
-                </span>
-                <span className="inline-flex items-baseline gap-0.5 text-xs whitespace-nowrap">
-                  {scoreIcon === 'clover' && <PixelIcon glyph="clover" size={11} className="text-gold shrink-0 self-center mr-0.5" />}
-                  <span className="pf-accent text-gold">{fmtNum(entry.score)}</span>
-                  <span className="text-2xs text-text-dim">점</span>
-                </span>
-              </Inset>
-            </>
+            ) : (
+              <span aria-hidden="true" />
+            )}
+          </SpriteSlot>
+          {entry ? (
+            <Inset
+              tone={place === 1 ? 'light' : 'base'}
+              border={entry.me ? 'accent' : place === 1 ? 'gold' : 'line'}
+              data-place={place}
+              className={cx(
+                'w-full px-2 py-1.5 flex flex-col items-center justify-center gap-0.5 text-center min-w-0',
+                heightOf(place),
+              )}
+            >
+              <span className={cx('text-2xs font-bold', place === 1 ? 'text-gold' : 'text-text-dim')}>
+                {place}위
+              </span>
+              <span className={cx('text-xs font-bold truncate max-w-full', entry.me ? 'text-accent' : 'text-text')}>
+                {entry.nickname}
+              </span>
+              <span className="inline-flex items-baseline gap-0.5 text-xs whitespace-nowrap">
+                {scoreIcon === 'clover' && <PixelIcon glyph="clover" size={11} className="text-gold shrink-0 self-center mr-0.5" />}
+                <span className="pf-accent text-gold">{fmtNum(entry.score)}</span>
+                <span className="text-2xs text-text-dim">점</span>
+              </span>
+            </Inset>
           ) : (
             <Inset
               tone="deep"

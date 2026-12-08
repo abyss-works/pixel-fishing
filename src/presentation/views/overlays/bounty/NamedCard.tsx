@@ -4,16 +4,19 @@
 import type { GameState } from '../../../../game/rules/logic.js';
 import type { BountyQuest } from '../../../../game/content/bounties.js';
 import { selectNamedBountyCardData } from '../../../../features/bounty/model/panel';
+import { itemNameOrFallback, resolveItemDisplay } from '../../../../features/inventory/model/items';
 import AdjustedAmount from '../../../ui/AdjustedAmount';
 import Button from '../../../ui/Button';
 import Inset from '../../../ui/Inset';
+import ItemSprite from '../../../ui/ItemSprite';
 import PressRow from '../../../ui/PressRow';
 import ProgressCount from '../../../ui/ProgressCount';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import Tip from '../../../ui/Tip';
 import { cx } from '../../../ui/cx';
 import { AcceptButton, BoardRows, NamedCardHead } from './boardParts';
 
-export default function NamedCard({ game, quest, canAccept, canAbandon = false, reason, busy, progress, accepted, ticketMins, materialName, onOpenDetail, onAccept, onDeliver, onAbandon }: {
+export default function NamedCard({ game, quest, canAccept, canAbandon = false, reason, busy, progress, accepted, ticketMins, materialId, materialName, onOpenDetail, onAccept, onDeliver, onAbandon }: {
   game: GameState; quest: BountyQuest; canAccept: boolean; canAbandon?: boolean;
   /** 수주할 수 없는 이유 — 버튼의 툴팁으로 보인다 */
   reason: string | null;
@@ -21,6 +24,8 @@ export default function NamedCard({ game, quest, canAccept, canAbandon = false, 
   progress: number; accepted: boolean;
   /** 흔적이 남아 있으면 남은 분 */
   ticketMins: number | null;
+  /** 토벌 보상으로 받는 교환 재료 식별자 */
+  materialId?: string | null;
   /** 토벌 보상으로 받는 교환 재료 이름 */
   materialName: string | null;
   onOpenDetail?: () => void;
@@ -29,6 +34,15 @@ export default function NamedCard({ game, quest, canAccept, canAbandon = false, 
   const { name, found, done, haunt, reward } = selectNamedBountyCardData(game, quest, progress);
   const title = found && name ? name : '???';
   const head = <NamedCardHead title={title} traceMins={!done ? ticketMins : null} />;
+  const matDisplay = materialId ? resolveItemDisplay(materialId) : null;
+  const matValue = materialId ? (
+    <span className="inline-flex items-center gap-1 min-w-0 max-w-full align-middle">
+      <SpriteSlot size="chip" fallback={!matDisplay?.spriteKind} fallbackGlyph="gem" fallbackClassName="text-accent">
+        {matDisplay?.spriteKind ? <ItemSprite kind={matDisplay.spriteKind} id={materialId} preset="row" /> : null}
+      </SpriteSlot>
+      <span className="truncate">{matDisplay?.name ?? materialName ?? itemNameOrFallback(materialId)}</span>
+    </span>
+  ) : materialName;
   return (
     <Inset tone={done ? 'light' : 'base'} border={done ? 'gold' : 'named'}
            className={cx(
@@ -45,7 +59,7 @@ export default function NamedCard({ game, quest, canAccept, canAbandon = false, 
         { key: 'progress', label: <Tip text={`${haunt}에서 낚시하면 아주 드물게 마주쳐요.`}>진행</Tip>,
           value: <ProgressCount current={Math.min(progress, quest.count)} target={quest.count} tight /> },
         { key: 'reward', label: '보상', value: <AdjustedAmount amount={reward} className="text-gold" /> },
-        ...(materialName ? [{ key: 'material', label: '교환 재료', value: materialName }] : []),
+        ...(matValue ? [{ key: 'material', label: '교환 재료', value: matValue }] : []),
       ]} />
       <div className="mt-auto">
         {done

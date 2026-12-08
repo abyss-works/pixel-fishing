@@ -3,6 +3,7 @@ import type { AchievementTab } from '../../../game/content/achievements';
 import { ARTIFACT_MAX_LEVEL, ARTIFACTS, artifactHasLevel } from '../../../game/content/artifacts';
 import type { Artifact } from '../../../game/content/artifacts';
 import { boatNameOf } from '../../../game/content/boats';
+import { zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
 import { FISH } from '../../../game/content/fish';
 import type { BaseId } from '../../../game/content/places';
 import { DEFAULT_LOOK, HATS } from '../../../game/content/wardrobe';
@@ -187,7 +188,7 @@ export function selectProfileView(profile: PublicProfile): ProfileView {
     const variantFound = fish.filter(f => variantCaught.has(f.id)).length;
     return {
       zone,
-      name: zoneById(zone)?.shortName ?? zone,
+      name: zoneShortNameOrFallback(zone),
       found,
       variantFound,
       total: fish.length,
@@ -282,7 +283,7 @@ export function selectProfileView(profile: PublicProfile): ProfileView {
       : null;
     return {
       id: a.id,
-      zone: zoneById(a.zone)?.shortName ?? a.zone,
+      zone: zoneShortNameOrFallback(a.zone),
       owned: has,
       name: has ? a.name : null,
       grade: has ? a.grade : null,

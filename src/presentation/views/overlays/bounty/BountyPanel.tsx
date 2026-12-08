@@ -12,7 +12,6 @@ import { REJECT_TEXT } from '../../../../game/rules/logic.js';
 import type { GameState } from '../../../../game/rules/logic.js';
 import type { Artifact } from '../../../../game/content/artifacts.js';
 import type { BountyKind, BountyPort, BountyQuest } from '../../../../game/content/bounties.js';
-import { zoneById } from '../../../../game/content/zones.js';
 import type { GameAction } from '../../../../game/rules/actions.js';
 import { gameDay } from '../../../../features/bounty/service/queryKeys';
 import { questLabel, selectBountyPanelData } from '../../../../features/bounty/model/panel';
@@ -125,7 +124,7 @@ export default function BountyPanel({ game, port, uid, dispatch, setToast, confi
   const day = gameDay();
   const data = selectBountyPanelData({ game, port, uid, day, nowMs, snapshot: snap });
   const {
-    zone, leftAll, leftNamed, dailyCap, namedDailyCap, offers, progressOf, isAccepted, canAbandon, namedConds,
+    zoneName, leftAll, leftNamed, dailyCap, namedDailyCap, offers, progressOf, isAccepted, canAbandon, namedConds,
     basicOpen, namedOpen, canTake, canTakeNamed, notice, namedOffers, relics,
   } = data;
 
@@ -179,7 +178,7 @@ export default function BountyPanel({ game, port, uid, dispatch, setToast, confi
 
   return (
     <div className="flex flex-col gap-3 flex-1 min-h-0">
-      <BoardStatus zoneName={zoneById(zone)?.shortName ?? zone} leftAll={leftAll} leftNamed={leftNamed}
+      <BoardStatus zoneName={zoneName} leftAll={leftAll} leftNamed={leftNamed}
                    dailyCap={dailyCap} namedDailyCap={namedDailyCap}
                    onRetry={failed && snap === null ? refresh : undefined} />
       <TabBar
@@ -216,6 +215,7 @@ export default function BountyPanel({ game, port, uid, dispatch, setToast, confi
                 canAccept={namedOpen && canTakeNamed} canAbandon={canAbandonNamed} reason={reasonOf('named')} busy={busy}
                 progress={progressOf(quest.id)} accepted={isAccepted(quest.id)}
                 ticketMins={ticketMins}
+                materialId={relic?.materialId ?? null}
                 materialName={relic?.materialName ?? null}
                 onOpenDetail={() => setNamedDetail(quest)}
                 onAccept={() => run(

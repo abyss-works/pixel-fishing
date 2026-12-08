@@ -5,8 +5,8 @@ import {
 import type { Artifact } from '../../../game/content/artifacts';
 import type { BountyDifficulty, BountyKind, BountyPort, BountyQuest } from '../../../game/content/bounties';
 import { namedById, namedFishOf } from '../../../game/content/named';
+import { zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
 import { spotById } from '../../../game/content/spots';
-import { zoneById } from '../../../game/content/zones';
 import { artifactLevelOf, dailyClearCap, namedRewardStat } from '../../../game/rules/artifactLevel';
 import type { ArtifactHolder } from '../../../game/rules/artifactLevel';
 import type { Stat } from '../../../game/rules/stats';
@@ -24,7 +24,7 @@ export const DIFFICULTY_NAME: Record<Exclude<BountyDifficulty, 'named'>, string>
 
 /** 의뢰의 사람이 읽는 이름 — 토스트·안내용. 일반 의뢰는 "구역 난이도 의뢰", 네임드는 "구역 네임드 토벌" */
 export function questLabel(quest: Pick<BountyQuest, 'zone' | 'difficulty'>): string {
-  const zone = zoneById(quest.zone)?.shortName ?? quest.zone;
+  const zone = zoneShortNameOrFallback(quest.zone);
   return quest.difficulty === 'named' ? `${zone} 네임드 토벌` : `${zone} ${DIFFICULTY_NAME[quest.difficulty]} 의뢰`;
 }
 
@@ -57,6 +57,7 @@ export interface RelicEntry {
 
 export interface BountyPanelData {
   zone: NonNullable<ReturnType<typeof zoneOfPort>>;
+  zoneName: string;
   /** 오늘 남은 클리어 횟수 — 일반 의뢰. 스냅샷이 없으면 null */
   leftAll: number | null;
   /** 오늘 남은 클리어 횟수 — 네임드 토벌. 스냅샷이 없으면 null */
@@ -130,7 +131,7 @@ const ONE_AT_A_TIME_NOTICE: Record<BountyKind, string> = {
   named: NAMED_ONE_AT_A_TIME_NOTICE,
 };
 const elsewhereNotice = (kind: BountyKind, held: BountyQuest): string =>
-  `${zoneById(held.zone)?.shortName ?? held.zone}에서 수주한 ${KIND_SUBJECT[kind]} 있어요.\n그 구역의 수배판에서 먼저 마쳐 주세요.`;
+  `${zoneShortNameOrFallback(held.zone)}에서 수주한 ${KIND_SUBJECT[kind]} 있어요.\n그 구역의 수배판에서 먼저 마쳐 주세요.`;
 
 /** 오늘 의뢰판의 데이터·조건·진행 상태를 모은다. */
 export function selectBountyPanelData({
@@ -184,6 +185,7 @@ export function selectBountyPanelData({
 
   return {
     zone,
+    zoneName: zoneShortNameOrFallback(zone),
     leftAll,
     leftNamed,
     dailyCap: caps.general,
@@ -222,7 +224,7 @@ export function selectNamedBountyCardData(
   game: GameState, quest: BountyQuest, progress: number,
 ): NamedBountyCardData {
   const named = quest.targetFish ? namedById(quest.targetFish) : undefined;
-  const zoneName = zoneById(quest.zone)?.shortName ?? quest.zone;
+  const zoneName = zoneShortNameOrFallback(quest.zone);
   const spotName = named?.spot ? spotById(named.spot)?.name : undefined;
   return {
     name: named?.name,

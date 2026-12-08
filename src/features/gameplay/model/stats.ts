@@ -2,6 +2,7 @@ import { SPOTS } from '../../../game/content/spots';
 import type { Spot, SpotId } from '../../../game/content/spots';
 import type { RegionId } from '../../../game/content/places';
 import { ARTIFACTS } from '../../../game/content/artifacts';
+import { zoneNameOrFallback } from '../../../game/content/catalogLabels';
 import { COOK_EFFECT_KEYS } from '../../../game/content/cooking';
 import type { CookEffects } from '../../../game/content/cooking';
 import type { Artifact, ArtifactEffects } from '../../../game/content/artifacts';
@@ -136,7 +137,7 @@ export function selectStatsZoneTabs(rows: readonly StatsSpotRow[], currentZone: 
     .filter(zone => zone !== 'village' || currentZone === 'village')
     .map(zone => {
       const inZone = rows.filter(row => row.zone === zone);
-      return { zone, name: zoneById(zone)?.name ?? zone, ok: inZone.filter(row => row.fit === 'ok').length, total: inZone.length };
+      return { zone, name: zoneNameOrFallback(zone), ok: inZone.filter(row => row.fit === 'ok').length, total: inZone.length };
     })
     .filter(tab => tab.total > 0);
 }
@@ -157,7 +158,7 @@ export function selectReachableZones(game: GameState): ReachableZone[] {
     const spots = SPOTS.filter(spot => zoneOf(spot) === zone);
     const closed = spots.filter(spot => spot.boatTier > game.boat);
     const nextBoat = closed.length > 0 ? Math.min(...closed.map(spot => spot.boatTier)) : null;
-    return { zone, name: zoneById(zone)?.name ?? zone, open: spots.length - closed.length, total: spots.length, nextBoat };
+    return { zone, name: zoneNameOrFallback(zone), open: spots.length - closed.length, total: spots.length, nextBoat };
   }).filter(zone => zone.total > 0);
 }
 

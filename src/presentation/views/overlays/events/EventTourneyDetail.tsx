@@ -224,7 +224,8 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
                 </>
               ) : (
                 <>
-                  <b>???</b>
+                  <b className="truncate max-w-full">???</b>
+                  <span className="pf-accent text-text-dim" aria-hidden="true">{'\u00A0'}</span>
                   <span className="text-2xs text-text-dim"><RarityDot rarity={entry.rarity} />미확인</span>
                 </>
               )}

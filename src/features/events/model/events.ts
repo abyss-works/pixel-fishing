@@ -8,14 +8,18 @@ import {
   eventFishById,
   type EventFish,
 } from '../../../game/content/eventFish';
+import {
+  boatSkinLabelOrFallback,
+  costumeLabelOrFallback,
+  fishNameOrFallback,
+  hatLabelOrFallback,
+  stackableItemNameOrFallback,
+} from '../../../game/content/catalogLabels';
 import { fishById, type Fish, type FormId } from '../../../game/content/fish';
-import { findStackableItem } from '../../../game/content/itemCatalog';
 import type { RarityId } from '../../../game/content/rarity';
 import { spotById, type Spot, type SpotId } from '../../../game/content/spots';
 import {
   DEFAULT_LOOK,
-  boatSkinById,
-  costumeById,
   hatById,
   type Look,
 } from '../../../game/content/wardrobe';
@@ -98,12 +102,21 @@ export interface EventResultMetric {
   readonly value: string;
 }
 
+export type EventDrawRewardSpec =
+  | { kind: 'gold'; amount: number }
+  | { kind: 'item'; id: string; qty?: number }
+  | { kind: 'hat'; id: string }
+  | { kind: 'outfit'; id: string }
+  | { kind: 'costume'; id: string }
+  | { kind: 'boatSkin'; id: string };
+
 export interface EventMyOutcomeView {
   readonly kind: 'won' | 'participated' | 'spectator';
   readonly title: string;
   readonly body: string;
   readonly metrics: readonly EventResultMetric[];
   readonly inGameRewardLabel: string | null;
+  readonly inGameRewards?: readonly EventDrawRewardSpec[];
   readonly extraHint?: string | null;
 }
 
@@ -334,6 +347,31 @@ function formatCount(n: number): string {
   return Math.max(0, Math.floor(n)).toLocaleString('ko-KR');
 }
 
+/** 추첨 보상 객체를 구조화된 보상 칩 명세 목록으로 변환한다 */
+export function toDrawRewardSpecs(reward: EventMyDrawReward | null | undefined): EventDrawRewardSpec[] {
+  if (!reward) return [];
+  const specs: EventDrawRewardSpec[] = [];
+  const gold = Math.floor(reward.gold);
+  if (reward.kind === 'gold') {
+    if (gold > 0) specs.push({ kind: 'gold', amount: gold });
+  } else if (reward.kind === 'item') {
+    if (reward.id) {
+      const qty = Math.max(1, Math.floor(reward.qty || 1));
+      specs.push({ kind: 'item', id: reward.id, qty });
+    }
+  } else if (reward.kind === 'hat' && reward.id) {
+    specs.push({ kind: 'hat', id: reward.id });
+  } else if (reward.kind === 'costume' && reward.id) {
+    specs.push({ kind: 'costume', id: reward.id });
+  } else if (reward.kind === 'boatSkin' && reward.id) {
+    specs.push({ kind: 'boatSkin', id: reward.id });
+  }
+  if (reward.kind !== 'gold' && gold > 0) {
+    specs.push({ kind: 'gold', amount: gold });
+  }
+  return specs;
+}
+
 /** 추첨 보상 객체를 한글 표시 문구로 변환한다 */
 export function formatDrawRewardLabel(reward: EventMyDrawReward | null | undefined): string | null {
   if (!reward) return null;
@@ -342,18 +380,15 @@ export function formatDrawRewardLabel(reward: EventMyDrawReward | null | undefin
   if (reward.kind === 'gold') {
     if (gold > 0) parts.push(`${formatCount(gold)}G`);
   } else if (reward.kind === 'item') {
-    const name = findStackableItem(reward.id)?.name ?? reward.id ?? '아이템';
+    const name = reward.id ? stackableItemNameOrFallback(reward.id) : '아이템';
     const qty = Math.max(1, Math.floor(reward.qty || 1));
     parts.push(qty > 1 ? `${name} ${formatCount(qty)}개` : name);
   } else if (reward.kind === 'hat') {
-    const name = hatById(reward.id)?.name ?? reward.id ?? '';
-    if (name) parts.push(`모자 ${name}`);
+    if (reward.id) parts.push(`모자 ${hatLabelOrFallback(reward.id)}`);
   } else if (reward.kind === 'costume') {
-    const name = costumeById(reward.id)?.name ?? reward.id ?? '';
-    if (name) parts.push(`코스튬 ${name}`);
+    if (reward.id) parts.push(`코스튬 ${costumeLabelOrFallback(reward.id)}`);
   } else if (reward.kind === 'boatSkin') {
-    const name = boatSkinById(reward.id)?.name ?? reward.id ?? '';
-    if (name) parts.push(`배 스킨 ${name}`);
+    if (reward.id) parts.push(`배 스킨 ${boatSkinLabelOrFallback(reward.id)}`);
   }
   if (reward.kind !== 'gold' && gold > 0) {
     parts.push(`${formatCount(gold)}G`);
@@ -715,7 +750,7 @@ export function selectEventTrioView(
   const slots: EventTrioSlotView[] = rawSlots.map(slot => {
     const fish = fishById(slot.fishId) ?? null;
     const form: FormId = slot.form === 'variant' ? 'variant' : 'normal';
-    const name = fish ? (form === 'variant' ? fish.variant.name : fish.name) : slot.fishId;
+    const name = fishNameOrFallback(slot.fishId, form);
     return {
       fishId: slot.fishId,
       fish,
@@ -788,6 +823,7 @@ export function selectEventTrioView(
         body: OUTCOME_COPY[outcomeKind].body,
         metrics,
         inGameRewardLabel: won ? formatDrawRewardLabel(matched?.myDrawReward) : null,
+        inGameRewards: won ? toDrawRewardSpecs(matched?.myDrawReward) : [],
         extraHint: won ? '보상은 우편함에서 확인해 주세요.' : null,
       },
     };
@@ -974,6 +1010,7 @@ export function selectEventChampionshipView(
         body: OUTCOME_COPY[outcomeKind].body,
         metrics,
         inGameRewardLabel: null,
+        inGameRewards: [],
         extraHint: canSettle ? '미정산 골드와 명성은 정산 탭에서 받을 수 있어요.' : null,
       },
     };
@@ -1176,6 +1213,7 @@ export function selectEventDrawView(
         body: OUTCOME_COPY[outcomeKind].body,
         metrics,
         inGameRewardLabel: won ? formatDrawRewardLabel(matched?.myDrawReward) : null,
+        inGameRewards: won ? toDrawRewardSpecs(matched?.myDrawReward) : [],
         extraHint: won ? '보상은 우편함에서 확인해 주세요.' : null,
       },
     };

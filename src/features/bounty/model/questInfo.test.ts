@@ -83,6 +83,7 @@ describe('현재 의뢰 정보', () => {
       zoneName: '태평양',
       haunt: '태평양 전체',
       reward: { base: quest.reward, mods: [], value: quest.reward },
+      materialId: 'mat-abyss-lantern',
       materialName: '돌이 된 이빨',
       finishAt: '부산항 수배판',
       done: false,

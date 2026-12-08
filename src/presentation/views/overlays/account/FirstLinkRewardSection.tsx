@@ -1,6 +1,7 @@
 import type { FirstLinkRewardViewItem } from '../../../../features/account/model/firstLinkReward';
 import Inset from '../../../ui/Inset';
 import ItemSprite from '../../../ui/ItemSprite';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import Tip, { TipCard, TipList } from '../../../ui/Tip';
 import { cx } from '../../../ui/cx';
 import { GradeName } from '../../../ui/fish/RarityTag';
@@ -42,7 +43,9 @@ export default function FirstLinkRewardSection({
           >
             <Inset tone="deep" hoverAccent className="w-full px-2.5 py-[7px] flex items-center gap-2.5 text-left">
               <Inset tone="deep" aria-hidden="true" className="size-9 p-px inline-flex items-center justify-center shrink-0">
-                <ItemSprite kind={item.spriteKind} id={item.id} preset="list" />
+                <SpriteSlot size="md">
+                  <ItemSprite kind={item.spriteKind} id={item.id} preset="list" />
+                </SpriteSlot>
               </Inset>
               <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                 <div className="text-sm font-bold leading-[1.3] text-text">

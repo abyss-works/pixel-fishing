@@ -28,6 +28,7 @@ import {
   selectEventList,
   selectEventTrioView,
   subscribeRevealedEvents,
+  toDrawRewardSpecs,
 } from './events';
 
 const NOW = '2026-12-01T12:00:00.000Z';
@@ -840,5 +841,42 @@ describe('로컬 이벤트 결과 개봉 저장 및 리액티브 구독 헬퍼',
     expect(empty.defaultTab).toBe('live');
     expect(empty.liveHasAlert).toBe(false);
     expect(empty.pastHasAlert).toBe(false);
+  });
+
+  it('미등록 추첨 보상과 목표 어종은 원시 ID 대신 안전 한글 폴백과 구조화 보상 목록을 반환한다', () => {
+    expect(formatDrawRewardLabel({ kind: 'item', id: 'unknown-item-id', qty: 2, gold: 0 })).toBe('알 수 없는 아이템 2개');
+    expect(formatDrawRewardLabel({ kind: 'hat', id: 'snowman-head', qty: 1, gold: 0 })).toBe('모자 눈사람 머리');
+    expect(formatDrawRewardLabel({ kind: 'hat', id: 'unknown-hat-id', qty: 1, gold: 0 })).toBe('모자 알 수 없는 모자');
+    expect(formatDrawRewardLabel({ kind: 'costume', id: 'unknown-costume-id', qty: 1, gold: 0 })).toBe('코스튬 알 수 없는 코스튬');
+    expect(formatDrawRewardLabel({ kind: 'boatSkin', id: 'unknown-skin-id', qty: 1, gold: 0 })).toBe('배 스킨 알 수 없는 배 스킨');
+
+    expect(toDrawRewardSpecs(null)).toEqual([]);
+    expect(toDrawRewardSpecs({ kind: 'none', id: null, qty: 0, gold: 0 })).toEqual([]);
+    expect(toDrawRewardSpecs({ kind: 'gold', id: null, qty: 0, gold: 5000 })).toEqual([{ kind: 'gold', amount: 5000 }]);
+    expect(toDrawRewardSpecs({ kind: 'item', id: 'luck-small', qty: 3, gold: 0 })).toEqual([{ kind: 'item', id: 'luck-small', qty: 3 }]);
+    expect(toDrawRewardSpecs({ kind: 'costume', id: 'angler-champion', qty: 1, gold: 5000 })).toEqual([
+      { kind: 'costume', id: 'angler-champion' },
+      { kind: 'gold', amount: 5000 },
+    ]);
+
+    const unknownSlotSnap: EventsSnapshot = {
+      ...SNAP,
+      trioById: {
+        'ev-trio': {
+          ...TRIO_STATE,
+          drawn: true,
+          drawnAt: NOW,
+          won: true,
+          myDrawReward: { kind: 'costume', id: 'angler-champion', qty: 1, gold: 5000 },
+          slots: [{ fishId: 'retired-fish-xyz', form: 'normal', completed: false, completedAt: null }],
+        },
+      },
+    };
+    const trioView = selectEventTrioView(unknownSlotSnap, 'ev-trio')!;
+    expect(trioView.slots[0].name).toBe('알 수 없는 물고기');
+    expect(trioView.resultStage?.myOutcome.inGameRewards).toEqual([
+      { kind: 'costume', id: 'angler-champion' },
+      { kind: 'gold', amount: 5000 },
+    ]);
   });
 });

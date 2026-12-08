@@ -60,16 +60,19 @@ export default function EventTrioDetail({
                   {slot.completed ? '완료' : '미달성'}
                 </Badge>
               </div>
-              {slot.fish && (
-                <FishSprite
-                  fish={slot.fish}
-                  preset="icon"
-                  form={slot.form}
-                  discovered
-                  ariaLabel={slot.name}
-                  className="my-0.5"
-                />
-              )}
+              <span className="inline-flex h-[44px] w-[84px] shrink-0 items-center justify-center my-0.5">
+                {slot.fish ? (
+                  <FishSprite
+                    fish={slot.fish}
+                    preset="icon"
+                    form={slot.form}
+                    discovered
+                    ariaLabel={slot.name}
+                  />
+                ) : (
+                  <PixelIcon glyph="fish" size={20} className="text-text-dim" />
+                )}
+              </span>
               <span className="text-sm font-bold text-text">{slot.name}</span>
               <span className="text-2xs text-text-dim">{slot.formLabel}</span>
               {slot.habitatLabel && (

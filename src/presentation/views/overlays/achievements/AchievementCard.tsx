@@ -9,7 +9,6 @@ import type {
   CumulativeBonusCardModel,
   NamedGroupCardModel,
 } from '../../../../features/achievement/model/achievements';
-import { fmtGold } from '../../../ui/format';
 import { cx } from '../../../ui/cx';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
@@ -19,6 +18,7 @@ import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
 import ProgressCount from '../../../ui/ProgressCount';
 import ProgressMeter from '../../../ui/ProgressMeter';
+import RewardChip from '../../../ui/RewardChip';
 import SegmentedStepBar from '../../../ui/SegmentedStepBar';
 import Tip from '../../../ui/Tip';
 
@@ -87,7 +87,7 @@ export default function AchievementCard({ row, game, guest = false, busy, onClai
           rightLabel={<ProgressCount current={progress.current} target={progress.target} />}
         />
       </div>
-      <div className="flex min-w-0 items-center gap-2 border-t border-line px-2.5 py-1.5">
+      <div className="flex min-h-10 min-w-0 items-center gap-2 border-t border-line px-2.5 py-1.5">
         <Reward reward={def.reward} />
       </div>
       <div className="flex h-9 shrink-0 items-center justify-end px-2.5">
@@ -166,12 +166,12 @@ export function CumulativeBonusCard({ card }: { card: CumulativeBonusCardModel }
           </div>
         </div>
       </div>
-      <div className="flex min-w-0 items-center gap-2 border-t border-line px-2.5 py-1.5">
+      <div className="flex min-h-10 min-w-0 items-center gap-2 border-t border-line px-2.5 py-1.5">
         <Tip text={tipContent}>
           <b
             data-achievement-reward
             className={cx(
-              'text-xs break-keep break-words',
+              'inline-flex min-h-7 items-center text-xs break-keep break-words',
               card.allDone ? 'text-gold' : doneCount > 0 ? 'text-accent' : 'text-text-dim',
             )}
           >
@@ -271,7 +271,7 @@ export function NamedGroupCard({
           </div>
         </div>
       </div>
-      <div className="flex min-w-0 items-center gap-2 border-t border-line px-2.5 py-1.5">
+      <div className="flex min-h-10 min-w-0 items-center gap-2 border-t border-line px-2.5 py-1.5">
         {activeReward.kind === 'hat' ? (
           <>
             <PersonSprite
@@ -315,20 +315,14 @@ export function NamedGroupCard({
   );
 }
 
-/** 보상 칸 — 골드는 동전 아이콘과 금액, 모자는 모자를 쓴 머리 그림과 모자 이름이다 */
+/** 보상 칸 — 골드와 모자 모두 공용 28px 보상 칩으로 통일해 2열 카드 구분선 높이를 맞춘다 */
 function Reward({ reward }: { reward: AchievementReward }) {
-  if (reward.kind === 'gold') {
-    return (
-      <>
-        <PixelIcon glyph="coin" className="shrink-0 text-gold" />
-        <ProgressCount data-achievement-reward="" value={fmtGold(reward.gold)} className="text-2xs font-bold break-keep break-words" />
-      </>
-    );
-  }
+  const spec = reward.kind === 'gold'
+    ? { kind: 'gold' as const, amount: reward.gold }
+    : { kind: 'hat' as const, id: reward.hatId };
   return (
-    <>
-      <PersonSprite look={{ ...DEFAULT_LOOK, hat: reward.hatId }} scale={3} headOnly className="shrink-0" />
-      <b data-achievement-reward className="text-2xs break-keep break-words">{hatById(reward.hatId)?.name ?? '모자'}</b>
-    </>
+    <span data-achievement-reward className="inline-flex min-w-0 max-w-full">
+      <RewardChip spec={spec} />
+    </span>
   );
 }

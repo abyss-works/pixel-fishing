@@ -10,25 +10,21 @@ import {
   isClaimable,
   isPending,
   mailRewardSummary,
+  normalizedMailCosmetics,
 } from '../../../../features/mailbox/model/mailbox';
 import type { MailItem } from '../../../../features/mailbox/model/mailbox';
 import { useMailbox } from '../../../../features/mailbox/service/useMailbox';
 import type { DispatchResult, MaybePromise } from '../../../../features/gameplay/service/types';
 import { sendNotice } from '../../../../features/display/model/toastPolicy';
-import { resolveItemDetail } from '../../../../features/inventory/model/items';
+import { itemNameOrFallback, resolveItemDetail } from '../../../../features/inventory/model/items';
 import { when } from '../../../../shared/lib/when';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
 import { GradeName, HighlightRarityText } from '../../../ui/fish/RarityTag';
-import { fmtGold, fmtMinutes, fmtNum } from '../../../ui/format';
+import { fmtMinutes, fmtNum } from '../../../ui/format';
 import type { Notify } from '../../../ui/hud/messageFeed';
-import HatBadge from '../../../ui/HatBadge';
-import OutfitBadge from '../../../ui/OutfitBadge';
-import CostumeBadge from '../../../ui/CostumeBadge';
-import BoatSkinBadge from '../../../ui/BoatSkinBadge';
 import Inset from '../../../ui/Inset';
-import ItemBadge from '../../../ui/ItemBadge';
 import ItemSprite from '../../../ui/ItemSprite';
 import KeyValueRow from '../../../ui/KeyValueRow';
 import LoreParagraph from '../../../ui/LoreParagraph';
@@ -38,7 +34,9 @@ import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
-import Tip, { TipCard } from '../../../ui/Tip';
+import { RewardChipList } from '../../../ui/RewardChip';
+import type { RewardSpec } from '../../../ui/RewardChip';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import { useDialogs } from '../../../ui/useDialogs';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import GifticonAttachmentCard from './GifticonAttachmentCard';
@@ -67,7 +65,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
     if (!detail) {
       void notice({
         layer: 'stage',
-        title: id,
+        title: itemNameOrFallback(id),
         body: `첨부 수량 ${fmtNum(qty)}개`,
       });
       return;
@@ -79,11 +77,9 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
       body: (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
-            {detail.spriteKind ? (
-              <ItemSprite kind={detail.spriteKind} id={detail.id} preset="hero" className="shrink-0" />
-            ) : (
-              <PixelIcon glyph="gem" size={24} className="shrink-0 text-accent" />
-            )}
+            <SpriteSlot size="hero" fallback={!detail.spriteKind} fallbackGlyph="gem" fallbackSize={24} fallbackClassName="text-accent">
+              {detail.spriteKind ? <ItemSprite kind={detail.spriteKind} id={detail.id} preset="hero" /> : null}
+            </SpriteSlot>
             <div className="flex flex-wrap items-baseline gap-2 min-w-0">
               <b className="text-base text-text"><GradeName name={detail.name} grade={detail.grade} /></b>
               <Badge>{detail.kindLabel}</Badge>
@@ -211,67 +207,36 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                     <GifticonAttachmentCard attachment={selected.imageAttachment} dialogHost={dialogHost} />
                   )}
                 </div>
-                {/* 받기 버튼(41px)과 구분선 아래 8px이 들어가는 높이. 첨부 배지가 많으면 줄을 늘린다 */}
+                {/* 받기 버튼(41px)과 구분선 아래 8px이 들어가는 높이. 첨부 칩이 많으면 줄을 늘린다 */}
                 <div className="min-h-[50px] shrink-0 flex items-center justify-between gap-2 border-t border-line pt-2">
-                  {hasReward(selected) && (
-                    <>
-                      <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
-                        {selected.gold > 0 && (
-                          <span className="inline-flex items-center gap-1.5 text-gold">
-                            <PixelIcon glyph="coin" size={12} />
-                            <span className="pf-accent text-xs">{fmtGold(selected.gold)}</span>
-                          </span>
-                        )}
-                        {selected.items.map(att => {
-                          const detail = resolveItemDetail(att.id);
-                          const badge = (
-                            <ItemBadge
-                              id={att.id}
-                              qty={att.qty}
-                              onClick={() => openAttachmentDetail(att.id, att.qty)}
-                            />
-                          );
-                          return detail ? (
-                            <Tip
-                              key={att.id}
-                              wraps
-                              hoverOnly
-                              text={(
-                                <TipCard
-                                  title={<GradeName name={detail.name} grade={detail.grade} />}
-                                  badge={<Badge tone="dim-plain" size="2xs">{detail.kindLabel}</Badge>}
-                                  description={detail.description ?? detail.note ?? undefined}
-                                />
-                              )}
-                            >
-                              {badge}
-                            </Tip>
+                  {hasReward(selected) && (() => {
+                    const cosmetics = normalizedMailCosmetics(selected);
+                    const specs: RewardSpec[] = [
+                      ...(selected.gold > 0 ? [{ kind: 'gold' as const, amount: selected.gold }] : []),
+                      ...selected.items.map(att => ({
+                        kind: 'item' as const,
+                        id: att.id,
+                        qty: att.qty,
+                        onClick: () => openAttachmentDetail(att.id, att.qty),
+                      })),
+                      ...cosmetics.hats.map(id => ({ kind: 'hat' as const, id })),
+                      ...cosmetics.outfits.map(id => ({ kind: 'outfit' as const, id })),
+                      ...cosmetics.costumes.map(id => ({ kind: 'costume' as const, id })),
+                      ...cosmetics.boatSkins.map(id => ({ kind: 'boatSkin' as const, id })),
+                    ];
+                    return (
+                      <>
+                        <RewardChipList items={specs} className="flex-1 min-w-0" />
+                        <div className="shrink-0">
+                          {isClaimable(selected) ? (
+                            <Button variant="primary" disabled={claiming} onClick={() => onClaim(selected)}>받기</Button>
                           ) : (
-                            <span key={att.id}>{badge}</span>
-                          );
-                        })}
-                        {(selected.hats ?? []).map(hatId => (
-                          <HatBadge key={hatId} id={hatId} />
-                        ))}
-                        {(selected.outfits ?? []).map(outfitId => (
-                          <OutfitBadge key={outfitId} id={outfitId} />
-                        ))}
-                        {(selected.costumes ?? []).map(costumeId => (
-                          <CostumeBadge key={costumeId} id={costumeId} />
-                        ))}
-                        {(selected.boatSkins ?? []).map(skinId => (
-                          <BoatSkinBadge key={skinId} id={skinId} />
-                        ))}
-                      </div>
-                      <div className="shrink-0">
-                        {isClaimable(selected) ? (
-                          <Button variant="primary" disabled={claiming} onClick={() => onClaim(selected)}>받기</Button>
-                        ) : (
-                          <span className="text-xs text-text-dim">받음</span>
-                        )}
-                      </div>
-                    </>
-                  )}
+                            <span className="text-xs text-text-dim">받음</span>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </>
             ) : (
