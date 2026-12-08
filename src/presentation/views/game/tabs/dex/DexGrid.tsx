@@ -37,7 +37,7 @@ export default function DexGrid({ game, form, onToggleForm, sub, onSub }: {
       <div className="flex items-center justify-between gap-2 mb-1">
         <PageTitle>
           일반 어종{' '}
-          <span className="text-text-dim">
+          <span className={form === 'variant' ? 'text-mutation' : 'text-text-dim'}>
             (<ProgressCount current={data.foundCount} target={data.fishCount} tone={form === 'variant' ? 'mutation' : 'gold'} tight />)
           </span>
         </PageTitle>

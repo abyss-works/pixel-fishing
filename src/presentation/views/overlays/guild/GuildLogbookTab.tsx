@@ -12,12 +12,12 @@ import { SCROLL_Y } from '../../../ui/scrollArea';
 // 항해일지 탭: 한국 날짜마다 금색 날짜 머리를 두고, 기록은 세로 줄로 잇는다.
 // 기록마다 종류를 알리는 픽셀 표식과 한국 시각을 붙이고, 이름과 전설, 네임드, 길드 스킬은 색과 굵기로 세운다.
 // 떠남과 내보냄은 낮춘 색으로 보인다.
-const MARK: Record<LogEntry['kind'], { glyph: GlyphId; tone: string }> = {
+const MARK: Record<LogEntry['kind'], { glyph: GlyphId; tone: string; bg?: string }> = {
   join: { glyph: 'people', tone: 'text-accent' },
   leave: { glyph: 'exit', tone: 'text-text-dim' },
   kick: { glyph: 'exit', tone: 'text-text-dim' },
-  legendary: { glyph: 'star', tone: 'text-gold border-gold-dark bg-[color-mix(in_oklab,var(--c-gold)_12%,var(--c-surface-2))]' },
-  named: { glyph: 'target', tone: 'text-named border-named bg-[color-mix(in_oklab,var(--c-named)_12%,var(--c-surface-2))]' },
+  legendary: { glyph: 'star', tone: 'text-gold border-gold-dark', bg: 'bg-[color-mix(in_oklab,var(--c-gold)_12%,var(--c-surface-2))]' },
+  named: { glyph: 'target', tone: 'text-named border-named', bg: 'bg-[color-mix(in_oklab,var(--c-named)_12%,var(--c-surface-2))]' },
   donate: { glyph: 'coin', tone: 'text-gold' },
   'bonus-up': { glyph: 'upload', tone: 'text-gold border-gold-dark' },
   rename: { glyph: 'book', tone: 'text-text' },
@@ -60,12 +60,12 @@ export default function GuildLogbookTab({ logbook, me }: { logbook: readonly Gui
 
 function LogLine({ item }: { item: LogEntry }) {
   const mark = item.kind === 'legendary' && item.variant
-    ? { glyph: 'sparkle' as const, tone: 'text-gold border-gold-dark bg-[color-mix(in_oklab,var(--c-gold)_12%,var(--c-surface-2))]' }
+    ? { glyph: 'sparkle' as const, tone: 'text-gold border-gold-dark', bg: 'bg-[color-mix(in_oklab,var(--c-gold)_12%,var(--c-surface-2))]' }
     : MARK[item.kind];
   return (
     <li className="relative grid grid-cols-[minmax(0,1fr)_44px] items-start gap-3 py-[7px] text-sm leading-relaxed">
-      <Frame as="span" className={cx('absolute -left-[35px] top-1.5 size-6 flex items-center justify-center bg-surface-2',
-        mark.tone)} aria-hidden="true">
+      <Frame as="span" className={cx('absolute -left-[35px] top-1.5 size-6 flex items-center justify-center',
+        mark.bg ?? 'bg-surface-2', mark.tone)} aria-hidden="true">
         <PixelIcon glyph={mark.glyph} size={12} />
       </Frame>
       <span className={cx(item.quiet && 'text-text-dim')}>

@@ -55,7 +55,7 @@ export default function GoogleOverwriteDialog({ busy = false, onProceed, onBack 
 
         <PixelList className="mb-0 text-xs leading-[1.6]">
           <li>{OVERWRITE_COPY.body}</li>
-          <li className="before:bg-danger">
+          <li data-tone="danger">
             {OVERWRITE_COPY.warnPrefix}{' '}
             <strong className="font-bold text-danger">{OVERWRITE_COPY.warnAnchor}</strong>
           </li>

@@ -174,7 +174,7 @@ export default function WardrobePanel({
                     >
                       {d.worn && <Badge tone="gold" size="2xs" className="absolute left-1 top-1 z-1">입는 중</Badge>}
                       {locked && <PixelIcon glyph="lock" size={12} className="absolute right-1 top-1 z-1 text-text-dim" />}
-                      <Inset tone="deep" borderless className="shrink-0 px-2 pt-1 flex items-center justify-center">
+                      <Inset as="span" tone="deep" borderless className="shrink-0 px-2 pt-1 flex items-center justify-center">
                         <PersonSprite look={{ ...DEFAULT_LOOK, costume: c.id }} scale={3} />
                       </Inset>
                       <span className="text-xs truncate max-w-full px-1">{d.name}</span>
@@ -208,7 +208,7 @@ export default function WardrobePanel({
                     >
                       {d.worn && <Badge tone="gold" size="2xs" className="absolute left-1 top-1 z-1">입는 중</Badge>}
                       {locked && <PixelIcon glyph="lock" size={12} className="absolute right-1 top-1 z-1 text-text-dim" />}
-                      <Inset tone="deep" borderless className="shrink-0 px-2 pt-1 flex items-center justify-center">
+                      <Inset as="span" tone="deep" borderless className="shrink-0 px-2 pt-1 flex items-center justify-center">
                         <PersonSprite look={{ ...game.look, outfit: o.id, hat: null, costume: null }} scale={3} />
                       </Inset>
                       <span className="text-xs truncate max-w-full px-1">{d.name}</span>

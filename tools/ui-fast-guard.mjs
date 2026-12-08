@@ -27,7 +27,8 @@ const ROUNDED_CORNER_EXCEPTIONS = new Set([
   'src/presentation/views/overlays/world-map/WorldMapModal.tsx',
   'src/presentation/views/admin/charts.tsx',
 ]);
-const VIEWPORT_PREFIX_SEGMENT_RE = /^(?:max-)?(?:sm|md|lg|xl|2xl)$/;
+const VIEWPORT_PREFIX_SEGMENT_RE = /^(?:(?:max-)?(?:sm|md|lg|xl|2xl)|(?:min|max)-\[[^\]]+\])$/;
+const normalizeUtility = (utility) => utility.replace(/^!|!$/g, '');
 const SPECIAL_COLOR_TOKEN_RE = /^(?:text|bg|border|from|to|via|ring|outline)-special(?:\/\d+)?$/;
 const isSpecialColorAllowedPath = (relPath) => /(?:^|\/)(?:RarityTag|rarity[^/]*)\.tsx?$/i.test(relPath);
 const ARBITRARY_HEX_TOKEN_RE = /^(?:text|bg|border|from|to|via|ring|outline|fill|stroke|divide|accent|caret|decoration|placeholder|shadow)-\[[^\]]*#[0-9a-fA-F]{3,8}[^\]]*\](?:\/\d+)?$/;
@@ -116,9 +117,15 @@ function stripCommentsPreserveLines(src) {
   let mode = 'code'; // 'code' | 'sq' | 'dq' | 'tpl' | 'line' | 'block' | 'regex'
   let inCharClass = false;
   let lastNonWs = '';
+  let prevNonWs = '';
 
-  const canStartRegex = (ch) =>
-    ch === '' || '([{:;,=!?&|+-*%^~<>'.includes(ch) || ch === '\n';
+  const canStartRegex = (ch, prev) =>
+    ch === '' || '([{:;,=!?&|+-*%^~'.includes(ch) || (ch === '>' && prev === '=') || ch === '\n';
+
+  const recordNonWs = (ch) => {
+    prevNonWs = lastNonWs;
+    lastNonWs = ch;
+  };
 
   while (i < n) {
     const ch = src[i];
@@ -128,7 +135,7 @@ function stripCommentsPreserveLines(src) {
       if (ch === '\n') {
         mode = 'code';
         out += '\n';
-        lastNonWs = '\n';
+        recordNonWs('\n');
       } else {
         out += ' ';
       }
@@ -158,7 +165,7 @@ function stripCommentsPreserveLines(src) {
       }
       if (ch === quote || ch === '\n') {
         mode = 'code';
-        lastNonWs = quote;
+        recordNonWs(quote);
       }
       i++;
       continue;
@@ -173,7 +180,7 @@ function stripCommentsPreserveLines(src) {
       }
       if (ch === '`') {
         mode = 'code';
-        lastNonWs = '`';
+        recordNonWs('`');
       }
       i++;
       continue;
@@ -190,7 +197,7 @@ function stripCommentsPreserveLines(src) {
       else if (ch === ']') inCharClass = false;
       else if ((ch === '/' && !inCharClass) || ch === '\n') {
         mode = 'code';
-        lastNonWs = '/';
+        recordNonWs('/');
       }
       i++;
       continue;
@@ -227,7 +234,7 @@ function stripCommentsPreserveLines(src) {
       i++;
       continue;
     }
-    if (ch === '/' && canStartRegex(lastNonWs)) {
+    if (ch === '/' && canStartRegex(lastNonWs, prevNonWs)) {
       mode = 'regex';
       inCharClass = false;
       out += ch;
@@ -236,7 +243,7 @@ function stripCommentsPreserveLines(src) {
     }
 
     out += ch;
-    if (ch !== ' ' && ch !== '\t' && ch !== '\r') lastNonWs = ch;
+    if (ch !== ' ' && ch !== '\t' && ch !== '\r') recordNonWs(ch);
     i++;
   }
   return out;
@@ -274,12 +281,18 @@ function extractStringChunks(clean) {
   let mode = 'code'; // 'code' | 'sq' | 'dq' | 'tpl' | 'regex'
   let inCharClass = false;
   let lastNonWs = '';
+  let prevNonWs = '';
   let chunkStart = -1;
   let buf = '';
   const tplBraceStack = [];
 
-  const canStartRegex = (ch) =>
-    ch === '' || '([{:;,=!?&|+-*%^~<>'.includes(ch) || ch === '\n';
+  const canStartRegex = (ch, prev) =>
+    ch === '' || '([{:;,=!?&|+-*%^~'.includes(ch) || (ch === '>' && prev === '=') || ch === '\n';
+
+  const recordNonWs = (ch) => {
+    prevNonWs = lastNonWs;
+    lastNonWs = ch;
+  };
 
   const flush = () => {
     if (chunkStart >= 0 && buf.length > 0) chunks.push({ text: buf, index: chunkStart });
@@ -301,7 +314,7 @@ function extractStringChunks(clean) {
       if (ch === quote || ch === '\n') {
         flush();
         mode = 'code';
-        lastNonWs = quote;
+        recordNonWs(quote);
         i++;
         continue;
       }
@@ -320,14 +333,14 @@ function extractStringChunks(clean) {
         flush();
         tplBraceStack.push(0);
         mode = 'code';
-        lastNonWs = '{';
+        recordNonWs('{');
         i += 2;
         continue;
       }
       if (ch === '`') {
         flush();
         mode = 'code';
-        lastNonWs = '`';
+        recordNonWs('`');
         i++;
         continue;
       }
@@ -345,7 +358,7 @@ function extractStringChunks(clean) {
       else if (ch === ']') inCharClass = false;
       else if ((ch === '/' && !inCharClass) || ch === '\n') {
         mode = 'code';
-        lastNonWs = '/';
+        recordNonWs('/');
       }
       i++;
       continue;
@@ -372,7 +385,7 @@ function extractStringChunks(clean) {
       i++;
       continue;
     }
-    if (ch === '/' && canStartRegex(lastNonWs)) {
+    if (ch === '/' && canStartRegex(lastNonWs, prevNonWs)) {
       mode = 'regex';
       inCharClass = false;
       i++;
@@ -394,7 +407,7 @@ function extractStringChunks(clean) {
       }
     }
 
-    if (ch !== ' ' && ch !== '\t' && ch !== '\r') lastNonWs = ch;
+    if (ch !== ' ' && ch !== '\t' && ch !== '\r') recordNonWs(ch);
     i++;
   }
   return chunks;
@@ -461,6 +474,101 @@ function getHorizontalWrapperKind(tagName, openTag) {
   return null;
 }
 
+/** 식 문자열에서 최상위 삼항(? ... : ...) 경계를 찾는다. 옵셔널 체이닝(?.)·널 병합(??)·JSX 태그 내부는 건너뛴다 */
+function findTopLevelTernary(expr) {
+  let depth = 0;
+  let quote = null;
+  let qIdx = -1;
+  let ternaryDepth = 0;
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i];
+    if (quote) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '<') {
+      if (expr.startsWith('<>', i)) { depth++; i += 1; continue; }
+      if (expr.startsWith('</>', i)) { depth = Math.max(0, depth - 1); i += 2; continue; }
+      const m = /^<([A-Za-z][\w.]*)/.exec(expr.slice(i));
+      if (m) {
+        const tagEnd = findJsxTagEnd(expr, i);
+        if (tagEnd >= 0) {
+          if (expr[tagEnd - 1] !== '/') {
+            const closeIdx = findMatchingJsxClose(expr, tagEnd + 1, m[1]);
+            if (closeIdx >= 0) {
+              const closeEnd = expr.indexOf('>', closeIdx);
+              if (closeEnd >= 0) { i = closeEnd; continue; }
+            }
+          }
+          i = tagEnd;
+          continue;
+        }
+      }
+    }
+    if (ch === '{' || ch === '(' || ch === '[') { depth++; continue; }
+    if (ch === '}' || ch === ')' || ch === ']') { depth = Math.max(0, depth - 1); continue; }
+    if (depth !== 0) continue;
+
+    if (ch === '?') {
+      const prev = i > 0 ? expr[i - 1] : '';
+      const next = i + 1 < expr.length ? expr[i + 1] : '';
+      if (next === '.' || next === '?' || prev === '?') continue;
+      if (qIdx < 0) qIdx = i;
+      ternaryDepth++;
+    } else if (ch === ':' && qIdx >= 0) {
+      ternaryDepth--;
+      if (ternaryDepth === 0) return { qIdx, cIdx: i };
+    }
+  }
+  return null;
+}
+
+/** 다중 슬롯의 브랜치 조합을 병합한다 */
+function combineFastSlotBranches(slots) {
+  const active = slots.filter(branches => branches.some(b => b.length > 0));
+  if (active.length === 0) return [[]];
+  let acc = [[]];
+  for (const branches of active) {
+    const next = [];
+    for (const a of acc) {
+      for (const b of branches) {
+        if (next.length < 32) next.push([...a, ...b]);
+      }
+    }
+    acc = next;
+  }
+  return acc;
+}
+
+/** 중괄호 JSX 식 내부에서 상호 배타적 브랜치별 버튼 목록을 재귀 수집한다 */
+function collectExprButtonBranches(expr, baseOffset) {
+  let trimmedStart = 0;
+  let trimmedEnd = expr.length;
+  while (trimmedStart < trimmedEnd && /\s/.test(expr[trimmedStart])) trimmedStart++;
+  while (trimmedEnd > trimmedStart && /\s/.test(expr[trimmedEnd - 1])) trimmedEnd--;
+  const slice = expr.slice(trimmedStart, trimmedEnd);
+  const offset = baseOffset + trimmedStart;
+  if (!slice) return [[]];
+  if (slice[0] === '(' && slice[slice.length - 1] === ')') {
+    let d = 0;
+    let wrapsAll = true;
+    for (let i = 0; i < slice.length - 1; i++) {
+      if (slice[i] === '(') d++;
+      else if (slice[i] === ')') { d--; if (d === 0) { wrapsAll = false; break; } }
+    }
+    if (wrapsAll) return collectExprButtonBranches(slice.slice(1, -1), offset + 1);
+  }
+  const ternary = findTopLevelTernary(slice);
+  if (ternary) {
+    const trueBranches = collectExprButtonBranches(slice.slice(ternary.qIdx + 1, ternary.cIdx), offset + ternary.qIdx + 1);
+    const falseBranches = collectExprButtonBranches(slice.slice(ternary.cIdx + 1), offset + ternary.cIdx + 1);
+    return [...trueBranches, ...falseBranches];
+  }
+  return combineFastSlotBranches(collectDirectButtonSlots(slice, offset));
+}
+
 /** 래퍼 직계 본문에서 동시 렌더링 가능한 액션 버튼 슬롯과 full 버튼 위치를 수집한다 */
 function collectDirectButtonSlots(body, baseOffset) {
   const slots = [];
@@ -468,6 +576,10 @@ function collectDirectButtonSlots(body, baseOffset) {
   while (i < body.length) {
     const ch = body[i];
     if (ch === '<') {
+      if (body.startsWith('</>', i)) {
+        i += 3;
+        continue;
+      }
       if (body[i + 1] === '/') break;
       if (body[i + 1] === '>') {
         i += 2;
@@ -501,7 +613,6 @@ function collectDirectButtonSlots(body, baseOffset) {
       let depth = 1;
       let quote = null;
       let j = i + 1;
-      const ternarySplits = [];
       for (; j < body.length && depth > 0; j++) {
         const c = body[j];
         if (quote) {
@@ -510,24 +621,13 @@ function collectDirectButtonSlots(body, baseOffset) {
           continue;
         }
         if (c === '"' || c === "'" || c === '`') quote = c;
-        else if (c === '{' || c === '(') depth++;
-        else if (c === '}' || c === ')') depth--;
-        else if (depth === 1 && (c === '?' || c === ':')) ternarySplits.push(j);
+        else if (c === '{') depth++;
+        else if (c === '}') depth--;
       }
       const exprStart = i + 1;
       const exprEnd = j - 1;
-      if (ternarySplits.length >= 2) {
-        const qIdx = ternarySplits[0];
-        const cIdx = ternarySplits[1];
-        const branchA = collectDirectButtonSlots(body.slice(qIdx + 1, cIdx), baseOffset + qIdx + 1)
-          .flatMap(s => s[0] ?? []);
-        const branchB = collectDirectButtonSlots(body.slice(cIdx + 1, exprEnd), baseOffset + cIdx + 1)
-          .flatMap(s => s[0] ?? []);
-        if (branchA.length > 0 || branchB.length > 0) slots.push([branchA, branchB]);
-      } else {
-        const innerSlots = collectDirectButtonSlots(body.slice(exprStart, exprEnd), baseOffset + exprStart);
-        slots.push(...innerSlots);
-      }
+      const branches = collectExprButtonBranches(body.slice(exprStart, exprEnd), baseOffset + exprStart);
+      if (branches.some(b => b.length > 0)) slots.push(branches);
       i = j;
       continue;
     }
@@ -540,7 +640,7 @@ function findMultiButtonFullViolations(clean, relPath, rawLines) {
   if (!relPath.endsWith('.tsx') || !FULL_ATTR_HINT_RE.test(clean)) return [];
   const violations = [];
   const seenLines = new Set();
-  const tagRe = /<(ButtonRow|div|section|footer|header|nav|main|aside|form|span)\b/g;
+  const tagRe = /<([A-Za-z][\w.]*)(?=[\s/>])/g;
   for (const m of clean.matchAll(tagRe)) {
     const tagName = m[1];
     const start = m.index ?? 0;
@@ -580,10 +680,7 @@ function findMultiButtonFullViolations(clean, relPath, rawLines) {
   return violations;
 }
 
-function inspectFile(relPath) {
-  const full = resolve(ROOT, relPath);
-  if (!existsSync(full) || !statSync(full).isFile()) return [];
-  const raw = readFileSync(full, 'utf8');
+export function inspectSource(relPath, raw) {
   const clean = stripCommentsPreserveLines(raw);
   const rawLines = raw.split(/\r?\n/);
   const cleanLines = clean.split(/\r?\n/);
@@ -661,9 +758,10 @@ function inspectFile(relPath) {
       for (const tok of chunk.text.split(/\s+/)) {
         if (!tok) continue;
         const { variants, utility } = splitVariantSegments(tok);
+        const normalizedUtility = normalizeUtility(utility);
 
         // 5. 둥근 모서리(rounded-*) 금지 (허용 예외 제외)
-        if (!allowRounded && FORBIDDEN_ROUNDED_TOKEN_RE.test(utility)) {
+        if (!allowRounded && FORBIDDEN_ROUNDED_TOKEN_RE.test(normalizedUtility)) {
           violations.push({
             file: relPath,
             line: lineNo,
@@ -673,19 +771,19 @@ function inspectFile(relPath) {
           });
         }
 
-        // 6. Tailwind 기본 뷰포트 프리픽스(sm/md/lg/xl/2xl) 금지
+        // 6. Tailwind 기본 뷰포트 프리픽스(sm/md/lg/xl/2xl·임의 min/max-[...]) 금지
         if (utility.length > 0 && variants.some(v => VIEWPORT_PREFIX_SEGMENT_RE.test(v))) {
           violations.push({
             file: relPath,
             line: lineNo,
             rule: 'viewport-prefix',
             snippet,
-            fix: 'sm/md/lg/xl/2xl 뷰포트 프리픽스 대신 mobile: 변형과 @min-[...] 컨테이너 쿼리를 사용하세요.',
+            fix: 'sm/md/lg/xl/2xl·min/max-[...] 뷰포트 프리픽스 대신 mobile: 변형과 @min-[...] 컨테이너 쿼리를 사용하세요.',
           });
         }
 
         // 8. 특수 등급 초록(text/bg/border-special) 오용 금지
-        if (!allowSpecial && SPECIAL_COLOR_TOKEN_RE.test(utility)) {
+        if (!allowSpecial && SPECIAL_COLOR_TOKEN_RE.test(normalizedUtility)) {
           violations.push({
             file: relPath,
             line: lineNo,
@@ -696,7 +794,7 @@ function inspectFile(relPath) {
         }
 
         // 10b. 임의 16진 색상 Tailwind 클래스 금지 (허용 예외 제외)
-        if (!allowHex && ARBITRARY_HEX_TOKEN_RE.test(utility)) {
+        if (!allowHex && ARBITRARY_HEX_TOKEN_RE.test(normalizedUtility)) {
           violations.push({
             file: relPath,
             line: lineNo,
@@ -744,29 +842,37 @@ function inspectFile(relPath) {
   return violations;
 }
 
-const started = performance.now();
-const cliFiles = parseArgs(process.argv.slice(2));
-const targetFiles = [];
-if (cliFiles !== null) {
-  for (const f of cliFiles) {
-    const rel = relative(ROOT, resolve(ROOT, f)).replaceAll('\\', '/');
-    if (!isExcludedPath(rel)) targetFiles.push(rel);
-  }
-} else {
-  for (const dir of SCAN_DIRS) collectFiles(resolve(ROOT, dir), targetFiles);
-}
-targetFiles.sort();
-
-const allViolations = targetFiles.flatMap(inspectFile);
-const elapsedMs = Math.round(performance.now() - started);
-
-if (allViolations.length > 0) {
-  console.error(`[ui-fast-guard] 위반 ${allViolations.length}건 (${targetFiles.length}개 파일 검사, ${elapsedMs}ms)`);
-  for (const v of allViolations) {
-    console.error(`- ${v.file}:${v.line} [${v.rule}] ${v.snippet}`);
-    console.error(`  수정 안내: ${v.fix}`);
-  }
-  process.exit(1);
+function inspectFile(relPath) {
+  const full = resolve(ROOT, relPath);
+  if (!existsSync(full) || !statSync(full).isFile()) return [];
+  return inspectSource(relPath, readFileSync(full, 'utf8'));
 }
 
-console.log(`[ui-fast-guard] 통과 (위반 0건, ${targetFiles.length}개 파일 검사, ${elapsedMs}ms)`);
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const started = performance.now();
+  const cliFiles = parseArgs(process.argv.slice(2));
+  const targetFiles = [];
+  if (cliFiles !== null) {
+    for (const f of cliFiles) {
+      const rel = relative(ROOT, resolve(ROOT, f)).replaceAll('\\', '/');
+      if (!isExcludedPath(rel)) targetFiles.push(rel);
+    }
+  } else {
+    for (const dir of SCAN_DIRS) collectFiles(resolve(ROOT, dir), targetFiles);
+  }
+  targetFiles.sort();
+
+  const allViolations = targetFiles.flatMap(inspectFile);
+  const elapsedMs = Math.round(performance.now() - started);
+
+  if (allViolations.length > 0) {
+    console.error(`[ui-fast-guard] 위반 ${allViolations.length}건 (${targetFiles.length}개 파일 검사, ${elapsedMs}ms)`);
+    for (const v of allViolations) {
+      console.error(`- ${v.file}:${v.line} [${v.rule}] ${v.snippet}`);
+      console.error(`  수정 안내: ${v.fix}`);
+    }
+    process.exit(1);
+  }
+
+  console.log(`[ui-fast-guard] 통과 (위반 0건, ${targetFiles.length}개 파일 검사, ${elapsedMs}ms)`);
+}

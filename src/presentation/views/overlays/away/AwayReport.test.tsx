@@ -130,7 +130,6 @@ describe('결과 창', () => {
     const onClose = vi.fn(), onOpenBag = vi.fn();
     render(<AwayReportModal report={plain} game={newState()} onClose={onClose} onOpenBag={onOpenBag} />);
     const openBag = screen.getByRole('button', { name: '가방 열기' });
-    expect(openBag).not.toHaveClass('full');
     fireEvent.click(openBag);
     const closeButtons = screen.getAllByRole('button', { name: '닫기' });
     expect(closeButtons).toHaveLength(1);

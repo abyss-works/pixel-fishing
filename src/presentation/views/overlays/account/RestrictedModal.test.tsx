@@ -55,9 +55,8 @@ describe('RestrictedModal', () => {
     fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
     const cancelBtn = screen.getByRole('button', { name: '취소' });
     const confirmBtn = screen.getByRole('button', { name: '로그아웃' });
-    expect(cancelBtn).not.toHaveClass('full');
-    expect(confirmBtn).not.toHaveClass('full');
-    expect(cancelBtn.parentElement).toHaveClass('flex', 'justify-end', 'gap-2');
+    expect(cancelBtn.parentElement).toBe(confirmBtn.parentElement);
+    expect(cancelBtn.compareDocumentPosition(confirmBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(confirmBtn);
     await waitFor(() => expect(mocks.signOutAccount).toHaveBeenCalledTimes(1));

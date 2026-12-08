@@ -67,7 +67,8 @@ describe('밤 전용 어종 카드 표식', () => {
     expect(unseenMarks).toHaveLength(zoneNightCount);
     for (const m of unseenMarks) {
       expect(m.closest('button')).toBeNull();
-      expect(m).toHaveClass('text-[#6797b8]');
+      expect(m).toHaveClass('text-accent/55');
+      expect(m).not.toHaveClass('text-accent');
       expect(m.querySelector('[data-glyph="moon"]')).not.toBeNull();
     }
   });
@@ -86,7 +87,10 @@ describe('밤 전용 어종 카드 표식', () => {
     const unseen = render(<DexGrid game={newState()} form="variant" onToggleForm={() => {}} sub={zone} onSub={() => {}} />);
     const unseenMarks = unseen.container.querySelectorAll(MARK);
     expect(unseenMarks).toHaveLength(zoneNightCount);
-    for (const m of unseenMarks) expect(m).toHaveClass('text-[#6797b8]');
+    for (const m of unseenMarks) {
+      expect(m).toHaveClass('text-accent/55');
+      expect(m).not.toHaveClass('text-accent');
+    }
   });
 
   it('가방 카드뷰: 발견·미발견(???) 밤 전용 카드 모두에 달 아이콘이 있고 상시 어종에는 없다', () => {
@@ -106,13 +110,17 @@ describe('밤 전용 어종 카드 표식', () => {
     expect(foundMarks[0]).toHaveClass('text-accent');
     const unseenMarks = [...marks].filter(m => !m.closest('button'));
     expect(unseenMarks).toHaveLength(NIGHT_TOTAL - 1);
-    expect(unseenMarks[0]).toHaveClass('text-[#6797b8]');
+    expect(unseenMarks[0]).toHaveClass('text-accent/55');
+    expect(unseenMarks[0]).not.toHaveClass('text-accent');
 
     cleanup();
     const none = render_(newState());
     const noneMarks = none.container.querySelectorAll(MARK);
     expect(noneMarks).toHaveLength(NIGHT_TOTAL);
-    for (const m of noneMarks) expect(m).toHaveClass('text-[#6797b8]');
+    for (const m of noneMarks) {
+      expect(m).toHaveClass('text-accent/55');
+      expect(m).not.toHaveClass('text-accent');
+    }
   });
 
   it('지역 탭 어군 정보: 발견·미발견(???) 밤 전용 어종 카드 모두에 달 아이콘이 있고 상시 어종에는 없다', () => {
@@ -136,7 +144,10 @@ describe('밤 전용 어종 카드 표식', () => {
       </QueryClientProvider>);
     const unseenMarks = unseen.container.querySelectorAll(MARK);
     expect(unseenMarks).toHaveLength(spotNightCount);
-    for (const m of unseenMarks) expect(m).toHaveClass('text-[#6797b8]');
+    for (const m of unseenMarks) {
+      expect(m).toHaveClass('text-accent/55');
+      expect(m).not.toHaveClass('text-accent');
+    }
   });
 
   it('달 아이콘 호버 시 밤 전용 어종·출현 시각·달빛 미끼 안내 툴팁을 보인다', () => {

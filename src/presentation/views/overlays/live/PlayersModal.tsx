@@ -113,6 +113,7 @@ export default function PlayersModal({ region, account, accountFailed = false, s
                         className="p-1.5 grid grid-cols-[36px_minmax(0,1fr)] items-center gap-2 text-left min-w-0 shrink-0"
                       >
                         <Inset
+                          as="span"
                           tone="light"
                           border={on ? 'gold' : 'line-dim'}
                           className="w-9 h-[46px] flex items-center justify-center shrink-0 overflow-hidden"

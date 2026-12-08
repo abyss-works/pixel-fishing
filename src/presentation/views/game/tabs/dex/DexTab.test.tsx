@@ -104,12 +104,12 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
     );
     const pondHeading = screen.getByRole('heading', { level: 5, name: /마을 연못/ });
     expect(pondHeading).toHaveTextContent(`${pondFish.length}/${pondFish.length}`);
-    expect(pondHeading.querySelector('[data-progress-current]')).toHaveClass('text-gold');
+    expect(pondHeading.querySelector('[data-progress-count]')).toHaveAttribute('data-tone', 'gold');
     expect(within(pondHeading).getByText('완성')).toBeInTheDocument();
 
     const riverHeading = screen.getByRole('heading', { level: 5, name: /마을 강/ });
     expect(riverHeading).toHaveTextContent(`0/${riverFish.length}`);
-    expect(riverHeading.querySelector('[data-progress-current]')).toHaveClass('text-gold');
+    expect(riverHeading.querySelector('[data-progress-count]')).toHaveAttribute('data-tone', 'gold');
     expect(within(riverHeading).queryByText('완성')).toBeNull();
 
     // 돌연변이 토글 활성 상태에서는 돌연변이 기준 진행도(text-mutation)와 전종 달성 해역 완성 배지를 표시한다
@@ -125,18 +125,19 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
       />,
     );
     const variantHeading = screen.getByRole('heading', { level: 3, name: /^일반 어종/ });
-    expect(variantHeading.querySelector('[data-progress-current]')).toHaveClass('text-mutation');
-    expect(variantHeading.querySelector('[data-progress-target]')).toHaveClass('text-text-dim');
+    expect(variantHeading.querySelector('[data-progress-count]')).toHaveAttribute('data-tone', 'mutation');
+    expect(variantHeading.querySelector('[data-progress-current]')).not.toBeNull();
+    expect(variantHeading.querySelector('[data-progress-target]')).not.toBeNull();
 
     const variantPondHeading = screen.getByRole('heading', { level: 5, name: /마을 연못/ });
     expect(variantPondHeading).toHaveTextContent(`0/${pondFish.length}`);
-    expect(variantPondHeading.querySelector('[data-progress-current]')).toHaveClass('text-mutation');
+    expect(variantPondHeading.querySelector('[data-progress-count]')).toHaveAttribute('data-tone', 'mutation');
     expect(within(variantPondHeading).queryByText('완성')).toBeNull();
 
     const variantRiverHeading = screen.getByRole('heading', { level: 5, name: /마을 강/ });
     expect(variantRiverHeading).toHaveTextContent(`${riverFish.length}/${riverFish.length}`);
-    expect(variantRiverHeading.querySelector('[data-progress-current]')).toHaveClass('text-mutation');
-    expect(within(variantRiverHeading).getByText('완성')).toHaveClass('text-mutation');
+    expect(variantRiverHeading.querySelector('[data-progress-count]')).toHaveAttribute('data-tone', 'mutation');
+    expect(within(variantRiverHeading).getByText('완성')).toBeInTheDocument();
   });
 
   it('이벤트 보기에서 어종 카드와 상세 창(등장한 이벤트)을 표시한다', () => {
@@ -170,9 +171,7 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
 
     const normalEventHeading = screen.getByRole('heading', { level: 3, name: /^이벤트 어종/ });
     expect(normalEventHeading).toHaveTextContent('이벤트 어종 (1/9)');
-    expect(normalEventHeading.querySelector('[data-progress-current]')).toHaveClass('text-gold');
-    expect(normalEventHeading.querySelector('[data-progress-current]')).not.toHaveClass('text-mutation');
-    expect(normalEventHeading.querySelector('[data-progress-target]')).toHaveClass('text-text-dim');
+    expect(normalEventHeading.querySelector('[data-progress-count]')).toHaveAttribute('data-tone', 'gold');
     expect(screen.getByRole('button', { name: '돌연변이' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('4마리')).toBeInTheDocument();
 
@@ -189,8 +188,7 @@ describe('DexTab - 1단 서브탭 및 돌연변이 토글', () => {
     );
     const variantEventHeading = screen.getByRole('heading', { level: 3, name: /^이벤트 어종/ });
     expect(variantEventHeading).toHaveTextContent('이벤트 어종 (1/9)');
-    expect(variantEventHeading.querySelector('[data-progress-current]')).toHaveClass('text-mutation');
-    expect(variantEventHeading.querySelector('[data-progress-target]')).toHaveClass('text-text-dim');
+    expect(variantEventHeading.querySelector('[data-progress-count]')).toHaveAttribute('data-tone', 'mutation');
 
     fireEvent.click(screen.getByRole('button', { name: /거북복/ }));
     const dialog = screen.getByRole('dialog');

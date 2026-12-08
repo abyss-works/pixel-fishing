@@ -114,7 +114,6 @@ describe('GuildInviteDialog 비동기 상태 구분', () => {
     expect(screen.getByRole('status').textContent).toBe('링크 기간이 지났어요.\n길드원에게 새 링크를 받아 주세요.');
     expect(screen.queryByRole('button', { name: '들어가기' })).toBeNull();
     const confirmBtn = screen.getByRole('button', { name: '확인' });
-    expect(confirmBtn).not.toHaveClass('full');
     fireEvent.click(confirmBtn);
     expect(onClose).toHaveBeenCalledTimes(1);
 

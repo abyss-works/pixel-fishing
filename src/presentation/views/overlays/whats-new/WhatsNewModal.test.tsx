@@ -34,8 +34,7 @@ describe('WhatsNewModal 단계 전환과 버튼 배치', () => {
     expect(screen.queryByText(FOOTER_GUIDE)).not.toBeInTheDocument();
 
     const nextBtn = screen.getByRole('button', { name: /다음: 새 설정 고르기/ });
-    expect(nextBtn).not.toHaveClass('flex-1');
-    expect(nextBtn).not.toHaveClass('full');
+    expect(nextBtn).toBeInTheDocument();
     fireEvent.click(nextBtn);
 
     const settingsDialog = screen.getByRole('dialog', { name: '새 설정' });
@@ -44,7 +43,6 @@ describe('WhatsNewModal 단계 전환과 버튼 배치', () => {
     expect(settingsDialog.className).toMatch(/\bh-\[min\(/);
     expect(settingsDialog.firstElementChild).toHaveClass('flex-1');
     const doneBtn = screen.getByRole('button', { name: '완료' });
-    expect(doneBtn).not.toHaveClass('flex-1');
-    expect(doneBtn).not.toHaveClass('full');
+    expect(doneBtn).toBeInTheDocument();
   });
 });

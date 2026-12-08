@@ -1776,7 +1776,9 @@ const ROUNDED_CORNER_EXCEPTIONS = new Set([
   'src/presentation/views/admin/charts.tsx',                     // 관리자 막대 차트 상단 모서리
 ]);
 
-const VIEWPORT_PREFIX_SEGMENT_RE = /^(?:max-)?(?:sm|md|lg|xl|2xl)$/;
+const VIEWPORT_PREFIX_SEGMENT_RE = /^(?:(?:max-)?(?:sm|md|lg|xl|2xl)|(?:min|max)-\[[^\]]+\])$/;
+
+const normalizeUtility = (utility: string) => utility.replace(/^!|!$/g, '');
 
 const ACTION_BUTTON_COMPONENTS = new Set(['Button', 'ConfirmButton', 'LinkButton', 'PillButton']);
 const TRANSPARENT_BUTTON_WRAPPERS = new Set(['Tip', 'LockTip', 'Fragment']);
@@ -1831,7 +1833,7 @@ function findForbiddenRoundedClasses(src: string, filePath: string): string[] {
   visitStringLiterals(src, filePath, (text, line) => {
     for (const tok of text.split(/\s+/)) {
       if (!tok) continue;
-      if (FORBIDDEN_ROUNDED_TOKEN_RE.test(stripVariantPrefix(tok))) {
+      if (FORBIDDEN_ROUNDED_TOKEN_RE.test(normalizeUtility(stripVariantPrefix(tok)))) {
         hits.push(`${filePath}:${line}: ${tok}`);
       }
     }
@@ -1967,7 +1969,7 @@ function findSpecialColorMisuses(src: string, filePath: string): string[] {
   visitStringLiterals(src, filePath, (text, line) => {
     for (const tok of text.split(/\s+/)) {
       if (!tok) continue;
-      if (SPECIAL_COLOR_TOKEN_RE.test(stripVariantPrefix(tok))) {
+      if (SPECIAL_COLOR_TOKEN_RE.test(normalizeUtility(stripVariantPrefix(tok)))) {
         hits.push(`${filePath}:${line}: ${tok}`);
       }
     }
@@ -2019,7 +2021,7 @@ function findArbitraryHexClasses(src: string, filePath: string): string[] {
   visitStringLiterals(src, filePath, (text, line) => {
     for (const tok of text.split(/\s+/)) {
       if (!tok) continue;
-      if (ARBITRARY_HEX_TOKEN_RE.test(stripVariantPrefix(tok))) {
+      if (ARBITRARY_HEX_TOKEN_RE.test(normalizeUtility(stripVariantPrefix(tok)))) {
         hits.push(`${filePath}:${line}: ${tok}`);
       }
     }
@@ -2046,6 +2048,7 @@ describe('AST 정적 가드 — 디자인 시스템 6종 영구 잠금', () => {
     expect(findForbiddenRoundedClasses('<div className="rounded-sm border" />', 'x.tsx')).toHaveLength(1);
     expect(findForbiddenRoundedClasses('<div className="rounded-t-[2px]" />', 'x.tsx')).toHaveLength(1);
     expect(findForbiddenRoundedClasses('<div className="hover:rounded-full" />', 'x.tsx')).toHaveLength(1);
+    expect(findForbiddenRoundedClasses('<div className="!rounded-sm rounded-md!" />', 'x.tsx')).toHaveLength(2);
     expect(findForbiddenRoundedClasses('<div className="rounded" />', 'x.tsx')).toHaveLength(1);
     expect(findForbiddenRoundedClasses('<div className="rounded-none" />', 'x.tsx')).toEqual([]);
     expect(findForbiddenRoundedClasses('const rounded = Math.round(n);', 'x.ts')).toEqual([]);
@@ -2058,6 +2061,7 @@ describe('AST 정적 가드 — 디자인 시스템 6종 영구 잠금', () => {
     expect(findViewportPrefixes('<div className="sm:flex md:grid-cols-2" />', 'x.tsx')).toHaveLength(2);
     expect(findViewportPrefixes('<div className="lg:px-4 xl:w-96 2xl:block" />', 'x.tsx')).toHaveLength(3);
     expect(findViewportPrefixes('<div className="max-md:hidden hover:sm:text-gold" />', 'x.tsx')).toHaveLength(2);
+    expect(findViewportPrefixes('<div className="min-[768px]:flex max-[640px]:hidden" />', 'x.tsx')).toHaveLength(2);
     expect(findViewportPrefixes('<div className="mobile:flex-col @min-[880px]:grid-cols-2" />', 'x.tsx')).toEqual([]);
     expect(findViewportPrefixes("const SIZE = { sm: 'text-xs', md: 'text-sm' };", 'x.ts')).toEqual([]);
   });
@@ -2081,6 +2085,7 @@ describe('AST 정적 가드 — 디자인 시스템 6종 영구 잠금', () => {
 
     expect(findSpecialColorMisuses('<span className="text-special">완료</span>', 'src/presentation/views/game/X.tsx')).toHaveLength(1);
     expect(findSpecialColorMisuses('<div className="bg-special/10 border-special" />', 'src/presentation/views/admin/X.tsx')).toHaveLength(2);
+    expect(findSpecialColorMisuses('<span className="!text-special border-special!">완료</span>', 'src/presentation/views/game/X.tsx')).toHaveLength(2);
     expect(findSpecialColorMisuses('<span className="text-special">특수</span>', 'src/presentation/ui/fish/RarityTag.tsx')).toEqual([]);
     expect(findSpecialColorMisuses('<span className="text-accent">완료</span>', 'src/presentation/views/game/X.tsx')).toEqual([]);
   });
@@ -2112,6 +2117,7 @@ describe('AST 정적 가드 — 디자인 시스템 6종 영구 잠금', () => {
     expect(findRawRefreshGlyphs('<Button>↻ 새로고침</Button>', 'x.tsx')).toHaveLength(1);
     expect(findRawRefreshGlyphs('<Button><PixelIcon glyph="refresh" /> 새로고침</Button>', 'x.tsx')).toEqual([]);
     expect(findArbitraryHexClasses('<div className="bg-[#112233] text-[#fff] border-[#abcdef]/50" />', 'x.tsx')).toHaveLength(3);
+    expect(findArbitraryHexClasses('<div className="!bg-[#112233] text-[#fff]!" />', 'x.tsx')).toHaveLength(2);
     expect(findArbitraryHexClasses('<div className="hover:bg-[color-mix(in_srgb,#303030_8%,white)]" />', 'x.tsx')).toHaveLength(1);
     expect(findArbitraryHexClasses('<div className="bg-bg text-text border-line" />', 'x.tsx')).toEqual([]);
   });
