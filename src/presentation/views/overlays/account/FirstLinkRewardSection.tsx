@@ -2,6 +2,7 @@ import type { FirstLinkRewardViewItem } from '../../../../features/account/model
 import Inset from '../../../ui/Inset';
 import ItemSprite from '../../../ui/ItemSprite';
 import SpriteSlot from '../../../ui/SpriteSlot';
+import Subheading from '../../../ui/Subheading';
 import Tip, { TipCard, TipList } from '../../../ui/Tip';
 import { cx } from '../../../ui/cx';
 import { GradeName } from '../../../ui/fish/RarityTag';
@@ -17,7 +18,7 @@ export default function FirstLinkRewardSection({
   return (
     <section aria-label="최초 연결 선물" className={cx('flex flex-col gap-2 pt-2 border-t border-line/40', className)}>
       <div className="flex items-baseline justify-between gap-2 flex-wrap">
-        <span className="text-sm font-bold text-gold">최초 연결 선물</span>
+        <Subheading className="mb-0 font-bold text-gold">최초 연결 선물</Subheading>
         <span className="text-xs text-text-dim">우편함 지급</span>
       </div>
       <div className="grid grid-cols-1 gap-1.5">

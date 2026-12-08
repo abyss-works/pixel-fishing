@@ -17,6 +17,50 @@ const CATALOG_DICT_FALLBACK_RE = /\b[A-Z][A-Z0-9_]*_(?:NAMES|LABELS)\s*\[\s*([A-
 const SPRITE_TAG_RE = /<(?:ItemSprite|FishSprite|BoatSprite|GearSprite|PersonSprite)\b[^>]*>/g;
 const FORBIDDEN_SPRITE_RESIZE_RE = /(?:^|[\s'"`:])(?:size-(?:\d+(?:\.\d+)?|\[[^\]]+\]|px|full|min|max|fit|auto)|(?:w|h)-\[[^\]]+\]|(?:w|h)-(?:\d+(?:\.\d+)?|px))(?=$|[\s'"`])/;
 
+const FORBIDDEN_ROUNDED_TOKEN_RE = /^rounded(?:-(?:[trblse]{1,2}))?(?:-(?:xs|sm|md|lg|xl|2xl|3xl|full|\[[^\]]+\]))?$/;
+const ROUNDED_CORNER_EXCEPTIONS = new Set([
+  'src/presentation/ui/TooltipBubble.tsx',
+  'src/presentation/ui/hud/Minimap.tsx',
+  'src/presentation/ui/GoogleButton.tsx',
+  'src/presentation/ui/PillButton.tsx',
+  'src/presentation/layouts/game-stage/MovePad.tsx',
+  'src/presentation/views/overlays/world-map/WorldMapModal.tsx',
+  'src/presentation/views/admin/charts.tsx',
+]);
+const VIEWPORT_PREFIX_SEGMENT_RE = /^(?:max-)?(?:sm|md|lg|xl|2xl)$/;
+const SPECIAL_COLOR_TOKEN_RE = /^(?:text|bg|border|from|to|via|ring|outline)-special(?:\/\d+)?$/;
+const isSpecialColorAllowedPath = (relPath) => /(?:^|\/)(?:RarityTag|rarity[^/]*)\.tsx?$/i.test(relPath);
+const ARBITRARY_HEX_TOKEN_RE = /^(?:text|bg|border|from|to|via|ring|outline|fill|stroke|divide|accent|caret|decoration|placeholder|shadow)-\[[^\]]*#[0-9a-fA-F]{3,8}[^\]]*\](?:\/\d+)?$/;
+const ARBITRARY_HEX_EXCEPTIONS = new Set([
+  'src/presentation/ui/GoogleButton.tsx',
+]);
+const NOTE_BLOCK_RE = /<Note\b[\s\S]*?<\/Note>/g;
+const ACTION_BUTTON_NAMES = new Set(['Button', 'ConfirmButton', 'LinkButton', 'PillButton']);
+const TRANSPARENT_WRAPPER_NAMES = new Set(['Tip', 'LockTip', 'Fragment']);
+const FULL_ATTR_HINT_RE = /\bfull\b/;
+
+/** 여는 JSX 태그 자신의 속성 목록에서 full={false}가 아닌 full prop 존재 여부를 판정한다 */
+function hasFullProp(openTag) {
+  let depth = 0;
+  let quote = null;
+  let ownAttrs = '';
+  for (let i = 0; i < openTag.length; i++) {
+    const ch = openTag[i];
+    if (quote) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === '{') { depth++; continue; }
+    if (ch === '}') { depth = Math.max(0, depth - 1); continue; }
+    if (depth === 0) ownAttrs += ch;
+  }
+  const m = /(?:^|\s)full(?=$|[\s/>=])/.exec(ownAttrs);
+  if (!m) return false;
+  return !/(?:^|\s)full\s*=\s*\{\s*false\s*\}/.test(openTag);
+}
+
 function isExcludedPath(relPath) {
   const norm = relPath.replaceAll('\\', '/');
   if (!/\.(?:ts|tsx)$/.test(norm)) return true;
@@ -206,6 +250,336 @@ function lineNumberAt(text, index) {
   return line;
 }
 
+function splitVariantSegments(token) {
+  const variants = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < token.length; i++) {
+    const ch = token[i];
+    if (ch === '[') depth++;
+    else if (ch === ']') depth = Math.max(0, depth - 1);
+    else if (ch === ':' && depth === 0) {
+      variants.push(token.slice(start, i));
+      start = i + 1;
+    }
+  }
+  return { variants, utility: token.slice(start) };
+}
+
+/** 주석이 제거된 코드에서 문자열 리터럴·템플릿 조각과 시작 오프셋을 추출한다 */
+function extractStringChunks(clean) {
+  const chunks = [];
+  const n = clean.length;
+  let i = 0;
+  let mode = 'code'; // 'code' | 'sq' | 'dq' | 'tpl' | 'regex'
+  let inCharClass = false;
+  let lastNonWs = '';
+  let chunkStart = -1;
+  let buf = '';
+  const tplBraceStack = [];
+
+  const canStartRegex = (ch) =>
+    ch === '' || '([{:;,=!?&|+-*%^~<>'.includes(ch) || ch === '\n';
+
+  const flush = () => {
+    if (chunkStart >= 0 && buf.length > 0) chunks.push({ text: buf, index: chunkStart });
+    chunkStart = -1;
+    buf = '';
+  };
+
+  while (i < n) {
+    const ch = clean[i];
+    const next = i + 1 < n ? clean[i + 1] : '';
+
+    if (mode === 'sq' || mode === 'dq') {
+      const quote = mode === 'sq' ? "'" : '"';
+      if (ch === '\\' && i + 1 < n) {
+        buf += ch + next;
+        i += 2;
+        continue;
+      }
+      if (ch === quote || ch === '\n') {
+        flush();
+        mode = 'code';
+        lastNonWs = quote;
+        i++;
+        continue;
+      }
+      buf += ch;
+      i++;
+      continue;
+    }
+
+    if (mode === 'tpl') {
+      if (ch === '\\' && i + 1 < n) {
+        buf += ch + next;
+        i += 2;
+        continue;
+      }
+      if (ch === '$' && next === '{') {
+        flush();
+        tplBraceStack.push(0);
+        mode = 'code';
+        lastNonWs = '{';
+        i += 2;
+        continue;
+      }
+      if (ch === '`') {
+        flush();
+        mode = 'code';
+        lastNonWs = '`';
+        i++;
+        continue;
+      }
+      buf += ch;
+      i++;
+      continue;
+    }
+
+    if (mode === 'regex') {
+      if (ch === '\\' && i + 1 < n) {
+        i += 2;
+        continue;
+      }
+      if (ch === '[') inCharClass = true;
+      else if (ch === ']') inCharClass = false;
+      else if ((ch === '/' && !inCharClass) || ch === '\n') {
+        mode = 'code';
+        lastNonWs = '/';
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === "'") {
+      mode = 'sq';
+      chunkStart = i + 1;
+      buf = '';
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      mode = 'dq';
+      chunkStart = i + 1;
+      buf = '';
+      i++;
+      continue;
+    }
+    if (ch === '`') {
+      mode = 'tpl';
+      chunkStart = i + 1;
+      buf = '';
+      i++;
+      continue;
+    }
+    if (ch === '/' && canStartRegex(lastNonWs)) {
+      mode = 'regex';
+      inCharClass = false;
+      i++;
+      continue;
+    }
+    if (tplBraceStack.length > 0) {
+      if (ch === '{') {
+        tplBraceStack[tplBraceStack.length - 1]++;
+      } else if (ch === '}') {
+        if (tplBraceStack[tplBraceStack.length - 1] === 0) {
+          tplBraceStack.pop();
+          mode = 'tpl';
+          chunkStart = i + 1;
+          buf = '';
+          i++;
+          continue;
+        }
+        tplBraceStack[tplBraceStack.length - 1]--;
+      }
+    }
+
+    if (ch !== ' ' && ch !== '\t' && ch !== '\r') lastNonWs = ch;
+    i++;
+  }
+  return chunks;
+}
+
+/** 여는 JSX 태그 끝(`>`) 위치를 찾는다. 문자열과 `{...}` 중첩 안의 `>`는 건너뛴다 */
+function findJsxTagEnd(src, start) {
+  let depth = 0;
+  let quote = null;
+  for (let i = start; i < src.length; i++) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+    else if (ch === '{') depth++;
+    else if (ch === '}') depth = Math.max(0, depth - 1);
+    else if (ch === '>' && depth === 0) return i;
+  }
+  return -1;
+}
+
+/** 짝이 되는 닫는 JSX 태그(`</tagName>`)의 시작 위치를 중첩 깊이를 추적해 찾는다 */
+function findMatchingJsxClose(src, bodyStart, tagName) {
+  const openRe = new RegExp(`<${tagName}(?=[\\s/>])`, 'g');
+  const closeRe = new RegExp(`</${tagName}\\s*>`, 'g');
+  let depth = 1;
+  let pos = bodyStart;
+  while (pos < src.length) {
+    openRe.lastIndex = pos;
+    closeRe.lastIndex = pos;
+    const nextOpen = openRe.exec(src);
+    const nextClose = closeRe.exec(src);
+    if (!nextClose) return -1;
+    if (nextOpen && nextOpen.index < nextClose.index) {
+      const end = findJsxTagEnd(src, nextOpen.index);
+      if (end < 0) return -1;
+      if (src[end - 1] !== '/') depth++;
+      pos = end + 1;
+    } else {
+      depth--;
+      if (depth === 0) return nextClose.index;
+      pos = nextClose.index + nextClose[0].length;
+    }
+  }
+  return -1;
+}
+
+function getHorizontalWrapperKind(tagName, openTag) {
+  if (tagName === 'ButtonRow') return 'button-row';
+  const clsMatch = /\bclassName\s*=\s*(?:"([^"]*)"|'([^']*)'|\{([\s\S]*?)\})/.exec(openTag);
+  if (!clsMatch) return null;
+  const rawBody = clsMatch[1] ?? clsMatch[2] ?? '';
+  const pieces = rawBody ? [rawBody] : extractStringChunks(clsMatch[3] ?? '').map(c => c.text);
+  const tokens = pieces.flatMap(p => p.split(/\s+/)).filter(Boolean);
+  const unprefixed = tokens.filter(t => splitVariantSegments(t).variants.length === 0);
+  const hasFlex = unprefixed.some(t => t === 'flex' || t === 'inline-flex');
+  const hasFlexCol = unprefixed.some(t => t === 'flex-col' || t === 'flex-col-reverse');
+  const hasGrid = unprefixed.some(t => t === 'grid' || t === 'inline-grid');
+  const hasGridCols1 = unprefixed.some(t => t === 'grid-cols-1');
+  if ((hasFlex && !hasFlexCol) || (hasGrid && !hasGridCols1)) return 'row';
+  return null;
+}
+
+/** 래퍼 직계 본문에서 동시 렌더링 가능한 액션 버튼 슬롯과 full 버튼 위치를 수집한다 */
+function collectDirectButtonSlots(body, baseOffset) {
+  const slots = [];
+  let i = 0;
+  while (i < body.length) {
+    const ch = body[i];
+    if (ch === '<') {
+      if (body[i + 1] === '/') break;
+      if (body[i + 1] === '>') {
+        i += 2;
+        continue;
+      }
+      const m = /^<([A-Za-z][\w.]*)/.exec(body.slice(i));
+      if (!m) { i++; continue; }
+      const name = m[1];
+      const tagEnd = findJsxTagEnd(body, i);
+      if (tagEnd < 0) break;
+      const openTag = body.slice(i, tagEnd + 1);
+      const selfClosing = body[tagEnd - 1] === '/';
+      let closeEnd = tagEnd + 1;
+      let inner = '';
+      if (!selfClosing) {
+        const closeIdx = findMatchingJsxClose(body, tagEnd + 1, name);
+        if (closeIdx >= 0) {
+          inner = body.slice(tagEnd + 1, closeIdx);
+          closeEnd = body.indexOf('>', closeIdx) + 1;
+        }
+      }
+      if (ACTION_BUTTON_NAMES.has(name)) {
+        slots.push([[{ full: hasFullProp(openTag), offset: baseOffset + i, name }]]);
+      } else if (TRANSPARENT_WRAPPER_NAMES.has(name) && inner) {
+        slots.push(...collectDirectButtonSlots(inner, baseOffset + tagEnd + 1));
+      }
+      i = closeEnd;
+      continue;
+    }
+    if (ch === '{') {
+      let depth = 1;
+      let quote = null;
+      let j = i + 1;
+      const ternarySplits = [];
+      for (; j < body.length && depth > 0; j++) {
+        const c = body[j];
+        if (quote) {
+          if (c === '\\') { j++; continue; }
+          if (c === quote) quote = null;
+          continue;
+        }
+        if (c === '"' || c === "'" || c === '`') quote = c;
+        else if (c === '{' || c === '(') depth++;
+        else if (c === '}' || c === ')') depth--;
+        else if (depth === 1 && (c === '?' || c === ':')) ternarySplits.push(j);
+      }
+      const exprStart = i + 1;
+      const exprEnd = j - 1;
+      if (ternarySplits.length >= 2) {
+        const qIdx = ternarySplits[0];
+        const cIdx = ternarySplits[1];
+        const branchA = collectDirectButtonSlots(body.slice(qIdx + 1, cIdx), baseOffset + qIdx + 1)
+          .flatMap(s => s[0] ?? []);
+        const branchB = collectDirectButtonSlots(body.slice(cIdx + 1, exprEnd), baseOffset + cIdx + 1)
+          .flatMap(s => s[0] ?? []);
+        if (branchA.length > 0 || branchB.length > 0) slots.push([branchA, branchB]);
+      } else {
+        const innerSlots = collectDirectButtonSlots(body.slice(exprStart, exprEnd), baseOffset + exprStart);
+        slots.push(...innerSlots);
+      }
+      i = j;
+      continue;
+    }
+    i++;
+  }
+  return slots;
+}
+
+function findMultiButtonFullViolations(clean, relPath, rawLines) {
+  if (!relPath.endsWith('.tsx') || !FULL_ATTR_HINT_RE.test(clean)) return [];
+  const violations = [];
+  const seenLines = new Set();
+  const tagRe = /<(ButtonRow|div|section|footer|header|nav|main|aside|form|span)\b/g;
+  for (const m of clean.matchAll(tagRe)) {
+    const tagName = m[1];
+    const start = m.index ?? 0;
+    const tagEnd = findJsxTagEnd(clean, start);
+    if (tagEnd < 0 || clean[tagEnd - 1] === '/') continue;
+    const openTag = clean.slice(start, tagEnd + 1);
+    const kind = getHorizontalWrapperKind(tagName, openTag);
+    if (!kind) continue;
+    const closeIdx = findMatchingJsxClose(clean, tagEnd + 1, tagName);
+    if (closeIdx < 0) continue;
+    const body = clean.slice(tagEnd + 1, closeIdx);
+    if (!FULL_ATTR_HINT_RE.test(body)) continue;
+    const slots = collectDirectButtonSlots(body, tagEnd + 1);
+    const maxPerSlot = slots.map(branches => Math.max(0, ...branches.map(b => b.length)));
+    const totalMax = maxPerSlot.reduce((a, b) => a + b, 0);
+    for (let s = 0; s < slots.length; s++) {
+      for (const branch of slots[s]) {
+        const fullBtn = branch.find(b => b.full);
+        if (!fullBtn) continue;
+        const maxConcurrent = branch.length + (totalMax - maxPerSlot[s]);
+        if (kind === 'button-row' || maxConcurrent >= 2) {
+          const lineNo = lineNumberAt(clean, fullBtn.offset);
+          if (!seenLines.has(lineNo)) {
+            seenLines.add(lineNo);
+            violations.push({
+              file: relPath,
+              line: lineNo,
+              rule: 'multi-button-full',
+              snippet: (rawLines[lineNo - 1] ?? '').trim(),
+              fix: '다중 버튼 행과 ButtonRow 안에서는 full 속성을 제거하고 균형 배치를 사용하세요.',
+            });
+          }
+        }
+      }
+    }
+  }
+  return violations;
+}
+
 function inspectFile(relPath) {
   const full = resolve(ROOT, relPath);
   if (!existsSync(full) || !statSync(full).isFile()) return [];
@@ -257,7 +631,7 @@ function inspectFile(relPath) {
     }
   }
 
-  // 4. 스프라이트 컴포넌트 직접 비정수 CSS 리사이즈 (여러 줄 JSX 태그 포함)
+  // 4. 스프라이트 컴포넌트 직접 비정수 CSS 리사이즈 및 디자인 시스템 6종 영구 가드
   if (relPath.startsWith('src/presentation/')) {
     for (const m of clean.matchAll(SPRITE_TAG_RE)) {
       const tag = m[0];
@@ -272,6 +646,96 @@ function inspectFile(relPath) {
           rule: 'sprite-css-resize',
           snippet: tag.replace(/\s+/g, ' ').slice(0, 120),
           fix: '스프라이트 직접 size-* / w-[...] / h-[...] 대신 SpriteSlot과 정수 preset을 사용하세요.',
+        });
+      }
+    }
+
+    const stringChunks = extractStringChunks(clean);
+    const allowRounded = ROUNDED_CORNER_EXCEPTIONS.has(relPath);
+    const allowSpecial = isSpecialColorAllowedPath(relPath);
+    const allowHex = ARBITRARY_HEX_EXCEPTIONS.has(relPath);
+
+    for (const chunk of stringChunks) {
+      const lineNo = lineNumberAt(clean, chunk.index);
+      const snippet = (rawLines[lineNo - 1] ?? '').trim();
+      for (const tok of chunk.text.split(/\s+/)) {
+        if (!tok) continue;
+        const { variants, utility } = splitVariantSegments(tok);
+
+        // 5. 둥근 모서리(rounded-*) 금지 (허용 예외 제외)
+        if (!allowRounded && FORBIDDEN_ROUNDED_TOKEN_RE.test(utility)) {
+          violations.push({
+            file: relPath,
+            line: lineNo,
+            rule: 'rounded-corner',
+            snippet,
+            fix: '둥근 모서리(rounded-*) 대신 노치·베벨 공용 컴포넌트(Frame, Inset, Badge 등)를 사용하세요.',
+          });
+        }
+
+        // 6. Tailwind 기본 뷰포트 프리픽스(sm/md/lg/xl/2xl) 금지
+        if (utility.length > 0 && variants.some(v => VIEWPORT_PREFIX_SEGMENT_RE.test(v))) {
+          violations.push({
+            file: relPath,
+            line: lineNo,
+            rule: 'viewport-prefix',
+            snippet,
+            fix: 'sm/md/lg/xl/2xl 뷰포트 프리픽스 대신 mobile: 변형과 @min-[...] 컨테이너 쿼리를 사용하세요.',
+          });
+        }
+
+        // 8. 특수 등급 초록(text/bg/border-special) 오용 금지
+        if (!allowSpecial && SPECIAL_COLOR_TOKEN_RE.test(utility)) {
+          violations.push({
+            file: relPath,
+            line: lineNo,
+            rule: 'special-color-misuse',
+            snippet,
+            fix: '특수 등급 초록(-special)은 등급 표기 공용 모듈에서만 쓰고, 상태·긍정 표시는 gold 또는 accent를 사용하세요.',
+          });
+        }
+
+        // 10b. 임의 16진 색상 Tailwind 클래스 금지 (허용 예외 제외)
+        if (!allowHex && ARBITRARY_HEX_TOKEN_RE.test(utility)) {
+          violations.push({
+            file: relPath,
+            line: lineNo,
+            rule: 'arbitrary-hex-class',
+            snippet,
+            fix: '임의 16진 색상 클래스([#...]) 대신 시맨틱 색상 토큰을 사용하세요.',
+          });
+        }
+      }
+    }
+
+    // 7. 다중 버튼 행 및 ButtonRow 내 <Button full> 금지
+    violations.push(...findMultiButtonFullViolations(clean, relPath, rawLines));
+
+    // 9. 비동기 로딩 <Note>.*불러오는 중 폴백 금지
+    if (relPath.endsWith('.tsx')) {
+      for (const m of clean.matchAll(NOTE_BLOCK_RE)) {
+        if (/불러오는 중/.test(m[0])) {
+          const lineNo = lineNumberAt(clean, m.index ?? 0);
+          violations.push({
+            file: relPath,
+            line: lineNo,
+            rule: 'note-loading-fallback',
+            snippet: (rawLines[lineNo - 1] ?? '').trim(),
+            fix: '비동기 로딩 안내는 <Note> 텍스트 대신 Skeleton 컴포넌트를 사용하세요.',
+          });
+        }
+      }
+    }
+
+    // 10a. 원시 유니코드 새로고침 기호('↻') 금지
+    for (let i = 0; i < cleanLines.length; i++) {
+      if (cleanLines[i].includes('↻')) {
+        violations.push({
+          file: relPath,
+          line: i + 1,
+          rule: 'raw-refresh-glyph',
+          snippet: rawLines[i].trim(),
+          fix: '원시 기호 ↻ 대신 PixelIcon glyph="refresh"를 사용하세요.',
         });
       }
     }
