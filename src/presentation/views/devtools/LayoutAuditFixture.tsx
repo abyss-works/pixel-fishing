@@ -1,4 +1,4 @@
-import { FISH } from '../../../game/content/fish';
+import { DEV_AUDIT_FISH } from '../../../features/devtools/model/catalogs';
 import { cx } from '../../ui/cx';
 import { fmtGold } from '../../ui/format';
 import Frame from '../../ui/Frame';
@@ -22,9 +22,9 @@ const MIXED_REWARDS: readonly RewardSpec[] = [
 ];
 
 const AUDIT_FISH = [
-  { fish: FISH[0], discovered: true, count: 12 },
-  { fish: FISH[1], discovered: true, count: 4 },
-  { fish: FISH[2], discovered: false, count: 0 },
+  { fish: DEV_AUDIT_FISH[0], discovered: true, count: 12 },
+  { fish: DEV_AUDIT_FISH[1], discovered: true, count: 4 },
+  { fish: DEV_AUDIT_FISH[2], discovered: false, count: 0 },
 ] as const;
 
 /** 헤드리스 Chrome CDP 레이아웃 실측 전용 격리 픽스처 */

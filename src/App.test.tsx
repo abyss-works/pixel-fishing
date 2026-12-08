@@ -1563,7 +1563,7 @@ describe('가방 탭: 조회 + 어종 잠금 (전부 판매 제외)', () => {
     clickTab(/^가방/);
     fireEvent.click(screen.getByLabelText('자동 잠금'));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/ghostfish/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/알 수 없는 물고기/)).toBeInTheDocument();
   });
 
   it('가공 플랜트선 보유 시 바다에서도 가방 하단 기운 얻기 버튼으로 기운 얻기 창을 연다', () => {

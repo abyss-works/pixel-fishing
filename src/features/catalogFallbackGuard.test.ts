@@ -75,12 +75,13 @@ describe('카탈로그 안전 한글 폴백 센티넬 퍼징 가드', () => {
   });
 
   it('mailbox 요약·수령 안내·토스트 문구는 미등록 센티넬에서 원시 ID나 kebab-case 슬러그를 노출하지 않는다', () => {
+    const CLAIMED_AT = '2026-12-08T01:00:00.000Z';
     const cases: { name: string; mail: MailItem }[] = [
       { name: 'item', mail: mailFixture({ items: [{ id: SENTINEL, qty: 2 }] }) },
-      { name: 'hat', mail: mailFixture({ hats: [SENTINEL] }) },
-      { name: 'outfit', mail: mailFixture({ outfits: [SENTINEL] }) },
-      { name: 'costume', mail: mailFixture({ costumes: [SENTINEL] }) },
-      { name: 'boatSkin', mail: mailFixture({ boatSkins: [SENTINEL] }) },
+      { name: 'hat', mail: mailFixture({ hats: [SENTINEL], claimedAt: CLAIMED_AT }) },
+      { name: 'outfit', mail: mailFixture({ outfits: [SENTINEL], claimedAt: CLAIMED_AT }) },
+      { name: 'costume', mail: mailFixture({ costumes: [SENTINEL], claimedAt: CLAIMED_AT }) },
+      { name: 'boatSkin', mail: mailFixture({ boatSkins: [SENTINEL], claimedAt: CLAIMED_AT }) },
       {
         name: 'mixed',
         mail: mailFixture({
@@ -90,11 +91,24 @@ describe('카탈로그 안전 한글 폴백 센티넬 퍼징 가드', () => {
           outfits: [SENTINEL],
           costumes: [SENTINEL],
           boatSkins: [SENTINEL],
+          claimedAt: CLAIMED_AT,
         }),
       },
     ];
     for (const c of cases) {
       expectSafeKoreanLabel(mailRewardSummary(c.mail), `mailRewardSummary(${c.name})`);
+      expectSafeKoreanLabel(claimMailNoticeText(c.mail), `claimMailNoticeText(${c.name})`);
+      expectSafeKoreanLabel(claimMailToastText(c.mail), `claimMailToastText(${c.name})`);
+    }
+    // 미수령 미등록 외형은 정규화에서 제외되어 빈 요약과 안전 문구만 반환한다
+    const unclaimedCosmeticCases: { name: string; mail: MailItem }[] = [
+      { name: 'unclaimed-hat', mail: mailFixture({ hats: [SENTINEL] }) },
+      { name: 'unclaimed-outfit', mail: mailFixture({ outfits: [SENTINEL] }) },
+      { name: 'unclaimed-costume', mail: mailFixture({ costumes: [SENTINEL] }) },
+      { name: 'unclaimed-boatSkin', mail: mailFixture({ boatSkins: [SENTINEL] }) },
+    ];
+    for (const c of unclaimedCosmeticCases) {
+      expect(mailRewardSummary(c.mail), `mailRewardSummary(${c.name})`).toBe('');
       expectSafeKoreanLabel(claimMailNoticeText(c.mail), `claimMailNoticeText(${c.name})`);
       expectSafeKoreanLabel(claimMailToastText(c.mail), `claimMailToastText(${c.name})`);
     }
