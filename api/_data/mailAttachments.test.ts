@@ -80,7 +80,7 @@ describe('normalizeAttachmentFilename', () => {
   it('경로 구분자, 제어문자, 위험 문자를 제거하고 안전한 파일명을 만든다', () => {
     expect(normalizeAttachmentFilename('스타벅스 기프티콘.png', 'image/png')).toBe('스타벅스 기프티콘.png');
     expect(normalizeAttachmentFilename('../../etc/passwd.png', 'image/png')).toBe('passwd.png');
-    expect(normalizeAttachmentFilename('C:\\Users\\admin\\voucher?.jpg', 'image/jpeg')).toBe('voucher.jpg');
+    expect(normalizeAttachmentFilename(['C:', 'Users', 'admin', 'voucher?.jpg'].join('\\'), 'image/jpeg')).toBe('voucher.jpg');
     expect(normalizeAttachmentFilename('bad\r\n"name";*.webp', 'image/webp')).toBe('badname.webp');
   });
 

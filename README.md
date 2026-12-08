@@ -21,6 +21,7 @@ Browser-based pixel-art fishing game built with React, TypeScript, Express, Post
 
 ```bash
 pnpm install --frozen-lockfile
+pnpm run setup:hooks
 pnpm run dev
 ```
 
@@ -33,6 +34,7 @@ npx tsc -b
 npx tsc -b api/tsconfig.json
 pnpm run build
 pnpm run build:server
+pnpm run check:governance
 ```
 
 To run database integration tests (requires Docker):
@@ -41,9 +43,10 @@ To run database integration tests (requires Docker):
 pnpm run test:db
 ```
 
-## Repository Guides & Policies
+## Repository Guides, Policies & Documentation
 
-- [AGENTS.md](./AGENTS.md): Architecture, guard rules, directory boundaries, and agent workflow guide
-- [CONTRIBUTING.md](./CONTRIBUTING.md): Allowlist-only external contribution policy, scope limits, and PR checklist
-- [AI_POLICY.md](./AI_POLICY.md): Mandatory AI assistance disclosure and asset guidelines
-- [SECURITY.md](./SECURITY.md): Private vulnerability reporting instructions
+- [AGENTS.md](./AGENTS.md): Core architecture, stateless/UI guard invariants, 3-tier rule precedence, and contextual document router
+- [CONTRIBUTING.md](./CONTRIBUTING.md): Allowlist contribution policy, branch/worktree rules, commit conventions, PR templates, and verification workflow
+- [AI_POLICY.md](./AI_POLICY.md): Mandatory AI assistance disclosure, asset/lore rules, and 3-tier agent precedence contract
+- [SECURITY.md](./SECURITY.md): Private vulnerability reporting and public boundary rules
+- Repository principles, specifications, and workflows: `docs/principles/`, `docs/specs/`, `docs/workflows/`
