@@ -4,8 +4,9 @@ import { newState } from '../../../game/rules/logic';
 import type { GameState } from '../../../game/rules/logic';
 import {
   COSTUME_GRID, OUTFIT_GRID, boatSkinDetail, boatSkinName, clothesChanged, colorsName, costumeDetail,
-  costumeName, hatCountText, hatDetail, outfitDetail, outfitName, previewLook, resolveHatDisplay,
-  visibleBoatSkins, visibleCostumes, visibleHats,
+  costumeName, hatCountText, hatDetail, outfitDetail, outfitName, previewLook, resolveBoatSkinDisplay,
+  resolveCostumeDisplay, resolveHatDisplay, resolveOutfitDisplay, visibleBoatSkins, visibleCostumes,
+  visibleHats,
 } from './wardrobe';
 
 const seed = (over: Partial<GameState> = {}): GameState => ({ ...newState(), ...over });
@@ -68,11 +69,11 @@ describe('costumeDetail과 visibleCostumes', () => {
   it('미보유 코스튬은 이벤트 획득 안내를 준다', () => {
     expect(costumeDetail(seed(), 'snowman').hint).toBe('이벤트에서 받을 수 있어요.');
   });
-  it('은퇴한 눈사람 세트 id는 이름을 유지한다', () => {
+  it('등록 코스튬은 이름을 돌려주고 미등록 id는 영문 대신 한글 기본명을 돌려준다', () => {
     expect(costumeName('snowman')).toBe('눈사람');
     expect(costumeName('angler-champion')).toBe('강태공 세트');
-    expect(costumeName('snowman-head')).toBe('눈사람 머리');
-    expect(costumeName('snowman-body')).toBe('눈사람 몸');
+    expect(costumeName('__retired-slug-sentinel__')).toBe('알 수 없는 코스튬');
+    expect(costumeName('__retired-slug-sentinel__')).not.toContain('__retired-slug-sentinel__');
   });
 });
 
@@ -82,10 +83,11 @@ describe('visibleBoatSkins, boatSkinName, boatSkinDetail', () => {
     expect(visibleBoatSkins(seed({ boatSkins: ['angler-raft'] })).map(s => s.id)).toEqual(['angler-raft']);
   });
 
-  it('boatSkinName은 null이면 원래 배 모습, 등록 id는 이름, 모르는 id는 id를 돌려준다', () => {
+  it('boatSkinName은 null이면 원래 배 모습, 등록 id는 이름, 미등록 id는 한글 기본명을 돌려준다', () => {
     expect(boatSkinName(null)).toBe('원래 배 모습');
     expect(boatSkinName('angler-raft')).toBe('강태공 뗏목');
-    expect(boatSkinName('unknown-skin')).toBe('unknown-skin');
+    expect(boatSkinName('__retired-slug-sentinel__')).toBe('알 수 없는 배 스킨');
+    expect(boatSkinName('__retired-slug-sentinel__')).not.toContain('__retired-slug-sentinel__');
   });
 
   it('배 0단계에서는 원래 배 모습과 보유 스킨 모두 적용 불가 상태다', () => {
@@ -338,16 +340,16 @@ describe('hatDetail', () => {
   });
 });
 
-describe('resolveHatDisplay', () => {
-  it('등록된 모자는 이름과 외형을 돌려주고, 알 수 없는 id는 id와 null 외형을 돌려준다', () => {
+describe('외형 표시 리졸버(모자·의상·코스튬·배 스킨)', () => {
+  it('resolveHatDisplay는 등록 모자·은퇴 모자·미등록 id를 영문 노출 없이 풀어낸다', () => {
     expect(resolveHatDisplay('santa-hat')).toEqual({
       id: 'santa-hat',
       name: '산타모자',
       look: { shirt: 0, pants: 0, outfit: 'base', hat: 'santa-hat', costume: null, boatSkin: null },
     });
-    expect(resolveHatDisplay('unknown-hat')).toEqual({
-      id: 'unknown-hat',
-      name: 'unknown-hat',
+    expect(resolveHatDisplay('event-hat-angler-champion')).toEqual({
+      id: 'event-hat-angler-champion',
+      name: '강태공 모자',
       look: null,
     });
     expect(resolveHatDisplay('snowman-head')).toEqual({
@@ -355,5 +357,67 @@ describe('resolveHatDisplay', () => {
       name: '눈사람 머리',
       look: null,
     });
+    const unknown = resolveHatDisplay('__retired-slug-sentinel__');
+    expect(unknown).toEqual({
+      id: '__retired-slug-sentinel__',
+      name: '알 수 없는 모자',
+      look: null,
+    });
+    expect(unknown.name).not.toContain('__retired-slug-sentinel__');
+  });
+
+  it('resolveOutfitDisplay는 등록 의상·은퇴 의상·미등록 id를 영문 노출 없이 풀어낸다', () => {
+    expect(resolveOutfitDisplay('raincoat')).toEqual({
+      id: 'raincoat',
+      name: '우비',
+      look: { shirt: 0, pants: 0, outfit: 'raincoat', hat: null, costume: null, boatSkin: null },
+    });
+    expect(resolveOutfitDisplay('angler-champion-vest')).toEqual({
+      id: 'angler-champion-vest',
+      name: '강태공 조끼',
+      look: null,
+    });
+    expect(resolveOutfitDisplay('snowman-body')).toEqual({
+      id: 'snowman-body',
+      name: '눈사람 몸통',
+      look: null,
+    });
+    const unknown = resolveOutfitDisplay('__retired-slug-sentinel__');
+    expect(unknown).toEqual({
+      id: '__retired-slug-sentinel__',
+      name: '알 수 없는 의상',
+      look: null,
+    });
+    expect(unknown.name).not.toContain('__retired-slug-sentinel__');
+  });
+
+  it('resolveCostumeDisplay는 등록 코스튬과 미등록 id를 영문 노출 없이 풀어낸다', () => {
+    expect(resolveCostumeDisplay('angler-champion')).toEqual({
+      id: 'angler-champion',
+      name: '강태공 세트',
+      look: { shirt: 0, pants: 0, outfit: 'base', hat: null, costume: 'angler-champion', boatSkin: null },
+    });
+    const unknown = resolveCostumeDisplay('__retired-slug-sentinel__');
+    expect(unknown).toEqual({
+      id: '__retired-slug-sentinel__',
+      name: '알 수 없는 코스튬',
+      look: null,
+    });
+    expect(unknown.name).not.toContain('__retired-slug-sentinel__');
+  });
+
+  it('resolveBoatSkinDisplay는 등록 배 스킨과 미등록 id를 영문 노출 없이 풀어낸다', () => {
+    expect(resolveBoatSkinDisplay('angler-raft')).toEqual({
+      id: 'angler-raft',
+      name: '강태공 뗏목',
+      registered: true,
+    });
+    const unknown = resolveBoatSkinDisplay('__retired-slug-sentinel__');
+    expect(unknown).toEqual({
+      id: '__retired-slug-sentinel__',
+      name: '알 수 없는 배 스킨',
+      registered: false,
+    });
+    expect(unknown.name).not.toContain('__retired-slug-sentinel__');
   });
 });
