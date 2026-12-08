@@ -860,7 +860,7 @@ export function selectEventTrioView(
       ? '결과 준비 중'
       : rev.expired
         ? '확인 마감'
-        : '결과 확인'
+        : '결과 발표'
     : completed
       ? '응모 완료'
       : `${doneCount} / ${totalCount}`;
@@ -871,6 +871,7 @@ export function selectEventTrioView(
   let resultStage: EventPersonalResultModel | null = null;
   if (status === 'ended' && rev.resultReady) {
     const resolvedNick = myNickname || '나';
+    const hasEndedSettleableChampionship = selectEndedSettleableChampionshipId(snap, 'account', resolvedNow) !== null;
     if (!completed) {
       const title = doneCount > 0 ? '응모 미완료' : '미참여';
       const body = doneCount > 0
@@ -894,7 +895,7 @@ export function selectEventTrioView(
         metrics: doneCount > 0 ? [{ label: '목표 어종 달성', value: `${doneCount} / ${totalCount}` }] : [],
         inGameRewards: [],
         noticeLines: [],
-        canSettleChampionship: false,
+        canSettleChampionship: hasEndedSettleableChampionship,
         staticNotice: { title, body },
       };
     } else if (rev.expired) {
@@ -918,7 +919,7 @@ export function selectEventTrioView(
         metrics: [{ label: '목표 어종 달성', value: `${totalCount} / ${totalCount} 완주` }],
         inGameRewards: [],
         noticeLines: [],
-        canSettleChampionship: false,
+        canSettleChampionship: hasEndedSettleableChampionship,
         staticNotice: { title, body },
       };
     } else {
@@ -951,7 +952,7 @@ export function selectEventTrioView(
         ],
         inGameRewards,
         noticeLines,
-        canSettleChampionship: false,
+        canSettleChampionship: hasEndedSettleableChampionship,
         staticNotice: null,
       };
     }
@@ -1099,6 +1100,7 @@ export function selectEventChampionshipView(
     });
     const myLook = game.look ?? DEFAULT_LOOK;
     const resolvedNick = myNickname || board.myRow?.nickname || '나';
+    const hasEndedSettleableChampionship = canSettle || selectEndedSettleableChampionshipId(snap, 'account', resolvedNow) !== null;
 
     if (!participated) {
       const title = '미참여';
@@ -1121,7 +1123,7 @@ export function selectEventChampionshipView(
         metrics: [],
         inGameRewards: [],
         noticeLines: [],
-        canSettleChampionship: canSettle,
+        canSettleChampionship: hasEndedSettleableChampionship,
         staticNotice: { title, body },
       };
     } else if (rev.expired) {
@@ -1148,7 +1150,7 @@ export function selectEventChampionshipView(
         ],
         inGameRewards: [],
         noticeLines: canSettle ? [CHAMP_SETTLE_NOTICE] : [],
-        canSettleChampionship: canSettle,
+        canSettleChampionship: hasEndedSettleableChampionship,
         staticNotice: { title, body },
       };
     } else {
@@ -1197,7 +1199,7 @@ export function selectEventChampionshipView(
         metrics,
         inGameRewards,
         noticeLines,
-        canSettleChampionship: canSettle,
+        canSettleChampionship: hasEndedSettleableChampionship,
         staticNotice: null,
       };
     }
@@ -1369,7 +1371,7 @@ export function selectEventDrawView(
       ? '결과 준비 중'
       : rev.expired
         ? '확인 마감'
-        : '결과 확인'
+        : '결과 발표'
     : null;
   const statusTone: 'gold' | 'accent' | 'dim' = status === 'ended'
     ? (!rev.resultReady || rev.expired ? 'dim' : 'gold')
@@ -1378,6 +1380,7 @@ export function selectEventDrawView(
   let resultStage: EventPersonalResultModel | null = null;
   if (status === 'ended' && rev.resultReady) {
     const resolvedNick = myNickname || board.myRow?.nickname || '나';
+    const hasEndedSettleableChampionship = selectEndedSettleableChampionshipId(snap, 'account', resolvedNow) !== null;
     if (!participated) {
       const title = '미참여';
       const body = '이번 이벤트에는 참여한 기록이 없어요.';
@@ -1399,7 +1402,7 @@ export function selectEventDrawView(
         metrics: [],
         inGameRewards: [],
         noticeLines: [],
-        canSettleChampionship: false,
+        canSettleChampionship: hasEndedSettleableChampionship,
         staticNotice: { title, body },
       };
     } else if (rev.expired) {
@@ -1426,7 +1429,7 @@ export function selectEventDrawView(
         ],
         inGameRewards: [],
         noticeLines: [],
-        canSettleChampionship: false,
+        canSettleChampionship: hasEndedSettleableChampionship,
         staticNotice: { title, body },
       };
     } else {
@@ -1486,7 +1489,7 @@ export function selectEventDrawView(
         ],
         inGameRewards,
         noticeLines,
-        canSettleChampionship: false,
+        canSettleChampionship: hasEndedSettleableChampionship,
         staticNotice: null,
       };
     }

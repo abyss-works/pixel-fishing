@@ -1782,7 +1782,9 @@ export async function revealEventResult(
 
     const drawPool = extractDrawPool(event.config);
     const { rows: drawCheckRows } = await tx.execute<{
-      has_any: boolean;
+      emitted_count: number;
+      has_non_self_draw: boolean;
+      revealed_count: number;
       my_draw: {
         id: number;
         reward_kind: EventDrawRewardKind;
@@ -1793,7 +1795,9 @@ export async function revealEventResult(
         seed: string;
       } | null;
     }>(sql`select
-        exists(select 1 from public.event_draws where event_id = ${eventId}) as has_any,
+        (select count(*)::int from public.event_draws where event_id = ${eventId}) as emitted_count,
+        coalesce((select bool_or(drawn_by is distinct from user_id) from public.event_draws where event_id = ${eventId}), false) as has_non_self_draw,
+        (select count(*)::int from public.event_reveals where event_id = ${eventId}) as revealed_count,
         (select row_to_json(d) from (
           select id, reward_kind, reward_id, reward_qty, gold, mail_id, seed
           from public.event_draws
@@ -1801,9 +1805,18 @@ export async function revealEventResult(
           order by id asc
           limit 1
         ) d) as my_draw`);
-    const hasAnyDraw = Boolean(drawCheckRows[0]?.has_any);
-    const myDraw = drawCheckRows[0]?.my_draw ?? null;
-    const legacyPreDrawn = drawPool === null && hasAnyDraw;
+    const drawCheck = drawCheckRows[0];
+    const emittedCount = Number(drawCheck?.emitted_count ?? 0);
+    const drawMeta: EventDrawMeta | undefined = emittedCount > 0
+      ? {
+          emittedCount,
+          drawnAt: null,
+          hasNonSelfDraw: Boolean(drawCheck?.has_non_self_draw),
+        }
+      : undefined;
+    const revealedCount = Number(drawCheck?.revealed_count ?? 0);
+    const myDraw = drawCheck?.my_draw ?? null;
+    const legacyPreDrawn = isLegacyPreDrawnEvent(event, drawMeta, revealedCount);
 
     if (event.kind === 'trio') {
       const { rows: trioMine } = await tx.execute<{ completed: boolean }>(sql`select (completed_at is not null) as completed

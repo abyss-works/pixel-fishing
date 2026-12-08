@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import type {
   EventPersonalPullSummary,
   EventTrioView,
@@ -28,6 +29,7 @@ export default function EventTrioDetail({
   dialogHost,
   onRequestReveal,
   onNextEvent,
+  onGoSettle,
   onPullSfx,
   onBack,
 }: {
@@ -36,10 +38,15 @@ export default function EventTrioDetail({
   dialogHost?: HTMLElement | null;
   onRequestReveal?: () => Promise<EventPersonalPullSummary>;
   onNextEvent?: () => void;
+  onGoSettle?: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
   const { open, openOverlay, closeOverlay, revealed } = useEventResultOverlay(view.resultStage);
+  const handleGoSettle = useCallback(() => {
+    closeOverlay();
+    onGoSettle?.();
+  }, [closeOverlay, onGoSettle]);
 
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
@@ -140,6 +147,7 @@ export default function EventTrioDetail({
         dialogHost={dialogHost}
         onRequestReveal={onRequestReveal}
         onNextEvent={onNextEvent}
+        onGoSettle={onGoSettle ? handleGoSettle : undefined}
         onGoList={onBack}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}

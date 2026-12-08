@@ -834,6 +834,52 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       status: 200,
       body: { reveal: { outcome: 'missed', rank: null, mailId: null, reward: null } },
     });
+
+    // drawPool 미설정 신규 행운왕에서 공동 1위 A가 먼저 당첨된 뒤 B가 개봉할 때 legacyPreDrawn으로 오판하지 않고 정상 추첨과 seed를 기록한다
+    await createAdminEvent(database.db, {
+      id: 'dp-draw-tie-nopool',
+      kind: 'draw',
+      title: '풀 미설정 공동 1위 행운왕',
+      description: '설명',
+      startsAt: '2030-02-24T21:00:00.000Z',
+      endsAt: '2030-02-26T21:00:00.000Z',
+      active: true,
+      config: {},
+    });
+    await env.client.query(
+      `insert into public.daily_fortunes (user_id, day, kind, index, score, created_at)
+       values ($1, '2030-02-25', 'fish', 5, 98, '2030-02-25T05:00:00Z')`,
+      [u1],
+    );
+    const noPoolFirst = await reveal(userToken(u1), 'dp-draw-tie-nopool');
+    expect(noPoolFirst).toMatchObject({
+      status: 200,
+      body: { reveal: { outcome: 'won', rank: 1 } },
+    });
+
+    await env.client.query(
+      `insert into public.daily_fortunes (user_id, day, kind, index, score, created_at)
+       values ($1, '2030-02-25', 'fish', 5, 98, '2030-02-25T05:01:00Z')`,
+      [u2],
+    );
+    const noPoolSecond = await reveal(userToken(u2), 'dp-draw-tie-nopool');
+    expect(noPoolSecond).toMatchObject({
+      status: 200,
+      body: {
+        reveal: { outcome: 'missed', rank: 1, mailId: null, reward: null },
+        snapshot: {
+          drawById: {
+            'dp-draw-tie-nopool': { legacyPreDrawn: false, tieCount: 2 },
+          },
+        },
+      },
+    });
+    const { rows: [secondRevealRow] } = await env.client.query<{ outcome: string; seed: string }>(
+      `select outcome, seed from public.event_reveals where event_id = 'dp-draw-tie-nopool' and user_id = $1`,
+      [u2],
+    );
+    expect(secondRevealRow.outcome).toBe('missed');
+    expect(secondRevealRow.seed).toMatch(/^[0-9a-f]{28}$/);
   });
 
   it('④ 권한·게스트·제재: 비로그인 401, 게스트 403, 제재 계정 403 및 적격 풀 제외를 검증한다', async () => {

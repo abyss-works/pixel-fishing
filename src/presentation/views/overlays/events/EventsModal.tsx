@@ -3,6 +3,7 @@ import type { AccountLockState } from '../../../../features/display/model/menuLo
 import {
   EVENTS_GATE_COPY,
   partitionEventList,
+  selectEndedSettleableChampionshipId,
   selectEventChampionshipView,
   selectEventDrawView,
   selectEventList,
@@ -156,7 +157,7 @@ export default function EventsModal({
 }) {
   const { snap, loaded, failed, offline, refresh, reveal } = useEvents({ enabled: accountState === 'account' });
   const [selectedId, setSelectedId] = useState<string | null>(initialEventId);
-  const [tourneyTab, setTourneyTab] = useState<TourneyTab | undefined>(initialTourneyTab);
+  const [tourneyTab, setTourneyTab] = useState<TourneyTab>(initialTourneyTab ?? 'rank');
   const [selectedTab, setSelectedTab] = useState<EventListGroup | null>(null);
   const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null);
 
@@ -165,12 +166,13 @@ export default function EventsModal({
   }, []);
 
   const handleBackToList = useCallback(() => {
-    setTourneyTab(undefined);
+    setTourneyTab('rank');
     setSelectedId(null);
   }, []);
 
   const selectedEvent = snap?.events.find(e => e.id === selectedId) ?? null;
   const unrevealedIds = selectUnrevealedEventIds(snap, accountState);
+  const settleableChampId = selectEndedSettleableChampionshipId(snap, accountState);
 
   const renderBody = () => {
     if (accountState === 'guest') {
@@ -237,8 +239,14 @@ export default function EventsModal({
       const nextEventId = remainingIds[0] ?? null;
       const onNextEvent = nextEventId
         ? () => {
-            setTourneyTab(undefined);
+            setTourneyTab('rank');
             setSelectedId(nextEventId);
+          }
+        : undefined;
+      const onGoSettle = settleableChampId
+        ? () => {
+            setTourneyTab('settle');
+            setSelectedId(settleableChampId);
           }
         : undefined;
       const onRequestReveal = async () => {
@@ -257,6 +265,7 @@ export default function EventsModal({
               dialogHost={dialogHost}
               onRequestReveal={onRequestReveal}
               onNextEvent={onNextEvent}
+              onGoSettle={onGoSettle}
               onPullSfx={handlePullSfx}
               onBack={handleBackToList}
             />
@@ -270,7 +279,8 @@ export default function EventsModal({
               key={selectedEvent.id}
               view={champView}
               busy={busy}
-              initialTab={tourneyTab}
+              activeTab={tourneyTab}
+              onTabChange={setTourneyTab}
               remainingCount={remainingCount}
               dialogHost={dialogHost}
               onEnterZone={() => onEnterEventZone(selectedEvent.id)}
@@ -278,6 +288,7 @@ export default function EventsModal({
               onSettle={() => onSettleEventReward(selectedEvent.id)}
               onRequestReveal={onRequestReveal}
               onNextEvent={onNextEvent}
+              onGoSettle={onGoSettle}
               onPullSfx={handlePullSfx}
               onBack={handleBackToList}
             />
@@ -294,6 +305,7 @@ export default function EventsModal({
               dialogHost={dialogHost}
               onRequestReveal={onRequestReveal}
               onNextEvent={onNextEvent}
+              onGoSettle={onGoSettle}
               onPullSfx={handlePullSfx}
               onBack={handleBackToList}
             />
@@ -344,7 +356,7 @@ export default function EventsModal({
                   key={item.id}
                   item={item}
                   onSelect={() => {
-                    setTourneyTab(undefined);
+                    setTourneyTab('rank');
                     setSelectedId(item.id);
                   }}
                 />
@@ -353,7 +365,7 @@ export default function EventsModal({
                   key={item.id}
                   item={item}
                   onSelect={() => {
-                    setTourneyTab(undefined);
+                    setTourneyTab('rank');
                     setSelectedId(item.id);
                   }}
                 />

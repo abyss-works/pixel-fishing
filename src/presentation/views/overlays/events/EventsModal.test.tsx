@@ -545,6 +545,111 @@ describe('EventsModal', () => {
     expect(screen.getByText('미정산 보상')).toBeInTheDocument();
   });
 
+  it('삼총사와 행운왕에서 마지막 미개봉 결과를 마쳤을 때 종료된 선수권 미정산 잔액이 있으면 남은 보상 정산하기 버튼으로 정산 탭에 바로 이동한다', async () => {
+    setupRafQueue();
+    const endedChampSettledReveal: EventChampionshipState = {
+      ...SAMPLE_CHAMP,
+      pendingGold: 1500,
+      pendingFame: 6,
+      resultReady: true,
+      canReveal: false,
+      reveal: { outcome: 'ranked', rank: 4, reward: null, mailId: null, revealedAt: NOW },
+    };
+
+    // 1) 삼총사가 마지막 미개봉 이벤트인 경우
+    const trioSnap0: EventsSnapshot = {
+      now: NOW,
+      events: [ENDED_TRIO_EV, ENDED_CHAMP_EV],
+      trioById: {
+        'ev-trio': { ...SAMPLE_TRIO, resultReady: true, canReveal: true, reveal: null },
+      },
+      championshipById: {
+        'ev-champ': endedChampSettledReveal,
+      },
+      drawById: {},
+      eventDex: EMPTY_DEX,
+    };
+    const trioSnap1: EventsSnapshot = {
+      ...trioSnap0,
+      trioById: {
+        'ev-trio': {
+          ...trioSnap0.trioById['ev-trio'],
+          won: false,
+          canReveal: false,
+          reveal: { outcome: 'missed', rank: null, reward: null, mailId: null, revealedAt: NOW },
+        },
+      },
+    };
+    apiMock.readEvents.mockResolvedValue(trioSnap0);
+    apiMock.revealEventResult.mockResolvedValueOnce({
+      eventId: 'ev-trio',
+      reveal: trioSnap1.trioById['ev-trio'].reveal!,
+      snapshot: trioSnap1,
+    });
+
+    const firstRender = renderModal({ initialEventId: 'ev-trio' });
+    await waitFor(() => expect(screen.getByRole('dialog', { name: '삼총사를 낚아라 결과' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '결과 바로 보기' }));
+    await waitFor(() => expect(screen.getByText('아쉬운 추첨 결과')).toBeInTheDocument());
+
+    expect(screen.getByRole('button', { name: '이벤트 목록으로' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '남은 보상 정산하기' }));
+
+    expect(screen.queryByRole('dialog', { name: '삼총사를 낚아라 결과' })).toBeNull();
+    expect(screen.getByText('미정산 보상')).toBeInTheDocument();
+    expect(screen.getByText('1,500G')).toBeInTheDocument();
+    firstRender.unmount();
+
+    // 2) 행운왕이 마지막 미개봉 이벤트인 경우
+    const drawSnap0: EventsSnapshot = {
+      now: NOW,
+      events: [ENDED_DRAW_EV, ENDED_CHAMP_EV],
+      trioById: {},
+      championshipById: {
+        'ev-champ': endedChampSettledReveal,
+      },
+      drawById: {
+        'ev-draw': {
+          ...SAMPLE_DRAW,
+          rank: 2,
+          resultReady: true,
+          canReveal: true,
+          reveal: null,
+        },
+      },
+      eventDex: EMPTY_DEX,
+    };
+    const drawSnap1: EventsSnapshot = {
+      ...drawSnap0,
+      drawById: {
+        'ev-draw': {
+          ...drawSnap0.drawById['ev-draw'],
+          won: false,
+          canReveal: false,
+          reveal: { outcome: 'ranked', rank: 2, reward: null, mailId: null, revealedAt: NOW },
+        },
+      },
+    };
+    apiMock.readEvents.mockResolvedValue(drawSnap0);
+    apiMock.revealEventResult.mockResolvedValueOnce({
+      eventId: 'ev-draw',
+      reveal: drawSnap1.drawById['ev-draw'].reveal!,
+      snapshot: drawSnap1,
+    });
+
+    renderModal({ initialEventId: 'ev-draw' });
+    await waitFor(() => expect(screen.getByRole('dialog', { name: '천하제일 행운왕 결과' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '결과 바로 보기' }));
+    await waitFor(() => expect(screen.getByText('행운왕 완주')).toBeInTheDocument());
+
+    expect(screen.getByRole('button', { name: '이벤트 목록으로' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '남은 보상 정산하기' }));
+
+    expect(screen.queryByRole('dialog', { name: '천하제일 행운왕 결과' })).toBeNull();
+    expect(screen.getByText('미정산 보상')).toBeInTheDocument();
+    expect(screen.getByText('1,500G')).toBeInTheDocument();
+  });
+
   it('삼총사 미완주와 미참여 계정은 연타 오버레이를 자동 오픈하지 않고 상세 화면에 정적 안내를 표시한다', async () => {
     apiMock.readEvents.mockResolvedValue({
       now: NOW,

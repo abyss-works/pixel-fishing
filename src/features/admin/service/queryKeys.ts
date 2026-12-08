@@ -12,7 +12,6 @@ export const adminKeys = {
   notices: ['admin', 'notices'] as const,
   coupons: ['admin', 'coupons'] as const,
   events: () => ['admin', 'events'] as const,
-  eventDraws: (eventId: string) => ['admin', 'eventDraws', eventId] as const,
   eventEmission: (eventId: string) => ['admin', 'eventEmission', eventId] as const,
   changelog: ['admin', 'changelog'] as const,
   chatReports: ['admin', 'chatReports'] as const,

@@ -951,11 +951,9 @@ export interface AdminApi {
   writeNotice(request: AdminNoticeRequest): Promise<AdminNoticeMutationResult>;
   /** 라이브 이벤트 목록(최신 생성순) */
   events(): Promise<AdminLiveEventRow[]>;
-  /** 특정 라이브 이벤트의 추첨·당첨 결과 목록 */
-  eventDraws(eventId: string): Promise<AdminEventDrawRow[]>;
   /** 특정 라이브 이벤트의 실시간 당첨 배출 현황·입상자 조회 */
   eventEmission(eventId: string): Promise<AdminLiveEventDrawsResponse>;
-  /** 라이브 이벤트 생성·수정·조기 종료·삭제·당첨 추첨 */
+  /** 라이브 이벤트 생성·수정·조기 종료·삭제 */
   writeEvent(req: AdminLiveEventRequest): Promise<unknown>;
   /** 동적 쿠폰 목록(최신 생성순) */
   coupons(): Promise<AdminCouponRow[]>;
@@ -1152,7 +1150,7 @@ export interface EventTrioState {
   drawn?: boolean;
   /** 추첨 완료 시각(ISO) — 서버가 항상 채워 돌려준다 */
   drawnAt?: string | null;
-  /** 공개 당첨자 목록 — 서버가 항상 채워 돌려준다 */
+  /** 구형 응답 호환 필드 — 타인 당첨자는 노출하지 않으므로 항상 빈 배열로 내려온다 */
   winners?: EventPublicWinner[];
   /** 종료 후 결과 확인 준비 여부 */
   resultReady?: boolean;
@@ -1249,7 +1247,7 @@ export interface EventDrawState {
   drawnAt?: string | null;
   /** 최상위 동점자 수 — 서버가 항상 채워 돌려준다 */
   tieCount?: number;
-  /** 공개 당첨자 목록 — 서버가 항상 채워 돌려준다 */
+  /** 구형 응답 호환 필드 — 타인 당첨자는 노출하지 않으므로 항상 빈 배열로 내려온다 */
   winners?: EventPublicWinner[];
   /** 본인 당첨 보상 수령 시각(ISO) — 서버가 항상 채워 돌려준다 */
   claimedAt?: string | null;
@@ -1339,25 +1337,11 @@ export interface AdminLiveEventUpdateRequest {
   drawPool?: LiveEventDrawPoolConfig | null;
 }
 
-export interface AdminLiveEventDrawRequest {
-  op: 'draw';
-  eventId: string;
-  count?: number;
-  rewardKind?: EventDrawRewardKind;
-  rewardId?: string | null;
-  rewardQty?: number;
-  gold?: number;
-  mailTitle?: string;
-  mailBody?: string;
-  seed?: string;
-}
-
 export type AdminLiveEventRequest =
   | AdminLiveEventCreateRequest
   | AdminLiveEventUpdateRequest
   | { op: 'end'; id: string }
-  | { op: 'delete'; id: string }
-  | AdminLiveEventDrawRequest;
+  | { op: 'delete'; id: string };
 
 export interface AdminEventDrawRow {
   id: number;
@@ -1379,13 +1363,6 @@ export interface AdminLiveEventDrawsResponse {
   draws: AdminEventDrawRow[];
   emission?: AdminLiveEventEmissionSummary;
   podiumWinners?: readonly AdminChampionshipPodiumWinner[];
-}
-
-export interface AdminEventDrawOutcome {
-  event: AdminLiveEventRow;
-  seed: string;
-  eligibleCount: number;
-  draws: AdminEventDrawRow[];
 }
 
 export interface AdminCouponRow {

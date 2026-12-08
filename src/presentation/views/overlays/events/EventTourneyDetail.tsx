@@ -284,6 +284,8 @@ export default function EventTourneyDetail({
   view,
   busy,
   initialTab = 'rank',
+  activeTab,
+  onTabChange,
   remainingCount = 0,
   dialogHost,
   onEnterZone,
@@ -291,12 +293,15 @@ export default function EventTourneyDetail({
   onSettle,
   onRequestReveal,
   onNextEvent,
+  onGoSettle,
   onPullSfx,
   onBack,
 }: {
   view: EventChampionshipView;
   busy: boolean;
   initialTab?: TourneyTab;
+  activeTab?: TourneyTab;
+  onTabChange?: (tab: TourneyTab) => void;
   remainingCount?: number;
   dialogHost?: HTMLElement | null;
   onEnterZone: () => void;
@@ -304,16 +309,26 @@ export default function EventTourneyDetail({
   onSettle: () => void;
   onRequestReveal?: () => Promise<EventPersonalPullSummary>;
   onNextEvent?: () => void;
+  onGoSettle?: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
-  const [tab, setTab] = useState<TourneyTab>(initialTab);
+  const [innerTab, setInnerTab] = useState<TourneyTab>(initialTab);
+  const tab = activeTab ?? innerTab;
+  const setTab = useCallback((next: TourneyTab) => {
+    if (onTabChange) onTabChange(next);
+    else setInnerTab(next);
+  }, [onTabChange]);
   const { open, openOverlay, closeOverlay, revealed } = useEventResultOverlay(view.resultStage);
 
   const handleGoSettle = useCallback(() => {
     closeOverlay();
-    setTab('settle');
-  }, [closeOverlay]);
+    if (onGoSettle) {
+      onGoSettle();
+    } else {
+      setTab('settle');
+    }
+  }, [closeOverlay, onGoSettle, setTab]);
 
   const resultBtn = view.resultStage?.canPull
     ? <EventResultButton revealed={revealed} onClick={openOverlay} />
@@ -371,7 +386,7 @@ export default function EventTourneyDetail({
         dialogHost={dialogHost}
         onRequestReveal={onRequestReveal}
         onNextEvent={onNextEvent}
-        onGoSettle={handleGoSettle}
+        onGoSettle={onGoSettle ? handleGoSettle : undefined}
         onGoList={onBack}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}

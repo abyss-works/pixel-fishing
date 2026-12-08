@@ -31,7 +31,6 @@ const CALLS: [method: string, call: () => Promise<unknown>, url: string][] = [
   ['chatReports', () => admin.chatReports(), '/api/admin?q=chatReports'],
   ['notices', () => admin.notices(), '/api/admin?q=notices'],
   ['events', () => admin.events(), '/api/admin?q=events'],
-  ['eventDraws', () => admin.eventDraws('ev-trio-1'), '/api/admin?q=eventDraws&eventId=ev-trio-1'],
   ['eventEmission', () => admin.eventEmission('ev-trio-1'), '/api/admin?q=eventDraws&eventId=ev-trio-1'],
   ['coupons', () => admin.coupons(), '/api/admin?q=coupons'],
   ['balanceLive', () => admin.balanceLive(3), '/api/admin?q=balanceLive&days=3'],
@@ -158,11 +157,6 @@ describe('HttpAdmin', () => {
     }));
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'bad-window' }), { status: 400 }));
     await expect(admin.writeNotice({ op: 'end', id: 7 })).rejects.toThrow('공지 end 실패: 400 bad-window');
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ event: { id: 'ev-1' }, seed: 's1', eligibleCount: 5, draws: [] }), { status: 200 }));
-    await expect(admin.writeEvent({ op: 'draw', eventId: 'ev-1', count: 3, rewardKind: 'costume', rewardId: 'angler-champion', seed: 's1' })).resolves.toEqual({
-      event: { id: 'ev-1' }, seed: 's1', eligibleCount: 5, draws: [],
-    });
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/admin?q=events', post({ op: 'draw', eventId: 'ev-1', count: 3, rewardKind: 'costume', rewardId: 'angler-champion', seed: 's1' }));
     const drawPool = { winnerCount: 3, rewardKind: 'gold' as const, rewardId: null, rewardQty: 0, gold: 5000, mailTitle: '당첨 안내', mailBody: '축하해요' };
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'ev-trio-2', drawPool }), { status: 200 }));
     await expect(admin.writeEvent({

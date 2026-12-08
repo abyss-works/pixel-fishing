@@ -26,12 +26,11 @@ export function useAdminEvents(granted: boolean, selectedEventId: string | null)
   const eventsQuery = useAdminQuery(adminKeys.events(), readAdminEvents, granted);
   const emissionQuery = useAdminEventEmission(granted, selectedEventId);
 
-  const writeEvent = async (request: Exclude<AdminLiveEventRequest, { op: 'draw' }>) => {
+  const writeEvent = async (request: AdminLiveEventRequest) => {
     const result = await writeAdminEvent(request);
     await Promise.all([
       client.invalidateQueries({ queryKey: adminKeys.events() }),
       client.invalidateQueries({ queryKey: adminKeys.eventEmission(request.id) }),
-      client.invalidateQueries({ queryKey: adminKeys.eventDraws(request.id) }),
     ]);
     return result;
   };

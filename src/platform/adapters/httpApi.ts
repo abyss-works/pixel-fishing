@@ -329,9 +329,6 @@ class HttpAdmin implements AdminApi {
   events(): Promise<AdminLiveEventRow[]> {
     return readAdmin('events');
   }
-  eventDraws(eventId: string): Promise<AdminEventDrawRow[]> {
-    return readAdmin('eventDraws', { eventId });
-  }
   async eventEmission(eventId: string): Promise<AdminLiveEventDrawsResponse> {
     const raw = await readAdmin<AdminLiveEventDrawsResponse | AdminEventDrawRow[]>('eventDraws', { eventId });
     return Array.isArray(raw) ? { draws: raw } : raw;

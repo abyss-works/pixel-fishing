@@ -433,7 +433,55 @@ describe('events 모델 셀렉터', () => {
     expect(selectEndedSettleableChampionshipId(settledEndedSnap, 'account')).toBeNull();
   });
 
-  it('3종 이벤트 모든 본인 결과 문구와 우편 안내, 보상 칩을 명세대로 생성한다', () => {
+  it('종료된 선수권 미정산 잔액이 있으면 3종 이벤트 결과 모델 모두 canSettleChampionship을 true로 설정한다', () => {
+    const withPendingSnap: EventsSnapshot = {
+      ...SNAP,
+      events: [ENDED_TRIO, ENDED_CHAMP, ENDED_DRAW],
+      trioById: {
+        'ev-trio': {
+          ...TRIO_STATE,
+          slots: TRIO_STATE.slots.map(s => ({ ...s, completed: true, completedAt: NOW })),
+          completedAt: NOW,
+          resultReady: true,
+          canReveal: false,
+          reveal: { outcome: 'missed', rank: null, reward: null, mailId: null, revealedAt: NOW },
+        },
+      },
+      championshipById: {
+        'ev-champ': {
+          ...CHAMP_STATE,
+          pendingGold: 500,
+          pendingFame: 0,
+          resultReady: true,
+          canReveal: false,
+          reveal: { outcome: 'ranked', rank: 4, reward: null, mailId: null, revealedAt: NOW },
+        },
+      },
+      drawById: {
+        'ev-draw': {
+          ...DRAW_STATE,
+          resultReady: true,
+          canReveal: false,
+          reveal: { outcome: 'ranked', rank: 2, reward: null, mailId: null, revealedAt: NOW },
+        },
+      },
+    };
+    expect(selectEventTrioView(withPendingSnap, 'ev-trio')?.resultStage?.canSettleChampionship).toBe(true);
+    expect(selectEventDrawView(withPendingSnap, 'ev-draw')?.resultStage?.canSettleChampionship).toBe(true);
+    expect(selectEventChampionshipView(withPendingSnap, 'ev-champ', newState())?.resultStage?.canSettleChampionship).toBe(true);
+
+    const settledSnap: EventsSnapshot = {
+      ...withPendingSnap,
+      championshipById: {
+        'ev-champ': { ...withPendingSnap.championshipById['ev-champ'], pendingGold: 0, pendingFame: 0 },
+      },
+    };
+    expect(selectEventTrioView(settledSnap, 'ev-trio')?.resultStage?.canSettleChampionship).toBe(false);
+    expect(selectEventDrawView(settledSnap, 'ev-draw')?.resultStage?.canSettleChampionship).toBe(false);
+    expect(selectEventChampionshipView(settledSnap, 'ev-champ', newState())?.resultStage?.canSettleChampionship).toBe(false);
+  });
+
+  it('3종 이벤트 모든 본인 결과 문구와 우편 안내, 보상 칩을 종료 후 기본 정원 기준으로 생성한다', () => {
     const myLook = { ...DEFAULT_LOOK, hat: 'cap-red' };
 
     // 1. 삼총사 당첨
@@ -458,7 +506,7 @@ describe('events 모델 셀렉터', () => {
         },
       },
     }, 'ev-trio', undefined, myLook, '내캐릭터')!;
-    expect(trioWon.statusLabel).toBe('결과 확인');
+    expect(trioWon.statusLabel).toBe('결과 발표');
     expect(trioWon.resultStage).toMatchObject({
       celebrated: true,
       tone: 'win',
@@ -604,6 +652,7 @@ describe('events 모델 셀렉터', () => {
         },
       },
     }, 'ev-draw')!;
+    expect(drawSolo1.statusLabel).toBe('결과 발표');
     expect(drawSolo1.resultStage).toMatchObject({
       celebrated: true,
       tone: 'win',
