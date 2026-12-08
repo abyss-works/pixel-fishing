@@ -13,6 +13,7 @@ const LEGACY_BADGE_RE = /\b(?:HatBadge|OutfitBadge|CostumeBadge|BoatSkinBadge|It
 const LEGACY_BADGE_IMPORT_OR_JSX_RE = /(?:^\s*import\b[^;\n]*(?:HatBadge|OutfitBadge|CostumeBadge|BoatSkinBadge|ItemBadge)|<(?:HatBadge|OutfitBadge|CostumeBadge|BoatSkinBadge|ItemBadge)\b)/;
 const BANNED_PUNCT_RE = /[·—–]/;
 const CATALOG_RAW_ID_FALLBACK_RE = /(?:\?\.(?:name|shortName)\s*(?:\?\?|\|\|)\s*(?:id|zid|zone|spot|trimmed|[a-z][A-Za-z0-9]*(?:Id|_id)|[A-Za-z_$][\w$.]*\.(?:id|zone|spot|parent|fish_id|reward_id|hat_id|item_id|zone_id|spot_id|[a-z][A-Za-z0-9]*(?:Id|_id)))\b(?![\w.(]))/;
+const CATALOG_DICT_FALLBACK_RE = /\b[A-Z][A-Z0-9_]*_(?:NAMES|LABELS)\s*\[\s*([A-Za-z_$][\w$.]*)(?:\s+as\s+[A-Za-z_$][\w$.]*)?\s*\]\s*(?:\?\?|\|\|)\s*(?:\1|id|zid|zone|spot|trimmed|[a-z][A-Za-z0-9]*(?:Id|_id)|[A-Za-z_$][\w$.]*\.(?:id|zone|spot|parent|fish_id|reward_id|hat_id|item_id|zone_id|spot_id|[a-z][A-Za-z0-9]*(?:Id|_id)))\b(?![\w.(])/;
 const SPRITE_TAG_RE = /<(?:ItemSprite|FishSprite|BoatSprite|GearSprite|PersonSprite)\b[^>]*>/g;
 const FORBIDDEN_SPRITE_RESIZE_RE = /(?:^|[\s'"`:])(?:size-(?:\d+(?:\.\d+)?|\[[^\]]+\]|px|full|min|max|fit|auto)|(?:w|h)-\[[^\]]+\]|(?:w|h)-(?:\d+(?:\.\d+)?|px))(?=$|[\s'"`])/;
 
@@ -242,7 +243,7 @@ function inspectFile(relPath) {
     }
 
     // 3. 카탈로그 raw ID 폴백 (devtools 제외, 명시 허용 주석 제외)
-    if (!devtools && CATALOG_RAW_ID_FALLBACK_RE.test(line)) {
+    if (!devtools && (CATALOG_RAW_ID_FALLBACK_RE.test(line) || CATALOG_DICT_FALLBACK_RE.test(line))) {
       const allow = /catalog-raw-id-ok/.test(rawLines[i] ?? '') || /catalog-raw-id-ok/.test(rawLines[i - 1] ?? '');
       if (!allow) {
         violations.push({

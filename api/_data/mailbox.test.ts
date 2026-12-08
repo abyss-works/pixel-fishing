@@ -803,10 +803,32 @@ describe('우편 읽기 정규화 및 수령 가능 판정', () => {
     });
   });
 
-  it('③ 미수령 은퇴 모자·의상·미등록 아이템 단독 우편은 빈 첨부로 정리하고 claimableMail은 null을 반환한다', async () => {
+  it('③ 미수령 눈사람 파츠는 코스튬으로 승격하고, 승격 없는 은퇴 모자·의상·미등록 아이템 단독 우편은 빈 첨부 및 claimableMail null을 반환한다', async () => {
+    const snowmanRow = rawMail({ id: 32, hats: ['snowman-head'], outfits: ['snowman-body'] });
+    const parsedSnowman = parseMailRow(snowmanRow);
+    expect(parsedSnowman).toMatchObject({
+      gold: 0,
+      items: [],
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+      boatSkins: [],
+    });
+    const snowmanDb = {
+      execute: vi.fn(async () => ({ rows: [snowmanRow] })),
+    } as unknown as Executor;
+    await expect(claimableMail(snowmanDb, A, 32)).resolves.toEqual({
+      gold: 0,
+      items: [],
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+      boatSkins: [],
+    });
+
     const retiredOnlyRows = [
       rawMail({ id: 31, hats: ['event-hat-angler-champion'] }),
-      rawMail({ id: 32, hats: ['snowman-head'], outfits: ['snowman-body'] }),
+      rawMail({ id: 34, outfits: ['angler-champion-vest'] }),
       rawMail({ id: 33, items: [{ id: 'retired-sentinel-item', qty: 2 }] }),
     ];
 

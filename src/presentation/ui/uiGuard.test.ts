@@ -1397,6 +1397,42 @@ const isCatalogLookupCall = (expr: ts.Expression): boolean => {
   return false;
 };
 
+const DICT_LOOKUP_NAME_RE = /(?:_NAMES|_LABELS)$/;
+
+const extractDictLookupKey = (expr: ts.Expression): ts.Expression | null => {
+  const u = unwrapExpr(expr);
+  if (!ts.isElementAccessExpression(u) || !u.argumentExpression) return null;
+  const target = unwrapExpr(u.expression);
+  const name = ts.isIdentifier(target)
+    ? target.text
+    : ts.isPropertyAccessExpression(target)
+      ? target.name.text
+      : '';
+  return DICT_LOOKUP_NAME_RE.test(name) ? unwrapExpr(u.argumentExpression) : null;
+};
+
+const collectDictLookupKeys = (expr: ts.Expression, out: ts.Expression[]): void => {
+  const u = unwrapExpr(expr);
+  if (ts.isBinaryExpression(u)
+    && (u.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+      || u.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+    collectDictLookupKeys(u.left, out);
+    collectDictLookupKeys(u.right, out);
+    return;
+  }
+  const key = extractDictLookupKey(u);
+  if (key) out.push(key);
+};
+
+const isDictLookupFallback = (lookupExpr: ts.Expression, fallbackExpr: ts.Expression, sf: ts.SourceFile): boolean => {
+  const keys: ts.Expression[] = [];
+  collectDictLookupKeys(lookupExpr, keys);
+  if (keys.length === 0) return false;
+  if (isRawIdExpr(fallbackExpr)) return true;
+  const fallbackText = unwrapExpr(fallbackExpr).getText(sf);
+  return keys.some(k => k.getText(sf) === fallbackText);
+};
+
 const isCatalogNameLookup = (expr: ts.Expression): boolean => {
   const u = unwrapExpr(expr);
   if (ts.isBinaryExpression(u)
@@ -1470,12 +1506,15 @@ function findCatalogRawIdFallbacks(src: string, filePath: string): string[] {
     if (ts.isBinaryExpression(node)
       && (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
         || node.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
-      if (isCatalogNameLookup(node.left) && isRawIdExpr(node.right)) {
+      if ((isCatalogNameLookup(node.left) && isRawIdExpr(node.right))
+        || isDictLookupFallback(node.left, node.right, sf)) {
         record(node);
       }
     } else if (ts.isConditionalExpression(node)) {
       if ((isTernaryCatalogNameBranch(node.whenTrue, node.condition) && isRawIdExpr(node.whenFalse))
-        || (isTernaryCatalogNameBranch(node.whenFalse, node.condition) && isRawIdExpr(node.whenTrue))) {
+        || (isTernaryCatalogNameBranch(node.whenFalse, node.condition) && isRawIdExpr(node.whenTrue))
+        || isDictLookupFallback(node.whenTrue, node.whenFalse, sf)
+        || isDictLookupFallback(node.whenFalse, node.whenTrue, sf)) {
         record(node);
       }
     }
@@ -1697,6 +1736,12 @@ describe('AST 정적 가드 — 카탈로그 폴백·단일 보상 칩·스프�
     expect(findCatalogRawIdFallbacks('const a = findStackableItem(att.id)?.name || att.id;', 'x.ts')).toHaveLength(1);
     expect(findCatalogRawIdFallbacks('const a = fish ? fish.name : row.fish_id;', 'x.ts')).toHaveLength(1);
     expect(findCatalogRawIdFallbacks('const a = resolveHatName(rewardId) ?? rewardId;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = REGION_NAMES[v] ?? v;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = EVENT_LABELS[e.type] ?? e.type;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = BASE_NAMES[id as BaseId] || id;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = REGION_NAMES[v] ? REGION_NAMES[v] : v;', 'x.ts')).toHaveLength(1);
+    expect(findCatalogRawIdFallbacks('const a = REGION_NAMES[region] ?? zoneNameOrFallback(region);', 'x.ts')).toEqual([]);
+    expect(findCatalogRawIdFallbacks('const a = BASE_NAMES[id as BaseId] ?? "알 수 없는 거점";', 'x.ts')).toEqual([]);
     expect(findCatalogRawIdFallbacks('const a = hatById(id)?.name ?? "알 수 없는 모자";', 'x.ts')).toEqual([]);
     expect(findCatalogRawIdFallbacks('const a = info?.name ?? itemNameOrFallback(spec.id);', 'x.ts')).toEqual([]);
     expect(findCatalogRawIdFallbacks('const a = outfitById(look.outfit)?.id ?? DEFAULT_LOOK.outfit;', 'x.ts')).toEqual([]);

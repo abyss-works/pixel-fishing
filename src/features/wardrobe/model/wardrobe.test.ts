@@ -379,7 +379,7 @@ describe('외형 표시 리졸버(모자·의상·코스튬·배 스킨)', () =>
     });
     expect(resolveOutfitDisplay('snowman-body')).toEqual({
       id: 'snowman-body',
-      name: '눈사람 몸통',
+      name: '눈사람 몸',
       look: null,
     });
     const unknown = resolveOutfitDisplay('__retired-slug-sentinel__');

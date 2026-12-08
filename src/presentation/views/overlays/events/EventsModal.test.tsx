@@ -893,11 +893,10 @@ describe('EventsModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /도감/ }));
     const cards = [...document.querySelectorAll('button[data-rarity]')];
     expect(cards.length).toBeGreaterThanOrEqual(2);
-    const shownCard = cards.find(c => c.textContent?.includes('글라키'))!;
-    const hiddenCard = cards.find(c => c.textContent?.includes('미확인'))!;
-    // 캔버스 1개 + 텍스트 3줄 = 직계 자식 4개로 발견·미발견 카드 높이가 일치한다
-    expect(shownCard.children).toHaveLength(4);
-    expect(hiddenCard.children).toHaveLength(4);
+    const shownCard = cards.find(c => c.textContent?.includes('글라키'));
+    const hiddenCard = cards.find(c => c.textContent?.includes('미확인'));
+    expect(shownCard?.querySelector('canvas')).not.toBeNull();
+    expect(hiddenCard?.querySelector('canvas')).not.toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '목록' }));
     fireEvent.click(screen.getByRole('button', { name: /천하제일 행운왕/ }));

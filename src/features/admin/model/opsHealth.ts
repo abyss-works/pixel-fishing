@@ -235,6 +235,7 @@ export function selectOpsHealthView(data: AdminOpsHealth | null): OpsHealthView 
       atText: formatKstDateTimeSec(req.at),
       method: req.method,
       routeGroup: req.routeGroup,
+      // catalog-raw-id-ok: 관리자 HTTP 라우트 그룹 enum 표
       routeLabel: HTTP_ROUTE_GROUP_LABELS[req.routeGroup] ?? req.routeGroup,
       path: req.path,
       statusCode: req.statusCode,

@@ -11,12 +11,15 @@ import { DIM_CARD, RARITY_CARD, RarityDot } from '../../ui/fish/RarityTag';
 
 const MIXED_REWARDS: readonly RewardSpec[] = [
   { kind: 'gold', amount: 50_000 },
+  { kind: 'fame', amount: 1_200 },
   { kind: 'item', id: 'luck-small', qty: 3 },
+  { kind: 'item', id: 'energy-common', qty: 2, onClick: () => {} },
   { kind: 'hat', id: 'cap-red' },
   { kind: 'hat', id: 'event-hat-angler-champion' },
   { kind: 'outfit', id: 'raincoat' },
   { kind: 'costume', id: 'angler-champion' },
   { kind: 'boatSkin', id: 'angler-raft' },
+  { kind: 'photo' },
   { kind: 'hat', id: '__retired-slug-sentinel__' },
   { kind: 'item', id: '__retired-slug-sentinel__', qty: 2 },
 ];

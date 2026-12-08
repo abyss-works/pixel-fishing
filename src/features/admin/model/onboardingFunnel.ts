@@ -122,6 +122,7 @@ export function selectOnboardingFunnelView(data: AdminOnboardingFunnel | null): 
       p90Text: formatDurationMinutes(conversion.p90Minutes),
       buckets: conversion.buckets.map(b => ({
         bucket: b.bucket,
+        // catalog-raw-id-ok: 관리자 온보딩 전환 버킷 enum 표
         label: CONVERSION_BUCKET_LABELS[b.bucket] ?? b.bucket,
         count: b.count,
         pct: b.pct,
@@ -132,6 +133,7 @@ export function selectOnboardingFunnelView(data: AdminOnboardingFunnel | null): 
       totalWithSave: tutorials.totalWithSave,
       stages: tutorials.stages.map(s => ({
         id: s.id,
+        // catalog-raw-id-ok: 관리자 튜토리얼 단계 enum 표
         label: TUTORIAL_STAGE_LABELS[s.id] ?? s.id,
         completed: s.completed,
         ratePct: s.rate * 100,
@@ -142,6 +144,7 @@ export function selectOnboardingFunnelView(data: AdminOnboardingFunnel | null): 
     },
     steps: steps.map(s => ({
       id: s.id,
+      // catalog-raw-id-ok: 관리자 온보딩 단계 enum 표
       label: ONBOARDING_STEP_LABELS[s.id] ?? s.id,
       users: s.users,
       ratePct: s.rate * 100,

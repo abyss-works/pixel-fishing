@@ -101,12 +101,14 @@ export interface RetiredCatalogItem {
   readonly kind: RetiredCatalogKind;
   readonly name: string;
   readonly replacedByCostume?: string;
+  /** 미수령 우편 정규화 시 대상 코스튬으로 승격할지 여부 — 눈사람 파츠처럼 전신 코스튬 전환 대상에만 지정한다 */
+  readonly promoteToCostumeOnClaim?: string;
 }
 
-/** 통합 은퇴 카탈로그 사전 — 과거 우편·기록 표시와 대체 코스튬 중복 정리에 쓴다 */
+/** 통합 은퇴 카탈로그 사전 — 과거 우편·기록 표시와 대체 코스튬 중복 정리·승격에 쓴다 */
 export const RETIRED_CATALOG_ITEMS: Readonly<Record<string, RetiredCatalogItem>> = {
-  'snowman-head': { kind: 'hat', name: '눈사람 머리', replacedByCostume: 'snowman' },
-  'snowman-body': { kind: 'outfit', name: '눈사람 몸통', replacedByCostume: 'snowman' },
+  'snowman-head': { kind: 'hat', name: '눈사람 머리', replacedByCostume: 'snowman', promoteToCostumeOnClaim: 'snowman' },
+  'snowman-body': { kind: 'outfit', name: '눈사람 몸', replacedByCostume: 'snowman', promoteToCostumeOnClaim: 'snowman' },
   'event-hat-angler-champion': { kind: 'hat', name: '강태공 모자', replacedByCostume: 'angler-champion' },
   'angler-champion-vest': { kind: 'outfit', name: '강태공 조끼', replacedByCostume: 'angler-champion' },
 };
@@ -150,6 +152,7 @@ function isSupersededByCostume(id: string, costumeSet: ReadonlySet<string>): boo
 }
 
 /** 저장된 우편의 외형 첨부를 읽기 시점에 정규화한다.
+ *  - 미수령(claimed=false)이고 hats·outfits에 promoteToCostumeOnClaim이 지정된 은퇴 항목이 있으면 대상 코스튬을 중복 없이 승격 추가한다.
  *  - replacedByCostume가 costumes에 함께 있으면 수령 여부와 무관하게 중복 은퇴 모자·의상을 제거한다.
  *  - 미수령(claimed=false)이면 현재 활성 카탈로그에 등록된 지급 가능 ID만 남기고 중복 제거한다.
  *  - 수령 완료(claimed=true)이면 대체 중복 제거 후 단독 과거 기록을 중복 없이 보존한다. */
@@ -160,9 +163,23 @@ export function normalizeStoredMailCosmetics(input: StoredMailCosmeticsInput): N
     : rawCostumes.filter(id => costumeById(id) !== undefined);
   const costumeSet = new Set(costumes);
 
-  const rawHats = dedupeCatalogIds(input.hats).filter(id => !isSupersededByCostume(id, costumeSet));
-  const rawOutfits = dedupeCatalogIds(input.outfits).filter(id => !isSupersededByCostume(id, costumeSet));
+  const dedupedHats = dedupeCatalogIds(input.hats);
+  const dedupedOutfits = dedupeCatalogIds(input.outfits);
   const rawBoatSkins = dedupeCatalogIds(input.boatSkins);
+
+  if (!input.claimed) {
+    for (const id of [...dedupedHats, ...dedupedOutfits]) {
+      if (!Object.hasOwn(RETIRED_CATALOG_ITEMS, id)) continue;
+      const promoted = RETIRED_CATALOG_ITEMS[id].promoteToCostumeOnClaim;
+      if (promoted !== undefined && costumeById(promoted) !== undefined && !costumeSet.has(promoted)) {
+        costumeSet.add(promoted);
+        costumes.push(promoted);
+      }
+    }
+  }
+
+  const rawHats = dedupedHats.filter(id => !isSupersededByCostume(id, costumeSet));
+  const rawOutfits = dedupedOutfits.filter(id => !isSupersededByCostume(id, costumeSet));
 
   if (!input.claimed) {
     return {

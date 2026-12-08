@@ -7,6 +7,7 @@ import {
   outfitLabelOrFallback,
   stackableItemNameOrFallback,
 } from '../../../game/content/catalogLabels';
+import { findStackableItem } from '../../../game/content/itemCatalog';
 import { normalizeStoredMailCosmetics } from '../../../game/content/wardrobe';
 import type { NormalizedMailCosmetics } from '../../../game/content/wardrobe';
 import { formatItemQtyText } from '../../inventory/model/items';
@@ -17,6 +18,9 @@ type MailCosmeticsInput = Pick<MailItem, 'hats' | 'outfits' | 'costumes' | 'boat
 type MailReward = Pick<MailItem, 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins'> & Partial<Pick<MailItem, 'claimedAt'>>;
 type MailWithAttachment = MailReward & Pick<MailItem, 'imageAttachment'>;
 
+const isClaimed = (m: Partial<Pick<MailItem, 'claimedAt'>>): boolean =>
+  m.claimedAt !== null && m.claimedAt !== undefined;
+
 /** 저장된 우편의 외형 첨부를 수령 여부에 맞게 정규화한다(대체 중복 제거 및 미수령 비활성 ID 정리) */
 export function normalizedMailCosmetics(m: MailCosmeticsInput): NormalizedMailCosmetics {
   return normalizeStoredMailCosmetics({
@@ -24,15 +28,18 @@ export function normalizedMailCosmetics(m: MailCosmeticsInput): NormalizedMailCo
     outfits: m.outfits ?? [],
     costumes: m.costumes ?? [],
     boatSkins: m.boatSkins ?? [],
-    claimed: m.claimedAt !== null && m.claimedAt !== undefined,
+    claimed: isClaimed(m),
   });
 }
 
 /** 받을 보상(골드, 아이템, 모자, 의상, 코스튬 또는 배 스킨)이 있는 우편인가 */
 export const hasReward = (m: MailReward): boolean => {
   const { hats, outfits, costumes, boatSkins } = normalizedMailCosmetics(m);
+  const hasItems = isClaimed(m)
+    ? m.items.length > 0
+    : m.items.some(it => Boolean(findStackableItem(it.id)) && it.qty > 0);
   return m.gold > 0
-    || m.items.length > 0
+    || hasItems
     || hats.length > 0
     || outfits.length > 0
     || costumes.length > 0

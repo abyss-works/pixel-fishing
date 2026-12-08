@@ -212,10 +212,10 @@ describe('보유 목록 위생', () => {
 });
 
 describe('은퇴 카탈로그 사전과 우편 외형 정규화', () => {
-  it('RETIRED_CATALOG_ITEMS에 은퇴 항목 4종과 대체 코스튬 매핑이 등록돼 있다', () => {
+  it('RETIRED_CATALOG_ITEMS에 은퇴 항목 4종과 대체·승격 코스튬 매핑이 등록돼 있다', () => {
     expect(RETIRED_CATALOG_ITEMS).toEqual({
-      'snowman-head': { kind: 'hat', name: '눈사람 머리', replacedByCostume: 'snowman' },
-      'snowman-body': { kind: 'outfit', name: '눈사람 몸통', replacedByCostume: 'snowman' },
+      'snowman-head': { kind: 'hat', name: '눈사람 머리', replacedByCostume: 'snowman', promoteToCostumeOnClaim: 'snowman' },
+      'snowman-body': { kind: 'outfit', name: '눈사람 몸', replacedByCostume: 'snowman', promoteToCostumeOnClaim: 'snowman' },
       'event-hat-angler-champion': { kind: 'hat', name: '강태공 모자', replacedByCostume: 'angler-champion' },
       'angler-champion-vest': { kind: 'outfit', name: '강태공 조끼', replacedByCostume: 'angler-champion' },
     });
@@ -293,7 +293,7 @@ describe('은퇴 카탈로그 사전과 우편 외형 정규화', () => {
     });
   });
 
-  it('미수령 우편은 활성 카탈로그에 없는 은퇴·미등록 항목과 기본 의상을 걸러낸다', () => {
+  it('미수령 우편은 promoteToCostumeOnClaim 은퇴 파츠를 대상 코스튬으로 승격하고, 승격 없는 은퇴·미등록 항목과 기본 의상을 걸러낸다', () => {
     expect(normalizeStoredMailCosmetics({
       hats: ['event-hat-angler-champion', 'snowman-head', '__retired-slug-sentinel__', 'santa-hat'],
       outfits: ['angler-champion-vest', 'snowman-body', 'base', '__retired-slug-sentinel__', 'raincoat'],
@@ -307,6 +307,47 @@ describe('은퇴 카탈로그 사전과 우편 외형 정규화', () => {
       boatSkins: ['angler-raft'],
     });
 
+    // 미수령 눈사람 파츠 단독/쌍 첨부는 코스튬 snowman으로 중복 없이 승격한다
+    expect(normalizeStoredMailCosmetics({
+      hats: ['snowman-head'],
+      outfits: ['snowman-body'],
+      costumes: [],
+      boatSkins: [],
+      claimed: false,
+    })).toEqual({
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+      boatSkins: [],
+    });
+
+    expect(normalizeStoredMailCosmetics({
+      hats: ['snowman-head'],
+      outfits: [],
+      costumes: [],
+      boatSkins: [],
+      claimed: false,
+    })).toEqual({
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+      boatSkins: [],
+    });
+
+    expect(normalizeStoredMailCosmetics({
+      hats: [],
+      outfits: ['snowman-body'],
+      costumes: [],
+      boatSkins: [],
+      claimed: false,
+    })).toEqual({
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+      boatSkins: [],
+    });
+
+    // promoteToCostumeOnClaim이 없는 강태공 파츠는 미수령 시 필터링·제거 유지
     expect(normalizeStoredMailCosmetics({
       hats: ['event-hat-angler-champion'],
       outfits: ['angler-champion-vest'],

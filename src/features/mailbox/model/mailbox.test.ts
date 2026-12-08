@@ -173,7 +173,17 @@ describe('우편함 모델', () => {
     expect(claimMailNoticeText(supersededUnclaimed)).toBe('강태공 세트 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.');
     expect(claimMailToastText(supersededUnclaimed)).toBe('강태공 세트 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.');
 
-    const retiredOnlyUnclaimed = mail({ hats: ['snowman-head'], outfits: ['unknown-outfit'] });
+    const snowmanPromotedUnclaimed = mail({ hats: ['snowman-head'], outfits: ['snowman-body'] });
+    expect(normalizedMailCosmetics(snowmanPromotedUnclaimed)).toEqual({
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+      boatSkins: [],
+    });
+    expect(hasReward(snowmanPromotedUnclaimed)).toBe(true);
+    expect(isClaimable(snowmanPromotedUnclaimed)).toBe(true);
+
+    const retiredOnlyUnclaimed = mail({ hats: ['event-hat-angler-champion'], outfits: ['unknown-outfit'] });
     expect(hasReward(retiredOnlyUnclaimed)).toBe(false);
     expect(isClaimable(retiredOnlyUnclaimed)).toBe(false);
 
@@ -193,6 +203,12 @@ describe('우편함 모델', () => {
     expect(notice).not.toMatch(/snowman-head|unknown-outfit|unknown-costume|unknown-boat-skin/);
 
     const unknownItemMail = mail({ items: [{ id: 'retired-potion-99', qty: 2 }] });
+    expect(hasReward(unknownItemMail)).toBe(false);
+    expect(isClaimable(unknownItemMail)).toBe(false);
+    expect(hasReward(mail({ items: [{ id: 'luck-small', qty: 0 }] }))).toBe(false);
+    expect(isClaimable(mail({ items: [{ id: 'luck-small', qty: 0 }] }))).toBe(false);
+    expect(hasReward(mail({ items: [{ id: 'retired-potion-99', qty: 2 }], claimedAt: AT }))).toBe(true);
+    expect(isClaimable(mail({ items: [{ id: 'retired-potion-99', qty: 2 }], claimedAt: AT }))).toBe(false);
     expect(mailRewardSummary(unknownItemMail)).toBe('알 수 없는 아이템 ×2');
     expect(claimMailNoticeText(unknownItemMail)).toBe('우편에서 알 수 없는 아이템 2개를 받았어요!');
     expect(claimMailToastText(unknownItemMail)).toBe('우편 알 수 없는 아이템 2개 수령!');

@@ -275,7 +275,7 @@ export default function WardrobePanel({
                             onSelect={() => setHatId(h.id)}
                             className="flex flex-col items-center gap-0.5 py-1.5 min-w-0">
                     <PersonSprite look={{ ...game.look, hat: h.id, costume: null }} scale={3} className="shrink-0" />
-                    <span className="text-xs leading-tight line-clamp-1 max-w-full px-1 text-center">{h.name}</span>
+                    <span className="text-xs min-h-8 flex items-center justify-center text-center leading-tight max-w-full px-1">{h.name}</span>
                   </SlotCell>
                 );
               })}

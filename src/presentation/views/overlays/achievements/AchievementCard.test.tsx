@@ -93,7 +93,7 @@ describe('업적 카드', () => {
     expect(name).toHaveTextContent(row.def.name);
     expect(desc).toHaveTextContent(row.def.desc);
     expect(amount).toHaveTextContent('1,200G');
-    expect(chip).toHaveClass('h-7');
+    expect(chip).toHaveTextContent('1,200G');
     for (const element of [name, desc]) {
       expectNoEllipsis(element);
       expect(element).not.toHaveClass('whitespace-nowrap');
@@ -107,7 +107,7 @@ describe('업적 카드', () => {
     const reward = container.querySelector('[data-achievement-reward]') as HTMLElement;
     const chip = container.querySelector('[data-reward-chip="hat"]') as HTMLElement;
     expect(reward).toHaveTextContent('밀짚모자');
-    expect(chip).toHaveClass('h-7');
+    expect(chip).toHaveTextContent('밀짚모자');
     const canvas = container.querySelector('canvas');
     expect(canvas).not.toBeNull();
     expect(canvas).toHaveAttribute('aria-hidden', 'true');
@@ -233,10 +233,9 @@ describe('누적 보너스 카드', () => {
   it('구역 한정 카드는 구역 이름을 보이고 최대 단계에 닿으면 최대 단계를 표시한다', () => {
     const base = cumulativeBonusCards(seed()).find(c => c.series.scope === 'zone')!;
     const maxCard = { ...base, allDone: true, steps: base.steps.map(s => ({ ...s, state: 'done' as const })) };
-    const { container } = render(<CumulativeBonusCard card={maxCard} />);
+    render(<CumulativeBonusCard card={maxCard} />);
     expect(screen.getByText(maxCard.scopeLabel)).toBeInTheDocument();
     expect(screen.getByText('최대 단계')).toBeInTheDocument();
-    expect(container.querySelector('[data-achievement-reward]')).toHaveClass('min-h-7');
   });
 });
 

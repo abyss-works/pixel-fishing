@@ -121,7 +121,7 @@ function parseStoredBoatSkins(raw: unknown): string[] {
 
 /** DB 우편 행을 읽기 모델로 변환한다.
  *  전신 코스튬과 중복되는 은퇴 모자·의상은 수령 여부와 무관하게 제거하고,
- *  미수령 우편에서는 지급 불가한 은퇴·미등록 외형/아이템을 걸러 유령 수령을 막는다. */
+ *  미수령 우편에서는 승격 대상 파츠를 코스튬으로 승격한 뒤 지급 불가한 은퇴·미등록 외형/아이템을 걸러 유령 수령을 막는다. */
 export function parseMailRow(r: RawMail): MailRow {
   const claimed = r.claimed_at !== null;
   const cosmetics = normalizeStoredMailCosmetics({

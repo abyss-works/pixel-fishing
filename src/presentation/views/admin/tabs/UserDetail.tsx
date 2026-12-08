@@ -15,7 +15,7 @@ import { adminGradeName, fmtNum, fmtDT, eventSummary, EVENT_LABELS, formatAdminE
 import { adminBoatName, adminNumber, adminUserLabel, selectAdminUserDetail } from '../../../../features/admin/model/adminViews';
 import { restrictConfirmSpec, revokeSessionsConfirmSpec } from '../../../../features/admin/model/userActionConfirm';
 import { fmtDuration } from '../../../../features/admin/model/dashboard';
-import { REGION_NAMES, formatAdminLocation } from '../../../../features/admin/model/regions';
+import { formatAdminLocation } from '../../../../features/admin/model/regions';
 import { readAdminSpamFlags, readAdminUserEvents, readAdminUserState } from '../../../../features/admin/service/queries';
 import { adminKeys } from '../../../../features/admin/service/queryKeys';
 import { useAdminAuth } from '../../../../features/admin/service/accessContext';
@@ -116,6 +116,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
                           className={cx('border rounded-sm px-1.5 py-0.5 text-2xs',
                             RISKY_EVENT_TYPES.has(type)
                               ? 'border-danger/50 text-danger' : 'border-line text-text-dim')}>
+                      {/* catalog-raw-id-ok: 관리자 디버그 이벤트 enum 표 */}
                       {EVENT_LABELS[type] ?? type} ×{count}
                     </span>
                   ))}
@@ -141,6 +142,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
                         </span>
                         <span className={cx('pf-accent whitespace-nowrap',
                                             RISKY_EVENT_TYPES.has(e.type) ? 'text-danger' : 'text-gold')}>
+                          {/* catalog-raw-id-ok: 관리자 디버그 이벤트 enum 표 */}
                           {EVENT_LABELS[e.type] ?? e.type}
                         </span>
                         <span className="min-w-0 whitespace-pre-line text-text">
@@ -343,7 +345,7 @@ function UserStateCell({ state, loading, error, onRetry }: {
                   <span className="flex flex-wrap justify-end gap-1">
                     {progression.visited.map(v => (
                       <span key={v} className="border border-line rounded-sm px-1.5 py-0.5 text-2xs">
-                        {REGION_NAMES[v] ?? v}
+                        {formatAdminLocation({ kind: 'region', id: v })}
                       </span>
                     ))}
                   </span>

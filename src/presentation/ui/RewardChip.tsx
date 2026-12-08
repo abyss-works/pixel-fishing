@@ -15,7 +15,6 @@ import Badge from './Badge';
 import BoatSprite from './BoatSprite';
 import { cx } from './cx';
 import { GradeName } from './fish/RarityTag';
-import Frame from './Frame';
 import ItemSprite from './ItemSprite';
 import { NOTCH_SM } from './notch';
 import PersonSprite from './PersonSprite';
@@ -119,13 +118,13 @@ export function RewardChip({ spec, className }: RewardChipProps) {
     const chipClass = cx(
       CHIP_BASE,
       'border-line bg-bg',
-      spec.onClick && 'cursor-pointer hover:border-accent hover:bg-surface-2',
+      spec.onClick && 'cursor-pointer hover:border-gold focus-visible:outline-2 focus-visible:outline-gold',
       className,
     );
     const chip = spec.onClick ? (
-      <Frame as="button" type="button" data-reward-chip="item" onClick={spec.onClick} className={chipClass}>
+      <button type="button" data-reward-chip="item" onClick={spec.onClick} className={chipClass}>
         {body}
-      </Frame>
+      </button>
     ) : (
       <span data-reward-chip="item" className={chipClass}>
         {body}

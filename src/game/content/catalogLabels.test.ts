@@ -31,7 +31,7 @@ describe('카탈로그 안전 한글 폴백 헬퍼', () => {
   it('outfitLabelOrFallback은 활성 의상 → 은퇴 의상 사전 → 기본 한글명 순으로 반환한다', () => {
     expect(outfitLabelOrFallback('base')).toBe('기본');
     expect(outfitLabelOrFallback('raincoat')).toBe('우비');
-    expect(outfitLabelOrFallback('snowman-body')).toBe('눈사람 몸통');
+    expect(outfitLabelOrFallback('snowman-body')).toBe('눈사람 몸');
     expect(outfitLabelOrFallback('angler-champion-vest')).toBe('강태공 조끼');
     expect(outfitLabelOrFallback('snowman-head')).toBe('알 수 없는 의상');
     expect(outfitLabelOrFallback(SENTINEL)).toBe('알 수 없는 의상');
