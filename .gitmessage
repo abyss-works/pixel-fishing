@@ -1,0 +1,10 @@
+# <type>(<scope>): <변경 요약 (50자 내외, 명령형/현재형)>
+#
+# - 바뀐 코드와 책임 위주로 간결하게 적습니다.
+# - 공개 저장소 금지: 비밀값, 토큰, 로컬 절대경로, 내부 트래커 키, 악용 재현 상세, 숨은 임계치
+#
+# Assisted-by: <AI 도구 또는 모델명> (AI 보조를 사용한 경우 기재; 미사용 시 생략)
+#
+# 허용 type: feat | fix | refactor | perf | test | docs | chore | ci | build | revert
+# 예외 제목: Merge ... | Revert "..." | vX.Y.Z (릴리즈 main 병합)
+# scope 규칙: 소문자 도메인명 ([a-z0-9-]+, 생략어 지양)

@@ -99,6 +99,119 @@ function canEditGeneratedFiles(input, isExternal, touchedPathSet) {
   );
 }
 
+function stripHtmlComments(text) {
+  return String(text ?? '').replace(/<!--[\s\S]*?-->/g, '');
+}
+
+function parseH2Sections(markdown) {
+  const sections = [];
+  const lines = String(markdown ?? '').split('\n');
+  let inFence = false;
+  let current = null;
+
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/\r$/, '');
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      inFence = !inFence;
+      if (current) current.lines.push(line);
+      continue;
+    }
+    if (!inFence) {
+      const headingMatch = line.match(/^##\s+(.+?)\s*$/);
+      if (headingMatch) {
+        current = { heading: headingMatch[1].trim(), lines: [] };
+        sections.push(current);
+        continue;
+      }
+    }
+    if (current) {
+      current.lines.push(line);
+    }
+  }
+
+  return sections.map((s) => ({
+    heading: s.heading,
+    body: stripHtmlComments(s.lines.join('\n')).trim(),
+  }));
+}
+
+function findSection(sections, matcher) {
+  return sections.find((s) => matcher(s.heading.toLowerCase()));
+}
+
+/**
+ * Validates required PR body sections and checkboxes.
+ * Exempts PRs targeting `main`, internal `main -> dev` sync PRs, and bot authors.
+ */
+export function checkPrBody(prBody, ctx = {}) {
+  const author = String(ctx.author ?? '');
+  const isBot = author === 'github-actions' || author.endsWith('[bot]');
+  const isMainTarget = ctx.baseRef === 'main';
+  const isInternalMainToDevSync =
+    !ctx.isExternal && ctx.headRef === 'main' && ctx.baseRef === 'dev';
+
+  if (isMainTarget || isInternalMainToDevSync || isBot) {
+    return { ok: true, skipped: true, errors: [] };
+  }
+
+  const errors = [];
+  const sections = parseH2Sections(prBody);
+
+  const summarySection = findSection(
+    sections,
+    (h) => h.includes('변경 요약') || h.includes('summary'),
+  );
+  if (!summarySection || summarySection.body.length === 0) {
+    errors.push(
+      "PR description must include a non-empty '## 변경 요약 / Summary' section.",
+    );
+  }
+
+  const verificationSection = findSection(
+    sections,
+    (h) => h.includes('검증') || h.includes('verification'),
+  );
+  if (!verificationSection || verificationSection.body.length === 0) {
+    errors.push(
+      "PR description must include a non-empty '## 검증 실행 결과 / Local Verification' section.",
+    );
+  }
+
+  const aiSection = findSection(
+    sections,
+    (h) =>
+      h.includes('ai 도구 사용 고지') ||
+      h.includes('ai 고지') ||
+      h.includes('ai assistance disclosure') ||
+      h.includes('ai disclosure'),
+  );
+  if (!aiSection || !/^\s*[-*]\s*\[[xX]\]/m.test(aiSection.body)) {
+    errors.push(
+      "PR description must include '## AI 도구 사용 고지 / AI Assistance Disclosure' with at least one checked `[x]` item.",
+    );
+  }
+
+  const boundarySection = findSection(
+    sections,
+    (h) => h.includes('공개 경계') || h.includes('public boundary'),
+  );
+  const hasCheckedBoundary =
+    boundarySection !== undefined && /^\s*[-*]\s*\[[xX]\]/m.test(boundarySection.body);
+  const hasUncheckedBoundary =
+    boundarySection !== undefined && /^\s*[-*]\s*\[\s\]/m.test(boundarySection.body);
+  if (!boundarySection || !hasCheckedBoundary || hasUncheckedBoundary) {
+    errors.push(
+      "PR description must include '## 공개 경계 점검 / Public Boundary Check' with at least one checked `[x]` item and zero unchecked `[ ]` items.",
+    );
+  }
+
+  return {
+    ok: errors.length === 0,
+    skipped: false,
+    errors,
+  };
+}
+
 /**
  * Evaluates pull request metadata and diff stats against declarative PR policy.
  */
@@ -224,6 +337,16 @@ export function evaluatePrPolicy(input, policy) {
     errors.push(
       `Generated file(s) cannot be edited on branch '${input.headRef}': ${touchedGenerated.join(', ')}. Use a release, hotfix, or version-bump PR.`,
     );
+  }
+
+  if (input.prBody !== undefined) {
+    const bodyResult = checkPrBody(input.prBody, {
+      baseRef: input.baseRef,
+      headRef: input.headRef,
+      isExternal,
+      author: input.author,
+    });
+    errors.push(...bodyResult.errors);
   }
 
   return {
@@ -415,6 +538,8 @@ function main() {
     pr.head.repo.full_name !== pr.base?.repo?.full_name ||
     Boolean(pr.head.repo.fork);
 
+  const prBody = process.env.PR_BODY !== undefined ? process.env.PR_BODY : (pr.body ?? '');
+
   const input = {
     author: pr.user?.login ?? '',
     authorAssociation: pr.author_association ?? 'NONE',
@@ -425,6 +550,7 @@ function main() {
     fileStatuses,
     totalChangedLines,
     existingMainMigrations,
+    prBody,
   };
 
   const result = evaluatePrPolicy(input, policy);

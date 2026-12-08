@@ -25,7 +25,8 @@
     "api/*.ts",
     "tools/balance/**",
     "tools/load/**",
-    "tools/layout-check/**"
+    "tools/layout-check/**",
+    "docs/specs/**"
   ],
   "redGlobs": [
     "api/_auth/**",
@@ -57,6 +58,17 @@
     "supabase/migrations/**",
     ".github/**",
     ".githooks/**",
+    ".gitmessage",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "AI_POLICY.md",
+    "SECURITY.md",
+    "docs/principles/**",
+    "docs/workflows/**",
+    ".agents/**",
+    ".claude/**",
+    ".codex/**",
     "Dockerfile",
     "admin/Dockerfile",
     ".dockerignore",
@@ -89,7 +101,8 @@
     "api/_data/catchEventGuard.test.ts",
     "api/_server/legalDocs.test.ts",
     "tools/sprite-draft/spriteRules.test.ts",
-    "tools/ci/prPolicyCheck.test.ts"
+    "tools/ci/prPolicyCheck.test.ts",
+    "tools/ci/governanceCheck.test.ts"
   ],
   "generatedFiles": [
     "src/game/content/patchnotes.ts",

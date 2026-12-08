@@ -96,104 +96,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check public boundary in commit messages and diff
+      - name: Check public boundary and commit conventions
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          PUSH_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           if [ "${EVENT_NAME}" = "pull_request" ]; then
-            BASE="${PR_BASE_SHA}"
-            HEAD="${PR_HEAD_SHA}"
-            if [ -z "${BASE}" ] || [ -z "${HEAD}" ]; then
+            if [ -z "${PR_BASE_SHA}" ] || [ -z "${PR_HEAD_SHA}" ]; then
               echo "governance: pull_request base/head SHA가 비어 있습니다." >&2
               exit 1
             fi
-            git rev-parse --verify "${BASE}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "${BASE}"
-            git rev-parse --verify "${HEAD}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
-            git rev-parse --verify "${BASE}^{commit}" >/dev/null
-            git rev-parse --verify "${HEAD}^{commit}" >/dev/null
-            LOG_RANGE="${BASE}..${HEAD}"
-            DIFF_RANGE="${BASE}...${HEAD}"
+            git rev-parse --verify "${PR_BASE_SHA}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "${PR_BASE_SHA}"
+            git rev-parse --verify "${PR_HEAD_SHA}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
+            git rev-parse --verify "${PR_BASE_SHA}^{commit}" >/dev/null
+            git rev-parse --verify "${PR_HEAD_SHA}^{commit}" >/dev/null
           else
-            BASE="${PUSH_BEFORE}"
-            HEAD="${PUSH_SHA}"
-            git rev-parse --verify "${HEAD}^{commit}" >/dev/null
-            if [ -z "${BASE}" ] || [ "${BASE}" = "0000000000000000000000000000000000000000" ]; then
-              git rev-parse --verify "${HEAD}~1^{commit}" >/dev/null
-              LOG_RANGE="${HEAD}~1..${HEAD}"
-              DIFF_RANGE="${HEAD}~1..${HEAD}"
+            git rev-parse --verify "${GITHUB_SHA}^{commit}" >/dev/null
+            if [ -z "${BEFORE_SHA}" ] || [ "${BEFORE_SHA}" = "0000000000000000000000000000000000000000" ]; then
+              git rev-parse --verify "${GITHUB_SHA}~1^{commit}" >/dev/null
             else
-              git rev-parse --verify "${BASE}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "${BASE}"
-              git rev-parse --verify "${BASE}^{commit}" >/dev/null
-              LOG_RANGE="${BASE}..${HEAD}"
-              DIFF_RANGE="${BASE}..${HEAD}"
+              git rev-parse --verify "${BEFORE_SHA}^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "${BEFORE_SHA}"
+              git rev-parse --verify "${BEFORE_SHA}^{commit}" >/dev/null
             fi
           fi
-
-          tmpdir="$(mktemp -d)"
-          trap 'rm -rf "${tmpdir}"' EXIT
-          git log --format=%B "${LOG_RANGE}" > "${tmpdir}/commits.txt"
-          git diff "${DIFF_RANGE}" > "${tmpdir}/diff.txt"
-
-          COMMITS_FILE="${tmpdir}/commits.txt" DIFF_FILE="${tmpdir}/diff.txt" node -e '
-            const fs = require("node:fs");
-            const rules = [
-              { name: "file-uri", re: new RegExp(["file", ":///"].join("")) },
-              { name: "unix-home-path", re: new RegExp(["/", "home/", "[a-zA-Z0-9_-]+/"].join("")) },
-              { name: "macos-users-path", re: new RegExp(["/", "Users/", "[a-zA-Z0-9_-]+/"].join("")) },
-              { name: "private-key", re: new RegExp(["BEGIN ", "[A-Z ]*", "PRIVATE KEY"].join("")) },
-              { name: "github-classic-token", re: new RegExp(["ghp", "_[A-Za-z0-9]{10,}"].join("")) },
-              { name: "github-fine-token", re: new RegExp(["github_pat", "_[A-Za-z0-9_]{10,}"].join("")) },
-              {
-                name: "postgres-credentials",
-                re: new RegExp(["postgres", "(?:ql)?://[^:@\\s\x27\"`]+:[^@\\s\x27\"`]+@"].join("")),
-                ignore: (line) =>
-                  line.includes("${") ||
-                  /@(?:localhost|127\.0\.0\.1|db\.example\.test|example\.com)\b/.test(line) ||
-                  line.includes("test-only-password"),
-              },
-            ];
-
-            const violations = [];
-
-            const commits = fs.readFileSync(process.env.COMMITS_FILE, "utf8").split("\n");
-            for (let idx = 0; idx < commits.length; idx += 1) {
-              const line = commits[idx];
-              for (const rule of rules) {
-                if (rule.re.test(line) && !(rule.ignore && rule.ignore(line))) {
-                  violations.push(`commit message line ${idx + 1}: matched ${rule.name}`);
-                }
-              }
-            }
-
-            let currentFile = "<unknown>";
-            const diffLines = fs.readFileSync(process.env.DIFF_FILE, "utf8").split("\n");
-            for (const line of diffLines) {
-              if (line.startsWith("+++ b/")) {
-                currentFile = line.slice(6);
-                continue;
-              }
-              if (!line.startsWith("+") || line.startsWith("+++ ")) continue;
-              const body = line.slice(1);
-              for (const rule of rules) {
-                if (rule.re.test(body) && !(rule.ignore && rule.ignore(body))) {
-                  violations.push(`${currentFile}: matched ${rule.name}`);
-                }
-              }
-            }
-
-            if (violations.length > 0) {
-              console.error("공개 저장소 경계 위반이 감지되었습니다:");
-              for (const v of violations) console.error(`- ${v}`);
-              process.exit(1);
-            }
-            console.log("Public boundary governance check passed.");
-          '
+          node tools/ci/governance-check.mjs
 
   pr-policy:
     name: pr-policy

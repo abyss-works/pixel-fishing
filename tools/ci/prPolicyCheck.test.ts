@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  checkPrBody,
   classifyPath,
   evaluatePrPolicy,
   formatStepSummary,
@@ -57,6 +58,18 @@ describe('classifyPath', () => {
     expect(classifyPath('api/tsconfig.json', policy)).toBe('red');
     expect(classifyPath('src/platform/adapters/auth.ts', policy)).toBe('red');
     expect(classifyPath('tools/ci/prPolicyCheck.test.ts', policy)).toBe('red');
+    expect(classifyPath('tools/ci/governanceCheck.test.ts', policy)).toBe('red');
+    expect(classifyPath('AGENTS.md', policy)).toBe('red');
+    expect(classifyPath('CLAUDE.md', policy)).toBe('red');
+    expect(classifyPath('CONTRIBUTING.md', policy)).toBe('red');
+    expect(classifyPath('AI_POLICY.md', policy)).toBe('red');
+    expect(classifyPath('SECURITY.md', policy)).toBe('red');
+    expect(classifyPath('.gitmessage', policy)).toBe('red');
+    expect(classifyPath('docs/principles/PRODUCT.md', policy)).toBe('red');
+    expect(classifyPath('docs/workflows/release.md', policy)).toBe('red');
+    expect(classifyPath('.agents/skills/example/SKILL.md', policy)).toBe('red');
+    expect(classifyPath('.claude/settings.json', policy)).toBe('red');
+    expect(classifyPath('.codex/config.toml', policy)).toBe('red');
   });
 
   it('classifies green paths including display/sound features and normal views', () => {
@@ -72,6 +85,7 @@ describe('classifyPath', () => {
     expect(classifyPath('src/features/bounty/model.ts', policy)).toBe('yellow');
     expect(classifyPath('api/action.ts', policy)).toBe('yellow');
     expect(classifyPath('README.md', policy)).toBe('yellow');
+    expect(classifyPath('docs/specs/fishing.md', policy)).toBe('yellow');
     expect(classifyPath('untracked-top-level/newFile.ts', policy)).toBe('yellow');
   });
 });
@@ -470,5 +484,151 @@ describe('git diff parsers', () => {
   it('sums numstat lines and treats binary dashes as zero', () => {
     const raw = '12\t4\tsrc/a.ts\n-\t-\tpublic/audio/bgm.ogg\n3\t1\tsrc/b.ts\n';
     expect(parseNumstatTotal(raw)).toBe(20);
+  });
+});
+
+const VALID_PR_BODY = [
+  '## 변경 요약 / Summary',
+  '',
+  '- Add governance verification script and templates.',
+  '',
+  '## 검증 실행 결과 / Local Verification',
+  '',
+  '- [x] `pnpm test`',
+  '- [ ] `pnpm run test:db` (N/A)',
+  '',
+  '## AI 도구 사용 고지 / AI Assistance Disclosure',
+  '',
+  '- [ ] AI 도구를 사용하지 않았습니다.',
+  '- [x] AI 도구를 사용했으며, 모든 변경 내용을 직접 검토·이해했습니다.',
+  '  - 사용 도구/모델 (Tool/Model): Example Model',
+  '',
+  '## 공개 경계 점검 / Public Boundary Check',
+  '',
+  '- [x] 비밀값·로컬 경로·비공개 메모가 포함되지 않았습니다.',
+  '- [x] 기존 마이그레이션 파일을 수정하지 않았습니다.',
+].join('\n');
+
+describe('checkPrBody', () => {
+  it('passes when all required sections and checkboxes are properly completed', () => {
+    const result = checkPrBody(VALID_PR_BODY, {
+      baseRef: 'dev',
+      headRef: 'feat/oss-governance',
+      isExternal: false,
+      author: 'wsk0715',
+    });
+    expect(result).toEqual({ ok: true, skipped: false, errors: [] });
+  });
+
+  it('skips PR body checks for main target, internal main->dev sync, and bot authors', () => {
+    expect(
+      checkPrBody('', { baseRef: 'main', headRef: 'dev', isExternal: false, author: 'wsk0715' }),
+    ).toEqual({ ok: true, skipped: true, errors: [] });
+
+    expect(
+      checkPrBody('', { baseRef: 'dev', headRef: 'main', isExternal: false, author: 'wsk0715' }),
+    ).toEqual({ ok: true, skipped: true, errors: [] });
+
+    expect(
+      checkPrBody('', {
+        baseRef: 'dev',
+        headRef: 'chore/deps',
+        isExternal: false,
+        author: 'dependabot[bot]',
+      }),
+    ).toEqual({ ok: true, skipped: true, errors: [] });
+
+    expect(
+      checkPrBody('', {
+        baseRef: 'dev',
+        headRef: 'chore/sync',
+        isExternal: false,
+        author: 'github-actions',
+      }),
+    ).toEqual({ ok: true, skipped: true, errors: [] });
+
+    const externalMainToDev = checkPrBody('', {
+      baseRef: 'dev',
+      headRef: 'main',
+      isExternal: true,
+      author: 'wsk0715',
+    });
+    expect(externalMainToDev.ok).toBe(false);
+    expect(externalMainToDev.skipped).toBe(false);
+  });
+
+  it('fails when required sections are missing or checkboxes are unchecked', () => {
+    const emptyRes = checkPrBody('', {
+      baseRef: 'dev',
+      headRef: 'feat/test',
+      isExternal: false,
+      author: 'wsk0715',
+    });
+    expect(emptyRes.ok).toBe(false);
+    expect(emptyRes.errors.length).toBeGreaterThanOrEqual(4);
+
+    const missingAiCheck = VALID_PR_BODY.replace(
+      '- [x] AI 도구를 사용했으며',
+      '- [ ] AI 도구를 사용했으며',
+    );
+    const aiRes = checkPrBody(missingAiCheck, {
+      baseRef: 'dev',
+      headRef: 'feat/test',
+      isExternal: false,
+      author: 'wsk0715',
+    });
+    expect(aiRes.ok).toBe(false);
+    expect(aiRes.errors.some((e: string) => e.includes('AI'))).toBe(true);
+
+    const uncheckedBoundary = VALID_PR_BODY.replace(
+      '- [x] 기존 마이그레이션 파일을 수정하지 않았습니다.',
+      '- [ ] 기존 마이그레이션 파일을 수정하지 않았습니다.',
+    );
+    const boundaryRes = checkPrBody(uncheckedBoundary, {
+      baseRef: 'dev',
+      headRef: 'feat/test',
+      isExternal: false,
+      author: 'wsk0715',
+    });
+    expect(boundaryRes.ok).toBe(false);
+    expect(boundaryRes.errors.some((e: string) => e.includes('Public Boundary'))).toBe(true);
+  });
+
+  it('integrates PR body validation into evaluatePrPolicy when prBody is provided', () => {
+    const bad = evaluatePrPolicy(makeInput({ prBody: '## 변경 요약 / Summary\n\nonly summary' }), policy);
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.some((e: string) => e.includes('AI'))).toBe(true);
+
+    const good = evaluatePrPolicy(makeInput({ prBody: VALID_PR_BODY }), policy);
+    expect(good.ok).toBe(true);
+  });
+
+  it('validates all 6 repository PR templates contain the 4 required sections and pass when checked', () => {
+    const templatePaths = [
+      '../../.github/PULL_REQUEST_TEMPLATE.md',
+      '../../.github/PULL_REQUEST_TEMPLATE/feature.md',
+      '../../.github/PULL_REQUEST_TEMPLATE/bugfix.md',
+      '../../.github/PULL_REQUEST_TEMPLATE/refactor.md',
+      '../../.github/PULL_REQUEST_TEMPLATE/release.md',
+      '../../.github/PULL_REQUEST_TEMPLATE/docs-chore.md',
+    ];
+
+    for (const relPath of templatePaths) {
+      const raw = readFileSync(resolve(import.meta.dirname, relPath), 'utf8');
+      expect(raw).toContain('## 변경 요약 / Summary');
+      expect(raw).toContain('## 검증 실행 결과 / Local Verification');
+      expect(raw).toContain('## AI 도구 사용 고지 / AI Assistance Disclosure');
+      expect(raw).toContain('## 공개 경계 점검 / Public Boundary Check');
+
+      // Simulate contributor ticking checkboxes
+      const filled = raw.replaceAll('- [ ]', '- [x]');
+      const res = checkPrBody(filled, {
+        baseRef: 'dev',
+        headRef: 'feat/test-template',
+        isExternal: false,
+        author: 'wsk0715',
+      });
+      expect(res).toEqual({ ok: true, skipped: false, errors: [] });
+    }
   });
 });
