@@ -93,10 +93,21 @@ Use only for urgent production defects or data-integrity incidents:
    node tools/worktree-open.mjs hotfix/<slug> --base origin/main
    ```
 2. Implement the minimal fix with a failing reproduction test and targeted verification.
-3. Bump patch version `vX.Y.(Z+1)` across `package.json`, `src/version.ts`, and `k8s/prod/kustomization.yaml`, add `changelog/X.Y.(Z+1).mjs` (approve and regenerate `src/game/content/patchnotes.ts` if player-facing), and run `pnpm run changelog:check` and `pnpm run release:precheck`.
-4. Push `hotfix/<slug>` and open a PR directly targeting `main` titled `vX.Y.(Z+1)`.
-5. Pass `gate`, `release-gate`, and `node tools/pr-gate.mjs <PR>`, obtain explicit production release approval, merge with subject `vX.Y.(Z+1)`, push annotated tag `vX.Y.(Z+1)`, and publish the GitHub Release.
-6. Verify production health and catch up `dev` in a separate follow-up sync PR.
+3. Bump patch version `<version>` (for example `v0.22.8`, semver `<semver>`) across `package.json`, `src/version.ts`, and `k8s/prod/kustomization.yaml`, add `changelog/<semver>.mjs` (approve and regenerate `src/game/content/patchnotes.ts` if player-facing, using `node tools/changelog.mjs gen --changelog` when regenerating public `CHANGELOG.md`), and run `pnpm run changelog:check` and `pnpm run release:precheck`.
+4. Push `hotfix/<slug>` and open a PR directly targeting `main` titled `<version>`.
+5. Pass `gate`, `release-gate`, and `node tools/pr-gate.mjs <PR>`, obtain explicit 4-item production release approval, merge with subject `<version>`, push annotated tag `<version>`, and publish the GitHub Release (`mkdir -p .local` before redirecting `node tools/changelog.mjs release <version> > .local/release-<version>.md`).
+6. Verify production health (ArgoCD `Synced`/`Healthy`, zero `5xx` pod logs, and DB data integrity; follow data-first rollback on failure), then unlink/remove the `node_modules` symlink/junction before removing the local hotfix worktree and branch:
+   ```bash
+   unlink .worktrees/<slug>/node_modules
+   git worktree remove .worktrees/<slug>
+   git branch -d hotfix/<slug>
+   ```
+7. Immediately after confirming recovery, catch up `dev` via a separate follow-up `main -> dev` sync PR (`chore(release): sync main <version> into dev`) and merge after PR CI (`gate`) passes:
+   ```bash
+   gh pr create -R abyss-works/pixel-fishing --base dev --head main --title "chore(release): sync main <version> into dev" --body "Sync hotfix <version> from main into dev"
+   gh pr checks <sync-PR> -R abyss-works/pixel-fishing --watch
+   gh pr merge <sync-PR> -R abyss-works/pixel-fishing --merge
+   ```
 
 ## 5. Rollback Principle (Data First, Code Second)
 

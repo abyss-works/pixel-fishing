@@ -43,4 +43,21 @@ description: pixel-fishing 운영 긴급 결함을 origin/main 기준 hotfix/* �
    node tools/changelog.mjs release <version> > .local/release-<version>.md
    gh release create <version> -R abyss-works/pixel-fishing --verify-tag --notes-file .local/release-<version>.md
    ```
-7. 배포 후 ArgoCD 상태, 파드 5xx 부재, 데이터 정합성을 확인하고 로컬 핫픽스 워크트리를 정리한다. 장애 시 데이터 선복구 후 코드 롤백 원칙을 따른다.
+7. 배포 후 검증 및 격리 워크트리 정리:
+   - 운영 ArgoCD `Synced`/`Healthy`, 파드 로그 5xx 부재, DB 데이터 정합성을 확인한다(장애 시 데이터 선복구 후 코드 롤백 원칙을 따른다).
+   - 검증이 끝나면 심볼릭 링크 또는 정션으로 연결된 `node_modules`를 먼저 해제한 뒤 로컬 격리 워크트리와 핫픽스 브랜치를 삭제한다:
+     ```bash
+     # POSIX:
+     unlink .worktrees/<slug>/node_modules
+     # Windows PowerShell(정션 해제):
+     # cmd /c rmdir ".worktrees\<slug>\node_modules"
+     git worktree remove .worktrees/<slug>
+     git branch -d hotfix/<slug>
+     ```
+8. 후속 `main -> dev` 따라잡기 동기화 PR:
+   - 긴급 복구 확인 직후 `main`과 `dev`의 브랜치 분기를 막기 위해 별도 따라잡기 단계로 `main -> dev` 동기화 PR을 열고 PR CI(`gate`) 통과 후 병합한다:
+     ```bash
+     gh pr create -R abyss-works/pixel-fishing --base dev --head main --title "chore(release): sync main <version> into dev" --body "핫픽스 <version> 병합 커밋을 dev에 동기화"
+     gh pr checks <동기화PR번호> -R abyss-works/pixel-fishing --watch
+     gh pr merge <동기화PR번호> -R abyss-works/pixel-fishing --merge
+     ```
