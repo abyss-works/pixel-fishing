@@ -1,7 +1,7 @@
 // 받을 보상 모음 - 오른쪽 아래 받을 보상 카드와 메뉴 표식이 같은 판정을 쓰는 단일 출처.
 // 일반 의뢰 목표 달성, 네임드 토벌 보상 대기, 받을 수 있는 업적, 읽지 않은 우편을 줄로 모은다.
 import { bountyById, bountyKindOf } from '../../../game/content/bounties';
-import { zoneById } from '../../../game/content/zones';
+import { zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
 import { boardPortNameOf } from '../../bounty/model/questInfo';
 import { questLabel } from '../../bounty/model/panel';
 import type { BountySnapshot } from '../../bounty/model/types';
@@ -39,7 +39,7 @@ function questLines(snapshot: BountySnapshot | null): RewardLine[] {
     const port = boardPortNameOf(quest.zone);
     const named = bountyKindOf(quest) === 'named';
     const text = questLabel(quest);
-    const zone = zoneById(quest.zone)?.shortName ?? quest.zone;
+    const zone = zoneShortNameOrFallback(quest.zone);
     lines.push({
       key: quest.id, window: 'quests', windowName: WINDOW_NAME.quests, text, count: 1,
       tip: named

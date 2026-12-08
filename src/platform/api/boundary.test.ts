@@ -78,8 +78,6 @@ const INITIAL_PRESENTATION_GAME_VALUE_IMPORTS: Record<string, readonly string[]>
   'presentation/layouts/game-stage/Field.tsx': ['FISH', 'SPOTS', 'boatGateText', 'nextBoatText', 'zoneById'],
   'presentation/ui/SizeBar.tsx': ['BIG_CATCH_PERCENTILE'],
   'presentation/ui/artifactEffects.ts': ['MUTATION_WEIGHTS', 'artifactEffectsAt', 'artifactExtraCookChanceAt'],
-  'presentation/ui/CostumeBadge.tsx': ['DEFAULT_LOOK'],
-  'presentation/ui/OutfitBadge.tsx': ['DEFAULT_LOOK', 'LEGACY_SNOWMAN_ITEMS', 'outfitById'],
   'presentation/ui/fish/InstanceLine.tsx': ['sizePercentile'],
   'presentation/ui/fish/RarityTag.tsx': ['DISPLAY_GRADE', 'RARITY'],
   'presentation/ui/hud/CatchCard.tsx': ['formName'],
@@ -106,7 +104,6 @@ const INITIAL_PRESENTATION_GAME_VALUE_IMPORTS: Record<string, readonly string[]>
   'presentation/views/overlays/achievements/AchievementsModal.tsx': ['hatById'],
   'presentation/views/overlays/away/AwayReportModal.tsx': ['FISH', 'awayTips', 'formName', 'spotById'],
   'presentation/views/overlays/away/awayText.ts': ['boatNameOf'],
-  'presentation/views/overlays/bounty/BountyPanel.tsx': ['zoneById'],
   'presentation/views/overlays/bounty/EncounterModal.tsx': ['CHALLENGE_MISS_LIMIT', 'CHALLENGE_YELLOW', 'newChallenge', 'strikeChallenge'],
   'presentation/views/overlays/bounty/RelicCard.tsx': ['artifactHasLevel'],
   'presentation/views/overlays/bounty/boardParts.tsx': ['GAME_DAY_RESET_TEXT'],
@@ -190,7 +187,10 @@ describe('src 구조 경계', () => {
       const owner = sourceOwner(path);
       if (owner === 'src-root') return false;
       if (owner === 'core') return parts.length !== 2;
-      if (owner === 'features') return !FEATURE_CONCERN_DIRS.has(parts[2] ?? '');
+      if (owner === 'features') {
+        if (path === 'features/catalogFallbackGuard.test.ts') return false;
+        return !FEATURE_CONCERN_DIRS.has(parts[2] ?? '');
+      }
       if (path === 'platform/observability.ts' || path === 'platform/observability.test.ts'
         || path === 'platform/clientMetrics.ts' || path === 'platform/clientMetrics.test.ts') return false;
       return !CONCERN_DIRS[owner]?.has(parts[1] ?? '');

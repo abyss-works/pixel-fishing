@@ -211,6 +211,7 @@ export function selectHttpMetricsView(data: AdminHttpMetrics | null, days: numbe
       const ext = resolveExtendedCounts(r);
       return {
         routeGroup: r.routeGroup,
+        // catalog-raw-id-ok: 관리자 HTTP 라우트 그룹 enum 표
         label: HTTP_ROUTE_GROUP_LABELS[r.routeGroup] ?? r.routeGroup,
         total: r.total,
         status409: ext.status409,

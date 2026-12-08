@@ -1,23 +1,20 @@
 // 이벤트 구역: 라이브 이벤트 생성, 수정, 조기 종료, 시드 추첨 실행과 선택한 이벤트의 추첨 확정 내역을 관리한다.
 import { useState } from 'react';
 import Badge from '../../../ui/Badge';
-import BoatSkinBadge from '../../../ui/BoatSkinBadge';
 import Button from '../../../ui/Button';
 import ButtonRow from '../../../ui/ButtonRow';
 import CheckToggle from '../../../ui/CheckToggle';
-import CostumeBadge from '../../../ui/CostumeBadge';
 import DataTable from '../../../ui/DataTable';
 import EmptyState from '../../../ui/EmptyState';
 import Field from '../../../ui/Field';
 import FishSprite from '../../../ui/fish/FishSprite';
 import { fmtGold } from '../../../ui/format';
-import HatBadge from '../../../ui/HatBadge';
 import Inset from '../../../ui/Inset';
-import ItemBadge from '../../../ui/ItemBadge';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
 import NumberStepper from '../../../ui/NumberStepper';
+import RewardChip from '../../../ui/RewardChip';
 import Select from '../../../ui/Select';
 import SelectList from '../../../ui/SelectList';
 import Skeleton from '../../../ui/Skeleton';
@@ -46,6 +43,7 @@ import {
   createEmptyEventDraft,
   findDuplicateTrioTargetIndices,
   findOverlappingChampionship,
+  fishNameOrFallback,
   fmtKstDateTime,
   formatEventAdminError,
   formatEventDrawReward,
@@ -107,19 +105,27 @@ function isDrawableEvent(
 
 function renderDrawRewardCell(row: AdminEventDrawRow) {
   if (row.rewardKind === 'item' && row.rewardId) {
-    return <ItemBadge id={row.rewardId} qty={Math.max(1, row.rewardQty || 1)} />;
+    return <RewardChip spec={{ kind: 'item', id: row.rewardId, qty: Math.max(1, row.rewardQty || 1) }} />;
   }
   if (row.rewardKind === 'hat' && row.rewardId) {
-    return <HatBadge id={row.rewardId} />;
+    return <RewardChip spec={{ kind: 'hat', id: row.rewardId }} />;
   }
   if (row.rewardKind === 'costume' && row.rewardId) {
-    return <CostumeBadge id={row.rewardId} />;
+    return <RewardChip spec={{ kind: 'costume', id: row.rewardId }} />;
   }
   if (row.rewardKind === 'boatSkin' && row.rewardId) {
-    return <BoatSkinBadge id={row.rewardId} />;
+    return <RewardChip spec={{ kind: 'boatSkin', id: row.rewardId }} />;
   }
   if (row.rewardKind === 'gold') {
-    return <Badge tone="gold" size="xs">{row.gold > 0 ? fmtGold(row.gold) : EVENT_DRAW_REWARD_KIND_LABEL.gold}</Badge>;
+    return (
+      <RewardChip
+        spec={{
+          kind: 'gold',
+          amount: row.gold,
+          label: row.gold > 0 ? fmtGold(row.gold) : EVENT_DRAW_REWARD_KIND_LABEL.gold,
+        }}
+      />
+    );
   }
   return <span>{formatEventDrawReward(row.rewardKind, row.rewardId, row.rewardQty, 0)}</span>;
 }
@@ -829,7 +835,7 @@ export default function EventsTab({ onCompose }: { onCompose?: (userId: string) 
                       const foundFish = !scheduleControlsDisabled ? searchTrioTargetFish(query) : [];
                       const displayName = fishOption
                         ? (slot.form === 'variant' ? fishOption.variantName : fishOption.name)
-                        : slot.fishId;
+                        : fishNameOrFallback(slot.fishId, slot.form);
 
                       return (
                         <Inset
@@ -1008,7 +1014,7 @@ export default function EventsTab({ onCompose }: { onCompose?: (userId: string) 
                       renderItem={item => (
                         <span className="flex min-w-0 items-center gap-2">
                           <Badge size="2xs">{STACKABLE_ITEM_KIND_LABEL[item.kind]}</Badge>
-                          <ItemBadge id={item.id} />
+                          <RewardChip spec={{ kind: 'item', id: item.id }} />
                         </span>
                       )}
                     />
@@ -1018,8 +1024,8 @@ export default function EventsTab({ onCompose }: { onCompose?: (userId: string) 
                   )}
                   {drawRewardId && (
                     <div className="flex flex-wrap items-center gap-2" aria-label="선택된 추첨 보상">
-                      <ItemBadge id={drawRewardId} qty={drawRewardQty} />
-                      <Button size="xs" variant="ghost" onClick={() => setDrawRewardId('')}>선택 해제</Button>
+                      <RewardChip spec={{ kind: 'item', id: drawRewardId, qty: drawRewardQty }} />
+                      <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setDrawRewardId('')}>선택 해제</Button>
                     </div>
                   )}
                 </Inset>
@@ -1045,7 +1051,7 @@ export default function EventsTab({ onCompose }: { onCompose?: (userId: string) 
                       renderItem={hat => (
                         <span className="flex min-w-0 items-center gap-2">
                           <Badge size="2xs">{HAT_SOURCE_LABEL[hat.source]}</Badge>
-                          <HatBadge id={hat.id} />
+                          <RewardChip spec={{ kind: 'hat', id: hat.id }} />
                         </span>
                       )}
                     />
@@ -1055,8 +1061,8 @@ export default function EventsTab({ onCompose }: { onCompose?: (userId: string) 
                   )}
                   {drawRewardId && (
                     <div className="flex flex-wrap items-center gap-2" aria-label="선택된 추첨 보상">
-                      <HatBadge id={drawRewardId} />
-                      <Button size="xs" variant="ghost" onClick={() => setDrawRewardId('')}>선택 해제</Button>
+                      <RewardChip spec={{ kind: 'hat', id: drawRewardId }} />
+                      <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setDrawRewardId('')}>선택 해제</Button>
                     </div>
                   )}
                 </Inset>
@@ -1082,7 +1088,7 @@ export default function EventsTab({ onCompose }: { onCompose?: (userId: string) 
                       renderItem={costume => (
                         <span className="flex min-w-0 items-center gap-2">
                           <Badge size="2xs">{COSTUME_SOURCE_LABEL[costume.source]}</Badge>
-                          <CostumeBadge id={costume.id} />
+                          <RewardChip spec={{ kind: 'costume', id: costume.id }} />
                         </span>
                       )}
                     />
@@ -1092,8 +1098,8 @@ export default function EventsTab({ onCompose }: { onCompose?: (userId: string) 
                   )}
                   {drawRewardId && (
                     <div className="flex flex-wrap items-center gap-2" aria-label="선택된 추첨 보상">
-                      <CostumeBadge id={drawRewardId} />
-                      <Button size="xs" variant="ghost" onClick={() => setDrawRewardId('')}>선택 해제</Button>
+                      <RewardChip spec={{ kind: 'costume', id: drawRewardId }} />
+                      <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setDrawRewardId('')}>선택 해제</Button>
                     </div>
                   )}
                 </Inset>
@@ -1119,7 +1125,7 @@ export default function EventsTab({ onCompose }: { onCompose?: (userId: string) 
                       renderItem={skin => (
                         <span className="flex min-w-0 items-center gap-2">
                           <Badge size="2xs">{BOAT_SKIN_SOURCE_LABEL[skin.source]}</Badge>
-                          <BoatSkinBadge id={skin.id} />
+                          <RewardChip spec={{ kind: 'boatSkin', id: skin.id }} />
                         </span>
                       )}
                     />
@@ -1129,8 +1135,8 @@ export default function EventsTab({ onCompose }: { onCompose?: (userId: string) 
                   )}
                   {drawRewardId && (
                     <div className="flex flex-wrap items-center gap-2" aria-label="선택된 추첨 보상">
-                      <BoatSkinBadge id={drawRewardId} />
-                      <Button size="xs" variant="ghost" onClick={() => setDrawRewardId('')}>선택 해제</Button>
+                      <RewardChip spec={{ kind: 'boatSkin', id: drawRewardId }} />
+                      <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setDrawRewardId('')}>선택 해제</Button>
                     </div>
                   )}
                 </Inset>

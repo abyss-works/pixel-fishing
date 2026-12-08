@@ -14,6 +14,7 @@ import ItemSprite from '../../../ui/ItemSprite';
 import KeyValueRow from '../../../ui/KeyValueRow';
 import NumberStepper from '../../../ui/NumberStepper';
 import SelectList from '../../../ui/SelectList';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import Tip, { TipBullets } from '../../../ui/Tip';
 import { splitTipLines } from '../../../ui/tipText';
 import { artifactEffectLabel } from '../../../ui/artifactEffects';
@@ -51,7 +52,9 @@ export default function RecipeTab({ kind, game, now, busy, act, setToast }: {
                 selectedKey={picked.id} onSelect={id => { setPickedId(id); setQty(1); }}
                 renderItem={(v, selected) => (
                   <>
-                    <ItemSprite kind={kind} id={v.recipe.id} preset="list" className="shrink-0" />
+                    <SpriteSlot size="md">
+                      <ItemSprite kind={kind} id={v.recipe.id} preset="list" />
+                    </SpriteSlot>
                     <span className="flex flex-col gap-0.5 min-w-0 flex-1">
                       <span className="truncate"><GradeName name={v.title.name} grade={v.title.grade} emphasized={selected} /></span>
                       <span className="flex flex-wrap gap-x-2 text-2xs text-text-dim">
@@ -74,7 +77,11 @@ export default function RecipeTab({ kind, game, now, busy, act, setToast }: {
 
   const detail = (
     <>
-      <HeroHeader sprite={<ItemSprite kind={kind} id={view.recipe.id} preset="hero" ariaLabel={recipeLabel(view.recipe)} />}
+      <HeroHeader sprite={(
+        <SpriteSlot size="hero">
+          <ItemSprite kind={kind} id={view.recipe.id} preset="hero" ariaLabel={recipeLabel(view.recipe)} />
+        </SpriteSlot>
+      )}
                   title={<GradeName name={view.title.name} grade={view.title.grade} emphasized />}
                   description={view.recipe.description} />
       <Inset className="px-3 py-2.5 flex flex-col gap-1.5">

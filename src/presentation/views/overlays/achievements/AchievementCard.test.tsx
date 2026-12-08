@@ -83,29 +83,31 @@ describe('업적 카드', () => {
     expect(focusables(container)).toEqual([screen.getByRole('button', { name: '받기, 태평양 연안 기초' })]);
   });
 
-  it('이름, 조건, 금액은 말줄임하지 않고 카드 안에서 줄을 바꾼다', () => {
+  it('이름과 조건은 말줄임하지 않고 줄을 바꾸며, 골드 보상은 28px 공용 보상 칩으로 표시한다', () => {
     const game = seed({ achievements: { 'spot-basic-sea': 'claimable' } });
     const { container, row } = show(game, 'spot-basic-sea');
     const name = container.querySelector('[data-achievement-name]') as HTMLElement;
     const desc = container.querySelector('[data-achievement-desc]') as HTMLElement;
     const amount = container.querySelector('[data-achievement-reward]') as HTMLElement;
+    const chip = container.querySelector('[data-reward-chip="gold"]') as HTMLElement;
     expect(name).toHaveTextContent(row.def.name);
     expect(desc).toHaveTextContent(row.def.desc);
     expect(amount).toHaveTextContent('1,200G');
-    for (const element of [name, desc, amount]) {
+    expect(chip).toHaveTextContent('1,200G');
+    for (const element of [name, desc]) {
       expectNoEllipsis(element);
       expect(element).not.toHaveClass('whitespace-nowrap');
       expect(element).toHaveClass('break-keep', 'break-words');
     }
   });
 
-  it('모자 보상 카드는 모자 이름을 말줄임 없이 쓰고 머리 그림을 장식으로 둔다', () => {
+  it('모자 보상 카드도 동일한 28px 공용 보상 칩을 쓰고 머리 그림을 장식으로 둔다', () => {
     const game = seed({ achievements: { 'variant-village': 'claimed' } });
     const { container } = show(game, 'variant-village');
-    const name = container.querySelector('[data-achievement-reward]') as HTMLElement;
-    expect(name).toHaveTextContent('밀짚모자');
-    expectNoEllipsis(name);
-    expect(name).toHaveClass('break-keep', 'break-words');
+    const reward = container.querySelector('[data-achievement-reward]') as HTMLElement;
+    const chip = container.querySelector('[data-reward-chip="hat"]') as HTMLElement;
+    expect(reward).toHaveTextContent('밀짚모자');
+    expect(chip).toHaveTextContent('밀짚모자');
     const canvas = container.querySelector('canvas');
     expect(canvas).not.toBeNull();
     expect(canvas).toHaveAttribute('aria-hidden', 'true');

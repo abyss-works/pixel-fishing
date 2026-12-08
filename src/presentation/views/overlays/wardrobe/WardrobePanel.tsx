@@ -119,14 +119,18 @@ export default function WardrobePanel({
 
   return (
     <ModalCard title="옷장" onClose={onClose} fixed>
-      <Inset className="flex items-center gap-4 h-[108px] px-3 shrink-0">
-        <PersonSprite look={preview} scale={4} ariaLabel="확대한 미리보기" />
-        {screen === 'boatSkins' && game.boat === 0 ? (
-          <PersonSprite look={{ ...preview, boatSkin: null }} scale={2} ariaLabel="배 없는 미리보기" />
-        ) : (
-          <PersonSprite look={preview} scale={2} boatTier={game.boat} ariaLabel="배 위 미리보기" />
-        )}
-        <div className="flex flex-col gap-1 min-w-0">
+      <Inset className="flex items-center gap-3 mobile:gap-2.5 h-[108px] px-3 shrink-0">
+        <span className="w-16 shrink-0 flex items-center justify-center">
+          <PersonSprite look={preview} scale={4} ariaLabel="확대한 미리보기" className="shrink-0" />
+        </span>
+        <span className="w-24 shrink-0 flex items-center justify-center">
+          {screen === 'boatSkins' && game.boat === 0 ? (
+            <PersonSprite look={{ ...preview, boatSkin: null }} scale={2} ariaLabel="배 없는 미리보기" className="shrink-0" />
+          ) : (
+            <PersonSprite look={preview} scale={2} boatTier={game.boat} ariaLabel="배 위 미리보기" className="shrink-0" />
+          )}
+        </span>
+        <div className="flex flex-col gap-1 min-w-0 flex-1">
           <span className="text-2xs text-text-dim">{caption}</span>
           <b className="text-base text-text break-keep leading-tight line-clamp-2">
             {preview.costume !== null
@@ -269,9 +273,9 @@ export default function WardrobePanel({
                   <SlotCell key={h.id} ariaLabel={`${h.name}${worn ? ', 쓰는 중' : owned ? '' : ', 아직 없음'}`}
                             form={worn ? 'pressed' : owned ? 'raised' : 'sunken'} picked={hatId === h.id}
                             onSelect={() => setHatId(h.id)}
-                            className="flex flex-col items-center gap-0.5 py-1.5">
-                    <PersonSprite look={{ ...game.look, hat: h.id, costume: null }} scale={3} />
-                    <span className="text-xs">{h.name}</span>
+                            className="flex flex-col items-center gap-0.5 py-1.5 min-w-0">
+                    <PersonSprite look={{ ...game.look, hat: h.id, costume: null }} scale={3} className="shrink-0" />
+                    <span className="text-xs min-h-8 flex items-center justify-center text-center leading-tight max-w-full px-1">{h.name}</span>
                   </SlotCell>
                 );
               })}

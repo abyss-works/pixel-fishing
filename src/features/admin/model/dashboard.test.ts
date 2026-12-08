@@ -150,6 +150,7 @@ describe('실시간 접속', () => {
     expect(placeName('village', 'village')).toBe('마을');
     expect(placeName('world', 'indian')).toBe('인도양');
     expect(placeName('world', null)).toBe('대양');
+    expect(placeName('unknown-region', null)).toBe('알 수 없는 해역');
     expect(placeName(null, null)).toBe('--');
   });
 

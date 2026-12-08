@@ -1,30 +1,50 @@
 // 우편함 파생 모델 — 우편 목록에서 할 일이 남은 우편과 받을 보상을 가린다.
 import type { MailImageAttachment, MailItem } from '../../../platform/api';
-import { boatSkinById, costumeById, hatById, outfitById } from '../../../game/content/wardrobe';
-import { findStackableItem, formatItemQtyText } from '../../inventory/model/items';
+import {
+  boatSkinLabelOrFallback,
+  costumeLabelOrFallback,
+  hatLabelOrFallback,
+  outfitLabelOrFallback,
+  stackableItemNameOrFallback,
+} from '../../../game/content/catalogLabels';
+import { findStackableItem } from '../../../game/content/itemCatalog';
+import { normalizeStoredMailCosmetics } from '../../../game/content/wardrobe';
+import type { NormalizedMailCosmetics } from '../../../game/content/wardrobe';
+import { formatItemQtyText } from '../../inventory/model/items';
 
-export type { MailImageAttachment, MailItem };
+export type { MailImageAttachment, MailItem, NormalizedMailCosmetics };
 
-const mailHats = (m: Pick<MailItem, 'hats'>): readonly string[] => m.hats ?? [];
-const mailOutfits = (m: Pick<MailItem, 'outfits'>): readonly string[] => m.outfits ?? [];
-const mailCostumes = (m: Pick<MailItem, 'costumes'>): readonly string[] => m.costumes ?? [];
-const mailBoatSkins = (m: Pick<MailItem, 'boatSkins'>): readonly string[] => m.boatSkins ?? [];
-const hatDisplayName = (id: string): string => hatById(id)?.name ?? id;
-const outfitDisplayName = (id: string): string => outfitById(id)?.name ?? id;
-const costumeDisplayName = (id: string): string => costumeById(id)?.name ?? id;
-const boatSkinDisplayName = (id: string): string => boatSkinById(id)?.name ?? id;
-
-type MailReward = Pick<MailItem, 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins'>;
+type MailCosmeticsInput = Pick<MailItem, 'hats' | 'outfits' | 'costumes' | 'boatSkins'> & Partial<Pick<MailItem, 'claimedAt'>>;
+type MailReward = Pick<MailItem, 'gold' | 'items' | 'hats' | 'outfits' | 'costumes' | 'boatSkins'> & Partial<Pick<MailItem, 'claimedAt'>>;
 type MailWithAttachment = MailReward & Pick<MailItem, 'imageAttachment'>;
 
+const isClaimed = (m: Partial<Pick<MailItem, 'claimedAt'>>): boolean =>
+  m.claimedAt !== null && m.claimedAt !== undefined;
+
+/** 저장된 우편의 외형 첨부를 수령 여부에 맞게 정규화한다(대체 중복 제거 및 미수령 비활성 ID 정리) */
+export function normalizedMailCosmetics(m: MailCosmeticsInput): NormalizedMailCosmetics {
+  return normalizeStoredMailCosmetics({
+    hats: m.hats ?? [],
+    outfits: m.outfits ?? [],
+    costumes: m.costumes ?? [],
+    boatSkins: m.boatSkins ?? [],
+    claimed: isClaimed(m),
+  });
+}
+
 /** 받을 보상(골드, 아이템, 모자, 의상, 코스튬 또는 배 스킨)이 있는 우편인가 */
-export const hasReward = (m: MailReward): boolean =>
-  m.gold > 0
-  || m.items.length > 0
-  || mailHats(m).length > 0
-  || mailOutfits(m).length > 0
-  || mailCostumes(m).length > 0
-  || mailBoatSkins(m).length > 0;
+export const hasReward = (m: MailReward): boolean => {
+  const { hats, outfits, costumes, boatSkins } = normalizedMailCosmetics(m);
+  const hasItems = isClaimed(m)
+    ? m.items.length > 0
+    : m.items.some(it => Boolean(findStackableItem(it.id)) && it.qty > 0);
+  return m.gold > 0
+    || hasItems
+    || hats.length > 0
+    || outfits.length > 0
+    || costumes.length > 0
+    || boatSkins.length > 0;
+};
 
 /** 기프티콘 이미지 첨부가 있는 우편인가 */
 export const hasImageAttachment = (m: Pick<MailItem, 'imageAttachment'>): boolean =>
@@ -54,10 +74,7 @@ export const pendingCount = (mails: readonly MailItem[]): number => mails.filter
 
 /** 목록 표의 보상 칸 요약 문구 */
 export function mailRewardSummary(m: MailWithAttachment): string {
-  const hats = mailHats(m);
-  const outfits = mailOutfits(m);
-  const costumes = mailCostumes(m);
-  const boatSkins = mailBoatSkins(m);
+  const { hats, outfits, costumes, boatSkins } = normalizedMailCosmetics(m);
   const extraCount = m.items.length + hats.length + outfits.length + costumes.length + boatSkins.length;
   const goldText = m.gold > 0 ? `${m.gold.toLocaleString('ko-KR')}G` : '';
   let base = '';
@@ -66,21 +83,21 @@ export function mailRewardSummary(m: MailWithAttachment): string {
   } else if (goldText) {
     base = `${goldText} 외 ${extraCount}종`;
   } else if (m.items.length > 0) {
-    const firstName = findStackableItem(m.items[0].id)?.name ?? m.items[0].id;
+    const firstName = stackableItemNameOrFallback(m.items[0].id);
     base = m.items.length === 1 && extraCount === 1
       ? `${firstName} ×${m.items[0].qty.toLocaleString('ko-KR')}`
       : `${firstName} 외 ${extraCount - 1}종`;
   } else if (hats.length > 0) {
-    const firstHat = hatDisplayName(hats[0]);
+    const firstHat = hatLabelOrFallback(hats[0]);
     base = hats.length === 1 && extraCount === 1 ? firstHat : `${firstHat} 외 ${extraCount - 1}종`;
   } else if (outfits.length > 0) {
-    const firstName = outfitDisplayName(outfits[0]);
+    const firstName = outfitLabelOrFallback(outfits[0]);
     base = extraCount === 1 ? firstName : `${firstName} 외 ${extraCount - 1}종`;
   } else if (costumes.length > 0) {
-    const firstCostume = costumeDisplayName(costumes[0]);
+    const firstCostume = costumeLabelOrFallback(costumes[0]);
     base = extraCount === 1 ? firstCostume : `${firstCostume} 외 ${extraCount - 1}종`;
   } else {
-    const firstBoatSkin = boatSkinDisplayName(boatSkins[0]);
+    const firstBoatSkin = boatSkinLabelOrFallback(boatSkins[0]);
     base = extraCount === 1 ? firstBoatSkin : `${firstBoatSkin} 외 ${extraCount - 1}종`;
   }
   if (!hasImageAttachment(m)) return base;
@@ -92,15 +109,12 @@ export function claimMailNoticeText(m: MailReward): string {
   const parts: string[] = [];
   if (m.gold > 0) parts.push(`${m.gold.toLocaleString('ko-KR')}G`);
   for (const att of m.items) parts.push(formatItemQtyText(att.id, att.qty));
-  const hats = mailHats(m);
-  const outfits = mailOutfits(m);
-  const costumes = mailCostumes(m);
-  const boatSkins = mailBoatSkins(m);
+  const { hats, outfits, costumes, boatSkins } = normalizedMailCosmetics(m);
   const wardrobeNames = [
-    ...hats.map(hatDisplayName),
-    ...outfits.map(outfitDisplayName),
-    ...costumes.map(costumeDisplayName),
-    ...boatSkins.map(boatSkinDisplayName),
+    ...hats.map(hatLabelOrFallback),
+    ...outfits.map(outfitLabelOrFallback),
+    ...costumes.map(costumeLabelOrFallback),
+    ...boatSkins.map(boatSkinLabelOrFallback),
   ];
   if (wardrobeNames.length > 0) {
     if (parts.length === 0) {
@@ -114,15 +128,12 @@ export function claimMailNoticeText(m: MailReward): string {
 
 /** 우편 수령 토스트 짧은 문구 */
 export function claimMailToastText(m: MailReward): string {
-  const hats = mailHats(m);
-  const outfits = mailOutfits(m);
-  const costumes = mailCostumes(m);
-  const boatSkins = mailBoatSkins(m);
+  const { hats, outfits, costumes, boatSkins } = normalizedMailCosmetics(m);
   const wardrobeNames = [
-    ...hats.map(hatDisplayName),
-    ...outfits.map(outfitDisplayName),
-    ...costumes.map(costumeDisplayName),
-    ...boatSkins.map(boatSkinDisplayName),
+    ...hats.map(hatLabelOrFallback),
+    ...outfits.map(outfitLabelOrFallback),
+    ...costumes.map(costumeLabelOrFallback),
+    ...boatSkins.map(boatSkinLabelOrFallback),
   ];
   const wardrobeCount = hats.length + outfits.length + costumes.length + boatSkins.length;
   const extraCount = m.items.length + wardrobeCount;

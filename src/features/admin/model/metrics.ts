@@ -75,7 +75,7 @@ export const formatAdminEnergy = (stored: number): string => formatEnergy(stored
 
 /** 등급 id → 한글 등급명 */
 export const adminGradeName = (grade: string | null): string =>
-  grade && Object.hasOwn(RARITY, grade) ? RARITY[grade as RarityId].name : (grade ?? '');
+  grade && Object.hasOwn(RARITY, grade) ? RARITY[grade as RarityId].name : (grade ? '알 수 없는 등급' : '');
 
 // ---------- 시계열 정렬 ----------
 

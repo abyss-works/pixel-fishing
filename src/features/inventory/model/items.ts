@@ -7,6 +7,7 @@ import {
   type StackableItemKind,
 } from '../../../game/content/itemCatalog';
 import { ARTIFACTS } from '../../../game/content/artifacts';
+import { stackableItemNameOrFallback } from '../../../game/content/catalogLabels';
 import { recipeById } from '../../../game/content/cooking';
 import { POTIONS } from '../../../game/content/potions';
 import type { DisplayGradeId } from '../../../game/content/rarity';
@@ -125,8 +126,13 @@ export function maxAttachableQty(id: string): number {
   return Math.floor(ITEM_CAP / item.unitSize);
 }
 
+/** 스택 아이템 id의 안전 한글 표시 이름 */
+export function itemNameOrFallback(id: string): string {
+  return stackableItemNameOrFallback(id);
+}
+
 /** 아이템 이름과 수량을 문장으로 포맷한다 (예: '작은 바다 영약 2개') */
 export function formatItemQtyText(id: string, qty: number): string {
-  const name = findStackableItem(id)?.name ?? id;
+  const name = stackableItemNameOrFallback(id);
   return `${name} ${qty.toLocaleString('ko-KR')}개`;
 }

@@ -18,7 +18,8 @@ import { isKnownLocation } from '../content/places.js';
 import { FISH, fishById } from '../content/fish.js';
 import type { Fish, FormId } from '../content/fish.js';
 import { BOATS, MAX_BOAT, WALK_BAG_CAP, boatAt } from '../content/boats.js';
-import { topZoneOfSpot, zoneById } from '../content/zones.js';
+import { topZoneOfSpot } from '../content/zones.js';
+import { zoneShortNameOrFallback } from '../content/catalogLabels.js';
 import { bountyById } from '../content/bounties.js';
 import type { BountyQuest, BountyTier, BountyZone } from '../content/bounties.js';
 import { COOK_STORAGE_CAP, ENERGY_UNIT, LEGACY_BAIT_REFUND, isEnergyItemId, recipeById, recipeWaitMs } from '../content/cooking.js';
@@ -378,7 +379,7 @@ export function licenseConditions(
   const grades = LICENSE_GRADES[tier];
   if (grades.length === 0) return [];
   const missing = zoneDexMissing(state, zone, grades).length;
-  const area = zoneById(zone)?.shortName ?? zone;
+  const area = zoneShortNameOrFallback(zone);
   // 미달이면 남은 어종 수를 붙인다 — 어떤 어종인지는 밝히지 않는다(도감이 보여 준다)
   const left = missing > 0 ? ` (남은 ${missing}종)` : '';
   return [

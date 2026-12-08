@@ -4,10 +4,13 @@
 // 수배서 문구는 수배판에서만 읽히므로 여기에 두지 않는다.
 import type { ReactNode } from 'react';
 import type { QuestInfoGeneral, QuestInfoNamed } from '../../../../features/bounty/model/questInfo';
+import { itemNameOrFallback, resolveItemDisplay } from '../../../../features/inventory/model/items';
 import AdjustedAmount from '../../../ui/AdjustedAmount';
 import Button from '../../../ui/Button';
 import Inset from '../../../ui/Inset';
+import ItemSprite from '../../../ui/ItemSprite';
 import ProgressCount from '../../../ui/ProgressCount';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import { RarityText } from '../../../ui/fish/RarityTag';
 import { fmtGold, fmtNum } from '../../../ui/format';
 import { BoardRows, NamedCardHead, ProgressMeter } from './boardParts';
@@ -45,6 +48,15 @@ export function NamedInfoCard({ info, busy = false, onAbandon }: {
   busy?: boolean;
   onAbandon?: () => void;
 }) {
+  const matDisplay = info.materialId ? resolveItemDisplay(info.materialId) : null;
+  const matValue = info.materialId ? (
+    <span className="inline-flex items-center gap-1 min-w-0 max-w-full align-middle">
+      <SpriteSlot size="chip" fallback={!matDisplay?.spriteKind} fallbackGlyph="gem" fallbackClassName="text-accent">
+        {matDisplay?.spriteKind ? <ItemSprite kind={matDisplay.spriteKind} id={info.materialId} preset="row" /> : null}
+      </SpriteSlot>
+      <span className="truncate">{matDisplay?.name ?? info.materialName ?? itemNameOrFallback(info.materialId)}</span>
+    </span>
+  ) : info.materialName;
   return (
     <Inset tone={info.done ? 'light' : 'base'} border={info.done ? 'gold' : 'line'} className={CARD}>
       <NamedCardHead title={info.title} traceMins={info.traceMins} />
@@ -52,7 +64,7 @@ export function NamedInfoCard({ info, busy = false, onAbandon }: {
         { key: 'haunt', label: '나타나는 곳', value: info.haunt, wrap: true },
         { key: 'progress', label: '진행', value: <ProgressCount current={info.progress} target={info.count} tight /> },
         { key: 'reward', label: '보상', value: <AdjustedAmount amount={info.reward} className="text-gold" /> },
-        ...(info.materialName ? [{ key: 'material', label: '교환 재료', value: info.materialName }] : []),
+        ...(matValue ? [{ key: 'material', label: '교환 재료', value: matValue }] : []),
         { key: 'finish', label: '마치는 곳', value: info.finishAt },
       ]} />
       {info.canAbandon && (

@@ -32,6 +32,7 @@ import type { BountyDifficulty, BountyPort, BountyZone } from '../../../game/con
 import { ENERGY_ITEM_IDS, RECIPES } from '../../../game/content/cooking';
 import type { CookKind } from '../../../game/content/cooking';
 import { FISH } from '../../../game/content/fish';
+import type { Fish } from '../../../game/content/fish';
 import { NAMED } from '../../../game/content/named';
 import { BASE_REGION } from '../../../game/content/places';
 import type { BaseId } from '../../../game/content/places';
@@ -356,6 +357,9 @@ export const DEV_ZONES: readonly DevZoneCatalogItem[] = ZONE_IDS.map(id => {
     portId: isBountyZone ? (portOfZone(id as BountyZone) ?? null) : null,
   };
 });
+
+/** 레이아웃 실측 픽스처 전용 대표 어종 3종 */
+export const DEV_AUDIT_FISH: readonly Fish[] = FISH.slice(0, 3);
 
 /** 138종 통상 어종 목록 */
 export const DEV_FISH_LIST: readonly DevFishCatalogItem[] = FISH.map(f => {

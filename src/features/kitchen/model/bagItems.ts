@@ -13,12 +13,11 @@ import {
   transmuteTargetOf,
 } from '../../../game/content/cooking';
 import type { Recipe } from '../../../game/content/cooking';
-import { namedById } from '../../../game/content/named';
+import { namedNameOrFallback, zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
 import { POTIONS } from '../../../game/content/potions';
 import type { Potion } from '../../../game/content/potions';
 import { RARITY, RARITY_ORDER } from '../../../game/content/rarity';
 import type { RarityId } from '../../../game/content/rarity';
-import { zoneById } from '../../../game/content/zones';
 import { canEat, maxBaitSlots, settleCooking, slotDurationMs } from '../../../game/rules/cooking';
 import { activePotionsOf } from '../../../game/rules/fortune';
 import type { GameState } from '../../../game/rules/logic';
@@ -251,8 +250,8 @@ export function selectItemSection(game: GameState, now: string, account: Account
   const lunch = rows('lunch');
   const bait = rows('bait');
   const materials: MaterialRow[] = ARTIFACTS.map(artifact => {
-    const zoneName = zoneById(artifact.zone)?.shortName ?? artifact.zone;
-    const namedName = namedById(artifact.namedId)?.name ?? artifact.namedId;
+    const zoneName = zoneShortNameOrFallback(artifact.zone);
+    const namedName = namedNameOrFallback(artifact.namedId);
     return {
       id: artifact.materialId,
       name: artifact.materialName,

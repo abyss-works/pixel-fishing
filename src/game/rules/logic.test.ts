@@ -1250,6 +1250,12 @@ describe('라이선스 도감 조건 — 남은 어종 수', () => {
       zoneDexMissing(state, 'pacific', LICENSE_GRADES.named).map(id => [id, { normal: caught }])) };
     expect(dexLabel(full)).toEqual({ key: 'dex', ok: true, label: '태평양 전설을 뺀 모든 어종 모으기' });
   });
+
+  it('미등록 구역 ID가 들어와도 영문 원시 ID 대신 안전 한글 구역명을 사용한다', () => {
+    const [cond] = licenseConditions(newState(), '__retired-slug-sentinel__' as never, 'named');
+    expect(cond.label).toBe('알 수 없는 구역 전설을 뺀 모든 어종 모으기');
+    expect(cond.label).not.toContain('__retired-slug-sentinel__');
+  });
 });
 
 describe('해역 일반 폼 도감 완성 판정', () => {

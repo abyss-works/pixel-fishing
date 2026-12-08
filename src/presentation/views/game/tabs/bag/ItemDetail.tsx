@@ -12,6 +12,7 @@ import LoreParagraph from '../../../../ui/LoreParagraph';
 import Modal from '../../../../ui/Modal';
 import Note from '../../../../ui/Note';
 import PageTitle from '../../../../ui/PageTitle';
+import SpriteSlot from '../../../../ui/SpriteSlot';
 import { GradeName, HighlightRarityText } from '../../../../ui/fish/RarityTag';
 import { fmtEffectDuration } from '../../../../../shared/lib/effectDuration';
 import { fmtMinutes, fmtNum } from '../../../../ui/format';
@@ -91,7 +92,9 @@ export default function ItemDetail({ target, busy, onClose }: {
       onClose={onClose}
       header={
         <header className="mb-3 flex items-center gap-3 border-b border-line pb-2 pr-8">
-          <ItemSprite kind={spriteKind} id={id} preset="hero" className="shrink-0" />
+          <SpriteSlot size="hero">
+            <ItemSprite kind={spriteKind} id={id} preset="hero" />
+          </SpriteSlot>
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 min-w-0">
             <PageTitle>
               {target.kind === 'material' ? (

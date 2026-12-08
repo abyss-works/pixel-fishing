@@ -13,7 +13,9 @@ import { saleProceeds } from './catalog';
 import { boatNameOf } from '../../../game/content/boats';
 import { ARTIFACTS } from '../../../game/content/artifacts';
 import type { Artifact } from '../../../game/content/artifacts';
-import { zoneById } from '../../../game/content/zones';
+import { fishNameOrFallback, zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
+
+export { fishNameOrFallback };
 
 /** 가방 채움 경고 단계 — 이 비율(%) 이상이면 warn·danger */
 export const BAG_WARN_PERCENT = 75;
@@ -82,7 +84,7 @@ export function selectBagArtifacts(game: Pick<GameState, 'artifacts'>): BagArtif
   return ARTIFACTS.map(artifact => ({
     artifact,
     owned: owned.has(artifact.id),
-    zoneName: zoneById(artifact.zone)?.shortName ?? artifact.zone,
+    zoneName: zoneShortNameOrFallback(artifact.zone),
   }));
 }
 

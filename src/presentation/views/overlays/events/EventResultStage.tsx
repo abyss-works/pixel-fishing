@@ -14,6 +14,7 @@ import Inset from '../../../ui/Inset';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
 import ProgressCount from '../../../ui/ProgressCount';
+import { RewardChipList } from '../../../ui/RewardChip';
 import EventPullReveal from './EventPullReveal';
 import { EventPodium } from './eventParts';
 
@@ -233,14 +234,19 @@ export default function EventResultStage({
           <p className="m-0 text-xs text-text-dim leading-relaxed break-keep">{my.body}</p>
         )}
 
-        {(my.inGameRewardLabel || my.extraHint) && (
+        {((my.inGameRewards && my.inGameRewards.length > 0) || my.inGameRewardLabel || my.extraHint) && (
           <div className="border-t border-line pt-2 flex items-center justify-between gap-2 flex-wrap">
-            {my.inGameRewardLabel && (
+            {my.inGameRewards && my.inGameRewards.length > 0 ? (
+              <div className="inline-flex items-center gap-1.5 flex-wrap">
+                <span className="text-2xs text-text-dim shrink-0">지급 보상</span>
+                <RewardChipList items={my.inGameRewards} />
+              </div>
+            ) : my.inGameRewardLabel ? (
               <div className="inline-flex items-baseline gap-1.5">
                 <span className="text-2xs text-text-dim">지급 보상</span>
-                <ProgressCount value={my.inGameRewardLabel} className="text-xs" />
+                <span className="text-xs font-bold text-gold">{my.inGameRewardLabel}</span>
               </div>
-            )}
+            ) : null}
             {my.extraHint && (
               <span className="text-2xs text-text-dim break-keep">{my.extraHint}</span>
             )}

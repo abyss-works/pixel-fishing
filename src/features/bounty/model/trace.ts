@@ -2,7 +2,8 @@ import { bountyById } from '../../../game/content/bounties';
 import type { BountyQuest } from '../../../game/content/bounties';
 import { namedById } from '../../../game/content/named';
 import type { NamedFish } from '../../../game/content/named';
-import { topZoneOf, zoneById } from '../../../game/content/zones';
+import { zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
+import { topZoneOf } from '../../../game/content/zones';
 import type { ZoneId } from '../../../game/content/zones';
 import { ticketMinsLeft } from './ticket';
 import type { BountySnapshot } from './types';
@@ -24,7 +25,7 @@ function cardOf(quest: BountyQuest, zone: ZoneId | null, leftMins: number): Trac
   if (!named) return null;
   return {
     quest, named,
-    zoneName: zoneById(quest.zone)?.shortName ?? quest.zone,
+    zoneName: zoneShortNameOrFallback(quest.zone),
     here: zone !== null && topZoneOf(zone) === quest.zone,
     leftMins,
   };

@@ -339,6 +339,7 @@ export default function OverviewTab({
                         <td className="whitespace-nowrap text-text-dim">{fmtDT(e.created_at)}</td>
                         <td className="whitespace-nowrap">
                           <span className={cx('pf-accent', RISKY_EVENT_TYPES.has(e.type) ? 'text-danger' : 'text-gold')}>
+                            {/* catalog-raw-id-ok: 관리자 디버그 이벤트 enum 표 */}
                             {EVENT_LABELS[e.type] ?? e.type}
                           </span>
                         </td>

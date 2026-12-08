@@ -520,7 +520,7 @@ export default function GameView(props: GameViewProps) {
         return;
       }
       if (r.success) {
-        const zoneName = zoneById(target.quest.zone)?.shortName ?? target.quest.zone;
+        const zoneName = zoneById(target.quest.zone)?.shortName ?? '알 수 없는 구역';
         sendNotice(props.setToast, {
           kind: 'bounty.challengeResolved',
           text: `${josa(target.named.name, '을/를')} 토벌했어요! ${zoneName}의 수배판에서 보상 받기를 눌러 주세요.`,

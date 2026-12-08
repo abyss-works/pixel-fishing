@@ -168,18 +168,22 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
                         const body = (
                           <>
                             <NightMark fish={f} discovered={caught} />
-                            <FishSprite fish={f} preset="icon" form={shown.form} discovered={caught}
-                                        ariaLabel={caught ? name : '미확인 어종'}
-                                        className={cx('block mx-auto w-[42px] h-[22px] object-contain', !caught && 'grayscale brightness-75')} />
+                            <span className="w-[36px] h-[22px] shrink-0 overflow-hidden inline-flex items-center justify-center mx-auto">
+                              <FishSprite fish={f} preset="thumb" form={shown.form} discovered={caught}
+                                          ariaLabel={caught ? name : '미확인 어종'}
+                                          className={cx('block shrink-0', !caught && 'grayscale brightness-75')} />
+                            </span>
                             <div className={cx('text-2xs leading-tight truncate w-full mt-1', !caught && 'text-text-dim')}>
                               {caught ? name : '???'}
                             </div>
-                            {caught && (
-                              <div className="inline-flex items-center justify-center gap-0.5 text-2xs leading-tight text-gold tabular-nums mt-0.5">
+                            {caught ? (
+                              <div className="inline-flex items-center justify-center gap-0.5 text-2xs leading-4 text-gold tabular-nums mt-0.5">
                                 {valueKind === 'score'
                                   ? <span>{fmtCompact3(price)}점</span>
                                   : <span>{fmtCompact3(price)}</span>}
                               </div>
+                            ) : (
+                              <div aria-hidden="true" className="h-4 mt-0.5" />
                             )}
                           </>
                         );

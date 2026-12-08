@@ -9,6 +9,7 @@ import {
   isClaimable,
   isPending,
   mailRewardSummary,
+  normalizedMailCosmetics,
   pendingCount,
 } from './mailbox';
 
@@ -154,5 +155,62 @@ describe('우편함 모델', () => {
     expect(mailRewardSummary(photoWithGold)).toBe('500G + 사진');
     expect(mailRewardSummary(mail({ hats: ['santa-hat'], imageAttachment: photo }))).toBe('산타모자 + 사진');
     expect(mailRewardSummary(mail({ gold: 500, hats: ['santa-hat'], imageAttachment: photo }))).toBe('500G 외 1종 + 사진');
+  });
+
+  it('은퇴·미등록 외형과 아이템 ID는 정규화와 안전 한글 폴백으로 원시 영문 ID를 노출하지 않는다', () => {
+    const supersededUnclaimed = mail({
+      hats: ['event-hat-angler-champion'],
+      outfits: ['angler-champion-vest'],
+      costumes: ['angler-champion'],
+    });
+    expect(normalizedMailCosmetics(supersededUnclaimed)).toEqual({
+      hats: [],
+      outfits: [],
+      costumes: ['angler-champion'],
+      boatSkins: [],
+    });
+    expect(mailRewardSummary(supersededUnclaimed)).toBe('강태공 세트');
+    expect(claimMailNoticeText(supersededUnclaimed)).toBe('강태공 세트 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.');
+    expect(claimMailToastText(supersededUnclaimed)).toBe('강태공 세트 선물을 받았어요! 집의 옷장에서 쓸 수 있어요.');
+
+    const snowmanPromotedUnclaimed = mail({ hats: ['snowman-head'], outfits: ['snowman-body'] });
+    expect(normalizedMailCosmetics(snowmanPromotedUnclaimed)).toEqual({
+      hats: [],
+      outfits: [],
+      costumes: ['snowman'],
+      boatSkins: [],
+    });
+    expect(hasReward(snowmanPromotedUnclaimed)).toBe(true);
+    expect(isClaimable(snowmanPromotedUnclaimed)).toBe(true);
+
+    const retiredOnlyUnclaimed = mail({ hats: ['event-hat-angler-champion'], outfits: ['unknown-outfit'] });
+    expect(hasReward(retiredOnlyUnclaimed)).toBe(false);
+    expect(isClaimable(retiredOnlyUnclaimed)).toBe(false);
+
+    const retiredStandaloneClaimed = mail({
+      hats: ['snowman-head'],
+      outfits: ['unknown-outfit'],
+      costumes: ['unknown-costume'],
+      boatSkins: ['unknown-boat-skin'],
+      claimedAt: AT,
+    });
+    expect(mailRewardSummary(retiredStandaloneClaimed)).toBe('눈사람 머리 외 3종');
+    const notice = claimMailNoticeText(retiredStandaloneClaimed);
+    expect(notice).toContain('눈사람 머리');
+    expect(notice).toContain('알 수 없는 의상');
+    expect(notice).toContain('알 수 없는 코스튬');
+    expect(notice).toContain('알 수 없는 배 스킨');
+    expect(notice).not.toMatch(/snowman-head|unknown-outfit|unknown-costume|unknown-boat-skin/);
+
+    const unknownItemMail = mail({ items: [{ id: 'retired-potion-99', qty: 2 }] });
+    expect(hasReward(unknownItemMail)).toBe(false);
+    expect(isClaimable(unknownItemMail)).toBe(false);
+    expect(hasReward(mail({ items: [{ id: 'luck-small', qty: 0 }] }))).toBe(false);
+    expect(isClaimable(mail({ items: [{ id: 'luck-small', qty: 0 }] }))).toBe(false);
+    expect(hasReward(mail({ items: [{ id: 'retired-potion-99', qty: 2 }], claimedAt: AT }))).toBe(true);
+    expect(isClaimable(mail({ items: [{ id: 'retired-potion-99', qty: 2 }], claimedAt: AT }))).toBe(false);
+    expect(mailRewardSummary(unknownItemMail)).toBe('알 수 없는 아이템 ×2');
+    expect(claimMailNoticeText(unknownItemMail)).toBe('우편에서 알 수 없는 아이템 2개를 받았어요!');
+    expect(claimMailToastText(unknownItemMail)).toBe('우편 알 수 없는 아이템 2개 수령!');
   });
 });

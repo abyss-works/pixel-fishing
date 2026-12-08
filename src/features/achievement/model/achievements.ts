@@ -13,10 +13,10 @@ import type {
   CumulativeBonusKind,
   CumulativeBonusSeries,
 } from '../../../game/content/achievements';
+import { zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
 import { namedById } from '../../../game/content/named';
 import { hatById } from '../../../game/content/wardrobe';
 import type { ZoneId } from '../../../game/content/zones';
-import { zoneById } from '../../../game/content/zones';
 import {
   achievementProgress,
   cumulativeBonusProgress,
@@ -272,7 +272,7 @@ export function cumulativeBonusCards(game: GameState): CumulativeBonusCardModel[
         ? '유물'
         : series.scope === 'special'
           ? '특수'
-          : (zoneById(series.zone!)?.shortName ?? series.zone!);
+          : zoneShortNameOrFallback(series.zone);
     const fmtDelta = series.bonusKind === 'rodPower'
       ? (v: number) => `+${v}`
       : (v: number) => fmtPct(v, sign);
@@ -443,7 +443,7 @@ export function progressZoneGroups(game: GameState, incompleteOnly = false): Pro
     const zone = (r.def.zone ?? 'village') as ZoneId;
     let group = byZone.get(zone);
     if (!group) {
-      group = { zone, zoneName: zoneById(zone)?.shortName ?? zone, items: [], claimedCount: 0 };
+      group = { zone, zoneName: zoneShortNameOrFallback(zone), items: [], claimedCount: 0 };
       byZone.set(zone, group);
       groups.push(group);
     }

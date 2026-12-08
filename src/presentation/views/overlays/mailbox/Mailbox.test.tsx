@@ -104,7 +104,8 @@ describe('우편함 창', () => {
     expect(screen.getByText('작은 바다 영약')).toBeInTheDocument();
     expect(screen.getByText('×2')).toBeInTheDocument();
     expect(screen.getByText('돌이 된 이빨')).toBeInTheDocument();
-    expect(screen.getByText('×1')).toBeInTheDocument();
+    expect(screen.queryByText('×1')).toBeNull();
+    expect(document.querySelectorAll('[data-reward-chip="item"]')).toHaveLength(2);
     const claimBtns = screen.getAllByRole('button', { name: '받기' });
     expect(claimBtns).toHaveLength(1);
     fireEvent.click(claimBtns[0]);
@@ -188,7 +189,9 @@ describe('우편함 창', () => {
     const row = await screen.findByRole('row', { name: /겨울 이벤트 선물/ });
     expect(row).toHaveTextContent('산타모자');
     fireEvent.click(row);
-    expect(screen.getByText('모자 산타모자')).toBeInTheDocument();
+    const hatChip = document.querySelector('[data-reward-chip="hat"]');
+    expect(hatChip).not.toBeNull();
+    expect(hatChip).toHaveTextContent('산타모자');
 
     fireEvent.click(screen.getByRole('button', { name: '받기' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'claimMail', id: 14 });
@@ -218,9 +221,9 @@ describe('우편함 창', () => {
     const toast = vi.fn();
     wrap(<MailboxModal dispatch={dispatch} setToast={toast} onClose={() => {}} />);
     fireEvent.click(await screen.findByRole('row', { name: /겨울 종합 선물/ }));
-    expect(screen.getByText('500G')).toBeInTheDocument();
-    expect(screen.getByText('작은 바다 영약')).toBeInTheDocument();
-    expect(screen.getByText('모자 산타모자')).toBeInTheDocument();
+    expect(document.querySelector('[data-reward-chip="gold"]')).toHaveTextContent('500G');
+    expect(document.querySelector('[data-reward-chip="item"]')).toHaveTextContent('작은 바다 영약');
+    expect(document.querySelector('[data-reward-chip="hat"]')).toHaveTextContent('산타모자');
     fireEvent.click(screen.getByRole('button', { name: '받기' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(
       '우편에서 500G, 작은 바다 영약 1개, 산타모자를 받았어요! 집의 옷장에서 쓸 수 있어요.',
@@ -301,5 +304,40 @@ describe('우편함 창', () => {
     expect(screen.queryByRole('dialog', { name: '첨부 기프티콘 사진' })).toBeNull();
     expect(screen.getByRole('dialog', { name: '우편함' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('미등록 아이템과 은퇴 외형이 첨부된 우편은 원시 영문 ID 대신 안전 한글 폴백과 정규화된 칩만 보인다', async () => {
+    state.mails = [
+      mail({
+        id: 40,
+        title: '과거 이벤트 보상',
+        body: '지난 선물이에요.',
+        gold: 0,
+        items: [{ id: 'legacy-unknown-item', qty: 3 }],
+        hats: ['event-hat-angler-champion', 'snowman-head'],
+        costumes: ['angler-champion'],
+        claimedAt: '2026-10-23T02:00:00.000Z',
+        readAt: '2026-10-23T02:00:00.000Z',
+      }),
+    ];
+    wrap(<MailboxModal dispatch={vi.fn() as never} setToast={vi.fn()} onClose={() => {}} />);
+    const row = await screen.findByRole('row', { name: /과거 이벤트 보상/ });
+    expect(row).toHaveTextContent('알 수 없는 아이템 외 2종');
+    expect(row.textContent).not.toContain('legacy-unknown-item');
+    fireEvent.click(row);
+
+    const chips = [...document.querySelectorAll('[data-reward-chip]')];
+    expect(chips.map(c => c.getAttribute('data-reward-chip'))).toEqual(['item', 'hat', 'costume']);
+    expect(chips[0]).toHaveTextContent('알 수 없는 아이템');
+    expect(chips[1]).toHaveTextContent('눈사람 머리');
+    expect(chips[2]).toHaveTextContent('강태공 세트');
+    expect(document.body.textContent).not.toMatch(/legacy-unknown-item|event-hat-angler-champion|snowman-head/);
+
+    fireEvent.click(screen.getByRole('button', { name: /알 수 없는 아이템/ }));
+    const dialogs = screen.getAllByRole('dialog');
+    const detailDialog = dialogs[dialogs.length - 1];
+    expect(detailDialog).toHaveTextContent('알 수 없는 아이템');
+    expect(detailDialog).toHaveTextContent('첨부 수량 3개');
+    expect(detailDialog.textContent).not.toContain('legacy-unknown-item');
   });
 });

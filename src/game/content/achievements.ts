@@ -7,11 +7,12 @@ import { FISH } from './fish.js';
 import type { Fish, FormId } from './fish.js';
 import { NAMED, namedById } from './named.js';
 import type { RarityId } from './rarity.js';
-import { SPOTS, spotById } from './spots.js';
+import { SPOTS } from './spots.js';
 import type { SpotId } from './spots.js';
 import { HATS } from './wardrobe.js';
-import { ZONE_IDS, topZoneOfSpot, zoneById } from './zones.js';
+import { ZONE_IDS, topZoneOfSpot } from './zones.js';
 import type { ZoneId } from './zones.js';
+import { spotNameOrFallback, zoneShortNameOrFallback } from './catalogLabels.js';
 
 export const ACHIEVEMENT_COUNTER_KEYS = [
   'sell.gold',
@@ -638,8 +639,8 @@ const NAMED_MULTI_CLEAR_RULES: AchievementRule[] = NAMED.flatMap(named => {
 export function namedSpoilerPlace(namedId: string): string {
   const named = namedById(namedId);
   if (!named) return '알 수 없는 바다';
-  if (named.spot) return spotById(named.spot)?.name ?? named.spot;
-  return zoneById(named.zones[0])?.shortName ?? named.zones[0];
+  if (named.spot) return spotNameOrFallback(named.spot);
+  return zoneShortNameOrFallback(named.zones[0]);
 }
 
 // ── 3. 누적 보너스 업적 41종 (전역 11계열 + 특수 1계열 + 지역 7×3=21계열 + 유물 8계열) ──
@@ -861,7 +862,7 @@ const ZONE_STEP_DELTAS = [0.003, 0.003, 0.003, 0.003, 0.003, 0.005] as const;
 const ZONE_BONUS_SERIES: readonly CumulativeBonusSeries[] = ZONE_IDS
   .filter((z): z is Exclude<ZoneId, 'village'> => z !== 'village')
   .flatMap((zone, idx): CumulativeBonusSeries[] => {
-    const zoneName = zoneById(zone)?.shortName ?? zone;
+    const zoneName = zoneShortNameOrFallback(zone);
     const zoneMult = Math.floor(idx / 2) + 1;
     const stepsFor = (idPrefix: string, axisMult: number): CumulativeBonusStep[] =>
       ZONE_STEP_COEF.map((k, stepIdx) => {

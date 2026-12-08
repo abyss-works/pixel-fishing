@@ -441,7 +441,7 @@ describe('EventsModal', () => {
 
     const myCard = screen.getByLabelText('내 참여 결과');
     expect(within(myCard).getByText('축하해요, 기쁜 결과를 낚았어요!')).toBeInTheDocument();
-    expect(within(myCard).getByText('코스튬 강태공 세트')).toBeInTheDocument();
+    expect(myCard.querySelector('[data-reward-chip="costume"]')).toHaveTextContent('강태공 세트');
     expect(within(myCard).getByText('보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
     expect(within(myCard).queryByLabelText('첨부 기프티콘 사진')).toBeNull();
     expect(within(myCard).queryByRole('button', { name: /복사/ })).toBeNull();
@@ -607,7 +607,7 @@ describe('EventsModal', () => {
     expect(within(drawDialog).queryByLabelText('순위 시상대')).toBeNull();
     expect(screen.getByText('동점 추첨 선정')).toBeInTheDocument();
     expect(screen.getByText('총 37명 참여')).toBeInTheDocument();
-    expect(screen.getByText('배 스킨 강태공 뗏목')).toBeInTheDocument();
+    expect(drawDialog.querySelector('[data-reward-chip="boatSkin"]')).toHaveTextContent('강태공 뗏목');
     expect(screen.getByText('보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
     expect(screen.queryByLabelText('첨부 기프티콘 사진')).toBeNull();
     expect(screen.getByRole('button', { name: '연출 다시 보기' })).toBeInTheDocument();
@@ -818,7 +818,8 @@ describe('EventsModal', () => {
 
     const resultDialog = screen.getByRole('dialog', { name: '당첨자 발표' });
     const myCard = within(resultDialog).getByLabelText('내 참여 결과');
-    expect(within(myCard).getByText('코스튬 강태공 세트, 5,000G')).toBeInTheDocument();
+    expect(myCard.querySelector('[data-reward-chip="costume"]')).toHaveTextContent('강태공 세트');
+    expect(myCard.querySelector('[data-reward-chip="gold"]')).toHaveTextContent('5,000G');
     expect(within(myCard).getByText('보상은 우편함에서 확인해 주세요.')).toBeInTheDocument();
     expect(within(myCard).queryByLabelText('첨부 기프티콘 사진')).toBeNull();
     expect(within(myCard).queryByRole('button', { name: /복사/ })).toBeNull();
@@ -857,5 +858,51 @@ describe('EventsModal', () => {
     expect(within(resultDialog).getByText('290')).toBeInTheDocument();
     expect(within(resultDialog).getByText('행운이등')).toBeInTheDocument();
     expect(within(resultDialog).getByText('240')).toBeInTheDocument();
+  });
+
+  it('빈 시상대, 10위 밖 점괘판 내 순위 행, 대회 미발견 도감 카드도 고정 슬롯과 줄 수를 유지한다', async () => {
+    apiMock.readEvents.mockResolvedValue({
+      ...SAMPLE_SNAP,
+      championshipById: {
+        'ev-champ': { ...SAMPLE_CHAMP, top: [], rank: null, dex: { 'event-glaaki': { normal: 1, variant: 0 } } },
+      },
+      drawById: {
+        'ev-draw': {
+          ...SAMPLE_DRAW,
+          dayBoards: [
+            {
+              day: '2026-12-01',
+              attendedCount: 15,
+              upcoming: false,
+              rows: [
+                { rank: 1, userId: 'u1', nickname: '일등', score: 99, look: null, kind: 'grand-catch', index: 5, me: false },
+              ],
+              my: { rank: 12, nickname: '내캐릭터', score: 42, kind: 'fish', index: 3 },
+            },
+          ],
+        },
+      },
+    });
+    renderModal();
+
+    await waitFor(() => expect(screen.getByText('강태공 선수권 대회')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /강태공 선수권 대회/ }));
+    const podium = screen.getByLabelText('순위 시상대');
+    expect(podium.querySelectorAll('[data-sprite-slot="rankAvatar"]')).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole('button', { name: /도감/ }));
+    const cards = [...document.querySelectorAll('button[data-rarity]')];
+    expect(cards.length).toBeGreaterThanOrEqual(2);
+    const shownCard = cards.find(c => c.textContent?.includes('글라키'));
+    const hiddenCard = cards.find(c => c.textContent?.includes('미확인'));
+    expect(shownCard?.querySelector('canvas')).not.toBeNull();
+    expect(hiddenCard?.querySelector('canvas')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '목록' }));
+    fireEvent.click(screen.getByRole('button', { name: /천하제일 행운왕/ }));
+    fireEvent.click(screen.getByRole('button', { name: /점괘판/ }));
+    const dayBoard = screen.getByLabelText('날짜별 순위');
+    // 1위 행과 12위 내 순위 행 모두 rankAvatar(w-8 h-11) 슬롯을 가진다
+    expect(dayBoard.querySelectorAll('[data-sprite-slot="rankAvatar"]')).toHaveLength(2);
   });
 });

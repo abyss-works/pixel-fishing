@@ -1,5 +1,5 @@
 import { bountyById } from '../../../game/content/bounties';
-import { zoneById } from '../../../game/content/zones';
+import { zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
 import { TICKET_EXPIRY_TEXT } from '../../../game/rules/challenge';
 
 export interface EncounterAlertText { title: string; body: string }
@@ -8,7 +8,7 @@ export interface EncounterAlertText { title: string; body: string }
 export function encounterAlertText(questId: string): EncounterAlertText | null {
   const quest = bountyById(questId);
   if (!quest || quest.difficulty !== 'named') return null;
-  const zone = zoneById(quest.zone)?.shortName ?? quest.zone;
+  const zone = zoneShortNameOrFallback(quest.zone);
   return {
     title: '흔적 발견',
     body: `${zone}의 수면 아래로 무언가 지나갔어요. 흔적은 ${TICKET_EXPIRY_TEXT} 남아요.`,

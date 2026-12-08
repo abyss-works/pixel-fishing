@@ -1,8 +1,8 @@
 // 관리자 이벤트 작성, 수정, 추첨 보상 초안 모델 및 검증 유틸.
 import { EVENT1_TRIO_TARGETS, type EventTrioTarget } from '../../../game/content/eventFish';
+import { fishNameOrFallback, spotNameOrFallback } from '../../../game/content/catalogLabels';
 import { FISH, type Fish, type FormId } from '../../../game/content/fish';
 import type { RarityId } from '../../../game/content/rarity';
-import { spotById } from '../../../game/content/spots';
 import { formatFishHabitat } from '../../events/model/events';
 import { ITEM_CAP } from '../../inventory/model/items';
 import {
@@ -38,6 +38,7 @@ export {
   boatSkinDisplayName,
   costumeDisplayName,
   findStackableItem,
+  fishNameOrFallback,
   resolveHatDisplay,
   searchAttachableBoatSkins,
   searchAttachableCostumes,
@@ -122,7 +123,7 @@ export type EventWritePayloadResult =
   | { readonly ok: false; readonly error: string };
 
 const REGULAR_FISH_OPTIONS: readonly TrioTargetFishOption[] = FISH.map(fish => {
-  const spotName = spotById(fish.spot)?.name ?? fish.spot;
+  const spotName = spotNameOrFallback(fish.spot);
   return {
     id: fish.id,
     name: fish.name,

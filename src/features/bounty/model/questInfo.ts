@@ -2,7 +2,8 @@ import { artifactOfNamed } from '../../../game/content/artifacts';
 import { BOUNTY_PORT_ZONE, hasBountyBoard, portOfZone } from '../../../game/content/bounties';
 import type { BountyKind, BountyPort, BountyQuest, BountyZone } from '../../../game/content/bounties';
 import type { RarityId } from '../../../game/content/rarity';
-import { subtreeSpots, zoneById } from '../../../game/content/zones';
+import { zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
+import { subtreeSpots } from '../../../game/content/zones';
 import type { GameState } from '../../../game/rules/logic';
 import type { Stat } from '../../../game/rules/stats';
 import { BASE_PACKS } from '../../../game/world';
@@ -46,6 +47,8 @@ export interface QuestInfoNamed {
   hasTicket: boolean;
   /** 보상 감소를 적용한 내역 */
   reward: Stat;
+  /** 구역 유물의 교환 재료 식별자 */
+  materialId: string | null;
   /** 구역 유물의 교환 재료 이름 */
   materialName: string | null;
   /** 흔적이 남아 있으면 남은 분, 아니면 null. 토벌을 마친 뒤에도 null */
@@ -87,7 +90,7 @@ export function selectQuestInfo({ game, snapshot, nowMs }: {
   let general: QuestInfoGeneral | null = null;
   if (g && g.grade) {
     const progress = progressOf(g);
-    const zoneName = zoneById(g.zone)?.shortName ?? g.zone;
+    const zoneName = zoneShortNameOrFallback(g.zone);
     const watersSummary = subtreeSpots(g.zone).map(spot => spot.name).join(', ');
     general = {
       quest: g,
@@ -110,6 +113,7 @@ export function selectQuestInfo({ game, snapshot, nowMs }: {
     const progress = progressOf(n);
     const card = selectNamedBountyCardData(game, n, progress);
     const traceMins = card.done ? null : ticketMinsOf(snapshot, n.id, nowMs);
+    const relic = artifactOfNamed(n.targetFish ?? '');
     named = {
       quest: n,
       title: card.found && card.name ? card.name : '???',
@@ -121,7 +125,8 @@ export function selectQuestInfo({ game, snapshot, nowMs }: {
       canAbandon: canAbandonQuestInSnapshot(game, n.id, snapshot),
       hasTicket: traceMins !== null,
       reward: card.reward,
-      materialName: artifactOfNamed(n.targetFish ?? '')?.materialName ?? null,
+      materialId: relic?.materialId ?? null,
+      materialName: relic?.materialName ?? null,
       traceMins,
       finishAt: finishAtOf(n.zone),
     };

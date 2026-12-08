@@ -21,7 +21,7 @@ export default function NamedDetail({ quest, game, onClose }: {
 }) {
   const d = selectNamedDetail(game, quest);
   if (!d) return null;
-  const zone = zoneById(d.zone)?.shortName ?? d.zone;
+  const zone = zoneById(d.zone)?.shortName ?? '알 수 없는 구역';
   return (
     <Modal layer="app" xl onClose={onClose} header={
       <header className="mb-3 flex items-baseline gap-3 border-b border-line pb-2 pr-8">

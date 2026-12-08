@@ -256,4 +256,20 @@ describe('사전 집계(userAggregates) 우선 소비', () => {
     expect(zero.regionReach.every(r => r.sharePercent === 0)).toBe(true);
     expect(zero.zoneUnlocks.every(z => z.sharePercent === 0)).toBe(true);
   });
+
+  it('미등록 배 단계의 명성 게이트 집계는 영문 약칭 대신 한글 단계 표기를 쓴다', () => {
+    const data = selectProgressionDashboard(maskedUsers, {
+      ...aggregates,
+      progression: {
+        ...aggregates.progression,
+        fameGateStalled: {
+          total: 1,
+          byNextTier: [{ nextTier: 99, count: 1 }],
+        },
+      },
+    });
+    expect(data.stalledSummary.byNextTier).toEqual([
+      { nextTier: 99, name: '99단계 배', fameReq: 0, count: 1 },
+    ]);
+  });
 });

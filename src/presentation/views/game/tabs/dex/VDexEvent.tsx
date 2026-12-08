@@ -58,17 +58,19 @@ export default function VDexEvent({
                 form={form}
                 discovered={ok}
                 ariaLabel={ok ? entry.name : '미확인 어종'}
-                className="block mx-auto mb-1"
+                className="block mx-auto mb-1 shrink-0"
               />
               {ok ? (
                 <>
-                  <b>{entry.name}</b><br />
-                  <span className="text-text-dim text-xs">{fmtFishCount(entry.count)}</span>
+                  <b className="block w-full truncate leading-5">{entry.name}</b>
+                  <span className="block w-full truncate text-text-dim text-xs leading-4">{fmtFishCount(entry.count)}</span>
                 </>
               ) : (
                 <>
-                  <b>???</b><br />
-                  <span className="text-text-dim text-xs"><RarityDot rarity={entry.fish.rarity} />미확인</span>
+                  <b className="block w-full truncate leading-5">???</b>
+                  <span className="block w-full truncate text-text-dim text-xs leading-4">
+                    <RarityDot rarity={entry.fish.rarity} />미확인
+                  </span>
                 </>
               )}
             </>
@@ -79,7 +81,7 @@ export default function VDexEvent({
               type="button"
               key={entry.fish.id}
               data-rarity={entry.fish.rarity}
-              className={cx(RARITY_CARD, 'p-2 text-sm text-center cursor-pointer')}
+              className={cx(RARITY_CARD, 'min-w-0 p-2 text-sm text-center cursor-pointer')}
               onClick={() => setDetail(entry.fish)}
             >
               {body}
@@ -88,7 +90,7 @@ export default function VDexEvent({
             <div
               key={entry.fish.id}
               data-rarity={entry.fish.rarity}
-              className={cx(RARITY_CARD, 'p-2 text-sm', DIM_CARD)}
+              className={cx(RARITY_CARD, 'min-w-0 p-2 text-sm', DIM_CARD)}
             >
               {body}
             </div>

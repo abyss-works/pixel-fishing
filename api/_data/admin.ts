@@ -10,14 +10,12 @@ import { ACHIEVEMENTS } from '../../src/game/content/achievements.js';
 import { ARTIFACTS, artifactById, artifactHasLevel } from '../../src/game/content/artifacts.js';
 import { BOATS } from '../../src/game/content/boats.js';
 import { bountyById } from '../../src/game/content/bounties.js';
+import { fishNameOrFallback, spotNameOrFallback, zoneNameOrFallback } from '../../src/game/content/catalogLabels.js';
 import { ENERGY_ITEM_IDS, RECIPES, recipeById } from '../../src/game/content/cooking.js';
 import { FISH, fishById } from '../../src/game/content/fish.js';
 import { NAMED } from '../../src/game/content/named.js';
-import { spotById } from '../../src/game/content/spots.js';
-import type { SpotId } from '../../src/game/content/spots.js';
 import { BOAT_SKINS, COSTUMES, HATS, boatSkinById, costumeById, hatById } from '../../src/game/content/wardrobe.js';
-import { ZONES, zoneById } from '../../src/game/content/zones.js';
-import type { ZoneId } from '../../src/game/content/zones.js';
+import { ZONES } from '../../src/game/content/zones.js';
 import { boatFameGateOf, canEnterZone } from '../../src/game/rules/rules.js';
 import type { LiveOnline } from '../_server/live.js';
 import { deriveAchievements } from './achievements.js';
@@ -381,7 +379,7 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
     const def = artifactById(id);
     const rawLevel = asNum(rawLevels[id]);
     const level = def && !artifactHasLevel(def) ? null : (rawLevel >= 1 ? Math.floor(rawLevel) : 1);
-    return { id, name: def?.name ?? id, grade: def?.grade ?? null, level };
+    return { id, name: def?.name ?? '알 수 없는 유물', grade: def?.grade ?? null, level };
   });
 
   const rawHats = Array.isArray(data.hats) ? data.hats.filter((x): x is string => typeof x === 'string') : [];
@@ -437,7 +435,7 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
     ? {
         id: typeof rawCooking.id === 'string' ? rawCooking.id : null,
         recipe: rawCooking.recipe,
-        name: recipeById(rawCooking.recipe)?.name ?? rawCooking.recipe,
+        name: recipeById(rawCooking.recipe)?.name ?? '알 수 없는 레시피',
         count: asNum(rawCooking.count),
         startedAt: typeof rawCooking.startedAt === 'string' ? rawCooking.startedAt : '',
       }
@@ -448,7 +446,7 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
     return [{
       id: typeof q.id === 'string' ? q.id : null,
       recipe: q.recipe,
-      name: recipeById(q.recipe)?.name ?? q.recipe,
+      name: recipeById(q.recipe)?.name ?? '알 수 없는 레시피',
       count: asNum(q.count),
     }];
   });
@@ -456,17 +454,17 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
   const parseSlot = (slot: unknown): { id: string; name: string; endsAt: string } | null => {
     const s = asRecord(slot);
     if (typeof s.id !== 'string' || typeof s.endsAt !== 'string') return null;
-    return { id: s.id, name: recipeById(s.id)?.name ?? s.id, endsAt: s.endsAt };
+    return { id: s.id, name: recipeById(s.id)?.name ?? '알 수 없는 레시피', endsAt: s.endsAt };
   };
   const bait2 = parseSlot(rawSlots.bait2);
 
   const recentBag = (Array.isArray(row.recent_bag) ? row.recent_bag : []).map(item => {
     const fish = fishById(item.fish_id);
-    const spot = item.spot ? spotById(item.spot as SpotId)?.name ?? item.spot : null;
+    const spot = item.spot ? spotNameOrFallback(item.spot) : null;
     return {
       uid: item.uid,
       fishId: item.fish_id,
-      name: fish?.name ?? item.fish_id,
+      name: fish?.name ?? fishNameOrFallback(item.fish_id),
       form: item.form,
       grade: fish?.rarity ?? null,
       size: typeof item.size === 'number' ? item.size : null,
@@ -480,7 +478,7 @@ export async function userState(db: Executor, uid: string): Promise<unknown> {
   const coupons = Array.isArray(data.coupons) ? data.coupons.filter((x): x is string => typeof x === 'string') : [];
   const bountyProgress = (Array.isArray(row.bounty_progress) ? row.bounty_progress : []).map(p => ({
     questId: p.quest_id,
-    zone: zoneById(p.zone as ZoneId)?.name ?? p.zone,
+    zone: zoneNameOrFallback(p.zone),
     progress: Number(p.progress),
     target: bountyById(p.quest_id)?.count ?? null,
     startedAt: p.started_at,

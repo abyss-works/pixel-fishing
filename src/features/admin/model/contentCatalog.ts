@@ -24,6 +24,12 @@ import { BOATS, WALK_BAG_CAP, boatNameOf } from '../../../game/content/boats';
 import { BOUNTIES, BOUNTY_PORT_ZONE, BOUNTY_ZONES, portOfZone } from '../../../game/content/bounties';
 import type { BountyDifficulty, BountyKind, BountyZone } from '../../../game/content/bounties';
 import {
+  hatLabelOrFallback,
+  namedNameOrFallback,
+  spotNameOrFallback,
+  zoneNameOrFallback,
+} from '../../../game/content/catalogLabels';
+import {
   AUTO_ENERGY_BOAT,
   COOK_KIND_RULES,
   COOK_STORAGE_CAP,
@@ -480,7 +486,7 @@ export interface ContentCatalog {
 
 export const CATALOG_ZONE_OPTIONS: readonly { id: ZoneId | 'all'; label: string }[] = [
   { id: 'all', label: '전체 구역' },
-  ...ZONE_IDS.map(id => ({ id, label: zoneById(id)?.name ?? id })),
+  ...ZONE_IDS.map(id => ({ id, label: zoneNameOrFallback(id) })),
 ];
 
 export const CATALOG_RARITY_OPTIONS: readonly { id: RarityId | 'all'; label: string }[] = [
@@ -669,9 +675,9 @@ export function buildContentCatalog(): ContentCatalog {
       rarityName: RARITY[f.rarity].name,
       rarityOrder: RARITY[f.rarity].order,
       spotId: f.spot,
-      spotName: spot?.name ?? f.spot,
+      spotName: spot?.name ?? spotNameOrFallback(f.spot),
       zoneId,
-      zoneName: zone?.name ?? zoneId,
+      zoneName: zone?.name ?? zoneNameOrFallback(zoneId),
       night: f.night === true,
       price: f.price,
       variantPrice,
@@ -693,8 +699,8 @@ export function buildContentCatalog(): ContentCatalog {
   });
 
   const namedItems: NamedCatalogItem[] = NAMED.map(n => {
-    const zones = n.zones.map(zid => ({ id: zid, name: zoneById(zid)?.name ?? zid }));
-    const spotName = n.spot ? (spotById(n.spot)?.name ?? n.spot) : null;
+    const zones = n.zones.map(zid => ({ id: zid, name: zoneNameOrFallback(zid) }));
+    const spotName = n.spot ? spotNameOrFallback(n.spot) : null;
     const zoneLabel = zones.map(z => z.name).join(' 및 ');
     const art = ARTIFACTS.find(a => a.namedId === n.id) ?? null;
     const quest = BOUNTIES.find(q => q.difficulty === 'named' && q.targetFish === n.id) ?? null;
@@ -761,9 +767,9 @@ export function buildContentCatalog(): ContentCatalog {
       gradeLabel: RARITY[a.grade].name,
       displayName: gradeName(a.name, RARITY[a.grade].name),
       zoneId: a.zone,
-      zoneName: zoneById(a.zone)?.name ?? a.zone,
+      zoneName: zoneNameOrFallback(a.zone),
       namedId: a.namedId,
-      namedName: namedNameMap.get(a.namedId) ?? a.namedId,
+      namedName: namedNameMap.get(a.namedId) ?? namedNameOrFallback(a.namedId),
       materialId: a.materialId,
       materialName: a.materialName,
       lore: a.lore,
@@ -779,9 +785,9 @@ export function buildContentCatalog(): ContentCatalog {
 
   const achievementItems: AchievementCatalogItem[] = ACHIEVEMENT_CATALOG.map(({ rule, target, def }) => {
     const zoneId = def.zone ?? (def.spot ? topZoneOfSpot(def.spot) ?? null : null);
-    const zoneName = zoneId ? (zoneById(zoneId)?.name ?? zoneId) : null;
-    const spotName = def.spot ? (spotById(def.spot)?.name ?? def.spot) : null;
-    const hatName = def.reward.kind === 'hat' ? (hatByIdMap.get(def.reward.hatId)?.name ?? def.reward.hatId) : null;
+    const zoneName = zoneId ? zoneNameOrFallback(zoneId) : null;
+    const spotName = def.spot ? spotNameOrFallback(def.spot) : null;
+    const hatName = def.reward.kind === 'hat' ? (hatByIdMap.get(def.reward.hatId)?.name ?? hatLabelOrFallback(def.reward.hatId)) : null;
     return {
       id: def.id,
       tab: def.tab,
@@ -803,7 +809,7 @@ export function buildContentCatalog(): ContentCatalog {
       hatName,
       rewardLabel: def.reward.kind === 'gold'
         ? `${def.reward.gold.toLocaleString('ko-KR')}G`
-        : `모자: ${hatName ?? def.reward.hatId}`,
+        : `모자: ${hatName ?? hatLabelOrFallback(def.reward.hatId)}`,
     };
   });
 
@@ -821,7 +827,7 @@ export function buildContentCatalog(): ContentCatalog {
         cumulativeLabel: formatBonusDelta(series.bonusKind, acc),
       };
     });
-    const zoneName = series.zone ? (zoneById(series.zone)?.name ?? series.zone) : null;
+    const zoneName = series.zone ? zoneNameOrFallback(series.zone) : null;
     const metricSummary = formatMetricSummary(series.metric, zoneName);
     return {
       id: series.id,
@@ -950,9 +956,9 @@ export function buildContentCatalog(): ContentCatalog {
       id: s.id,
       name: s.name,
       zoneId,
-      zoneName: z?.name ?? zoneId,
+      zoneName: z?.name ?? zoneNameOrFallback(zoneId),
       topZoneId: topId,
-      topZoneName: zoneById(topId)?.name ?? topId,
+      topZoneName: zoneNameOrFallback(topId),
       boatTier: s.boatTier,
       boatName: boatNameOf(s.boatTier, '배 불필요'),
       powerReq,
@@ -984,7 +990,7 @@ export function buildContentCatalog(): ContentCatalog {
       name: z.name,
       shortName: z.shortName,
       parentId: z.parent ?? null,
-      parentName: z.parent ? (zoneById(z.parent)?.name ?? z.parent) : null,
+      parentName: z.parent ? zoneNameOrFallback(z.parent) : null,
       topZoneId: topId,
       topZoneName: topZone.name,
       isTopLevel,
@@ -1018,18 +1024,18 @@ export function buildContentCatalog(): ContentCatalog {
       regionLabel: region === 'village' ? '마을' : '대양',
       hasSaleFacility: SALE_BASES[id],
       bountyZoneId,
-      bountyZoneName: bountyZoneId ? (zoneById(bountyZoneId)?.name ?? bountyZoneId) : null,
+      bountyZoneName: bountyZoneId ? zoneNameOrFallback(bountyZoneId) : null,
     };
   });
 
   const bountyItems: BountyCatalogItem[] = BOUNTIES.map(q => {
     const port = portOfZone(q.zone);
     const gradeLabel = q.grade ? RARITY[q.grade].name : null;
-    const targetFishName = q.targetFish ? (namedNameMap.get(q.targetFish) ?? q.targetFish) : null;
+    const targetFishName = q.targetFish ? (namedNameMap.get(q.targetFish) ?? namedNameOrFallback(q.targetFish)) : null;
     return {
       id: q.id,
       zoneId: q.zone,
-      zoneName: zoneById(q.zone)?.name ?? q.zone,
+      zoneName: zoneNameOrFallback(q.zone),
       portName: port ? BASE_NAMES[port] : null,
       difficulty: q.difficulty,
       difficultyLabel: DIFFICULTY_LABELS[q.difficulty],

@@ -13,6 +13,7 @@ import Inset from '../../../ui/Inset';
 import Note from '../../../ui/Note';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import TabBar from '../../../ui/TabBar';
 import { cx } from '../../../ui/cx';
 import { fmtNum } from '../../../ui/format';
@@ -59,7 +60,9 @@ function DayBoardRow({ row }: { row: EventDrawDayBoardRowView }) {
       <span className={cx('pf-accent text-center', row.rank === 1 ? 'text-gold' : 'text-text-dim')}>
         {row.rank}위
       </span>
-      <PersonSprite look={row.look} scale={2} ariaLabel={`${row.rank}위 ${row.nickname}`} />
+      <SpriteSlot size="rankAvatar">
+        <PersonSprite look={row.look} scale={2} ariaLabel={`${row.rank}위 ${row.nickname}`} />
+      </SpriteSlot>
       <span className="min-w-0 flex flex-col gap-0.5">
         <span className="inline-flex items-center gap-1.5 min-w-0">
           <span className={cx('truncate text-sm font-bold', row.me ? 'text-accent' : 'text-text')}>
@@ -82,7 +85,9 @@ function DayBoardMyRow({ my }: { my: EventDrawDayBoardMyView }) {
   return (
     <div className="grid grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-1.5 text-xs bg-accent/10 -mx-2.5 px-2.5">
       <span className="pf-accent text-center text-text-dim">{my.rank}위</span>
-      <span className="w-8" aria-hidden="true" />
+      <SpriteSlot size="rankAvatar" fallback={false}>
+        <span aria-hidden="true" />
+      </SpriteSlot>
       <span className="min-w-0 flex flex-col gap-0.5">
         <span className="inline-flex items-center gap-1.5 min-w-0">
           <span className="truncate text-sm font-bold text-accent">{my.nickname}</span>

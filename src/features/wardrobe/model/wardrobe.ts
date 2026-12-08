@@ -1,8 +1,14 @@
 import {
-  BOAT_SKINS, COSTUMES, DEFAULT_LOOK, HATS, LEGACY_SNOWMAN_ITEMS, LOOK_PRESETS, OUTFITS,
+  BOAT_SKINS, COSTUMES, DEFAULT_LOOK, HATS, LOOK_PRESETS, OUTFITS,
   boatSkinById, costumeById, hatById, isAchievementHat, isEventHat, outfitById,
 } from '../../../game/content/wardrobe';
 import type { BoatSkin, Costume, Hat, HatSource, Look, Outfit } from '../../../game/content/wardrobe';
+import {
+  boatSkinLabelOrFallback,
+  costumeLabelOrFallback,
+  hatLabelOrFallback,
+  outfitLabelOrFallback,
+} from '../../../game/content/catalogLabels';
 import { boatNameOf } from '../../../game/content/boats';
 import { achievementForHatId, namedSpoilerPlace } from '../../../game/content/achievements';
 import { achievementProgress } from '../../../game/rules/achievements';
@@ -31,14 +37,60 @@ export interface HatDisplayInfo {
   look: Look | null;
 }
 
-/** 모자 id를 이름과 머리 미리보기용 외형으로 풀어낸다. 미등록 id는 외형이 null이다 */
+/** 모자 id를 이름과 머리 미리보기용 외형으로 풀어낸다. 미등록·은퇴 id는 외형이 null이며 안전 한글 이름을 돌려준다 */
 export function resolveHatDisplay(id: string): HatDisplayInfo {
   const hat = hatById(id);
-  // 카탈로그에서 은퇴한 눈사람 세트는 과거 우편·기록에서 이름만 유지한다
   return {
     id,
-    name: hat?.name ?? LEGACY_SNOWMAN_ITEMS[id]?.name ?? id,
+    name: hatLabelOrFallback(id),
     look: hat ? { ...DEFAULT_LOOK, hat: hat.id } : null,
+  };
+}
+
+export interface OutfitDisplayInfo {
+  id: string;
+  name: string;
+  look: Look | null;
+}
+
+/** 의상 id를 안전 한글 이름과 미리보기 외형으로 풀어낸다. 미등록·은퇴 id는 외형이 null이다 */
+export function resolveOutfitDisplay(id: string): OutfitDisplayInfo {
+  const outfit = outfitById(id);
+  return {
+    id,
+    name: outfitLabelOrFallback(id),
+    look: outfit ? { ...DEFAULT_LOOK, outfit: outfit.id } : null,
+  };
+}
+
+export interface CostumeDisplayInfo {
+  id: string;
+  name: string;
+  look: Look | null;
+}
+
+/** 코스튬 id를 안전 한글 이름과 미리보기 외형으로 풀어낸다. 미등록 id는 외형이 null이다 */
+export function resolveCostumeDisplay(id: string): CostumeDisplayInfo {
+  const costume = costumeById(id);
+  return {
+    id,
+    name: costumeLabelOrFallback(id),
+    look: costume ? { ...DEFAULT_LOOK, costume: costume.id } : null,
+  };
+}
+
+export interface BoatSkinDisplayInfo {
+  id: string;
+  name: string;
+  registered: boolean;
+}
+
+/** 배 스킨 id를 안전 한글 이름과 카탈로그 등록 여부로 풀어낸다 */
+export function resolveBoatSkinDisplay(id: string): BoatSkinDisplayInfo {
+  return {
+    id,
+    name: boatSkinLabelOrFallback(id),
+    registered: boatSkinById(id) !== undefined,
   };
 }
 
@@ -108,9 +160,9 @@ export function outfitDetail(
   };
 }
 
-/** 코스튬 id의 표시 이름 — 은퇴한 눈사람 세트 id는 과거 기록용 이름으로 푼다 */
+/** 코스튬 id의 안전 한글 표시 이름 */
 export function costumeName(id: string): string {
-  return costumeById(id)?.name ?? LEGACY_SNOWMAN_ITEMS[id]?.name ?? id;
+  return costumeLabelOrFallback(id);
 }
 
 /** 옷 탭 코스튬 카탈로그 전체 */
@@ -151,9 +203,9 @@ export function visibleBoatSkins(game: Pick<GameState, 'boatSkins'>): readonly B
   return BOAT_SKINS.filter(s => !s.hiddenWhenLocked || game.boatSkins.includes(s.id));
 }
 
-/** 배 스킨 id의 표시 이름 — null이면 원래 배 모습, 등록 id는 이름, 모르는 id는 id 그대로 */
+/** 배 스킨 id의 표시 이름 — null이면 원래 배 모습, 그 외는 안전 한글 이름을 돌려준다 */
 export function boatSkinName(id: string | null): string {
-  return id === null ? '원래 배 모습' : (boatSkinById(id)?.name ?? id);
+  return id === null ? '원래 배 모습' : boatSkinLabelOrFallback(id);
 }
 
 /** 옷장 미리보기 보조 줄에 표시할 현재 배 이름 */

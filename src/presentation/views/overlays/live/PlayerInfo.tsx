@@ -28,6 +28,7 @@ import PersonSprite from '../../../ui/PersonSprite';
 import ProgressCount from '../../../ui/ProgressCount';
 import ProgressMeter from '../../../ui/ProgressMeter';
 import { SCROLL_Y } from '../../../ui/scrollArea';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import Subheading from '../../../ui/Subheading';
 import TabBar from '../../../ui/TabBar';
 import Tip, { TipCard, TipList } from '../../../ui/Tip';
@@ -221,13 +222,20 @@ function ProfileDetail({ name, view, actions, subtab, onSubtabChange }: {
       {/* 상단 기본 정보: 캐릭터 · 닉네임 · 위치 · 주요 스탯 · 관계 동작 */}
       <Inset className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          {look ? (
-            <Inset tone="light" borderless className="shrink-0 w-11 h-12 flex items-center justify-center">
-              <PersonSprite look={look} scale={2} />
-            </Inset>
-          ) : boat.tier > 0 ? (
-            <BoatSprite tier={boat.tier} preset="row" />
-          ) : null}
+          <Inset tone="light" borderless className="shrink-0">
+            <SpriteSlot
+              size="profileAvatar"
+              fallback={!look && boat.tier === 0}
+              fallbackGlyph="people"
+              fallbackSize={16}
+            >
+              {look ? (
+                <PersonSprite look={look} scale={2} />
+              ) : boat.tier > 0 ? (
+                <BoatSprite tier={boat.tier} preset="thumb" />
+              ) : null}
+            </SpriteSlot>
+          </Inset>
           <div className="flex flex-col gap-1 min-w-0">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
               {online && <span className="size-2 shrink-0 bg-accent" role="img" aria-label="접속 중" />}
@@ -441,7 +449,9 @@ function CollectiblesSubtab({ collectibles }: { collectibles: ProfileView['colle
                         />
                       )}
                     >
-                      <ItemSprite kind="artifact" id={s.id} preset="row" className="shrink-0" />
+                      <SpriteSlot size="sm">
+                        <ItemSprite kind="artifact" id={s.id} preset="row" />
+                      </SpriteSlot>
                       <span className="flex flex-col min-w-0">
                         <span className="break-keep break-words">{s.name}</span>
                         {s.level !== null && <span className="pf-accent text-2xs text-text-dim">Lv.{s.level}</span>}
@@ -499,7 +509,9 @@ function CollectiblesSubtab({ collectibles }: { collectibles: ProfileView['colle
                     />
                   )}
                 >
-                  <PersonSprite headOnly look={h.look} scale={2} className="shrink-0" />
+                  <SpriteSlot size="chip">
+                    <PersonSprite headOnly look={h.look} scale={2} />
+                  </SpriteSlot>
                   <span className="flex flex-col min-w-0">
                     <span className={cx('break-keep break-words', h.owned ? 'text-text font-medium' : 'text-text-dim')}>{h.name}</span>
                     <span className={cx('text-2xs', h.owned ? 'text-accent' : 'text-text-dim')}>{h.owned ? '보유' : '미보유'}</span>

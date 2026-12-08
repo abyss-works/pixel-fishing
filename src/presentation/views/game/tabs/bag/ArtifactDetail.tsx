@@ -18,6 +18,7 @@ import KeyValueRow from '../../../../ui/KeyValueRow';
 import LoreParagraph from '../../../../ui/LoreParagraph';
 import Modal from '../../../../ui/Modal';
 import PageTitle from '../../../../ui/PageTitle';
+import SpriteSlot from '../../../../ui/SpriteSlot';
 import Subheading from '../../../../ui/Subheading';
 import Tip, { TipBullets } from '../../../../ui/Tip';
 import { splitTipLines } from '../../../../ui/tipText';
@@ -65,8 +66,10 @@ export default function ArtifactDetail({ artifact, game, dispatch, setToast, onC
     <Modal layer="app" onClose={onClose}
            header={
              <header className="mb-3 flex items-center gap-3 border-b border-line pb-2 pr-8">
-               <ItemSprite kind="artifact" id={artifact.id} preset="hero"
-                           className={cx('shrink-0', unowned && 'grayscale brightness-75')} />
+               <SpriteSlot size="hero">
+                 <ItemSprite kind="artifact" id={artifact.id} preset="hero"
+                             className={cx(unowned && 'grayscale brightness-75')} />
+               </SpriteSlot>
                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 min-w-0">
                  <PageTitle className="min-w-0">
                    <GradeName name={artifact.name} grade={artifact.grade} />

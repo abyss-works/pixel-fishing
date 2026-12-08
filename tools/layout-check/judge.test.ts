@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  expectedTier, findOverlaps, formatReport, judgeCase, observedTier, parseTierClass, rectsOverlap, summarize,
+  expectedTier, findOverlaps, formatFixtureReport, formatReport, judgeCase, judgeFixtureCase,
+  observedTier, parseTierClass, rectsOverlap, summarize, summarizeFixtures,
 } from './judge';
-import type { Measure, Rect } from './judge';
+import type { FixtureMeasure, Measure, Rect } from './judge';
 
 const BOUNDS = { tight: 640, wide: 772 };
 const r = (x: number, y: number, width: number, height: number): Rect => ({ x, y, width, height });
@@ -132,5 +133,61 @@ describe('formatReport', () => {
     expect(text).toContain('1156');
     expect(text).toContain('위반 1건');
     expect(text).toContain('폭 1156 / 최장 / 뷰포트 안');
+  });
+});
+
+const goodFixture = (): FixtureMeasure => ({
+  label: '모바일 픽스처',
+  viewportWidth: 360,
+  expectWrapped: true,
+  docScrollWidth: 360,
+  docClientWidth: 360,
+  lists: [
+    {
+      rect: r(12, 60, 336, 62),
+      scrollWidth: 336,
+      clientWidth: 336,
+      chips: [
+        { kind: 'gold', text: '50,000G', rect: r(12, 60, 90, 28), protrudingChildren: [] },
+        { kind: 'hat', text: '강태공 모자', rect: r(108, 60, 110, 28), protrudingChildren: [] },
+        { kind: 'costume', text: '강태공 세트', rect: r(12, 94, 110, 28), protrudingChildren: [] },
+      ],
+    },
+  ],
+  fishCards: [
+    { state: 'discovered', rect: r(12, 140, 106, 96), scrollWidth: 106, clientWidth: 106, canvas: r(40, 148, 48, 24), protrudingChildren: [] },
+    { state: 'undiscovered', rect: r(126, 140, 106, 96), scrollWidth: 106, clientWidth: 106, canvas: r(154, 148, 48, 24), protrudingChildren: [] },
+  ],
+  visibleText: '50,000G 강태공 모자 강태공 세트 알 수 없는 모자 ??? 미확인',
+});
+
+describe('judgeFixtureCase', () => {
+  it('높이 28px 일치·돌출 없음·넘침 없음·슬러그 없음이면 모두 통과한다', () => {
+    const res = judgeFixtureCase(goodFixture());
+    expect(res.lineCount).toBe(2);
+    expect(Object.values(res.checks).every(c => c.ok)).toBe(true);
+    expect(summarizeFixtures([res]).violations).toBe(0);
+    expect(formatFixtureReport([res])).toContain('픽스처 위반 0건');
+  });
+
+  it('같은 줄 내 보상 칩 높이 편차나 28px 불일치를 위반으로 잡는다', () => {
+    const m = goodFixture();
+    m.lists[0].chips[1].rect = r(108, 60, 110, 44);
+    const res = judgeFixtureCase(m);
+    expect(res.checks.chipHeight.ok).toBe(false);
+    expect(res.checks.chipHeight.detail).toContain('높이 편차');
+  });
+
+  it('자식 돌출, 목록 경계 이탈, 가로 넘침, kebab-case 슬러그 노출을 각각 위반으로 잡는다', () => {
+    const m = goodFixture();
+    m.docScrollWidth = 390;
+    m.lists[0].chips[0].protrudingChildren = [{ tag: 'CANVAS', rect: r(12, 55, 32, 44) }];
+    m.visibleText = '강태공 모자 event-hat-angler-champion';
+    const res = judgeFixtureCase(m);
+    expect(res.checks.protrusion.ok).toBe(false);
+    expect(res.checks.overflow.ok).toBe(false);
+    expect(res.checks.slugLeak.ok).toBe(false);
+    expect(res.checks.slugLeak.detail).toContain('event-hat-angler-champion');
+    expect(summarizeFixtures([res]).violations).toBe(3);
   });
 });

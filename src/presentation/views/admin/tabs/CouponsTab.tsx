@@ -7,11 +7,10 @@ import CheckToggle from '../../../ui/CheckToggle';
 import DataTable from '../../../ui/DataTable';
 import EmptyState from '../../../ui/EmptyState';
 import Field from '../../../ui/Field';
-import { fmtGold } from '../../../ui/format';
-import ItemBadge from '../../../ui/ItemBadge';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
+import RewardChip, { RewardChipList, type RewardSpec } from '../../../ui/RewardChip';
 import SelectList from '../../../ui/SelectList';
 import Skeleton from '../../../ui/Skeleton';
 import TextInput from '../../../ui/TextInput';
@@ -23,7 +22,7 @@ import {
   buildCouponRequest,
   couponScopeText,
   couponStatusOf,
-  findStackableItem,
+  itemNameOrFallback,
   nextCouponBoundaryMs,
   removeMailAttachment,
   searchAttachableItems,
@@ -380,7 +379,7 @@ export default function CouponsTab() {
                 renderItem={item => (
                   <span className="flex items-center gap-2 min-w-0">
                     <Badge size="2xs">{STACKABLE_ITEM_KIND_LABEL[item.kind]}</Badge>
-                    <ItemBadge id={item.id} />
+                    <RewardChip spec={{ kind: 'item', id: item.id }} />
                     <span className="text-2xs text-text-dim truncate">{item.id}</span>
                   </span>
                 )}
@@ -393,11 +392,12 @@ export default function CouponsTab() {
               <div className="flex flex-wrap gap-1.5" aria-label="첨부된 품목">
                 {items.map(att => (
                   <span key={att.id} className="inline-flex items-center gap-1">
-                    <ItemBadge id={att.id} qty={att.qty} />
+                    <RewardChip spec={{ kind: 'item', id: att.id, qty: att.qty }} />
                     <Button
                       size="sm"
+                      className="shrink-0"
                       onClick={() => removeItem(att.id)}
-                      aria-label={`${findStackableItem(att.id)?.name ?? att.id} 첨부 빼기`}
+                      aria-label={`${itemNameOrFallback(att.id)} 첨부 빼기`}
                     >
                       삭제
                     </Button>
@@ -490,6 +490,10 @@ export default function CouponsTab() {
                 const status = couponStatusOf(c, now);
                 const rowBusy = busyCodes.has(c.code);
                 const rowLockedByForm = savingForm && editingCode === c.code;
+                const couponRewards: RewardSpec[] = [
+                  ...(c.gold > 0 ? [{ kind: 'gold' as const, amount: c.gold }] : []),
+                  ...c.items.map(att => ({ kind: 'item' as const, id: att.id, qty: att.qty })),
+                ];
                 return (
                   <tr key={c.code}>
                     <td className="align-top">
@@ -500,15 +504,11 @@ export default function CouponsTab() {
                       <div className="mt-1 text-text-dim break-words">{c.description}</div>
                     </td>
                     <td className="align-top text-xs min-w-[140px]">
-                      <div className="flex flex-col gap-1">
-                        {c.gold > 0 && <div>{fmtGold(c.gold)}</div>}
-                        {c.items.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {c.items.map(att => <ItemBadge key={att.id} id={att.id} qty={att.qty} />)}
-                          </div>
-                        )}
-                        {c.gold === 0 && c.items.length === 0 && <span className="text-text-dim">-</span>}
-                      </div>
+                      {couponRewards.length > 0 ? (
+                        <RewardChipList items={couponRewards} gap="gap-1" />
+                      ) : (
+                        <span className="text-text-dim">-</span>
+                      )}
                     </td>
                     <td className="align-top text-xs whitespace-nowrap">
                       <div className="text-text">

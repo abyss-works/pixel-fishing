@@ -133,7 +133,7 @@ export function selectProgressionDashboard(
             const next = BOATS.find(boat => boat.tier === row.nextTier);
             return {
               nextTier: row.nextTier,
-              name: next?.name ?? `T${row.nextTier}`,
+              name: next?.name ?? `${row.nextTier}단계 배`,
               fameReq: next?.fameReq ?? 0,
               count: row.count,
             };
@@ -186,7 +186,7 @@ export function selectProgressionDashboard(
       .sort((a, b) => a[0] - b[0])
       .map(([nextTier, count]) => {
         const next = BOATS.find(boat => boat.tier === nextTier);
-        return { nextTier, name: next?.name ?? `T${nextTier}`, fameReq: next?.fameReq ?? 0, count };
+        return { nextTier, name: next?.name ?? `${nextTier}단계 배`, fameReq: next?.fameReq ?? 0, count };
       }),
   };
 

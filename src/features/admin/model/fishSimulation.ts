@@ -8,7 +8,8 @@ import { JUDGMENT_MULT } from '../../../game/rules/balance';
 import { idleDialsOf } from '../../../game/rules/power';
 import { goldPerCatchDay, spotAxisHourlyGold } from '../../../game/rules/balanceEv';
 import type { Spot } from '../../../game/content/spots';
-import { ZONE_IDS, topZoneOfSpot, zoneById } from '../../../game/content/zones';
+import { zoneShortNameOrFallback } from '../../../game/content/catalogLabels';
+import { ZONE_IDS, topZoneOfSpot } from '../../../game/content/zones';
 
 export interface SimOverrides {
   /** 수역별 희귀, 영웅, 전설 가중치 오버라이드, 일반은 입력이 아니라 나머지로 계산한다 */
@@ -92,7 +93,7 @@ export type SpotRarityFilter = 'all' | RarityId;
 /** 구역 필터 선택지 */
 export const SPOT_ZONE_OPTIONS: readonly { id: string; label: string }[] = [
   { id: 'all', label: '전체 구역' },
-  ...ZONE_IDS.map(id => ({ id, label: zoneById(id)?.shortName ?? id })),
+  ...ZONE_IDS.map(id => ({ id, label: zoneShortNameOrFallback(id) })),
 ];
 
 /** 등급 필터 선택지 */

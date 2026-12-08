@@ -102,6 +102,8 @@ describe('의뢰 이름 — 토스트·안내에 쓰는 사람이 읽는 이름'
     expect(questLabel(bountyById('pacific-hard-legendary')!)).toBe('태평양 어려움 의뢰');
     const named = BOUNTIES.find(q => q.difficulty === 'named' && q.zone === 'madagascar')!;
     expect(questLabel(named)).toBe('마다가스카르 네임드 토벌');
+    expect(questLabel({ zone: 'unknown-zone' as never, difficulty: 'easy' })).toBe('알 수 없는 구역 쉬움 의뢰');
+    expect(selectNamedBountyCardData(newState(), { ...named, zone: 'unknown-zone' as never }, 0).zoneName).toBe('알 수 없는 구역');
   });
 });
 

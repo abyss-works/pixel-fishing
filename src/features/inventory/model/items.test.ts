@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARTIFACTS } from '../../../game/content/artifacts';
 import { ENERGY_DESCRIPTIONS, ENERGY_ITEM_IDS } from '../../../game/content/cooking';
-import { resolveItemDetail, resolveItemDisplay } from './items';
+import { formatItemQtyText, itemNameOrFallback, resolveItemDetail, resolveItemDisplay } from './items';
 
 describe('스택 아이템 표시 및 상세 모델', () => {
   it('교환 재료 8종은 전용 material 스프라이트 종류와 설명을 돌려준다', () => {
@@ -53,5 +53,14 @@ describe('스택 아이템 표시 및 상세 모델', () => {
       spriteKind: 'material',
       note: '수배판 유물 탭에서 유물과 교환할 때 써요.',
     });
+  });
+
+  it('formatItemQtyText와 itemNameOrFallback은 미등록 id를 영문 대신 한글 기본명으로 표시한다', () => {
+    expect(itemNameOrFallback('luck-small')).toBe('작은 바다 영약');
+    expect(itemNameOrFallback('__retired-slug-sentinel__')).toBe('알 수 없는 아이템');
+    expect(formatItemQtyText('luck-small', 2)).toBe('작은 바다 영약 2개');
+    const fallbackText = formatItemQtyText('__retired-slug-sentinel__', 3);
+    expect(fallbackText).toBe('알 수 없는 아이템 3개');
+    expect(fallbackText).not.toContain('__retired-slug-sentinel__');
   });
 });

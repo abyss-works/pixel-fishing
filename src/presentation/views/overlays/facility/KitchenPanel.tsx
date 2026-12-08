@@ -16,6 +16,7 @@ import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
 import ProgressCount from '../../../ui/ProgressCount';
 import { SCROLL_Y_ROWS } from '../../../ui/scrollArea';
+import SpriteSlot from '../../../ui/SpriteSlot';
 import TabBar from '../../../ui/TabBar';
 import Tip, { TipBullets } from '../../../ui/Tip';
 import { fmtMinutes } from '../../../ui/format';
@@ -52,7 +53,7 @@ export default function KitchenPanel({ game, busy, act, setToast, onClose }: {
           {status.cooking ? (
             <>
               <span><span className="text-text-dim">조리 중</span>{' '}
-                <span className="inline-flex align-middle"><ItemSprite kind={status.cooking.recipe.kind} id={status.cooking.recipe.id} preset="row" /></span>{' '}<GradeName name={status.cooking.title.name} grade={status.cooking.title.grade} />{' '}
+                <SpriteSlot size="sm" className="align-middle"><ItemSprite kind={status.cooking.recipe.kind} id={status.cooking.recipe.id} preset="row" /></SpriteSlot>{' '}<GradeName name={status.cooking.title.name} grade={status.cooking.title.grade} />{' '}
                 <ProgressCount current={status.cooking.completed} target={status.cooking.count} tight /></span>
               <span className="text-text-dim">다음 완성 <span className="pf-accent text-text">{fmtMinutes(status.cooking.nextInMin)}</span></span>
             </>
@@ -85,7 +86,9 @@ export default function KitchenPanel({ game, busy, act, setToast, onClose }: {
                     <Badge tone={item.isCurrent ? 'gold' : 'dim'} size="2xs">
                       {item.isCurrent ? '조리 중' : `대기 ${idx}`}
                     </Badge>
-                    <ItemSprite kind={item.recipe.kind} id={item.recipe.id} preset="row" className="shrink-0" />
+                    <SpriteSlot size="sm">
+                      <ItemSprite kind={item.recipe.kind} id={item.recipe.id} preset="row" />
+                    </SpriteSlot>
                     <span className="truncate"><GradeName name={item.title.name} grade={item.title.grade} /></span>
                   </span>
                   <span className="flex items-center gap-3 shrink-0 ml-auto">

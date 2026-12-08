@@ -9,7 +9,7 @@ import { fmtGold, fmtNum } from '../../../ui/format';
 import { AdminCard, AdminSplit, AdminTableWrap, TabState } from '../layout';
 import type { AdminViewMode } from '../viewMode';
 
-const spotName = (id: string | null) => (id === null ? '기록 없음' : SPOTS.find(s => s.id === id)?.name ?? id);
+const spotName = (id: string | null) => (id === null ? '기록 없음' : SPOTS.find(s => s.id === id)?.name ?? '알 수 없는 수역');
 const gold = (v: number | null) => (v === null ? '--' : fmtGold(v));
 const pct = (v: number | null) => (v === null ? '--' : `${v}%`);
 

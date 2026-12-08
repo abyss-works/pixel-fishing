@@ -11,6 +11,7 @@ import Inset from '../../../ui/Inset';
 import PersonSprite from '../../../ui/PersonSprite';
 import PixelIcon from '../../../ui/PixelIcon';
 import SlotGauge from '../../../ui/SlotGauge';
+import SpriteSlot from '../../../ui/SpriteSlot';
 
 export type TutorialVisualKind =
   | 'village-move' | 'village-cast' | 'village-idle' | 'village-home'
@@ -120,12 +121,16 @@ export default function TutorialCardVisual({ kind, dailyCap = 1, resetText = '',
       return (
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           <Inset border="gold" className="px-3 py-2 flex items-center gap-2 text-xs text-text">
-            <PixelIcon glyph="coin" size={16} className="text-gold" />
+            <SpriteSlot size="md">
+              <PixelIcon glyph="coin" size={16} className="text-gold" />
+            </SpriteSlot>
             <span>궤짝 판매</span>
             <span className="pf-accent text-gold">+G</span>
           </Inset>
           <Inset border="accent" className="px-3 py-2 flex items-center gap-2 text-xs text-text">
-            <GearSprite kind="rod" preset="row" />
+            <SpriteSlot size="md">
+              <GearSprite kind="rod" preset="thumb" />
+            </SpriteSlot>
             <span>작업대 강화</span>
             <span className="pf-accent text-accent">+파워</span>
           </Inset>
