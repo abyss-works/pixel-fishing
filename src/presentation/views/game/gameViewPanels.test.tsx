@@ -484,6 +484,16 @@ describe('GameView 패널 초기화', () => {
           active: false,
           config: {},
         },
+        {
+          id: 'ev-draw-ended',
+          kind: 'draw',
+          title: '천하제일 행운왕',
+          description: '종료된 행운왕',
+          startsAt: '2026-12-01T00:00:00.000Z',
+          endsAt: '2026-12-07T12:00:00.000Z',
+          active: false,
+          config: {},
+        },
       ],
       trioById: {
         'ev-trio-ended': {
@@ -513,11 +523,29 @@ describe('GameView 패널 초기화', () => {
           participantCount: 10,
           top: [],
           resultReady: true,
+          canReveal: false,
+          reveal: null,
+        },
+      },
+      drawById: {
+        'ev-draw-ended': {
+          eventId: 'ev-draw-ended',
+          totalScore: 486,
+          attendedDays: 5,
+          days: [],
+          rank: 1,
+          tieCount: 2,
+          top: [
+            { rank: 1, userId: 'u1', nickname: '테스터', score: 486, me: true },
+            { rank: 1, userId: 'u2', nickname: '동점자', score: 486, me: false },
+          ],
+          won: false,
+          myDrawReward: null,
+          resultReady: true,
           canReveal: true,
           reveal: null,
         },
       },
-      drawById: {},
       eventDex: { counts: {}, appearances: {} },
     };
 
