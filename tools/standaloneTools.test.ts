@@ -4,13 +4,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { auditFile } from './check-html-mockup.mjs';
-import { classifyPrRisk, mapRelevantSpecs } from './pr-gate.mjs';
+import { auditFile, auditHtmlSource } from './check-html-mockup.mjs';
+import {
+  buildDebiasedPrompt,
+  classifyPrRisk,
+  mapRelevantSpecs,
+  REVIEW_OUTPUT_JSON_SCHEMA,
+} from './pr-gate.mjs';
 import {
   checkProdKustomizationAndSentry,
   checkVersionParity,
   runReleasePrecheck,
 } from './release-precheck.mjs';
+import { inspectSource } from './ui-fast-guard.mjs';
 import { buildCommands, parseArgs as parseWorktreeArgs } from './worktree-open.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
@@ -308,12 +314,14 @@ describe('pr-gate.mjs', () => {
         'tools/changelog.mjs',
         'changelog/0.22.7.mjs',
         'tools/standaloneTools.test.ts',
+        'tools/ui-fast-guard.mjs',
+        'tools/ui-slop-scanner.mjs',
       ],
       additions: 10,
       deletions: 2,
     });
     expect(redRes.tier).toBe(2);
-    expect(redRes.zoneCounts.red).toBe(4);
+    expect(redRes.zoneCounts.red).toBe(6);
 
     const yellowRes = classifyPrRisk({
       baseRef: 'dev',
@@ -332,6 +340,112 @@ describe('pr-gate.mjs', () => {
     });
     expect(greenRes.tier).toBe(0);
     expect(greenRes.zoneCounts.green).toBe(1);
+  });
+
+  it('keeps uiGuardTestFiles (including ui-slop-baseline.json) in Tier 1 and loads DESIGN.md/UI-UX.md with ui-slop review axis', () => {
+    const uiGuardRes = classifyPrRisk({
+      baseRef: 'dev',
+      files: [
+        'src/presentation/ui/uiGuard.test.ts',
+        'src/presentation/ui/motionGuard.test.ts',
+        'tools/ui-slop-baseline.json',
+      ],
+      additions: 20,
+      deletions: 5,
+    });
+    expect(uiGuardRes.tier).toBe(1);
+    expect(uiGuardRes.reviewCount).toBe(1);
+    expect(uiGuardRes.humanApprovalRequired).toBe(false);
+    expect(uiGuardRes.zoneCounts.red).toBe(0);
+    expect(uiGuardRes.zoneCounts.green).toBe(3);
+
+    const mapped = mapRelevantSpecs(['src/presentation/views/game/Hud.tsx'], { rootDir: REPO_ROOT });
+    expect(mapped).toContain('docs/principles/DESIGN.md');
+    expect(mapped).toContain('docs/principles/UI-UX.md');
+    expect(mapped).toContain('docs/specs/ui-system.md');
+
+    const schema = JSON.parse(REVIEW_OUTPUT_JSON_SCHEMA);
+    expect(schema.properties.findings.items.properties.category.enum).toContain('ui-slop');
+
+    const prompt = buildDebiasedPrompt({
+      files: ['src/presentation/views/game/Hud.tsx'],
+      diffText: '+<Note>설명</Note>',
+    });
+    expect(prompt).toContain('ui-slop');
+    expect(prompt).toContain('(f) UI anti-slop');
+    expect(prompt).toContain('internal issue keys');
+    expect(prompt).toContain('private repository names');
+  });
+});
+
+describe('ui-fast-guard.mjs: structural UI slop ratchet', () => {
+  const testFile = 'src/presentation/views/demo/SampleModal.tsx';
+
+  it('passes at baseline, blocks new text-2xs/text-[10px]/<Note>, and allows // ui-note-ok: irreversible', () => {
+    const baseline = {
+      [testFile]: { sub12Arbitrary: 0, text2xs: 1, noteUsage: 0 },
+    };
+
+    const atBaseline = inspectSource(
+      testFile,
+      'export const A = () => <div className="text-2xs">기존</div>;',
+      { slopBaseline: baseline },
+    );
+    expect(atBaseline.filter((v) => v.rule.startsWith('slop-'))).toEqual([]);
+
+    const extraText2xs = inspectSource(
+      testFile,
+      'export const A = () => <div className="text-2xs"><span className="text-2xs">신규</span></div>;',
+      { slopBaseline: baseline },
+    );
+    expect(extraText2xs.some((v) => v.rule === 'slop-text-2xs')).toBe(true);
+
+    const sub12 = inspectSource(
+      testFile,
+      'export const A = () => <span className="text-[10px]">초소형</span>;',
+      { slopBaseline: {} },
+    );
+    expect(sub12.some((v) => v.rule === 'slop-sub12-arbitrary')).toBe(true);
+
+    const sub12SmallAndDecimal = inspectSource(
+      testFile,
+      'export const A = () => <span className="text-[8px] text-[10.5px] text-[11.5px]">미세</span>;',
+      { slopBaseline: {} },
+    );
+    expect(sub12SmallAndDecimal.some((v) => v.rule === 'slop-sub12-arbitrary')).toBe(true);
+
+    const templateLiteralSlop = inspectSource(
+      testFile,
+      [
+        'export const A = ({ foo, ok }: { foo: string; ok: boolean }) => (',
+        '  <div className={`text-2xs ${foo}`}>',
+        '    <span className={`text-[10px] ${ok ? `text-2xs` : ""}`} />',
+        '  </div>',
+        ');',
+      ].join('\n'),
+      { slopBaseline: {} },
+    );
+    expect(templateLiteralSlop.some((v) => v.rule === 'slop-text-2xs')).toBe(true);
+    expect(templateLiteralSlop.some((v) => v.rule === 'slop-sub12-arbitrary')).toBe(true);
+
+    const unexemptNote = inspectSource(
+      testFile,
+      'export const A = () => <Note>장황한 설명문</Note>;',
+      { slopBaseline: {} },
+    );
+    expect(unexemptNote.some((v) => v.rule === 'slop-note-usage')).toBe(true);
+
+    const exemptNote = inspectSource(
+      testFile,
+      [
+        'export const A = () => (',
+        '  // ui-note-ok: irreversible',
+        '  <Note>되돌릴 수 없어요.</Note>',
+        ');',
+      ].join('\n'),
+      { slopBaseline: {} },
+    );
+    expect(exemptNote.filter((v) => v.rule.startsWith('slop-'))).toEqual([]);
   });
 });
 
@@ -373,5 +487,48 @@ describe('check-html-mockup.mjs', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('detects [slop-sub-11px] (decimal + inline style) and [slop-note-dump] while ignoring .is-before, data-defect-sample, and <details>', () => {
+    const sloppyHtml = [
+      '<!doctype html>',
+      '<html lang="ko"><head><style>',
+      '.tiny { font-size: 10px; }',
+      '.decimal-tiny { font-size: 10.5px; }',
+      '.subpixel-tiny { font-size: 0.5px; }',
+      '.ok { font-size: 12px; }',
+      '</style></head><body><main>',
+      '<span style="font-size: 10px">인라인 초소형</span>',
+      '<div class="pf-note">안내 1</div>',
+      '<p data-role="note">안내 2</p>',
+      '<div class="pf-note">안내 3</div>',
+      '</main></body></html>',
+    ].join('\n');
+
+    const violations = auditHtmlSource(sloppyHtml, 'sloppy.html');
+    const joined = violations.join('\n');
+    expect(violations.filter((v) => v.includes('[slop-sub-11px]'))).toHaveLength(4);
+    expect(joined).toContain('font-size: 10px');
+    expect(joined).toContain('font-size: 10.5px');
+    expect(joined).toContain('font-size: 0.5px');
+    expect(joined).toContain('인라인 스타일');
+    expect(joined).toContain('[slop-note-dump]');
+
+    const cleanHtml = [
+      '<!doctype html>',
+      '<html lang="ko"><head><style>',
+      '.ok { font-size: 12px; }',
+      '.is-before .legacy { font-size: 9px; }',
+      '[data-defect-sample] .legacy { font-size: 10.5px; }',
+      '</style></head><body><main>',
+      '<div class="pf-note">안내 1</div>',
+      '<p data-role="note">안내 2</p>',
+      '<section class="preview is-before"><span style="font-size: 9px">이전</span><div class="pf-note">이전 결함 1</div><div class="pf-note">이전 결함 2</div></section>',
+      '<div data-defect-sample><span style="font-size: 10px">결함</span><p data-role="note">결함 예시</p></div>',
+      '<details><span style="font-size: 9px">메모</span><div class="pf-note">자체 점검 메모</div></details>',
+      '</main></body></html>',
+    ].join('\n');
+
+    expect(auditHtmlSource(cleanHtml, 'clean.html')).toEqual([]);
   });
 });

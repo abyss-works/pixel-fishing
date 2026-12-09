@@ -3,6 +3,8 @@
 // 지역 컴포넌트가 생기면 공용 UI로 올려야 한다. 예외 목록은 줄이기만 한다(새 예외를 더하지 않는다).
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
+import uiSlopBaseline from '../../../tools/ui-slop-baseline.json';
+import { scanUiSlop } from '../../../tools/ui-slop-scanner.mjs';
 import { SCROLL_Y, SCROLL_Y_ROWS } from './scrollArea';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -2120,5 +2122,60 @@ describe('AST 정적 가드 — 디자인 시스템 6종 영구 잠금', () => {
     expect(findArbitraryHexClasses('<div className="!bg-[#112233] text-[#fff]!" />', 'x.tsx')).toHaveLength(2);
     expect(findArbitraryHexClasses('<div className="hover:bg-[color-mix(in_srgb,#303030_8%,white)]" />', 'x.tsx')).toHaveLength(1);
     expect(findArbitraryHexClasses('<div className="bg-bg text-text border-line" />', 'x.tsx')).toEqual([]);
+  });
+});
+
+describe('구조적 UI 슬롭 양방향 래칫 가드', () => {
+  type SlopMetric = 'sub12Arbitrary' | 'text2xs' | 'noteUsage';
+  const baseline = uiSlopBaseline as Record<string, Record<SlopMetric, number>>;
+  const presentationTsx = Object.entries(sources)
+    .map(([key, src]) => ({ path: `src/presentation/${rel(key)}`, src }))
+    .filter(f => f.path.endsWith('.tsx') && !isTestFile(f.path))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  const scannedByPath = new Map(presentationTsx.map(f => [f.path, scanUiSlop(f.src)]));
+
+  const checkMetricRatchet = (metric: SlopMetric) => {
+    const exceeded: string[] = [];
+    const stale: string[] = [];
+
+    for (const [filePath, counts] of scannedByPath.entries()) {
+      const actual = counts[metric];
+      const limit = baseline[filePath]?.[metric] ?? 0;
+      if (actual > limit) {
+        exceeded.push(`${filePath}: ${metric}=${actual} > baseline ${limit}`);
+      } else if (filePath in baseline && actual < limit) {
+        stale.push(`${filePath}: ${metric}=${actual} < baseline ${limit} (기준선을 낮추세요)`);
+      }
+    }
+
+    for (const filePath of Object.keys(baseline)) {
+      const entry = baseline[filePath];
+      const total = (entry?.sub12Arbitrary ?? 0) + (entry?.text2xs ?? 0) + (entry?.noteUsage ?? 0);
+      if (!scannedByPath.has(filePath)) {
+        stale.push(`${filePath}: 파일 없음 (baseline에서 제거하세요)`);
+      } else if (total === 0) {
+        stale.push(`${filePath}: 3개 지표 합계가 0 (baseline에서 제거하세요)`);
+      }
+    }
+
+    return { exceeded, stale };
+  };
+
+  it('래칫 1: 11px 이하 임의 글자 크기(text-[9px]/text-[10px]/text-[11px]) 신규 추가 금지 및 기준선 동기화', () => {
+    const { exceeded, stale } = checkMetricRatchet('sub12Arbitrary');
+    expect(exceeded).toEqual([]);
+    expect(stale).toEqual([]);
+  });
+
+  it('래칫 2: text-2xs 신규 추가 금지 및 기준선 동기화', () => {
+    const { exceeded, stale } = checkMetricRatchet('text2xs');
+    expect(exceeded).toEqual([]);
+    expect(stale).toEqual([]);
+  });
+
+  it('래칫 3: 허용 주석 없는 <Note> 신규 추가 금지 및 기준선 동기화', () => {
+    const { exceeded, stale } = checkMetricRatchet('noteUsage');
+    expect(exceeded).toEqual([]);
+    expect(stale).toEqual([]);
   });
 });

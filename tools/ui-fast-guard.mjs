@@ -5,8 +5,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  checkUiSlopExceedances,
+  loadUiSlopBaseline,
+  stripCommentsPreserveLines,
+} from './ui-slop-scanner.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const DEFAULT_SLOP_BASELINE = loadUiSlopBaseline();
 const SCAN_DIRS = ['src/presentation', 'src/features'];
 
 const LEGACY_BADGE_RE = /\b(?:HatBadge|OutfitBadge|CostumeBadge|BoatSkinBadge|ItemBadge)\b/;
@@ -104,149 +110,6 @@ function parseArgs(argv) {
     }
   }
   return files;
-}
-
-/**
- * 주석(//, /* ... *\/)만 공백으로 치환해 줄 번호를 보존한다.
- * 문자열(', ", `), 정규식 리터럴 안의 슬래시는 보존한다.
- */
-function stripCommentsPreserveLines(src) {
-  const n = src.length;
-  let out = '';
-  let i = 0;
-  let mode = 'code'; // 'code' | 'sq' | 'dq' | 'tpl' | 'line' | 'block' | 'regex'
-  let inCharClass = false;
-  let lastNonWs = '';
-  let prevNonWs = '';
-
-  const canStartRegex = (ch, prev) =>
-    ch === '' || '([{:;,=!?&|+-*%^~'.includes(ch) || (ch === '>' && prev === '=') || ch === '\n';
-
-  const recordNonWs = (ch) => {
-    prevNonWs = lastNonWs;
-    lastNonWs = ch;
-  };
-
-  while (i < n) {
-    const ch = src[i];
-    const next = i + 1 < n ? src[i + 1] : '';
-
-    if (mode === 'line') {
-      if (ch === '\n') {
-        mode = 'code';
-        out += '\n';
-        recordNonWs('\n');
-      } else {
-        out += ' ';
-      }
-      i++;
-      continue;
-    }
-
-    if (mode === 'block') {
-      if (ch === '*' && next === '/') {
-        mode = 'code';
-        out += '  ';
-        i += 2;
-      } else {
-        out += ch === '\n' ? '\n' : ' ';
-        i++;
-      }
-      continue;
-    }
-
-    if (mode === 'sq' || mode === 'dq') {
-      const quote = mode === 'sq' ? "'" : '"';
-      out += ch;
-      if (ch === '\\' && i + 1 < n) {
-        out += next;
-        i += 2;
-        continue;
-      }
-      if (ch === quote || ch === '\n') {
-        mode = 'code';
-        recordNonWs(quote);
-      }
-      i++;
-      continue;
-    }
-
-    if (mode === 'tpl') {
-      out += ch;
-      if (ch === '\\' && i + 1 < n) {
-        out += next;
-        i += 2;
-        continue;
-      }
-      if (ch === '`') {
-        mode = 'code';
-        recordNonWs('`');
-      }
-      i++;
-      continue;
-    }
-
-    if (mode === 'regex') {
-      out += ch;
-      if (ch === '\\' && i + 1 < n) {
-        out += next;
-        i += 2;
-        continue;
-      }
-      if (ch === '[') inCharClass = true;
-      else if (ch === ']') inCharClass = false;
-      else if ((ch === '/' && !inCharClass) || ch === '\n') {
-        mode = 'code';
-        recordNonWs('/');
-      }
-      i++;
-      continue;
-    }
-
-    // code mode
-    if (ch === '/' && next === '/') {
-      mode = 'line';
-      out += '  ';
-      i += 2;
-      continue;
-    }
-    if (ch === '/' && next === '*') {
-      mode = 'block';
-      out += '  ';
-      i += 2;
-      continue;
-    }
-    if (ch === "'") {
-      mode = 'sq';
-      out += ch;
-      i++;
-      continue;
-    }
-    if (ch === '"') {
-      mode = 'dq';
-      out += ch;
-      i++;
-      continue;
-    }
-    if (ch === '`') {
-      mode = 'tpl';
-      out += ch;
-      i++;
-      continue;
-    }
-    if (ch === '/' && canStartRegex(lastNonWs, prevNonWs)) {
-      mode = 'regex';
-      inCharClass = false;
-      out += ch;
-      i++;
-      continue;
-    }
-
-    out += ch;
-    if (ch !== ' ' && ch !== '\t' && ch !== '\r') recordNonWs(ch);
-    i++;
-  }
-  return out;
 }
 
 function lineNumberAt(text, index) {
@@ -680,7 +543,7 @@ function findMultiButtonFullViolations(clean, relPath, rawLines) {
   return violations;
 }
 
-export function inspectSource(relPath, raw) {
+export function inspectSource(relPath, raw, { slopBaseline = DEFAULT_SLOP_BASELINE } = {}) {
   const clean = stripCommentsPreserveLines(raw);
   const rawLines = raw.split(/\r?\n/);
   const cleanLines = clean.split(/\r?\n/);
@@ -837,6 +700,9 @@ export function inspectSource(relPath, raw) {
         });
       }
     }
+
+    // 11. 구조적 UI 슬롭 래칫 가드 (tools/ui-slop-baseline.json 기준 초과 차단)
+    violations.push(...checkUiSlopExceedances(relPath, raw, slopBaseline));
   }
 
   return violations;
