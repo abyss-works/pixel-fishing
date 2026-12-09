@@ -74,7 +74,7 @@ export default function AchievementCard({ row, game, guest = false, busy, onClai
           </b>
           <StatusBadge status={row.status} />
         </div>
-        <p data-achievement-desc className="text-2xs leading-[1.5] text-text-dim break-keep break-words">{def.desc}</p>
+        <p data-achievement-desc className="text-xs leading-[1.5] text-text-dim break-keep break-words">{def.desc}</p>
         <ProgressMeter
           stacked
           className="mt-auto pt-1"
@@ -145,7 +145,7 @@ export function CumulativeBonusCard({ card }: { card: CumulativeBonusCardModel }
             {card.allDone ? '최대 단계' : `${doneCount} / ${card.steps.length}단계`}
           </Badge>
         </div>
-        <p data-achievement-desc className="text-2xs leading-[1.5] text-text-dim break-keep break-words">{card.series.desc}</p>
+        <p data-achievement-desc className="text-xs leading-[1.5] text-text-dim break-keep break-words">{card.series.desc}</p>
         <div className="mt-auto flex flex-col gap-1 pt-1">
           <SegmentedStepBar
             steps={card.steps.map(step => ({
@@ -158,7 +158,7 @@ export function CumulativeBonusCard({ card }: { card: CumulativeBonusCardModel }
             valueMax={target}
             fillTestAttr="achievement"
           />
-          <div className="flex items-center justify-between gap-2 text-2xs">
+          <div className="flex items-center justify-between gap-2 text-xs">
             <span className="pf-accent text-text-dim">
               {card.allDone ? '최대 도달' : `다음 ${doneCount + 1}단계 ${card.nextDeltaText ?? ''}`}
             </span>
@@ -244,7 +244,7 @@ export function NamedGroupCard({
           </b>
           {stepBadge}
         </div>
-        <p data-achievement-desc className="text-2xs leading-[1.5] text-text-dim break-keep break-words">{card.desc}</p>
+        <p data-achievement-desc className="text-xs leading-[1.5] text-text-dim break-keep break-words">{card.desc}</p>
         <div className="mt-auto flex flex-col gap-1 pt-1">
           <SegmentedStepBar
             steps={card.steps.map((step, idx) => ({
@@ -263,7 +263,7 @@ export function NamedGroupCard({
             valueMax={Math.max(card.target, 1)}
             fillTestAttr="achievement"
           />
-          <div className="flex items-center justify-between gap-2 text-2xs">
+          <div className="flex items-center justify-between gap-2 text-xs">
             {card.discovered
               ? <span className={cx('pf-accent', card.status === 'claimable' ? 'text-gold' : 'text-text-dim')}>{`목표 ${card.target}${isBig ? '종' : '회'}`}</span>
               : <ProgressCount value={`${pct}%`} />}
@@ -283,11 +283,11 @@ export function NamedGroupCard({
             />
             <div className="flex min-w-0 flex-col">
               <Tip text={tipContent}>
-                <b data-achievement-reward className="text-2xs break-keep break-words">
+                <b data-achievement-reward className="text-xs break-keep break-words">
                   {card.discovered ? (hatById(activeReward.hatId)?.name ?? '모자') : '미확인 모자'}
                 </b>
               </Tip>
-              <span className="text-2xs text-text-dim">
+              <span className="text-xs text-text-dim">
                 {card.discovered ? `${card.target}${isBig ? '종 달성 보상' : '회 토벌 보상'}` : '토벌하면 정체와 모자가 열려요'}
               </span>
             </div>

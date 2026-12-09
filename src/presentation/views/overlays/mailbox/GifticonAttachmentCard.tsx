@@ -127,7 +127,7 @@ export default function GifticonAttachmentCard({
 
           <div className="flex flex-col gap-0.5 min-w-0 text-left">
             <span className="text-xs font-bold text-text truncate">첨부 이미지</span>
-            <span className="text-2xs text-text-dim truncate">
+            <span className="text-xs text-text-dim truncate">
               {loadFailed ? '사진을 불러오지 못했어요.' : description}
             </span>
           </div>

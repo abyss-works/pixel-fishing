@@ -15,7 +15,7 @@ function VersionHead({ note }: { note: PatchNote }) {
     <Inset className="px-3 py-2 flex flex-col gap-0.5">
       <div className="flex items-baseline justify-between gap-2">
         <span className="pf-accent text-xl text-gold">v{note.version}</span>
-        <span className="pf-accent text-2xs text-text-dim">{note.date}</span>
+        <span className="pf-accent text-xs text-text-dim">{note.date}</span>
       </div>
       <p className="text-sm">{note.summary}</p>
     </Inset>

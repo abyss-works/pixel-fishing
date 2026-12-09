@@ -67,7 +67,7 @@ export default function LetterModal({ dispatch, setToast, accountState, onClose 
       <Note className="my-0">{LETTER_HINT}</Note>
       {lock ? <Locked lines={lock} label="편지" badge={false}>{field}</Locked> : field}
       <div className="flex items-center gap-2">
-        <span className={over ? 'text-danger text-2xs' : 'text-text-dim text-2xs'}>
+        <span className={over ? 'text-danger text-xs' : 'text-text-dim text-xs'}>
           {body.length} / {LETTER_MAX}
         </span>
         <span className="ml-auto flex gap-2">

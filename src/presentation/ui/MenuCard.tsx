@@ -56,7 +56,7 @@ export default function MenuCard({ icon, title, sub, subRole = 'required', lock,
       {lock && <LockBadge size={14} />}
       {shortcut && !lock && (
         <kbd aria-hidden="true"
-             className="pointer-events-none absolute top-1 right-1 inline-flex mobile:hidden items-center border border-line bg-bg/90 px-1 py-px pf-accent text-2xs leading-none text-text-dim">
+             className="pointer-events-none absolute top-1 right-1 inline-flex mobile:hidden items-center border border-line bg-bg/90 px-1 py-px pf-accent text-xs leading-none text-text-dim">
           {shortcut}
         </kbd>
       )}

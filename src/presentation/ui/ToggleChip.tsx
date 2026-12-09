@@ -28,7 +28,7 @@ export default function ToggleChip({
   const isChoice = variant === 'choice';
   return (
     <button type="button" aria-pressed={pressed} disabled={disabled} data-tier={tier}
-            className={cx('inline-flex items-center gap-1.5 px-2 text-2xs whitespace-nowrap border transition-colors duration-(--duration-instant)',
+            className={cx('inline-flex items-center gap-1.5 px-2 text-xs whitespace-nowrap border transition-colors duration-(--duration-instant)',
               size === 'sm' ? 'min-h-[24px]' : 'min-h-[26px]',
               !isChoice && 'bg-[color-mix(in_oklab,var(--c-bg)_60%,transparent)]',
               NOTCH_SM,

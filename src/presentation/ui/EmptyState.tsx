@@ -29,7 +29,7 @@ export default function EmptyState({
     </>
   );
   const hasPadding = className !== undefined && /(?:^|\s)p[xytrbl]?-/.test(className);
-  const layout = cx('flex flex-col items-center justify-center gap-2 text-center text-xs text-text-dim', !hasPadding && 'p-6', className);
+  const layout = cx('flex flex-col items-center justify-center gap-2 text-center text-sm text-text-dim', !hasPadding && 'p-6', className);
   if (!framed) return <div className={layout}>{content}</div>;
   return (
     <Inset tone="deep" className={layout}>

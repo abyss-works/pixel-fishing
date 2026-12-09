@@ -64,7 +64,7 @@ export function FortuneStrength({ index, compact = false }: { index: DailyFortun
   return (
     <span className="inline-flex items-center gap-1.5" aria-label={`강도 ${label}`}>
       <IndexPips index={index} compact={compact} />
-      <span className="text-xs mobile:text-2xs mobile:leading-tight font-bold text-gold">{label}</span>
+      <span className="text-xs mobile:text-xs mobile:leading-tight font-bold text-gold">{label}</span>
     </span>
   );
 }

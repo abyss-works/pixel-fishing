@@ -170,7 +170,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                     <tr key={u.user_id}>
                       <td><UserIdentity user={u} /></td>
                       <td><Badge tone="danger" size="xs">제재 중</Badge></td>
-                      <td className="whitespace-nowrap text-2xs text-text-dim">{fmtDT(u.last_action_at)}</td>
+                      <td className="whitespace-nowrap text-xs text-text-dim">{fmtDT(u.last_action_at)}</td>
                       <td className="whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-1">
                           <Button size="xs" variant="primary" disabled={busy}
@@ -217,7 +217,7 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                       <UserIdentity user={identityOf(a.userId)} inline />
                       <Badge tone={a.stage >= 2 ? 'danger' : 'gold'} size="xs">단계 {a.stage}</Badge>
                     </div>
-                    <div className="text-2xs text-text-dim mt-0.5 inline-flex flex-wrap gap-x-2">
+                    <div className="text-xs text-text-dim mt-0.5 inline-flex flex-wrap gap-x-2">
                       <span>압력 {a.pressure.toFixed(2)}</span>
                       <span>배율 {a.modifier !== null ? `×${a.modifier}` : '--'}</span>
                       <span>{fmtDT(a.updatedAt)}</span>
@@ -295,11 +295,11 @@ export default function AntiAbuseTab({ onCompose }: { onCompose?: (userId: strin
                   <tbody>
                     {integrityEvents.map(ev => (
                       <tr key={ev.id} className="cursor-pointer" onClick={() => setSelectedUid(ev.userId)}>
-                        <td className="text-2xs text-text-dim whitespace-nowrap">{fmtDT(ev.createdAt)}</td>
+                        <td className="text-xs text-text-dim whitespace-nowrap">{fmtDT(ev.createdAt)}</td>
                         <td><UserIdentity user={identityOf(ev.userId)} /></td>
                         <td className="text-xs">{ev.detector}</td>
-                        <td className="text-right text-2xs">{ev.pressureBefore.toFixed(1)} → {ev.pressureAfter.toFixed(1)}</td>
-                        <td className="text-right text-2xs pf-accent">{ev.stageBefore} → {ev.stageAfter}</td>
+                        <td className="text-right text-xs">{ev.pressureBefore.toFixed(1)} → {ev.pressureAfter.toFixed(1)}</td>
+                        <td className="text-right text-xs pf-accent">{ev.stageBefore} → {ev.stageAfter}</td>
                       </tr>
                     ))}
                     {integrityEvents.length === 0 && (

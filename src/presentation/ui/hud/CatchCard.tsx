@@ -120,7 +120,7 @@ export default function CatchCard({ fish, info, fxIntensity = null, fxReducedMot
                   )}
                   {info?.isNew && (
                     <span data-catch-badge="new"
-                          className={cx('inline-flex items-center justify-center px-1.5 h-4 pf-accent text-2xs leading-none bg-gold border border-gold-dark text-bg shrink-0', NOTCH_SM)}>
+                          className={cx('inline-flex items-center justify-center px-1.5 h-4 pf-accent text-xs leading-none bg-gold border border-gold-dark text-bg shrink-0', NOTCH_SM)}>
                       NEW
                     </span>
                   )}

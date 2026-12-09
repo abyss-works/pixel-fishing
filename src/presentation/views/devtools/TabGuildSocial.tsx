@@ -186,7 +186,7 @@ export default function TabGuildSocial({
         <div className="bg-bg border border-orange/60 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <Badge tone="orange" size="xs">게스트</Badge>
-            <span className="text-2xs text-text-dim">
+            <span className="text-xs text-text-dim">
               길드, 친구, 우편, 코드 테스트는 정식 계정 승격 후 사용할 수 있습니다.
             </span>
           </div>
@@ -355,25 +355,25 @@ export default function TabGuildSocial({
                   )}
                 </div>
                 {inviteResult.code && (
-                  <div className="flex items-center gap-1.5 text-2xs">
+                  <div className="flex items-center gap-1.5 text-xs">
                     <span className="text-text-dim shrink-0">초대 코드:</span>
                     <span className="text-text select-all break-all">{inviteResult.code}</span>
                   </div>
                 )}
                 {inviteResult.key && (
-                  <div className="flex items-center gap-1.5 text-2xs">
+                  <div className="flex items-center gap-1.5 text-xs">
                     <span className="text-text-dim shrink-0">초대 키:</span>
                     <span className="text-text select-all break-all">{inviteResult.key}</span>
                   </div>
                 )}
                 {inviteResult.urlPath && (
-                  <div className="flex items-center gap-1.5 text-2xs">
+                  <div className="flex items-center gap-1.5 text-xs">
                     <span className="text-text-dim shrink-0">URL 경로:</span>
                     <span className="text-gold select-all break-all">{inviteResult.urlPath}</span>
                   </div>
                 )}
                 {!inviteResult.code && !inviteResult.urlPath && (
-                  <span className="text-2xs text-text-dim">{inviteResult.msg}</span>
+                  <span className="text-xs text-text-dim">{inviteResult.msg}</span>
                 )}
               </div>
             )}
@@ -502,12 +502,12 @@ export default function TabGuildSocial({
                 )}
               </div>
               {codeResult.code && (
-                <div className="flex items-center gap-1.5 text-2xs">
+                <div className="flex items-center gap-1.5 text-xs">
                   <span className="text-text-dim shrink-0">생성 코드:</span>
                   <span className="text-gold select-all break-all">{codeResult.code}</span>
                 </div>
               )}
-              <span className="text-2xs text-text-dim">{codeResult.msg}</span>
+              <span className="text-xs text-text-dim">{codeResult.msg}</span>
             </div>
           )}
         </DevSection>

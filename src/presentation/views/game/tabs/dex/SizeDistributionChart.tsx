@@ -6,7 +6,7 @@ import { fmtSize } from '../../../../ui/format';
 // 곡선은 어종마다 고정이고, 바뀌는 것은 내 위치뿐이다.
 // 음영: 곡선 아래는 위에서 아래로 옅어지는 보조색, 내 기록보다 큰 꼬리(=상위 n%)는 골드로 칠해
 // 그 면적이 곧 백분율로 읽히게 한다.
-const W = 320, H = 116, TOP = 22, BASE = 92;
+const W = 320, H = 122, TOP = 26, BASE = 94;
 
 export default function SizeDistributionChart({ data }: { data: SizeDistribution }) {
   const id = useId().replace(/:/g, '');
@@ -54,19 +54,19 @@ export default function SizeDistributionChart({ data }: { data: SizeDistribution
 
         {me && (
           <g>
-            <line x1={meX} x2={meX} y1={6} y2={BASE} strokeWidth={2} className="stroke-gold" />
-            <rect x={meX - 3} y={3} width={6} height={6} className="fill-gold" />
-            <text x={right ? meX - 7 : meX + 7} y={10} textAnchor={right ? 'end' : 'start'}
-                  className="fill-gold pf-accent text-[11px]"
+            <line x1={meX} x2={meX} y1={7} y2={BASE} strokeWidth={2} className="stroke-gold" />
+            <rect x={meX - 3} y={4} width={6} height={6} className="fill-gold" />
+            <text x={right ? meX - 7 : meX + 7} y={13} textAnchor={right ? 'end' : 'start'}
+                  className="fill-gold pf-accent text-xs"
                   style={{ paintOrder: 'stroke', stroke: 'var(--c-bg)', strokeWidth: 3 }}>
               {label}
             </text>
           </g>
         )}
 
-        <text x={0} y={H - 4} className="fill-text-dim text-[10px]">{fmtSize(data.min)}</text>
-        <text x={meanX} y={H - 4} textAnchor="middle" className="fill-text-dim text-[10px]">평균 {fmtSize(data.mean)}</text>
-        <text x={W} y={H - 4} textAnchor="end" className="fill-text-dim text-[10px]">{fmtSize(data.max)}</text>
+        <text x={0} y={H - 4} className="fill-text-dim text-xs">{fmtSize(data.min)}</text>
+        <text x={meanX} y={H - 4} textAnchor="middle" className="fill-text-dim text-xs">평균 {fmtSize(data.mean)}</text>
+        <text x={W} y={H - 4} textAnchor="end" className="fill-text-dim text-xs">{fmtSize(data.max)}</text>
       </svg>
       {me ? (
         <figcaption className="mt-1 flex flex-col gap-0.5 text-xs text-text-dim">

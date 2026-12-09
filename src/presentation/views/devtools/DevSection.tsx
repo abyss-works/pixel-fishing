@@ -84,7 +84,7 @@ export function matchesDevQuery(query: string, keywords: string): boolean {
 /** 8개 탭과 셸이 공통으로 쓰는 직각 픽셀 노치 소형 버튼 클래스 */
 export const DEV_BTN_CLS = cx(
   NOTCH_SM,
-  'min-h-[26px] px-2 py-1 text-2xs font-semibold leading-tight whitespace-nowrap',
+  'min-h-[26px] px-2 py-1 text-xs font-semibold leading-tight whitespace-nowrap',
 );
 
 export function DevSection({
@@ -107,7 +107,7 @@ export function DevSection({
           <span className="text-xs font-bold text-text tracking-wide">{title}</span>
           {right && <div className="flex items-center gap-1.5 shrink-0">{right}</div>}
         </div>
-        {hint && <p className="text-2xs text-text-dim leading-snug">{hint}</p>}
+        {hint && <p className="text-xs text-text-dim leading-snug">{hint}</p>}
       </div>
       {children}
     </Inset>
@@ -148,7 +148,7 @@ export function DevChipRow({ className, children, ...rest }: HTMLAttributes<HTML
 
 export function DevLabel({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <span className={cx('text-2xs font-medium text-text-dim shrink-0', className)}>
+    <span className={cx('text-xs font-medium text-text-dim shrink-0', className)}>
       {children}
     </span>
   );

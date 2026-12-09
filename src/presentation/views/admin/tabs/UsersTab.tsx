@@ -163,7 +163,7 @@ export default function UsersTab({ onCompose }: {
   const currentIntegrity = current ? integrityByUid.get(current.user_id.toLowerCase()) : undefined;
 
   const directoryCard = (
-    <AdminCard title="유저 명부" badge={<span className="text-2xs text-text-dim">{filtered.length}/{users.length}명</span>}>
+    <AdminCard title="유저 명부" badge={<span className="text-xs text-text-dim">{filtered.length}/{users.length}명</span>}>
         <div className="flex flex-wrap items-center gap-3">
           <TextInput
             value={query}
@@ -248,7 +248,7 @@ export default function UsersTab({ onCompose }: {
                         {integ && <Badge tone="gold" size="xs">감등 {integ.stage}</Badge>}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap text-2xs text-text-dim">{fmtDT(u.last_action_at)}</td>
+                    <td className="whitespace-nowrap text-xs text-text-dim">{fmtDT(u.last_action_at)}</td>
                   </tr>
                 );
               })}
@@ -354,7 +354,7 @@ export default function UsersTab({ onCompose }: {
                           {currentIntegrity ? `단계 ${currentIntegrity.stage}` : '단계 0 (정상)'}
                         </Badge>
                         {currentIntegrity && (
-                          <span className="text-2xs text-text-dim">
+                          <span className="text-xs text-text-dim">
                             압력 {currentIntegrity.pressure.toFixed(2)} / 배율 {currentIntegrity.modifier !== null ? `×${currentIntegrity.modifier}` : '--'}
                           </span>
                         )}

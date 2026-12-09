@@ -82,7 +82,7 @@ export default function ContentTab({ embedded = false }: { embedded?: boolean } 
             onClick={() => setAxis(ax.id)}
           >
             <span>{ax.label}</span>
-            <span className="text-2xs opacity-80">({ax.count})</span>
+            <span className="text-xs opacity-80">({ax.count})</span>
           </PillButton>
         ))}
       </div>

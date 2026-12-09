@@ -133,8 +133,8 @@ describe('게임 메뉴', () => {
     state.mails = [mail({ id: 1, gold: 100 })];
     wrap(<GameMenu account={null} {...handlers()} />);
     const cls = (await screen.findByRole('button', { name: /^메뉴 열기/ })).className;
-    expect(cls).toContain('h-10');
-    expect(cls).toContain('w-10');
+    expect(cls).toContain('h-11');
+    expect(cls).toContain('w-11');
     expect(cls).not.toContain('h-15');
   });
 

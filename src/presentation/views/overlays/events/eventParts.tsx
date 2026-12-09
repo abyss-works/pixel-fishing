@@ -62,7 +62,7 @@ export function EventDecidedResultCard({ result }: { result: EventDecidedResultM
       )}
 
       {result.noticeLines.length > 0 && (
-        <div className="border-t border-line-dim pt-1.5 flex flex-col gap-0.5 text-2xs text-text-dim">
+        <div className="border-t border-line-dim pt-1.5 flex flex-col gap-0.5 text-xs text-text-dim">
           {result.noticeLines.map(line => (
             <p key={line} className="m-0 break-keep">{line}</p>
           ))}
@@ -123,10 +123,10 @@ export function EventPodium({
 }) {
   const heightOf = (place: 1 | 2 | 3) => (
     place === 1
-      ? 'min-h-[98px] mobile:min-h-[90px]'
+      ? 'min-h-[108px] mobile:min-h-[100px]'
       : place === 2
-        ? 'min-h-[86px] mobile:min-h-[80px]'
-        : 'min-h-[76px] mobile:min-h-[72px]'
+        ? 'min-h-[94px] mobile:min-h-[88px]'
+        : 'min-h-[82px] mobile:min-h-[78px]'
   );
   return (
     <div className="grid grid-cols-3 gap-2 items-end" aria-label="순위 시상대">
@@ -149,7 +149,7 @@ export function EventPodium({
                 heightOf(place),
               )}
             >
-              <span className={cx('text-2xs font-bold', place === 1 ? 'text-gold' : 'text-text-dim')}>
+              <span className={cx('text-xs font-bold', place === 1 ? 'text-gold' : 'text-text-dim')}>
                 {place}위
               </span>
               <span className={cx('text-xs font-bold truncate max-w-full', entry.me ? 'text-accent' : 'text-text')}>
@@ -158,7 +158,7 @@ export function EventPodium({
               <span className="inline-flex items-baseline gap-0.5 text-xs whitespace-nowrap">
                 {scoreIcon === 'clover' && <PixelIcon glyph="clover" size={11} className="text-gold shrink-0 self-center mr-0.5" />}
                 <span className="pf-accent text-gold">{fmtNum(entry.score)}</span>
-                <span className="text-2xs text-text-dim">점</span>
+                <span className="text-xs text-text-dim">점</span>
               </span>
             </Inset>
           ) : (
@@ -171,8 +171,8 @@ export function EventPodium({
                 heightOf(place),
               )}
             >
-              <span className="text-2xs font-bold text-text-dim">{place}위</span>
-              <span className="text-2xs text-text-dim">기록 대기</span>
+              <span className="text-xs font-bold text-text-dim">{place}위</span>
+              <span className="text-xs text-text-dim">기록 대기</span>
             </Inset>
           )}
         </div>
@@ -211,7 +211,7 @@ export function EventRankRows({
               <span className="inline-flex items-baseline justify-end gap-0.5 whitespace-nowrap">
                 {scoreIcon === 'clover' && <PixelIcon glyph="clover" size={11} className="text-gold shrink-0 self-center mr-0.5" />}
                 <span className="pf-accent text-gold">{fmtNum(row.score)}</span>
-                <span className="text-2xs text-text-dim">점</span>
+                <span className="text-xs text-text-dim">점</span>
               </span>
             </div>
           ))}

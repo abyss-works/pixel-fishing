@@ -153,7 +153,7 @@ export default function FishTab({ mode = 'detail' }: { mode?: AdminViewMode } = 
           </Select>
           <TextInput compact value={query} onChange={e => setQuery(e.target.value)}
                      placeholder="해역 또는 어종 검색" className="w-[180px]" aria-label="어종 또는 해역 검색" />
-          <span className="text-2xs text-text-dim">{filteredSpots.length}/{SPOTS.length}개 해역</span>
+          <span className="text-xs text-text-dim">{filteredSpots.length}/{SPOTS.length}개 해역</span>
           {mode === 'detail' && (
             <>
               <PillButton type="button" onClick={toggleAll} disabled={filteredSpots.length === 0}>
@@ -359,7 +359,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                         {groupDivider && (
                           <tr aria-hidden="true">
                             <td colSpan={6}
-                                className="bg-surface/60 text-2xs text-text-dim py-0.5 px-1 border-y border-line">
+                                className="bg-surface/60 text-xs text-text-dim py-0.5 px-1 border-y border-line">
                               방치: 파워 여유에 따른 자동 획득 (사다리 아님)
                             </td>
                           </tr>
@@ -476,7 +476,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                 })}
                 {visibleNightList.length > 0 && (
                   <tr aria-hidden="true">
-                    <td colSpan={7} className="bg-bg/80 text-2xs text-accent py-0.5 px-1 border-y border-line">
+                    <td colSpan={7} className="bg-bg/80 text-xs text-accent py-0.5 px-1 border-y border-line">
                       밤 전용. 낮 시간대 풀에 없음. 게임 22시부터 다음 6시까지이며 심야 02시 최대 가중치를 기준으로 해요. 아래 확률은 밤 시간대 풀 기준이에요.
                     </td>
                   </tr>
@@ -485,10 +485,10 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                   const nd = nightDraws.get(f.id);
                   return (
                     <tr key={f.id}>
-                      <td><span className="text-2xs text-accent">밤</span></td>
+                      <td><span className="text-xs text-accent">밤</span></td>
                       <td><FishSpriteThumb fish={f} /></td>
                       <td className="whitespace-nowrap">{f.name}
-                        <span className="text-2xs text-text-dim ml-1">({RARITY[f.rarity].name})</span></td>
+                        <span className="text-xs text-text-dim ml-1">({RARITY[f.rarity].name})</span></td>
                       <td className="whitespace-nowrap">
                         <TextInput compact type="number" min={0} placeholder={String(f.price)}
                                value={sim.price[f.id] ?? ''}
@@ -519,7 +519,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                           {nd ? `${nd.fishPct.toFixed(3)}%` : '--'}
                         </Tip>
                       </td>
-                      <td className="text-2xs text-accent whitespace-nowrap">
+                      <td className="text-xs text-accent whitespace-nowrap">
                         <Tip plain hoverOnly text="밤 시간대 풀 기준 등급 합계">
                           밤 전용 {nd ? `${nd.gradePct.toFixed(2)}%` : '--'}
                         </Tip>

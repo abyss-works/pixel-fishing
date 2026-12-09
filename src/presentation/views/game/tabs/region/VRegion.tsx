@@ -107,7 +107,7 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
           <span className="text-xs text-text-dim">{tableZone.name}</span>
         </SectionTitle>
         <TableBox scroll="x" className={cx(TABLE_H, 'p-2 overflow-y-hidden!')}>
-          <DataTable className="text-2xs">
+          <DataTable className="text-xs">
             <thead>
               <tr className="text-text-dim">
                 <th scope="col" className="text-left font-normal pb-1">어군</th>
@@ -140,7 +140,7 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
               <span>어군 정보</span>
               <span className="inline-flex items-center gap-1.5">
                 {focusedDex && (
-                  <span className="text-2xs text-text-dim">도감 <ProgressCount current={focusedDex.caught} target={focusedDex.total} tight /></span>
+                  <span className="text-xs text-text-dim">도감 <ProgressCount current={focusedDex.caught} target={focusedDex.total} tight /></span>
                 )}
                 <NightMarkLegend />
               </span>
@@ -161,7 +161,7 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
                 if (group.length === 0) return null;
                 return (
                   <div key={rarity} className="flex flex-col gap-1">
-                    <div className="text-2xs leading-tight">
+                    <div className="text-xs leading-tight">
                       <RarityText rarity={rarity} />
                     </div>
                     <div className="grid grid-cols-3 gap-1.5">
@@ -174,11 +174,11 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
                                           ariaLabel={caught ? name : '미확인 어종'}
                                           className={cx('block shrink-0', !caught && 'grayscale brightness-75')} />
                             </span>
-                            <div className={cx('text-2xs leading-tight truncate w-full mt-1', !caught && 'text-text-dim')}>
+                            <div className={cx('text-xs leading-tight truncate w-full mt-1', !caught && 'text-text-dim')}>
                               {caught ? name : '???'}
                             </div>
                             {caught ? (
-                              <div className="inline-flex items-center justify-center gap-0.5 text-2xs leading-4 text-gold tabular-nums mt-0.5">
+                              <div className="inline-flex items-center justify-center gap-0.5 text-xs leading-4 text-gold tabular-nums mt-0.5">
                                 {valueKind === 'score'
                                   ? <span>{fmtCompact3(price)}점</span>
                                   : <span>{fmtCompact3(price)}</span>}
@@ -236,7 +236,7 @@ export default function VRegion({ region, game, eventDex }: { region: RegionId; 
             <span className="text-text-dim">다음 배</span>
             <span className="text-gold">{nextBoat.name}</span>
           </div>
-          <span className="text-2xs text-text-dim">
+          <span className="text-xs text-text-dim">
             명성 {fmtNum(nextBoat.fameReq)}, 골드 {fmtNum(nextBoat.price)} (집 목공소나 항구 조선소)
           </span>
         </Inset>

@@ -8,7 +8,7 @@ export const DEFAULT_BASELINE_PATH = resolve(ROOT, 'tools/ui-slop-baseline.json'
 
 export const UI_SLOP_METRICS = ['sub12Arbitrary', 'text2xs', 'noteUsage'];
 
-const SUB12_ARBITRARY_RE = /\btext-\[(?:[1-9]|10|11)(?:\.\d+)?px\]/g;
+const SUB12_ARBITRARY_RE = /\btext-\[(?:(?:0?\.\d+|[1-9](?:\.\d+)?|1[01](?:\.\d+)?)px|(?:0?\.[0-6]\d*|0\.7[0-4]?)(?:rem|em))\]/g;
 const TEXT_2XS_RE = /\btext-2xs\b/g;
 const NOTE_TAG_RE = /<Note\b/g;
 const NOTE_ALLOW_RE = /(?:\/\/|\/\*)\s*ui-note-ok:\s*(?:irreversible|empty|payout)\b/;
@@ -182,7 +182,7 @@ export function stripCommentsPreserveLines(src) {
 
 export function isPresentationTsxPath(relPath) {
   const norm = String(relPath).replaceAll('\\', '/');
-  return norm.startsWith('src/presentation/') && norm.endsWith('.tsx') && !/\.test\.tsx$/.test(norm);
+  return norm.startsWith('src/presentation/') && /\.(?:ts|tsx)$/.test(norm) && !/\.test\.tsx?$/.test(norm);
 }
 
 /**
@@ -276,7 +276,7 @@ export function buildUiSlopBaseline(rootDir = ROOT) {
 const METRIC_META = {
   sub12Arbitrary: {
     rule: 'slop-sub12-arbitrary',
-    fix: '11px 이하 임의 글자 크기(text-[9px]/text-[10px]/text-[11px]) 신규 추가를 금지합니다. 최소 12px(text-xs) 이상을 사용하세요.',
+    fix: '12px 미만 임의 글자 크기(text-[1-11px], 소형 rem/em) 신규 추가를 금지합니다. 최소 12px(text-xs) 이상을 사용하세요.',
   },
   text2xs: {
     rule: 'slop-text-2xs',

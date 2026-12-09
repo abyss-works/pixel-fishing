@@ -785,7 +785,7 @@ export default function EventPullReveal({
               heightClass="h-3"
               ariaLabel="당기는 힘"
               leftLabel={<span className="font-bold text-text">당기는 힘</span>}
-              rightLabel={<ProgressCount value={`${gaugePct}%`} className="text-2xs" />}
+              rightLabel={<ProgressCount value={`${gaugePct}%`} className="text-xs" />}
               className="w-full"
             />
           )}

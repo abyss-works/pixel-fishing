@@ -103,7 +103,7 @@ export default function WardrobeCatalogSection({
                         className="flex flex-col items-center gap-1 py-2">
                 <PersonSprite look={{ ...wardrobe.defaultLook, outfit: o.id, hat: selectedHatId }} scale={3} />
                 <span className="text-xs">{o.name}</span>
-                <span className="text-2xs text-text-dim">{o.source === 'gold' ? `${o.sourceLabel} ${fmtGold(o.price)}` : o.sourceLabel}</span>
+                <span className="text-xs text-text-dim">{o.source === 'gold' ? `${o.sourceLabel} ${fmtGold(o.price)}` : o.sourceLabel}</span>
               </SlotCell>
             ))}
           </div>
@@ -119,7 +119,7 @@ export default function WardrobeCatalogSection({
                         className="flex flex-col items-center gap-1 py-2">
                 <PersonSprite look={{ ...wardrobe.defaultLook, costume: c.id }} scale={3} />
                 <span className="text-xs">{c.name}</span>
-                <span className="text-2xs text-text-dim">{c.sourceLabel}</span>
+                <span className="text-xs text-text-dim">{c.sourceLabel}</span>
               </SlotCell>
             ))}
           </div>
@@ -135,7 +135,7 @@ export default function WardrobeCatalogSection({
                         className="flex flex-col items-center gap-1 py-2">
                 <BoatSprite tier={1} skinId={s.id} preset="row" ariaLabel={s.name} />
                 <span className="text-xs">{s.name}</span>
-                <span className="text-2xs text-text-dim">{s.sourceLabel}</span>
+                <span className="text-xs text-text-dim">{s.sourceLabel}</span>
               </SlotCell>
             ))}
           </div>
@@ -173,7 +173,7 @@ export default function WardrobeCatalogSection({
                           className="flex flex-col items-center gap-1 p-2">
                   <PersonSprite look={{ ...wardrobe.defaultLook, outfit: outfitId, hat: h.id }} scale={3} headOnly className="shrink-0" />
                   <span className="text-xs text-center leading-tight line-clamp-1 max-w-full">{h.name}</span>
-                  <span className="text-2xs text-text-dim">
+                  <span className="text-xs text-text-dim">
                     {h.source === 'gold' ? fmtGold(h.price) : h.source === 'event' ? eventHatAcquired(h.id) : (h.zoneName ?? '업적')}
                   </span>
                 </SlotCell>

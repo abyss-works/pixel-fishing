@@ -213,7 +213,7 @@ export default function ChatBar({ inGuild = false, accountState = 'account', fol
                         clearChatError();
                       }} />
             {showInlineCooldown && (
-              <span className="pointer-events-none absolute right-2 pf-accent text-2xs text-gold tabular-nums">
+              <span className="pointer-events-none absolute right-2 pf-accent text-xs text-gold tabular-nums">
                 {`${globalCooldownSec}초`}
               </span>
             )}

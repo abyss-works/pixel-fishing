@@ -140,7 +140,7 @@ export default function NoGuild({ busy, run, join, joinPublic, request, dialogHo
           <span className="flex-1 min-w-[180px]">
             <b>{request.name}</b> 길드에 가입을 신청했어요. 바로 가입하면 기존 신청이 취소돼요.
           </span>
-          <span className="pf-accent text-2xs text-text-dim shrink-0">{joinRequestDaysLeft(request.requestedAt, nowISO)}일 남음</span>
+          <span className="pf-accent text-xs text-text-dim shrink-0">{joinRequestDaysLeft(request.requestedAt, nowISO)}일 남음</span>
           <Button size="sm" disabled={busy} onClick={() => { void onCancel(); }}>신청 취소</Button>
         </Inset>
       )}

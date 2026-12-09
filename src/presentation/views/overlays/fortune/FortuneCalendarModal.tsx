@@ -64,7 +64,7 @@ function TodayMiniCard({ fortune }: { fortune: DailyFortune | null }) {
               <FortuneMotifIcon kind={fortune.kind} index={fortune.index} size={18} />
             </Inset>
             <div className="flex flex-col mobile:flex-row mobile:items-baseline mobile:gap-1.5 min-w-0 text-left">
-              <span className="text-2xs text-text-dim leading-none">오늘의 운세</span>
+              <span className="text-xs text-text-dim leading-none">오늘의 운세</span>
               <span className={cx('text-sm mobile:text-xs font-bold leading-tight truncate', fortuneToneOf(fortune.kind))}>
                 {fortuneName(fortune)}
               </span>
@@ -73,7 +73,7 @@ function TodayMiniCard({ fortune }: { fortune: DailyFortune | null }) {
           <div className="flex items-center gap-2.5 shrink-0">
             <FortuneScore score={fortuneScore(fortune)} compact />
             <div className="flex flex-col items-end mobile:flex-row mobile:items-center mobile:gap-1.5 shrink-0">
-              <span className="text-2xs text-gold font-bold leading-none">{FORTUNE_INDEX_LABEL[fortune.index]}</span>
+              <span className="text-xs text-gold font-bold leading-none">{FORTUNE_INDEX_LABEL[fortune.index]}</span>
               <span className="pf-accent text-xs text-accent leading-tight">{fortuneLuckMultText(fortune)}</span>
             </div>
           </div>
@@ -104,7 +104,7 @@ function FortuneDetailPanel({
       {fortune ? (
         <>
           <div className="flex items-center justify-between gap-2 shrink-0">
-            <span className="text-xs mobile:text-2xs font-bold text-text leading-tight">{dateLabel ?? formatFortuneDay(fortune.day)}</span>
+            <span className="text-xs mobile:text-xs font-bold text-text leading-tight">{dateLabel ?? formatFortuneDay(fortune.day)}</span>
             {isToday && <Badge tone="accent" size="2xs" className="mobile:leading-tight">오늘</Badge>}
           </div>
           <Inset tone="light" className="px-2.5 py-1.5 mobile:px-2 mobile:py-0.5 flex items-center gap-2.5 mobile:gap-2 shrink-0">
@@ -119,7 +119,7 @@ function FortuneDetailPanel({
             </div>
             <FortuneScore score={fortuneScore(fortune)} compact className="ml-auto" />
           </Inset>
-          <p className="m-0 text-xs mobile:text-2xs text-text-dim leading-[1.55] mobile:leading-[1.35] flex-1 min-h-0">
+          <p className="m-0 text-xs mobile:text-xs text-text-dim leading-[1.55] mobile:leading-[1.35] flex-1 min-h-0">
             {fortunePhrase(fortune)}
           </p>
           <Inset tone="deep" divided className="w-full shrink-0 text-left">
@@ -265,7 +265,7 @@ export default function FortuneCalendarModal({
           >
             <div className="grid grid-cols-7 gap-1 mobile:gap-0.5 mb-1 mobile:mb-0.5 shrink-0">
               {FORTUNE_WEEKDAYS.map(dow => (
-                <div key={dow} className="text-center text-2xs text-text-dim py-0.5">{dow}</div>
+                <div key={dow} className="text-center text-xs text-text-dim py-0.5">{dow}</div>
               ))}
             </div>
             <div className="grid grid-cols-7 grid-rows-6 gap-1 mobile:gap-0.5 flex-1 min-h-0">
@@ -293,18 +293,18 @@ export default function FortuneCalendarModal({
                       dayState === 'future' && 'disabled:opacity-35',
                     )}
                   >
-                    <span className="flex items-center justify-between w-full text-2xs font-bold leading-none">
+                    <span className="flex items-center justify-between w-full text-xs font-bold leading-none">
                       <span>{cell.dateNum}</span>
                       {cell.isToday && <span className="text-accent mobile:hidden">오늘</span>}
                       {cell.isToday && <span className="hidden mobile:inline-block size-1.5 bg-accent" aria-hidden="true" />}
                     </span>
                     {f ? (
-                      <span className={cx('flex items-center gap-0.5 mobile:justify-center w-full text-2xs leading-tight', fortuneToneOf(f.kind))}>
+                      <span className={cx('flex items-center gap-0.5 mobile:justify-center w-full text-xs leading-tight', fortuneToneOf(f.kind))}>
                         <FortuneMotifIcon kind={f.kind} index={f.index} size={12} />
                         <span className="font-bold whitespace-nowrap mobile:hidden">{fortuneShortName(f)}</span>
                       </span>
                     ) : (
-                      <span className="text-2xs leading-none" aria-hidden="true">&nbsp;</span>
+                      <span className="text-xs leading-none" aria-hidden="true">&nbsp;</span>
                     )}
                   </SlotCell>
                 );

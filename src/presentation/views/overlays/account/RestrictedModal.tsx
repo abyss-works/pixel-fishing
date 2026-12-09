@@ -128,7 +128,7 @@ export default function RestrictedModal({
             <KeyValueRow
               className="min-h-[40px] px-3 py-2 text-xs"
               label="계정 ID"
-              value={<span className="pf-accent text-2xs select-text">{maskUid(uid)}</span>}
+              value={<span className="pf-accent text-xs select-text">{maskUid(uid)}</span>}
               valueEnd
               action={
                 <Button size="sm" className="shrink-0" onClick={() => void copyUid()}>

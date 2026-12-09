@@ -71,7 +71,7 @@ function LogLine({ item }: { item: LogEntry }) {
       <span className={cx(item.quiet && 'text-text-dim')}>
         {item.parts.map((p, i) => <span key={i} className={p.tone ? TONE[p.tone] : undefined}>{p.text}</span>)}
       </span>
-      <time className="pf-accent text-2xs text-text-dim text-right pt-[3px]">{item.time}</time>
+      <time className="pf-accent text-xs text-text-dim text-right pt-[3px]">{item.time}</time>
     </li>
   );
 }

@@ -44,7 +44,7 @@ export default function EventFishDetail({
         <header className="mb-3 flex items-baseline gap-3 border-b border-line pb-2 pr-8">
           <PageTitle>{known ? current.name : '???'}</PageTitle>
           <span className="text-sm"><RarityText rarity={fish.rarity} /></span>
-          <span className={cx('pf-accent ml-auto text-2xs', current.form === 'variant' ? 'text-mutation' : 'text-text-dim')}>
+          <span className={cx('pf-accent ml-auto text-xs', current.form === 'variant' ? 'text-mutation' : 'text-text-dim')}>
             {current.form === 'variant' ? '돌연변이' : '일반'} {i + 1}/{detail.forms.length}
           </span>
         </header>
@@ -107,7 +107,7 @@ export default function EventFishDetail({
                 detail.appearances.map(item => (
                   <div key={item.eventId} className="px-3 py-2 flex flex-col gap-0.5">
                     <span className="text-xs font-bold text-text">{item.title}</span>
-                    <span className="text-2xs text-text-dim">
+                    <span className="text-xs text-text-dim">
                       {fmtKoreanDate(item.startsAt)} ~ {fmtKoreanDate(item.endsAt)}
                     </span>
                   </div>

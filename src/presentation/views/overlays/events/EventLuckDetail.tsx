@@ -58,7 +58,7 @@ function DayBoardRow({ row }: { row: EventDrawDayBoardRowView }) {
   return (
     <div
       className={cx(
-        'grid grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-1.5 text-xs',
+        'grid grid-cols-[2.25rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-1.5 text-xs',
         row.me && 'bg-accent/10 -mx-2.5 px-2.5',
       )}
     >
@@ -75,7 +75,7 @@ function DayBoardRow({ row }: { row: EventDrawDayBoardRowView }) {
           </span>
           {row.me && <Badge tone="accent" size="2xs">나</Badge>}
         </span>
-        <span className="inline-flex items-center gap-1 min-w-0 text-2xs text-text-dim">
+        <span className="inline-flex items-center gap-1 min-w-0 text-xs text-text-dim">
           <FortuneMotifIcon kind={row.kind} index={row.index} size={12} />
           <span className="truncate">{fortuneShortName({ kind: row.kind, index: row.index })}</span>
         </span>
@@ -88,7 +88,7 @@ function DayBoardRow({ row }: { row: EventDrawDayBoardRowView }) {
 /** 상위 10명 밖일 때 목록 맨 아래에 붙는 내 순위 줄 - 목록과 같은 칸 폭을 유지한다 */
 function DayBoardMyRow({ my }: { my: EventDrawDayBoardMyView }) {
   return (
-    <div className="grid grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-1.5 text-xs bg-accent/10 -mx-2.5 px-2.5">
+    <div className="grid grid-cols-[2.25rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-1.5 text-xs bg-accent/10 -mx-2.5 px-2.5">
       <span className="pf-accent text-center text-text-dim">{my.rank}위</span>
       <SpriteSlot size="rankAvatar" fallback={false}>
         <span aria-hidden="true" />
@@ -98,7 +98,7 @@ function DayBoardMyRow({ my }: { my: EventDrawDayBoardMyView }) {
           <span className="truncate text-sm font-bold text-accent">{my.nickname}</span>
           <Badge tone="accent" size="2xs">나</Badge>
         </span>
-        <span className="inline-flex items-center gap-1 min-w-0 text-2xs text-text-dim">
+        <span className="inline-flex items-center gap-1 min-w-0 text-xs text-text-dim">
           <FortuneMotifIcon kind={my.kind} index={my.index} size={12} />
           <span className="truncate">{fortuneShortName({ kind: my.kind, index: my.index })}</span>
         </span>
@@ -124,11 +124,11 @@ function DayBoardHead({
     <div className="flex items-center justify-between gap-2 px-3 py-2">
       <div className="inline-flex items-baseline gap-1.5 min-w-0">
         <span className="pf-accent text-sm font-bold text-gold">{board.label}</span>
-        <span className="text-2xs text-text-dim whitespace-nowrap">
+        <span className="text-xs text-text-dim whitespace-nowrap">
           {selected.day === todayDay ? '오늘' : `${dayIndex + 1}일째`}
         </span>
       </div>
-      <span className="text-2xs text-text-dim whitespace-nowrap">
+      <span className="text-xs text-text-dim whitespace-nowrap">
         {board.upcoming
           ? '아직 오지 않은 날'
           : missed
@@ -162,7 +162,7 @@ function LuckDayBoard({ view, activeDay }: { view: EventDrawView; activeDay: Eve
       <DayBoardHead board={board} selected={activeDay} todayDay={view.todayDay} dayIndex={dayIndex} />
       <div className="border-t border-line">
         {showEmpty ? (
-          <EmptyState framed={false} className="px-3 py-3 text-2xs" message={emptyText} />
+          <EmptyState framed={false} className="px-3 py-3 text-xs" message={emptyText} />
         ) : (
           <Inset divided borderless className="px-2.5 py-0">
             {board.rows.map(row => <DayBoardRow key={`${row.rank}-${row.nickname}`} row={row} />)}
@@ -209,22 +209,22 @@ function LuckBoardTab({ view }: { view: EventDrawView }) {
                 day.status === 'upcoming' && 'border-dashed',
               )}
             >
-              <span className={cx('text-2xs font-bold', isSelected ? 'text-gold' : 'text-text-dim')}>
+              <span className={cx('text-xs font-bold', isSelected ? 'text-gold' : 'text-text-dim')}>
                 {day.label}
               </span>
               {day.status === 'attended' && day.kind && day.index ? (
                 <>
                   <FortuneMotifIcon kind={day.kind} index={day.index} size={18} />
-                  <span className="text-2xs font-bold text-text truncate max-w-full">{day.fortuneShort}</span>
+                  <span className="text-xs font-bold text-text truncate max-w-full">{day.fortuneShort}</span>
                   <span className="inline-flex items-center gap-0.5 pf-accent text-xs font-bold text-gold">
                     <PixelIcon glyph="clover" size={10} className="text-gold shrink-0" />
                     {day.score}
                   </span>
                 </>
               ) : day.status === 'upcoming' ? (
-                <span className="text-2xs text-text-dim my-auto">예정</span>
+                <span className="text-xs text-text-dim my-auto">예정</span>
               ) : (
-                <span className="text-2xs text-text-dim my-auto">미출석</span>
+                <span className="text-xs text-text-dim my-auto">미출석</span>
               )}
             </Inset>
           );

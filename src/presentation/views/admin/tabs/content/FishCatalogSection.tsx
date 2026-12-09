@@ -60,7 +60,7 @@ function FishCatalogCard({
               <ColorSwatch color={item.color} />
               <span className="pf-accent text-gold">{fmtGold(item.price)}</span>
             </div>
-            <span className="text-2xs text-text-dim font-mono">{item.color}</span>
+            <span className="text-xs text-text-dim font-mono">{item.color}</span>
           </div>
         </div>
 
@@ -72,9 +72,9 @@ function FishCatalogCard({
             <div className="flex items-center gap-1.5">
               <ColorSwatch color={item.variant.color} />
               <span className="pf-accent text-gold">{fmtGold(item.variantPrice)}</span>
-              <span className="text-2xs text-text-dim">(×{item.variantMult})</span>
+              <span className="text-xs text-text-dim">(×{item.variantMult})</span>
             </div>
-            <span className="text-2xs text-text-dim font-mono">{item.variant.color}</span>
+            <span className="text-xs text-text-dim font-mono">{item.variant.color}</span>
           </div>
         </div>
       </Inset>
@@ -87,7 +87,7 @@ function FishCatalogCard({
             <span className="text-gold">{fmtSize(item.sizeRange.bigThreshold)}</span>
           </span>
         </span>
-        <span className="text-2xs">형태 {item.shape} 및 가중치 {item.night ? `${item.effectiveNightWeight}(밤)` : item.baseWeight}</span>
+        <span className="text-xs">형태 {item.shape} 및 가중치 {item.night ? `${item.effectiveNightWeight}(밤)` : item.baseWeight}</span>
       </div>
 
       <FishArtSupportBadge item={item} />

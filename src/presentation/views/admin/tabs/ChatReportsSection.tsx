@@ -125,11 +125,11 @@ export default function ChatReportsSection({ onCompose }: {
                   : baseTarget;
                 return (
                   <tr key={r.id}>
-                    <td className="text-2xs text-text-dim whitespace-nowrap align-top">{fmtDT(r.created_at)}</td>
+                    <td className="text-xs text-text-dim whitespace-nowrap align-top">{fmtDT(r.created_at)}</td>
                     <td className="align-top">
                       {r.user_id
                         ? <UserIdentity user={identityOf(r.user_id)} />
-                        : <span className="text-2xs text-text-dim">비공개</span>}
+                        : <span className="text-xs text-text-dim">비공개</span>}
                     </td>
                     <td className="align-top">
                       <div className="flex flex-col gap-1">

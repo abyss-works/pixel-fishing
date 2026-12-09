@@ -532,7 +532,7 @@ export default function TabEventsSystem({
               </DevChipButton>
             </DevChipRow>
             {integrityStatus && (
-              <div className="bg-bg border border-line-dim px-2 py-1.5 flex flex-wrap items-center gap-2 text-2xs">
+              <div className="bg-bg border border-line-dim px-2 py-1.5 flex flex-wrap items-center gap-2 text-xs">
                 {integrityStatus.stage !== null && (
                   <Badge tone={integrityStatus.stage > 0 ? 'danger' : 'accent'} size="xs">
                     {integrityStatus.stage}단계

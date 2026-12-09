@@ -41,7 +41,7 @@ export default function ListRow({ state, leading, name, subs = [], trailing, onS
       <span className="min-w-0 flex flex-col gap-0.5">
         <b className={cx('text-sm break-keep break-words', NAME[state])}>{name}</b>
         {subs.length > 0 && (
-          <span className="flex flex-wrap gap-x-3 text-2xs text-text-dim">
+          <span className="flex flex-wrap gap-x-3 text-xs text-text-dim">
             {subs.map((s, i) => <span key={i} className="break-keep break-words">{s}</span>)}
           </span>
         )}

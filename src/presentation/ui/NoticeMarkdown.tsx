@@ -135,7 +135,7 @@ export default function NoticeMarkdown({
           return (
             <pre
               key={blockIdx}
-              className="m-0 border border-line bg-bg px-2.5 py-2 font-mono text-2xs leading-relaxed text-text whitespace-pre-wrap break-words"
+              className="m-0 border border-line bg-bg px-2.5 py-2 font-mono text-xs leading-relaxed text-text whitespace-pre-wrap break-words"
             >
               <code>{block.lines.join('\n')}</code>
             </pre>

@@ -100,11 +100,11 @@ function TourneySettleTab({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Inset tone="light" border="gold" className="px-2.5 py-2 flex flex-col items-center gap-0.5 text-center">
-            <span className="text-2xs text-text-dim">미정산 골드</span>
+            <span className="text-xs text-text-dim">미정산 골드</span>
             <ProgressCount value={fmtGold(view.pendingGold)} className="text-base" />
           </Inset>
           <Inset tone="light" border="accent" className="px-2.5 py-2 flex flex-col items-center gap-0.5 text-center">
-            <span className="text-2xs text-text-dim">미정산 명성</span>
+            <span className="text-xs text-text-dim">미정산 명성</span>
             <ProgressCount value={fmtNum(view.pendingFame)} tone="accent" className="text-base" />
           </Inset>
         </div>
@@ -113,19 +113,19 @@ function TourneySettleTab({
         <div className="flex items-center gap-1.5">
           <span className="text-xs font-bold text-text">{view.boatName}</span>
           <Badge tone="gold" size="2xs">{view.boatTier}단계</Badge>
-          <span className="ml-auto text-2xs text-text-dim">10점당 적립</span>
+          <span className="ml-auto text-xs text-text-dim">10점당 적립</span>
         </div>
         <div className="grid grid-cols-3 gap-2">
           <Inset tone="deep" className="p-2 flex flex-col items-center gap-0.5 text-center">
-            <span className="text-2xs text-text-dim">방치</span>
+            <span className="text-xs text-text-dim">방치</span>
             <ProgressCount value={fmtGold(view.idleRate)} className="text-sm" />
           </Inset>
           <Inset tone="deep" className="p-2 flex flex-col items-center gap-0.5 text-center">
-            <span className="text-2xs text-text-dim">수동</span>
+            <span className="text-xs text-text-dim">수동</span>
             <ProgressCount value={fmtGold(view.manualRate)} className="text-sm" />
           </Inset>
           <Inset tone="deep" className="p-2 flex flex-col items-center gap-0.5 text-center">
-            <span className="text-2xs text-text-dim">명성 (고정)</span>
+            <span className="text-xs text-text-dim">명성 (고정)</span>
             <ProgressCount value={fmtNum(view.fameRate)} tone="accent" className="text-sm" />
           </Inset>
         </div>
@@ -168,7 +168,7 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
             </Inset>
             <div className="flex flex-col gap-0.5 min-w-0 flex-1">
               <span className="text-xs font-bold text-text truncate">{hat.name}</span>
-              <span className="text-2xs text-text-dim">
+              <span className="text-xs text-text-dim">
                 {hat.form === 'normal' ? '일반 도감 완성' : '돌연변이 도감 완성'}
               </span>
             </div>
@@ -228,13 +228,13 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
                 <>
                   <b className="text-text truncate max-w-full">{name}</b>
                   <span className="pf-accent text-gold">{score}점</span>
-                  <span className="text-2xs text-text-dim">{caught ? `${count}마리` : '미획득'}</span>
+                  <span className="text-xs text-text-dim">{caught ? `${count}마리` : '미획득'}</span>
                 </>
               ) : (
                 <>
                   <b className="truncate max-w-full">???</b>
                   <span className="pf-accent text-text-dim" aria-hidden="true">{'\u00A0'}</span>
-                  <span className="text-2xs text-text-dim"><RarityDot rarity={entry.rarity} />미확인</span>
+                  <span className="text-xs text-text-dim"><RarityDot rarity={entry.rarity} />미확인</span>
                 </>
               )}
             </Frame>

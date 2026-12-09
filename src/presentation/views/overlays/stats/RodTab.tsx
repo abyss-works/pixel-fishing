@@ -35,7 +35,7 @@ export default function RodTab({ rows, zoneTabs, zone, selected, onZone, onSelec
       <TableBox className="h-[140px] shrink-0 px-3 pb-2">
         <DataTable cols={[null, '90px', '90px']} nameMin="8rem" aria-label="해역">
           <thead>
-            <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-2xs text-text-dim">
+            <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-xs text-text-dim">
               <th className={cx(HEAD, 'pl-0 text-left')}>해역</th>
               <th className={cx(HEAD, 'text-right')}>기준 파워</th>
               <th className={cx(HEAD, 'pr-0 text-right')}>적합</th>

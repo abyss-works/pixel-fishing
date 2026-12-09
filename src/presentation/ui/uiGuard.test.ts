@@ -1,11 +1,14 @@
 // UI 시스템 가드 — 화면(views·layouts)이 공용 UI(ui)를 조합하고, 기본 요소를 직접 구현하지 않게 한다.
 // 한 번만 쓰는 화면 조각은 그 화면 파일 안의 지역 컴포넌트로 만들 수 있다. 단 두 화면 이상에 같은 이름의
 // 지역 컴포넌트가 생기면 공용 UI로 올려야 한다. 예외 목록은 줄이기만 한다(새 예외를 더하지 않는다).
+import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import uiSlopBaseline from '../../../tools/ui-slop-baseline.json';
-import { scanUiSlop } from '../../../tools/ui-slop-scanner.mjs';
+import { isPresentationTsxPath, scanUiSlop } from '../../../tools/ui-slop-scanner.mjs';
 import { SCROLL_Y, SCROLL_Y_ROWS } from './scrollArea';
+
+const indexCss = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -2130,7 +2133,7 @@ describe('구조적 UI 슬롭 양방향 래칫 가드', () => {
   const baseline = uiSlopBaseline as Record<string, Record<SlopMetric, number>>;
   const presentationTsx = Object.entries(sources)
     .map(([key, src]) => ({ path: `src/presentation/${rel(key)}`, src }))
-    .filter(f => f.path.endsWith('.tsx') && !isTestFile(f.path))
+    .filter(f => isPresentationTsxPath(f.path))
     .sort((a, b) => a.path.localeCompare(b.path));
   const scannedByPath = new Map(presentationTsx.map(f => [f.path, scanUiSlop(f.src)]));
 
@@ -2177,5 +2180,26 @@ describe('구조적 UI 슬롭 양방향 래칫 가드', () => {
     const { exceeded, stale } = checkMetricRatchet('noteUsage');
     expect(exceeded).toEqual([]);
     expect(stale).toEqual([]);
+  });
+
+  it('전역 7단 타이포 사다리(12px 바닥·오름차순)와 공용 제목 위계를 고정한다', () => {
+    expect(indexCss).not.toMatch(/--text-2xs\s*:/);
+
+    const steps = ['xs', 'sm', 'base', 'md', 'lg', 'xl', '2xl'] as const;
+    const values = steps.map(step => {
+      const m = new RegExp(`--text-${step}\\s*:\\s*(\\d+)px\\s*;`).exec(indexCss);
+      expect(m, `--text-${step} 정수 px 토큰이 정의되어야 합니다`).not.toBeNull();
+      return Number(m![1]);
+    });
+
+    expect(values[0]).toBeGreaterThanOrEqual(12);
+    for (let i = 1; i < values.length; i++) {
+      expect(values[i], `--text-${steps[i]} > --text-${steps[i - 1]}`).toBeGreaterThan(values[i - 1]);
+    }
+
+    expect(sources['./Panel.tsx']).toMatch(/text-xl/);
+    expect(sources['./PageTitle.tsx']).toMatch(/text-xl/);
+    expect(sources['./SectionTitle.tsx']).toMatch(/text-lg/);
+    expect(sources['./Subheading.tsx']).toMatch(/text-md/);
   });
 });

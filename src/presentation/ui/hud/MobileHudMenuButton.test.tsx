@@ -5,11 +5,11 @@ import MobileHudMenuButton from './MobileHudMenuButton';
 afterEach(cleanup);
 
 describe('모바일 메뉴 버튼', () => {
-  it('헤더의 다른 틀과 같은 높이(40px)의 정사각형이다', () => {
+  it('헤더의 다른 틀과 같은 높이(44px)의 정사각형이다', () => {
     render(<MobileHudMenuButton aria-label="메뉴 열기" />);
     const cls = screen.getByRole('button').className;
-    expect(cls).toContain('h-10');
-    expect(cls).toContain('w-10');
+    expect(cls).toContain('h-11');
+    expect(cls).toContain('w-11');
   });
 
   it('헤더의 다른 틀과 같은 반투명 바탕, 노치, 베벨 공용 클래스를 쓴다', () => {

@@ -63,7 +63,7 @@ export default function Inset({
                        TONE[tone], divided && 'divide-y divide-line',
                        hoverAccent && 'transition-colors hover:border-accent hover:bg-(--inset-light) group-focus-visible:border-accent group-focus-visible:bg-(--inset-light)',
                        className)} {...(Tag === 'button' ? { type } : null)} {...rest}>
-      {title && <h3 className="pf-accent text-base text-gold">{title}</h3>}
+      {title && <h3 className="pf-accent text-lg text-gold">{title}</h3>}
       {children}
     </Tag>
   );

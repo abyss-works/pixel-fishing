@@ -138,7 +138,7 @@ function RankingPeriodBar({
     return (
       <div className="min-h-8 shrink-0 flex items-center justify-between gap-2 px-0.5 mobile:flex-wrap">
         <Badge tone="dim" size="xs">전체 누적 기준</Badge>
-        <span className="min-w-0 truncate text-2xs text-text-dim text-right">
+        <span className="min-w-0 truncate text-xs text-text-dim text-right">
           전체 누적 기록으로만 순위를 매겨요.
         </span>
       </div>
@@ -201,7 +201,7 @@ function RankingPeriodBar({
           />
         </div>
       ) : (
-        <span className="min-w-0 truncate text-2xs text-text-dim text-right">
+        <span className="min-w-0 truncate text-xs text-text-dim text-right">
           전체 누적 기록
         </span>
       )}

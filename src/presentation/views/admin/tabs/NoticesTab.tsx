@@ -392,11 +392,11 @@ export default function NoticesTab() {
               <Inset tone="deep" className="flex flex-col gap-3 p-3">
                 <SectionTitle className="my-0">게임 내 공지 미리보기</SectionTitle>
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-2xs font-bold text-text-dim">상단 공지 배너</span>
+                  <span className="text-xs font-bold text-text-dim">상단 공지 배너</span>
                   <NoticeBanner notice={previewNotice} onDismiss={() => {}} />
                 </div>
                 <div className="flex flex-1 flex-col gap-1.5">
-                  <span className="text-2xs font-bold text-text-dim">공지사항 창</span>
+                  <span className="text-xs font-bold text-text-dim">공지사항 창</span>
                   <Inset tone="base" className="flex min-h-[220px] flex-1 flex-col">
                     <NoticeModalCard notice={previewNotice} />
                   </Inset>
@@ -458,7 +458,7 @@ export default function NoticesTab() {
                         </Button>
                       )}
                     </td>
-                    <td className="align-top text-2xs text-text-dim whitespace-nowrap">
+                    <td className="align-top text-xs text-text-dim whitespace-nowrap">
                       <div>{`시작 ${fmtDT(n.startsAt)}`}</div>
                       <div>{`마감 ${fmtDT(n.endsAt)}`}</div>
                     </td>

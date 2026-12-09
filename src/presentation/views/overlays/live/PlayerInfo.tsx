@@ -244,13 +244,13 @@ function ProfileDetail({ name, view, actions, subtab, onSubtabChange }: {
               {online && <span className="size-2 shrink-0 bg-accent" role="img" aria-label="접속 중" />}
               <b className="text-sm text-text truncate">{name}</b>
               <span
-                className={cx('text-2xs truncate', online ? 'text-accent' : 'text-text-dim')}
+                className={cx('text-xs truncate', online ? 'text-accent' : 'text-text-dim')}
                 aria-label={online ? `현재 위치 ${placeText}` : `마지막 위치 ${placeText}`}
               >
                 {placeText}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-2xs text-text-dim">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-text-dim">
               <span>명성 <ProgressCount value={fmtNum(view.fame)} /></span>
               <span>배 <b className="text-text">{boat.tier > 0 ? `${boat.name} (${boat.tier}단계)` : '없음'}</b></span>
               <span>낚싯대 <ProgressCount value={`Lv.${rod.level}`} /></span>
@@ -307,7 +307,7 @@ function AchievementSubtab({
       </div>
 
       <Inset tone="deep" className="flex-1 min-h-0 p-2.5 flex flex-col gap-2">
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 text-2xs">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="text-text-dim">
               달성 <ProgressCount current={achievements.claimed} target={achievements.total} />
@@ -349,10 +349,10 @@ function AchievementSubtab({
                       />
                     )}
                   >
-                    <span className={cx('text-2xs break-keep break-words min-w-0', item.claimed ? 'text-text font-medium' : 'text-text-dim')}>
+                    <span className={cx('text-xs break-keep break-words min-w-0', item.claimed ? 'text-text font-medium' : 'text-text-dim')}>
                       {item.name}
                     </span>
-                    <span className={cx('text-2xs shrink-0', item.claimed ? 'text-gold font-bold' : 'text-text-dim')}>
+                    <span className={cx('text-xs shrink-0', item.claimed ? 'text-gold font-bold' : 'text-text-dim')}>
                       {item.claimed ? '달성' : '미달성'}
                     </span>
                   </Tip>
@@ -378,7 +378,7 @@ function AchievementSubtab({
                     current={zoneCards.filter(c => c.allDone).length}
                     target={zoneCards.length}
                     tight
-                    className="text-2xs"
+                    className="text-xs"
                   />
                 </Subheading>
                 <div className="grid grid-cols-2 gap-1.5 mobile:grid-cols-1">
@@ -394,7 +394,7 @@ function AchievementSubtab({
                     current={artifactCards.filter(c => c.allDone).length}
                     target={artifactCards.length}
                     tight
-                    className="text-2xs"
+                    className="text-xs"
                   />
                 </Subheading>
                 <div className="grid grid-cols-2 gap-1.5 mobile:grid-cols-1">
@@ -417,7 +417,7 @@ function CollectiblesSubtab({ collectibles }: { collectibles: ProfileView['colle
     <Inset tone="deep" className="flex-1 min-h-0 p-2.5 flex flex-col">
       <div className={`${SCROLL_Y} flex-1 min-h-0 flex flex-col gap-3`}>
         <section className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2 text-2xs">
+          <div className="flex items-center justify-between gap-2 text-xs">
             <Subheading className="mb-0">유물</Subheading>
             <div className="flex items-center gap-2">
               <span className="text-text-dim">보유 {artifacts.owned} / 미보유 {artifacts.total - artifacts.owned}</span>
@@ -434,7 +434,7 @@ function CollectiblesSubtab({ collectibles }: { collectibles: ProfileView['colle
                   tone={s.owned ? 'light' : 'deep'}
                   border={gradeStyle?.border}
                   className={cx(
-                    'min-h-11 px-2 py-1.5 flex items-center min-w-0 text-2xs leading-tight',
+                    'min-h-11 px-2 py-1.5 flex items-center min-w-0 text-xs leading-tight',
                     gradeStyle ? gradeStyle.text : 'border-dashed text-text-dim',
                   )}
                   aria-label={s.name ? (s.level !== null ? `유물 ${s.name} Lv.${s.level}` : `유물 ${s.name}`) : `${s.zone} 유물 없음`}
@@ -457,7 +457,7 @@ function CollectiblesSubtab({ collectibles }: { collectibles: ProfileView['colle
                       </SpriteSlot>
                       <span className="flex flex-col min-w-0">
                         <span className="break-keep break-words">{s.name}</span>
-                        {s.level !== null && <span className="pf-accent text-2xs text-text-dim">Lv.{s.level}</span>}
+                        {s.level !== null && <span className="pf-accent text-xs text-text-dim">Lv.{s.level}</span>}
                       </span>
                     </Tip>
                   ) : (
@@ -470,7 +470,7 @@ function CollectiblesSubtab({ collectibles }: { collectibles: ProfileView['colle
         </section>
 
         <section className="flex flex-col gap-1.5 border-t border-line/60 pt-2.5">
-          <div className="flex items-center justify-between gap-2 text-2xs">
+          <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-text-dim">
               <Tip
                 text={(
@@ -495,7 +495,7 @@ function CollectiblesSubtab({ collectibles }: { collectibles: ProfileView['colle
                 key={h.id}
                 tone={h.owned ? 'light' : 'deep'}
                 className={cx(
-                  'min-h-11 px-2 py-1.5 flex items-center min-w-0 text-2xs leading-tight',
+                  'min-h-11 px-2 py-1.5 flex items-center min-w-0 text-xs leading-tight',
                   !h.owned && 'border-dashed text-text-dim',
                 )}
                 aria-label={`모자 ${h.name} ${h.owned ? '보유' : '미보유'}`}
@@ -517,7 +517,7 @@ function CollectiblesSubtab({ collectibles }: { collectibles: ProfileView['colle
                   </SpriteSlot>
                   <span className="flex flex-col min-w-0">
                     <span className={cx('break-keep break-words', h.owned ? 'text-text font-medium' : 'text-text-dim')}>{h.name}</span>
-                    <span className={cx('text-2xs', h.owned ? 'text-accent' : 'text-text-dim')}>{h.owned ? '보유' : '미보유'}</span>
+                    <span className={cx('text-xs', h.owned ? 'text-accent' : 'text-text-dim')}>{h.owned ? '보유' : '미보유'}</span>
                   </span>
                 </Tip>
               </Inset>
@@ -532,7 +532,7 @@ function CollectiblesSubtab({ collectibles }: { collectibles: ProfileView['colle
 function DexSubtab({ dex }: { dex: ProfileView['dex'] }) {
   return (
     <Inset tone="deep" className="flex-1 min-h-0 p-2.5 flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-2xs shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
         <Subheading className="mb-0"><Tip text={DEX_HELP}>해역별 도감</Tip></Subheading>
         <div className="flex items-center gap-3">
           <span className="text-text-dim">일반 <ProgressCount current={dex.found} target={dex.total} /></span>
@@ -541,7 +541,7 @@ function DexSubtab({ dex }: { dex: ProfileView['dex'] }) {
       </div>
 
       <div className={`${SCROLL_Y} flex-1 min-h-0 flex flex-col gap-1.5`}>
-        <div className="grid grid-cols-[7.5em_minmax(0,1fr)] gap-2.5 text-2xs text-text-dim border-b border-line/60 pb-1 mobile:hidden shrink-0">
+        <div className="grid grid-cols-[7.5em_minmax(0,1fr)] gap-2.5 text-xs text-text-dim border-b border-line/60 pb-1 mobile:hidden shrink-0">
           <span>구역</span>
           <div className="grid grid-cols-2 gap-2.5">
             <span>일반 도감</span>
@@ -551,7 +551,7 @@ function DexSubtab({ dex }: { dex: ProfileView['dex'] }) {
         {dex.zones.map(z => (
           <div
             key={z.zone}
-            className="grid grid-cols-[7.5em_minmax(0,1fr)] items-center gap-2.5 text-2xs border-b border-line/40 pb-1.5 last:border-b-0 last:pb-0 mobile:grid-cols-1 mobile:gap-1 shrink-0"
+            className="grid grid-cols-[7.5em_minmax(0,1fr)] items-center gap-2.5 text-xs border-b border-line/40 pb-1.5 last:border-b-0 last:pb-0 mobile:grid-cols-1 mobile:gap-1 shrink-0"
           >
             <span className="truncate text-text">{z.name}</span>
             <div className="grid grid-cols-2 gap-2.5">

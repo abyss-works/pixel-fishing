@@ -118,7 +118,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
                       {EVENT_LABELS[type] ?? type} ×{count}
                     </Badge>
                   ))}
-                  {byType.length === 0 && <span className="text-2xs text-text-dim">이벤트가 없어요.</span>}
+                  {byType.length === 0 && <span className="text-xs text-text-dim">이벤트가 없어요.</span>}
                 </div>
                 <Note size="2xs" className="my-0">최근 {EVENT_WINDOW}건을 기준으로 집계해요.</Note>
               </Cell>
@@ -135,7 +135,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
                     {events.map((e, i) => (
                       <li key={e.id} className={cx('px-2 py-1 flex items-baseline gap-2 text-xs',
                                                    fastGaps.has(i) && 'bg-danger/10')}>
-                        <span className="text-2xs text-text-dim whitespace-nowrap w-[76px] shrink-0">
+                        <span className="text-xs text-text-dim whitespace-nowrap w-[76px] shrink-0">
                           {fmtDT(e.created_at)}
                         </span>
                         <span className={cx('pf-accent whitespace-nowrap',
@@ -146,7 +146,7 @@ export default function UserDetail({ user, onClose, onCompose }: {
                         <span className="min-w-0 whitespace-pre-line text-text">
                           {eventSummary(e.type, e.payload)}
                         </span>
-                        {fastGaps.has(i) && <span className="ml-auto text-2xs text-danger shrink-0">연타?</span>}
+                        {fastGaps.has(i) && <span className="ml-auto text-xs text-danger shrink-0">연타?</span>}
                       </li>
                     ))}
                   </ul>

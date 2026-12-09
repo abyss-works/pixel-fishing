@@ -74,7 +74,7 @@ export default function EventResultStage({
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="text-2xs text-text-dim">본인 확인 전용 결과</span>
+        <span className="text-xs text-text-dim">본인 확인 전용 결과</span>
         {stage.canPull && (
           <Button size="xs" variant="ghost" onClick={handleReplay}>
             <PixelIcon glyph="refresh" size={11} />
@@ -141,13 +141,13 @@ export default function EventResultStage({
 
         {stage.inGameRewards.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <span className="text-2xs text-text-dim">지급 보상</span>
+            <span className="text-xs text-text-dim">지급 보상</span>
             <RewardChipList items={stage.inGameRewards} />
           </div>
         )}
 
         {stage.noticeLines.length > 0 && (
-          <div className="border-t border-line-dim pt-2 flex flex-col gap-1 text-2xs text-text-dim">
+          <div className="border-t border-line-dim pt-2 flex flex-col gap-1 text-xs text-text-dim">
             {stage.noticeLines.map(line => (
               <p key={line} className="m-0 break-keep">{line}</p>
             ))}

@@ -180,7 +180,7 @@ export default function GuildManageTab({ guild, busy, run, dialogHost, setToast,
         <Subheading className="mb-0 text-xs">
           <span className="flex items-center justify-between gap-2">
             <span>대기 중인 가입 신청</span>
-            <span className="pf-accent text-2xs text-accent">{rows.length}건</span>
+            <span className="pf-accent text-xs text-accent">{rows.length}건</span>
           </span>
         </Subheading>
         <TableBox scroll="x" className="px-3 pb-2">
@@ -195,7 +195,7 @@ export default function GuildManageTab({ guild, busy, run, dialogHost, setToast,
           ) : (
             <DataTable cols={[null, '8rem', '4rem', '9rem']} nameMin="8rem">
               <thead>
-                <tr className="text-2xs text-text-dim">
+                <tr className="text-xs text-text-dim">
                   <th className="h-8 text-left font-normal border-b border-line">신청한 사람</th>
                   <th className="h-8 px-2 text-left font-normal border-b border-line">신청 시각</th>
                   <th className="h-8 px-2 text-right font-normal border-b border-line"><Tip text={GUILD_REQUEST_RULE}>남은 기간</Tip></th>
@@ -263,7 +263,7 @@ function RenameDialog({ guildId, current, busy, run, setToast, onGoldChanged, on
         <form id={formId} className="flex flex-col gap-3" onSubmit={e => { void onSubmit(e); }}>
           <TextInput value={name} maxLength={16} autoFocus onChange={e => setName(e.target.value)}
                      aria-label="새 길드 이름" placeholder={current} />
-          <span className="text-2xs text-text-dim">{GUILD_RENAME_COST_TEXT}</span>
+          <span className="text-xs text-text-dim">{GUILD_RENAME_COST_TEXT}</span>
         </form>
       </ModalCard>
     </Modal>
@@ -277,7 +277,7 @@ function ModeCell({ mode, on, disabled, onSelect }: { mode: GuildJoinMode; on: b
     <SlotCell role="radio" form={on ? 'pressed' : 'raised'} disabled={disabled} onSelect={onSelect}
               className={cx('flex flex-col items-start gap-1 px-3 py-2 text-left', !on && 'bg-surface hover:bg-surface-2')}>
       <b className={cx('text-sm', on ? 'text-gold' : 'text-text')}>{t.name}</b>
-      <span className="text-2xs text-text-dim">{t.desc}</span>
+      <span className="text-xs text-text-dim">{t.desc}</span>
     </SlotCell>
   );
 }

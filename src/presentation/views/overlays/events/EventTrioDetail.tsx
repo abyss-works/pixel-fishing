@@ -71,7 +71,7 @@ export default function EventTrioDetail({
               border={slot.rarity === 'legendary' ? 'legend' : slot.rarity}
               className="p-2.5 flex flex-col items-center gap-1.5 text-center"
             >
-              <div className="w-full flex items-center justify-between gap-1 text-2xs">
+              <div className="w-full flex items-center justify-between gap-1 text-xs">
                 <RarityText rarity={slot.rarity} />
                 <Badge tone={slot.completed ? 'gold' : 'dim'} size="2xs">
                   {slot.completed ? '완료' : '미달성'}
@@ -91,9 +91,9 @@ export default function EventTrioDetail({
                 )}
               </span>
               <span className="text-sm font-bold text-text">{slot.name}</span>
-              <span className="text-2xs text-text-dim">{slot.formLabel}</span>
+              <span className="text-xs text-text-dim">{slot.formLabel}</span>
               {slot.habitatLabel && (
-                <span className="text-2xs text-accent leading-tight break-keep">
+                <span className="text-xs text-accent leading-tight break-keep">
                   {slot.habitatLabel}
                 </span>
               )}

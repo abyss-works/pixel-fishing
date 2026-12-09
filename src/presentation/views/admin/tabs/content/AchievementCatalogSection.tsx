@@ -130,10 +130,10 @@ export default function AchievementCatalogSection({
                       </td>
                       <td className="whitespace-nowrap">
                         <div className="font-medium text-text">{s.name}</div>
-                        <div className="text-2xs text-text-dim">{s.desc}</div>
+                        <div className="text-xs text-text-dim">{s.desc}</div>
                       </td>
                       <td className="whitespace-nowrap text-xs">{s.bonusKindLabel}</td>
-                      <td className="text-2xs font-mono text-text-dim whitespace-nowrap">{s.metricSummary}</td>
+                      <td className="text-xs font-mono text-text-dim whitespace-nowrap">{s.metricSummary}</td>
                       <td className="text-xs text-text-dim">
                         {s.steps.map(st => `${st.label} (${st.deltaLabel})`).join(' → ')}
                       </td>

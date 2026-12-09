@@ -65,7 +65,7 @@ export const EXHIBIT_UI_ENABLED = false;
 //   [캐럿] [스프라이트] [이름] [×N] [소계] [자물쇠]
 // 정렬 — **등급 내림차순 → 소계 내림차순**(bagRows; 목록·카드·판매 패널 공용).
 // 마릿수 열은 행 너비의 15%를 더 받아 이름 바로 뒤에 왼쪽 정렬로 둔다(세 자리 마릿수가 잘리지 않게)
-const ROW = 'grid grid-cols-[10px_30px_1fr_calc(15%+24px)_80px_22px] items-center gap-1';
+const ROW = 'grid grid-cols-[10px_30px_1fr_calc(15%+24px)_96px_22px] items-center gap-1';
 
 /** 유물 섹션 — 레지스트리 순 전체 유물을 보이고 눌러 유물 상세 창을 연다. 미보유 유물은 흐리게 보이고 Lv.1 기준 효과를 알려 준다.
  *  보유 중만 보기 토글을 켜면 보유 유물만 걸러 보이며, 보유 유물이 없으면 수배판 교환 안내를 보인다. */

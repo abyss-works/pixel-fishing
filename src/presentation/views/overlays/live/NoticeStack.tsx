@@ -27,7 +27,7 @@ export function NoticeBanner({
         </p>
         <div className="flex shrink-0 items-center gap-2">
           {totalCount > 1 && (
-            <span className="pf-accent text-2xs text-text-dim tabular-nums">
+            <span className="pf-accent text-xs text-text-dim tabular-nums">
               {`1 / ${totalCount}`}
             </span>
           )}

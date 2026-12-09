@@ -137,7 +137,7 @@ function ArtifactMatrixRow({
           )}
         </div>
       </td>
-      <td className="py-1.5 px-2 align-middle whitespace-nowrap text-2xs">
+      <td className="py-1.5 px-2 align-middle whitespace-nowrap text-xs">
         <span className="text-text-dim">{art.materialName}</span>{' '}
         <b className="pf-accent text-gold">{matCount}</b>
       </td>
@@ -553,7 +553,7 @@ export default function TabBountyRelic({
           <TableBox scroll="x" className="p-2">
             <DataTable className="text-left" aria-label="유물 10종과 재료 매트릭스">
               <thead>
-                <tr className="border-b border-line text-2xs text-text-dim">
+                <tr className="border-b border-line text-xs text-text-dim">
                   <th className="py-1 pr-2 font-semibold">유물 이름</th>
                   <th className="py-1 px-2 font-semibold">레벨 0..5</th>
                   <th className="py-1 px-2 font-semibold">교환 재료</th>

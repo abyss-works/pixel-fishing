@@ -51,7 +51,7 @@ export default function ClientMetricsSection({
             <AdminQueueItem tone={view.ws.abnormalCloses > 0 ? 'warn' : 'default'}>
               <div>
                 <div className="text-xs font-medium text-text">WebSocket 재연결 및 비정상 종료</div>
-                <div className="text-2xs text-text-dim">실시간 연결 이탈과 재접속 빈도</div>
+                <div className="text-xs text-text-dim">실시간 연결 이탈과 재접속 빈도</div>
               </div>
               <Badge tone={view.ws.abnormalCloses > 0 ? 'orange' : 'accent'} size="xs">
                 {`${fmtNum(view.ws.reconnects)} / ${fmtNum(view.ws.abnormalCloses)}건`}
@@ -60,21 +60,21 @@ export default function ClientMetricsSection({
             <AdminQueueItem>
               <div>
                 <div className="text-xs font-medium text-text">렌더 긴 프레임 비율</div>
-                <div className="text-2xs text-text-dim">{`${fmtNum(view.canvas.longFrames)} / ${fmtNum(view.canvas.frames)} 프레임`}</div>
+                <div className="text-xs text-text-dim">{`${fmtNum(view.canvas.longFrames)} / ${fmtNum(view.canvas.frames)} 프레임`}</div>
               </div>
               <Badge tone="dim" size="xs">{view.canvas.longFramePctText}</Badge>
             </AdminQueueItem>
             <AdminQueueItem>
               <div>
                 <div className="text-xs font-medium text-text">요청 타임아웃 및 409 재시도</div>
-                <div className="text-2xs text-text-dim">{`액션 타임아웃 ${fmtNum(view.actionRtt.timeouts)} / 조회 ${fmtNum(view.meRtt.timeouts)}`}</div>
+                <div className="text-xs text-text-dim">{`액션 타임아웃 ${fmtNum(view.actionRtt.timeouts)} / 조회 ${fmtNum(view.meRtt.timeouts)}`}</div>
               </div>
               <Badge tone="dim" size="xs">{`409 ${fmtNum(view.actionRtt.conflicts409)}건`}</Badge>
             </AdminQueueItem>
             <AdminQueueItem>
               <div>
                 <div className="text-xs font-medium text-text">핵심 체감 지연 (LCP / 액션 p95)</div>
-                <div className="text-2xs text-text-dim">실제 브라우저 세션 비콘 기준</div>
+                <div className="text-xs text-text-dim">실제 브라우저 세션 비콘 기준</div>
               </div>
               <Badge tone="accent" size="xs">{`${view.lcp.p95Text} / ${view.actionRtt.p95Text}`}</Badge>
             </AdminQueueItem>

@@ -54,7 +54,7 @@ export default function TransmuteTab({ game, busy, act, setToast }: {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-2xs text-text-dim">
+              <div className="flex items-center justify-between gap-2 text-xs text-text-dim">
                 <span>보유 <span className="pf-accent text-text">{card.fromHaveText}</span></span>
                 <span>상위 <span className="pf-accent text-text">{card.toHaveText}</span></span>
               </div>
@@ -66,7 +66,7 @@ export default function TransmuteTab({ game, busy, act, setToast }: {
                     <span className="text-text-dim">{card.fromHaveText}</span>
                     <PixelIcon glyph="caretRight" size={10} className="text-text-dim" />
                     <span className={card.short ? 'text-danger' : 'text-text'}>{card.fromAfterText}</span>
-                    <span className="text-2xs text-text-dim">(−{card.spendText})</span>
+                    <span className="text-xs text-text-dim">(−{card.spendText})</span>
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -75,7 +75,7 @@ export default function TransmuteTab({ game, busy, act, setToast }: {
                     <span className="text-text-dim">{card.toHaveText}</span>
                     <PixelIcon glyph="caretRight" size={10} className="text-text-dim" />
                     <span className={card.capBlocked ? 'text-danger' : 'text-accent'}>{card.toAfterText}</span>
-                    <span className="text-2xs text-accent">(+{card.gainText})</span>
+                    <span className="text-xs text-accent">(+{card.gainText})</span>
                   </span>
                 </div>
               </Inset>

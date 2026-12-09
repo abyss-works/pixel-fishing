@@ -78,7 +78,7 @@ export function NoticeModalCard({
         <span className={cx('text-sm font-bold break-words', ended ? 'text-text' : 'text-gold')}>
           {notice.title}
         </span>
-        <span className="pf-accent shrink-0 text-2xs text-text-dim tabular-nums">
+        <span className="pf-accent shrink-0 text-xs text-text-dim tabular-nums">
           {formatNoticeRange(notice.startsAt, notice.endsAt)}
         </span>
       </div>

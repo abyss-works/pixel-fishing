@@ -137,7 +137,7 @@ export default function MyInfoModal({ setToast, onClose, account, accountChecked
       <Inset divided className="mb-2">
         <KeyValueRow className="py-1 text-xs"
                      label="ID"
-                     value={<span className="pf-accent text-2xs select-text">{uid ? maskUid(uid) : uidPlaceholder({ account, accountChecked, accountFailed })}</span>}
+                     value={<span className="pf-accent text-xs select-text">{uid ? maskUid(uid) : uidPlaceholder({ account, accountChecked, accountFailed })}</span>}
                      action={<Button size="sm" className="shrink-0" disabled={!uid} onClick={() => copyId(uid)}>복사</Button>} />
       </Inset>
       {dialogs}

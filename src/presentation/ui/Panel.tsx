@@ -21,7 +21,7 @@ export default function Panel({ title, onClose, children, className }: PanelProp
   }, [title, modalTitle]);
   return (
     <Frame className={cx('p-2 flex flex-col gap-2', onClose && 'relative', className)}>
-      {title && <h3 id={modalTitle?.id} className={cx('pf-accent text-base text-gold', onClose && 'pr-6')}>{title}</h3>}
+      {title && <h3 id={modalTitle?.id} className={cx('pf-accent text-xl text-gold', onClose && 'pr-6')}>{title}</h3>}
       {onClose && <CloseButton onClose={onClose} />}
       {children}
     </Frame>

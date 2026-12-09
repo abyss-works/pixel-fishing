@@ -117,7 +117,7 @@ function Line({ m, mine, onPick }: { m: Msg; mine: boolean; onPick?: (m: Msg) =>
         {m.author && ' '}
         <LineText m={m} />
       </div>
-      <span className="pf-accent text-2xs text-text-dim shrink-0 tabular-nums leading-[1.45]">{m.ts}</span>
+      <span className="pf-accent text-xs text-text-dim shrink-0 tabular-nums leading-[1.45]">{m.ts}</span>
     </div>
   );
 }

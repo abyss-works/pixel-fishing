@@ -57,7 +57,7 @@ export default function RecipeTab({ kind, game, now, busy, act, setToast }: {
                     </SpriteSlot>
                     <span className="flex flex-col gap-0.5 min-w-0 flex-1">
                       <span className="truncate"><GradeName name={v.title.name} grade={v.title.grade} emphasized={selected} /></span>
-                      <span className="flex flex-wrap gap-x-2 text-2xs text-text-dim">
+                      <span className="flex flex-wrap gap-x-2 text-xs text-text-dim">
                         {v.unitCost.map(c => (
                           <span key={c.grade} className={c.short ? 'text-danger' : undefined}>
                             <RarityText rarity={c.grade} /> <span className="pf-accent">{formatEnergy(c.per)}</span>
@@ -66,7 +66,7 @@ export default function RecipeTab({ kind, game, now, busy, act, setToast }: {
                       </span>
                     </span>
                     <span className="shrink-0 flex flex-col items-end gap-0.5">
-                      <span className="text-2xs text-text-dim">보유 <span className="pf-accent">{v.owned}</span></span>
+                      <span className="text-xs text-text-dim">보유 <span className="pf-accent">{v.owned}</span></span>
                       <Badge tone={v.unitWaitMs === 0 ? 'accent' : 'dim'} size="2xs">
                         {v.unitWaitMs === 0 ? '즉시' : fmtMinutes(v.unitWaitMs / MIN_MS)}
                       </Badge>

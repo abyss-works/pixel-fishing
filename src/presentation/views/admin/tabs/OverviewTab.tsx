@@ -246,7 +246,7 @@ export default function OverviewTab({
                     <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <UserIdentity user={targetIdentity} inline />
-                        <span className="text-2xs text-text-dim">{fmtDT(r.created_at)}</span>
+                        <span className="text-xs text-text-dim">{fmtDT(r.created_at)}</span>
                       </div>
                       {reportedLine && (
                         <span className="truncate text-xs text-danger">{reportedLine.text}</span>
@@ -273,7 +273,7 @@ export default function OverviewTab({
             <AdminQueueItem tone={alertTotal !== null && alertTotal > 0 ? 'warn' : 'default'}>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-text">서버 및 무결성 경보</div>
-                <div className="text-2xs text-text-dim mt-0.5 inline-flex flex-wrap gap-x-2">
+                <div className="text-xs text-text-dim mt-0.5 inline-flex flex-wrap gap-x-2">
                   <span>{`제재 ${fmtNum(risk.restrictedCount)}명`}</span>
                   <span>{`연타 ${fmtNum(risk.spamUsers)}명`}</span>
                   <span>{`HTTP 경보 ${count(httpAlertCount)}`}</span>
@@ -371,7 +371,7 @@ export default function OverviewTab({
                         <tr key={u.uid}>
                           <td><UserIdentity user={{ user_id: u.uid, opHandle: u.opHandle, nickname: u.nickname ?? u.nick, email: u.email, is_anonymous: u.guest }} inline /></td>
                           <td className="text-xs whitespace-nowrap">{formatAdminLocation({ kind: u.region, id: u.zone })}</td>
-                          <td className="text-2xs text-text-dim whitespace-nowrap">{fmtDT(u.connectedAt)}</td>
+                          <td className="text-xs text-text-dim whitespace-nowrap">{fmtDT(u.connectedAt)}</td>
                         </tr>
                       ))}
                       {(liveData?.online.length ?? 0) === 0 && (

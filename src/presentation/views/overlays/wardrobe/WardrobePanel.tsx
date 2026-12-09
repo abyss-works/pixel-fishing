@@ -124,7 +124,7 @@ export default function WardrobePanel({
           )}
         </span>
         <div className="flex flex-col gap-1 min-w-0 flex-1">
-          <span className="text-2xs text-text-dim">{caption}</span>
+          <span className="text-xs text-text-dim">{caption}</span>
           <b className="text-base text-text break-keep leading-tight line-clamp-2">
             {preview.costume !== null
               ? `${costumeName(preview.costume)} 코스튬`
@@ -155,7 +155,7 @@ export default function WardrobePanel({
             <div>
               <div className="flex items-baseline justify-between gap-2 mb-1">
                 <Subheading className="mb-0">코스튬</Subheading>
-                <span className="text-2xs text-text-dim">더 받으면 이 줄에 추가돼요</span>
+                <span className="text-xs text-text-dim">더 받으면 이 줄에 추가돼요</span>
               </div>
               <div className="grid grid-cols-6 gap-2 mobile:grid-cols-3">
                 {costumes.map(c => {
@@ -178,7 +178,7 @@ export default function WardrobePanel({
                         <PersonSprite look={{ ...DEFAULT_LOOK, costume: c.id }} scale={3} />
                       </Inset>
                       <span className="text-xs truncate max-w-full px-1">{d.name}</span>
-                      <span className="text-2xs text-text-dim text-center break-keep leading-tight">
+                      <span className="text-xs text-text-dim text-center break-keep leading-tight">
                         {d.worn ? '입는 중' : d.owned ? '가지고 있어요' : d.hint}
                       </span>
                     </SlotCell>
@@ -189,7 +189,7 @@ export default function WardrobePanel({
             <div>
               <div className="flex items-baseline justify-between gap-2 mb-1">
                 <Subheading className="mb-0">의상</Subheading>
-                <span className="text-2xs text-text-dim">기본 + 유료 5종</span>
+                <span className="text-xs text-text-dim">기본 + 유료 5종</span>
               </div>
               <div className="grid grid-cols-6 gap-2 mobile:grid-cols-3">
                 {OUTFIT_GRID.map(o => {
@@ -212,7 +212,7 @@ export default function WardrobePanel({
                         <PersonSprite look={{ ...game.look, outfit: o.id, hat: null, costume: null }} scale={3} />
                       </Inset>
                       <span className="text-xs truncate max-w-full px-1">{d.name}</span>
-                      <span className="text-2xs text-text-dim">
+                      <span className="text-xs text-text-dim">
                         {d.source === 'starter' ? '무료' : locked ? fmtGold(d.price) : '보유'}
                       </span>
                     </SlotCell>
@@ -243,7 +243,7 @@ export default function WardrobePanel({
                              onBuyOutfit={onBuyOutfit} onWearOutfit={onWearOutfit} onWearCostume={onWearCostume} />
           {colorsDiffer && (
             <div className="flex items-center justify-between gap-2 shrink-0">
-              <span className="text-2xs text-text-dim">색을 고르면 미리보기에만 먼저 보여요.</span>
+              <span className="text-xs text-text-dim">색을 고르면 미리보기에만 먼저 보여요.</span>
               <div className="flex gap-2">
                 <Button variant="ghost" aria-label="색 되돌리기" disabled={busy}
                         onClick={() => setColorPick({ shirt: game.look.shirt, pants: game.look.pants })}>색 되돌리기</Button>
@@ -313,7 +313,7 @@ export default function WardrobePanel({
                       <span className={cx('text-sm font-bold truncate', d.equipped ? 'text-gold' : !d.hasBoat ? 'text-text-dim' : 'text-text')}>
                         {d.name}
                       </span>
-                      <span className={cx('inline-flex items-center gap-1 text-2xs font-bold shrink-0', d.equipped ? 'text-gold' : 'text-text-dim')}>
+                      <span className={cx('inline-flex items-center gap-1 text-xs font-bold shrink-0', d.equipped ? 'text-gold' : 'text-text-dim')}>
                         {!d.hasBoat && <PixelIcon glyph="lock" size={11} />}
                         {d.equipped && <PixelIcon glyph="check" size={11} />}
                         {d.statusLabel}
@@ -356,7 +356,7 @@ export default function WardrobePanel({
 /** 코스튬이 옷·모자를 덮고 있음을 알리는 배너 — 벗기는 아래 액션 줄 하나로 모은다 */
 function CoverBanner({ children }: { children: ReactNode }) {
   return (
-    <Inset tone="light" border="accent" className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-2xs leading-tight shrink-0">
+    <Inset tone="light" border="accent" className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-xs leading-tight shrink-0">
       <span className="min-w-0 break-keep">{children}</span>
     </Inset>
   );

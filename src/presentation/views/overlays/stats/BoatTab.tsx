@@ -59,7 +59,7 @@ export default function BoatTab({ game, summary, row, zones }: {
       <TableBox className="flex-1 min-h-0 px-3 pb-2">
         <DataTable cols={[null, '110px', '140px']} nameMin="8rem">
           <thead>
-            <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-2xs text-text-dim">
+            <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-xs text-text-dim">
               <th className={cx(HEAD, 'pl-0 text-left')}>갈 수 있는 곳</th>
               <th className={cx(HEAD, 'text-right')}>열린 해역</th>
               <th className={cx(HEAD, 'pr-0 text-right')}>필요한 배</th>

@@ -183,7 +183,7 @@ export function AdminStaffBadgeToggle() {
         <PixelIcon glyph={role === 'maintainer' ? 'staffStarSmall' : 'staffStarLarge'} size={12} className="text-gold" />
         <span>별 표기</span>
       </ToggleChip>
-      {error && <span role="alert" className="text-2xs text-danger">{error}</span>}
+      {error && <span role="alert" className="text-xs text-danger">{error}</span>}
       {dialogs}
     </div>
   );

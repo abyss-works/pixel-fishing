@@ -380,7 +380,7 @@ export default function CouponsTab() {
                   <span className="flex items-center gap-2 min-w-0">
                     <Badge size="2xs">{STACKABLE_ITEM_KIND_LABEL[item.kind]}</Badge>
                     <RewardChip spec={{ kind: 'item', id: item.id }} />
-                    <span className="text-2xs text-text-dim truncate">{item.id}</span>
+                    <span className="text-xs text-text-dim truncate">{item.id}</span>
                   </span>
                 )}
               />
@@ -516,12 +516,12 @@ export default function CouponsTab() {
                           ? `${c.redeemedCount.toLocaleString('ko-KR')}회 사용`
                           : `${c.redeemedCount.toLocaleString('ko-KR')} / ${c.maxRedemptions.toLocaleString('ko-KR')}명`}
                       </div>
-                      <div className="mt-0.5 text-2xs text-text-dim">
+                      <div className="mt-0.5 text-xs text-text-dim">
                         <div>{couponScopeText(c)}</div>
                         <div>{`계정당 ${c.perAccountLimit.toLocaleString('ko-KR')}회`}</div>
                       </div>
                     </td>
-                    <td className="align-top text-2xs text-text-dim whitespace-nowrap">
+                    <td className="align-top text-xs text-text-dim whitespace-nowrap">
                       {!c.startsAt && !c.endsAt ? (
                         <span>상시</span>
                       ) : (

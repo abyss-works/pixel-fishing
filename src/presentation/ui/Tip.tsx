@@ -212,7 +212,7 @@ export function TipCard({ title, subtitle, badge, description, bullets, rows, st
               {badge && <span className="shrink-0">{badge}</span>}
             </span>
           )}
-          {subtitle && <span className="text-2xs text-text-dim leading-snug">{highlightText(subtitle)}</span>}
+          {subtitle && <span className="text-xs text-text-dim leading-snug">{highlightText(subtitle)}</span>}
         </span>
       )}
       {hasBody && (
@@ -253,7 +253,7 @@ export function TipCard({ title, subtitle, badge, description, bullets, rows, st
         </span>
       )}
       {note && (
-        <span className={cx('text-2xs text-text-dim leading-snug', (hasHeader || hasBody || hasStatus) && 'pt-1.5 border-t border-line')}>
+        <span className={cx('text-xs text-text-dim leading-snug', (hasHeader || hasBody || hasStatus) && 'pt-1.5 border-t border-line')}>
           {highlightText(note)}
         </span>
       )}
@@ -279,7 +279,7 @@ export function TipList({ rows, note }: { rows: readonly { label: ReactNode; val
           </span>
         ))}
       </span>
-      {note && <span className="pt-1 border-t border-line text-2xs text-text-dim">{highlightText(note)}</span>}
+      {note && <span className="pt-1 border-t border-line text-xs text-text-dim">{highlightText(note)}</span>}
     </span>
   );
 }
