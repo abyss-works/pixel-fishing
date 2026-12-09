@@ -13,7 +13,6 @@ import KeyValueRow from '../../../ui/KeyValueRow';
 import type { Notify } from '../../../ui/hud/messageFeed';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
-import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
 import type { GlyphId } from '../../../ui/PixelIcon';
 import ToggleChip from '../../../ui/ToggleChip';
@@ -79,10 +78,8 @@ export default function AlertPromptModal({ ready, after, setToast }: {
             );
           })}
         </Inset>
-        <Note size="xs" className="my-0">{'허용을 누르면 브라우저가 물어봐요.\n설정에서 종류별로 끌 수 있어요.'}</Note>
         <Divider className="my-1" />
         <strong className="text-base text-text">{SOUND_COPY.title}</strong>
-        <Note size="xs" className="my-0">{SOUND_COPY.promptDescription}</Note>
         <Inset divided>
           <KeyValueRow
             label={SOUND_COPY.bgmLabel}

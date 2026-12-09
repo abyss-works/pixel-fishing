@@ -14,6 +14,7 @@ import type { ProfileAchievementGroup } from '../../../../features/live/model/pr
 import Badge from '../../../ui/Badge';
 import BoatSprite from '../../../ui/BoatSprite';
 import Button from '../../../ui/Button';
+import EmptyState from '../../../ui/EmptyState';
 import { CumulativeBonusCard } from '../achievements/AchievementCard';
 import { RarityText } from '../../../ui/fish/RarityTag';
 import type { Notify } from '../../../ui/hud/messageFeed';
@@ -23,7 +24,6 @@ import ItemSprite from '../../../ui/ItemSprite';
 import Locked from '../../../ui/Locked';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
-import Note from '../../../ui/Note';
 import PersonSprite from '../../../ui/PersonSprite';
 import ProgressCount from '../../../ui/ProgressCount';
 import ProgressMeter from '../../../ui/ProgressMeter';
@@ -89,9 +89,13 @@ export function PlayerInfo({ target, self, account, accountFailed = false, setTo
   }
   if (failed || unavailable || !profile) {
     return (
-      <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2 text-center">
-        <Note tone="warn" className="my-0">정보를 불러오지 못했어요.<br />잠시 뒤 다시 시도해 주세요.</Note>
-        {failed && <Button size="sm" onClick={retry}>다시 시도</Button>}
+      <div className="flex-1 min-h-0 flex flex-col items-center justify-center">
+        <EmptyState
+          glyph="warn"
+          iconTone="danger"
+          message={<>정보를 불러오지 못했어요.<br />잠시 뒤 다시 시도해 주세요.</>}
+          action={failed ? <Button size="sm" onClick={retry}>다시 시도</Button> : undefined}
+        />
       </div>
     );
   }

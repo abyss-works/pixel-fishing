@@ -72,6 +72,7 @@ export default function EnergyPanel({ game, dispatch, setToast, onClose }: {
       onClose={onClose}
       footer={(
         <div className="mt-3 border-t border-line pt-2 flex flex-col gap-2">
+          {/* ui-note-ok: irreversible */}
           <Note className="my-0">기운으로 바꾼 물고기는 되돌릴 수 없어요.</Note>
           {view.reason ? <Tip wraps text={view.reason} className="block">{confirm}</Tip> : confirm}
         </div>
@@ -117,22 +118,20 @@ export default function EnergyPanel({ game, dispatch, setToast, onClose }: {
           ))}
         </div>
 
-        <Note size="xs" className="my-0 leading-relaxed">
-          {view.unlockedCount === 0 ? (
-            view.lockedCount > 0
-              ? <>바꿀 수 있는 물고기가 없어요. 잠근 물고기 <span className="pf-accent text-text">{fmtNum(view.lockedCount)}</span>마리는 빠져요.</>
-              : '바꿀 수 있는 물고기가 없어요.'
-          ) : view.count === 0 ? (
-            '기운으로 바꿀 등급을 하나 이상 골라 주세요.'
-          ) : (
-            <>
-              선택한 물고기 <b className="pf-accent text-gold">{fmtNum(view.count)}</b>마리를 바꿔요.{' '}
-              {view.lockedCount > 0
-                ? `(잠근 물고기 ${fmtNum(view.lockedCount)}마리는 빠져요)`
-                : '(잠근 물고기는 빠져요)'}
-            </>
-          )}
-        </Note>
+        {(view.unlockedCount === 0 || view.count === 0) && (
+          <>
+            {/* ui-note-ok: empty */}
+            <Note size="xs" className="my-0 leading-relaxed">
+              {view.unlockedCount === 0 ? (
+                view.lockedCount > 0
+                  ? <>바꿀 수 있는 물고기가 없어요. 잠근 물고기 <span className="pf-accent text-text">{fmtNum(view.lockedCount)}</span>마리는 빠져요.</>
+                  : '바꿀 수 있는 물고기가 없어요.'
+              ) : (
+                '기운으로 바꿀 등급을 하나 이상 골라 주세요.'
+              )}
+            </Note>
+          </>
+        )}
       </div>
     </Modal>
   );

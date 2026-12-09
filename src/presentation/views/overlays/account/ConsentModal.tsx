@@ -11,7 +11,6 @@ import Field from '../../../ui/Field';
 import { fmtKoreanDate } from '../../../ui/format';
 import Inset from '../../../ui/Inset';
 import Modal from '../../../ui/Modal';
-import Note from '../../../ui/Note';
 import NoticeBody from '../../../ui/NoticeBody';
 import PixelIcon from '../../../ui/PixelIcon';
 import TextInput from '../../../ui/TextInput';
@@ -176,15 +175,15 @@ export default function ConsentModal({
             동의하고 시작을 누르면 만 14세 이상이며 이용약관에 동의하고 개인정보 처리방침을 확인한 것으로 봐요.
           </p>
           {mismatch && (
-            <Note tone="warn" className="my-0 text-left">
+            <p role="alert" className="m-0 text-xs text-danger whitespace-pre-line">
               확인하는 사이에 이용약관이 바뀌었어요.
               <br />
               새 이용약관을 확인한 뒤 다시 동의하고 시작을 눌러 주세요.
-            </Note>
+            </p>
           )}
           {error && (
             <div className="flex flex-col gap-2">
-              <Note tone="warn" className="my-0 text-left">{error}</Note>
+              <p role="alert" className="m-0 text-xs text-danger whitespace-pre-line">{error}</p>
               {!consent && onRetryLoad && (
                 <Button size="sm" className="self-start" onClick={onRetryLoad}>
                   다시 불러오기

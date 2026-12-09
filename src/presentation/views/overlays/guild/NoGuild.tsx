@@ -11,8 +11,8 @@ import Button from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
 import type { Notify } from '../../../ui/hud/messageFeed';
 import Inset from '../../../ui/Inset';
-import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
+import Skeleton from '../../../ui/Skeleton';
 import Subheading from '../../../ui/Subheading';
 import TabBar from '../../../ui/TabBar';
 import TextInput from '../../../ui/TextInput';
@@ -114,9 +114,9 @@ export default function NoGuild({ busy, run, join, joinPublic, request, dialogHo
           <Button type="submit" size="sm" disabled={busy} className={ACTION_WIDTH}>찾기</Button>
         </form>
       </div>
-      {codeError && <Note tone="warn" className="my-0">{codeError}</Note>}
-      {!codeError && invite.loading && <Note className="my-0">길드를 찾는 중이에요.</Note>}
-      {!codeError && invite.failed && <Note tone="warn" className="my-0">길드를 불러오지 못했어요. 찾기를 눌러 다시 시도해 주세요.</Note>}
+      {codeError && <p role="alert" className="m-0 text-xs text-danger">{codeError}</p>}
+      {!codeError && invite.loading && <Skeleton className="h-10 w-full" />}
+      {!codeError && invite.failed && <p role="alert" className="m-0 text-xs text-danger">길드를 불러오지 못했어요. 찾기를 눌러 다시 시도해 주세요.</p>}
       {!codeError && code && view && (
         <GuildInviteSummary
           preview={invite.preview}
@@ -173,7 +173,7 @@ export default function NoGuild({ busy, run, join, joinPublic, request, dialogHo
                        onChange={e => setName(e.target.value)} aria-label="길드 이름" placeholder="길드 이름" />
             <Button type="submit" size="sm" variant="primary" disabled={busy} className={ACTION_WIDTH}>만들기</Button>
           </form>
-          {nameError && <Note tone="warn">{nameError}</Note>}
+          {nameError && <p role="alert" className="m-0 text-xs text-danger">{nameError}</p>}
         </div>
       )}
     </div>

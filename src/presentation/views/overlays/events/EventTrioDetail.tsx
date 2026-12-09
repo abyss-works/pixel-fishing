@@ -1,4 +1,3 @@
-import { useCallback } from 'react';
 import {
   UPCOMING_EVENT_NOTICE,
   type EventPersonalPullSummary,
@@ -8,7 +7,6 @@ import type { PullRevealSfxCue } from '../../../../features/sound/service/soundE
 import Badge from '../../../ui/Badge';
 import { cx } from '../../../ui/cx';
 import Inset from '../../../ui/Inset';
-import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
 import FishSprite from '../../../ui/fish/FishSprite';
 import { RarityText } from '../../../ui/fish/RarityTag';
@@ -26,28 +24,18 @@ function trioSlotGridClass(count: number): string {
 /** 목표 어종 추첨형 이벤트 상세 화면 (1~5종 가변 슬롯과 본인 결과 확인 전용 오버레이) */
 export default function EventTrioDetail({
   view,
-  remainingCount = 0,
   dialogHost,
   onRequestReveal,
-  onNextEvent,
-  onGoSettle,
   onPullSfx,
   onBack,
 }: {
   view: EventTrioView;
-  remainingCount?: number;
   dialogHost?: HTMLElement | null;
   onRequestReveal?: () => Promise<EventPersonalPullSummary>;
-  onNextEvent?: () => void;
-  onGoSettle?: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
   const { open, openOverlay, closeOverlay, revealed } = useEventResultOverlay(view.resultStage);
-  const handleGoSettle = useCallback(() => {
-    closeOverlay();
-    onGoSettle?.();
-  }, [closeOverlay, onGoSettle]);
 
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
@@ -112,9 +100,9 @@ export default function EventTrioDetail({
           </Inset>
         ) : view.resultStage ? (
           view.eligibleCount > 0 && (
-            <Note size="xs" className="my-0">
+            <div className="text-xs text-text-dim">
               총 응모 인원 {fmtNum(view.eligibleCount)}명
-            </Note>
+            </div>
           )
         ) : view.status === 'ended' ? (
           <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">
@@ -148,12 +136,8 @@ export default function EventTrioDetail({
       <EventResultOverlay
         open={open}
         stage={view.resultStage}
-        remainingCount={remainingCount}
         dialogHost={dialogHost}
         onRequestReveal={onRequestReveal}
-        onNextEvent={onNextEvent}
-        onGoSettle={onGoSettle ? handleGoSettle : undefined}
-        onGoList={onBack}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}
       />

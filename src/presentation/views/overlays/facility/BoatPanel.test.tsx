@@ -32,20 +32,22 @@ describe('조선소', () => {
     expect(row).toHaveTextContent('새 해역스발바르 폴리냐');
   });
 
-  it('다음 배가 자동 기운 얻기 배일 때만 그 효과 설명이 나온다', () => {
-    const effect = /가방이 가득 차면 놓아줄 물고기 가운데/;
+  it('다음 배가 자동 기운 얻기 배일 때만 비교 표에 자동 기운 행과 툴팁이 나온다', () => {
     const open = (boat: number) => render(
       <FacilityModal sellBonus={0} panel="boat" game={{ ...newState(), boat }} dispatch={vi.fn()} setToast={() => {}} onClose={() => {}} />);
     open(AUTO_ENERGY_BOAT - 1);
-    expect(screen.getByText(effect)).toBeInTheDocument();
+    const label = screen.getByText('자동 기운');
+    expect(label.closest('tr')).toHaveTextContent('자동 기운해금');
+    fireEvent.mouseEnter(label);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/가방이 가득 차면 놓아줄 물고기 가운데/);
     cleanup();
     open(AUTO_ENERGY_BOAT - 2);
-    expect(screen.queryByText(effect)).toBeNull();
+    expect(screen.queryByText('자동 기운')).toBeNull();
   });
 
-  it('자동 기운 얻기 배를 이미 가졌으면 최고 배 안내에도 효과 설명이 나온다', () => {
+  it('최고 배를 가졌으면 최고 배 안내를 보인다', () => {
     render(<FacilityModal sellBonus={0} panel="boat" game={{ ...newState(), boat: MAX_BOAT }} dispatch={vi.fn()} setToast={() => {}} onClose={() => {}} />);
-    expect(screen.getByText(/가방이 가득 차면 놓아줄 물고기 가운데/)).toBeInTheDocument();
+    expect(screen.getByText(/이미 가장 좋은 배/)).toBeInTheDocument();
   });
 
   it.each([

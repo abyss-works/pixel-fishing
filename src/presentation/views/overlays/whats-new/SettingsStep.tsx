@@ -3,7 +3,6 @@ import type { SettingPrompt } from '../../../../features/announcements/model/wha
 import { usePromptValue } from '../../../../features/announcements/service/promptValue';
 import { isFishArtStyle } from '../../../../game/rendering/pixel/fishArt';
 import ChoiceCard from '../../../ui/ChoiceCard';
-import Note from '../../../ui/Note';
 import SectionTitle from '../../../ui/SectionTitle';
 import Tip, { TipBullets } from '../../../ui/Tip';
 import { splitTipLines } from '../../../ui/tipText';
@@ -24,7 +23,6 @@ export function PromptChoices({ prompt, describeInTip = false }: { prompt: Setti
   return (
     <section className="flex flex-col gap-1.5">
       <SectionTitle>{describeInTip ? <Tip text={tipLines.length > 1 ? <TipBullets items={tipLines} /> : prompt.description}>{prompt.title}</Tip> : prompt.title}</SectionTitle>
-      {!describeInTip && <Note size="xs" className="my-0">{prompt.description}</Note>}
       <div role="radiogroup" aria-label={prompt.title}
            className={describeInTip ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2' : 'grid grid-cols-2 gap-2 mobile:grid-cols-1'}>
         {prompt.options.map(o => (
@@ -41,7 +39,6 @@ export function PromptChoices({ prompt, describeInTip = false }: { prompt: Setti
 export default function SettingsStep({ prompts }: { prompts: readonly SettingPrompt[] }) {
   return (
     <div className="flex flex-col gap-3">
-      <Note size="xs" className="my-0">이번 업데이트로 고를 수 있는 설정이 생겼어요.<br />고르는 즉시 적용돼요.</Note>
       {prompts.map(p => <PromptChoices key={p.id} prompt={p} />)}
     </div>
   );

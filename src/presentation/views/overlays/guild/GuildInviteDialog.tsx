@@ -10,7 +10,6 @@ import type { Notify } from '../../../ui/hud/messageFeed';
 import Inset from '../../../ui/Inset';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
-import Note from '../../../ui/Note';
 import Skeleton from '../../../ui/Skeleton';
 import GuildInviteSummary, { GuildInviteAction } from './GuildInviteSummary';
 
@@ -123,7 +122,7 @@ export default function GuildInviteDialog({ code, inviteKey, account, onAccount,
             ) : (
               <GuildInviteSummary preview={invite.preview} view={view} busy={busy} onConfirm={() => { void confirm(); }} actionSlot />
             )}
-          {error && <Note tone="warn">{error}</Note>}
+          {error && <p role="alert" className="m-0 text-xs text-danger">{error}</p>}
         </div>
       </ModalCard>
     </Modal>

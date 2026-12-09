@@ -136,13 +136,11 @@ describe('아이템 섹션 목록', () => {
     expect(baitTip).toHaveTextContent('접속하지 않아도 지속 시간이 흘러요.');
     fireEvent.mouseLeave(screen.getByText('미끼'));
 
-    // 카드 본문을 누르면 상세 창이 열린다 (상세 창에는 주의사항이 보인다)
+    // 카드 본문을 누르면 상세 창이 열린다
     fireEvent.click(screen.getByRole('button', { name: '가루디야(일반) 상세 보기' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('입질 대기')).toBeInTheDocument();
     expect(within(dialog).getByText('−10%')).toBeInTheDocument();
-    expect(within(dialog).getByText('방치로 낚을 때만 효과가 있어요.')).toBeInTheDocument();
-    expect(within(dialog).getByText('접속하지 않아도 지속 시간이 흘러요.')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -376,10 +374,9 @@ describe('아이템 사용과 교체', () => {
 });
 
 describe('해금 전과 게스트', () => {
-  it('해금 전 계정 사용자는 전체 보기에서 1줄 안내만 보이고 보유 중만 보기에서 빈 안내를 보며, 보유한 도시락·미끼는 잠금 없이 즉시 사용할 수 있다', () => {
+  it('해금 전 계정 사용자는 전체 보기에서 잠긴 카드와 툴팁을 보이고 보유 중만 보기에서 빈 안내를 보며, 보유한 도시락·미끼는 잠금 없이 즉시 사용할 수 있다', () => {
     show(game({ boat: COOKING_UNLOCK_BOAT - 1 }));
     expect(screen.queryByText('가진 아이템이 없어요.')).not.toBeInTheDocument();
-    expect(screen.getByText('인도양 항로가 열리면 부엌에서 도시락과 미끼를 만들 수 있어요.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '보유 중만 보기' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getAllByRole('button', { name: /\)\s사용$/ })).toHaveLength(12);
     expect(screen.getByRole('button', { name: '가루디야(일반) 사용' })).toBeDisabled();
@@ -414,7 +411,6 @@ describe('해금 전과 게스트', () => {
   it('게스트도 보유한 도시락·미끼는 해금 전후 모두 잠금 없이 즉시 사용할 수 있고, 미보유 제작 항목만 해금 전 진행 조건·해금 뒤 게스트 잠금 툴팁을 본다', () => {
     const { dispatch } = show(game({ boat: 0, items: { 'cook-lunch-bundle': 1, 'cook-bait-legendary': 1 } }), 'guest');
     expect(screen.queryByText('가진 아이템이 없어요.')).not.toBeInTheDocument();
-    expect(screen.getByText('인도양 항로가 열리면 부엌에서 도시락과 미끼를 만들 수 있어요.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '보유 중만 보기' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '가루디야(일반) 사용' })).toBeDisabled();
     expect(screen.getByRole('group', { name: '가루디야(일반) 잠김' })).toHaveTextContent('인도양 항로가 열리면 부엌에서 도시락과 미끼를 만들 수 있어요.');

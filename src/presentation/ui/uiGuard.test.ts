@@ -1089,10 +1089,8 @@ describe('UI 시스템 가드', () => {
 
     const itemLoreAt = itemDetailSrc.indexOf('<LoreParagraph');
     const itemEffectsAt = itemDetailSrc.indexOf('effects.length');
-    const itemNoteAt = itemDetailSrc.indexOf('<Note');
     expect(itemLoreAt).toBeGreaterThan(-1);
     expect(itemEffectsAt).toBeGreaterThan(itemLoreAt);
-    expect(itemNoteAt).toBeGreaterThan(itemEffectsAt);
 
     const artifactLoreAt = artifactDetailSrc.indexOf('<LoreParagraph');
     const compareAt = artifactDetailSrc.indexOf('<CompareTable');

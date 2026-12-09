@@ -8,7 +8,6 @@ import Inset from '../../../ui/Inset';
 import LinkButton from '../../../ui/LinkButton';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
-import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
 
 // 플레이어 기프티콘 사진 첨부 카드 — 썸네일 표시, 로드 실패 폴백, 확대 라이트박스, 기기 이미지 저장을 제공한다.
@@ -71,9 +70,9 @@ export default function GifticonAttachmentCard({
         <div className="flex flex-col items-center gap-2.5">
           {loadFailed ? (
             <div className="w-full py-6 flex flex-col items-center gap-2 text-center">
-              <Note tone="warn" className="my-0">
+              <p role="alert" className="m-0 text-xs text-danger">
                 사진을 불러오지 못했어요. 잠시 뒤 다시 시도하거나 이미지 저장을 이용해 주세요.
-              </Note>
+              </p>
               <Button size="sm" onClick={handleRetry}>
                 <PixelIcon glyph="refresh" size={11} />
                 다시 불러오기

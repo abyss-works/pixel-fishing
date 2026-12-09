@@ -63,6 +63,7 @@ export default function RodTab({ rows, zoneTabs, zone, selected, onZone, onSelec
           <div className="h-[130px] flex flex-col items-center justify-center gap-2 text-center">
             <BoatSprite tier={selected.spot.boatTier} preset="row" />
             <span className="text-sm">{selected.spot.name}</span>
+            {/* ui-note-ok: empty */}
             <Note size="xs" className="my-0">
               {josa(boatNameOf(selected.spot.boatTier), '이/가')} 있어야 갈 수 있어요.
             </Note>

@@ -9,7 +9,6 @@ import { BOATS, WALK_BAG_CAP } from '../../../../../game/content/boats';
 import { SLOT_SCOPE } from '../../../../../features/kitchen/model/recipes';
 import Accordion from '../../../../ui/Accordion';
 import { HighlightRarityText, RarityText } from '../../../../ui/fish/RarityTag';
-import Note from '../../../../ui/Note';
 import PixelList from '../../../../ui/PixelList';
 import SectionTitle from '../../../../ui/SectionTitle';
 
@@ -40,7 +39,6 @@ export default function VHelp() {
         <li>물고기가 모인 <b>어군</b> 곁에서 스페이스를 누르면 찌를 던지고, 가만히 두어도 잡혀요.</li>
         <li>집이나 항구에서 시설을 눌러 물고기를 팔고 장비를 정비해요.</li>
       </PixelList>
-      <Note>여기까지만 알아도 충분해요. 아래는 궁금해질 때 펼쳐 보세요.</Note>
 
       <SectionTitle>더 알아보기</SectionTitle>
       <div className="flex flex-col gap-2">

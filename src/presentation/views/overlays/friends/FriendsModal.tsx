@@ -15,7 +15,6 @@ import DataTable from '../../../ui/DataTable';
 import EmptyState from '../../../ui/EmptyState';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
-import Note from '../../../ui/Note';
 import SelectList from '../../../ui/SelectList';
 import Skeleton from '../../../ui/Skeleton';
 import Subheading from '../../../ui/Subheading';
@@ -215,7 +214,7 @@ function FriendRequests({ groups, pending, busy, act, run, setToast }: {
                           onSelect={key => { setNickname(suggestions.find(p => p.uid === key)?.nickname ?? nickname); setError(null); }}
                           renderItem={p => <span className="text-sm">{p.nickname}</span>} />
             ) : (
-              <Note tone="warn" className="my-0 px-2 py-1">{error}</Note>
+              <p role="alert" className="m-0 px-2 py-1 text-xs text-danger">{error}</p>
             )}
           </div>
         )}

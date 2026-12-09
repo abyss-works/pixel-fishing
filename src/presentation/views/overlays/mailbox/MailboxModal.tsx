@@ -33,7 +33,6 @@ import TableBox from '../../../ui/TableBox';
 import DataTable from '../../../ui/DataTable';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
-import Note from '../../../ui/Note';
 import PixelIcon from '../../../ui/PixelIcon';
 import { RewardChipList } from '../../../ui/RewardChip';
 import type { RewardSpec } from '../../../ui/RewardChip';
@@ -111,7 +110,6 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
               {duration && <KeyValueRow label="지속 시간" value={duration} valueEnd />}
             </Inset>
           )}
-          {detail.note && <Note className="my-0">{detail.note}</Note>}
         </div>
       ),
     });

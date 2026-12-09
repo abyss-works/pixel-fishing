@@ -18,8 +18,7 @@ export const TRANSMUTE_PICKS: readonly { key: TransmutePick; label: string }[] =
   { key: 'max', label: '최대' },
 ];
 
-export const TRANSMUTE_NOTICE =
-  `하위 생명의 기운 ${ENERGY_TRANSMUTE_RATIO}개를 한 단계 위 생명의 기운 1개로 바꿔요. 상위 기운을 하위로 되돌릴 수는 없어요.`;
+export const TRANSMUTE_NOTICE = '상위 기운을 하위로 되돌릴 수는 없어요.';
 
 export interface TransmuteCardView {
   from: RarityId;

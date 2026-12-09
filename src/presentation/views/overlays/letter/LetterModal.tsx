@@ -64,6 +64,7 @@ export default function LetterModal({ dispatch, setToast, accountState, onClose 
 
   return (
     <Modal layer="app" title="개발자에게" narrow onClose={onClose}>
+      {/* ui-note-ok: payout */}
       <Note className="my-0">{LETTER_HINT}</Note>
       {lock ? <Locked lines={lock} label="편지" badge={false}>{field}</Locked> : field}
       <div className="flex items-center gap-2">

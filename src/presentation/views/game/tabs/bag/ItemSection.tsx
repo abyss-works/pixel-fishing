@@ -109,6 +109,7 @@ function SwapDialog({ confirm, onConfirm, onCancel }: {
           ))}
         </Inset>
       )}
+      {/* ui-note-ok: irreversible */}
       <Note tone="warn" className="my-0">{confirm.warning}</Note>
     </ConfirmDialog>
   );
@@ -486,9 +487,6 @@ export default function ItemSection({ game, accountState, dispatch, setToast }: 
           보유 중만 보기
         </ToggleChip>
       </div>
-      {view.state === 'locked' && !ownedOnly && view.unlockNotice && (
-        <Note>{view.unlockNotice}</Note>
-      )}
       {shown.empty && (
         <EmptyState
           glyph={view.state === 'locked' ? 'lock' : 'backpack'}
