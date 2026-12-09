@@ -7,7 +7,6 @@ import { sessionOf } from './_auth/session.js';
 import { EVENT_ID_PATTERN, loadEventsSnapshot, revealEventResult } from './_data/events.js';
 import type { EventRevealFailureReason } from './_data/events.js';
 import { database } from './_db/client.js';
-import { notifyUser } from './_server/livePresence.js';
 import { ApiError, toApiError } from './errors.js';
 import { reportServerIssue } from './observability.js';
 
@@ -64,10 +63,6 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       throw new ApiError(500, 'db-write', {}, { cause: e });
     }
     if (!outcome.ok) throw toRevealApiError(outcome.reason);
-
-    if (outcome.notifyMail) {
-      notifyUser(session.id, { t: 'mail' });
-    }
 
     let snapshot;
     try {

@@ -194,18 +194,57 @@ export async function devClearDrawEventFortunes(db: Executor): Promise<void> {
   await db.execute(sql`delete from public.daily_fortunes where day = any(${textArray(DEV_DRAW_EVENT_DAYS)})`);
 }
 
+export type DevDrawSeedMode = 'complete' | 'almost' | 'tie';
+
 /** 개발 전용 — 행운왕(draw) 테스트 이벤트 전용 기준일의 단계별 출석·점수와 더미 응모자 운세를 시딩한다 */
 export async function devSeedDrawEventFortunes(
   db: Executor,
   uid: string,
   botIds: readonly string[],
-  complete: boolean,
-): Promise<{ attendedDays: number; totalDays: number }> {
+  modeOrComplete: DevDrawSeedMode | boolean,
+): Promise<{ attendedDays: number; totalDays: number; tieCount: number }> {
   await devClearDrawEventFortunes(db);
-  const dummies = [...new Set(botIds.filter(id => id !== uid))].slice(0, 4);
-
+  const mode: DevDrawSeedMode = typeof modeOrComplete === 'boolean'
+    ? (modeOrComplete ? 'complete' : 'almost')
+    : modeOrComplete;
   const highCatalog = FORTUNE_CATALOG.filter(e => e.index === 5);
   const midCatalog = FORTUNE_CATALOG.filter(e => e.index === 3);
+  const tier3Catalog = FORTUNE_CATALOG.filter(e => e.tier === 3);
+
+  if (mode === 'tie') {
+    const dummies = [...new Set(botIds.filter(id => id !== uid))].slice(0, 5);
+    const tieBots = dummies.slice(0, 3);
+    const lowerBots = dummies.slice(3, 5);
+
+    const buildTieRows = (offset: number) => DEV_DRAW_EVENT_DAYS.map((day, i) => {
+      const entry = tier3Catalog[(offset + i) % tier3Catalog.length];
+      return { day, kind: entry.kind, index: entry.index, score: 100 };
+    });
+
+    await upsertDevFortunes(db, uid, buildTieRows(0));
+    for (let bIdx = 0; bIdx < tieBots.length; bIdx++) {
+      await upsertDevFortunes(db, tieBots[bIdx], buildTieRows(bIdx + 1));
+    }
+
+    const lowerDays = DEV_DRAW_EVENT_DAYS.slice(0, 4);
+    for (let bIdx = 0; bIdx < lowerBots.length; bIdx++) {
+      const botId = lowerBots[bIdx];
+      const botRows = lowerDays.map((day, i) => {
+        const entry = midCatalog[(bIdx * 3 + i) % midCatalog.length];
+        return { day, kind: entry.kind, index: entry.index, score: 90 };
+      });
+      await upsertDevFortunes(db, botId, botRows);
+    }
+
+    return {
+      attendedDays: DEV_DRAW_EVENT_DAYS.length,
+      totalDays: DEV_DRAW_EVENT_DAYS.length,
+      tieCount: 1 + tieBots.length,
+    };
+  }
+
+  const complete = mode === 'complete';
+  const dummies = [...new Set(botIds.filter(id => id !== uid))].slice(0, 4);
 
   const uidDays: readonly string[] = complete ? DEV_DRAW_EVENT_DAYS : DEV_DRAW_EVENT_DAYS.slice(0, 4);
   const uidPool = complete ? highCatalog : FORTUNE_CATALOG;
@@ -223,6 +262,15 @@ export async function devSeedDrawEventFortunes(
   const botCompleteDays = DEV_DRAW_EVENT_DAYS.slice(0, 4);
   for (let bIdx = 0; bIdx < dummies.length; bIdx++) {
     const botId = dummies[bIdx];
+    if (!complete && bIdx === 0) {
+      // almost 모드에서는 더미 1명이 5일 만근 단독 1위를 차지해 본인이 2위 이하 비동점 확정형임을 보장한다
+      const leaderRows = DEV_DRAW_EVENT_DAYS.map((day, i) => {
+        const entry = tier3Catalog[i % tier3Catalog.length];
+        return { day, kind: entry.kind, index: entry.index, score: 100 };
+      });
+      await upsertDevFortunes(db, botId, leaderRows);
+      continue;
+    }
     const botDays = complete
       ? botCompleteDays
       : DEV_DRAW_EVENT_DAYS.slice(0, bIdx % 2 === 0 ? 4 : 3);
@@ -239,5 +287,5 @@ export async function devSeedDrawEventFortunes(
     await upsertDevFortunes(db, botId, botRows);
   }
 
-  return { attendedDays: uidDays.length, totalDays: DEV_DRAW_EVENT_DAYS.length };
+  return { attendedDays: uidDays.length, totalDays: DEV_DRAW_EVENT_DAYS.length, tieCount: 1 };
 }

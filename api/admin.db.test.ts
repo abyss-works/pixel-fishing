@@ -879,11 +879,11 @@ describe('관리자 조치', () => {
         endsAt: endedEvent.endsAt,
         active: true,
         config: {},
-        drawPool: { winnerCount: 1, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 },
+        drawPool: { winnerCount: 1 },
       });
       expect(poolConfigured).toMatchObject({
         status: 200,
-        body: { event: { id: 'evt-admin-trio', drawPool: { winnerCount: 1, rewardKind: 'none', gold: 0 } } },
+        body: { event: { id: 'evt-admin-trio', drawPool: { winnerCount: 1 } } },
       });
     } finally {
       provideNotify(() => {});
@@ -983,19 +983,19 @@ describe('관리자 조치', () => {
       op: 'create',
       id: 'evt-trio-costume',
       kind: 'trio',
-      title: '단일 슬롯 코스튬',
+      title: '단일 슬롯 포획',
       description: '1종',
       startsAt: '2020-01-01T00:00:00.000Z',
       endsAt: '2020-01-10T00:00:00.000Z',
       active: true,
       config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
-      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+      drawPool: { winnerCount: 1 },
     })).toMatchObject({
       status: 200,
       body: {
         event: {
           id: 'evt-trio-costume',
-          drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+          drawPool: { winnerCount: 1 },
         },
       },
     });
@@ -1010,49 +1010,49 @@ describe('관리자 조치', () => {
     expect(await post('events', {
       op: 'update',
       id: 'evt-trio-costume',
-      title: '단일 슬롯 코스튬(종료)',
+      title: '단일 슬롯 포획(종료)',
       description: '발표 완료',
       startsAt: '2020-01-01T00:00:00.000Z',
       endsAt: '2020-01-10T00:00:00.000Z',
       active: false,
       config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
-      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
-    })).toMatchObject({ status: 200, body: { event: { title: '단일 슬롯 코스튬(종료)', active: false } } });
+      drawPool: { winnerCount: 1 },
+    })).toMatchObject({ status: 200, body: { event: { title: '단일 슬롯 포획(종료)', active: false } } });
 
     expect(await post('events', {
       op: 'update',
       id: 'evt-trio-costume',
-      title: '단일 슬롯 코스튬(종료)',
+      title: '단일 슬롯 포획(종료)',
       description: '발표 완료',
       startsAt: '2020-01-01T00:00:00.000Z',
       endsAt: '2020-01-11T00:00:00.000Z',
       active: false,
       config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
-      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+      drawPool: { winnerCount: 1 },
     })).toMatchObject({ status: 409, body: { error: 'already-drawn' } });
 
     expect(await post('events', {
       op: 'update',
       id: 'evt-trio-costume',
-      title: '단일 슬롯 코스튬(종료)',
+      title: '단일 슬롯 포획(종료)',
       description: '발표 완료',
       startsAt: '2020-01-01T00:00:00.000Z',
       endsAt: '2020-01-10T00:00:00.000Z',
       active: false,
       config: { targets: [{ fishId: 'minnow', form: 'normal' }] },
-      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+      drawPool: { winnerCount: 1 },
     })).toMatchObject({ status: 409, body: { error: 'already-drawn' } });
 
     expect(await post('events', {
       op: 'update',
       id: 'evt-trio-costume',
-      title: '단일 슬롯 코스튬(종료)',
+      title: '단일 슬롯 포획(종료)',
       description: '발표 완료',
       startsAt: '2020-01-01T00:00:00.000Z',
       endsAt: '2020-01-10T00:00:00.000Z',
       active: false,
       config: { targets: [{ fishId: 'crucian', form: 'normal' }] },
-      drawPool: { winnerCount: 2, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+      drawPool: { winnerCount: 2 },
     })).toMatchObject({ status: 409, body: { error: 'already-drawn' } });
 
     // 4) 종료된 선수권 대회의 eventDraws 조회는 1~3위 podiumWinners를 포함한다

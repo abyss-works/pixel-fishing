@@ -996,6 +996,8 @@ export interface ResetDevAccountResult {
   version: number;
 }
 
+export type DevEventManageAction = 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'seedTie' | 'clear';
+
 export type DevQaRequest =
   | { op: 'bounty.acceptGeneral'; zone: BountyZone; difficulty: Exclude<BountyDifficulty, 'named'> }
   | { op: 'bounty.setProgress'; questId: string; mode: 'zero' | 'almost' | 'complete' | 'expire' }
@@ -1022,7 +1024,7 @@ export type DevQaRequest =
   | { op: 'mail.clearMine' }
   | { op: 'codes.resetMine' }
   | { op: 'codes.createTest'; kind: 'coupon-active' | 'coupon-expired' | 'relief' }
-  | { op: 'events.manage'; kind: LiveEventKind; action: 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear'; reuseActive?: boolean }
+  | { op: 'events.manage'; kind: LiveEventKind; action: DevEventManageAction; reuseActive?: boolean }
   | { op: 'rank.injectWeekly'; fame?: number; sellGold?: number; seedDummies?: boolean }
   | { op: 'live.notice'; mode: 'post' | 'clear'; text?: string }
   | { op: 'live.chat'; channel: 'global' | 'local' | 'guild'; text?: string; staff?: boolean }
@@ -1072,15 +1074,9 @@ export type LiveEventKind = 'trio' | 'championship' | 'draw';
 
 export type EventDrawRewardKind = 'none' | 'gold' | 'item' | 'hat' | 'costume' | 'boatSkin';
 
-/** 라이브 이벤트 직접 뽑기 당첨 정원 및 6종 인게임 보상 설정 */
+/** 라이브 이벤트 추첨형 당첨 정원 설정 */
 export interface LiveEventDrawPoolConfig {
   winnerCount: number;
-  rewardKind: EventDrawRewardKind;
-  rewardId: string | null;
-  rewardQty: number;
-  gold: number;
-  mailTitle?: string | null;
-  mailBody?: string | null;
 }
 
 /** 라이브 이벤트 계정별 결과 개봉 판정 */
@@ -1295,14 +1291,20 @@ export interface AdminLiveEventEmissionSummary {
   eligibleCount: number;
   expired: boolean;
   legacyPreDrawn: boolean;
+  /** 행운왕(draw) 공동 1위 동점 추첨 여부(단독 1위 확정이면 false, 공동 1위 동점이면 true) */
+  isTieDraw?: boolean;
+  /** 행운왕(draw) 최상위 동점 인원 수 */
+  tieCount?: number;
 }
 
-/** 종료된 선수권 대회 1-3위 입상자 행 */
+/** 종료된 확정형 이벤트(선수권 1-3위 · 행운왕 단독 1위 확정 상위 1-3위) 입상자 행 */
 export interface AdminChampionshipPodiumWinner {
   rank: 1 | 2 | 3;
   userId: string;
   nickname: string;
   score: number;
+  /** 행운왕(draw) 확정 입상자의 기간 내 출석 일수 */
+  attendedDays?: number;
 }
 
 export interface AdminLiveEventRow extends LiveEventSummary {
@@ -1358,11 +1360,15 @@ export interface AdminEventDrawRow {
   createdAt: string;
 }
 
-/** 관리자 라이브 이벤트 당첨 배출 목록과 현황 요약·입상자 응답 */
+/** 관리자 라이브 이벤트 당첨 배출 목록과 현황 요약·확정 입상자 응답 */
 export interface AdminLiveEventDrawsResponse {
   draws: AdminEventDrawRow[];
   emission?: AdminLiveEventEmissionSummary;
   podiumWinners?: readonly AdminChampionshipPodiumWinner[];
+  /** 행운왕(draw) 공동 1위 동점 추첨 여부 */
+  isTieDraw?: boolean;
+  /** 행운왕(draw) 최상위 동점 인원 수 */
+  tieCount?: number;
 }
 
 export interface AdminCouponRow {

@@ -5,19 +5,15 @@ import type { SQL } from 'drizzle-orm';
 import { EVENT1_TRIO_TARGETS, EVENT_FISH } from '../../src/game/content/eventFish.js';
 import type { EventTrioTarget } from '../../src/game/content/eventFish.js';
 import { fishById } from '../../src/game/content/fish.js';
-import { isAttachableItemId, itemStorageAmount } from '../../src/game/content/itemCatalog.js';
-import { boatSkinById, costumeById, hatById, safeLook } from '../../src/game/content/wardrobe.js';
+import { safeLook } from '../../src/game/content/wardrobe.js';
 import type { Look } from '../../src/game/content/wardrobe.js';
 import { fortuneScoreOf } from '../../src/game/rules/fortune.js';
 import type { FortuneKind } from '../../src/game/rules/fortune.js';
-import { ITEM_CAP } from '../../src/game/rules/logic.js';
 import { gameDayOf } from '../../src/game/rules/time.js';
 import { inTransaction } from '../_db/client.js';
 import type { Database, Executor } from '../_db/client.js';
 import { at, textArray, uuidArray } from './json.js';
 import { DEV_DRAW_EVENT_DAYS, devClearDrawEventFortunes, devSeedDrawEventFortunes } from './fortune.js';
-import { MAIL_BODY_MAX, MAIL_GOLD_MAX, sendMails } from './mailbox.js';
-import type { MailItemAttachment } from './mailbox.js';
 
 export type LiveEventKind = 'trio' | 'championship' | 'draw';
 
@@ -25,12 +21,6 @@ export type EventDrawRewardKind = 'none' | 'gold' | 'item' | 'hat' | 'costume' |
 
 export interface LiveEventDrawPoolConfig {
   winnerCount: number;
-  rewardKind: EventDrawRewardKind;
-  rewardId: string | null;
-  rewardQty: number;
-  gold: number;
-  mailTitle?: string | null;
-  mailBody?: string | null;
 }
 
 export type EventRevealOutcome = 'won' | 'missed' | 'ranked';
@@ -217,6 +207,8 @@ export interface AdminLiveEventEmissionSummary {
   eligibleCount: number;
   expired: boolean;
   legacyPreDrawn: boolean;
+  isTieDraw?: boolean;
+  tieCount?: number;
 }
 
 export interface AdminChampionshipPodiumWinner {
@@ -224,6 +216,7 @@ export interface AdminChampionshipPodiumWinner {
   userId: string;
   nickname: string;
   score: number;
+  attendedDays?: number;
 }
 
 export interface AdminLiveEventRow extends LiveEventSummary {
@@ -252,6 +245,8 @@ export interface AdminLiveEventDrawsResponse {
   draws: AdminEventDrawRow[];
   emission?: AdminLiveEventEmissionSummary;
   podiumWinners?: AdminChampionshipPodiumWinner[];
+  isTieDraw?: boolean;
+  tieCount?: number;
 }
 
 export const EVENT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -271,7 +266,7 @@ function isMissingTableError(err: unknown): boolean {
   return e.code === '42P01' || e.cause?.code === '42P01';
 }
 
-/** 직접 뽑기 당첨 정원(1~100)과 6종 인게임 보상 설정을 검증·정규화한다 */
+/** 추첨형 당첨 정원(1~100 정수)을 검증·정규화한다. 기존 DB 행의 레거시 보상·우편 키는 오류 없이 무시한다 */
 export function parseDrawPool(raw: unknown): LiveEventDrawPoolConfig | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const b = raw as Record<string, unknown>;
@@ -284,74 +279,7 @@ export function parseDrawPool(raw: unknown): LiveEventDrawPoolConfig | null {
     || winnerCount > DRAW_POOL_WINNER_MAX
   ) return null;
 
-  const gold = b.gold === undefined ? 0 : b.gold;
-  if (typeof gold !== 'number' || !Number.isSafeInteger(gold) || gold < 0 || gold > MAIL_GOLD_MAX) return null;
-
-  const rewardKind = b.rewardKind === undefined ? (gold > 0 ? 'gold' : 'none') : b.rewardKind;
-  if (
-    rewardKind !== 'none'
-    && rewardKind !== 'gold'
-    && rewardKind !== 'item'
-    && rewardKind !== 'hat'
-    && rewardKind !== 'costume'
-    && rewardKind !== 'boatSkin'
-  ) return null;
-
-  let rewardId: string | null = b.rewardId === undefined || b.rewardId === null ? null : (typeof b.rewardId === 'string' ? b.rewardId.trim() : '');
-  if (b.rewardId !== undefined && b.rewardId !== null && typeof b.rewardId !== 'string') return null;
-  if (rewardId === '') rewardId = null;
-
-  const rawRewardQty = b.rewardQty === undefined ? (rewardId ? 1 : 0) : b.rewardQty;
-  if (typeof rawRewardQty !== 'number' || !Number.isSafeInteger(rawRewardQty) || rawRewardQty < 0) return null;
-  let rewardQty = rawRewardQty;
-
-  if (rewardKind === 'none') {
-    rewardId = null;
-    rewardQty = 0;
-  } else if (rewardKind === 'gold') {
-    if (gold < 1) return null;
-    rewardId = null;
-    rewardQty = 0;
-  } else if (rewardKind === 'item') {
-    if (!rewardId || !isAttachableItemId(rewardId) || rewardQty < 1) return null;
-    const amount = itemStorageAmount(rewardId, rewardQty);
-    if (amount < 1 || amount > ITEM_CAP) return null;
-  } else if (rewardKind === 'hat') {
-    if (!rewardId || !hatById(rewardId)) return null;
-    rewardQty = 1;
-  } else if (rewardKind === 'costume') {
-    if (!rewardId || !costumeById(rewardId)) return null;
-    rewardQty = 1;
-  } else if (rewardKind === 'boatSkin') {
-    if (!rewardId || !boatSkinById(rewardId)) return null;
-    rewardQty = 1;
-  }
-
-  let mailTitle: string | undefined;
-  if (b.mailTitle !== undefined && b.mailTitle !== null) {
-    if (typeof b.mailTitle !== 'string') return null;
-    const trimmed = b.mailTitle.trim();
-    if (trimmed.length > EVENT_TITLE_MAX) return null;
-    if (trimmed.length > 0) mailTitle = trimmed;
-  }
-
-  let mailBody: string | undefined;
-  if (b.mailBody !== undefined && b.mailBody !== null) {
-    if (typeof b.mailBody !== 'string') return null;
-    const trimmed = b.mailBody.trim();
-    if (trimmed.length > MAIL_BODY_MAX) return null;
-    if (trimmed.length > 0) mailBody = trimmed;
-  }
-
-  return {
-    winnerCount,
-    rewardKind,
-    rewardId,
-    rewardQty,
-    gold,
-    ...(mailTitle !== undefined ? { mailTitle } : {}),
-    ...(mailBody !== undefined ? { mailBody } : {}),
-  };
+  return { winnerCount };
 }
 
 /** 이벤트 config에서 유효한 drawPool 설정을 추출한다 */
@@ -478,11 +406,10 @@ const EVENT_COLS = sql`id,
 
 const toSummaryAt = (r: RawLiveEventRow, nowMs: number): LiveEventSummary => {
   const summary = toSummary(r);
-  const startMs = Date.parse(summary.startsAt);
   const endMs = Date.parse(summary.endsAt);
   return {
     ...summary,
-    active: summary.active && Number.isFinite(nowMs) && startMs <= nowMs && nowMs < endMs,
+    active: summary.active && Number.isFinite(nowMs) && nowMs < endMs,
   };
 };
 
@@ -547,7 +474,7 @@ const UNATTACHED_MAIL_READ_SQL = `case
   else null
 end`;
 
-interface EventDrawMeta {
+export interface EventDrawMeta {
   emittedCount: number;
   drawnAt: string | null;
   hasNonSelfDraw: boolean;
@@ -668,7 +595,7 @@ async function loadEventRevealCountsMap(
   }
 }
 
-function isLegacyPreDrawnEvent(
+export function isLegacyPreDrawnEvent(
   event: Pick<LiveEventSummary, 'kind' | 'config'>,
   drawMeta: EventDrawMeta | undefined,
   revealedCount: number,
@@ -1048,7 +975,6 @@ async function loadChampionshipState(
   uid: string,
   event: LiveEventSummary,
   nowMs: number,
-  myRestricted: boolean,
   reveal: EventPersonalReveal | null,
   drawMeta: EventDrawMeta | undefined,
 ): Promise<EventChampionshipState> {
@@ -1117,12 +1043,8 @@ async function loadChampionshipState(
   }));
   const endMs = Date.parse(event.endsAt);
   const isEnded = Number.isFinite(nowMs) && Number.isFinite(endMs) && nowMs >= endMs;
-  const isExpired = Number.isFinite(nowMs) && Number.isFinite(endMs) && nowMs >= endMs + REVEAL_WINDOW_MS;
   const legacyPreDrawn = isLegacyPreDrawnEvent(event, drawMeta, 0);
-  const isEligible = Boolean(mine && (Number(mine.catches) >= 1 || Number(mine.score) > 0))
-    || (legacyPreDrawn && Boolean(r?.has_my_draw));
   const resultReady = isEnded;
-  const canReveal = resultReady && !isExpired && !myRestricted && isEligible && reveal === null;
   return {
     eventId: event.id,
     score: mine ? Number(mine.score) : 0,
@@ -1137,7 +1059,7 @@ async function loadChampionshipState(
     participantCount: Number(r?.participant_count ?? 0),
     top,
     resultReady,
-    canReveal,
+    canReveal: false,
     reveal,
     legacyPreDrawn,
   };
@@ -1363,10 +1285,17 @@ async function loadDrawState(
   const legacyPreDrawn = isLegacyPreDrawnEvent(event, drawMeta, revealedCount);
   const resultReady = isEnded;
   const myDraw = myDrawRes.rows[0];
-  const isEligible = attendedDays >= 1 || (legacyPreDrawn && Boolean(myDraw?.has_draw));
-  const canReveal = resultReady && !isExpired && !myRestricted && isEligible && reveal === null;
+  const inTopGroup = myIndex >= 0
+    && rankings[myIndex].totalScore === rankings[0].totalScore
+    && rankings[myIndex].attendedDays === rankings[0].attendedDays;
+  const isTieDraw = tieCount > 1;
+  const canReveal = resultReady && !isExpired && !myRestricted && isTieDraw && inTopGroup && reveal === null;
 
-  const won = reveal ? reveal.outcome === 'won' : (legacyPreDrawn ? Boolean(myDraw?.has_draw) : false);
+  const won = tieCount === 1
+    ? (isEnded && inTopGroup)
+    : reveal
+      ? reveal.outcome === 'won'
+      : (legacyPreDrawn ? Boolean(myDraw?.has_draw) : false);
   const myDrawReward: EventMyDrawReward | null = reveal
     ? reveal.reward
     : (legacyPreDrawn && won && myDraw?.reward_kind
@@ -1523,7 +1452,7 @@ export async function loadEventsSnapshot(
   const drawEvents = events.filter(e => e.kind === 'draw');
   const [trioList, champList, drawList, eventDex] = await Promise.all([
     Promise.all(trioEvents.map(ev => loadTrioState(db, uid, ev, nowMs, myRestricted, myReveals.get(ev.id) ?? null, drawMetaMap.get(ev.id)))),
-    Promise.all(champEvents.map(ev => loadChampionshipState(db, uid, ev, nowMs, myRestricted, myReveals.get(ev.id) ?? null, drawMetaMap.get(ev.id)))),
+    Promise.all(champEvents.map(ev => loadChampionshipState(db, uid, ev, nowMs, myReveals.get(ev.id) ?? null, drawMetaMap.get(ev.id)))),
     Promise.all(drawEvents.map(ev => loadDrawState(db, uid, ev, nowISO, nowMs, myRestricted, myReveals.get(ev.id) ?? null, drawMetaMap.get(ev.id), drawRevealCounts.get(ev.id) ?? 0))),
     loadEventDexSnapshot(db, uid, isGuest, nowISO),
   ]);
@@ -1618,60 +1547,26 @@ async function computeLuckScoresLightweight(
   return entries;
 }
 
-async function emitWinnerDrawAndMail(
+async function recordWinnerDraw(
   tx: Executor,
-  event: LiveEventSummary,
+  eventId: string,
   uid: string,
-  pool: LiveEventDrawPoolConfig,
   seed: string,
   nowISO: string,
-): Promise<{ drawId: number; mailId: number | null; reward: EventMyDrawReward }> {
-  const mailItems: MailItemAttachment[] = pool.rewardKind === 'item' && pool.rewardId && pool.rewardQty > 0
-    ? [{ id: pool.rewardId, qty: pool.rewardQty }]
-    : [];
-  const mailHats: string[] = pool.rewardKind === 'hat' && pool.rewardId ? [pool.rewardId] : [];
-  const mailCostumes: string[] = pool.rewardKind === 'costume' && pool.rewardId ? [pool.rewardId] : [];
-  const mailBoatSkins: string[] = pool.rewardKind === 'boatSkin' && pool.rewardId ? [pool.rewardId] : [];
-  const hasInGameReward = pool.gold > 0 || pool.rewardKind !== 'none';
-  const mailTitle = (pool.mailTitle?.trim() || `[이벤트 당첨] ${event.title}`).trim();
-  const mailBody = resolveEventMailBody(event, pool.mailBody?.trim() || undefined, hasInGameReward);
-
-  const sent = await sendMails(tx, {
-    title: mailTitle,
-    body: mailBody,
-    recipients: [{
-      userId: uid,
-      gold: pool.gold,
-      items: mailItems,
-      ...(mailHats.length > 0 ? { hats: mailHats } : {}),
-      costumes: mailCostumes,
-      boatSkins: mailBoatSkins,
-    }],
-  }, nowISO);
-
-  let mailId: number | null = null;
-  if (sent > 0) {
-    const { rows: mailRows } = await tx.execute<{ id: number | string }>(sql`select id
-      from public.mails
-      where user_id = ${uid}::uuid and title = ${mailTitle} and created_at = ${at(nowISO)}
-      order by id desc
-      limit 1`);
-    mailId = mailRows[0] ? Number(mailRows[0].id) : null;
-  }
-
+): Promise<{ drawId: number; mailId: null; reward: EventMyDrawReward }> {
   const { rows: drawRows } = await tx.execute<{ id: number | string }>(sql`insert into public.event_draws (
       event_id, user_id, reward_kind, reward_id, reward_qty, gold, reward_pin, reward_expires_at, mail_id, seed, drawn_by, created_at
     )
     values (
-      ${event.id},
+      ${eventId},
       ${uid}::uuid,
-      ${pool.rewardKind},
-      ${pool.rewardId},
-      ${pool.rewardQty},
-      ${pool.gold},
+      'none',
+      null,
+      0,
+      0,
       null,
       null,
-      ${mailId},
+      null,
       ${seed},
       ${uid}::uuid,
       ${at(nowISO)}
@@ -1680,12 +1575,12 @@ async function emitWinnerDrawAndMail(
 
   return {
     drawId: Number(drawRows[0].id),
-    mailId,
+    mailId: null,
     reward: {
-      kind: pool.rewardKind,
-      id: pool.rewardId,
-      qty: pool.rewardQty,
-      gold: pool.gold,
+      kind: 'none',
+      id: null,
+      qty: 0,
+      gold: 0,
     },
   };
 }
@@ -1889,19 +1784,19 @@ export async function revealEventResult(
       const { won, seed } = drawHypergeometric(wRem, nRem);
 
       if (won) {
-        const emitted = await emitWinnerDrawAndMail(tx, event, uid, drawPool, seed, nowISO);
+        const emitted = await recordWinnerDraw(tx, event.id, uid, seed, nowISO);
         const reveal = await insertRevealRow(tx, {
           eventId,
           uid,
           outcome: 'won',
           rank: null,
           drawId: emitted.drawId,
-          mailId: emitted.mailId,
+          mailId: null,
           seed,
           reward: emitted.reward,
           nowISO,
         });
-        return { ok: true, reveal, notifyMail: emitted.mailId !== null };
+        return { ok: true, reveal, notifyMail: false };
       }
 
       const reveal = await insertRevealRow(tx, {
@@ -1919,101 +1814,23 @@ export async function revealEventResult(
     }
 
     if (event.kind === 'championship') {
-      const { rows: champMineRows } = await tx.execute<{
-        score: number;
-        catches: number;
-        updated_at: string;
-      }>(sql`select score, catches, ${isoOf('updated_at')} as updated_at
-        from public.event_championship_scores
-        where event_id = ${eventId} and user_id = ${uid}::uuid`);
-      const champMine = champMineRows[0];
-      const participated = Boolean(champMine && (Number(champMine.catches) >= 1 || Number(champMine.score) > 0));
-      if (!participated && !myDraw) return { ok: false, reason: 'not-eligible' };
-
-      let myRank: number | null = null;
-      if (participated && champMine) {
-        const { rows: rankRows } = await tx.execute<{ my_rank: number }>(sql`select
-            1 + count(*)::int as my_rank
-          from public.event_championship_scores s
-          join auth.users u on u.id = s.user_id and not u.is_anonymous
-          left join public.saves_current sc on sc.user_id = s.user_id
-          where s.event_id = ${eventId}
-            and (s.score > 0 or s.catches >= 1)
-            and not coalesce(sc.restricted, false)
-            and (
-              s.score > ${Number(champMine.score)}::int
-              or (s.score = ${Number(champMine.score)}::int and s.updated_at < ${at(champMine.updated_at)})
-              or (s.score = ${Number(champMine.score)}::int and s.updated_at = ${at(champMine.updated_at)} and s.user_id < ${uid}::uuid)
-            )`);
-        myRank = Number(rankRows[0]?.my_rank ?? 1);
-      }
-
-      if (legacyPreDrawn && myDraw) {
-        const reward: EventMyDrawReward = {
-          kind: myDraw.reward_kind,
-          id: myDraw.reward_id ?? null,
-          qty: Number(myDraw.reward_qty ?? 0),
-          gold: Number(myDraw.gold ?? 0),
-        };
-        const reveal = await insertRevealRow(tx, {
-          eventId,
-          uid,
-          outcome: 'won',
-          rank: myRank,
-          drawId: Number(myDraw.id),
-          mailId: myDraw.mail_id === null ? null : Number(myDraw.mail_id),
-          seed: myDraw.seed ?? '',
-          reward,
-          nowISO,
-        });
-        return { ok: true, reveal, notifyMail: false };
-      }
-
-      if (myRank === 1 && drawPool && (drawPool.gold > 0 || drawPool.rewardKind !== 'none') && !myDraw) {
-        const seed = randomBytes(8).toString('hex');
-        const emitted = await emitWinnerDrawAndMail(tx, event, uid, drawPool, seed, nowISO);
-        const reveal = await insertRevealRow(tx, {
-          eventId,
-          uid,
-          outcome: 'ranked',
-          rank: 1,
-          drawId: emitted.drawId,
-          mailId: emitted.mailId,
-          seed,
-          reward: emitted.reward,
-          nowISO,
-        });
-        return { ok: true, reveal, notifyMail: emitted.mailId !== null };
-      }
-
-      const reveal = await insertRevealRow(tx, {
-        eventId,
-        uid,
-        outcome: 'ranked',
-        rank: myRank,
-        drawId: null,
-        mailId: null,
-        seed: '',
-        reward: null,
-        nowISO,
-      });
-      return { ok: true, reveal, notifyMail: false };
+      return { ok: false, reason: 'not-eligible' };
     }
 
-    // event.kind === 'draw'
+    // event.kind === 'draw' — 공동 1위 동점 그룹(topGroup.length > 1 && inTopGroup)만 추첨 개봉 대상이다
     const allDays = eventDaysInRange(event.startsAt, event.endsAt, event.config);
     const rankings = await computeLuckScoresLightweight(tx, allDays);
     const myIndex = rankings.findIndex(r => r.userId === uid);
     const mine = myIndex >= 0 ? rankings[myIndex] : null;
-    if ((!mine || mine.attendedDays < 1) && !myDraw) {
-      return { ok: false, reason: 'not-eligible' };
-    }
 
     const topScore = rankings[0]?.totalScore ?? 0;
     const topDays = rankings[0]?.attendedDays ?? 0;
     const topGroup = rankings.filter(r => r.totalScore === topScore && r.attendedDays === topDays);
     const inTopGroup = Boolean(mine && mine.totalScore === topScore && mine.attendedDays === topDays);
-    const myRank = inTopGroup ? 1 : (myIndex >= 0 ? myIndex + 1 : null);
+
+    if (topGroup.length <= 1 || !inTopGroup) {
+      return { ok: false, reason: 'not-eligible' };
+    }
 
     if (legacyPreDrawn) {
       if (myDraw) {
@@ -2027,25 +1844,11 @@ export async function revealEventResult(
           eventId,
           uid,
           outcome: 'won',
-          rank: myRank,
+          rank: 1,
           drawId: Number(myDraw.id),
           mailId: myDraw.mail_id === null ? null : Number(myDraw.mail_id),
           seed: myDraw.seed ?? '',
           reward,
-          nowISO,
-        });
-        return { ok: true, reveal, notifyMail: false };
-      }
-      if (!inTopGroup) {
-        const reveal = await insertRevealRow(tx, {
-          eventId,
-          uid,
-          outcome: 'ranked',
-          rank: myRank,
-          drawId: null,
-          mailId: null,
-          seed: '',
-          reward: null,
           nowISO,
         });
         return { ok: true, reveal, notifyMail: false };
@@ -2064,28 +1867,7 @@ export async function revealEventResult(
       return { ok: true, reveal, notifyMail: false };
     }
 
-    if (!inTopGroup) {
-      const reveal = await insertRevealRow(tx, {
-        eventId,
-        uid,
-        outcome: 'ranked',
-        rank: myRank,
-        drawId: null,
-        mailId: null,
-        seed: '',
-        reward: null,
-        nowISO,
-      });
-      return { ok: true, reveal, notifyMail: false };
-    }
-
-    const effectivePool: LiveEventDrawPoolConfig = drawPool ?? {
-      winnerCount: 1,
-      rewardKind: 'none',
-      rewardId: null,
-      rewardQty: 0,
-      gold: 0,
-    };
+    const effectiveWinnerCount = drawPool?.winnerCount ?? 1;
     const topGroupIds = topGroup.map(r => r.userId);
     const { rows: countRows } = await tx.execute<{ n_pulled: number; w_won: number }>(sql`select
         (select count(*)::int
@@ -2097,25 +1879,25 @@ export async function revealEventResult(
          where d.event_id = ${eventId}) as w_won`);
     const nPulled = Number(countRows[0]?.n_pulled ?? 0);
     const wWon = Number(countRows[0]?.w_won ?? 0);
-    const wTarget = Math.min(effectivePool.winnerCount, topGroup.length);
+    const wTarget = Math.min(effectiveWinnerCount, topGroup.length);
     const nRem = Math.max(1, topGroup.length - nPulled);
     const wRem = Math.max(0, wTarget - wWon);
     const { won, seed } = drawHypergeometric(wRem, nRem);
 
     if (won) {
-      const emitted = await emitWinnerDrawAndMail(tx, event, uid, effectivePool, seed, nowISO);
+      const emitted = await recordWinnerDraw(tx, event.id, uid, seed, nowISO);
       const reveal = await insertRevealRow(tx, {
         eventId,
         uid,
         outcome: 'won',
         rank: 1,
         drawId: emitted.drawId,
-        mailId: emitted.mailId,
+        mailId: null,
         seed,
         reward: emitted.reward,
         nowISO,
       });
-      return { ok: true, reveal, notifyMail: emitted.mailId !== null };
+      return { ok: true, reveal, notifyMail: false };
     }
 
     const reveal = await insertRevealRow(tx, {
@@ -2329,21 +2111,24 @@ async function buildEventEmissionMap(
       : Promise.resolve({ rows: [] as Array<{ event_id: string; count: number }> }),
     Promise.all(drawEvents.map(async ev => {
       const days = eventDaysInRange(ev.startsAt, ev.endsAt, ev.config);
-      if (days.length === 0) return { eventId: ev.id, count: 0 };
-      const { rows } = await db.execute<{ count: number }>(sql`select count(distinct df.user_id)::int as count
-        from public.daily_fortunes df
-        join auth.users u on u.id = df.user_id and not u.is_anonymous
-        left join public.saves_current sc on sc.user_id = df.user_id
-        where df.day = any(${textArray(days)})
-          and not coalesce(sc.restricted, false)`);
-      return { eventId: ev.id, count: Number(rows[0]?.count ?? 0) };
+      if (days.length === 0) return { eventId: ev.id, totalCount: 0, tieCount: 0 };
+      const rankings = await computeLuckScoresLightweight(db, days);
+      const tieCount = rankings.length === 0
+        ? 0
+        : rankings.filter(r => r.totalScore === rankings[0].totalScore && r.attendedDays === rankings[0].attendedDays).length;
+      return { eventId: ev.id, totalCount: rankings.length, tieCount };
     })),
   ]);
 
   const eligibleMap = new Map<string, number>();
+  const drawTieMap = new Map<string, { tieCount: number; isTieDraw: boolean }>();
   for (const r of trioEligibleRes.rows) eligibleMap.set(r.event_id, Number(r.count));
   for (const r of champEligibleRes.rows) eligibleMap.set(r.event_id, Number(r.count));
-  for (const r of drawEligibleList) eligibleMap.set(r.eventId, r.count);
+  for (const r of drawEligibleList) {
+    const isTieDraw = r.tieCount > 1;
+    eligibleMap.set(r.eventId, isTieDraw ? r.tieCount : r.totalCount);
+    drawTieMap.set(r.eventId, { tieCount: r.tieCount, isTieDraw });
+  }
 
   const nowMs = Date.parse(nowISO);
   for (const ev of events) {
@@ -2352,6 +2137,7 @@ async function buildEventEmissionMap(
     const emittedCount = drawMeta?.emittedCount ?? 0;
     const revealedCount = revealCountMap.get(ev.id) ?? 0;
     const eligibleCount = eligibleMap.get(ev.id) ?? 0;
+    const drawTie = drawTieMap.get(ev.id);
     const endMs = Date.parse(ev.endsAt);
     const expired = Number.isFinite(nowMs) && Number.isFinite(endMs) && nowMs >= endMs + REVEAL_WINDOW_MS;
     const legacyPreDrawn = isLegacyPreDrawnEvent(ev, drawMeta, revealedCount);
@@ -2369,6 +2155,7 @@ async function buildEventEmissionMap(
       eligibleCount,
       expired,
       legacyPreDrawn,
+      ...(drawTie ? { isTieDraw: drawTie.isTieDraw, tieCount: drawTie.tieCount } : {}),
     });
   }
   return out;
@@ -2445,9 +2232,17 @@ export async function updateAdminEvent(
     if (!existingRaw) return null;
     const existing = toSummary(existingRaw);
 
+    const normalizeConfigForLock = (cfg: Record<string, unknown>): Record<string, unknown> => {
+      if (!Object.hasOwn(cfg, 'drawPool')) return cfg;
+      const pool = extractDrawPool(cfg);
+      const next = { ...cfg };
+      if (pool) next.drawPool = pool;
+      else delete next.drawPool;
+      return next;
+    };
     const startsChanged = Date.parse(existing.startsAt) !== Date.parse(input.startsAt);
     const endsChanged = Date.parse(existing.endsAt) !== Date.parse(input.endsAt);
-    const configChanged = canonicalJson(existing.config) !== canonicalJson(input.config);
+    const configChanged = canonicalJson(normalizeConfigForLock(existing.config)) !== canonicalJson(normalizeConfigForLock(input.config));
     if (startsChanged || endsChanged || configChanged) {
       const { rows: lockRows } = await tx.execute<{ locked: boolean }>(sql`select (
           exists(select 1 from public.event_draws where event_id = ${input.id})
@@ -2552,7 +2347,7 @@ export async function listEventDraws(db: Executor, eventId: string): Promise<Adm
   return rows.map(toAdminDrawRow);
 }
 
-/** 특정 이벤트의 배출 당첨자 목록·실시간 배출 현황·종료 선수권 1~3위 입상자를 조회한다 */
+/** 특정 이벤트의 배출 당첨자 목록·실시간 배출 현황·확정 입상자(종료 선수권 1~3위 · 종료 행운왕 단독 1위 확정 상위 1~3위)를 조회한다 */
 export async function loadAdminEventDraws(
   db: Executor,
   eventId: string,
@@ -2568,7 +2363,37 @@ export async function loadAdminEventDraws(
   if (!evRaw) return { draws, podiumWinners: [] };
 
   const event = toSummary(evRaw);
-  const isEndedChamp = event.kind === 'championship' && Date.parse(nowISO) >= Date.parse(event.endsAt);
+  const isEnded = Date.parse(nowISO) >= Date.parse(event.endsAt);
+  const isEndedChamp = event.kind === 'championship' && isEnded;
+
+  if (event.kind === 'draw') {
+    const allDays = eventDaysInRange(event.startsAt, event.endsAt, event.config);
+    const [emissionMap, rankings] = await Promise.all([
+      buildEventEmissionMap(db, [event], nowISO),
+      computeLuckRankings(db, allDays),
+    ]);
+    const tieCount = rankings.length === 0
+      ? 0
+      : rankings.filter(r => r.totalScore === rankings[0].totalScore && r.attendedDays === rankings[0].attendedDays).length;
+    const isTieDraw = tieCount > 1;
+    const podiumWinners: AdminChampionshipPodiumWinner[] = isEnded && tieCount === 1
+      ? rankings.slice(0, 3).map((r, idx) => ({
+          rank: (idx + 1) as 1 | 2 | 3,
+          userId: r.userId,
+          nickname: r.nickname?.trim() || '낚시꾼',
+          score: r.totalScore,
+          attendedDays: r.attendedDays,
+        }))
+      : [];
+    return {
+      draws,
+      emission: emissionMap.get(event.id),
+      podiumWinners,
+      isTieDraw,
+      tieCount,
+    };
+  }
+
   const [emissionMap, podiumRes] = await Promise.all([
     buildEventEmissionMap(db, [event], nowISO),
     isEndedChamp
@@ -2602,27 +2427,6 @@ export async function loadAdminEventDraws(
   };
 }
 
-function defaultEventMailBody(
-  event: Pick<LiveEventSummary, 'title'>,
-  hasInGameReward: boolean,
-): string {
-  return [
-    `[${event.title}] 이벤트 당첨을 축하드립니다.`,
-    hasInGameReward
-      ? '우편함에 지급된 당첨 보상을 확인해 주세요.'
-      : '추가 경품이 있는 이벤트는 운영자가 확인 후 별도 우편으로 보내드려요.',
-  ].join('\n');
-}
-
-export function resolveEventMailBody(
-  event: Pick<LiveEventSummary, 'title'>,
-  customBody: string | undefined,
-  hasInGameReward: boolean,
-): string {
-  if (customBody) return customBody;
-  return defaultEventMailBody(event, hasInGameReward);
-}
-
 // ---------- 개발 샌드박스 전용 헬퍼 ----------
 
 const DEV_EVENT_META: Readonly<Record<LiveEventKind, { id: string; title: string; description: string }>> = {
@@ -2645,13 +2449,8 @@ const DEV_EVENT_META: Readonly<Record<LiveEventKind, { id: string; title: string
 
 const DEV_CHAMP_DUMMY_SCORES = [4_200, 2_800, 1_900, 950, 450] as const;
 const DEV_DRAW_START_ISO = '2000-01-01T00:00:00.000Z';
-const DEV_TRIO_DRAW_POOL: LiveEventDrawPoolConfig = {
-  winnerCount: 1,
-  rewardKind: 'gold',
-  rewardId: null,
-  rewardQty: 0,
-  gold: 50_000,
-};
+const DEV_TRIO_DRAW_POOL: LiveEventDrawPoolConfig = { winnerCount: 2 };
+const DEV_DRAW_TIE_POOL: LiveEventDrawPoolConfig = { winnerCount: 1 };
 
 async function clearQaEventRecords(tx: Executor, qaId: string): Promise<void> {
   await tx.execute(sql`delete from public.event_reveals where event_id = ${qaId}`);
@@ -2705,7 +2504,7 @@ export async function devManageEvent(
   uid: string,
   botIds: string[],
   kind: 'trio' | 'championship' | 'draw',
-  action: 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear',
+  action: 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'seedTie' | 'clear',
   nowISO: string,
   opts?: { reuseActive?: boolean },
 ): Promise<{ msg: string; eventId?: string }> {
@@ -2794,7 +2593,7 @@ export async function devManageEvent(
       return { msg: `${kind} 테스트 이벤트와 진행 기록을 정리했습니다.` };
     }
 
-    // seedAlmost | seedComplete
+    // seedAlmost | seedComplete | seedTie
     const { rows: existingRows } = await tx.execute<RawLiveEventRow>(sql`
       select ${EVENT_COLS} from public.live_events where id = ${qaId} and kind = ${kind} for update`);
     const existing = existingRows[0];
@@ -2812,8 +2611,13 @@ export async function devManageEvent(
         const matchesDrawDays = Array.isArray(rawDays)
           && rawDays.length === DEV_DRAW_EVENT_DAYS.length
           && DEV_DRAW_EVENT_DAYS.every((d, i) => rawDays[i] === d);
-        if (!matchesDrawDays) {
-          const expandedConfig = { days: [...DEV_DRAW_EVENT_DAYS] };
+        const needsTiePool = action === 'seedTie' && extractDrawPool(activeSummary.config)?.winnerCount !== DEV_DRAW_TIE_POOL.winnerCount;
+        if (!matchesDrawDays || needsTiePool) {
+          const expandedConfig: Record<string, unknown> = {
+            ...activeSummary.config,
+            days: [...DEV_DRAW_EVENT_DAYS],
+            ...(action === 'seedTie' ? { drawPool: DEV_DRAW_TIE_POOL } : {}),
+          };
           const { rows: updatedRows } = await tx.execute<RawLiveEventRow>(sql`
             update public.live_events
             set
@@ -2841,6 +2645,15 @@ export async function devManageEvent(
     } else {
       await clearQaEventRecords(tx, qaId);
       event = await upsertDevEvent(tx, kind, nowISO);
+      if (kind === 'draw' && action === 'seedTie') {
+        const tieConfig = { ...event.config, days: [...DEV_DRAW_EVENT_DAYS], drawPool: DEV_DRAW_TIE_POOL };
+        const { rows: updatedRows } = await tx.execute<RawLiveEventRow>(sql`
+          update public.live_events
+          set config = ${JSON.stringify(tieConfig)}::jsonb, updated_at = ${at(nowISO)}
+          where id = ${qaId} and kind = ${kind}
+          returning ${EVENT_COLS}`);
+        if (updatedRows[0]) event = toSummaryAt(updatedRows[0], nowMs);
+      }
     }
 
     const complete = action === 'seedComplete';
@@ -2866,8 +2679,32 @@ export async function devManageEvent(
           completed_at = excluded.completed_at,
           claimed_at = null,
           updated_at = excluded.updated_at`);
+
+      const dummies = [...new Set(botIds.filter(id => id !== uid))].slice(0, 5);
+      for (let i = 0; i < dummies.length; i++) {
+        const botId = dummies[i];
+        const botMs = Math.max(startBoundMs, seedMs - (dummies.length - i) * 1_000);
+        const botISO = new Date(botMs).toISOString();
+        const botCounts: Record<string, number> = {};
+        for (const t of targets) {
+          const k = `${t.fishId}:${t.form}`;
+          botCounts[k] = 1;
+          botCounts[`${k}:at`] = botMs;
+        }
+        await tx.execute(sql`
+          insert into public.event_trio_progress (event_id, user_id, counts, completed_at, claimed_at, updated_at)
+          values (${event.id}, ${botId}::uuid, ${JSON.stringify(botCounts)}::jsonb, ${at(botISO)}, null, ${at(botISO)})
+          on conflict (event_id, user_id) do update set
+            counts = excluded.counts,
+            completed_at = excluded.completed_at,
+            claimed_at = null,
+            updated_at = excluded.updated_at`);
+      }
+
       return {
-        msg: complete ? '트리오 목표 3/3 완료 상태를 주입했습니다.' : '트리오 목표 2/3 진행 상태를 주입했습니다.',
+        msg: complete
+          ? `트리오 목표 3/3 완료 및 더미 완주자 ${dummies.length}명을 주입했습니다.`
+          : `트리오 목표 2/3 진행 및 더미 완주자 ${dummies.length}명을 주입했습니다.`,
         eventId: event.id,
       };
     }
@@ -2954,11 +2791,14 @@ export async function devManageEvent(
       };
     }
 
-    const seeded = await devSeedDrawEventFortunes(tx, uid, botIds, complete);
+    const drawMode = action === 'seedTie' ? 'tie' : complete ? 'complete' : 'almost';
+    const seeded = await devSeedDrawEventFortunes(tx, uid, botIds, drawMode);
     return {
-      msg: complete
-        ? `행운왕 ${seeded.attendedDays}/${seeded.totalDays}일 만근·1위 및 더미 응모자를 주입했습니다.`
-        : `행운왕 ${seeded.attendedDays}/${seeded.totalDays}일 출석 진행 및 더미 응모자를 주입했습니다.`,
+      msg: drawMode === 'tie'
+        ? `행운왕 ${seeded.tieCount}인 공동 1위 동점(500점·5일) 및 하위 더미 응모자를 주입했습니다.`
+        : complete
+          ? `행운왕 ${seeded.attendedDays}/${seeded.totalDays}일 만근·단독 1위 및 더미 응모자를 주입했습니다.`
+          : `행운왕 ${seeded.attendedDays}/${seeded.totalDays}일 출석 진행(2위 이하) 및 더미 응모자를 주입했습니다.`,
       eventId: event.id,
     };
   });

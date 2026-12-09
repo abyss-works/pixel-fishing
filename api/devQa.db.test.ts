@@ -969,10 +969,17 @@ describe('POST /api/dev/qa 픽스처 소유권 격리 및 더미 계정 충돌 �
       expect(firstSeed.status).toBe(200);
       expect(firstSeed.body.ok).toBe(true);
 
-      const firstEv = (await env.client.query<{ starts_at: Date; ends_at: Date }>(
-        `select starts_at, ends_at from public.live_events where id = $1`,
+      const firstEv = (await env.client.query<{ starts_at: Date; ends_at: Date; config: { drawPool?: { winnerCount: number } } }>(
+        `select starts_at, ends_at, config from public.live_events where id = $1`,
         [qaId],
       )).rows[0];
+      expect(firstEv.config.drawPool).toEqual({ winnerCount: 2 });
+
+      const completedCnt = (await env.client.query<{ c: number }>(
+        `select count(*)::int as c from public.event_trio_progress where event_id = $1 and completed_at is not null`,
+        [qaId],
+      )).rows[0].c;
+      expect(completedCnt).toBe(6);
 
       await new Promise(resolve => setTimeout(resolve, 15));
 
@@ -1090,6 +1097,35 @@ describe('POST /api/dev/qa 픽스처 소유권 격리 및 더미 계정 충돌 �
       )).rows;
       expect(completeDummyStats.length).toBeGreaterThan(0);
       expect(completeDummyStats.every(r => r.c === 4 && r.max_idx === 3)).toBe(true);
+
+      // seedTie는 본인 + 봇 3명 4인 공동 1위(500점·5일·3등급) + 하위 봇 2명(360점·4일) + drawPool { winnerCount: 1 }을 시딩한다
+      const badTieRes = await callQa({ op: 'events.manage', kind: 'trio', action: 'seedTie' }, { token: userToken(uid) });
+      expect(badTieRes.status).toBe(400);
+
+      const tieRes = await callQa({ op: 'events.manage', kind: 'draw', action: 'seedTie' }, { token: userToken(uid) });
+      expect(tieRes.status).toBe(200);
+      expect(tieRes.body.ok).toBe(true);
+
+      const tieEv = (await env.client.query<{ config: { days?: string[]; drawPool?: { winnerCount: number } } }>(
+        `select config from public.live_events where id = $1`,
+        [qaId],
+      )).rows[0];
+      expect(tieEv.config.days).toEqual(drawDays);
+      expect(tieEv.config.drawPool).toEqual({ winnerCount: 1 });
+
+      const tieLeaderboard = (await env.client.query<{ user_id: string; total: number; days: number }>(
+        `select user_id::text as user_id, sum(score)::int as total, count(*)::int as days
+         from public.daily_fortunes
+         where day = any($1::text[])
+         group by user_id
+         order by total desc, days desc`,
+        [drawDays],
+      )).rows;
+      const topTied = tieLeaderboard.filter(r => r.total === 500 && r.days === 5);
+      const lowerBots = tieLeaderboard.filter(r => r.total === 360 && r.days === 4);
+      expect(topTied).toHaveLength(4);
+      expect(topTied.some(r => r.user_id === uid)).toBe(true);
+      expect(lowerBots).toHaveLength(2);
 
       // 오늘 날짜의 일반 운세 행은 그대로 유지돼야 한다
       const todayRowAfterSeed = (await env.client.query<{ kind: string; score: number }>(
