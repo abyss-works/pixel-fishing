@@ -96,7 +96,10 @@ export function checkVersionParity(rootDir) {
   return { pkgVersion, tsVersion, errors };
 }
 
-export function checkProdKustomizationAndSentry(rootDir, { release = null } = {}) {
+export function checkProdKustomizationAndSentry(
+  rootDir,
+  { release = null, pkgVersion = null } = {},
+) {
   const errors = [];
   const warnings = [];
   const kustPath = join(rootDir, KUSTOMIZATION_PATH);
@@ -124,8 +127,24 @@ export function checkProdKustomizationAndSentry(rootDir, { release = null } = {}
   if (gameTag && adminTag && gameTag !== adminTag) {
     errors.push(`${KUSTOMIZATION_PATH}: 게임 태그(${gameTag})와 관리자 태그(${adminTag})가 다릅니다.`);
   }
+  let expectedPkgVersion = pkgVersion;
+  if (!expectedPkgVersion) {
+    const pkgPath = join(rootDir, 'package.json');
+    if (existsSync(pkgPath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(pkgPath, 'utf8')).version;
+        if (/^\d+\.\d+\.\d+$/.test(String(parsed))) expectedPkgVersion = parsed;
+      } catch {
+        // package.json 파싱 오류는 checkVersionParity에서 보고한다.
+      }
+    }
+  }
   if (release && gameTag && gameTag !== `v${release}`) {
     errors.push(`${KUSTOMIZATION_PATH}: 릴리즈 대상(v${release})과 이미지 태그(${gameTag})가 다릅니다.`);
+  } else if (!release && expectedPkgVersion && gameTag && gameTag !== `v${expectedPkgVersion}`) {
+    errors.push(
+      `${KUSTOMIZATION_PATH}: package.json 버전(v${expectedPkgVersion})과 이미지 태그(${gameTag})가 다릅니다.`,
+    );
   }
 
   const workloads = ['k8s/prod/deployment.yaml', 'k8s/prod/realtime.yaml', 'k8s/prod/admin.yaml'];
@@ -316,7 +335,7 @@ export async function runReleasePrecheck(
         const diskChangelogSrc = existsSync(diskChangelogPath)
           ? readFileSync(diskChangelogPath, 'utf8')
           : null;
-        errors.push(...checkDiskChangelog(diskChangelogSrc, ver.pkgVersion));
+        errors.push(...checkDiskChangelog(diskChangelogSrc, included));
       }
 
       if (release) {
@@ -331,7 +350,7 @@ export async function runReleasePrecheck(
   }
 
   // 3. k8s/prod kustomization 및 SENTRY_DSN 확인
-  const k8s = checkProdKustomizationAndSentry(rootDir, { release });
+  const k8s = checkProdKustomizationAndSentry(rootDir, { release, pkgVersion: ver.pkgVersion });
   errors.push(...k8s.errors);
   warnings.push(...k8s.warnings);
 

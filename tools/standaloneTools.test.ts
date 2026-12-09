@@ -25,6 +25,7 @@ const WORKTREE_SCRIPT = resolve(import.meta.dirname, './worktree-open.mjs');
 function makeTempReleaseWorkspace(overrides: {
   pkgVersion?: string;
   tsVersion?: string;
+  k8sTag?: string;
   deploymentYaml?: string;
   changelogBody?: string;
 } = {}) {
@@ -45,7 +46,20 @@ function makeTempReleaseWorkspace(overrides: {
   writeFileSync(join(dir, 'src', 'version.ts'), `export const APP_VERSION = '${tsVer}';\n`, 'utf8');
   writeFileSync(
     join(dir, 'CHANGELOG.md'),
-    `# 변경 기록\n\n## [${pkgVer}] - 2026-01-01\n\n### 기능\n\n- 초기 기능이 생겼어요.\n`,
+    [
+      '# 변경 기록',
+      '',
+      '이 파일은 공개 체인지로그 매니페스트에서 생성된다. 형식은 Keep a Changelog를 따른다.',
+      '',
+      `## [${pkgVer}] - 2026-01-01`,
+      '',
+      '### 기능',
+      '',
+      '- 초기 기능이 생겼어요.',
+      '',
+      `[${pkgVer}]: https://github.com/abyss-works/pixel-fishing/releases/tag/v${pkgVer}`,
+      '',
+    ].join('\n'),
     'utf8',
   );
   writeFileSync(
@@ -92,14 +106,15 @@ function makeTempReleaseWorkspace(overrides: {
     ].join('\n'),
     'utf8',
   );
+  const k8sTag = overrides.k8sTag ?? `v${pkgVer}`;
   writeFileSync(
     join(dir, 'k8s', 'prod', 'kustomization.yaml'),
     [
       'images:',
       '  - name: ghcr.io/abyss-works/pixel-fishing',
-      '    newTag: v0.1.0',
+      `    newTag: ${k8sTag}`,
       '  - name: ghcr.io/abyss-works/pixel-fishing-admin',
-      '    newTag: v0.1.0',
+      `    newTag: ${k8sTag}`,
       '',
     ].join('\n'),
     'utf8',
@@ -240,6 +255,19 @@ describe('release-precheck.mjs', () => {
       );
       expect(code).toBe(1);
       expect(stderr).toContain('체인지로그를 읽지 못했습니다');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fails when k8s/prod newTag differs from package.json version even without --release', () => {
+    const dir = makeTempReleaseWorkspace({
+      pkgVersion: '0.1.0',
+      k8sTag: 'v0.0.9',
+    });
+    try {
+      const k8s = checkProdKustomizationAndSentry(dir);
+      expect(k8s.errors.join('\n')).toContain('package.json 버전(v0.1.0)과 이미지 태그(v0.0.9)가 다릅니다');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
