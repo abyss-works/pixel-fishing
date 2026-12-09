@@ -471,4 +471,61 @@ describe('EventsTab', () => {
     fireEvent.click(podiumMailButtons[0]);
     expect(onCompose).toHaveBeenCalledWith('podium-1');
   });
+
+  it('진행 중이거나 참여자 0명인 행운왕 이벤트는 단독 1위 확정이나 최종 입상 현황으로 잘못 분류하지 않는다', async () => {
+    const activeDraw = sampleEvent({
+      id: 'ev-draw-active',
+      kind: 'draw',
+      title: '진행 중 행운왕',
+      startsAt: '2026-12-01T00:00:00.000Z',
+      endsAt: '2026-12-10T00:00:00.000Z',
+      config: {},
+      drawPool: { winnerCount: 1 },
+      emission: {
+        emittedCount: 0,
+        targetCount: 1,
+        revealedCount: 0,
+        eligibleCount: 5,
+        expired: false,
+        legacyPreDrawn: false,
+        isTieDraw: false,
+        tieCount: 1,
+      },
+    });
+    const emptyEndedDraw = sampleEvent({
+      id: 'ev-draw-empty',
+      kind: 'draw',
+      title: '참여자 0명 행운왕',
+      startsAt: '2026-11-20T00:00:00.000Z',
+      endsAt: '2026-12-01T00:00:00.000Z',
+      config: {},
+      drawPool: { winnerCount: 1 },
+      emission: {
+        emittedCount: 0,
+        targetCount: 1,
+        revealedCount: 0,
+        eligibleCount: 0,
+        expired: false,
+        legacyPreDrawn: false,
+        isTieDraw: false,
+        tieCount: 0,
+      },
+    });
+    mockApi.events = [activeDraw, emptyEndedDraw];
+    mockApi.emissionByEvent = {
+      'ev-draw-active': { draws: [], emission: activeDraw.emission, isTieDraw: false, tieCount: 1, podiumWinners: [] },
+      'ev-draw-empty': { draws: [], emission: emptyEndedDraw.emission, isTieDraw: false, tieCount: 0, podiumWinners: [] },
+    };
+
+    renderTab();
+    await screen.findByText('진행 중 행운왕');
+
+    fireEvent.click(screen.getByRole('button', { name: '추첨 현황' }));
+    expect(await screen.findByText('당첨 배출 현황: 진행 중 행운왕')).toBeInTheDocument();
+    expect(screen.queryByText('최종 입상 현황: 진행 중 행운왕')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '입상 내역' }));
+    expect(await screen.findByText('당첨 배출 현황: 참여자 0명 행운왕')).toBeInTheDocument();
+    expect(screen.queryByText('최종 입상 현황: 참여자 0명 행운왕')).toBeNull();
+  });
 });

@@ -337,6 +337,53 @@ describe('events 모델 셀렉터', () => {
     });
   });
 
+  it('14일 만료된 공동 1위 동점 그룹의 2번째 이후 순번(rank: 2..tieCount)도 비동점자가 아닌 확인 마감으로 판정한다', () => {
+    stubMemoryStorage();
+    const expiredTieSnap: EventsSnapshot = {
+      now: NOW,
+      events: [ENDED_DRAW],
+      trioById: {},
+      championshipById: {},
+      drawById: {
+        'ev-draw': {
+          ...DRAW_STATE,
+          rank: 2,
+          tieCount: 4,
+          won: false,
+          top: [
+            { rank: 1, userId: 'u1', nickname: '동점1', score: 490, me: false },
+            { rank: 2, userId: 'me', nickname: '내캐릭터', score: 490, me: true },
+            { rank: 3, userId: 'u3', nickname: '동점3', score: 490, me: false },
+            { rank: 4, userId: 'u4', nickname: '동점4', score: 490, me: false },
+          ],
+          resultReady: true,
+          canReveal: false,
+          reveal: null,
+        },
+      },
+      eventDex: EMPTY_DEX,
+    };
+
+    expect(selectUnrevealedEventIds(expiredTieSnap, 'account')).toEqual([]);
+    expect(hasEventsAlert(expiredTieSnap, 'account')).toBe(false);
+    const list = selectEventList(expiredTieSnap, 'account');
+    expect(list[0]).toMatchObject({
+      unrevealedResult: false,
+      hasAlert: false,
+      badges: [{ label: '확인 마감', tone: 'dim' }],
+    });
+
+    const view = selectEventDrawView(expiredTieSnap, 'ev-draw')!;
+    expect(view.statusLabel).toBe('확인 마감');
+    expect(view.resultStage).toBeNull();
+    expect(view.decidedResult).toMatchObject({
+      tone: 'dim',
+      title: '확인 마감',
+      body: '결과 확인 기한이 지나 더는 결과를 확인할 수 없어요.',
+      metrics: expect.arrayContaining([{ label: '최종 순위', value: '공동 1위 (4명)' }]),
+    });
+  });
+
   it('레거시 사전 추첨 이벤트(legacyPreDrawn)는 localStorage 기개봉 또는 claimedAt이 있으면 알림 재점등을 억제한다', () => {
     stubMemoryStorage();
     markEventResultRevealed('ev-trio');

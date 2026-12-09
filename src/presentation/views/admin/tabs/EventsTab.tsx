@@ -359,11 +359,18 @@ export default function EventsTab({
 
   const selectedIsTieDraw = emissionData?.isTieDraw ?? activeEmission?.isTieDraw;
   const selectedTieCount = emissionData?.tieCount ?? activeEmission?.tieCount;
+  const selectedEnded = selectedEvent !== null
+    && Number.isFinite(Date.parse(selectedEvent.endsAt))
+    && Date.parse(selectedEvent.endsAt) <= nowMs;
   const isDecidedSelected = selectedEvent !== null && (
     selectedEvent.kind === 'championship'
     || (
       selectedEvent.kind === 'draw'
-      && (selectedIsTieDraw === false || (selectedIsTieDraw !== true && podiumWinners.length > 0))
+      && selectedEnded
+      && (
+        (selectedIsTieDraw === false && (selectedTieCount === 1 || podiumWinners.length > 0))
+        || (selectedIsTieDraw !== true && podiumWinners.length > 0)
+      )
     )
   );
   const showAttendedDaysCol = selectedEvent?.kind === 'draw'

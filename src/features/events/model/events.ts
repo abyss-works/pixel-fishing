@@ -693,7 +693,7 @@ export function selectEventList(
         const effectiveRank = s?.reveal?.rank ?? s?.rank ?? null;
         const tieCount = s?.tieCount ?? 0;
         const inTopGroup = participated && tieCount > 1 && (
-          effectiveRank === 1
+          (effectiveRank !== null && effectiveRank >= 1 && effectiveRank <= tieCount)
           || Boolean(s?.canReveal)
           || Boolean(s?.reveal && (s.reveal.outcome === 'won' || s.reveal.outcome === 'missed'))
         );
@@ -1308,7 +1308,7 @@ export function selectEventDrawView(
   const eligibleCount = matched?.eligibleCount ?? matched?.top.length ?? 0;
   const tieCount = matched?.tieCount ?? 0;
   const inTopGroup = participated && tieCount > 1 && (
-    resolvedRank === 1
+    (resolvedRank !== null && resolvedRank >= 1 && resolvedRank <= tieCount)
     || Boolean(matched?.canReveal)
     || Boolean(matched?.reveal && (matched.reveal.outcome === 'won' || matched.reveal.outcome === 'missed'))
   );
