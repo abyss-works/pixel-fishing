@@ -89,7 +89,7 @@
 | `harpooner-pillbox` | 작살잡이 가죽 모자 | `#4e342e` | 납작한 가죽 모자 | `named-all` |
 | `shipowner-bowler` | 선주 중절모 | `#44403a`, 띠 `#1f1d1a` | 검은 띠를 두른 중절모 | `artifact-all` |
 | `salt-fisher-cap` | 소금 얼룩 어부 모자 | `#3d5a73`, 점 `#dfe6ea` | 소금 자국이 남은 어부 모자 | `catch-100000` |
-| `megalodon-work-cap` | 짙은 물빛 작업모 | `#3e5060` | 메갈로돈 1회 토벌 작업모 | `named-megalodon-1` |
+| `megalodon-work-cap` | 짙은 물빛 작업모 | `#3e5060` | 네임드 첫 토벌 작업모 | `named-megalodon-1` |
 | `megalodon-fin-cap` | 등지느러미 어부 캡 | `#5c6f7e`, 날 `#9fb4c7` | 상어 등지느러미 캡 | `named-megalodon-5` |
 | `megalodon-silver-visor` | 은비늘 상어 챙모자 | `#7a8a99`, 챙 `#dfe6ea` | 은비늘 장식 챙모자 | `named-megalodon-10` |
 | `leviathan-dive-hood` | 군도 잠수 두건 | `#33536e` | 잠수용 짙은 두건 | `named-leviathan-1` |

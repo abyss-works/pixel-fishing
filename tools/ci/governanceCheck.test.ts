@@ -546,7 +546,7 @@ describe('governance-check: private paths, public doc content, and commit keywor
       expect(scanDiff(removalDiff), `expected removal allowed for: ${sample}`).toEqual([]);
     }
 
-    // Self-excluded rule/test files must not trigger self-blocking
+    // Self-excluded rule/test files must not trigger self-blocking on public doc patterns
     const selfDiff = [
       'diff --git a/tools/ci/governance-check.mjs b/tools/ci/governance-check.mjs',
       '--- a/tools/ci/governance-check.mjs',
@@ -556,6 +556,42 @@ describe('governance-check: private paths, public doc content, and commit keywor
       '+const sample = "어종 천장 FIRST_CATCH_SPOT_CAPS";',
     ].join('\n');
     expect(scanDiff(selfDiff)).toEqual([]);
+  });
+
+  it('still enforces BOUNDARY_RULES on self-excluded governance and changelog tools', () => {
+    const leakedToken = ['ghp', '_1234567890abcdef'].join('');
+    const govDiff = [
+      'diff --git a/tools/ci/governance-check.mjs b/tools/ci/governance-check.mjs',
+      '--- a/tools/ci/governance-check.mjs',
+      '+++ b/tools/ci/governance-check.mjs',
+      '@@ -1 +1,2 @@',
+      ' existing',
+      `+const leaked = "${leakedToken}";`,
+    ].join('\n');
+    const govViolations = scanDiff(govDiff);
+    expect(govViolations).toEqual([
+      {
+        location: 'tools/ci/governance-check.mjs',
+        rule: 'github-classic-token',
+      },
+    ]);
+
+    const leakedPath = ['C:', '\\', 'Users', '\\', 'dev', '\\', 'secret.txt'].join('');
+    const changelogToolDiff = [
+      'diff --git a/tools/changelog.mjs b/tools/changelog.mjs',
+      '--- a/tools/changelog.mjs',
+      '+++ b/tools/changelog.mjs',
+      '@@ -1 +1,2 @@',
+      ' existing',
+      `+const localPath = "${leakedPath}";`,
+    ].join('\n');
+    const changelogViolations = scanDiff(changelogToolDiff);
+    expect(changelogViolations).toEqual([
+      {
+        location: 'tools/changelog.mjs',
+        rule: 'windows-users-path',
+      },
+    ]);
   });
 
   it('blocks forbidden public commit keywords in checkCommitMessage', () => {

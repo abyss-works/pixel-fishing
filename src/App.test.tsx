@@ -1888,9 +1888,10 @@ describe('업데이트 소식 창 — 접속 시 이번 버전 소식과 새 설
     clickTab('설정');
     fireEvent.click(openerButton('패치노트'));
     fireEvent.click(screen.getByRole('button', { name: '최근 소식 다시 보기' }));
-    expect(screen.getByRole('dialog', { name: '업데이트 소식' })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: '업데이트 소식' });
+    expect(dialog).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '확인' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
     expect(screen.queryByRole('dialog', { name: '업데이트 소식' })).not.toBeInTheDocument();
   });
 });

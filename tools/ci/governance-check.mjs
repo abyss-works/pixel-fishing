@@ -213,9 +213,6 @@ export function scanDiff(diffText) {
     if (!line.startsWith('+') || line.startsWith('+++ ')) {
       continue;
     }
-    if (SELF_EXCLUDED_FILES.has(currentFile)) {
-      continue;
-    }
     const body = line.slice(1);
     for (const rule of BOUNDARY_RULES) {
       if (rule.re.test(body) && !(rule.ignore && rule.ignore(body))) {
