@@ -124,9 +124,18 @@ export interface EventPersonalResultModel {
   readonly staticNotice: { readonly title: string; readonly body: string } | null;
 }
 
+/** 확정형 종료 결과 및 동점 추첨 안내용 정적 카드 모델 */
+export interface EventDecidedResultModel {
+  readonly tone: EventPersonalTone;
+  readonly title: string;
+  readonly body: string;
+  readonly metrics: readonly EventResultMetric[];
+  readonly noticeLines: readonly string[];
+}
+
 export interface EventTrioView {
   eventId: string;
-  status: 'active' | 'ended';
+  status: EventLifecycleStatus;
   title: string;
   summary: string;
   remainingText: string;
@@ -195,7 +204,7 @@ export interface EventDexEntryView {
 
 export interface EventChampionshipView {
   eventId: string;
-  status: 'active' | 'ended';
+  status: EventLifecycleStatus;
   statusLabel: string | null;
   title: string;
   summary: string;
@@ -219,6 +228,7 @@ export interface EventChampionshipView {
   normalHat: EventHatBannerItem;
   variantHat: EventHatBannerItem;
   dex: readonly EventDexEntryView[];
+  decidedResult: EventDecidedResultModel | null;
   resultStage: EventPersonalResultModel | null;
 }
 
@@ -265,7 +275,7 @@ export interface EventDrawDayBoardView {
 
 export interface EventDrawView {
   eventId: string;
-  status: 'active' | 'ended';
+  status: EventLifecycleStatus;
   statusLabel: string | null;
   statusTone: 'gold' | 'accent' | 'dim';
   title: string;
@@ -286,6 +296,7 @@ export interface EventDrawView {
   myRow: EventRankMeView | null;
   days: readonly EventDrawDayView[];
   dayBoards: readonly EventDrawDayBoardView[];
+  decidedResult: EventDecidedResultModel | null;
   resultStage: EventPersonalResultModel | null;
 }
 
@@ -314,8 +325,10 @@ export const EVENTS_GATE_COPY = {
 export const EVENT2_UPGRADE_TIP =
   '보상은 현재 배 단계에 따라 결정돼요. 골드가 쌓이는 대로 틈틈이 배를 업그레이드해 주세요.';
 
-const MAIL_INGAME_NOTICE = '인게임 보상은 우편함으로 보내 드렸어요.';
-const MAIL_PHYSICAL_NOTICE = '실물 경품은 운영자가 확인한 뒤 우편함으로 보내 드려요.';
+export const UPCOMING_EVENT_NOTICE =
+  '아직 시작하지 않은 이벤트예요. 시작 시각이 되면 참여할 수 있어요.';
+
+const MANUAL_PAYOUT_NOTICE = '운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.';
 const CHAMP_SETTLE_NOTICE = '남은 미정산 골드와 명성은 정산 탭에서 언제든 받을 수 있어요.';
 
 interface RevealContractLike {
@@ -516,11 +529,11 @@ export function eventLifecycleStatus(
   ev: Pick<LiveEventSummary, 'active' | 'startsAt' | 'endsAt'>,
   nowMs: number = Date.now(),
 ): EventLifecycleStatus {
-  if (!ev.active) return 'ended';
   const startMs = Date.parse(ev.startsAt);
   const endMs = Date.parse(ev.endsAt);
   if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 'ended';
   if (nowMs < startMs) return 'upcoming';
+  if (!ev.active) return 'ended';
   if (nowMs >= endMs) return 'ended';
   return 'active';
 }
@@ -654,29 +667,19 @@ export function selectEventList(
       } else if (ev.kind === 'championship') {
         const raw = snap.championshipById[ev.id] ?? null;
         const s = raw && raw.eventId === ev.id ? raw : null;
-        const eligible = Boolean(s && (s.catches >= 1 || s.score > 0));
-        const rev = resolveRevealStatus({
-          eventId: ev.id,
-          ended: true,
-          eligible,
-          fallbackReady: true,
-          state: s,
-        });
-        unrevealedResult = rev.unrevealed;
+        const participated = Boolean(s && (s.catches >= 1 || s.score > 0));
         const hasPendingSettle = (s?.pendingGold ?? 0) > 0 || (s?.pendingFame ?? 0) > 0;
-        const effectiveRank = s?.reveal?.rank ?? s?.rank ?? null;
+        const effectiveRank = s?.rank ?? null;
+        unrevealedResult = false;
 
-        if (unrevealedResult) {
-          badges.push({ label: '결과 확인', tone: 'gold' });
-          hasAlert = account === 'account';
-        } else if (!eligible) {
+        if (!participated) {
           badges.push({ label: '미참여', tone: 'dim' });
-        } else if (rev.expired) {
-          badges.push({ label: '확인 마감', tone: 'dim' });
         } else if (effectiveRank !== null && effectiveRank >= 1 && effectiveRank <= 3) {
-          badges.push({ label: `${effectiveRank}위`, tone: 'gold' });
+          badges.push({ label: `${effectiveRank}위 입상`, tone: 'gold' });
+        } else if (effectiveRank !== null) {
+          badges.push({ label: `${effectiveRank}위`, tone: 'dim' });
         } else {
-          badges.push({ label: '확인 완료', tone: 'dim' });
+          badges.push({ label: '참여 완료', tone: 'dim' });
         }
 
         if (hasPendingSettle) {
@@ -686,28 +689,47 @@ export function selectEventList(
       } else {
         const raw = snap.drawById[ev.id] ?? null;
         const s = raw && raw.eventId === ev.id ? raw : null;
-        const eligible = Boolean(s && (s.attendedDays >= 1 || s.totalScore > 0));
-        const rev = resolveRevealStatus({
-          eventId: ev.id,
-          ended: true,
-          eligible,
-          fallbackReady: Boolean(s?.drawn),
-          state: s,
-        });
-        unrevealedResult = rev.unrevealed;
+        const participated = Boolean(s && (s.attendedDays >= 1 || s.totalScore > 0));
+        const effectiveRank = s?.reveal?.rank ?? s?.rank ?? null;
+        const tieCount = s?.tieCount ?? 0;
+        const inTopGroup = participated && tieCount > 1 && (
+          (effectiveRank !== null && effectiveRank >= 1 && effectiveRank <= tieCount)
+          || Boolean(s?.canReveal)
+          || Boolean(s?.reveal && (s.reveal.outcome === 'won' || s.reveal.outcome === 'missed'))
+        );
 
-        if (unrevealedResult) {
-          badges.push({ label: '결과 확인', tone: 'gold' });
-          hasAlert = account === 'account';
-        } else if (!rev.resultReady) {
-          badges.push({ label: '결과 준비 중', tone: 'dim' });
-        } else if (!eligible) {
+        if (!participated) {
+          unrevealedResult = false;
           badges.push({ label: '미참여', tone: 'dim' });
-        } else if (rev.expired) {
-          badges.push({ label: '확인 마감', tone: 'dim' });
+        } else if (!inTopGroup) {
+          unrevealedResult = false;
+          const isSoloFirst = effectiveRank === 1 || Boolean(s?.won);
+          if (isSoloFirst) {
+            badges.push({ label: '1위 확정', tone: 'gold' });
+          } else if (effectiveRank !== null) {
+            badges.push({ label: `${effectiveRank}위`, tone: 'dim' });
+          } else {
+            badges.push({ label: '순위 확정', tone: 'dim' });
+          }
         } else {
-          const meWon = s?.reveal ? s.reveal.outcome === 'won' : Boolean(s?.won);
-          badges.push(meWon ? { label: '당첨 확정', tone: 'gold' } : { label: '확인 완료', tone: 'dim' });
+          const rev = resolveRevealStatus({
+            eventId: ev.id,
+            ended: true,
+            eligible: true,
+            fallbackReady: true,
+            state: s,
+          });
+          unrevealedResult = rev.unrevealed;
+
+          if (unrevealedResult) {
+            badges.push({ label: '결과 확인', tone: 'gold' });
+            hasAlert = account === 'account';
+          } else if (rev.expired) {
+            badges.push({ label: '확인 마감', tone: 'dim' });
+          } else {
+            const meWon = s?.reveal ? s.reveal.outcome === 'won' : Boolean(s?.won);
+            badges.push(meWon ? { label: '당첨 확정', tone: 'gold' } : { label: '미당첨', tone: 'dim' });
+          }
         }
       }
     } else {
@@ -798,9 +820,8 @@ export function formatFishHabitat(fish: Fish | null): string {
 function resolveDetailStatus(
   ev: Pick<LiveEventSummary, 'active' | 'startsAt' | 'endsAt'>,
   nowMs: number,
-): 'active' | 'ended' {
-  const lifecycle = eventLifecycleStatus(ev, nowMs);
-  return lifecycle === 'ended' ? 'ended' : 'active';
+): EventLifecycleStatus {
+  return eventLifecycleStatus(ev, nowMs);
 }
 
 export function selectEventTrioView(
@@ -855,18 +876,22 @@ export function selectEventTrioView(
   const effectiveWon = matched?.reveal ? matched.reveal.outcome === 'won' : Boolean(matched?.won);
   const effectiveReward = matched?.reveal?.reward ?? matched?.myDrawReward ?? null;
 
-  const statusLabel = status === 'ended'
-    ? !rev.resultReady
-      ? '결과 준비 중'
-      : rev.expired
-        ? '확인 마감'
-        : '결과 발표'
-    : completed
-      ? '응모 완료'
-      : `${doneCount} / ${totalCount}`;
-  const statusTone: 'gold' | 'accent' | 'dim' = status === 'ended'
-    ? (!rev.resultReady || rev.expired ? 'dim' : 'gold')
-    : (completed ? 'accent' : 'gold');
+  const statusLabel = status === 'upcoming'
+    ? '진행 예정'
+    : status === 'ended'
+      ? !rev.resultReady
+        ? '결과 준비 중'
+        : rev.expired
+          ? '확인 마감'
+          : '결과 발표'
+      : completed
+        ? '응모 완료'
+        : `${doneCount} / ${totalCount}`;
+  const statusTone: 'gold' | 'accent' | 'dim' = status === 'upcoming'
+    ? 'dim'
+    : status === 'ended'
+      ? (!rev.resultReady || rev.expired ? 'dim' : 'gold')
+      : (completed ? 'accent' : 'gold');
 
   let resultStage: EventPersonalResultModel | null = null;
   if (status === 'ended' && rev.resultReady) {
@@ -924,11 +949,7 @@ export function selectEventTrioView(
       };
     } else {
       const inGameRewards = effectiveWon ? toDrawRewardSpecs(effectiveReward) : [];
-      const noticeLines: string[] = [];
-      if (effectiveWon) {
-        if (inGameRewards.length > 0) noticeLines.push(MAIL_INGAME_NOTICE);
-        noticeLines.push(MAIL_PHYSICAL_NOTICE);
-      }
+      const noticeLines: string[] = effectiveWon ? [MANUAL_PAYOUT_NOTICE] : [];
       resultStage = {
         eventId: ev.id,
         eventKind: 'trio',
@@ -963,7 +984,11 @@ export function selectEventTrioView(
     status,
     title: ev.title,
     summary: ev.description || KIND_DEFAULT_SUMMARY.trio,
-    remainingText: status === 'ended' ? '' : remainingDaysText(ev.endsAt, nowIso),
+    remainingText: status === 'ended'
+      ? ''
+      : status === 'upcoming'
+        ? upcomingStartsText(ev.startsAt, resolvedNow)
+        : remainingDaysText(ev.endsAt, nowIso),
     statusLabel,
     statusTone,
     doneCount,
@@ -1058,7 +1083,7 @@ export function selectEventChampionshipView(
   const participantCount = matched?.participantCount ?? matched?.top.length ?? 0;
   const board = buildLeaderboardSections(matched?.top ?? [], matched?.rank ?? null, score, myNickname);
   const canSettle = pendingGold > 0 || pendingFame > 0;
-  const resolvedRank = matched?.reveal?.rank ?? board.myRow?.rank ?? null;
+  const resolvedRank = board.myRow?.rank ?? matched?.rank ?? null;
 
   const ownedHats = new Set([...game.hats, ...(matched?.hatsGranted ?? [])]);
   const dexMap = matched?.dex ?? {};
@@ -1088,86 +1113,20 @@ export function selectEventChampionshipView(
   const normalHatMeta = hatById(EVENT_HAT_IDS.normal);
   const variantHatMeta = hatById(EVENT_HAT_IDS.variant);
 
-  let resultStage: EventPersonalResultModel | null = null;
+  // 강태공 선수권은 확정형이므로 챔질·자동 팝업·미확인 알림 없이 종료 즉시 정적 확정 결과 카드를 표시한다.
+  let decidedResult: EventDecidedResultModel | null = null;
   if (status === 'ended') {
     const participated = catches >= 1 || score > 0;
-    const rev = resolveRevealStatus({
-      eventId: ev.id,
-      ended: true,
-      eligible: participated,
-      fallbackReady: true,
-      state: matched,
-    });
-    const myLook = game.look ?? DEFAULT_LOOK;
-    const resolvedNick = myNickname || board.myRow?.nickname || '나';
-    const hasEndedSettleableChampionship = canSettle || selectEndedSettleableChampionshipId(snap, 'account', resolvedNow) !== null;
-
     if (!participated) {
-      const title = '미참여';
-      const body = '이번 이벤트에는 참여한 기록이 없어요.';
-      resultStage = {
-        eventId: ev.id,
-        eventKind: 'championship',
-        overlayTitle: `${ev.title} 결과`,
-        revealed: true,
-        canReveal: false,
-        autoOpen: false,
-        canPull: false,
-        celebrated: false,
-        pullBadgeLabel: '완주 기록 패',
+      decidedResult = {
         tone: 'dim',
-        myLook,
-        myNickname: resolvedNick,
-        title,
-        body,
+        title: '미참여',
+        body: '이번 대회에는 참여하지 않았어요.',
         metrics: [],
-        inGameRewards: [],
         noticeLines: [],
-        canSettleChampionship: hasEndedSettleableChampionship,
-        staticNotice: { title, body },
-      };
-    } else if (rev.expired) {
-      const title = '확인 마감';
-      const body = '결과 확인 기한이 지나 더는 결과를 확인할 수 없어요.';
-      resultStage = {
-        eventId: ev.id,
-        eventKind: 'championship',
-        overlayTitle: `${ev.title} 결과`,
-        revealed: false,
-        canReveal: false,
-        autoOpen: false,
-        canPull: false,
-        celebrated: false,
-        pullBadgeLabel: '완주 기록 패',
-        tone: 'dim',
-        myLook,
-        myNickname: resolvedNick,
-        title,
-        body,
-        metrics: [
-          ...(resolvedRank !== null ? [{ label: '최종 순위', value: `${resolvedRank}위` }] : []),
-          { label: '누적 점수', value: `${formatCount(score)}점` },
-        ],
-        inGameRewards: [],
-        noticeLines: canSettle ? [CHAMP_SETTLE_NOTICE] : [],
-        canSettleChampionship: hasEndedSettleableChampionship,
-        staticNotice: { title, body },
       };
     } else {
-      const isFirst = resolvedRank === 1;
       const isTopThree = resolvedRank !== null && resolvedRank >= 1 && resolvedRank <= 3;
-      const title = isFirst
-        ? '선수권 1위'
-        : isTopThree
-          ? `선수권 ${resolvedRank}위`
-          : '선수권 완주';
-      const body = isFirst
-        ? '가장 높은 점수로 이번 선수권 대회 1위에 올랐어요!'
-        : isTopThree
-          ? `최종 ${resolvedRank}위로 선수권 대회 입상에 성공했어요!`
-          : resolvedRank !== null
-            ? `최종 ${resolvedRank}위로 선수권 대회를 끝까지 완주했어요.`
-            : '선수권 대회를 끝까지 완주했어요.';
       const bestFishName = matched?.bestFishId ? (eventFishById(matched.bestFishId)?.name ?? null) : null;
       const metrics: EventResultMetric[] = [
         ...(resolvedRank !== null ? [{ label: '최종 순위', value: `${resolvedRank}위` }] : []),
@@ -1177,30 +1136,16 @@ export function selectEventChampionshipView(
           ? [{ label: '최고 기록 어종', value: `${bestFishName} (${formatCount(matched?.bestFishScore ?? 0)}점)` }]
           : []),
       ];
-      const inGameRewards = toDrawRewardSpecs(matched?.reveal?.reward);
-      const noticeLines: string[] = [];
-      if (inGameRewards.length > 0) noticeLines.push(MAIL_INGAME_NOTICE);
-      if (canSettle) noticeLines.push(CHAMP_SETTLE_NOTICE);
-      resultStage = {
-        eventId: ev.id,
-        eventKind: 'championship',
-        overlayTitle: `${ev.title} 결과`,
-        revealed: rev.revealed,
-        canReveal: rev.canReveal,
-        autoOpen: rev.unrevealed,
-        canPull: true,
-        celebrated: isTopThree,
-        pullBadgeLabel: isTopThree ? `선수권 ${resolvedRank}위` : '완주 기록 패',
+      decidedResult = {
         tone: isTopThree ? 'win' : 'neutral',
-        myLook,
-        myNickname: resolvedNick,
-        title,
-        body,
+        title: isTopThree ? `${resolvedRank}위 입상 확정` : '대회 참여 완료',
+        body: isTopThree
+          ? '대회 입상을 축하해요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.'
+          : resolvedRank !== null
+            ? `최종 ${resolvedRank}위로 대회를 끝까지 마쳤어요.`
+            : '최종 순위가 확정됐어요. 대회를 끝까지 마쳤어요.',
         metrics,
-        inGameRewards,
-        noticeLines,
-        canSettleChampionship: hasEndedSettleableChampionship,
-        staticNotice: null,
+        noticeLines: canSettle ? [CHAMP_SETTLE_NOTICE] : [],
       };
     }
   }
@@ -1208,10 +1153,14 @@ export function selectEventChampionshipView(
   return {
     eventId: ev.id,
     status,
-    statusLabel: status === 'ended' ? '대회 종료' : null,
+    statusLabel: status === 'ended' ? '대회 종료' : status === 'upcoming' ? '진행 예정' : null,
     title: ev.title,
     summary: ev.description || KIND_DEFAULT_SUMMARY.championship,
-    remainingText: status === 'ended' ? '' : remainingDaysText(ev.endsAt, nowIso),
+    remainingText: status === 'ended'
+      ? ''
+      : status === 'upcoming'
+        ? upcomingStartsText(ev.startsAt, resolvedNow)
+        : remainingDaysText(ev.endsAt, nowIso),
     inEventZone: game.location.kind === 'region' && game.location.id === 'championship',
     rank: resolvedRank,
     score,
@@ -1245,7 +1194,8 @@ export function selectEventChampionshipView(
       total: dex.length,
     },
     dex,
-    resultStage,
+    decidedResult,
+    resultStage: null,
   };
 }
 
@@ -1353,137 +1303,145 @@ export function selectEventDrawView(
   }));
 
   const participated = attendedDays >= 1 || totalScore > 0;
-  const rev = resolveRevealStatus({
-    eventId: ev.id,
-    ended: status === 'ended',
-    eligible: participated,
-    fallbackReady: Boolean(matched?.drawn),
-    state: matched,
-  });
-
   const effectiveWon = matched?.reveal ? matched.reveal.outcome === 'won' : Boolean(matched?.won);
   const effectiveReward = matched?.reveal?.reward ?? matched?.myDrawReward ?? null;
   const eligibleCount = matched?.eligibleCount ?? matched?.top.length ?? 0;
   const tieCount = matched?.tieCount ?? 0;
+  const inTopGroup = participated && tieCount > 1 && (
+    (resolvedRank !== null && resolvedRank >= 1 && resolvedRank <= tieCount)
+    || Boolean(matched?.canReveal)
+    || Boolean(matched?.reveal && (matched.reveal.outcome === 'won' || matched.reveal.outcome === 'missed'))
+  );
 
-  const statusLabel = status === 'ended'
-    ? !rev.resultReady
-      ? '결과 준비 중'
-      : rev.expired
-        ? '확인 마감'
-        : '결과 발표'
+  const tieRev = inTopGroup
+    ? resolveRevealStatus({
+        eventId: ev.id,
+        ended: status === 'ended',
+        eligible: true,
+        fallbackReady: true,
+        state: matched,
+      })
     : null;
-  const statusTone: 'gold' | 'accent' | 'dim' = status === 'ended'
-    ? (!rev.resultReady || rev.expired ? 'dim' : 'gold')
-    : 'accent';
 
+  const statusLabel = status === 'upcoming'
+    ? '진행 예정'
+    : status === 'ended'
+      ? (tieRev?.expired ? '확인 마감' : '결과 발표')
+      : null;
+  const statusTone: 'gold' | 'accent' | 'dim' = status === 'upcoming'
+    ? 'dim'
+    : status === 'ended'
+      ? (tieRev?.expired ? 'dim' : 'gold')
+      : 'accent';
+
+  let decidedResult: EventDecidedResultModel | null = null;
   let resultStage: EventPersonalResultModel | null = null;
-  if (status === 'ended' && rev.resultReady) {
+  if (status === 'ended') {
     const resolvedNick = myNickname || board.myRow?.nickname || '나';
     const hasEndedSettleableChampionship = selectEndedSettleableChampionshipId(snap, 'account', resolvedNow) !== null;
+
     if (!participated) {
-      const title = '미참여';
-      const body = '이번 이벤트에는 참여한 기록이 없어요.';
-      resultStage = {
-        eventId: ev.id,
-        eventKind: 'draw',
-        overlayTitle: `${ev.title} 결과`,
-        revealed: true,
-        canReveal: false,
-        autoOpen: false,
-        canPull: false,
-        celebrated: false,
-        pullBadgeLabel: '완주 기록 패',
+      decidedResult = {
         tone: 'dim',
-        myLook,
-        myNickname: resolvedNick,
-        title,
-        body,
+        title: '미참여',
+        body: '이번 이벤트에는 참여한 기록이 없어요.',
         metrics: [],
-        inGameRewards: [],
         noticeLines: [],
-        canSettleChampionship: hasEndedSettleableChampionship,
-        staticNotice: { title, body },
       };
-    } else if (rev.expired) {
-      const title = '확인 마감';
-      const body = '결과 확인 기한이 지나 더는 결과를 확인할 수 없어요.';
-      resultStage = {
-        eventId: ev.id,
-        eventKind: 'draw',
-        overlayTitle: `${ev.title} 결과`,
-        revealed: false,
-        canReveal: false,
-        autoOpen: false,
-        canPull: false,
-        celebrated: false,
-        pullBadgeLabel: '완주 기록 패',
+    } else if (!inTopGroup) {
+      // 단독 1위 확정자 또는 2위 이하 비동점자는 확정형으로 처리하며 챔질·자동 팝업 대상에서 제외한다.
+      const isSoloFirst = resolvedRank === 1 || effectiveWon;
+      const metrics: EventResultMetric[] = [
+        ...(isSoloFirst
+          ? [{ label: '최종 순위', value: '단독 1위' }]
+          : resolvedRank !== null
+            ? [{ label: '최종 순위', value: `${resolvedRank}위` }]
+            : []),
+        { label: '출석 일수', value: `${formatCount(attendedDays)}일` },
+        { label: '행운 점수', value: `${formatCount(totalScore)}점` },
+      ];
+      decidedResult = isSoloFirst
+        ? {
+            tone: 'win',
+            title: '단독 1위 확정',
+            body: '최종 1위를 축하해요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.',
+            metrics,
+            noticeLines: [],
+          }
+        : {
+            tone: 'neutral',
+            title: '최종 순위 확정',
+            body: '이번 이벤트의 순위 집계가 끝났어요.',
+            metrics,
+            noticeLines: [],
+          };
+    } else if (tieRev && tieRev.expired) {
+      decidedResult = {
         tone: 'dim',
-        myLook,
-        myNickname: resolvedNick,
-        title,
-        body,
+        title: '확인 마감',
+        body: '결과 확인 기한이 지나 더는 결과를 확인할 수 없어요.',
         metrics: [
+          { label: '최종 순위', value: `공동 1위 (${tieCount}명)` },
           { label: '출석 일수', value: `${formatCount(attendedDays)}일` },
           { label: '행운 점수', value: `${formatCount(totalScore)}점` },
         ],
-        inGameRewards: [],
         noticeLines: [],
-        canSettleChampionship: hasEndedSettleableChampionship,
-        staticNotice: { title, body },
       };
-    } else {
-      const isTie = tieCount > 1;
-      const isTieWon = isTie && effectiveWon;
-      const isSoloFirst = !isTie && (effectiveWon || resolvedRank === 1);
-      const isTieMissed = isTie && !effectiveWon && (resolvedRank === 1 || matched?.reveal?.outcome === 'missed');
-      const celebrated = isTieWon || isSoloFirst;
-
-      let title: string;
-      let body: string;
-      let pullBadgeLabel: string;
-      if (isTieWon) {
-        title = '공동 1위 당첨';
-        body = '공동 1위 추첨에서 최종 당첨자로 뽑혔어요!';
-        pullBadgeLabel = '공동 1위 당첨';
-      } else if (isSoloFirst) {
-        title = '행운왕 단독 1위';
-        body = '가장 높은 운세 점수를 모아 단독 1위에 올랐어요!';
-        pullBadgeLabel = '행운왕 1위';
-      } else if (isTieMissed) {
-        title = '공동 1위 추첨 미당첨';
-        body = '공동 1위까지 올랐지만 추첨에서 아쉽게 빗나갔어요.';
-        pullBadgeLabel = '완주 기록 패';
+    } else if (tieRev) {
+      // 공동 1위 동점 추첨 대상만 추첨형으로 챔질·자동 오픈·알림을 활성화한다.
+      const tieMetrics: EventResultMetric[] = [
+        { label: '최종 순위', value: `공동 1위 (${tieCount}명)` },
+        { label: '출석 일수', value: `${formatCount(attendedDays)}일` },
+        { label: '행운 점수', value: `${formatCount(totalScore)}점` },
+      ];
+      if (!tieRev.revealed) {
+        decidedResult = {
+          tone: 'win',
+          title: '공동 1위 동점 추첨',
+          body: '공동 1위 동점으로 추첨 대상이에요. 결과 확인 버튼을 눌러 직접 뽑아 보세요.',
+          metrics: tieMetrics,
+          noticeLines: [],
+        };
+      } else if (effectiveWon) {
+        decidedResult = {
+          tone: 'win',
+          title: '공동 1위 당첨',
+          body: '공동 1위 추첨에서 당첨됐어요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.',
+          metrics: tieMetrics,
+          noticeLines: [],
+        };
       } else {
-        title = '행운왕 완주';
-        body = resolvedRank !== null
-          ? `최종 ${resolvedRank}위로 행운왕 대회를 마쳤어요.`
-          : '행운왕 대회를 마쳤어요.';
-        pullBadgeLabel = '완주 기록 패';
+        decidedResult = {
+          tone: 'neutral',
+          title: '공동 1위 추첨 미당첨',
+          body: '공동 1위 추첨에서 당첨되지 않았어요.',
+          metrics: tieMetrics,
+          noticeLines: [],
+        };
       }
 
-      const inGameRewards = celebrated ? toDrawRewardSpecs(effectiveReward) : [];
-      const noticeLines: string[] = [];
-      if (inGameRewards.length > 0) noticeLines.push(MAIL_INGAME_NOTICE);
-      if (isTieWon) noticeLines.push(MAIL_PHYSICAL_NOTICE);
+      const inGameRewards = effectiveWon ? toDrawRewardSpecs(effectiveReward) : [];
+      const noticeLines: string[] = effectiveWon ? [MANUAL_PAYOUT_NOTICE] : [];
 
       resultStage = {
         eventId: ev.id,
         eventKind: 'draw',
         overlayTitle: `${ev.title} 결과`,
-        revealed: rev.revealed,
-        canReveal: rev.canReveal,
-        autoOpen: rev.unrevealed,
+        revealed: tieRev.revealed,
+        canReveal: tieRev.canReveal,
+        autoOpen: tieRev.unrevealed,
         canPull: true,
-        celebrated,
-        pullBadgeLabel,
-        tone: celebrated ? 'win' : 'neutral',
+        celebrated: effectiveWon,
+        pullBadgeLabel: effectiveWon ? '공동 1위 당첨' : '완주 기록 패',
+        tone: effectiveWon ? 'win' : 'neutral',
         myLook,
         myNickname: resolvedNick,
-        title,
-        body,
+        title: effectiveWon ? '공동 1위 당첨' : '공동 1위 추첨 미당첨',
+        body: effectiveWon
+          ? '공동 1위 추첨에서 당첨됐어요.'
+          : '공동 1위 추첨에서 당첨되지 않았어요.',
         metrics: [
-          ...(resolvedRank !== null ? [{ label: '최종 순위', value: isTie && resolvedRank === 1 ? '공동 1위' : `${resolvedRank}위` }] : []),
+          { label: '최종 순위', value: '공동 1위' },
           { label: '출석 일수', value: `${formatCount(attendedDays)}일` },
           { label: '행운 점수', value: `${formatCount(totalScore)}점` },
         ],
@@ -1502,13 +1460,17 @@ export function selectEventDrawView(
     statusTone,
     title: ev.title,
     summary: ev.description || KIND_DEFAULT_SUMMARY.draw,
-    remainingText: status === 'ended' ? '' : remainingDaysText(ev.endsAt, nowIso),
+    remainingText: status === 'ended'
+      ? ''
+      : status === 'upcoming'
+        ? upcomingStartsText(ev.startsAt, resolvedNow)
+        : remainingDaysText(ev.endsAt, nowIso),
     totalScore,
     attendedDays,
     rank: resolvedRank,
     won: effectiveWon,
     eligibleCount,
-    resultReady: rev.resultReady,
+    resultReady: status === 'ended',
     tieCount,
     claimedAt: matched?.claimedAt ?? null,
     todayDay: currentDay,
@@ -1517,6 +1479,7 @@ export function selectEventDrawView(
     myRow: board.myRow,
     days,
     dayBoards,
+    decidedResult,
     resultStage,
   };
 }

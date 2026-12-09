@@ -106,7 +106,7 @@ export default function TabEventsSystem({
 
   const showEvents = matchesDevQuery(
     query,
-    '라이브 이벤트 3종 삼총사 강태공 선수권 대회 행운왕 개설 달성 직전 완료 즉시 종료 정산 정리 event trio championship draw',
+    '라이브 이벤트 3종 삼총사 강태공 선수권 대회 행운왕 개설 달성 직전 완료 공동 1위 동점 즉시 종료 정산 정리 event trio championship draw seedTie',
   );
   const showRanking = matchesDevQuery(
     query,
@@ -248,6 +248,17 @@ export default function TabEventsSystem({
             >
               달성 완료
             </DevChipButton>
+            {eventKind === 'draw' && (
+              <DevChipButton
+                disabled={tools.busy}
+                onClick={() => void tools.runQa(
+                  { op: 'events.manage', kind: 'draw', action: 'seedTie' },
+                  `${currentEventLabel} 공동 1위 동점`,
+                )}
+              >
+                공동 1위 동점
+              </DevChipButton>
+            )}
             <DevChipButton
               disabled={tools.busy}
               onClick={() => void tools.runQa(

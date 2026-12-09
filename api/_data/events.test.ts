@@ -4,12 +4,13 @@ import { EVENT1_TRIO_TARGETS } from '../../src/game/content/eventFish.js';
 import {
   drawHypergeometric,
   extractDrawPool,
+  isLegacyPreDrawnEvent,
   listAdminEvents,
+  listVisibleLiveEvents,
   loadEventsSnapshot,
   parseDrawPool,
   parseEventCreateDraft,
   parseEventUpdateDraft,
-  resolveEventMailBody,
   trioTargetsOf,
 } from './events.js';
 
@@ -82,103 +83,65 @@ describe('trioTargetsOf 및 이벤트 생성·수정 목표 슬롯 검증', () =
   });
 });
 
-describe('parseDrawPool 및 생성·수정 drawPool 6종 검증', () => {
-  it('6종 보상(none·gold·item·hat·costume·boatSkin)을 정규화하고 winnerCount 1~100 범위를 검증한다', () => {
+describe('parseDrawPool 및 생성·수정 drawPool(winnerCount) 검증', () => {
+  it('winnerCount 1~100 정수를 정규화하고 기존 레거시 보상 키가 포함된 DB JSON도 안전 정규화한다', () => {
+    expect(parseDrawPool({ winnerCount: 1 })).toEqual({ winnerCount: 1 });
+    expect(parseDrawPool({ winnerCount: 100 })).toEqual({ winnerCount: 100 });
+
+    // 기존 DB 행의 레거시 보상·우편 키는 오류 없이 { winnerCount }로 정규화한다
     expect(parseDrawPool({
       winnerCount: 2,
       rewardKind: 'costume',
       rewardId: 'angler-champion',
       rewardQty: 5,
       gold: 0,
-    })).toEqual({
-      winnerCount: 2,
-      rewardKind: 'costume',
-      rewardId: 'angler-champion',
-      rewardQty: 1,
-      gold: 0,
-    });
-
-    expect(parseDrawPool({
-      winnerCount: 1,
-      rewardKind: 'boatSkin',
-      rewardId: 'angler-raft',
-      rewardQty: 0,
-      gold: 250,
-    })).toEqual({
-      winnerCount: 1,
-      rewardKind: 'boatSkin',
-      rewardId: 'angler-raft',
-      rewardQty: 1,
-      gold: 250,
-    });
-
-    expect(parseDrawPool({
-      winnerCount: 100,
-      rewardKind: 'gold',
-      rewardId: null,
-      rewardQty: 0,
-      gold: 1000,
       mailTitle: '  당첨 축하  ',
       mailBody: '  보상을 확인해 주세요.  ',
-    })).toEqual({
-      winnerCount: 100,
-      rewardKind: 'gold',
-      rewardId: null,
-      rewardQty: 0,
-      gold: 1000,
-      mailTitle: '당첨 축하',
-      mailBody: '보상을 확인해 주세요.',
-    });
+    })).toEqual({ winnerCount: 2 });
 
     expect(parseDrawPool({
       winnerCount: 3,
-      rewardKind: 'none',
+      rewardKind: 'gold',
       rewardId: null,
       rewardQty: 0,
       gold: 5000,
-    })).toEqual({
-      winnerCount: 3,
-      rewardKind: 'none',
-      rewardId: null,
-      rewardQty: 0,
-      gold: 5000,
-    });
+    })).toEqual({ winnerCount: 3 });
+
+    expect(extractDrawPool({
+      drawPool: { winnerCount: 4, rewardKind: 'hat', rewardId: 'unknown-legacy', rewardQty: 1, gold: 0 },
+    })).toEqual({ winnerCount: 4 });
   });
 
-  it('잘못된 winnerCount·rewardKind·rewardId·gold 조합은 거부한다', () => {
-    expect(parseDrawPool({ winnerCount: 0, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 })).toBeNull();
-    expect(parseDrawPool({ winnerCount: 101, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 })).toBeNull();
-    expect(parseDrawPool({ winnerCount: 1, rewardKind: 'gold', rewardId: null, rewardQty: 0, gold: 0 })).toBeNull();
-    expect(parseDrawPool({ winnerCount: 1, rewardKind: 'costume', rewardId: 'unknown-costume', rewardQty: 1, gold: 0 })).toBeNull();
-    expect(parseDrawPool({ winnerCount: 1, rewardKind: 'costume', rewardId: null, rewardQty: 1, gold: 0 })).toBeNull();
-    expect(parseDrawPool({ winnerCount: 1, rewardKind: 'boatSkin', rewardId: 'unknown-boat', rewardQty: 1, gold: 0 })).toBeNull();
-    expect(parseDrawPool({ winnerCount: 1, rewardKind: 'hat', rewardId: 'unknown-hat', rewardQty: 1, gold: 0 })).toBeNull();
-    expect(parseDrawPool({ winnerCount: 1, rewardKind: 'item', rewardId: 'unknown-item', rewardQty: 1, gold: 0 })).toBeNull();
+  it('잘못된 winnerCount와 비객체 입력은 거부한다', () => {
+    expect(parseDrawPool(null)).toBeNull();
+    expect(parseDrawPool([])).toBeNull();
+    expect(parseDrawPool({})).toBeNull();
+    expect(parseDrawPool({ winnerCount: 0 })).toBeNull();
+    expect(parseDrawPool({ winnerCount: -1 })).toBeNull();
+    expect(parseDrawPool({ winnerCount: 101 })).toBeNull();
+    expect(parseDrawPool({ winnerCount: 1.5 })).toBeNull();
+    expect(parseDrawPool({ winnerCount: '1' })).toBeNull();
   });
 
-  it('parseEventCreateDraft·parseEventUpdateDraft는 상위 drawPool과 config.drawPool을 정규화·병합하고 null이면 제거한다', () => {
+  it('parseEventCreateDraft·parseEventUpdateDraft는 상위 drawPool과 config.drawPool을 { winnerCount }로 정규화하고 null이면 제거한다', () => {
     const created = parseEventCreateDraft({
       ...BASE_CREATE,
-      drawPool: {
-        winnerCount: 5,
-        rewardKind: 'hat',
-        rewardId: 'cap-red',
-        rewardQty: 9,
-        gold: 0,
-      },
+      drawPool: { winnerCount: 5 },
     });
     expect(created).not.toBeNull();
-    expect(extractDrawPool(created!.config)).toEqual({
-      winnerCount: 5,
-      rewardKind: 'hat',
-      rewardId: 'cap-red',
-      rewardQty: 1,
-      gold: 0,
+    expect(extractDrawPool(created!.config)).toEqual({ winnerCount: 5 });
+    expect(created!.config.drawPool).toEqual({ winnerCount: 5 });
+
+    const legacyNormalized = parseEventCreateDraft({
+      ...BASE_CREATE,
+      drawPool: { winnerCount: 2, rewardKind: 'gold', gold: 1000 },
     });
+    expect(legacyNormalized).not.toBeNull();
+    expect(legacyNormalized!.config.drawPool).toEqual({ winnerCount: 2 });
 
     const cleared = parseEventUpdateDraft({
       ...BASE_UPDATE,
-      config: { drawPool: { winnerCount: 2, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 } },
+      config: { drawPool: { winnerCount: 2 } },
       drawPool: null,
     });
     expect(cleared).not.toBeNull();
@@ -187,24 +150,95 @@ describe('parseDrawPool 및 생성·수정 drawPool 6종 검증', () => {
 
     expect(parseEventCreateDraft({
       ...BASE_CREATE,
-      drawPool: { winnerCount: 0, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 },
+      drawPool: { winnerCount: 0 },
     })).toBeNull();
   });
+});
 
-  it('resolveEventMailBody는 인게임 보상 유무별 기본 본문과 커스텀 본문 원본 유지를 처리한다', () => {
-    const withReward = resolveEventMailBody({ title: '봄 삼총사' }, undefined, true);
-    expect(withReward).toBe(
-      '[봄 삼총사] 이벤트 당첨을 축하드립니다.\n우편함에 지급된 당첨 보상을 확인해 주세요.',
-    );
-    expect(withReward).not.toContain('교환권 번호');
+describe('isLegacyPreDrawnEvent 오판 방지 및 예정 이벤트 active 유지', () => {
+  it('drawPool 미설정 행운왕에서 신규 직접 뽑기(drawn_by = user_id, reveals 일치)는 legacyPreDrawn으로 오판하지 않는다', () => {
+    expect(isLegacyPreDrawnEvent(
+      { kind: 'draw', config: {} },
+      { emittedCount: 1, drawnAt: '2030-03-06T00:00:00.000Z', hasNonSelfDraw: false },
+      1,
+    )).toBe(false);
 
-    const withoutReward = resolveEventMailBody({ title: '봄 삼총사' }, undefined, false);
-    expect(withoutReward).toBe(
-      '[봄 삼총사] 이벤트 당첨을 축하드립니다.\n추가 경품이 있는 이벤트는 운영자가 확인 후 별도 우편으로 보내드려요.',
-    );
+    expect(isLegacyPreDrawnEvent(
+      { kind: 'draw', config: {} },
+      { emittedCount: 1, drawnAt: '2030-03-06T00:00:00.000Z', hasNonSelfDraw: true },
+      1,
+    )).toBe(true);
 
-    const custom = resolveEventMailBody({ title: '봄 삼총사' }, '당첨을 축하해요!', false);
-    expect(custom).toBe('당첨을 축하해요!');
+    expect(isLegacyPreDrawnEvent(
+      { kind: 'draw', config: {} },
+      { emittedCount: 1, drawnAt: '2030-03-06T00:00:00.000Z', hasNonSelfDraw: false },
+      0,
+    )).toBe(true);
+
+    expect(isLegacyPreDrawnEvent(
+      { kind: 'draw', config: { drawPool: { winnerCount: 1 } } },
+      { emittedCount: 1, drawnAt: '2030-03-06T00:00:00.000Z', hasNonSelfDraw: false },
+      0,
+    )).toBe(false);
+
+    expect(isLegacyPreDrawnEvent(
+      { kind: 'trio', config: {} },
+      { emittedCount: 1, drawnAt: '2030-03-06T00:00:00.000Z', hasNonSelfDraw: true },
+      0,
+    )).toBe(true);
+  });
+
+  it('listVisibleLiveEvents는 시작 전 예정 이벤트(starts_at > now)의 active를 true로 유지하고 종료 이벤트만 false로 내린다', async () => {
+    const mockDb = {
+      async execute() {
+        return {
+          rows: [
+            {
+              id: 'evt-live',
+              kind: 'trio',
+              title: '진행 중',
+              description: '',
+              starts_at: '2030-03-01T00:00:00.000Z',
+              ends_at: '2030-03-10T00:00:00.000Z',
+              active: true,
+              config: {},
+              created_at: '2030-03-01T00:00:00.000Z',
+              updated_at: '2030-03-01T00:00:00.000Z',
+            },
+            {
+              id: 'evt-upcoming',
+              kind: 'draw',
+              title: '시작 예정',
+              description: '',
+              starts_at: '2030-03-08T00:00:00.000Z',
+              ends_at: '2030-03-12T00:00:00.000Z',
+              active: true,
+              config: {},
+              created_at: '2030-03-01T00:00:00.000Z',
+              updated_at: '2030-03-01T00:00:00.000Z',
+            },
+            {
+              id: 'evt-ended',
+              kind: 'championship',
+              title: '종료됨',
+              description: '',
+              starts_at: '2030-03-01T00:00:00.000Z',
+              ends_at: '2030-03-05T00:00:00.000Z',
+              active: true,
+              config: {},
+              created_at: '2030-03-01T00:00:00.000Z',
+              updated_at: '2030-03-01T00:00:00.000Z',
+            },
+          ],
+        };
+      },
+    } as never;
+
+    const list = await listVisibleLiveEvents(mockDb, '2030-03-06T00:00:00.000Z');
+    const byId = new Map(list.map(e => [e.id, e]));
+    expect(byId.get('evt-live')?.active).toBe(true);
+    expect(byId.get('evt-upcoming')?.active).toBe(true);
+    expect(byId.get('evt-ended')?.active).toBe(false);
   });
 });
 

@@ -281,15 +281,9 @@ export default function EventsModal({
               busy={busy}
               activeTab={tourneyTab}
               onTabChange={setTourneyTab}
-              remainingCount={remainingCount}
-              dialogHost={dialogHost}
               onEnterZone={() => onEnterEventZone(selectedEvent.id)}
               onLeaveZone={onLeaveEventZone}
               onSettle={() => onSettleEventReward(selectedEvent.id)}
-              onRequestReveal={onRequestReveal}
-              onNextEvent={onNextEvent}
-              onGoSettle={onGoSettle}
-              onPullSfx={handlePullSfx}
               onBack={handleBackToList}
             />
           );

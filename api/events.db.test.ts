@@ -454,7 +454,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
 
     await env.client.query(`update public.live_events set active = false`);
 
-    // 1) 삼총사(정원 1명, 골드 1000G): 2명 완주 -> 1명 당첨(우편·알림) + 1명 미당첨, 타인 winners 비노출
+    // 1) 삼총사(정원 1명): 2명 완주 -> 1명 당첨(자동 우편 0통·알림 0건) + 1명 미당첨, 타인 winners 비노출
     await createAdminEvent(database.db, {
       id: 'dp-trio-normal',
       kind: 'trio',
@@ -465,7 +465,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       active: true,
       config: {
         targets: [{ fishId: 'crucian', form: 'normal' }],
-        drawPool: { winnerCount: 1, rewardKind: 'gold', rewardId: null, rewardQty: 0, gold: 1_000 },
+        drawPool: { winnerCount: 1 },
       },
     });
     await env.client.query(
@@ -475,7 +475,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       [u1, u2],
     );
 
-    // 개봉 전에는 우편 0건, 스냅샷 resultReady=true, canReveal=true, winners=[]
+    // 개봉 전에는 스냅샷 resultReady=true, canReveal=true, winners=[]
     const beforeSnap = await callEvents(userToken(u1));
     expect((beforeSnap.body as { trioById: Record<string, unknown> }).trioById['dp-trio-normal']).toMatchObject({
       resultReady: true,
@@ -502,18 +502,24 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       const missedItem = pair.find(x => x.body.reveal.outcome === 'missed')!;
       expect(wonItem).toBeDefined();
       expect(missedItem).toBeDefined();
-      expect(wonItem.body.reveal.mailId).toBeGreaterThan(0);
-      expect(wonItem.body.reveal.reward).toEqual({ kind: 'gold', id: null, qty: 0, gold: 1_000 });
+      expect(wonItem.body.reveal.mailId).toBeNull();
+      expect(wonItem.body.reveal.reward).toEqual({ kind: 'none', id: null, qty: 0, gold: 0 });
       expect(missedItem.body.reveal.mailId).toBeNull();
       expect(missedItem.body.reveal.reward).toBeNull();
       expect(wonItem.body.snapshot.trioById['dp-trio-normal'].winners).toEqual([]);
       expect(wonItem.body.snapshot.trioById['dp-trio-normal'].canReveal).toBe(false);
       expect(missedItem.body.snapshot.trioById['dp-trio-normal'].winners).toEqual([]);
-      expect(notified).toEqual([{ uid: wonItem.uid, msg: { t: 'mail' } }]);
+      // 자동 우편 발송·웹소켓 알림 0건 검증
+      expect(notified).toEqual([]);
+      const autoMails = await env.client.query<{ n: number }>(
+        `select count(*)::int as n from public.mails where user_id = any($1::uuid[])`,
+        [[u1, u2]],
+      );
+      expect(autoMails.rows[0].n).toBe(0);
 
       const adminRows = await listAdminEvents(database.db, NOW);
       expect(adminRows.find(e => e.id === 'dp-trio-normal')).toMatchObject({
-        drawPool: { winnerCount: 1, rewardKind: 'gold', gold: 1_000 },
+        drawPool: { winnerCount: 1 },
         emission: {
           emittedCount: 1,
           targetCount: 1,
@@ -527,7 +533,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       provideNotify(() => {});
     }
 
-    // 2) 선수권 순위 확인 + 종료 선수권 podiumWinners(1~3위)
+    // 2) 선수권(확정형): op: 'reveal' 409 거부, 스냅샷 canReveal: false 즉시 확정 + 종료 선수권 podiumWinners(1~3위)
     await createAdminEvent(database.db, {
       id: 'dp-champ-normal',
       kind: 'championship',
@@ -545,10 +551,18 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
        ('dp-champ-normal', $3, 900, 4, '2030-03-02T02:00:00.000Z')`,
       [u1, u2, u3],
     );
-    const c2 = await reveal(userToken(u2), 'dp-champ-normal');
-    expect(c2).toMatchObject({
-      status: 200,
-      body: { eventId: 'dp-champ-normal', reveal: { outcome: 'ranked', rank: 2, reward: null, mailId: null } },
+    expect(await reveal(userToken(u2), 'dp-champ-normal')).toMatchObject({
+      status: 409,
+      body: { error: 'not-eligible' },
+    });
+    const champSnapU2 = await callEvents(userToken(u2));
+    expect((champSnapU2.body as { championshipById: Record<string, unknown> }).championshipById['dp-champ-normal']).toMatchObject({
+      resultReady: true,
+      canReveal: false,
+      rank: 2,
+      score: 1800,
+      catches: 7,
+      participantCount: 3,
     });
     const champAdmin = await loadAdminEventDraws(database.db, 'dp-champ-normal', NOW);
     expect(champAdmin.podiumWinners).toEqual([
@@ -556,9 +570,9 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       { rank: 2, userId: u2, nickname: '정상유저2', score: 1800 },
       { rank: 3, userId: u3, nickname: '정상유저3', score: 900 },
     ]);
-    expect(champAdmin.emission).toMatchObject({ revealedCount: 1, eligibleCount: 3, expired: false });
+    expect(champAdmin.emission).toMatchObject({ revealedCount: 0, eligibleCount: 3, expired: false });
 
-    // 3) 행운왕 단독 1위 자동 확정(drawPool 없이도 won 확정)
+    // 3) 행운왕 단독 1위(확정형): op: 'reveal' 409 거부, 스냅샷 즉시 확정(canReveal: false, 1위 won: true) + 관리자 podiumWinners 즉시 반환
     await createAdminEvent(database.db, {
       id: 'dp-draw-solo',
       kind: 'draw',
@@ -576,15 +590,42 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       [u1, u2],
     );
     expect(await reveal(userToken(u1), 'dp-draw-solo')).toMatchObject({
-      status: 200,
-      body: { reveal: { outcome: 'won', rank: 1, reward: { kind: 'none', id: null, qty: 0, gold: 0 } } },
+      status: 409,
+      body: { error: 'not-eligible' },
     });
     expect(await reveal(userToken(u2), 'dp-draw-solo')).toMatchObject({
-      status: 200,
-      body: { reveal: { outcome: 'ranked', rank: 2, reward: null, mailId: null } },
+      status: 409,
+      body: { error: 'not-eligible' },
+    });
+    const soloSnap1 = await callEvents(userToken(u1));
+    expect((soloSnap1.body as { drawById: Record<string, unknown> }).drawById['dp-draw-solo']).toMatchObject({
+      resultReady: true,
+      canReveal: false,
+      won: true,
+      rank: 1,
+      tieCount: 1,
+    });
+    const soloSnap2 = await callEvents(userToken(u2));
+    expect((soloSnap2.body as { drawById: Record<string, unknown> }).drawById['dp-draw-solo']).toMatchObject({
+      resultReady: true,
+      canReveal: false,
+      won: false,
+      rank: 2,
+      tieCount: 1,
+    });
+    const soloAdmin = await loadAdminEventDraws(database.db, 'dp-draw-solo', NOW);
+    expect(soloAdmin).toMatchObject({
+      isTieDraw: false,
+      tieCount: 1,
+      draws: [],
+      podiumWinners: [
+        { rank: 1, userId: u1, nickname: '정상유저1', score: 100, attendedDays: 1 },
+        { rank: 2, userId: u2, nickname: '정상유저2', score: 85, attendedDays: 1 },
+      ],
+      emission: { isTieDraw: false, tieCount: 1 },
     });
 
-    // 4) 행운왕 공동 1위 2명 동점 추첨(정원 1명) -> 1명 won + 1명 missed, 하위 1명은 ranked
+    // 4) 행운왕 공동 1위 2명 동점 추첨(정원 1명) -> 동점자만 canReveal: true, 1명 won + 1명 missed, 하위 1명은 409 not-eligible
     await createAdminEvent(database.db, {
       id: 'dp-draw-tie',
       kind: 'draw',
@@ -593,7 +634,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-02-20T21:00:00.000Z',
       endsAt: '2030-02-23T21:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 1, rewardKind: 'hat', rewardId: 'cap-red', rewardQty: 1, gold: 0 } },
+      config: { drawPool: { winnerCount: 1 } },
     });
     await env.client.query(
       `insert into public.daily_fortunes (user_id, day, kind, index, score, created_at) values
@@ -602,6 +643,12 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
        ($3, '2030-02-21', 'fish', 3, 82, '2030-02-21T05:02:00Z')`,
       [u1, u2, u3],
     );
+    const tieSnapLow = await callEvents(userToken(u3));
+    expect((tieSnapLow.body as { drawById: Record<string, unknown> }).drawById['dp-draw-tie']).toMatchObject({
+      canReveal: false,
+      tieCount: 2,
+      won: false,
+    });
     const tieA = await reveal(userToken(u1), 'dp-draw-tie');
     const tieB = await reveal(userToken(u2), 'dp-draw-tie');
     const tieLow = await reveal(userToken(u3), 'dp-draw-tie');
@@ -612,7 +659,24 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       (tieB.body as { reveal: { outcome: string } }).reveal.outcome,
     ].sort();
     expect(tieOutcomes).toEqual(['missed', 'won']);
-    expect(tieLow).toMatchObject({ status: 200, body: { reveal: { outcome: 'ranked', rank: 3, reward: null } } });
+    expect(tieLow).toMatchObject({ status: 409, body: { error: 'not-eligible' } });
+
+    const tieAdmin = await loadAdminEventDraws(database.db, 'dp-draw-tie', NOW);
+    expect(tieAdmin).toMatchObject({
+      isTieDraw: true,
+      tieCount: 2,
+      podiumWinners: [],
+      emission: {
+        emittedCount: 1,
+        targetCount: 1,
+        revealedCount: 2,
+        eligibleCount: 2,
+        isTieDraw: true,
+        tieCount: 2,
+      },
+    });
+    expect(tieAdmin.draws).toHaveLength(1);
+    expect(tieAdmin.draws[0].mailId).toBeNull();
   });
 
   it('② 경계·만료: 종료 전 409, 14일 만료 410, 미참여 409, 풀 미설정 409, 비활성 404, 첫 개봉 후 수정 잠금을 검증한다', async () => {
@@ -634,7 +698,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-10T00:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 1, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 } },
+      config: { drawPool: { winnerCount: 1 } },
     });
     expect(await reveal(userToken(u1), 'dp-bound-active')).toMatchObject({
       status: 409,
@@ -650,7 +714,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-02-01T00:00:00.000Z',
       endsAt: '2030-02-15T00:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 1, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 } },
+      config: { drawPool: { winnerCount: 1 } },
     });
     await env.client.query(
       `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
@@ -699,7 +763,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 1, rewardKind: 'gold', rewardId: null, rewardQty: 0, gold: 200 } },
+      config: { drawPool: { winnerCount: 1 } },
     });
     expect(typeof postEndUpdate === 'object' && postEndUpdate !== null).toBe(true);
 
@@ -712,7 +776,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 5, rewardKind: 'gold', rewardId: null, rewardQty: 0, gold: 200 } },
+      config: { drawPool: { winnerCount: 5 } },
     })).toBe('already-drawn');
 
     // 킬스위치(active = false)는 즉시 신규 개봉 차단(404)
@@ -723,7 +787,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: false,
-      config: { drawPool: { winnerCount: 1, rewardKind: 'gold', rewardId: null, rewardQty: 0, gold: 200 } },
+      config: { drawPool: { winnerCount: 1 } },
     });
     expect(await reveal(userToken(u1), 'dp-bound-nopool')).toMatchObject({
       status: 404,
@@ -748,7 +812,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 1, rewardKind: 'gold', rewardId: null, rewardQty: 0, gold: 777 } },
+      config: { drawPool: { winnerCount: 1 } },
     });
     await env.client.query(
       `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)
@@ -756,7 +820,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       [u1],
     );
 
-    // 동일 유저 동시 3회 + 순차 1회 호출 모두 동일 reveal 반환, 우편 정확히 1통, saves_current.version 불변
+    // 동일 유저 동시 3회 + 순차 1회 호출 모두 동일 reveal 반환, 자동 우편 0통, saves_current.version 불변
     const concurrent = await Promise.all([
       reveal(userToken(u1), 'dp-idem-trio'),
       reveal(userToken(u1), 'dp-idem-trio'),
@@ -774,7 +838,12 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       `select count(*)::int as n from public.mails where user_id = $1`,
       [u1],
     );
-    expect(mailCount.rows[0].n).toBe(1);
+    expect(mailCount.rows[0].n).toBe(0);
+    const drawCount = await env.client.query<{ n: number }>(
+      `select count(*)::int as n from public.event_draws where event_id = 'dp-idem-trio' and user_id = $1`,
+      [u1],
+    );
+    expect(drawCount.rows[0].n).toBe(1);
     const afterSave = await env.client.query<{ version: string }>(
       `select version from public.saves_current where user_id = $1`,
       [u1],
@@ -835,7 +904,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       body: { reveal: { outcome: 'missed', rank: null, mailId: null, reward: null } },
     });
 
-    // drawPool 미설정 신규 행운왕에서 공동 1위 A가 먼저 당첨된 뒤 B가 개봉할 때 legacyPreDrawn으로 오판하지 않고 정상 추첨과 seed를 기록한다
+    // drawPool 미설정 신규 행운왕에서 공동 1위 A·B가 순차 개봉할 때 legacyPreDrawn으로 오판하지 않고 정상 추첨과 seed를 기록한다
     await createAdminEvent(database.db, {
       id: 'dp-draw-tie-nopool',
       kind: 'draw',
@@ -847,30 +916,24 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       config: {},
     });
     await env.client.query(
-      `insert into public.daily_fortunes (user_id, day, kind, index, score, created_at)
-       values ($1, '2030-02-25', 'fish', 5, 98, '2030-02-25T05:00:00Z')`,
-      [u1],
+      `insert into public.daily_fortunes (user_id, day, kind, index, score, created_at) values
+       ($1, '2030-02-25', 'fish', 5, 98, '2030-02-25T05:00:00Z'),
+       ($2, '2030-02-25', 'fish', 5, 98, '2030-02-25T05:01:00Z')`,
+      [u1, u2],
     );
     const noPoolFirst = await reveal(userToken(u1), 'dp-draw-tie-nopool');
-    expect(noPoolFirst).toMatchObject({
-      status: 200,
-      body: { reveal: { outcome: 'won', rank: 1 } },
-    });
-
-    await env.client.query(
-      `insert into public.daily_fortunes (user_id, day, kind, index, score, created_at)
-       values ($1, '2030-02-25', 'fish', 5, 98, '2030-02-25T05:01:00Z')`,
-      [u2],
-    );
+    expect(noPoolFirst.status).toBe(200);
     const noPoolSecond = await reveal(userToken(u2), 'dp-draw-tie-nopool');
-    expect(noPoolSecond).toMatchObject({
-      status: 200,
-      body: {
-        reveal: { outcome: 'missed', rank: 1, mailId: null, reward: null },
-        snapshot: {
-          drawById: {
-            'dp-draw-tie-nopool': { legacyPreDrawn: false, tieCount: 2 },
-          },
+    expect(noPoolSecond.status).toBe(200);
+    const noPoolOutcomes = [
+      (noPoolFirst.body as { reveal: { outcome: string } }).reveal.outcome,
+      (noPoolSecond.body as { reveal: { outcome: string } }).reveal.outcome,
+    ].sort();
+    expect(noPoolOutcomes).toEqual(['missed', 'won']);
+    expect(noPoolSecond.body).toMatchObject({
+      snapshot: {
+        drawById: {
+          'dp-draw-tie-nopool': { legacyPreDrawn: false, tieCount: 2 },
         },
       },
     });
@@ -878,7 +941,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       `select outcome, seed from public.event_reveals where event_id = 'dp-draw-tie-nopool' and user_id = $1`,
       [u2],
     );
-    expect(secondRevealRow.outcome).toBe('missed');
+    expect(['won', 'missed']).toContain(secondRevealRow.outcome);
     expect(secondRevealRow.seed).toMatch(/^[0-9a-f]{28}$/);
   });
 
@@ -895,7 +958,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 1, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 } },
+      config: { drawPool: { winnerCount: 1 } },
     });
     await env.client.query(
       `insert into public.event_trio_progress (event_id, user_id, counts, completed_at) values
@@ -930,7 +993,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 3, rewardKind: 'gold', rewardId: null, rewardQty: 0, gold: 100 } },
+      config: { drawPool: { winnerCount: 3 } },
     });
     const valuesSql = entrants
       .map((_, i) => `('dp-concurrency-20-3', $${i + 1}::uuid, '{"crucian:normal":1}'::jsonb, '2030-03-02T00:00:00.000Z')`)
@@ -954,7 +1017,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
          (select count(*)::int from public.mails where user_id = any($1::uuid[])) as mails`,
       [entrants],
     );
-    expect(counts).toEqual({ draws: 3, reveals: 20, mails: 3 });
+    expect(counts).toEqual({ draws: 3, reveals: 20, mails: 0 });
   });
 
   it('⑥ 실규모 성능: 다수 응모자(200명) 규모에서 단일 개봉과 스냅샷 조회가 요청 예산 내에서 완료된다', async () => {
@@ -993,7 +1056,7 @@ describe('POST /api/events 직접 뽑기·개봉 6대 회귀 검증', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 10, rewardKind: 'gold', rewardId: null, rewardQty: 0, gold: 50 } },
+      config: { drawPool: { winnerCount: 10 } },
     });
     await env.client.query(
       `insert into public.event_trio_progress (event_id, user_id, counts, completed_at)

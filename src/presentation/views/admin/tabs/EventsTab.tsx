@@ -1,4 +1,4 @@
-// 이벤트 구역: 라이브 이벤트 생성, 수정, 직접 뽑기 당첨 설정, 조기 종료와 실시간 당첨 배출 및 입상 현황을 관리한다.
+// 이벤트 구역: 라이브 이벤트 생성, 수정, 추첨 당첨 인원 설정, 조기 종료와 실시간 당첨 배출 및 확정 입상 현황을 관리한다.
 import { useState } from 'react';
 import Badge from '../../../ui/Badge';
 import Button from '../../../ui/Button';
@@ -12,8 +12,7 @@ import Inset from '../../../ui/Inset';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
 import Note from '../../../ui/Note';
-import NumberStepper from '../../../ui/NumberStepper';
-import RewardChip, { RewardChipList, type RewardSpec } from '../../../ui/RewardChip';
+import { RewardChipList, type RewardSpec } from '../../../ui/RewardChip';
 import Select from '../../../ui/Select';
 import SelectList from '../../../ui/SelectList';
 import Skeleton from '../../../ui/Skeleton';
@@ -22,22 +21,13 @@ import TextArea from '../../../ui/TextArea';
 import TextInput from '../../../ui/TextInput';
 import { useDialogs } from '../../../ui/useDialogs';
 import {
-  BOAT_SKIN_SOURCE_LABEL,
-  COSTUME_SOURCE_LABEL,
-  DRAW_POOL_MAIL_BODY_MAX,
-  DRAW_POOL_MAIL_TITLE_MAX,
   DRAW_POOL_WINNER_MAX,
   DRAW_POOL_WINNER_MIN,
   EVENT_DESC_MAX,
-  EVENT_DRAW_REWARD_KINDS,
-  EVENT_DRAW_REWARD_KIND_LABEL,
   EVENT_ID_MAX,
   EVENT_KIND_LABEL,
   EVENT_KIND_OPTION_LABEL,
   EVENT_TITLE_MAX,
-  HAT_SOURCE_LABEL,
-  ITEM_CAP,
-  STACKABLE_ITEM_KIND_LABEL,
   TRIO_TARGET_MAX,
   TRIO_TARGET_MIN,
   buildEventWritePayload,
@@ -50,15 +40,10 @@ import {
   fishNameOrFallback,
   fmtKstDateTime,
   formatEventAdminError,
-  formatEventDrawReward,
   isEventEmissionStarted,
   kstInputToIso,
   parseDrawPoolFromEvent,
   pickNextDefaultTrioTarget,
-  searchAttachableBoatSkins,
-  searchAttachableCostumes,
-  searchAttachableHats,
-  searchAttachableItems,
   searchTrioTargetFish,
   selectEventEmissionView,
   trioTargetFishById,
@@ -71,7 +56,6 @@ import type {
   AdminChampionshipPodiumWinner,
   AdminEventDrawRow,
   AdminLiveEventRow,
-  EventDrawRewardKind,
   LiveEventKind,
 } from '../../../../features/admin/model/types';
 import { useAdminAuth } from '../../../../features/admin/service/accessContext';
@@ -140,10 +124,9 @@ export default function EventsTab({
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  // 이벤트 생성, 수정 및 직접 뽑기 당첨 설정 모달 상태
+  // 이벤트 생성, 수정 및 사후 당첨 인원 설정 모달 상태
   const [formDraft, setFormDraft] = useState<EventFormDraft | null>(null);
   const [slotQueries, setSlotQueries] = useState<Record<number, string>>({});
-  const [drawPoolCatalogQuery, setDrawPoolCatalogQuery] = useState('');
   const [savingForm, setSavingForm] = useState(false);
   const [formFailure, setFormFailure] = useState<string | null>(null);
 
@@ -186,7 +169,6 @@ export default function EventsTab({
     setNowMs(now);
     setFormDraft(createEmptyEventDraft(now));
     setSlotQueries({});
-    setDrawPoolCatalogQuery('');
     setFormFailure(null);
     setFailure(null);
     setDone(null);
@@ -198,7 +180,6 @@ export default function EventsTab({
       || (selectedEventId === ev.id && isEventEmissionStarted(activeEmission, draws.length));
     setFormDraft(createEditEventDraft(ev, alreadyKnownStarted, intent));
     setSlotQueries({});
-    setDrawPoolCatalogQuery('');
     setFormFailure(null);
     setFailure(null);
     setDone(null);
@@ -208,7 +189,6 @@ export default function EventsTab({
     if (savingForm) return;
     setFormDraft(null);
     setSlotQueries({});
-    setDrawPoolCatalogQuery('');
     setFormFailure(null);
   };
 
@@ -222,46 +202,26 @@ export default function EventsTab({
     setFormFailure(null);
   };
 
-  const handleDrawPoolRewardKindChange = (rewardKind: EventDrawRewardKind) => {
-    setFormDraft(prev => (
-      prev
-        ? {
-          ...prev,
-          drawPool: {
-            ...prev.drawPool,
-            rewardKind,
-            rewardId: '',
-            rewardQty: 1,
-          },
-        }
-        : prev
-    ));
-    setDrawPoolCatalogQuery('');
-    setFormFailure(null);
-  };
-
   const handleKindChange = (kind: LiveEventKind) => {
     setFormDraft(prev => {
       if (!prev || prev.mode !== 'create') return prev;
       const trioTargets = kind === 'trio' && prev.trioTargets.length === 0
         ? createEmptyEventDraft(nowMs, 'trio').trioTargets
         : prev.trioTargets;
-      const prevDefault = defaultWinnerCountForKind(prev.kind);
+      const prevDefault = String(defaultWinnerCountForKind(prev.kind));
       const nextWinnerCount = prev.kind === 'championship' || prev.drawPool.winnerCount === prevDefault
-        ? defaultWinnerCountForKind(kind)
+        ? String(defaultWinnerCountForKind(kind))
         : prev.drawPool.winnerCount;
       return {
         ...prev,
         kind,
         trioTargets,
         drawPool: {
-          ...prev.drawPool,
           winnerCount: nextWinnerCount,
         },
       };
     });
     setSlotQueries({});
-    setDrawPoolCatalogQuery('');
     setFormFailure(null);
   };
 
@@ -328,21 +288,13 @@ export default function EventsTab({
         ? [`목표 어종 ${effectiveDraft.trioTargets.length}종`]
         : []),
       ...(drawPoolPayload && !effectiveFormLocked
-        ? [
-          `당첨 인원 ${drawPoolPayload.winnerCount}명`,
-          `당첨 보상 ${formatEventDrawReward(
-            drawPoolPayload.rewardKind,
-            drawPoolPayload.rewardId,
-            drawPoolPayload.rewardQty,
-            drawPoolPayload.gold,
-          )}`,
-        ]
+        ? [`당첨 인원 ${drawPoolPayload.winnerCount}명`]
         : []),
     ];
 
     const ok = await confirm({
       layer: 'app',
-      title: isRewardIntent ? '이벤트 보상 설정 저장' : isEdit ? '이벤트 수정 저장' : '이벤트 생성',
+      title: isRewardIntent ? '이벤트 당첨 인원 저장' : isEdit ? '이벤트 수정 저장' : '이벤트 생성',
       confirmLabel: isEdit ? '저장' : '생성',
       body: isEdit
         ? `'${built.request.title}' 이벤트 설정을 저장할까요? ${summaryParts.join(', ')} 설정으로 반영돼요.`
@@ -358,7 +310,6 @@ export default function EventsTab({
       setNowMs(currentNowMs());
       setFormDraft(null);
       setSlotQueries({});
-      setDrawPoolCatalogQuery('');
       setDone(isEdit ? `'${built.request.title}' 이벤트를 수정했어요.` : `'${built.request.title}' 이벤트를 생성했어요.`);
     } catch (e) {
       setFormFailure(formatEventAdminError(e));
@@ -405,21 +356,26 @@ export default function EventsTab({
     : null;
 
   const supportsDrawPool = formDraft !== null && (formDraft.kind === 'trio' || formDraft.kind === 'draw');
-  const dpKind = formDraft?.drawPool.rewardKind ?? 'none';
-  const foundPoolItems = supportsDrawPool && !scheduleControlsDisabled && dpKind === 'item'
-    ? searchAttachableItems(drawPoolCatalogQuery)
-    : [];
-  const foundPoolHats = supportsDrawPool && !scheduleControlsDisabled && dpKind === 'hat'
-    ? searchAttachableHats(drawPoolCatalogQuery)
-    : [];
-  const foundPoolCostumes = supportsDrawPool && !scheduleControlsDisabled && dpKind === 'costume'
-    ? searchAttachableCostumes(drawPoolCatalogQuery)
-    : [];
-  const foundPoolBoatSkins = supportsDrawPool && !scheduleControlsDisabled && dpKind === 'boatSkin'
-    ? searchAttachableBoatSkins(drawPoolCatalogQuery)
-    : [];
 
-  const isChampionshipSelected = selectedEvent?.kind === 'championship';
+  const selectedIsTieDraw = emissionData?.isTieDraw ?? activeEmission?.isTieDraw;
+  const selectedTieCount = emissionData?.tieCount ?? activeEmission?.tieCount;
+  const selectedEnded = selectedEvent !== null
+    && Number.isFinite(Date.parse(selectedEvent.endsAt))
+    && Date.parse(selectedEvent.endsAt) <= nowMs;
+  const isDecidedSelected = selectedEvent !== null && (
+    selectedEvent.kind === 'championship'
+    || (
+      selectedEvent.kind === 'draw'
+      && selectedEnded
+      && (
+        (selectedIsTieDraw === false && (selectedTieCount === 1 || podiumWinners.length > 0))
+        || (selectedIsTieDraw !== true && podiumWinners.length > 0)
+      )
+    )
+  );
+  const showAttendedDaysCol = selectedEvent?.kind === 'draw'
+    || podiumWinners.some(w => w.attendedDays !== undefined);
+  const hasLegacyRewards = draws.some(row => buildDrawRewardSpecs(row).length > 0);
 
   return (
     <>
@@ -504,25 +460,14 @@ export default function EventsTab({
                       </td>
                       <td className="whitespace-nowrap">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {ev.kind === 'championship' ? (
-                            emissionView.isChampionshipEnded && (
-                              <Button
-                                size="xs"
-                                variant={selected ? 'accent' : 'ghost'}
-                                pressed={selected}
-                                onClick={() => setSelectedEventId(ev.id)}
-                              >
-                                입상 내역
-                              </Button>
-                            )
-                          ) : (
+                          {emissionView.actionLabel && (
                             <Button
                               size="xs"
                               variant={selected ? 'accent' : 'ghost'}
                               pressed={selected}
                               onClick={() => setSelectedEventId(ev.id)}
                             >
-                              배출 현황
+                              {emissionView.actionLabel}
                             </Button>
                           )}
                           {emissionView.canConfigureReward && (
@@ -532,7 +477,7 @@ export default function EventsTab({
                               disabled={!granted || rowBusy || savingForm}
                               onClick={() => openEditModal(ev, 'reward')}
                             >
-                              보상 설정
+                              당첨 인원 설정
                             </Button>
                           )}
                           <Button
@@ -567,22 +512,17 @@ export default function EventsTab({
       <AdminCard
         title={
           selectedEvent
-            ? (isChampionshipSelected
+            ? (isDecidedSelected
               ? `최종 입상 현황: ${selectedEvent.title}`
               : `당첨 배출 현황: ${selectedEvent.title}`)
             : '당첨 배출 현황'
         }
         badge={selectedEvent ? (
-          isChampionshipSelected ? (
+          isDecidedSelected ? (
             <>
               <Badge tone="gold" size="2xs">{`입상 ${podiumWinners.length}명`}</Badge>
-              {activeEmission && (
-                <Badge tone="dim" size="2xs">
-                  {`확인 참여자 ${activeEmission.revealedCount} / ${activeEmission.eligibleCount}명`}
-                </Badge>
-              )}
-              {activeEmission?.expired && (
-                <Badge tone="danger" size="2xs">기간 만료 소멸</Badge>
+              {selectedEvent.kind === 'draw' && (
+                <Badge tone="accent" size="2xs">단독 1위 확정</Badge>
               )}
             </>
           ) : (
@@ -590,7 +530,12 @@ export default function EventsTab({
               {summaryTarget !== null ? (
                 <Badge tone="gold" size="2xs">{`${summaryEmitted} / ${summaryTarget}명 배출`}</Badge>
               ) : (
-                <Badge tone="orange" size="2xs">보상 미설정</Badge>
+                <Badge tone="orange" size="2xs">당첨 인원 미설정</Badge>
+              )}
+              {selectedEvent.kind === 'draw' && selectedIsTieDraw && (
+                <Badge tone="gold" size="2xs">
+                  {`공동 1위 동점 ${selectedTieCount ?? activeEmission?.eligibleCount ?? 0}명`}
+                </Badge>
               )}
               {activeEmission && (
                 <Badge tone="dim" size="2xs">
@@ -616,7 +561,7 @@ export default function EventsTab({
             <Skeleton className="h-8 w-full" />
             <Skeleton className="h-8 w-full" />
           </div>
-        ) : isChampionshipSelected ? (
+        ) : isDecidedSelected ? (
           podiumWinners.length === 0 ? (
             <EmptyState glyph="trophy" message="확정된 입상 내역이 아직 없어요." />
           ) : (
@@ -627,6 +572,7 @@ export default function EventsTab({
                     <th className="text-left">순위</th>
                     <th className="text-left">입상자</th>
                     <th className="text-right">최종 점수</th>
+                    {showAttendedDaysCol && <th className="text-right">출석 일수</th>}
                     <th className="text-left">동작</th>
                   </tr>
                 </thead>
@@ -641,6 +587,11 @@ export default function EventsTab({
                       <td className="text-xs text-right whitespace-nowrap pf-accent text-text">
                         {`${winner.score.toLocaleString('ko-KR')}점`}
                       </td>
+                      {showAttendedDaysCol && (
+                        <td className="text-xs text-right whitespace-nowrap text-text-dim">
+                          {winner.attendedDays !== undefined ? `${winner.attendedDays}일` : '--'}
+                        </td>
+                      )}
                       <td className="whitespace-nowrap">
                         <Button
                           size="xs"
@@ -669,14 +620,14 @@ export default function EventsTab({
                 <tr>
                   <th className="text-left">배출 순서</th>
                   <th className="text-left">당첨자</th>
-                  <th className="text-left">보상</th>
+                  {hasLegacyRewards && <th className="text-left">보상</th>}
                   <th className="text-left">낚은 시각 (KST)</th>
                   <th className="text-left">동작</th>
                 </tr>
               </thead>
               <tbody>
                 {draws.map((row, idx) => {
-                  const specs = buildDrawRewardSpecs(row);
+                  const specs = hasLegacyRewards ? buildDrawRewardSpecs(row) : [];
                   return (
                     <tr key={row.id}>
                       <td className="whitespace-nowrap text-xs font-medium text-gold">{`${idx + 1}번째 당첨`}</td>
@@ -690,13 +641,15 @@ export default function EventsTab({
                           <span className="font-mono text-2xs text-text">{row.userId}</span>
                         )}
                       </td>
-                      <td className="text-xs whitespace-nowrap">
-                        {specs.length > 0 ? (
-                          <RewardChipList items={specs} />
-                        ) : (
-                          <Badge tone="dim" size="xs">당첨 안내 우편만</Badge>
-                        )}
-                      </td>
+                      {hasLegacyRewards && (
+                        <td className="text-xs whitespace-nowrap">
+                          {specs.length > 0 ? (
+                            <RewardChipList items={specs} />
+                          ) : (
+                            <Badge tone="dim" size="xs">운영자 직접 지급</Badge>
+                          )}
+                        </td>
+                      )}
                       <td className="text-2xs text-text-dim whitespace-nowrap">{fmtKstDateTime(row.createdAt)}</td>
                       <td className="whitespace-nowrap">
                         <Button
@@ -722,7 +675,7 @@ export default function EventsTab({
           <ModalCard
             title={
               formDraft.intent === 'reward'
-                ? `보상 설정: ${formDraft.id}`
+                ? `당첨 인원 설정: ${formDraft.id}`
                 : formDraft.mode === 'edit'
                   ? `이벤트 수정: ${formDraft.id}`
                   : '새 이벤트 생성'
@@ -739,7 +692,7 @@ export default function EventsTab({
                   disabled={!granted || savingForm || checkingEditLock}
                   onClick={() => void submitForm()}
                 >
-                  {formDraft.intent === 'reward' ? '보상 설정 저장' : formDraft.mode === 'edit' ? '수정 저장' : '이벤트 생성'}
+                  {formDraft.intent === 'reward' ? '당첨 인원 저장' : formDraft.mode === 'edit' ? '수정 저장' : '이벤트 생성'}
                 </Button>
               </ButtonRow>
             )}
@@ -747,12 +700,12 @@ export default function EventsTab({
             <div className="flex flex-col gap-3">
               {effectiveFormLocked && (
                 <Note tone="warn" className="my-0">
-                  이미 개봉 또는 당첨 배출이 시작된 이벤트예요. 시작 시각과 종료 시각, 목표 어종, 직접 뽑기 당첨 설정은 잠겨 있으며 제목과 설명 및 목록 노출 여부만 수정할 수 있어요.
+                  이미 개봉 또는 당첨 배출이 시작된 이벤트예요. 시작 시각과 종료 시각, 목표 어종, 당첨 인원은 잠겨 있으며 제목과 설명 및 목록 노출 여부만 수정할 수 있어요.
                 </Note>
               )}
               {checkingEditLock && !effectiveFormLocked && (
                 <Note className="my-0">
-                  개봉 및 배출 현황을 확인하는 동안 기간과 목표 및 당첨 설정 입력을 잠시 잠가요.
+                  개봉 및 배출 현황을 확인하는 동안 기간과 목표 및 당첨 인원 입력을 잠시 잠가요.
                 </Note>
               )}
 
@@ -968,254 +921,21 @@ export default function EventsTab({
               {supportsDrawPool && (
                 <Inset as="section" tone="deep" className="flex flex-col gap-2.5 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Subheading className="mb-0 text-text">직접 뽑기 당첨 설정</Subheading>
+                    <Subheading className="mb-0 text-text">추첨 당첨 인원 설정</Subheading>
                     <Badge tone="dim" size="2xs">개봉 시 서버 자동 추첨</Badge>
                   </div>
-                  <Note size="2xs" className="my-0">
-                    종료 후 적격 참여자가 결과를 직접 낚을 때 아래 정원과 보상으로 서버가 즉시 추첨해 우편을 보내요.
-                  </Note>
-
-                  <AdminSplit variant="3">
-                    <Field label="당첨 인원" hint={`${DRAW_POOL_WINNER_MIN}~${DRAW_POOL_WINNER_MAX}명`}>
-                      <NumberStepper
-                        ariaLabel="당첨 인원"
-                        value={formDraft.drawPool.winnerCount}
-                        min={DRAW_POOL_WINNER_MIN}
-                        max={DRAW_POOL_WINNER_MAX}
-                        disabled={scheduleControlsDisabled}
-                        onChange={winnerCount => patchDrawPool({ winnerCount })}
-                        className="self-start"
-                      />
-                    </Field>
-                    <Field label="인게임 보상 종류">
-                      <Select
-                        value={formDraft.drawPool.rewardKind}
-                        disabled={scheduleControlsDisabled}
-                        onChange={e => handleDrawPoolRewardKindChange(e.target.value as EventDrawRewardKind)}
-                      >
-                        {EVENT_DRAW_REWARD_KINDS.map(kind => (
-                          <option key={kind} value={kind}>{EVENT_DRAW_REWARD_KIND_LABEL[kind]}</option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field
-                      label="추가 골드"
-                      hint={formDraft.drawPool.rewardKind === 'gold' ? '1 이상 정수 (필수)' : '0 이상 정수'}
-                    >
-                      <TextInput
-                        inputMode="numeric"
-                        value={formDraft.drawPool.goldText}
-                        disabled={scheduleControlsDisabled}
-                        onChange={e => patchDrawPool({ goldText: e.target.value })}
-                      />
-                    </Field>
-                  </AdminSplit>
-
-                  {formDraft.drawPool.rewardKind === 'none' && (
-                    <Note size="2xs" className="my-0">
-                      인게임 보상 없이 당첨 안내 우편만 보내요. 실물 경품은 배출된 당첨자를 확인한 뒤 우편 보내기로 별도 전달해 주세요.
-                    </Note>
-                  )}
-
-                  {formDraft.drawPool.rewardKind === 'item' && (
-                    <Inset tone="base" className="flex flex-col gap-2 p-2.5">
-                      <Subheading className="mb-0 text-text">아이템 보상 선택</Subheading>
-                      <AdminSplit variant="2">
-                        <Field label="보상 아이템 찾기" hint="이름, 종류 또는 ID 일부를 입력해 고르세요.">
-                          <TextInput
-                            value={drawPoolCatalogQuery}
-                            disabled={scheduleControlsDisabled}
-                            placeholder="아이템 이름 또는 종류"
-                            onChange={e => { setDrawPoolCatalogQuery(e.target.value); setFormFailure(null); }}
-                          />
-                        </Field>
-                        <Field label="아이템 수량">
-                          <NumberStepper
-                            ariaLabel="보상 아이템"
-                            value={formDraft.drawPool.rewardQty}
-                            min={1}
-                            max={ITEM_CAP}
-                            disabled={scheduleControlsDisabled}
-                            onChange={rewardQty => patchDrawPool({ rewardQty })}
-                            className="self-start"
-                          />
-                        </Field>
-                      </AdminSplit>
-                      {foundPoolItems.length > 0 && (
-                        <SelectList
-                          label="보상 아이템 검색 결과"
-                          items={foundPoolItems}
-                          keyOf={item => item.id}
-                          selectedKey={formDraft.drawPool.rewardId}
-                          onSelect={rewardId => { patchDrawPool({ rewardId }); setDrawPoolCatalogQuery(''); }}
-                          renderItem={item => (
-                            <span className="flex min-w-0 items-center gap-2">
-                              <Badge size="2xs">{STACKABLE_ITEM_KIND_LABEL[item.kind]}</Badge>
-                              <RewardChip spec={{ kind: 'item', id: item.id }} />
-                            </span>
-                          )}
-                        />
-                      )}
-                      {!scheduleControlsDisabled && drawPoolCatalogQuery.trim() !== '' && foundPoolItems.length === 0 && (
-                        <Note size="xs" className="my-0">찾는 아이템이 없어요.</Note>
-                      )}
-                      {formDraft.drawPool.rewardId && (
-                        <div className="flex flex-wrap items-center gap-2" aria-label="선택된 당첨 보상">
-                          <RewardChip spec={{ kind: 'item', id: formDraft.drawPool.rewardId, qty: formDraft.drawPool.rewardQty }} />
-                          {!scheduleControlsDisabled && (
-                            <Button size="sm" variant="ghost" className="shrink-0" onClick={() => patchDrawPool({ rewardId: '' })}>
-                              선택 해제
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </Inset>
-                  )}
-
-                  {formDraft.drawPool.rewardKind === 'hat' && (
-                    <Inset tone="base" className="flex flex-col gap-2 p-2.5">
-                      <Subheading className="mb-0 text-text">모자 보상 선택</Subheading>
-                      <Field label="보상 모자 찾기" hint="이름, 출처 또는 ID 일부를 입력해 고르세요.">
-                        <TextInput
-                          value={drawPoolCatalogQuery}
-                          disabled={scheduleControlsDisabled}
-                          placeholder="모자 이름 또는 출처"
-                          onChange={e => { setDrawPoolCatalogQuery(e.target.value); setFormFailure(null); }}
-                        />
-                      </Field>
-                      {foundPoolHats.length > 0 && (
-                        <SelectList
-                          label="보상 모자 검색 결과"
-                          items={foundPoolHats}
-                          keyOf={hat => hat.id}
-                          selectedKey={formDraft.drawPool.rewardId}
-                          onSelect={rewardId => { patchDrawPool({ rewardId }); setDrawPoolCatalogQuery(''); }}
-                          renderItem={hat => (
-                            <span className="flex min-w-0 items-center gap-2">
-                              <Badge size="2xs">{HAT_SOURCE_LABEL[hat.source]}</Badge>
-                              <RewardChip spec={{ kind: 'hat', id: hat.id }} />
-                            </span>
-                          )}
-                        />
-                      )}
-                      {!scheduleControlsDisabled && drawPoolCatalogQuery.trim() !== '' && foundPoolHats.length === 0 && (
-                        <Note size="xs" className="my-0">찾는 모자가 없어요.</Note>
-                      )}
-                      {formDraft.drawPool.rewardId && (
-                        <div className="flex flex-wrap items-center gap-2" aria-label="선택된 당첨 보상">
-                          <RewardChip spec={{ kind: 'hat', id: formDraft.drawPool.rewardId }} />
-                          {!scheduleControlsDisabled && (
-                            <Button size="sm" variant="ghost" className="shrink-0" onClick={() => patchDrawPool({ rewardId: '' })}>
-                              선택 해제
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </Inset>
-                  )}
-
-                  {formDraft.drawPool.rewardKind === 'costume' && (
-                    <Inset tone="base" className="flex flex-col gap-2 p-2.5">
-                      <Subheading className="mb-0 text-text">코스튬 보상 선택</Subheading>
-                      <Field label="보상 코스튬 찾기" hint="이름, 출처 또는 ID 일부를 입력해 고르세요.">
-                        <TextInput
-                          value={drawPoolCatalogQuery}
-                          disabled={scheduleControlsDisabled}
-                          placeholder="코스튬 이름 또는 출처"
-                          onChange={e => { setDrawPoolCatalogQuery(e.target.value); setFormFailure(null); }}
-                        />
-                      </Field>
-                      {foundPoolCostumes.length > 0 && (
-                        <SelectList
-                          label="보상 코스튬 검색 결과"
-                          items={foundPoolCostumes}
-                          keyOf={costume => costume.id}
-                          selectedKey={formDraft.drawPool.rewardId}
-                          onSelect={rewardId => { patchDrawPool({ rewardId }); setDrawPoolCatalogQuery(''); }}
-                          renderItem={costume => (
-                            <span className="flex min-w-0 items-center gap-2">
-                              <Badge size="2xs">{COSTUME_SOURCE_LABEL[costume.source]}</Badge>
-                              <RewardChip spec={{ kind: 'costume', id: costume.id }} />
-                            </span>
-                          )}
-                        />
-                      )}
-                      {!scheduleControlsDisabled && drawPoolCatalogQuery.trim() !== '' && foundPoolCostumes.length === 0 && (
-                        <Note size="xs" className="my-0">찾는 코스튬이 없어요.</Note>
-                      )}
-                      {formDraft.drawPool.rewardId && (
-                        <div className="flex flex-wrap items-center gap-2" aria-label="선택된 당첨 보상">
-                          <RewardChip spec={{ kind: 'costume', id: formDraft.drawPool.rewardId }} />
-                          {!scheduleControlsDisabled && (
-                            <Button size="sm" variant="ghost" className="shrink-0" onClick={() => patchDrawPool({ rewardId: '' })}>
-                              선택 해제
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </Inset>
-                  )}
-
-                  {formDraft.drawPool.rewardKind === 'boatSkin' && (
-                    <Inset tone="base" className="flex flex-col gap-2 p-2.5">
-                      <Subheading className="mb-0 text-text">배 스킨 보상 선택</Subheading>
-                      <Field label="보상 배 스킨 찾기" hint="이름, 출처 또는 ID 일부를 입력해 고르세요.">
-                        <TextInput
-                          value={drawPoolCatalogQuery}
-                          disabled={scheduleControlsDisabled}
-                          placeholder="배 스킨 이름 또는 출처"
-                          onChange={e => { setDrawPoolCatalogQuery(e.target.value); setFormFailure(null); }}
-                        />
-                      </Field>
-                      {foundPoolBoatSkins.length > 0 && (
-                        <SelectList
-                          label="보상 배 스킨 검색 결과"
-                          items={foundPoolBoatSkins}
-                          keyOf={skin => skin.id}
-                          selectedKey={formDraft.drawPool.rewardId}
-                          onSelect={rewardId => { patchDrawPool({ rewardId }); setDrawPoolCatalogQuery(''); }}
-                          renderItem={skin => (
-                            <span className="flex min-w-0 items-center gap-2">
-                              <Badge size="2xs">{BOAT_SKIN_SOURCE_LABEL[skin.source]}</Badge>
-                              <RewardChip spec={{ kind: 'boatSkin', id: skin.id }} />
-                            </span>
-                          )}
-                        />
-                      )}
-                      {!scheduleControlsDisabled && drawPoolCatalogQuery.trim() !== '' && foundPoolBoatSkins.length === 0 && (
-                        <Note size="xs" className="my-0">찾는 배 스킨이 없어요.</Note>
-                      )}
-                      {formDraft.drawPool.rewardId && (
-                        <div className="flex flex-wrap items-center gap-2" aria-label="선택된 당첨 보상">
-                          <RewardChip spec={{ kind: 'boatSkin', id: formDraft.drawPool.rewardId }} />
-                          {!scheduleControlsDisabled && (
-                            <Button size="sm" variant="ghost" className="shrink-0" onClick={() => patchDrawPool({ rewardId: '' })}>
-                              선택 해제
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </Inset>
-                  )}
-
-                  <Field label="당첨 우편 제목" hint="비워 두면 기본 안내 제목으로 보내요.">
+                  <Field label="당첨 인원" hint={`${DRAW_POOL_WINNER_MIN}~${DRAW_POOL_WINNER_MAX}명`}>
                     <TextInput
-                      maxLength={DRAW_POOL_MAIL_TITLE_MAX}
-                      value={formDraft.drawPool.mailTitle}
+                      inputMode="numeric"
+                      aria-label="당첨 인원"
+                      value={formDraft.drawPool.winnerCount}
                       disabled={scheduleControlsDisabled}
-                      onChange={e => patchDrawPool({ mailTitle: e.target.value })}
+                      onChange={e => patchDrawPool({ winnerCount: e.target.value })}
                     />
                   </Field>
-
-                  <Field label="당첨 우편 본문" hint="비워 두면 기본 안내 본문으로 보내요.">
-                    <TextArea
-                      rows={3}
-                      maxLength={DRAW_POOL_MAIL_BODY_MAX}
-                      value={formDraft.drawPool.mailBody}
-                      disabled={scheduleControlsDisabled}
-                      onChange={e => patchDrawPool({ mailBody: e.target.value })}
-                    />
-                  </Field>
+                  <Note size="2xs" className="my-0">
+                    당첨 및 입상 보상은 결과 화면의 우편 보내기로 직접 지급합니다.
+                  </Note>
                 </Inset>
               )}
 

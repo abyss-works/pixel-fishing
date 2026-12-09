@@ -126,7 +126,7 @@ const BLOCK_MODES = new Set(['add', 'clear']);
 const MAIL_PRESETS = new Set(['notice', 'rewards', 'cosmetics', 'boatSkin']);
 const CODE_KINDS = new Set(['coupon-active', 'coupon-expired', 'relief']);
 const EVENT_KINDS = new Set<LiveEventKind>(['trio', 'championship', 'draw']);
-const EVENT_ACTIONS = new Set(['create', 'end', 'seedAlmost', 'seedComplete', 'clear']);
+const EVENT_ACTIONS = new Set(['create', 'end', 'seedAlmost', 'seedComplete', 'seedTie', 'clear']);
 const NOTICE_MODES = new Set(['post', 'clear']);
 const CHAT_CHANNELS = new Set(['global', 'local', 'guild']);
 const INTEGRITY_MODES = new Set(['get', 'set', 'reset']);
@@ -880,9 +880,12 @@ async function route(req: Req, res: Res): Promise<void> {
         throw new ApiError(400, 'bad-request');
       }
       const typedKind = kind as LiveEventKind;
-      const typedAction = action as 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'clear';
+      const typedAction = action as 'create' | 'end' | 'seedAlmost' | 'seedComplete' | 'seedTie' | 'clear';
+      if (typedAction === 'seedTie' && typedKind !== 'draw') {
+        throw new ApiError(400, 'bad-request');
+      }
       const reuseActive = body.reuseActive === true;
-      const botIds = (typedAction === 'seedAlmost' || typedAction === 'seedComplete')
+      const botIds = (typedAction === 'seedAlmost' || typedAction === 'seedComplete' || typedAction === 'seedTie')
         ? await ensureBots(db, 9)
         : [];
       const result = await devManageEvent(withTransaction, uid, botIds, typedKind, typedAction, nowISO, { reuseActive });

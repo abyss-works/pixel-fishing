@@ -340,8 +340,8 @@ describe('EventsModal', () => {
           reveal: {
             outcome: 'won',
             rank: null,
-            reward: { kind: 'costume', id: 'angler-champion', qty: 1, gold: 50000 },
-            mailId: 55,
+            reward: null,
+            mailId: null,
             revealedAt: NOW,
           },
         },
@@ -395,10 +395,8 @@ describe('EventsModal', () => {
     expect(within(overlay).queryByLabelText('순위 시상대')).toBeNull();
     expect(within(overlay).getByText('이벤트 당첨')).toBeInTheDocument();
     expect(within(overlay).getByText('목표 어종을 모두 낚아 이번 추첨에 당첨됐어요!')).toBeInTheDocument();
-    expect(overlay.querySelector('[data-reward-chip="costume"]')).toHaveTextContent('강태공 세트');
-    expect(overlay.querySelector('[data-reward-chip="gold"]')).toHaveTextContent('50,000G');
-    expect(within(overlay).getByText('인게임 보상은 우편함으로 보내 드렸어요.')).toBeInTheDocument();
-    expect(within(overlay).getByText('실물 경품은 운영자가 확인한 뒤 우편함으로 보내 드려요.')).toBeInTheDocument();
+    expect(within(overlay).queryByText('지급 보상')).toBeNull();
+    expect(within(overlay).getByText('운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.')).toBeInTheDocument();
 
     // 연출 다시 보기에서는 API를 다시 호출하지 않는다
     fireEvent.click(within(overlay).getByRole('button', { name: '연출 다시 보기' }));
@@ -463,7 +461,7 @@ describe('EventsModal', () => {
     expect(apiMock.revealEventResult).toHaveBeenCalledTimes(2);
   });
 
-  it('미개봉 3개 종료 이벤트를 initialEventId로 진입해 다음 결과 N건 보기로 연속 확인하고 정산 탭으로 바로 이동한다', async () => {
+  it('추첨형(삼총사 완주, 행운왕 공동 1위 동점) 미개봉 이벤트를 연속 확인한 뒤 종료 선수권 정산 탭으로 이동한다', async () => {
     setupRafQueue();
     const snap0: EventsSnapshot = {
       now: NOW,
@@ -472,10 +470,21 @@ describe('EventsModal', () => {
         'ev-trio': { ...SAMPLE_TRIO, resultReady: true, canReveal: true, reveal: null },
       },
       drawById: {
-        'ev-draw': { ...SAMPLE_DRAW, rank: 1, tieCount: 1, top: [{ rank: 1, userId: 'me', nickname: '내캐릭터', score: 486, me: true }], resultReady: true, canReveal: true, reveal: null },
+        'ev-draw': {
+          ...SAMPLE_DRAW,
+          rank: 1,
+          tieCount: 2,
+          top: [
+            { rank: 1, userId: 'me', nickname: '내캐릭터', score: 486, me: true },
+            { rank: 1, userId: 'u2', nickname: '동점자', score: 486, me: false },
+          ],
+          resultReady: true,
+          canReveal: true,
+          reveal: null,
+        },
       },
       championshipById: {
-        'ev-champ': { ...SAMPLE_CHAMP, rank: 1, pendingGold: 1200, pendingFame: 8, resultReady: true, canReveal: true, reveal: null },
+        'ev-champ': { ...SAMPLE_CHAMP, rank: 1, pendingGold: 1200, pendingFame: 8, resultReady: true, canReveal: false, reveal: null },
       },
       eventDex: EMPTY_DEX,
     };
@@ -497,16 +506,6 @@ describe('EventsModal', () => {
           ...snap1.drawById['ev-draw'],
           won: true,
           canReveal: false,
-          reveal: { outcome: 'won', rank: 1, reward: { kind: 'gold', id: null, qty: 0, gold: 50000 }, mailId: 9, revealedAt: NOW },
-        },
-      },
-    };
-    const snap3: EventsSnapshot = {
-      ...snap2,
-      championshipById: {
-        'ev-champ': {
-          ...snap2.championshipById['ev-champ'],
-          canReveal: false,
           reveal: { outcome: 'won', rank: 1, reward: null, mailId: null, revealedAt: NOW },
         },
       },
@@ -515,34 +514,103 @@ describe('EventsModal', () => {
     apiMock.readEvents.mockResolvedValue(snap0);
     apiMock.revealEventResult.mockImplementation(async (eventId: string) => {
       if (eventId === 'ev-trio') return { eventId, reveal: snap1.trioById['ev-trio'].reveal!, snapshot: snap1 };
-      if (eventId === 'ev-draw') return { eventId, reveal: snap2.drawById['ev-draw'].reveal!, snapshot: snap2 };
-      return { eventId, reveal: snap3.championshipById['ev-champ'].reveal!, snapshot: snap3 };
+      return { eventId, reveal: snap2.drawById['ev-draw'].reveal!, snapshot: snap2 };
     });
 
     renderModal({ initialEventId: 'ev-trio' });
 
-    // 1) 삼총사 바로 열림 -> 결과 바로 보기 -> 다음 결과 2건 보기
+    // 1) 삼총사 바로 열림 -> 결과 바로 보기 -> 다음 결과 1건 보기 (선수권은 확정형이라 큐에 포함되지 않음)
     await waitFor(() => expect(screen.getByRole('dialog', { name: '삼총사를 낚아라 결과' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '결과 바로 보기' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '다음 결과 2건 보기' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '다음 결과 1건 보기' })).toBeInTheDocument());
 
-    // 2) 행운왕 연속 전환 -> 결과 바로 보기 -> 다음 결과 1건 보기
-    fireEvent.click(screen.getByRole('button', { name: '다음 결과 2건 보기' }));
+    // 2) 행운왕 공동 1위 동점 추첨 연속 전환 -> 결과 바로 보기 -> 남은 미개봉 0건 + 미정산 잔액 있음 -> 남은 보상 정산하기
+    fireEvent.click(screen.getByRole('button', { name: '다음 결과 1건 보기' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: '천하제일 행운왕 결과' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '결과 바로 보기' }));
-    await waitFor(() => expect(screen.getByText('행운왕 단독 1위')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: '다음 결과 1건 보기' })).toBeInTheDocument();
-
-    // 3) 선수권 연속 전환 -> 결과 바로 보기 -> 남은 미개봉 0건 + 미정산 잔액 있음 -> 남은 보상 정산하기
-    fireEvent.click(screen.getByRole('button', { name: '다음 결과 1건 보기' }));
-    await waitFor(() => expect(screen.getByRole('dialog', { name: '강태공 선수권 대회 결과' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '결과 바로 보기' }));
-    await waitFor(() => expect(screen.getByText('선수권 1위')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '남은 보상 정산하기' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '남은 보상 정산하기' }));
 
     // 오버레이가 닫히고 선수권 정산 탭이 열린다
-    expect(screen.queryByRole('dialog', { name: '강태공 선수권 대회 결과' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '천하제일 행운왕 결과' })).toBeNull();
     expect(screen.getByText('미정산 보상')).toBeInTheDocument();
+  });
+
+  it('확정형(종료 선수권, 행운왕 단독 1위)은 챔질 오버레이 없이 상세 상단에 정적 확정 결과 카드를 표시한다', async () => {
+    apiMock.readEvents.mockResolvedValue({
+      now: NOW,
+      events: [ENDED_CHAMP_EV, ENDED_DRAW_EV],
+      trioById: {},
+      championshipById: {
+        'ev-champ': {
+          ...SAMPLE_CHAMP,
+          rank: 1,
+          top: [
+            { rank: 1, userId: 'me', nickname: '내캐릭터', score: 2500, look: { shirt: 0, pants: 0, outfit: 'fisher', hat: null }, me: true },
+            { rank: 2, userId: 'u2', nickname: '은메달', score: 1500, look: { shirt: 0, pants: 0, outfit: 'sunset', hat: null }, me: false },
+          ],
+          pendingGold: 0,
+          pendingFame: 0,
+          resultReady: true,
+          canReveal: false,
+          reveal: null,
+        },
+      },
+      drawById: {
+        'ev-draw': {
+          ...SAMPLE_DRAW,
+          rank: 1,
+          tieCount: 1,
+          won: true,
+          top: [{ rank: 1, userId: 'me', nickname: '내캐릭터', score: 486, me: true }],
+          resultReady: true,
+          canReveal: false,
+          reveal: null,
+        },
+      },
+      eventDex: EMPTY_DEX,
+    });
+
+    renderModal();
+    await waitFor(() => expect(screen.getByText('강태공 선수권 대회')).toBeInTheDocument());
+
+    // 1) 선수권 1위 확정 -> 오버레이 없음, 상단 정적 확정 카드 표시
+    fireEvent.click(screen.getByRole('button', { name: /강태공 선수권 대회/ }));
+    expect(screen.queryByLabelText('결과 개봉 연출')).toBeNull();
+    expect(screen.queryByRole('button', { name: /결과 확인/ })).toBeNull();
+    expect(screen.getByText('1위 입상 확정')).toBeInTheDocument();
+    expect(screen.getByText('대회 입상을 축하해요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.')).toBeInTheDocument();
+
+    // 2) 행운왕 단독 1위 확정 -> 오버레이 없음, 상단 정적 확정 카드 표시
+    fireEvent.click(screen.getByRole('button', { name: '목록' }));
+    fireEvent.click(screen.getByRole('button', { name: /천하제일 행운왕/ }));
+    expect(screen.queryByLabelText('결과 개봉 연출')).toBeNull();
+    expect(screen.queryByRole('button', { name: /결과 확인/ })).toBeNull();
+    expect(screen.getByText('단독 1위 확정')).toBeInTheDocument();
+    expect(screen.getByText('최종 1위를 축하해요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.')).toBeInTheDocument();
+  });
+
+  it('시작 전 예정 이벤트는 입장 버튼을 숨기고 예정 안내 문구를 표시한다', async () => {
+    const upcomingChamp = {
+      ...SAMPLE_SNAP.events[1],
+      startsAt: '2026-12-03T00:00:00.000Z',
+      endsAt: '2026-12-10T00:00:00.000Z',
+      active: true,
+    };
+    apiMock.readEvents.mockResolvedValue({
+      ...SAMPLE_SNAP,
+      events: [upcomingChamp],
+      trioById: {},
+      championshipById: {},
+      drawById: {},
+    });
+
+    renderModal();
+    await waitFor(() => expect(screen.getByText('강태공 선수권 대회')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /강태공 선수권 대회/ }));
+
+    expect(screen.queryByRole('button', { name: '입장하기' })).toBeNull();
+    expect(screen.getByText('아직 시작하지 않은 이벤트예요. 시작 시각이 되면 참여할 수 있어요.')).toBeInTheDocument();
   });
 
   it('삼총사와 행운왕에서 마지막 미개봉 결과를 마쳤을 때 종료된 선수권 미정산 잔액이 있으면 남은 보상 정산하기 버튼으로 정산 탭에 바로 이동한다', async () => {
@@ -600,7 +668,7 @@ describe('EventsModal', () => {
     expect(screen.getByText('1,500G')).toBeInTheDocument();
     firstRender.unmount();
 
-    // 2) 행운왕이 마지막 미개봉 이벤트인 경우
+    // 2) 행운왕 공동 1위 동점 추첨이 마지막 미개봉 이벤트인 경우
     const drawSnap0: EventsSnapshot = {
       now: NOW,
       events: [ENDED_DRAW_EV, ENDED_CHAMP_EV],
@@ -611,7 +679,12 @@ describe('EventsModal', () => {
       drawById: {
         'ev-draw': {
           ...SAMPLE_DRAW,
-          rank: 2,
+          rank: 1,
+          tieCount: 2,
+          top: [
+            { rank: 1, userId: 'me', nickname: '내캐릭터', score: 486, me: true },
+            { rank: 1, userId: 'u2', nickname: '동점자', score: 486, me: false },
+          ],
           resultReady: true,
           canReveal: true,
           reveal: null,
@@ -626,7 +699,7 @@ describe('EventsModal', () => {
           ...drawSnap0.drawById['ev-draw'],
           won: false,
           canReveal: false,
-          reveal: { outcome: 'ranked', rank: 2, reward: null, mailId: null, revealedAt: NOW },
+          reveal: { outcome: 'missed', rank: 1, reward: null, mailId: null, revealedAt: NOW },
         },
       },
     };
@@ -640,7 +713,8 @@ describe('EventsModal', () => {
     renderModal({ initialEventId: 'ev-draw' });
     await waitFor(() => expect(screen.getByRole('dialog', { name: '천하제일 행운왕 결과' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '결과 바로 보기' }));
-    await waitFor(() => expect(screen.getByText('행운왕 완주')).toBeInTheDocument());
+    const drawOverlay = screen.getByRole('dialog', { name: '천하제일 행운왕 결과' });
+    await waitFor(() => expect(within(drawOverlay).getByText('공동 1위 추첨 미당첨')).toBeInTheDocument());
 
     expect(screen.getByRole('button', { name: '이벤트 목록으로' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '남은 보상 정산하기' }));

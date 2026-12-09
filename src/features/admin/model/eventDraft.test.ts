@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DRAW_POOL_MAIL_BODY_MAX,
-  DRAW_POOL_MAIL_TITLE_MAX,
   DRAW_POOL_WINNER_MAX,
   DRAW_POOL_WINNER_MIN,
-  EVENT_DRAW_REWARD_KIND_LABEL,
   TRIO_TARGET_MAX,
   TRIO_TARGET_MIN,
   buildEventWritePayload,
@@ -17,7 +14,6 @@ import {
   findOverlappingChampionship,
   fmtKstDateTime,
   formatEventAdminError,
-  formatEventDrawReward,
   isEventEmissionStarted,
   isoToKstInput,
   kstInputToIso,
@@ -33,12 +29,6 @@ import type { AdminLiveEventRow, LiveEventDrawPoolConfig } from './types';
 
 const sampleDrawPool = (overrides: Partial<LiveEventDrawPoolConfig> = {}): LiveEventDrawPoolConfig => ({
   winnerCount: 3,
-  rewardKind: 'costume',
-  rewardId: 'snowman',
-  rewardQty: 1,
-  gold: 5000,
-  mailTitle: '당첨 안내',
-  mailBody: '축하해요.',
   ...overrides,
 });
 
@@ -64,13 +54,7 @@ const sampleEvent = (overrides: Partial<AdminLiveEventRow> = {}): AdminLiveEvent
 });
 
 const baseDrawPoolDraft = (overrides: Partial<EventDrawPoolDraft> = {}): EventDrawPoolDraft => ({
-  winnerCount: 3,
-  rewardKind: 'none',
-  rewardId: '',
-  rewardQty: 1,
-  goldText: '0',
-  mailTitle: '',
-  mailBody: '',
+  winnerCount: '3',
   ...overrides,
 });
 
@@ -119,15 +103,14 @@ describe('초안 생성 및 편집 초기화', () => {
     expect(trioDraft.startsAtLocal).toBe('2026-12-10T06:00');
     expect(trioDraft.endsAtLocal).toBe('2026-12-17T06:00');
     expect(trioDraft.trioTargets).toHaveLength(3);
-    expect(trioDraft.drawPool.winnerCount).toBe(3);
-    expect(trioDraft.drawPool.rewardKind).toBe('none');
+    expect(trioDraft.drawPool).toEqual({ winnerCount: '3' });
 
     const drawDraft = createEmptyEventDraft(now, 'draw');
-    expect(drawDraft.drawPool.winnerCount).toBe(1);
-    expect(createDefaultDrawPoolDraft('draw').winnerCount).toBe(1);
+    expect(drawDraft.drawPool).toEqual({ winnerCount: '1' });
+    expect(createDefaultDrawPoolDraft('draw')).toEqual({ winnerCount: '1' });
   });
 
-  it('수정 초안은 기존 이벤트의 기간, 목표 어종, 당첨 설정과 잠금 여부를 반영한다', () => {
+  it('수정 초안은 기존 이벤트의 기간, 목표 어종, 당첨 인원과 잠금 여부를 반영한다', () => {
     const ev = sampleEvent();
     const draft = createEditEventDraft(ev, true);
     expect(draft.mode).toBe('edit');
@@ -140,38 +123,20 @@ describe('초안 생성 및 편집 초기화', () => {
       { fishId: 'salmon', form: 'normal' },
       { fishId: 'tuna', form: 'variant' },
     ]);
-    expect(draft.drawPool).toEqual({
-      winnerCount: 3,
-      rewardKind: 'costume',
-      rewardId: 'snowman',
-      rewardQty: 1,
-      goldText: '5000',
-      mailTitle: '당첨 안내',
-      mailBody: '축하해요.',
-    });
+    expect(draft.drawPool).toEqual({ winnerCount: '3' });
 
-    // config.drawPool 폴백 파싱과 미설정 시 기본값 초기화
     const fromConfigOnly = sampleEvent({
       kind: 'draw',
       drawPool: undefined,
-      config: { drawPool: { winnerCount: 2, rewardKind: 'gold', rewardId: null, rewardQty: 0, gold: 10000 } },
+      config: { drawPool: { winnerCount: 2 } },
     });
-    expect(parseDrawPoolFromEvent(fromConfigOnly)).toEqual({
-      winnerCount: 2,
-      rewardKind: 'gold',
-      rewardId: null,
-      rewardQty: 0,
-      gold: 10000,
-      mailTitle: null,
-      mailBody: null,
-    });
+    expect(parseDrawPoolFromEvent(fromConfigOnly)).toEqual({ winnerCount: 2 });
 
-    const unconfigured = sampleEvent({ kind: 'draw', drawPool: null, config: {} });
+    const unconfigured = sampleEvent({ kind: 'trio', drawPool: null, config: {} });
     expect(parseDrawPoolFromEvent(unconfigured)).toBeNull();
     const rewardDraft = createEditEventDraft(unconfigured, false, 'reward');
     expect(rewardDraft.intent).toBe('reward');
-    expect(rewardDraft.drawPool.winnerCount).toBe(1);
-    expect(rewardDraft.drawPool.rewardKind).toBe('none');
+    expect(rewardDraft.drawPool).toEqual({ winnerCount: '3' });
   });
 });
 
@@ -186,8 +151,8 @@ describe('개봉·배출 시작 잠금 판정과 목록 배출 현황 상태', (
     expect(isEventEmissionStarted({ revealedCount: 0, emittedCount: 0 }, 1)).toBe(true);
   });
 
-  it('trio와 draw 이벤트의 5종 배출 상태와 보상 미설정 상태를 정확히 계산한다', () => {
-    // 1. 진행 중 (drawPool 있음)
+  it('trio, championship, draw(단독 1위 확정 및 공동 1위 동점) 배출 현황과 버튼을 정확히 계산한다', () => {
+    // 1. 진행 중 trio
     const active = sampleEvent({
       startsAt: '2026-12-01T00:00:00.000Z',
       endsAt: '2026-12-10T00:00:00.000Z',
@@ -197,6 +162,7 @@ describe('개봉·배출 시작 잠금 판정과 목록 배출 현황 상태', (
     expect(selectEventEmissionView(active, nowMs)).toMatchObject({
       countText: '0 / 3명 배출',
       stateLabel: '진행 중',
+      actionLabel: '배출 현황',
       canConfigureReward: false,
     });
 
@@ -243,21 +209,21 @@ describe('개봉·배출 시작 잠금 판정과 목록 배출 현황 상태', (
       stateTone: 'danger',
     });
 
-    // 6. 종료 + 보상 미설정 + 미개봉 -> 보상 설정 가능
-    const unconfiguredEnded = sampleEvent({
-      kind: 'draw',
+    // 6. 종료 + trio 당첨 인원 미설정 + 미개봉 -> 당첨 인원 설정 가능
+    const unconfiguredTrio = sampleEvent({
+      kind: 'trio',
       endsAt: '2026-12-06T00:00:00.000Z',
       drawPool: null,
       config: {},
       emission: { emittedCount: 0, targetCount: null, revealedCount: 0, eligibleCount: 10, expired: false, legacyPreDrawn: false },
     });
-    expect(selectEventEmissionView(unconfiguredEnded, nowMs)).toMatchObject({
+    expect(selectEventEmissionView(unconfiguredTrio, nowMs)).toMatchObject({
       countText: null,
-      stateLabel: '보상 미설정',
+      stateLabel: '당첨 인원 미설정',
       canConfigureReward: true,
     });
 
-    // 7. 종료된 선수권 대회 -> 1위 자동 확정 & 입상 내역 대상
+    // 7. 종료된 선수권 대회 -> 1위 자동 확정 & 입상 내역 버튼
     const endedChamp = sampleEvent({
       kind: 'championship',
       endsAt: '2026-12-06T00:00:00.000Z',
@@ -268,13 +234,65 @@ describe('개봉·배출 시작 잠금 판정과 목록 배출 현황 상태', (
       countText: null,
       stateLabel: '1위 자동 확정',
       isChampionshipEnded: true,
+      isDecidedEnded: true,
+      actionLabel: '입상 내역',
       canConfigureReward: false,
+    });
+
+    // 8. 종료된 행운왕 단독 1위 확정 (isTieDraw === false) -> 단독 1위 확정 & 입상 내역 버튼
+    const endedDrawSolo = sampleEvent({
+      kind: 'draw',
+      endsAt: '2026-12-06T00:00:00.000Z',
+      drawPool: { winnerCount: 1 },
+      config: {},
+      emission: {
+        emittedCount: 0,
+        targetCount: 1,
+        revealedCount: 0,
+        eligibleCount: 10,
+        expired: false,
+        legacyPreDrawn: false,
+        isTieDraw: false,
+        tieCount: 1,
+      },
+    });
+    expect(selectEventEmissionView(endedDrawSolo, nowMs)).toMatchObject({
+      countText: null,
+      stateLabel: '단독 1위 확정',
+      stateTone: 'gold',
+      isDecidedEnded: true,
+      actionLabel: '입상 내역',
+    });
+
+    // 9. 종료된 행운왕 공동 1위 동점 (isTieDraw === true) -> 공동 1위 추첨 & 추첨 현황 버튼
+    const endedDrawTie = sampleEvent({
+      kind: 'draw',
+      endsAt: '2026-12-06T00:00:00.000Z',
+      drawPool: { winnerCount: 1 },
+      config: {},
+      emission: {
+        emittedCount: 0,
+        targetCount: 1,
+        revealedCount: 0,
+        eligibleCount: 2,
+        expired: false,
+        legacyPreDrawn: false,
+        isTieDraw: true,
+        tieCount: 2,
+      },
+    });
+    expect(selectEventEmissionView(endedDrawTie, nowMs)).toMatchObject({
+      countText: '0 / 1명 배출',
+      stateLabel: '공동 1위 추첨',
+      stateTone: 'gold',
+      isDecidedEnded: false,
+      actionLabel: '추첨 현황',
     });
   });
 });
 
 describe('validateEventDraft & buildEventWritePayload', () => {
-  it('생성 모드에서 ID, 제목, 설명, 기간과 직접 뽑기 당첨 설정을 검증한다', () => {
+  it('생성 모드에서 ID, 제목, 설명, 기간과 당첨 인원을 검증한다', () => {
     expect(DRAW_POOL_WINNER_MIN).toBe(1);
     expect(DRAW_POOL_WINNER_MAX).toBe(100);
     expect(validateEventDraft(baseDraft())).toEqual({ ok: true });
@@ -289,20 +307,13 @@ describe('validateEventDraft & buildEventWritePayload', () => {
       endsAtLocal: '2026-12-15T06:00',
     })).ok).toBe(false);
 
-    // drawPool 경계 검증
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ winnerCount: 0 }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ winnerCount: 101 }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ rewardKind: 'gold', goldText: '0' }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ rewardKind: 'gold', goldText: '5000' }) })).ok).toBe(true);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ goldText: '-100' }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ rewardKind: 'item', rewardId: '' }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ rewardKind: 'item', rewardId: 'luck-small', rewardQty: 0 }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ rewardKind: 'item', rewardId: 'luck-small', rewardQty: 2 }) })).ok).toBe(true);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ rewardKind: 'hat', rewardId: '' }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ rewardKind: 'costume', rewardId: '' }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ rewardKind: 'boatSkin', rewardId: '' }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ mailTitle: '가'.repeat(DRAW_POOL_MAIL_TITLE_MAX + 1) }) })).ok).toBe(false);
-    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ mailBody: '가'.repeat(DRAW_POOL_MAIL_BODY_MAX + 1) }) })).ok).toBe(false);
+    // drawPool.winnerCount 경계 검증
+    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ winnerCount: '' }) })).ok).toBe(false);
+    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ winnerCount: '0' }) })).ok).toBe(false);
+    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ winnerCount: '101' }) })).ok).toBe(false);
+    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ winnerCount: '2.5' }) })).ok).toBe(false);
+    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ winnerCount: '1' }) })).ok).toBe(true);
+    expect(validateEventDraft(baseDraft({ drawPool: baseDrawPoolDraft({ winnerCount: '100' }) })).ok).toBe(true);
   });
 
   it('포획형 목표 어종은 1~5개 일반 해역 어종만 허용하고 중복 조합과 이벤트 전용 어종을 차단한다', () => {
@@ -340,20 +351,13 @@ describe('validateEventDraft & buildEventWritePayload', () => {
     expect([...findDuplicateTrioTargetIndices(dupTargets)].sort()).toEqual([0, 2]);
   });
 
-  it('생성 요청 페이로드를 종류별로 정확히 조립한다(trio·draw는 drawPool 포함, championship은 제외)', () => {
+  it('생성 요청 페이로드를 종류별로 정확히 조립한다(trio·draw는 winnerCount만 포함, championship은 제외)', () => {
     const trioBuilt = buildEventWritePayload(baseDraft({
       id: '  trio-2026  ',
       title: '  봄 삼총사  ',
       description: '  설명  ',
       trioTargets: [{ fishId: 'salmon', form: 'variant' }],
-      drawPool: baseDrawPoolDraft({
-        winnerCount: 5,
-        rewardKind: 'costume',
-        rewardId: 'snowman',
-        goldText: '10000',
-        mailTitle: '  당첨 보상  ',
-        mailBody: '  축하해요  ',
-      }),
+      drawPool: baseDrawPoolDraft({ winnerCount: '5' }),
     }));
     expect(trioBuilt).toEqual({
       ok: true,
@@ -369,15 +373,7 @@ describe('validateEventDraft & buildEventWritePayload', () => {
         config: {
           targets: [{ fishId: 'salmon', form: 'variant' }],
         },
-        drawPool: {
-          winnerCount: 5,
-          rewardKind: 'costume',
-          rewardId: 'snowman',
-          rewardQty: 1,
-          gold: 10000,
-          mailTitle: '당첨 보상',
-          mailBody: '축하해요',
-        },
+        drawPool: { winnerCount: 5 },
       },
     });
 
@@ -385,7 +381,7 @@ describe('validateEventDraft & buildEventWritePayload', () => {
       id: 'draw-2026',
       kind: 'draw',
       trioTargets: [],
-      drawPool: baseDrawPoolDraft({ winnerCount: 1, rewardKind: 'gold', goldText: '20000' }),
+      drawPool: baseDrawPoolDraft({ winnerCount: '1' }),
     }));
     expect(drawBuilt).toEqual({
       ok: true,
@@ -399,15 +395,7 @@ describe('validateEventDraft & buildEventWritePayload', () => {
         endsAt: '2026-12-14T21:00:00.000Z',
         active: true,
         config: {},
-        drawPool: {
-          winnerCount: 1,
-          rewardKind: 'gold',
-          rewardId: null,
-          rewardQty: 0,
-          gold: 20000,
-          mailTitle: null,
-          mailBody: null,
-        },
+        drawPool: { winnerCount: 1 },
       },
     });
 
@@ -432,19 +420,14 @@ describe('validateEventDraft & buildEventWritePayload', () => {
     });
   });
 
-  it('수정 모드에서는 미잠금 시 drawPool을 함께 반영하고, 잠금 시 원본 기간·목표·당첨 설정을 보존한다', () => {
+  it('수정 모드에서는 미잠금 시 drawPool.winnerCount를 반영하고, 잠금 시 원본 기간·목표·당첨 인원을 보존한다', () => {
     const ev = sampleEvent();
     const unlocked = createEditEventDraft(ev, false);
     const updatedUnlocked = buildEventWritePayload({
       ...unlocked,
       title: '수정된 제목',
       trioTargets: [{ fishId: 'carp', form: 'normal' }],
-      drawPool: baseDrawPoolDraft({
-        winnerCount: 4,
-        rewardKind: 'boatSkin',
-        rewardId: 'angler-raft',
-        goldText: '0',
-      }),
+      drawPool: baseDrawPoolDraft({ winnerCount: '4' }),
     });
     expect(updatedUnlocked).toEqual({
       ok: true,
@@ -460,15 +443,7 @@ describe('validateEventDraft & buildEventWritePayload', () => {
           extraNote: 'keep-me',
           targets: [{ fishId: 'carp', form: 'normal' }],
         },
-        drawPool: {
-          winnerCount: 4,
-          rewardKind: 'boatSkin',
-          rewardId: 'angler-raft',
-          rewardQty: 1,
-          gold: 0,
-          mailTitle: null,
-          mailBody: null,
-        },
+        drawPool: { winnerCount: 4 },
       },
     });
 
@@ -480,7 +455,7 @@ describe('validateEventDraft & buildEventWritePayload', () => {
       startsAtLocal: '2026-12-20T09:00',
       endsAtLocal: '2026-12-25T09:00',
       trioTargets: [],
-      drawPool: baseDrawPoolDraft({ winnerCount: 99, rewardKind: 'gold', goldText: '1' }),
+      drawPool: baseDrawPoolDraft({ winnerCount: '99' }),
     });
     expect(updatedLocked).toEqual({
       ok: true,
@@ -539,26 +514,7 @@ describe('어종 검색 및 선수권 기간 중복 탐지', () => {
   });
 });
 
-describe('추첨 보상 6종 포맷과 서버 오류 문구 변환', () => {
-  it('6종 보상 라벨과 표시 문자열을 한글 이름으로 변환한다', () => {
-    expect(EVENT_DRAW_REWARD_KIND_LABEL).toEqual({
-      none: '없음 (당첨 안내 우편만)',
-      gold: '골드',
-      item: '아이템',
-      hat: '모자',
-      costume: '코스튬',
-      boatSkin: '배 스킨',
-    });
-    expect(formatEventDrawReward('none', null, 0, 0)).toBe('없음 (당첨 안내 우편만)');
-    expect(formatEventDrawReward('gold', null, 0, 5000)).toBe('골드 5,000G');
-    expect(formatEventDrawReward('item', 'luck-small', 3, 0)).toContain('작은 바다 영약');
-    expect(formatEventDrawReward('item', 'luck-small', 3, 0)).toContain('3');
-    expect(formatEventDrawReward('hat', 'santa-hat', 1, 0)).toContain('모자');
-    expect(formatEventDrawReward('costume', 'snowman', 1, 0)).toBe('코스튬 눈사람');
-    expect(formatEventDrawReward('boatSkin', 'angler-raft', 1, 0)).toBe('배 스킨 강태공 뗏목');
-    expect(formatEventDrawReward('costume', 'snowman', 1, 1000)).toBe('코스튬 눈사람, 골드 1,000G');
-  });
-
+describe('서버 오류 문구 변환', () => {
   it('서버 오류 코드를 금지 문자 없는 일상 한국어 안내로 변환한다', () => {
     const codes = [
       'duplicate-event',

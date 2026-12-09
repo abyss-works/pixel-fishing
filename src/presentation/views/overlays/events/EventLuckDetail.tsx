@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
-import type {
-  EventDrawDayBoardMyView,
-  EventDrawDayBoardRowView,
-  EventDrawDayBoardView,
-  EventDrawDayView,
-  EventDrawView,
-  EventPersonalPullSummary,
+import {
+  UPCOMING_EVENT_NOTICE,
+  type EventDrawDayBoardMyView,
+  type EventDrawDayBoardRowView,
+  type EventDrawDayBoardView,
+  type EventDrawDayView,
+  type EventDrawView,
+  type EventPersonalPullSummary,
 } from '../../../../features/events/model/events';
 import { fortuneShortName } from '../../../../features/fortune/model/fortune';
 import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
@@ -22,7 +23,7 @@ import { fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import { FortuneMotifIcon } from '../fortune/fortuneParts';
 import EventResultOverlay, { EventResultButton, useEventResultOverlay } from './EventResultOverlay';
-import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
+import { EventDecidedResultCard, EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
 type LuckTab = 'rank' | 'board';
 
@@ -38,16 +39,13 @@ function initialLuckDay(view: EventDrawView): EventDrawDayView | null {
 function LuckRankTab({ view }: { view: EventDrawView }) {
   return (
     <div className="flex flex-col gap-2.5">
-      {view.resultStage?.staticNotice ? (
-        <Inset tone="deep" border="line-dim" className="p-2.5 flex flex-col gap-0.5 text-xs">
-          <span className="font-bold text-text-dim">{view.resultStage.staticNotice.title}</span>
-          <p className="m-0 text-text-dim break-keep">{view.resultStage.staticNotice.body}</p>
-        </Inset>
-      ) : !view.resultReady && (
+      {view.decidedResult ? (
+        <EventDecidedResultCard result={view.decidedResult} />
+      ) : view.status === 'upcoming' ? (
+        <Note size="xs" className="my-0">{UPCOMING_EVENT_NOTICE}</Note>
+      ) : (
         <Note size="xs" className="my-0">
-          {view.status === 'ended'
-            ? '운세 점수 집계가 마감됐어요. 결과 준비가 끝나면 직접 낚아 확인할 수 있어요.'
-            : '매일 모은 오늘의 운세 누적 점수로 순위를 겨뤄요.'}
+          매일 모은 오늘의 운세 누적 점수로 순위를 겨뤄요.
         </Note>
       )}
       <EventPodium podium={view.podium} scoreIcon="clover" />

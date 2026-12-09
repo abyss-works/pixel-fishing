@@ -1275,7 +1275,7 @@ describe('api/admin 핸들러 단위 테스트', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
-      drawPool: { winnerCount: 0, rewardKind: 'none', rewardId: null, rewardQty: 0, gold: 0 },
+      drawPool: { winnerCount: 0 },
     })).toMatchObject({ status: 400, body: { error: 'bad-event' } });
 
     mocks.createAdminEvent.mockResolvedValueOnce({
@@ -1286,8 +1286,8 @@ describe('api/admin 핸들러 단위 테스트', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
-      config: { drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 } },
-      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+      config: { drawPool: { winnerCount: 2 } },
+      drawPool: { winnerCount: 2 },
       createdAt: '2030-03-01T00:00:00.000Z',
       updatedAt: '2030-03-01T00:00:00.000Z',
     });
@@ -1300,14 +1300,14 @@ describe('api/admin 핸들러 단위 테스트', () => {
       startsAt: '2030-03-01T00:00:00.000Z',
       endsAt: '2030-03-05T00:00:00.000Z',
       active: true,
-      drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 3, gold: 0 },
+      drawPool: { winnerCount: 2, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 3, gold: 0 },
     })).toMatchObject({ status: 200 });
     expect(mocks.createAdminEvent).toHaveBeenLastCalledWith(
       mocks.db,
       expect.objectContaining({
         id: 'evt-costume',
         config: expect.objectContaining({
-          drawPool: { winnerCount: 1, rewardKind: 'costume', rewardId: 'angler-champion', rewardQty: 1, gold: 0 },
+          drawPool: { winnerCount: 2 },
         }),
       }),
     );
