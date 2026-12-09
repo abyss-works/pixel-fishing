@@ -52,6 +52,6 @@ description: pixel-fishing 저장소에서 기능 추가, 버그 수정, 리팩�
 1. 작업 브랜치를 원격에 푸시하고 `dev` 대상 PR을 연다(`.github/PULL_REQUEST_TEMPLATE/` 중 성격에 맞는 템플릿 선택).
 2. PR CI(`gate`)와 위험도에 맞는 차분 검수(`node tools/pr-gate.mjs <PR번호> --impl-model <모델>`)를 통과시킨다.
    - 일반 기능·UI PR(`green`/`yellow` 및 `uiGuard.test.ts`·`motionGuard.test.ts` 같은 순수 UI 가드 테스트 변경)은 PR CI `gate`와 단일 검수로 처리하며 Tier 2 이중 모델 외부 검수로 격상하지 않는다.
-   - Tier 2 이중 모델 검수는 고위험 `red` 영역(인증·계정, DB·마이그레이션, k8s, CI/정책, 안티치트, `main` 릴리즈) 변경에만 적용한다.
+   - Tier 2 이중 모델 검수는 고위험 `red` 영역(인증·계정, DB·마이그레이션, k8s, CI/정책, 무결성 검증, `main` 릴리즈) 변경에만 적용한다.
 3. 병합 후 `dev` `stage-tag` CI 통과와 프리뷰 반영(`pnpm run verify:stage`)을 확인한다.
 4. 병합과 확인이 끝나면 워크트리의 `node_modules` 링크를 해제한 뒤 로컬 워크트리와 브랜치를 삭제한다.

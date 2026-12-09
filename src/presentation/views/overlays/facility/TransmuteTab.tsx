@@ -46,7 +46,7 @@ export default function TransmuteTab({ game, busy, act, setToast }: {
                     <ItemSprite kind="energy" id={card.fromId} preset="row" />
                   </SpriteSlot>
                   <span className="text-xs font-bold"><RarityText rarity={card.from} /></span>
-                  <PixelIcon glyph="caretRight" size={11} className="text-text-dim shrink-0" />
+                  <PixelIcon glyph="caretRight" size={12} className="text-text-dim shrink-0" />
                   <SpriteSlot size="sm">
                     <ItemSprite kind="energy" id={card.toId} preset="row" />
                   </SpriteSlot>
@@ -64,7 +64,7 @@ export default function TransmuteTab({ game, busy, act, setToast }: {
                   <span className="text-text-dim"><RarityText rarity={card.from} /></span>
                   <span className="flex items-center gap-1 pf-accent">
                     <span className="text-text-dim">{card.fromHaveText}</span>
-                    <PixelIcon glyph="caretRight" size={10} className="text-text-dim" />
+                    <PixelIcon glyph="caretRight" size={12} className="text-text-dim" />
                     <span className={card.short ? 'text-danger' : 'text-text'}>{card.fromAfterText}</span>
                     <span className="text-xs text-text-dim">(−{card.spendText})</span>
                   </span>
@@ -73,7 +73,7 @@ export default function TransmuteTab({ game, busy, act, setToast }: {
                   <span className="text-text-dim"><RarityText rarity={card.to} /></span>
                   <span className="flex items-center gap-1 pf-accent">
                     <span className="text-text-dim">{card.toHaveText}</span>
-                    <PixelIcon glyph="caretRight" size={10} className="text-text-dim" />
+                    <PixelIcon glyph="caretRight" size={12} className="text-text-dim" />
                     <span className={card.capBlocked ? 'text-danger' : 'text-accent'}>{card.toAfterText}</span>
                     <span className="text-xs text-accent">(+{card.gainText})</span>
                   </span>

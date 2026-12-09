@@ -39,7 +39,7 @@ const CONNECT_PERKS = [
   {
     badge: '항로',
     title: '태평양과 세계 해역 개방',
-    desc: '여섯 대양과 네임드 수배에 도전할 수 있어요.',
+    desc: '일곱 대양과 네임드 수배에 도전할 수 있어요.',
   },
   {
     badge: '교류',
@@ -233,7 +233,7 @@ export default function AccountModal({
 
   const offlineNote = offline && (
     <p role="status" className="m-0 text-xs text-text-dim whitespace-pre-line">
-      오프라인 상태에서는 계정 기능이 동작하지 않아요.<br />화면 확인용이에요.
+      오프라인 상태에서는 계정 기능이 동작하지 않아요.
     </p>
   );
 

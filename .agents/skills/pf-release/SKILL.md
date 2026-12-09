@@ -16,7 +16,7 @@ description: pixel-fishing의 정기·패치 릴리즈(chore/release-vX.Y.Z -> d
   git fetch origin --tags
   pnpm run release:precheck
   ```
-  - 원격 클러스터 점검이 필요하면 `DEPLOY_SSH_HOST` 또는 `KUBECONFIG`를 명시한 환경에서 `node tools/release-precheck.mjs --release vX.Y.Z`를 실행한다.
+  - 원격 클러스터 점검이 필요하면 클러스터 접속이 구성된 환경에서 `node tools/release-precheck.mjs --release vX.Y.Z`를 실행한다.
 
 ## 2. 프리뷰 릴리즈 준비 (`chore/release-vX.Y.Z -> dev`)
 
@@ -48,11 +48,7 @@ description: pixel-fishing의 정기·패치 릴리즈(chore/release-vX.Y.Z -> d
 
 1. 미적용 추가형 DB 마이그레이션이 있으면 `docs/workflows/database.md` 절차로 운영 DB 호환성과 선적용을 확인한다.
 2. `dev -> main` PR 생성(제목 `vX.Y.Z`) 후 PR CI(`gate`, `release-gate`)와 `node tools/pr-gate.mjs <PR번호>`를 통과시킨다.
-3. `main` 병합·태그 푸시 직전에 아래 **4항목 최종 승인**을 명시적으로 받는다(평일 KST 09:00-18:00 일과시간이면 일과시간 예외임을 명시적으로 알린 뒤 재확인 반복 지시 포함):
-   1. **대상 버전·브랜치**: `dev -> main`, `vX.Y.Z`
-   2. **변경 범위**: 포함 커밋, 주요 변경, 공개/내부 릴리즈 범위
-   3. **위험·롤백 계획**: DB 마이그레이션·잠금 영향 및 데이터 선복구 롤백 기준
-   4. **배포 시각**: 현재 KST 시각과 배포 가능 시간대 준수 여부
+3. `main` 병합·태그 푸시 직전에 대상 버전, 변경 범위, DB·롤백 영향, 배포 시간대 준수 여부를 요약하고 메인테이너의 명시적 승인을 받는다(평일 KST 09:00-18:00 일과시간이면 일과시간 예외임을 명시적으로 알린 뒤 재확인 반복 지시 포함).
 4. 최종 승인 후 merge commit(제목 `vX.Y.Z`)으로 병합한다:
    ```bash
    gh pr merge <PR번호> -R abyss-works/pixel-fishing --merge --subject "vX.Y.Z" --body ""
@@ -67,4 +63,4 @@ description: pixel-fishing의 정기·패치 릴리즈(chore/release-vX.Y.Z -> d
    gh release create vX.Y.Z -R abyss-works/pixel-fishing --verify-tag --notes-file .local/release-vX.Y.Z.md
    ```
 6. `main -> dev` 동기화 PR을 병합해 두 브랜치 이력을 맞춘다.
-7. 배포 후 ArgoCD `Synced`/`Healthy`, 파드 5xx 부재, 실제 저장 라운드트립을 확인한다. 장애 시 데이터 선복구 후 코드 롤백 원칙을 따른다.
+7. 배포 후 정상 롤아웃, 파드 5xx 부재, 실제 저장 라운드트립을 확인한다. 장애 시 데이터 선복구 후 코드 롤백 원칙을 따른다.

@@ -24,6 +24,8 @@ describe('업데이트 소식 본문', () => {
   it('한 버전은 머리와 항목을 보인다', () => {
     render(<NewsStep news={[note('0.1.0', '첫째 항목')]} />);
     expect(screen.getByText('v0.1.0')).toBeInTheDocument();
+    expect(screen.getByText('2026년 11월 1일')).toBeInTheDocument();
+    expect(screen.queryByText('2026-11-01')).not.toBeInTheDocument();
     expect(screen.getByText('첫째 항목')).toBeInTheDocument();
   });
 

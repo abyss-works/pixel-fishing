@@ -4,6 +4,8 @@ import {
   classifyErrorPathStatus,
   extractBuildIdFromBundle,
   extractModuleScriptPath,
+  resolveK8sConfig,
+  runK8sChecks,
   validateArgocdStatus,
   validateAuthenticatedLiveHandshake,
   validateDeploymentParity,
@@ -55,74 +57,133 @@ describe('validateArgocdStatus', () => {
   });
 });
 
-describe('validateDeploymentParity', () => {
-  it('passes when all three deployments are ready with identical dev-<sha> tag', () => {
-    const result = validateDeploymentParity({
-      items: [
-        makeDeploy('pixel-fishing', 1, 1, 'ghcr.io/abyss-works/pixel-fishing:dev-2416417'),
-        makeDeploy('pixel-fishing-realtime', 2, 2, 'ghcr.io/abyss-works/pixel-fishing:dev-2416417'),
-        makeDeploy('pixel-fishing-admin', 1, 1, 'ghcr.io/abyss-works/pixel-fishing-admin:dev-2416417'),
-        makeDeploy('pixel-fishing-valkey', 1, 1, 'valkey/valkey:8-alpine'),
-      ],
+describe('resolveK8sConfig and runK8sChecks env injection', () => {
+  it('fails closed when cluster env vars are unset for --check-k8s', () => {
+    const config = resolveK8sConfig({});
+    expect(config).toEqual({
+      argocdNs: null,
+      argocdApp: null,
+      namespace: null,
+      deployments: [],
     });
+
+    const result = runK8sChecks({});
+    expect(result.argocdResult.ok).toBe(false);
+    expect(result.argocdResult.errors[0]).toContain('VERIFY_STAGE_ARGOCD_NS');
+    expect(result.deployResult.ok).toBe(false);
+    expect(result.deployResult.errors[0]).toContain('VERIFY_STAGE_NAMESPACE');
+  });
+
+  it('parses VERIFY_STAGE_* environment variables', () => {
+    const config = resolveK8sConfig({
+      VERIFY_STAGE_ARGOCD_NS: ' gitops ',
+      VERIFY_STAGE_ARGOCD_APP: ' demo-stage ',
+      VERIFY_STAGE_NAMESPACE: ' demo-ns ',
+      VERIFY_STAGE_DEPLOY: ' demo-app, demo-realtime , demo-admin ',
+    });
+    expect(config).toEqual({
+      argocdNs: 'gitops',
+      argocdApp: 'demo-stage',
+      namespace: 'demo-ns',
+      deployments: ['demo-app', 'demo-realtime', 'demo-admin'],
+    });
+  });
+});
+
+describe('validateDeploymentParity', () => {
+  const sampleDeployments = ['app-web', 'app-realtime', 'app-admin'];
+
+  it('passes when all three deployments are ready with identical dev-<sha> tag', () => {
+    const result = validateDeploymentParity(
+      {
+        items: [
+          makeDeploy('app-web', 1, 1, 'ghcr.io/example/app:dev-2416417'),
+          makeDeploy('app-realtime', 2, 2, 'ghcr.io/example/app:dev-2416417'),
+          makeDeploy('app-admin', 1, 1, 'ghcr.io/example/app-admin:dev-2416417'),
+          makeDeploy('app-valkey', 1, 1, 'valkey/valkey:8-alpine'),
+        ],
+      },
+      { requiredDeployments: sampleDeployments },
+    );
     expect(result.ok).toBe(true);
     expect(result.tag).toBe('dev-2416417');
     expect(result.errors).toEqual([]);
   });
 
-  it('allows pixel-fishing-admin to have an independent dev-<sha> tag while requiring app/realtime parity', () => {
-    const adminIndependent = validateDeploymentParity({
-      items: [
-        makeDeploy('pixel-fishing', 1, 1, 'ghcr.io/abyss-works/pixel-fishing:dev-2416417'),
-        makeDeploy('pixel-fishing-realtime', 2, 2, 'ghcr.io/abyss-works/pixel-fishing:dev-2416417'),
-        makeDeploy('pixel-fishing-admin', 1, 1, 'ghcr.io/abyss-works/pixel-fishing-admin:dev-abcdef1'),
-      ],
-    });
+  it('allows admin deployment to have an independent dev-<sha> tag while requiring app/realtime parity', () => {
+    const adminIndependent = validateDeploymentParity(
+      {
+        items: [
+          makeDeploy('app-web', 1, 1, 'ghcr.io/example/app:dev-2416417'),
+          makeDeploy('app-realtime', 2, 2, 'ghcr.io/example/app:dev-2416417'),
+          makeDeploy('app-admin', 1, 1, 'ghcr.io/example/app-admin:dev-abcdef1'),
+        ],
+      },
+      { requiredDeployments: sampleDeployments },
+    );
     expect(adminIndependent.ok).toBe(true);
     expect(adminIndependent.tag).toBe('dev-2416417');
     expect(adminIndependent.adminTag).toBe('dev-abcdef1');
 
-    const appMismatch = validateDeploymentParity({
-      items: [
-        makeDeploy('pixel-fishing', 1, 1, 'ghcr.io/abyss-works/pixel-fishing:dev-2416417'),
-        makeDeploy('pixel-fishing-realtime', 2, 2, 'ghcr.io/abyss-works/pixel-fishing:dev-abcdef1'),
-        makeDeploy('pixel-fishing-admin', 1, 1, 'ghcr.io/abyss-works/pixel-fishing-admin:dev-2416417'),
-      ],
-    });
+    const appMismatch = validateDeploymentParity(
+      {
+        items: [
+          makeDeploy('app-web', 1, 1, 'ghcr.io/example/app:dev-2416417'),
+          makeDeploy('app-realtime', 2, 2, 'ghcr.io/example/app:dev-abcdef1'),
+          makeDeploy('app-admin', 1, 1, 'ghcr.io/example/app-admin:dev-2416417'),
+        ],
+      },
+      { requiredDeployments: sampleDeployments },
+    );
     expect(appMismatch.ok).toBe(false);
     expect(appMismatch.errors.some((e: string) => e.includes('mismatch'))).toBe(true);
   });
 
   it('fails when readyReplicas does not match replicas or deployment is missing', () => {
-    const unready = validateDeploymentParity({
-      items: [
-        makeDeploy('pixel-fishing', 1, 0, 'ghcr.io/abyss-works/pixel-fishing:dev-2416417'),
-        makeDeploy('pixel-fishing-realtime', 2, 2, 'ghcr.io/abyss-works/pixel-fishing:dev-2416417'),
-        makeDeploy('pixel-fishing-admin', 1, 1, 'ghcr.io/abyss-works/pixel-fishing-admin:dev-2416417'),
-      ],
-    });
+    const unready = validateDeploymentParity(
+      {
+        items: [
+          makeDeploy('app-web', 1, 0, 'ghcr.io/example/app:dev-2416417'),
+          makeDeploy('app-realtime', 2, 2, 'ghcr.io/example/app:dev-2416417'),
+          makeDeploy('app-admin', 1, 1, 'ghcr.io/example/app-admin:dev-2416417'),
+        ],
+      },
+      { requiredDeployments: sampleDeployments },
+    );
     expect(unready.ok).toBe(false);
     expect(unready.errors.some((e: string) => e.includes('readyReplicas'))).toBe(true);
 
-    const missing = validateDeploymentParity({
-      items: [
-        makeDeploy('pixel-fishing', 1, 1, 'ghcr.io/abyss-works/pixel-fishing:dev-2416417'),
-        makeDeploy('pixel-fishing-admin', 1, 1, 'ghcr.io/abyss-works/pixel-fishing-admin:dev-2416417'),
-      ],
-    });
+    const missing = validateDeploymentParity(
+      {
+        items: [
+          makeDeploy('app-web', 1, 1, 'ghcr.io/example/app:dev-2416417'),
+          makeDeploy('app-admin', 1, 1, 'ghcr.io/example/app-admin:dev-2416417'),
+        ],
+      },
+      { requiredDeployments: sampleDeployments },
+    );
     expect(missing.ok).toBe(false);
-    expect(missing.errors.some((e: string) => e.includes('pixel-fishing-realtime'))).toBe(true);
+    expect(missing.errors.some((e: string) => e.includes('app-realtime'))).toBe(true);
   });
 
   it('fails when image tag is not dev-<sha>', () => {
-    const result = validateDeploymentParity({
-      items: [
-        makeDeploy('pixel-fishing', 1, 1, 'ghcr.io/abyss-works/pixel-fishing:v0.21.0'),
-        makeDeploy('pixel-fishing-realtime', 2, 2, 'ghcr.io/abyss-works/pixel-fishing:v0.21.0'),
-        makeDeploy('pixel-fishing-admin', 1, 1, 'ghcr.io/abyss-works/pixel-fishing-admin:v0.21.0'),
-      ],
-    });
+    const result = validateDeploymentParity(
+      {
+        items: [
+          makeDeploy('app-web', 1, 1, 'ghcr.io/example/app:v0.21.0'),
+          makeDeploy('app-realtime', 2, 2, 'ghcr.io/example/app:v0.21.0'),
+          makeDeploy('app-admin', 1, 1, 'ghcr.io/example/app-admin:v0.21.0'),
+        ],
+      },
+      { requiredDeployments: sampleDeployments },
+    );
     expect(result.ok).toBe(false);
+  });
+
+  it('fails when no requiredDeployments are configured', () => {
+    const result = validateDeploymentParity({ items: [] }, { requiredDeployments: [] });
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((e: string) => e.includes('VERIFY_STAGE_DEPLOY'))).toBe(true);
   });
 });
 

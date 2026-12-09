@@ -459,7 +459,7 @@ const LEAK_PATTERNS = [
     re: new RegExp(['postgres', '(?:ql)?://[^:@\\s\'"`]+:[^@\\s\'"`]+@'].join(''), 'g'),
   },
   { label: 'entry-id', re: /(?<![\w.-])\d+\.\d+\.\d+-\d{2,}(?![\w-])/g },
-  { label: 'internal-diff', re: /이전 .* 이후/g },
+  { label: 'internal-diff', re: /이전 [^,\n]+,\s*이후 /g },
   { label: 'internal-symbol', re: /\b(?:FIRST_CATCH_SPOT_CAPS|W_rem)\b/g },
   { label: 'sql-lock', re: /\bFOR UPDATE\b/g },
   { label: 'migration-path', re: /supabase\/migrations\//g },

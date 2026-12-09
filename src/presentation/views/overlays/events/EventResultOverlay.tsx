@@ -40,7 +40,7 @@ export function EventResultButton({
       <PixelIcon glyph="trophy" size={12} />
       <span>결과 확인</span>
       {!revealed && (
-        <span className="ml-0.5 inline-block size-[7px] bg-danger shrink-0" aria-hidden="true" data-mark="gold" />
+        <span className="ml-0.5 inline-block size-[7px] bg-danger shrink-0" aria-hidden="true" data-mark="danger" />
       )}
     </Button>
   );

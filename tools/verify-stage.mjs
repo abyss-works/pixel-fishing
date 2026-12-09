@@ -8,9 +8,25 @@ import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 
 const DEFAULT_STAGE_URL = 'https://pixel-fishing-preview.abyssworks.dev';
-const REQUIRED_DEPLOYMENTS = ['pixel-fishing', 'pixel-fishing-realtime', 'pixel-fishing-admin'];
-const APP_PARITY_DEPLOYMENTS = new Set(['pixel-fishing', 'pixel-fishing-realtime']);
 const DEV_TAG_RE = /^dev-[0-9a-f]{7,}$/;
+
+function parseDeployList(raw) {
+  if (typeof raw !== 'string') return [];
+  return raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+/** Resolves cluster verification targets from VERIFY_STAGE_* environment variables. */
+export function resolveK8sConfig(env = process.env) {
+  return {
+    argocdNs: env?.VERIFY_STAGE_ARGOCD_NS?.trim() || null,
+    argocdApp: env?.VERIFY_STAGE_ARGOCD_APP?.trim() || null,
+    namespace: env?.VERIFY_STAGE_NAMESPACE?.trim() || null,
+    deployments: parseDeployList(env?.VERIFY_STAGE_DEPLOY),
+  };
+}
 
 /** Validates ArgoCD Application sync and health state. */
 export function validateArgocdStatus(appJson) {
@@ -37,8 +53,21 @@ function extractImageTag(image) {
 }
 
 /** Validates that required staging deployments are ready and app/realtime share an identical dev-<sha> tag. */
-export function validateDeploymentParity(deployListJson) {
+export function validateDeploymentParity(deployListJson, options = {}) {
   const errors = [];
+  const requiredDeployments = Array.isArray(options?.requiredDeployments)
+    ? options.requiredDeployments
+    : parseDeployList(process.env.VERIFY_STAGE_DEPLOY);
+
+  if (requiredDeployments.length === 0) {
+    return {
+      ok: false,
+      tag: null,
+      adminTag: null,
+      errors: ['No deployments configured for parity check (set VERIFY_STAGE_DEPLOY)'],
+    };
+  }
+
   const items = Array.isArray(deployListJson?.items) ? deployListJson.items : [];
   const byName = new Map();
   for (const item of items) {
@@ -49,7 +78,7 @@ export function validateDeploymentParity(deployListJson) {
   const appTags = new Set();
   let adminTag = null;
 
-  for (const name of REQUIRED_DEPLOYMENTS) {
+  for (const name of requiredDeployments) {
     const deploy = byName.get(name);
     if (!deploy) {
       errors.push(`Deployment ${name} is missing`);
@@ -68,10 +97,10 @@ export function validateDeploymentParity(deployListJson) {
     const tag = extractImageTag(image);
     if (!tag || !DEV_TAG_RE.test(tag)) {
       errors.push(`Deployment ${name} has invalid dev image tag: ${String(image)}`);
-    } else if (APP_PARITY_DEPLOYMENTS.has(name)) {
-      appTags.add(tag);
-    } else if (name === 'pixel-fishing-admin') {
+    } else if (name.endsWith('-admin')) {
       adminTag = tag;
+    } else {
+      appTags.add(tag);
     }
   }
 
@@ -457,18 +486,43 @@ async function runAuthenticatedLiveChecks(baseUrl, cookie) {
   };
 }
 
-function runK8sChecks() {
-  const appRaw = execFileSync('kubectl', ['-n', 'argocd', 'get', 'app', 'pixel-fishing-stage', '-o', 'json'], {
-    encoding: 'utf8',
-    timeout: 15_000,
-  });
-  const argocdResult = validateArgocdStatus(JSON.parse(appRaw));
+export function runK8sChecks(env = process.env) {
+  const config = resolveK8sConfig(env);
 
-  const deployRaw = execFileSync('kubectl', ['-n', 'pixel-fishing-stage', 'get', 'deploy', '-o', 'json'], {
-    encoding: 'utf8',
-    timeout: 15_000,
-  });
-  const deployResult = validateDeploymentParity(JSON.parse(deployRaw));
+  let argocdResult;
+  if (config.argocdNs && config.argocdApp) {
+    const appRaw = execFileSync('kubectl', ['-n', config.argocdNs, 'get', 'app', config.argocdApp, '-o', 'json'], {
+      encoding: 'utf8',
+      timeout: 15_000,
+    });
+    argocdResult = { ...validateArgocdStatus(JSON.parse(appRaw)), skipped: false };
+  } else {
+    argocdResult = {
+      ok: false,
+      skipped: false,
+      errors: ['VERIFY_STAGE_ARGOCD_NS and VERIFY_STAGE_ARGOCD_APP must be set when running --check-k8s'],
+    };
+  }
+
+  let deployResult;
+  if (config.namespace && config.deployments.length > 0) {
+    const deployRaw = execFileSync('kubectl', ['-n', config.namespace, 'get', 'deploy', '-o', 'json'], {
+      encoding: 'utf8',
+      timeout: 15_000,
+    });
+    deployResult = {
+      ...validateDeploymentParity(JSON.parse(deployRaw), { requiredDeployments: config.deployments }),
+      skipped: false,
+    };
+  } else {
+    deployResult = {
+      ok: false,
+      skipped: false,
+      tag: null,
+      adminTag: null,
+      errors: ['VERIFY_STAGE_NAMESPACE and VERIFY_STAGE_DEPLOY must be set when running --check-k8s'],
+    };
+  }
 
   return { argocdResult, deployResult };
 }
@@ -499,8 +553,15 @@ async function main() {
     const { argocdResult, deployResult } = runK8sChecks();
     if (!argocdResult.ok) failures.push(...argocdResult.errors);
     if (!deployResult.ok) failures.push(...deployResult.errors);
-    if (argocdResult.ok && deployResult.ok) {
-      console.log(`K8s OK: ArgoCD Synced/Healthy, deployments ready (${deployResult.tag})`);
+    if (argocdResult.skipped && deployResult.skipped) {
+      console.log(
+        'K8s skipped: set VERIFY_STAGE_ARGOCD_NS/VERIFY_STAGE_ARGOCD_APP or VERIFY_STAGE_NAMESPACE/VERIFY_STAGE_DEPLOY',
+      );
+    } else if (argocdResult.ok && deployResult.ok) {
+      const parts = [];
+      if (!argocdResult.skipped) parts.push('ArgoCD Synced/Healthy');
+      if (!deployResult.skipped) parts.push(`deployments ready (${deployResult.tag})`);
+      console.log(`K8s OK: ${parts.join(', ')}`);
     }
   }
 

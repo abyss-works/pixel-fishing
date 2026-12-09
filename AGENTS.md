@@ -59,7 +59,7 @@ Additional targeted checks:
    - Do not call `window.alert`, `window.confirm`, or `window.prompt`; use the shared dialog system.
    - Do not add direct `overflow-auto`/`overflow-scroll` styles in screens; use shared scroll containers.
    - Do not weaken guard tests or add unauthorized allowlist exceptions.
-   - Routine feature/UI PRs (`green`/`yellow` and pure UI guard tests such as `uiGuard.test.ts` / `motionGuard.test.ts`) rely on PR CI `gate` plus a single review pass; Tier 2 dual-model review is reserved for high-risk `red` zone changes (auth, DB, k8s, CI/policy, anti-cheat, `main` releases).
+   - Routine feature/UI PRs (`green`/`yellow` and pure UI guard tests such as `uiGuard.test.ts` / `motionGuard.test.ts`) rely on PR CI `gate` plus a single review pass; Tier 2 dual-model review is reserved for high-risk `red` zone changes (auth, DB, k8s, CI/policy, server integrity, `main` releases).
 4. **Migration & Generated File Immutability**:
    - Never modify, delete, or rename historical `supabase/migrations/*.sql` files already on `main`; always add a new numbered migration.
    - Never manually edit generated release files (`CHANGELOG.md`, `src/game/content/patchnotes.ts`) outside release, hotfix, or version-bump PRs.

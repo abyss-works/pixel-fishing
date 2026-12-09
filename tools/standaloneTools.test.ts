@@ -175,7 +175,11 @@ describe('release-precheck.mjs', () => {
         {
           rootDir: dir,
           git: null,
-          env: { DEPLOY_SSH_HOST: '-oProxyCommand=id' },
+          env: {
+            DEPLOY_SSH_HOST: '-oProxyCommand=id',
+            DEPLOY_K8S_NAMESPACE: 'prod-ns',
+            DEPLOY_K8S_SECRET: 'app-secret',
+          },
           execFn: () => {
             sshCalled = true;
             return '';
@@ -203,7 +207,11 @@ describe('release-precheck.mjs', () => {
         {
           rootDir: dir,
           git: null,
-          env: { DEPLOY_SSH_HOST: 'deploy@prod-host.internal' },
+          env: {
+            DEPLOY_SSH_HOST: 'deploy@prod-host.internal',
+            DEPLOY_K8S_NAMESPACE: 'prod-ns',
+            DEPLOY_K8S_SECRET: 'app-secret',
+          },
           execFn: (_cmd: string, args: string[]) => {
             capturedArgs = args;
             return 'SENTRY_DSN\nBETTER_AUTH_SECRET\n';
@@ -217,6 +225,31 @@ describe('release-precheck.mjs', () => {
       expect(capturedArgs.indexOf('--')).toBeLessThan(
         capturedArgs.indexOf('deploy@prod-host.internal'),
       );
+      expect(capturedArgs.join(' ')).toContain('-n prod-ns get secret app-secret');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('requires DEPLOY_K8S_NAMESPACE and DEPLOY_K8S_SECRET for remote checks', async () => {
+    const dir = makeTempReleaseWorkspace();
+    try {
+      let stderr = '';
+      const code = await runReleasePrecheck(
+        { staticOnly: false },
+        {
+          rootDir: dir,
+          git: null,
+          env: { DEPLOY_SSH_HOST: 'deploy@prod-host.internal' },
+          execFn: () => '',
+          out: () => {},
+          err: (s: string) => {
+            stderr += s;
+          },
+        },
+      );
+      expect(code).toBe(1);
+      expect(stderr).toContain('DEPLOY_K8S_NAMESPACE');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -29,7 +29,7 @@ export default function ArrowButton({ dir, tone = 'plain', full, className, ...p
         TONE[tone], full && 'w-full', className)}
       {...props}
     >
-      <PixelIcon glyph="caretRight" size={10} className={dir < 0 ? 'rotate-180' : undefined} />
+      <PixelIcon glyph="caretRight" size={12} className={dir < 0 ? 'rotate-180' : undefined} />
     </button>
   );
 }

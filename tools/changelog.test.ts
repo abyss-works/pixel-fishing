@@ -138,7 +138,7 @@ describe('findLeaks (dynamically assembled boundary patterns)', () => {
       ['path ', 'C:', '\\', 'Users', '\\', 'tester', '\\', 'work'].join(''),
       ['token ', 'ghp', '_abcdefghij123456'].join(''),
       '항목 0.22.7-01 노출',
-      '이전 10에서 이후 20으로 변경',
+      '이전 10, 이후 20으로 변경',
       'FIRST_CATCH_SPOT_CAPS 상한',
       'SELECT ... FOR UPDATE 잠금',
       '가중치 W_rem 보정',
@@ -154,8 +154,9 @@ describe('findLeaks (dynamically assembled boundary patterns)', () => {
     expect(joined).toContain('migration-path');
   });
 
-  it('passes clean player-facing markdown', () => {
-    const clean = '## [0.22.7] - 2026-12-09\n\n### 기능\n\n- 새로운 이벤트 결과 확인이 생겼어요.\n';
+  it('passes clean player-facing markdown without internal-diff false positives', () => {
+    const clean =
+      '## [0.22.7] - 2026-12-09\n\n### 기능\n\n- 새로운 이벤트 결과 확인이 생겼어요.\n- 이전 화면보다 이후 안내가 더 보기 편해졌어요.\n';
     expect(findLeaks('test-output', clean)).toEqual([]);
   });
 });

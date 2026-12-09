@@ -58,7 +58,7 @@
 ## 따르는 원칙 문서와 명세
 
 - `DESIGN.md`, `UI-UX.md`, `SPRITES.md`(스프라이트 표현), `LORE.md`(화면 문구의 게임 용어)
-- `ui-system.md`, `mobile.md`, `settings.md`, `devtools.md`, `writing-voice.md`
+- `ui-system.md`, `mobile.md`, `settings.md`, `writing-voice.md`
 
 ## 검증
 

@@ -47,6 +47,7 @@ export default function WhatsNewModal({ game, ready }: {
   if (!w.open || !w.step) return null;
   const last = w.index === w.steps.length - 1;
   const nextStep = w.steps[w.index + 1];
+  const multiStep = w.steps.length > 1;
 
   return (
     <Modal layer="stage" md height={520} mobileFixed onClose={w.close}>
@@ -54,14 +55,14 @@ export default function WhatsNewModal({ game, ready }: {
         title={STEP_TITLE[w.step]}
         onClose={w.close}
         fixed
-        confirm={(
+        confirm={multiStep ? (
           <ButtonRow>
             {w.index > 0 && <Button variant="ghost" onClick={w.back}>이전</Button>}
             <Button variant="primary" onClick={w.next}>
               {last ? (w.step === 'settings' ? '완료' : '확인') : `다음: ${STEP_TITLE[nextStep]} 고르기`}
             </Button>
           </ButtonRow>
-        )}
+        ) : undefined}
       >
         <div className={cx('flex flex-col flex-1 min-h-0', SCROLL_Y)}>
           <StepTrail steps={w.steps} index={w.index} />

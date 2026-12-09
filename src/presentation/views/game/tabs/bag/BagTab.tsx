@@ -429,7 +429,7 @@ export default function BagTab({ game, accountState = 'account', sellBonus, bagB
                            role="button"
                            aria-expanded={expanded}
                            aria-label={`${name} 개체 ${expanded ? '접기' : '펼치기'}`}>
-                        <PixelIcon glyph={expanded ? 'caretDown' : 'caretRight'} size={10}
+                        <PixelIcon glyph={expanded ? 'caretDown' : 'caretRight'} size={12}
                                    className="text-text-dim" />
                         <FishSprite fish={fish} preset="thumb" form={form} />
                         <span className="truncate">

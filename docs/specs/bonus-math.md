@@ -1,6 +1,6 @@
 # 보너스·증폭·운세·비약 연산 명세
 
-상위: `BALANCE.md` · `game.md` · 관련: `achievements.md` · `fortune.md` · `cooking.md` · `guild.md` · `bounty-hunting.md` · `balance-metrics.md`
+상위: `BALANCE.md` · `game.md` · 관련: `achievements.md` · `fortune.md` · `cooking.md` · `guild.md` · `bounty-hunting.md`
 
 범위: 퍼센트 보너스의 합연산과 곱연산 경계, `증폭`·`운세`(`행운`)·`비약` 독립 곱연산 시스템의 정의, 대상별 보너스 출처 매트릭스.
 
