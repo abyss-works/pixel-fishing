@@ -48,12 +48,18 @@ Additional targeted checks:
 2. **Stateless Server Invariant**:
    - Production backend runs across multiple replicas. Never introduce new module-level mutable `Map`/`Set`/`let` caches or in-memory `createRateLimiter` instances in `api/`. Use PostgreSQL or Redis/Valkey for shared state.
    - Enforced by `api/_server/statelessGuard.test.ts`.
-3. **UI Guard Invariants**:
+3. **UI Guard & Anti-Slop 4-Point Priority Gate**:
    - All screens under `src/presentation/views/` and `src/presentation/layouts/` must compose shared primitives from `src/presentation/ui/` (`src/presentation/ui/uiGuard.test.ts`).
+   - Apply the **UI Anti-Slop 4-Point Priority Gate** on every UI design, mockup, and implementation:
+     1. **Visual First**: Express results, rankings, lock states, and progress through visual structure (podium, icons, color, layout, disabled surfaces) rather than prose or `<Note>` boxes.
+     2. **Readable Typography & Hierarchy**: Ban new `<= 11px` sizes (`text-2xs`, arbitrary `9px`/`10px`/`11px`) and enforce distinct separation **Modal Title > Section Title > Subheading > Body**.
+     3. **Information Restraint**: Ban info-dumps; restrict `<Note>` strictly to the 3 allowed exceptions (1-line irreversible warning above confirm, 1-line empty-list next action, 1-line external/admin delivery notice).
+     4. **Strict UI Depth Hierarchy**: Child popups complete only their parent's single task and return directly to their parent via top-right `X`; forbid cross-sibling teleport buttons, parent-skipping jump buttons, and redundant bottom close/detail buttons.
    - Do not use raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<label>`, `<table>`, or `<h1>`-`<h6>` directly in screens.
    - Do not call `window.alert`, `window.confirm`, or `window.prompt`; use the shared dialog system.
    - Do not add direct `overflow-auto`/`overflow-scroll` styles in screens; use shared scroll containers.
    - Do not weaken guard tests or add unauthorized allowlist exceptions.
+   - Routine feature/UI PRs (`green`/`yellow` and pure UI guard tests such as `uiGuard.test.ts` / `motionGuard.test.ts`) rely on PR CI `gate` plus a single review pass; Tier 2 dual-model review is reserved for high-risk `red` zone changes (auth, DB, k8s, CI/policy, anti-cheat, `main` releases).
 4. **Migration & Generated File Immutability**:
    - Never modify, delete, or rename historical `supabase/migrations/*.sql` files already on `main`; always add a new numbered migration.
    - Never manually edit generated release files (`CHANGELOG.md`, `src/game/content/patchnotes.ts`) outside release, hotfix, or version-bump PRs.

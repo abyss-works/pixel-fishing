@@ -44,12 +44,11 @@ function blankPreserveLines(src, re) {
   return src.replace(re, (match) => match.replace(/[^\n]/g, ' '));
 }
 
-function blankDefectSampleElements(src) {
-  const openRe =
-    /<([a-zA-Z][\w-]*)(?=\s)([^>]*\sdata-defect-sample(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?(?=[\s>/])[^>]*)>/gi;
+function blankMatchingElements(src, openRe) {
   let out = '';
   let cursor = 0;
   let match;
+  openRe.lastIndex = 0;
   while ((match = openRe.exec(src)) !== null) {
     if (match.index < cursor) continue;
     out += src.slice(cursor, match.index);
@@ -81,6 +80,53 @@ function blankDefectSampleElements(src) {
   }
   out += src.slice(cursor);
   return out;
+}
+
+function blankDefectSampleElements(src) {
+  const openRe =
+    /<([a-zA-Z][\w-]*)(?=\s)([^>]*\sdata-defect-sample(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?(?=[\s>/])[^>]*)>/gi;
+  return blankMatchingElements(src, openRe);
+}
+
+function blankBeforeSampleElements(src) {
+  const openRe =
+    /<([a-zA-Z][\w-]*)(?=\s)([^>]*\bclass\s*=\s*(?:"[^"]*\bis-before\b[^"]*"|'[^']*\bis-before\b[^']*')[^>]*)>/gi;
+  return blankMatchingElements(src, openRe);
+}
+
+function checkSlopSub11Px(src, relPath, violations) {
+  const noComments = blankPreserveLines(src, /<!--[\s\S]*?-->/g);
+  const styleRe = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+  let styleMatch;
+  while ((styleMatch = styleRe.exec(noComments)) !== null) {
+    const css = blankPreserveLines(styleMatch[1], /\/\*[\s\S]*?\*\//g);
+    const baseOffset = styleMatch.index + styleMatch[0].indexOf(styleMatch[1]);
+    const fontRe = /font-size\s*:\s*(?:[1-9]|10)px\b/gi;
+    let fontMatch;
+    while ((fontMatch = fontRe.exec(css)) !== null) {
+      const line = lineOf(noComments, baseOffset + fontMatch.index);
+      violations.push(
+        `${relPath}:${line}: [slop-sub-11px] 10px 이하 미세 글자 크기('${fontMatch[0]}') 사용 금지`,
+      );
+    }
+  }
+}
+
+function checkSlopNoteDump(zone12NoScriptDetails, src, relPath, violations) {
+  const activeZone = blankBeforeSampleElements(blankDefectSampleElements(zone12NoScriptDetails));
+  const noteTagRe =
+    /<([a-zA-Z][\w-]*)(?=\s)(?=[^>]*?(?:\bdata-role\s*=\s*(?:"note"|'note'|note(?=[\s>/]))|\bclass\s*=\s*(?:"[^"]*\bpf-note\b[^"]*"|'[^']*\bpf-note\b[^']*')))[^>]*>/gi;
+  const hits = [];
+  let m;
+  while ((m = noteTagRe.exec(activeZone)) !== null) {
+    hits.push(m.index);
+  }
+  if (hits.length > 2) {
+    const line = lineOf(src, hits[2]);
+    violations.push(
+      `${relPath}:${line}: [slop-note-dump] 2구역 본문에 Note 상자 ${hits.length}개 과다 사용(최대 2개 허용, 시각 우선 원칙 위반)`,
+    );
+  }
 }
 
 function lineOf(src, index) {
@@ -185,6 +231,7 @@ export function auditHtmlSource(src, relPath) {
   }
 
   checkDottedMisuse(src, relPath, violations);
+  checkSlopSub11Px(src, relPath, violations);
 
   const noStyle = blankPreserveLines(noHtmlComments, /<style\b[^>]*>[\s\S]*?<\/style>/gi);
   for (const m of noStyle.matchAll(EMOJI_OR_SYMBOL)) {
@@ -198,6 +245,7 @@ export function auditHtmlSource(src, relPath) {
     blankPreserveLines(noStyle, /<script\b[^>]*>[\s\S]*?<\/script>/gi),
     /<details\b[^>]*>[\s\S]*?<\/details>/gi,
   );
+  checkSlopNoteDump(zone12NoScriptDetails, src, relPath, violations);
   const zone12 = blankPreserveLines(zone12NoScriptDetails, /<[^>]+>/g);
 
   for (const rule of [...DOMAIN_FORBIDDEN, ...DEV_IDENTIFIERS]) {

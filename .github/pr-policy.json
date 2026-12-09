@@ -90,6 +90,9 @@
     "tools/worktree-open.mjs",
     "tools/pr-gate.mjs",
     "tools/release-precheck.mjs",
+    "tools/ui-fast-guard.mjs",
+    "tools/ui-slop-scanner.mjs",
+    "tools/ui-slop-baseline.json",
     "changelog/**",
     ".oxlintrc.json",
     "src/version.ts",
@@ -100,9 +103,7 @@
     "src/platform/api/boundary.test.ts",
     "api/_data/boundary.test.ts",
     "api/_server/statelessGuard.test.ts",
-    "src/presentation/ui/uiGuard.test.ts",
     "src/presentation/ui/guestLockGuard.test.ts",
-    "src/presentation/ui/motionGuard.test.ts",
     "api/_server/k8sManifests.test.ts",
     "src/version.test.ts",
     "src/game/rules/actionSchema.test.ts",
@@ -115,6 +116,10 @@
     "tools/ci/governanceCheck.test.ts",
     "tools/changelog.test.ts",
     "tools/standaloneTools.test.ts"
+  ],
+  "uiGuardTestFiles": [
+    "src/presentation/ui/uiGuard.test.ts",
+    "src/presentation/ui/motionGuard.test.ts"
   ],
   "generatedFiles": [
     "src/game/content/patchnotes.ts",

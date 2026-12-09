@@ -28,7 +28,7 @@ description: pixel-fishing 저장소에서 기능 추가, 버그 수정, 리팩�
 - 로직 계층(`src/game/`, `src/features/*/model`, `src/features/*/service`, `src/platform/`, `api/`, `tools/`)은 실패하는 테스트(`RED`)를 먼저 작성한 뒤 최소 구현으로 `GREEN`을 확인한다. 버그 수정은 재현 테스트부터 시작한다.
 - 공통 피처 플래그 없이 배포하므로 로직·도메인·API 변경은 6축 회귀 테스트(정상 흐름, 경계·만료 조건, 오류 복구·재시도, 권한·게스트 거부, 동시성·낙관 락, 실규모 최악 입력 성능)를 함께 갖춘다.
 - 표현 계층 jsdom CSS 클래스 단언(`toHaveClass` 등)과 DB 액션 대형 `toMatchSnapshot()`을 추가하지 않는다.
-- UI 구조 변경은 `docs/workflows/ui.md`와 `.agents/skills/pf-ui/SKILL.md`를 따른다.
+- UI 구조 변경은 `docs/workflows/ui.md`와 `.agents/skills/pf-ui/SKILL.md`의 **UI 슬롭 방지 4대 우선 점검 게이트**(시각 우선 / 글자 크기·위계 / 정보 절제 / 엄격한 계층)를 따른다.
 - 서버와 공유하는 `src/game/rules/`, `src/game/content/` 및 `api/`의 상대 import는 Node 순수 ESM 규칙에 따라 `.js` 확장자를 유지한다.
 
 ## 3. 커밋과 로컬 검증
@@ -50,6 +50,8 @@ description: pixel-fishing 저장소에서 기능 추가, 버그 수정, 리팩�
 ## 4. PR 병합과 워크트리 정리
 
 1. 작업 브랜치를 원격에 푸시하고 `dev` 대상 PR을 연다(`.github/PULL_REQUEST_TEMPLATE/` 중 성격에 맞는 템플릿 선택).
-2. PR CI(`gate`)와 로컬 차분 교차 검수(`node tools/pr-gate.mjs <PR번호> --impl-model <모델>`)를 통과시킨다.
+2. PR CI(`gate`)와 위험도에 맞는 차분 검수(`node tools/pr-gate.mjs <PR번호> --impl-model <모델>`)를 통과시킨다.
+   - 일반 기능·UI PR(`green`/`yellow` 및 `uiGuard.test.ts`·`motionGuard.test.ts` 같은 순수 UI 가드 테스트 변경)은 PR CI `gate`와 단일 검수로 처리하며 Tier 2 이중 모델 외부 검수로 격상하지 않는다.
+   - Tier 2 이중 모델 검수는 고위험 `red` 영역(인증·계정, DB·마이그레이션, k8s, CI/정책, 안티치트, `main` 릴리즈) 변경에만 적용한다.
 3. 병합 후 `dev` `stage-tag` CI 통과와 프리뷰 반영(`pnpm run verify:stage`)을 확인한다.
 4. 병합과 확인이 끝나면 워크트리의 `node_modules` 링크를 해제한 뒤 로컬 워크트리와 브랜치를 삭제한다.

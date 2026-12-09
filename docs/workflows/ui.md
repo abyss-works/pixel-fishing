@@ -11,6 +11,15 @@ Standard workflow for designing, reviewing, implementing, and guarding UI screen
 
 When generic web design defaults conflict with `DESIGN.md` or `UI-UX.md`, the repository principles take precedence.
 
+### UI Anti-Slop 4-Point Priority Gate
+
+Every mockup, screen redesign, and UI PR must pass these four checks first:
+
+1. **Visual First**: Communicate results, rankings, lock states, and progress through visual structure (podium/pedestal, icon, color, position, disabled surface) instead of prose or `<Note>` boxes.
+2. **Readable Typography & Hierarchy**: Do not add new `<= 11px` sizes (`text-2xs`, arbitrary `9px`/`10px`/`11px`). Keep clear visual separation: **Modal Title > Section Title > Subheading > Body**.
+3. **Information Restraint**: Avoid info-dumps; restrict `<Note>` strictly to the three allowed exceptions (1-line irreversible warning above confirm, 1-line empty-list next action, 1-line external/admin delivery notice).
+4. **Strict UI Depth Hierarchy**: Child popups complete only their parent's single task and return directly to their parent via top-right `X`; forbid cross-sibling teleport buttons, parent-skipping jump buttons, and redundant bottom close/detail buttons.
+
 ## 2. Local HTML Mockup Review (`.local/mockups/`)
 
 Before implementing structural screen changes (new modals, layout shifts, moving/adding buttons, collapsing information into tooltips), create a standalone local HTML mockup under `.local/mockups/` (gitignored):
@@ -57,4 +66,6 @@ Before requesting review on UI changes:
 - [ ] `pnpm run guard:ui` passed with 0 errors.
 - [ ] `pnpm run layout:check:fixture` passed without overflow or horizontal scroll.
 - [ ] `uiGuard.test.ts`, `guestLockGuard.test.ts`, and `motionGuard.test.ts` pass without weakening allowlists.
+- [ ] UI Anti-Slop 4-Point Priority Gate verified (Visual First, Readable Typography & Hierarchy, Information Restraint, Strict UI Depth Hierarchy).
+- [ ] Routine UI PRs (`green`/`yellow` and pure UI guard tests) verified via PR CI `gate` + single review pass (Tier 2 dual-model review reserved for `red` zone changes).
 - [ ] Screen verified across empty, loading, populated, locked, max-level, and high-digit/mobile (`360px`) states with zero console errors and zero unexpected `4xx`/`5xx` responses.

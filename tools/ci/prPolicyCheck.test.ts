@@ -50,8 +50,11 @@ describe('classifyPath', () => {
   it('prioritizes redGlobs and guardTestFiles over greenGlobs and yellowGlobs', () => {
     expect(classifyPath('src/presentation/views/admin/Dashboard.tsx', policy)).toBe('red');
     expect(classifyPath('src/presentation/views/devtools/Panel.tsx', policy)).toBe('red');
-    expect(classifyPath('src/presentation/ui/uiGuard.test.ts', policy)).toBe('red');
+    expect(classifyPath('src/presentation/ui/guestLockGuard.test.ts', policy)).toBe('red');
     expect(classifyPath('tools/sprite-draft/spriteRules.test.ts', policy)).toBe('red');
+    expect(classifyPath('tools/ui-fast-guard.mjs', policy)).toBe('red');
+    expect(classifyPath('tools/ui-slop-scanner.mjs', policy)).toBe('red');
+    expect(classifyPath('tools/ui-slop-baseline.json', policy)).toBe('red');
     expect(classifyPath('src/game/rules/integrity.ts', policy)).toBe('red');
     expect(classifyPath('api/account.ts', policy)).toBe('red');
     expect(classifyPath('src/features/account/login.ts', policy)).toBe('red');
@@ -84,9 +87,15 @@ describe('classifyPath', () => {
     expect(classifyPath('.codex/config.toml', policy)).toBe('red');
   });
 
-  it('classifies green paths including display/sound features and normal views', () => {
+  it('classifies green paths including display/sound features, normal views, and uiGuardTestFiles', () => {
     expect(classifyPath('src/presentation/views/game/Hud.tsx', policy)).toBe('green');
     expect(classifyPath('src/presentation/ui/Button.tsx', policy)).toBe('green');
+    expect(classifyPath('src/presentation/ui/uiGuard.test.ts', policy)).toBe('green');
+    expect(classifyPath('src/presentation/ui/motionGuard.test.ts', policy)).toBe('green');
+    expect(policy.uiGuardTestFiles).toEqual([
+      'src/presentation/ui/uiGuard.test.ts',
+      'src/presentation/ui/motionGuard.test.ts',
+    ]);
     expect(classifyPath('src/features/display/theme.ts', policy)).toBe('green');
     expect(classifyPath('src/features/sound/sfx.ts', policy)).toBe('green');
     expect(classifyPath('tools/sprite-draft/fish.ts', policy)).toBe('green');
@@ -185,12 +194,12 @@ describe('evaluatePrPolicy', () => {
         authorAssociation: 'NONE',
         isFork: true,
         labels: ['allow-yellow', 'allow-large-pr'],
-        fileStatuses: [{ status: 'M', path: 'src/presentation/ui/uiGuard.test.ts' }],
+        fileStatuses: [{ status: 'M', path: 'src/presentation/ui/guestLockGuard.test.ts' }],
       }),
       policy,
     );
     expect(guardResult.ok).toBe(false);
-    expect(guardResult.errors.some((e: string) => e.includes('uiGuard.test.ts'))).toBe(true);
+    expect(guardResult.errors.some((e: string) => e.includes('guestLockGuard.test.ts'))).toBe(true);
 
     const renameBypassResult = evaluatePrPolicy(
       makeInput({

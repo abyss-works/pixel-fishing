@@ -1,0 +1,687 @@
+{
+  "src/presentation/ui/Badge.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/ChoiceCard.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/CountBadge.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/Field.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 2
+  },
+  "src/presentation/ui/KpiTile.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/ListRow.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/MenuCard.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/MenuList.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/Note.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/NoteTag.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/NoticeMarkdown.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/ProgressMeter.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/RankList.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/RewardChip.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/SubTabs.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/SubTabsGrid.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/TabBar.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/Tip.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/ToggleChip.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/hud/CatchCard.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/hud/MessageLog.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/ui/hud/MobileHudMenuButton.tsx": {
+    "sub12Arbitrary": 1,
+    "text2xs": 0,
+    "noteUsage": 0
+  },
+  "src/presentation/views/admin/UserIdentity.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/admin/access.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 7
+  },
+  "src/presentation/views/admin/charts.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/views/admin/layout.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 1
+  },
+  "src/presentation/views/admin/tabs/AntiAbuseTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 5,
+    "noteUsage": 4
+  },
+  "src/presentation/views/admin/tabs/BalanceDesignSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 3
+  },
+  "src/presentation/views/admin/tabs/BountyFunnelSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 1
+  },
+  "src/presentation/views/admin/tabs/ChangelogSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 2
+  },
+  "src/presentation/views/admin/tabs/ChatReportsSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 2
+  },
+  "src/presentation/views/admin/tabs/ClientMetricsSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 4,
+    "noteUsage": 2
+  },
+  "src/presentation/views/admin/tabs/ContentTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 1
+  },
+  "src/presentation/views/admin/tabs/CouponsTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 5
+  },
+  "src/presentation/views/admin/tabs/EconomyTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 3
+  },
+  "src/presentation/views/admin/tabs/EventsTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 10,
+    "noteUsage": 12
+  },
+  "src/presentation/views/admin/tabs/FishTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 6,
+    "noteUsage": 2
+  },
+  "src/presentation/views/admin/tabs/HttpMetricsSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 3
+  },
+  "src/presentation/views/admin/tabs/LettersTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 2
+  },
+  "src/presentation/views/admin/tabs/LiveTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 1
+  },
+  "src/presentation/views/admin/tabs/MailTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 4,
+    "noteUsage": 15
+  },
+  "src/presentation/views/admin/tabs/MetricsTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 3
+  },
+  "src/presentation/views/admin/tabs/NoticesTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 4
+  },
+  "src/presentation/views/admin/tabs/OnboardingFunnelSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 4
+  },
+  "src/presentation/views/admin/tabs/OpsTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 5
+  },
+  "src/presentation/views/admin/tabs/OverviewTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 2
+  },
+  "src/presentation/views/admin/tabs/ProgressionTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 10
+  },
+  "src/presentation/views/admin/tabs/ServerHealthSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 2
+  },
+  "src/presentation/views/admin/tabs/UserDetail.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 6
+  },
+  "src/presentation/views/admin/tabs/UsersTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 3
+  },
+  "src/presentation/views/admin/tabs/content/AchievementCatalogSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/admin/tabs/content/BoatCatalogSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 1
+  },
+  "src/presentation/views/admin/tabs/content/CookingCatalogSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 1
+  },
+  "src/presentation/views/admin/tabs/content/FishCatalogSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 4,
+    "noteUsage": 0
+  },
+  "src/presentation/views/admin/tabs/content/NamedCatalogSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/admin/tabs/content/WardrobeCatalogSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 4,
+    "noteUsage": 0
+  },
+  "src/presentation/views/admin/tabs/content/ZoneCatalogSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/devtools/DevSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/views/devtools/DevTools.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/devtools/EnvBadge.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/devtools/MiniQaBar.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/devtools/SnapshotPanel.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/views/devtools/TabBountyRelic.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 2
+  },
+  "src/presentation/views/devtools/TabEventsSystem.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/devtools/TabFishingIdle.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 1
+  },
+  "src/presentation/views/devtools/TabGuildSocial.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 7,
+    "noteUsage": 0
+  },
+  "src/presentation/views/devtools/TabKitchenFortune.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 4,
+    "noteUsage": 1
+  },
+  "src/presentation/views/devtools/TabMoveStats.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 5,
+    "noteUsage": 1
+  },
+  "src/presentation/views/devtools/TabScenarios.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 2
+  },
+  "src/presentation/views/devtools/TabWardrobeAch.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 4,
+    "noteUsage": 1
+  },
+  "src/presentation/views/game/GameView.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/game/tabs/bag/ItemDetail.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 2
+  },
+  "src/presentation/views/game/tabs/bag/ItemSection.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 5,
+    "noteUsage": 2
+  },
+  "src/presentation/views/game/tabs/dex/DexDetail.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/game/tabs/dex/EventFishDetail.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/game/tabs/dex/NamedDetail.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/game/tabs/dex/SizeDistributionChart.tsx": {
+    "sub12Arbitrary": 4,
+    "text2xs": 0,
+    "noteUsage": 0
+  },
+  "src/presentation/views/game/tabs/help/VHelp.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 1
+  },
+  "src/presentation/views/game/tabs/region/VRegion.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 6,
+    "noteUsage": 0
+  },
+  "src/presentation/views/game/tabs/settings/SettingsTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/account/AccountModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 4
+  },
+  "src/presentation/views/overlays/account/ConsentModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 2
+  },
+  "src/presentation/views/overlays/account/MyInfoModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/account/RestrictedModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/achievements/AchievementCard.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 7,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/achievements/AchievementsModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/alerts/AlertPromptModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 2
+  },
+  "src/presentation/views/overlays/away/AwayReportModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/bounty/TraceCard.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/codes/CodeModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/effects/ActiveEffectsModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/events/EventLuckDetail.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 9,
+    "noteUsage": 4
+  },
+  "src/presentation/views/overlays/events/EventPullReveal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/events/EventResultStage.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/events/EventTourneyDetail.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 9,
+    "noteUsage": 5
+  },
+  "src/presentation/views/overlays/events/EventTrioDetail.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/events/MobileEventHudButton.tsx": {
+    "sub12Arbitrary": 1,
+    "text2xs": 0,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/events/eventParts.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 6,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/facility/BoatPanel.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 3
+  },
+  "src/presentation/views/overlays/facility/EnergyPanel.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 2
+  },
+  "src/presentation/views/overlays/facility/FishPickTable.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/facility/KitchenPanel.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/facility/PickTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/facility/RecipeTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/facility/RodPanel.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/facility/TransmuteTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/facility/facilityParts.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/fortune/FortuneCalendarModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 8,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/fortune/FortuneCollectionTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 4,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/fortune/fortuneParts.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/friends/FriendsModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/guild/GuildInviteDialog.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/guild/GuildInviteKeysModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 4,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/guild/GuildListView.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 7,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/guild/GuildLogbookTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/guild/GuildManageTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 4,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/guild/GuildMembersTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/guild/GuildSkillsTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 9,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/guild/NoGuild.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 4
+  },
+  "src/presentation/views/overlays/letter/LetterModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/live/ChatBar.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/live/NoticeModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/live/NoticeStack.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/live/PlayerInfo.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 16,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/live/PlayersModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/mailbox/GifticonAttachmentCard.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/mailbox/MailboxModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/patchnotes/PatchNotesModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/ranking/RankingModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/stats/BoatTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/stats/BonusTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 2,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/stats/RodTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 1
+  },
+  "src/presentation/views/overlays/stats/SummaryTab.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 3,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/wardrobe/WardrobePanel.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 8,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/whats-new/NewsStep.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  },
+  "src/presentation/views/overlays/whats-new/SettingsStep.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 0,
+    "noteUsage": 2
+  },
+  "src/presentation/views/overlays/whats-new/WhatsNewModal.tsx": {
+    "sub12Arbitrary": 0,
+    "text2xs": 1,
+    "noteUsage": 0
+  }
+}
