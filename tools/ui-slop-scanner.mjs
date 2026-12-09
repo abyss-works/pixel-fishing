@@ -8,7 +8,7 @@ export const DEFAULT_BASELINE_PATH = resolve(ROOT, 'tools/ui-slop-baseline.json'
 
 export const UI_SLOP_METRICS = ['sub12Arbitrary', 'text2xs', 'noteUsage'];
 
-const SUB12_ARBITRARY_RE = /\btext-\[(?:9|10|11)px\]/g;
+const SUB12_ARBITRARY_RE = /\btext-\[(?:[1-9]|10|11)(?:\.\d+)?px\]/g;
 const TEXT_2XS_RE = /\btext-2xs\b/g;
 const NOTE_TAG_RE = /<Note\b/g;
 const NOTE_ALLOW_RE = /(?:\/\/|\/\*)\s*ui-note-ok:\s*(?:irreversible|empty|payout)\b/;
@@ -259,7 +259,7 @@ const METRIC_META = {
   },
   noteUsage: {
     rule: 'slop-note-usage',
-    fix: '시각 구조로 전할 수 있는 내용에 <Note>를 쓰지 마세요. 허용 예외(비가역 경고·빈 목록·외부 지급)는 바로 위 줄 또는 같은 줄에 // ui-note-ok: irreversible|empty|payout 주석을 적으세요.',
+    fix: '시각 구조로 전할 수 있는 내용에 <Note>를 쓰지 마세요. 허용 예외(비가역 경고·빈 목록·외부 지급)는 바로 위 줄 또는 같은 줄에 // ui-note-ok: irreversible|empty|payout 또는 {/* ui-note-ok: irreversible|empty|payout */} 주석을 적으세요.',
   },
 };
 

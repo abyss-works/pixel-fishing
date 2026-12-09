@@ -401,6 +401,13 @@ describe('ui-fast-guard.mjs: structural UI slop ratchet', () => {
     );
     expect(sub12.some((v) => v.rule === 'slop-sub12-arbitrary')).toBe(true);
 
+    const sub12SmallAndDecimal = inspectSource(
+      testFile,
+      'export const A = () => <span className="text-[8px] text-[10.5px] text-[11.5px]">미세</span>;',
+      { slopBaseline: {} },
+    );
+    expect(sub12SmallAndDecimal.some((v) => v.rule === 'slop-sub12-arbitrary')).toBe(true);
+
     const unexemptNote = inspectSource(
       testFile,
       'export const A = () => <Note>장황한 설명문</Note>;',
@@ -462,33 +469,41 @@ describe('check-html-mockup.mjs', () => {
     }
   });
 
-  it('detects [slop-sub-11px] and [slop-note-dump] while ignoring .is-before, data-defect-sample, and <details>', () => {
+  it('detects [slop-sub-11px] (decimal + inline style) and [slop-note-dump] while ignoring .is-before, data-defect-sample, and <details>', () => {
     const sloppyHtml = [
       '<!doctype html>',
       '<html lang="ko"><head><style>',
       '.tiny { font-size: 10px; }',
+      '.decimal-tiny { font-size: 10.5px; }',
       '.ok { font-size: 12px; }',
       '</style></head><body><main>',
+      '<span style="font-size: 10px">인라인 초소형</span>',
       '<div class="pf-note">안내 1</div>',
       '<p data-role="note">안내 2</p>',
       '<div class="pf-note">안내 3</div>',
       '</main></body></html>',
     ].join('\n');
 
-    const violations = auditHtmlSource(sloppyHtml, 'sloppy.html').join('\n');
-    expect(violations).toContain('[slop-sub-11px]');
-    expect(violations).toContain('[slop-note-dump]');
+    const violations = auditHtmlSource(sloppyHtml, 'sloppy.html');
+    const joined = violations.join('\n');
+    expect(violations.filter((v) => v.includes('[slop-sub-11px]'))).toHaveLength(3);
+    expect(joined).toContain("font-size: 10px");
+    expect(joined).toContain("font-size: 10.5px");
+    expect(joined).toContain('인라인 스타일');
+    expect(joined).toContain('[slop-note-dump]');
 
     const cleanHtml = [
       '<!doctype html>',
       '<html lang="ko"><head><style>',
       '.ok { font-size: 12px; }',
+      '.is-before .legacy { font-size: 9px; }',
+      '[data-defect-sample] .legacy { font-size: 10.5px; }',
       '</style></head><body><main>',
       '<div class="pf-note">안내 1</div>',
       '<p data-role="note">안내 2</p>',
-      '<section class="preview is-before"><div class="pf-note">이전 결함 1</div><div class="pf-note">이전 결함 2</div></section>',
-      '<div data-defect-sample><p data-role="note">결함 예시</p></div>',
-      '<details><div class="pf-note">자체 점검 메모</div></details>',
+      '<section class="preview is-before"><span style="font-size: 9px">이전</span><div class="pf-note">이전 결함 1</div><div class="pf-note">이전 결함 2</div></section>',
+      '<div data-defect-sample><span style="font-size: 10px">결함</span><p data-role="note">결함 예시</p></div>',
+      '<details><span style="font-size: 9px">메모</span><div class="pf-note">자체 점검 메모</div></details>',
       '</main></body></html>',
     ].join('\n');
 

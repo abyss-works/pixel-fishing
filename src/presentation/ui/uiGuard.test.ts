@@ -2149,8 +2149,12 @@ describe('구조적 UI 슬롭 양방향 래칫 가드', () => {
     }
 
     for (const filePath of Object.keys(baseline)) {
-      if (!scannedByPath.has(filePath) && (baseline[filePath]?.[metric] ?? 0) > 0) {
-        stale.push(`${filePath}: 파일 없음 (${metric} baseline=${baseline[filePath][metric]})`);
+      const entry = baseline[filePath];
+      const total = (entry?.sub12Arbitrary ?? 0) + (entry?.text2xs ?? 0) + (entry?.noteUsage ?? 0);
+      if (!scannedByPath.has(filePath)) {
+        stale.push(`${filePath}: 파일 없음 (baseline에서 제거하세요)`);
+      } else if (total === 0) {
+        stale.push(`${filePath}: 3개 지표 합계가 0 (baseline에서 제거하세요)`);
       }
     }
 

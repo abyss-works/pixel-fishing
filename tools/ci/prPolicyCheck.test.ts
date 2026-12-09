@@ -201,6 +201,32 @@ describe('evaluatePrPolicy', () => {
     expect(guardResult.ok).toBe(false);
     expect(guardResult.errors.some((e: string) => e.includes('guestLockGuard.test.ts'))).toBe(true);
 
+    const uiGuardExternalResult = evaluatePrPolicy(
+      makeInput({
+        author: 'wsk0715',
+        authorAssociation: 'NONE',
+        isFork: true,
+        labels: ['allow-yellow', 'allow-large-pr'],
+        fileStatuses: [{ status: 'M', path: 'src/presentation/ui/uiGuard.test.ts' }],
+      }),
+      policy,
+    );
+    expect(uiGuardExternalResult.ok).toBe(false);
+    expect(uiGuardExternalResult.errors.some((e: string) => e.includes('uiGuard.test.ts'))).toBe(true);
+
+    const uiGuardInternalResult = evaluatePrPolicy(
+      makeInput({
+        fileStatuses: [
+          { status: 'M', path: 'src/presentation/ui/uiGuard.test.ts' },
+          { status: 'M', path: 'src/presentation/ui/motionGuard.test.ts' },
+        ],
+      }),
+      policy,
+    );
+    expect(uiGuardInternalResult.ok).toBe(true);
+    expect(uiGuardInternalResult.warnings).toEqual([]);
+    expect(uiGuardInternalResult.zones.red).toEqual([]);
+
     const renameBypassResult = evaluatePrPolicy(
       makeInput({
         author: 'wsk0715',

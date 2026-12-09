@@ -220,6 +220,7 @@ export function evaluatePrPolicy(input, policy) {
   const warnings = [];
   const labels = new Set(input.labels ?? []);
   const guardTestSet = new Set((policy.guardTestFiles ?? []).map(normalizePath));
+  const uiGuardTestSet = new Set((policy.uiGuardTestFiles ?? []).map(normalizePath));
   const generatedSet = new Set((policy.generatedFiles ?? []).map(normalizePath));
 
   const fileStatuses = (input.fileStatuses ?? []).map((entry) => ({
@@ -248,11 +249,13 @@ export function evaluatePrPolicy(input, policy) {
   const yellowFiles = [];
   const greenFiles = [];
   const guardFiles = [];
+  const uiGuardFiles = [];
 
   for (const filePath of touchedPaths) {
     const zone = classifyPath(filePath, policy);
     const isGuard = guardTestSet.has(filePath);
     if (isGuard) guardFiles.push(filePath);
+    if (uiGuardTestSet.has(filePath)) uiGuardFiles.push(filePath);
     if (zone === 'red') redFiles.push(filePath);
     else if (zone === 'yellow') yellowFiles.push(filePath);
     else greenFiles.push(filePath);
@@ -280,8 +283,8 @@ export function evaluatePrPolicy(input, policy) {
   }
 
   if (isExternal && isAllowlistedExternal) {
-    if (redFiles.length > 0 || guardFiles.length > 0) {
-      const restricted = [...new Set([...redFiles, ...guardFiles])];
+    if (redFiles.length > 0 || guardFiles.length > 0 || uiGuardFiles.length > 0) {
+      const restricted = [...new Set([...redFiles, ...guardFiles, ...uiGuardFiles])];
       errors.push(
         `External pull requests cannot modify Red-zone or guard test files: ${restricted.join(', ')}`,
       );
