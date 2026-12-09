@@ -240,7 +240,10 @@ describe('GuildModal', () => {
     render(<GuildModal gold={500_000} artifacts={{ artifacts: [] }} setToast={toast} onGoldChanged={vi.fn()} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: /관리.*1건/ }));
     expect(screen.getByText('ABCD2345')).toBeTruthy();
-    expect(screen.getByText('승인 가입이어도 초대 링크로 들어온 선원은 별도 승인 없이 바로 참가해요.')).toBeTruthy();
+    const approvalCell = screen.getByRole('radio', { name: /승인 가입/ });
+    fireEvent.mouseEnter(approvalCell.parentElement!);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('승인 가입이어도 초대 링크로 들어온 선원은 별도 승인 없이 바로 참가해요.');
+    fireEvent.mouseLeave(approvalCell.parentElement!);
     expect(screen.getByText('대기 중인 가입 신청').parentElement).toHaveTextContent('1건');
 
     // 관리 탭은 바깥 단일 세로 스크롤만 두고 가입 신청 표는 가로 스크롤만 허용한다(중첩 세로 스크롤 금지)

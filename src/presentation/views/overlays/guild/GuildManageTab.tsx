@@ -16,7 +16,6 @@ import { cx } from '../../../ui/cx';
 import EmptyState from '../../../ui/EmptyState';
 import { HOTKEY_TIER, useKeyScope } from '../../../ui/hotkeys';
 import Inset from '../../../ui/Inset';
-import Note from '../../../ui/Note';
 import SlotCell from '../../../ui/SlotCell';
 import TableBox from '../../../ui/TableBox';
 import DataTable from '../../../ui/DataTable';
@@ -125,11 +124,6 @@ export default function GuildManageTab({ guild, busy, run, dialogHost, setToast,
                       }} />
           ))}
         </div>
-        {guild.joinMode === 'approval' && (
-          <Note size="2xs" className="my-0 text-accent">
-            승인 가입이어도 초대 링크로 들어온 선원은 별도 승인 없이 바로 참가해요.
-          </Note>
-        )}
       </section>
 
       <section aria-label="권유 문구" className="flex flex-col gap-1.5 shrink-0">
@@ -273,11 +267,19 @@ function RenameDialog({ guildId, current, busy, run, setToast, onGoldChanged, on
 /** 가입 방식 한 칸 — 이름과 한 줄 설명. 고른 칸은 눌린 모양(오목한 베벨)과 골드 테두리다 */
 function ModeCell({ mode, on, disabled, onSelect }: { mode: GuildJoinMode; on: boolean; disabled: boolean; onSelect: () => void }) {
   const t = GUILD_JOIN_MODE_TEXT[mode];
-  return (
+  const cell = (
     <SlotCell role="radio" form={on ? 'pressed' : 'raised'} disabled={disabled} onSelect={onSelect}
-              className={cx('flex flex-col items-start gap-1 px-3 py-2 text-left', !on && 'bg-surface hover:bg-surface-2')}>
+              className={cx('flex flex-col items-start gap-1 px-3 py-2 text-left w-full', !on && 'bg-surface hover:bg-surface-2')}>
       <b className={cx('text-sm', on ? 'text-gold' : 'text-text')}>{t.name}</b>
       <span className="text-xs text-text-dim">{t.desc}</span>
     </SlotCell>
   );
+  if (mode === 'approval') {
+    return (
+      <Tip wraps text="승인 가입이어도 초대 링크로 들어온 선원은 별도 승인 없이 바로 참가해요." className="flex">
+        {cell}
+      </Tip>
+    );
+  }
+  return cell;
 }

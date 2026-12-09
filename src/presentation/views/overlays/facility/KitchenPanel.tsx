@@ -151,15 +151,14 @@ export default function KitchenPanel({ game, busy, act, setToast, onClose }: {
               />
             ))}
           </Inset>
-          <Note className="my-0">
-            {nextAfterCancel ? (
-              <>
+          {nextAfterCancel && (
+            <>
+              {/* ui-note-ok: irreversible */}
+              <Note className="my-0">
                 취소하면 대기 중인 <GradeName name={nextAfterCancel.title.name} grade={nextAfterCancel.title.grade} /> 조리가 바로 시작돼요.
-              </>
-            ) : (
-              '남은 수량에 든 기운은 100% 돌려받고, 이미 완성된 요리는 보관함에 남아요.'
-            )}
-          </Note>
+              </Note>
+            </>
+          )}
         </ConfirmDialog>
       )}
     </>

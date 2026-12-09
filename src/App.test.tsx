@@ -949,7 +949,6 @@ describe('R22: 도움말 탭', () => {
     expect(topics.every(d => !d.open)).toBe(true); // 기본 닫힘 — 열려 있으면 예전처럼 길어진다
     // 항상 보이는 건 시작 안내뿐
     expect(screen.getByText('처음이라면')).toBeInTheDocument();
-    expect(screen.getByText(/여기까지만 알아도 충분해요/)).toBeInTheDocument();
   });
 
   it('수치는 balance에서 읽어 자동으로 맞는다 — 손으로 적으면 밸런스 바꿀 때 갈라진다', () => {

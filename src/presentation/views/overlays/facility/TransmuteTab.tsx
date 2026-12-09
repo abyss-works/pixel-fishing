@@ -121,6 +121,7 @@ export default function TransmuteTab({ game, busy, act, setToast }: {
       </div>
 
       <Inset tone="deep" className="px-3 py-2 shrink-0">
+        {/* ui-note-ok: irreversible */}
         <Note size="xs" className="my-0">{TRANSMUTE_NOTICE}</Note>
       </Inset>
     </div>

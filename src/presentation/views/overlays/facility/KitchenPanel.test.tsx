@@ -360,7 +360,7 @@ describe('기운 변환 탭', () => {
     );
     fireEvent.click(tab('기운 변환'));
 
-    expect(screen.getByText(/하위 생명의 기운 10개를 한 단계 위 생명의 기운 1개로 바꿔요/)).toBeInTheDocument();
+    expect(screen.getByText('상위 기운을 하위로 되돌릴 수는 없어요.')).toBeInTheDocument();
     const cards = screen.getAllByRole('region');
     expect(cards).toHaveLength(3);
 

@@ -54,17 +54,13 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('사용 중')).toBeInTheDocument();
     expect(within(dialog).getByText('남음 6시간 12분')).toBeInTheDocument();
     expect(within(dialog).getByText(recipeById('cook-lunch-named')!.description)).toBeInTheDocument();
-    expect(within(dialog).getByText('방치로 낚을 때만 효과가 있어요.')).toBeInTheDocument();
-    expect(within(dialog).getByText('접속하지 않아도 지속 시간이 흘러요.')).toBeInTheDocument();
 
-    // 본문 순서: 설명(로어) → 효과 → 상태 수치(지속 시간·보유 수량·현재 상태) → 주의사항
+    // 본문 순서: 설명(로어) → 효과 → 상태 수치(지속 시간·보유 수량·현재 상태)
     const descEl = within(dialog).getByText(recipeById('cook-lunch-named')!.description);
     const effectEl = within(dialog).getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '네임드 조우 확률');
     const durationEl = within(dialog).getByText('지속 시간');
-    const noteEl = within(dialog).getByText('방치로 낚을 때만 효과가 있어요.');
     expect(descEl.compareDocumentPosition(effectEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(effectEl.compareDocumentPosition(durationEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(durationEl.compareDocumentPosition(noteEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // 모달 닫기는 우상단 X만 두고 하단 닫기 버튼은 두지 않는다
     expect(within(dialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
@@ -99,8 +95,6 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('2분 30초')).toBeInTheDocument();
     expect(within(dialog).getByText('0개')).toBeInTheDocument();
     expect(within(dialog).getByText('미보유')).toBeInTheDocument();
-    expect(within(dialog).getByText('직접 챔질해 낚을 때만 효과가 있어요.')).toBeInTheDocument();
-    expect(within(dialog).getByText('접속하지 않아도 지속 시간이 흘러요.')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: '사용' })).toBeDisabled();
 
     cleanup();
@@ -200,16 +194,13 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('12.5개')).toBeInTheDocument();
     expect(within(dialog).getByText('변환 단계')).toBeInTheDocument();
     expect(within(dialog).getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '희귀 기운으로 변환 (10:1)')).toBeInTheDocument();
-    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '-부엌에서 도시락과 미끼를 만들 때 써요.-부엌의 기운 변환 탭에서 희귀 기운으로 바꿀 수 있어요.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
     expect(within(dialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
 
-    // 본문 순서: 로어 → 정보(보유 수량) → 안내 문구
+    // 본문 순서: 로어 → 정보(보유 수량)
     const descEl = within(dialog).getByText(ENERGY_DESCRIPTIONS.common);
     const qtyEl = within(dialog).getByText('보유 수량');
-    const noteEl = within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '-부엌에서 도시락과 미끼를 만들 때 써요.-부엌의 기운 변환 탭에서 희귀 기운으로 바꿀 수 있어요.');
     expect(descEl.compareDocumentPosition(qtyEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(qtyEl.compareDocumentPosition(noteEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     cleanup();
     const rare = view.energy.find(e => e.grade === 'rare')!;
@@ -217,7 +208,6 @@ describe('ItemDetail', () => {
     dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('(희귀)')).toHaveAttribute('data-rarity', 'rare');
     expect(within(dialog).getByText('3개')).toBeInTheDocument();
-    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '-부엌에서 도시락과 미끼를 만들 때 써요.-부엌의 기운 변환 탭에서 위 등급 기운으로 바꿀 수 있어요.')).toBeInTheDocument();
 
     cleanup();
     const legendary = view.energy.find(e => e.grade === 'legendary')!;
@@ -226,7 +216,6 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('(전설)')).toHaveAttribute('data-rarity', 'legendary');
     expect(within(dialog).getByText(ENERGY_DESCRIPTIONS.legendary)).toBeInTheDocument();
     expect(within(dialog).queryByText('변환 단계')).toBeNull();
-    expect(within(dialog).getByText('부엌에서 도시락과 미끼를 만들 때 써요.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
   });
 
@@ -252,7 +241,6 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('획득처')).toBeInTheDocument();
     expect(within(dialog).getByText('메갈로돈')).toBeInTheDocument();
     expect(within(dialog).getByText('4개')).toBeInTheDocument();
-    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '수배판 유물 탭에서 유물과 교환하거나 그 유물을 강화할 때 써요.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
     expect(within(dialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
 
@@ -268,7 +256,6 @@ describe('ItemDetail', () => {
     expect(within(dialog).getByText('(전설)')).toHaveAttribute('data-rarity', 'legendary');
     expect(within(dialog).getByText('아다마스토르')).toBeInTheDocument();
     expect(within(dialog).getByText('1개')).toBeInTheDocument();
-    expect(within(dialog).getByText((_, el) => el?.tagName === 'P' && el.textContent === '수배판 유물 탭에서 유물과 교환할 때 써요.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: '사용' })).toBeNull();
   });
 });

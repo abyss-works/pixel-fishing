@@ -28,7 +28,6 @@ import Inset from '../../../ui/Inset';
 import KeyValueRow from '../../../ui/KeyValueRow';
 import Modal from '../../../ui/Modal';
 import ModalCard from '../../../ui/ModalCard';
-import Note from '../../../ui/Note';
 import Subheading from '../../../ui/Subheading';
 import Tip, { TipCard } from '../../../ui/Tip';
 import { cx } from '../../../ui/cx';
@@ -226,14 +225,16 @@ export default function AccountModal({
   const title = connectMode ? '태평양 출항 준비' : '계정 관리';
 
   const legalNotice = (
-    <Note size="xs" className="text-center mt-2 mb-0">
+    <p className="m-0 mt-2 text-center text-xs text-text-dim leading-relaxed">
       계속하면 만 14세 이상이며 <ExternalLink icon href={LEGAL_PATHS.terms}>이용약관</ExternalLink>에 동의하고{' '}
       <ExternalLink icon href={LEGAL_PATHS.privacy}>개인정보 처리방침</ExternalLink>을 확인한 것으로 봐요.
-    </Note>
+    </p>
   );
 
   const offlineNote = offline && (
-    <Note className="mt-0">오프라인 상태에서는 계정 기능이 동작하지 않아요.<br />화면 확인용이에요.</Note>
+    <p role="status" className="m-0 text-xs text-text-dim whitespace-pre-line">
+      오프라인 상태에서는 계정 기능이 동작하지 않아요.<br />화면 확인용이에요.
+    </p>
   );
 
   const perkItems = (
@@ -322,16 +323,15 @@ export default function AccountModal({
 
       {accountFailed ? (
         <>
-          <Note tone="warn" className="mt-0">
+          <p role="alert" className="m-0 text-xs text-danger whitespace-pre-line">
             {ACCOUNT_CHECK_FAILED_COPY.lines.map((line, i) => <Fragment key={line}>{i > 0 && <br />}{line}</Fragment>)}
-          </Note>
+          </p>
           <Button full disabled={busy || offline} onClick={() => void run(onAuthChanged)}>{ACCOUNT_CHECK_FAILED_COPY.retry}</Button>
         </>
       ) : guest ? (
         <>
           <GoogleButton disabled={busy || offline} onClick={() => void connect()}>{GOOGLE_BUTTON_LABEL}</GoogleButton>
           {legalNotice}
-          <Note className="text-center">구글 계정을 연결하면 지금까지의 진행이 그 계정에 이어져요.</Note>
           <FirstLinkRewardSection items={firstLinkRewards} className="mt-2" />
         </>
       ) : (

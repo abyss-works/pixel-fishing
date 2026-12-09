@@ -43,8 +43,8 @@ export default function BoatPanel({ game, onBuy, onClose, busy }: {
         <TwoColumn>
           {ladder}
           <div className="flex flex-col gap-3">
+            {/* ui-note-ok: empty */}
             <Note className="my-0">이미 가장 좋은 배({preview.boatName})를 가지고 있어요.<br />모든 해역에 나갈 수 있어요.</Note>
-            {game.boat >= AUTO_ENERGY_BOAT && <Note size="xs" className="my-0">{AUTO_ENERGY_NOTE}</Note>}
           </div>
         </TwoColumn>
       </ModalCard>
@@ -85,8 +85,8 @@ export default function BoatPanel({ game, onBuy, onClose, busy }: {
               { label: '가방 상한', value: `${fmtNum(currentBagCap)}마리`, next: `${fmtNum(next.bagCap)}마리`,
                 delta: `+${fmtNum(next.bagCap - currentBagCap)}` },
               { label: '새 해역', next: openedSpot ? openedSpot.name : '없음' },
+              ...(next.tier === AUTO_ENERGY_BOAT ? [{ label: <Tip text={AUTO_ENERGY_NOTE}>자동 기운</Tip>, next: '해금' }] : []),
             ]} />
-          {next.tier === AUTO_ENERGY_BOAT && <Note size="xs" className="my-0">{AUTO_ENERGY_NOTE}</Note>}
       </>} />
   );
 }

@@ -45,6 +45,7 @@ export default function PickTab({ empty, table, compareHeads, compareRows, summa
               <span className="ml-auto text-right min-w-0">{row.value}</span>
             </div>
           ))}
+          {/* ui-note-ok: irreversible */}
           <Note className="my-0">{notes[0]}<br />{notes[1]}</Note>
           <div data-confirm-row className="flex flex-col min-h-11">{actions}</div>
         </>

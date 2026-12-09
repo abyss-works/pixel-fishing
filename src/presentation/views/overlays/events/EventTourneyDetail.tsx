@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
 import {
   EVENT2_STANDARD_SPEC_VIEW,
-  EVENT2_UPGRADE_TIP,
   EVENT_SCORE_TIERS,
   UPCOMING_EVENT_NOTICE,
 } from '../../../../features/events/model/events';
@@ -27,7 +26,7 @@ import FishSprite from '../../../ui/fish/FishSprite';
 import { DIM_CARD, RARITY_CARD, RarityDot, RarityText } from '../../../ui/fish/RarityTag';
 import { fmtGold, fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
-import { EventDecidedResultCard, EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
+import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
 export type TourneyTab = 'rank' | 'settle' | 'dex';
 
@@ -59,16 +58,16 @@ function TourneySpecBox() {
 function TourneyRankTab({ view }: { view: EventChampionshipView }) {
   return (
     <div className="flex flex-col gap-2.5">
-      {view.decidedResult && <EventDecidedResultCard result={view.decidedResult} />}
       {view.status === 'upcoming' && (
-        <Note size="xs" className="my-0">{UPCOMING_EVENT_NOTICE}</Note>
-      )}
-      {view.status === 'active' && (
-        <Note size="xs" className="my-0">
-          모두 같은 표준 장비로 누적 점수를 겨루며, 첫 입장 때 눈사람 코스튬을 우편으로 받아요.
-        </Note>
+        <Inset tone="deep" border="line-dim" className="px-3 py-2 text-xs text-text-dim">
+          {UPCOMING_EVENT_NOTICE}
+        </Inset>
       )}
       <EventPodium podium={view.podium} />
+      {view.payoutNotice && (
+        /* ui-note-ok: payout */
+        <Note size="xs" className="my-0">{view.payoutNotice}</Note>
+      )}
       <EventRankRows rows={view.rows} myRow={view.myRow} />
       <TourneySpecBox />
     </div>
@@ -86,11 +85,6 @@ function TourneySettleTab({
 }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <Note size="xs" className="my-0">
-        {view.status === 'ended'
-          ? '대회가 끝난 뒤에도 남은 골드와 명성은 계속 정산할 수 있어요.'
-          : '대회에서 쌓인 골드와 명성을 원할 때 바로 정산받을 수 있어요.'}
-      </Note>
       <Inset tone="base" className="p-2.5 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-text">미정산 보상</span>
@@ -130,7 +124,6 @@ function TourneySettleTab({
           </Inset>
         </div>
       </Inset>
-      <Note size="xs" className="my-0">{EVENT2_UPGRADE_TIP}</Note>
     </div>
   );
 }
@@ -149,7 +142,6 @@ function TourneyDexTab({ view }: { view: EventChampionshipView }) {
 
   return (
     <div className="flex flex-col gap-2.5">
-      <Note size="xs" className="my-0">호수의 일반과 돌연변이 도감을 모두 채우면 한정 모자를 받아요.</Note>
       <div className="grid grid-cols-2 gap-2 mobile:grid-cols-1" aria-label="대회 한정 모자 보상">
         {hats.map(hat => (
           <Inset

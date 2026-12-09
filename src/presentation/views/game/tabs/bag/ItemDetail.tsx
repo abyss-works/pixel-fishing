@@ -1,7 +1,6 @@
 import type { EnergyCell, ItemRow, MaterialRow, PotionRow } from '../../../../../features/kitchen/model/bagItems';
 import type { RecipeTitle } from '../../../../../features/kitchen/model/recipes';
 import type { ItemSpriteKind } from '../../../../../game/content/sprites/itemSprites';
-import { cx } from '../../../../ui/cx';
 import Badge from '../../../../ui/Badge';
 import Button from '../../../../ui/Button';
 import Inset from '../../../../ui/Inset';
@@ -10,7 +9,6 @@ import KeyValueRow from '../../../../ui/KeyValueRow';
 import Locked from '../../../../ui/Locked';
 import LoreParagraph from '../../../../ui/LoreParagraph';
 import Modal from '../../../../ui/Modal';
-import Note from '../../../../ui/Note';
 import PageTitle from '../../../../ui/PageTitle';
 import SpriteSlot from '../../../../ui/SpriteSlot';
 import { GradeName, HighlightRarityText } from '../../../../ui/fish/RarityTag';
@@ -56,9 +54,6 @@ export default function ItemDetail({ target, busy, onClose }: {
       : target.kind === 'potion'
         ? target.row.potion.description
         : target.row.recipe.description;
-  const note = target.kind === 'energy'
-    ? target.cell.note
-    : target.row.note;
   const effects = target.kind === 'recipe' || target.kind === 'potion' ? target.row.effects : [];
 
   const footer = target.kind === 'recipe' || target.kind === 'potion' ? (() => {
@@ -214,23 +209,6 @@ export default function ItemDetail({ target, busy, onClose }: {
                 <span className="text-text-dim">{target.row.count > 0 ? '미적용' : '미보유'}</span>
               )}
             />
-          </Inset>
-        )}
-
-        {note && (
-          <Inset tone="deep" className="px-3 py-2">
-            {note.includes('\n') ? (
-              <Note size="xs" className="my-0">
-                {note.split('\n').map((line, i) => (
-                  <span key={line} className={cx('flex items-baseline gap-1.5', i > 0 && 'mt-0.5')}>
-                    <span aria-hidden="true">-</span>
-                    <span><HighlightRarityText text={line} /></span>
-                  </span>
-                ))}
-              </Note>
-            ) : (
-              <Note size="xs" className="my-0"><HighlightRarityText text={note} /></Note>
-            )}
           </Inset>
         )}
       </div>

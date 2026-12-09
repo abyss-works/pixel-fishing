@@ -69,7 +69,6 @@ describe('간소화 기운 얻기 창 (가방 하단 진입)', () => {
     expect(commonChip.querySelector('[data-rarity="common"]')).not.toBeNull();
     expect(epicChip.querySelector('[data-rarity]')).toBeNull();
     expect(screen.getByRole('button', { name: '기운 얻기 (2마리)' })).toBeEnabled();
-    expect(screen.getByText(/잠근 물고기 1마리는 빠져요/)).toBeInTheDocument();
   });
 
   it('등급 칩을 끄고 켜면 선택 마릿수와 기운 획득 요약, 확정 버튼이 즉시 갱신된다', () => {

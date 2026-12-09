@@ -50,23 +50,15 @@ export function EventResultButton({
 export default function EventResultOverlay({
   open,
   stage,
-  remainingCount = 0,
   dialogHost,
   onRequestReveal,
-  onNextEvent,
-  onGoSettle,
-  onGoList,
   onClose,
   onPullSfx,
 }: {
   open: boolean;
   stage: EventPersonalResultModel | null;
-  remainingCount?: number;
   dialogHost?: HTMLElement | null;
   onRequestReveal?: () => Promise<EventPersonalPullSummary>;
-  onNextEvent?: () => void;
-  onGoSettle?: () => void;
-  onGoList?: () => void;
   onClose: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
 }) {
@@ -83,12 +75,7 @@ export default function EventResultOverlay({
         <EventResultStage
           key={stage.eventId}
           stage={stage}
-          remainingCount={remainingCount}
           onRequestReveal={onRequestReveal}
-          onNextEvent={onNextEvent}
-          onGoSettle={onGoSettle}
-          onGoList={onGoList}
-          onCloseDetail={onClose}
           onPullSfx={onPullSfx}
         />
       </ModalCard>

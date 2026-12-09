@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
   UPCOMING_EVENT_NOTICE,
   type EventDrawDayBoardMyView,
@@ -23,7 +23,7 @@ import { fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import { FortuneMotifIcon } from '../fortune/fortuneParts';
 import EventResultOverlay, { EventResultButton, useEventResultOverlay } from './EventResultOverlay';
-import { EventDecidedResultCard, EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
+import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
 type LuckTab = 'rank' | 'board';
 
@@ -39,16 +39,16 @@ function initialLuckDay(view: EventDrawView): EventDrawDayView | null {
 function LuckRankTab({ view }: { view: EventDrawView }) {
   return (
     <div className="flex flex-col gap-2.5">
-      {view.decidedResult ? (
-        <EventDecidedResultCard result={view.decidedResult} />
-      ) : view.status === 'upcoming' ? (
-        <Note size="xs" className="my-0">{UPCOMING_EVENT_NOTICE}</Note>
-      ) : (
-        <Note size="xs" className="my-0">
-          매일 모은 오늘의 운세 누적 점수로 순위를 겨뤄요.
-        </Note>
+      {view.status === 'upcoming' && (
+        <Inset tone="deep" border="line-dim" className="px-3 py-2 text-xs text-text-dim">
+          {UPCOMING_EVENT_NOTICE}
+        </Inset>
       )}
       <EventPodium podium={view.podium} scoreIcon="clover" />
+      {view.payoutNotice && (
+        /* ui-note-ok: payout */
+        <Note size="xs" className="my-0">{view.payoutNotice}</Note>
+      )}
       <EventRankRows rows={view.rows} myRow={view.myRow} scoreIcon="clover" />
     </div>
   );
@@ -180,7 +180,6 @@ function LuckBoardTab({ view }: { view: EventDrawView }) {
     ?? initialLuckDay(view);
   return (
     <div className="flex flex-col gap-2.5">
-      <Note size="xs" className="my-0">날짜를 고르면 그날의 점괘와 순위를 볼 수 있어요.</Note>
       <Inset tone="light" border="gold" className="px-3 py-2 flex items-center justify-between gap-2">
         <div className="inline-flex items-center gap-1.5">
           <PixelIcon glyph="clover" size={14} className="text-gold shrink-0" />
@@ -232,8 +231,6 @@ function LuckBoardTab({ view }: { view: EventDrawView }) {
       </div>
 
       {selected && <LuckDayBoard view={view} activeDay={selected} />}
-
-      <Note size="xs" className="my-0">동점이면 기간 누적 점수, 출석 일수가 많은 쪽이 앞서요.</Note>
     </div>
   );
 }
@@ -241,29 +238,19 @@ function LuckBoardTab({ view }: { view: EventDrawView }) {
 /** 행운왕 추첨형 이벤트 상세 화면 */
 export default function EventLuckDetail({
   view,
-  remainingCount = 0,
   dialogHost,
   onRequestReveal,
-  onNextEvent,
-  onGoSettle,
   onPullSfx,
   onBack,
 }: {
   view: EventDrawView;
-  remainingCount?: number;
   dialogHost?: HTMLElement | null;
   onRequestReveal?: () => Promise<EventPersonalPullSummary>;
-  onNextEvent?: () => void;
-  onGoSettle?: () => void;
   onPullSfx?: (cue?: PullRevealSfxCue) => void;
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<LuckTab>('rank');
   const { open, openOverlay, closeOverlay, revealed } = useEventResultOverlay(view.resultStage);
-  const handleGoSettle = useCallback(() => {
-    closeOverlay();
-    onGoSettle?.();
-  }, [closeOverlay, onGoSettle]);
 
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
@@ -297,12 +284,8 @@ export default function EventLuckDetail({
       <EventResultOverlay
         open={open}
         stage={view.resultStage}
-        remainingCount={remainingCount}
         dialogHost={dialogHost}
         onRequestReveal={onRequestReveal}
-        onNextEvent={onNextEvent}
-        onGoSettle={onGoSettle ? handleGoSettle : undefined}
-        onGoList={onBack}
         onClose={closeOverlay}
         onPullSfx={onPullSfx}
       />

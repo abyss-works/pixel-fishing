@@ -3,12 +3,10 @@ import type { AccountLockState } from '../../../../features/display/model/menuLo
 import {
   EVENTS_GATE_COPY,
   partitionEventList,
-  selectEndedSettleableChampionshipId,
   selectEventChampionshipView,
   selectEventDrawView,
   selectEventList,
   selectEventTrioView,
-  selectUnrevealedEventIds,
   summarizePersonalReveal,
   type EventListGroup,
   type EventListItemView,
@@ -129,7 +127,7 @@ function PastEventCard({ item, onSelect }: { item: EventListItemView; onSelect: 
   );
 }
 
-/** 이벤트 창 (1단계 진행 중/지난 이벤트 목록과 2단계 이벤트별 상세 화면, 연속 결과 확인을 제공한다) */
+/** 이벤트 창 (1단계 진행 중/지난 이벤트 목록과 2단계 이벤트별 상세 화면을 제공한다) */
 export default function EventsModal({
   accountState,
   game,
@@ -171,8 +169,6 @@ export default function EventsModal({
   }, []);
 
   const selectedEvent = snap?.events.find(e => e.id === selectedId) ?? null;
-  const unrevealedIds = selectUnrevealedEventIds(snap, accountState);
-  const settleableChampId = selectEndedSettleableChampionshipId(snap, accountState);
 
   const renderBody = () => {
     if (accountState === 'guest') {
@@ -234,21 +230,6 @@ export default function EventsModal({
     }
 
     if (selectedEvent) {
-      const remainingIds = unrevealedIds.filter(id => id !== selectedEvent.id);
-      const remainingCount = remainingIds.length;
-      const nextEventId = remainingIds[0] ?? null;
-      const onNextEvent = nextEventId
-        ? () => {
-            setTourneyTab('rank');
-            setSelectedId(nextEventId);
-          }
-        : undefined;
-      const onGoSettle = settleableChampId
-        ? () => {
-            setTourneyTab('settle');
-            setSelectedId(settleableChampId);
-          }
-        : undefined;
       const onRequestReveal = async () => {
         const res = await reveal(selectedEvent.id);
         return summarizePersonalReveal(selectedEvent.kind, res.reveal);
@@ -261,11 +242,8 @@ export default function EventsModal({
             <EventTrioDetail
               key={selectedEvent.id}
               view={trioView}
-              remainingCount={remainingCount}
               dialogHost={dialogHost}
               onRequestReveal={onRequestReveal}
-              onNextEvent={onNextEvent}
-              onGoSettle={onGoSettle}
               onPullSfx={handlePullSfx}
               onBack={handleBackToList}
             />
@@ -295,11 +273,8 @@ export default function EventsModal({
             <EventLuckDetail
               key={selectedEvent.id}
               view={drawView}
-              remainingCount={remainingCount}
               dialogHost={dialogHost}
               onRequestReveal={onRequestReveal}
-              onNextEvent={onNextEvent}
-              onGoSettle={onGoSettle}
               onPullSfx={handlePullSfx}
               onBack={handleBackToList}
             />

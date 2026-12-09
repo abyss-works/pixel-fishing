@@ -322,19 +322,16 @@ describe('events 모델 셀렉터', () => {
 
     const soloView = selectEventDrawView(soloSnap, 'ev-draw')!;
     expect(soloView.resultStage).toBeNull();
-    expect(soloView.decidedResult).toMatchObject({
-      tone: 'win',
-      title: '단독 1위 확정',
-      body: '최종 1위를 축하해요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.',
-    });
+    expect(soloView.payoutNotice).toBe('운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.');
 
     const thirdView = selectEventDrawView(soloSnap, 'ev-draw-2nd')!;
     expect(thirdView.resultStage).toBeNull();
-    expect(thirdView.decidedResult).toMatchObject({
-      tone: 'neutral',
-      title: '최종 순위 확정',
-      body: '이번 이벤트의 순위 집계가 끝났어요.',
-    });
+    expect(thirdView.payoutNotice).toBeNull();
+    expect(thirdView.podium.map(s => [s.place, s.entry?.nickname, s.rankLabel])).toEqual([
+      [2, '동점2', '공동 1위'],
+      [1, '동점1', '공동 1위'],
+      [3, '내캐릭터', undefined],
+    ]);
   });
 
   it('14일 만료된 공동 1위 동점 그룹의 2번째 이후 순번(rank: 2..tieCount)도 비동점자가 아닌 확인 마감으로 판정한다', () => {
@@ -376,12 +373,7 @@ describe('events 모델 셀렉터', () => {
     const view = selectEventDrawView(expiredTieSnap, 'ev-draw')!;
     expect(view.statusLabel).toBe('확인 마감');
     expect(view.resultStage).toBeNull();
-    expect(view.decidedResult).toMatchObject({
-      tone: 'dim',
-      title: '확인 마감',
-      body: '결과 확인 기한이 지나 더는 결과를 확인할 수 없어요.',
-      metrics: expect.arrayContaining([{ label: '최종 순위', value: '공동 1위 (4명)' }]),
-    });
+    expect(view.payoutNotice).toBeNull();
   });
 
   it('레거시 사전 추첨 이벤트(legacyPreDrawn)는 localStorage 기개봉 또는 claimedAt이 있으면 알림 재점등을 억제한다', () => {
@@ -496,7 +488,7 @@ describe('events 모델 셀렉터', () => {
       autoOpen: false,
       canPull: false,
       title: '응모 미완료',
-      body: '기간 안에 목표 어종을 다 낚지 못해 응모되지 않았어요.',
+      payoutNotice: null,
       staticNotice: {
         title: '응모 미완료',
         body: '기간 안에 목표 어종을 다 낚지 못해 응모되지 않았어요.',
@@ -508,24 +500,20 @@ describe('events 모델 셀렉터', () => {
       autoOpen: false,
       canPull: false,
       title: '미참여',
-      body: '이번 이벤트에는 참여한 기록이 없어요.',
+      payoutNotice: null,
+      staticNotice: {
+        title: '미참여',
+        body: '이번 이벤트에는 참여한 기록이 없어요.',
+      },
     });
 
     const champNone = selectEventChampionshipView(snap, 'ev-champ', newState())!;
     expect(champNone.resultStage).toBeNull();
-    expect(champNone.decidedResult).toMatchObject({
-      tone: 'dim',
-      title: '미참여',
-      body: '이번 대회에는 참여하지 않았어요.',
-    });
+    expect(champNone.payoutNotice).toBeNull();
 
     const drawNone = selectEventDrawView(snap, 'ev-draw')!;
     expect(drawNone.resultStage).toBeNull();
-    expect(drawNone.decidedResult).toMatchObject({
-      tone: 'dim',
-      title: '미참여',
-      body: '이번 이벤트에는 참여한 기록이 없어요.',
-    });
+    expect(drawNone.payoutNotice).toBeNull();
   });
 
   it('selectEndedSettleableChampionshipId는 종료된 선수권의 미정산 저금통만 골라낸다', () => {
@@ -551,61 +539,43 @@ describe('events 모델 셀렉터', () => {
     expect(selectEndedSettleableChampionshipId(settledEndedSnap, 'account')).toBeNull();
   });
 
-  it('종료된 선수권 미정산 잔액이 있으면 3종 이벤트 결과 모델 모두 canSettleChampionship을 true로 설정한다', () => {
-    const withPendingSnap: EventsSnapshot = {
+  it('시상대는 동점자가 여럿이어도 누락 없이 배치하고 4번째 이후는 목록으로 넘긴다', () => {
+    const fourWayTieSnap: EventsSnapshot = {
       ...SNAP,
-      events: [ENDED_TRIO, ENDED_CHAMP, ENDED_DRAW],
-      trioById: {
-        'ev-trio': {
-          ...TRIO_STATE,
-          slots: TRIO_STATE.slots.map(s => ({ ...s, completed: true, completedAt: NOW })),
-          completedAt: NOW,
-          resultReady: true,
-          canReveal: false,
-          reveal: { outcome: 'missed', rank: null, reward: null, mailId: null, revealedAt: NOW },
-        },
-      },
-      championshipById: {
-        'ev-champ': {
-          ...CHAMP_STATE,
-          pendingGold: 500,
-          pendingFame: 0,
-          resultReady: true,
-          canReveal: false,
-          reveal: { outcome: 'ranked', rank: 4, reward: null, mailId: null, revealedAt: NOW },
-        },
-      },
+      events: [ENDED_DRAW],
       drawById: {
         'ev-draw': {
           ...DRAW_STATE,
           rank: 1,
-          tieCount: 2,
-          top: [{ rank: 1, userId: 'me', nickname: '내캐릭터', score: 250, me: true }],
+          tieCount: 4,
+          top: [
+            { rank: 1, userId: 'u1', nickname: '동점A', score: 490, me: false },
+            { rank: 1, userId: 'u2', nickname: '동점B', score: 490, me: false },
+            { rank: 1, userId: 'me', nickname: '내캐릭터', score: 490, me: true },
+            { rank: 1, userId: 'u4', nickname: '동점D', score: 490, me: false },
+          ],
           resultReady: true,
-          canReveal: false,
-          reveal: { outcome: 'missed', rank: 1, reward: null, mailId: null, revealedAt: NOW },
+          canReveal: true,
+          reveal: null,
         },
       },
     };
-    expect(selectEventTrioView(withPendingSnap, 'ev-trio')?.resultStage?.canSettleChampionship).toBe(true);
-    expect(selectEventDrawView(withPendingSnap, 'ev-draw')?.resultStage?.canSettleChampionship).toBe(true);
-    expect(selectEventChampionshipView(withPendingSnap, 'ev-champ', newState())?.canSettle).toBe(true);
-
-    const settledSnap: EventsSnapshot = {
-      ...withPendingSnap,
-      championshipById: {
-        'ev-champ': { ...withPendingSnap.championshipById['ev-champ'], pendingGold: 0, pendingFame: 0 },
-      },
-    };
-    expect(selectEventTrioView(settledSnap, 'ev-trio')?.resultStage?.canSettleChampionship).toBe(false);
-    expect(selectEventDrawView(settledSnap, 'ev-draw')?.resultStage?.canSettleChampionship).toBe(false);
-    expect(selectEventChampionshipView(settledSnap, 'ev-champ', newState())?.canSettle).toBe(false);
+    const view = selectEventDrawView(fourWayTieSnap, 'ev-draw')!;
+    expect(view.podium.map(s => [s.place, s.entry?.nickname, s.rankLabel])).toEqual([
+      [2, '동점B', '공동 1위'],
+      [1, '동점A', '공동 1위'],
+      [3, '내캐릭터', '공동 1위'],
+    ]);
+    expect(view.rows).toEqual([
+      { rank: 1, nickname: '동점D', score: 490, me: false },
+    ]);
+    expect(view.payoutNotice).toBeNull();
   });
 
-  it('3종 이벤트 모든 확정 결과 카드와 추첨형 본인 결과 문구, 단일 운영자 우편 안내를 정확히 생성한다', () => {
+  it('3종 이벤트의 당첨 우편 지급 안내, 시각 중심 결과 모델, 공동 1위 추첨 시상대 분리를 정확히 생성한다', () => {
     const myLook = { ...DEFAULT_LOOK, hat: 'cap-red' };
 
-    // 1. 삼총사 당첨 (신규 직접 지급 -> 자동 보상 칩 없음, 단일 운영자 지급 문구)
+    // 1. 삼총사 당첨
     const trioWon = selectEventTrioView({
       ...SNAP,
       events: [ENDED_TRIO],
@@ -630,13 +600,12 @@ describe('events 모델 셀렉터', () => {
     expect(trioWon.statusLabel).toBe('결과 발표');
     expect(trioWon.resultStage).toMatchObject({
       celebrated: true,
-      tone: 'win',
+      visualKind: 'win',
       myLook,
       myNickname: '내캐릭터',
-      title: '이벤트 당첨',
-      body: '목표 어종을 모두 낚아 이번 추첨에 당첨됐어요!',
+      title: '당첨',
       inGameRewards: [],
-      noticeLines: ['운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.'],
+      payoutNotice: '운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.',
     });
 
     // 2. 삼총사 완주 미당첨
@@ -657,14 +626,13 @@ describe('events 모델 셀렉터', () => {
     }, 'ev-trio')!;
     expect(trioMissed.resultStage).toMatchObject({
       celebrated: false,
-      tone: 'neutral',
-      title: '아쉬운 추첨 결과',
-      body: '목표 어종은 모두 채웠지만 이번 추첨에서는 아쉽게 빗나갔어요.',
+      visualKind: 'complete',
+      title: '완주',
       inGameRewards: [],
-      noticeLines: [],
+      payoutNotice: null,
     });
 
-    // 3. 선수권 1위, 3위, 4위 이하 (확정형 정적 카드)
+    // 3. 선수권 1위, 3위, 4위 이하 (입상자만 payoutNotice 노출)
     const champ1 = selectEventChampionshipView({
       ...SNAP,
       events: [ENDED_CHAMP],
@@ -682,12 +650,7 @@ describe('events 모델 셀렉터', () => {
     }, 'ev-champ', newState(), undefined, '내캐릭터')!;
     expect(champ1.statusLabel).toBe('대회 종료');
     expect(champ1.resultStage).toBeNull();
-    expect(champ1.decidedResult).toMatchObject({
-      tone: 'win',
-      title: '1위 입상 확정',
-      body: '대회 입상을 축하해요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.',
-      noticeLines: ['남은 미정산 골드와 명성은 정산 탭에서 언제든 받을 수 있어요.'],
-    });
+    expect(champ1.payoutNotice).toBe('운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.');
 
     const champ3 = selectEventChampionshipView({
       ...SNAP,
@@ -705,11 +668,7 @@ describe('events 모델 셀렉터', () => {
       },
     }, 'ev-champ', newState())!;
     expect(champ3.resultStage).toBeNull();
-    expect(champ3.decidedResult).toMatchObject({
-      tone: 'win',
-      title: '3위 입상 확정',
-      body: '대회 입상을 축하해요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.',
-    });
+    expect(champ3.payoutNotice).toBe('운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.');
 
     const champ14 = selectEventChampionshipView({
       ...SNAP,
@@ -727,13 +686,9 @@ describe('events 모델 셀렉터', () => {
       },
     }, 'ev-champ', newState())!;
     expect(champ14.resultStage).toBeNull();
-    expect(champ14.decidedResult).toMatchObject({
-      tone: 'neutral',
-      title: '대회 참여 완료',
-      body: '최종 14위로 대회를 끝까지 마쳤어요.',
-    });
+    expect(champ14.payoutNotice).toBeNull();
 
-    // 4. 행운왕 단독 1위 / 공동 1위 미개봉·당첨·미당첨 / 2위 이하 비동점자
+    // 4. 행운왕 단독 1위 / 공동 1위 미개봉·당첨(1위 분리)·미당첨(? 1위 + 2위 분리) / 7위
     const drawSolo1 = selectEventDrawView({
       ...SNAP,
       events: [ENDED_DRAW],
@@ -752,11 +707,13 @@ describe('events 모델 셀렉터', () => {
     }, 'ev-draw')!;
     expect(drawSolo1.statusLabel).toBe('결과 발표');
     expect(drawSolo1.resultStage).toBeNull();
-    expect(drawSolo1.decidedResult).toMatchObject({
-      tone: 'win',
-      title: '단독 1위 확정',
-      body: '최종 1위를 축하해요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.',
-    });
+    expect(drawSolo1.payoutNotice).toBe('운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.');
+
+    const drawTieTop = [
+      { rank: 1, userId: 'u2', nickname: '동점자A', score: 486, me: false },
+      { rank: 1, userId: 'me', nickname: '내캐릭터', score: 486, me: true },
+      { rank: 3, userId: 'u3', nickname: '삼등왕', score: 420, me: false },
+    ];
 
     const drawTieUnrevealed = selectEventDrawView({
       ...SNAP,
@@ -767,7 +724,7 @@ describe('events 모델 셀렉터', () => {
           rank: 1,
           tieCount: 2,
           won: false,
-          top: [{ rank: 1, userId: 'me', nickname: '내캐릭터', score: 486, me: true }],
+          top: drawTieTop,
           resultReady: true,
           canReveal: true,
           reveal: null,
@@ -779,10 +736,12 @@ describe('events 모델 셀렉터', () => {
       autoOpen: true,
       revealed: false,
     });
-    expect(drawTieUnrevealed.decidedResult).toMatchObject({
-      tone: 'win',
-      body: '공동 1위 동점으로 추첨 대상이에요. 결과 확인 버튼을 눌러 직접 뽑아 보세요.',
-    });
+    expect(drawTieUnrevealed.payoutNotice).toBeNull();
+    expect(drawTieUnrevealed.podium.map(s => [s.place, s.entry?.nickname, s.rankLabel])).toEqual([
+      [2, '내캐릭터', '공동 1위'],
+      [1, '동점자A', '공동 1위'],
+      [3, '삼등왕', undefined],
+    ]);
 
     const drawTieWon = selectEventDrawView({
       ...SNAP,
@@ -793,22 +752,24 @@ describe('events 모델 셀렉터', () => {
           rank: 1,
           tieCount: 2,
           won: true,
-          top: [{ rank: 1, userId: 'me', nickname: '내캐릭터', score: 486, me: true }],
+          top: drawTieTop,
           resultReady: true,
           canReveal: false,
           reveal: { outcome: 'won', rank: 1, reward: null, mailId: null, revealedAt: NOW },
         },
       },
     }, 'ev-draw')!;
-    expect(drawTieWon.decidedResult).toMatchObject({
-      tone: 'win',
-      body: '공동 1위 추첨에서 당첨됐어요. 운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.',
-    });
+    expect(drawTieWon.payoutNotice).toBe('운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.');
+    expect(drawTieWon.podium.map(s => [s.place, s.entry?.nickname, s.entry?.me, s.rankLabel])).toEqual([
+      [2, '동점자A', false, '2위'],
+      [1, '내캐릭터', true, '1위'],
+      [3, '삼등왕', false, '3위'],
+    ]);
     expect(drawTieWon.resultStage).toMatchObject({
       celebrated: true,
-      tone: 'win',
-      title: '공동 1위 당첨',
-      noticeLines: ['운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.'],
+      visualKind: 'rank1',
+      title: '1위',
+      payoutNotice: '운영자가 확인한 뒤 우편함으로 보상을 보내 드려요.',
     });
 
     const drawTieMissed = selectEventDrawView({
@@ -820,22 +781,27 @@ describe('events 모델 셀렉터', () => {
           rank: 1,
           tieCount: 2,
           won: false,
-          top: [{ rank: 1, userId: 'me', nickname: '내캐릭터', score: 486, me: true }],
+          top: drawTieTop,
           resultReady: true,
           canReveal: false,
           reveal: { outcome: 'missed', rank: 1, reward: null, mailId: null, revealedAt: NOW },
         },
       },
     }, 'ev-draw')!;
-    expect(drawTieMissed.decidedResult).toMatchObject({
-      tone: 'neutral',
-      body: '공동 1위 추첨에서 당첨되지 않았어요.',
-    });
+    expect(drawTieMissed.payoutNotice).toBeNull();
+    expect(drawTieMissed.podium.map(s => [s.place, s.entry?.nickname ?? null, s.mystery ?? false, s.rankLabel])).toEqual([
+      [2, '내캐릭터', false, '2위'],
+      [1, null, true, '1위'],
+      [3, '동점자A', false, '3위'],
+    ]);
+    expect(drawTieMissed.rows).toEqual([
+      { rank: 3, nickname: '삼등왕', score: 420, me: false },
+    ]);
     expect(drawTieMissed.resultStage).toMatchObject({
       celebrated: false,
-      tone: 'neutral',
-      title: '공동 1위 추첨 미당첨',
-      body: '공동 1위 추첨에서 당첨되지 않았어요.',
+      visualKind: 'rank2',
+      title: '2위',
+      payoutNotice: null,
     });
 
     const drawRank7 = selectEventDrawView({
@@ -855,11 +821,7 @@ describe('events 모델 셀렉터', () => {
       },
     }, 'ev-draw')!;
     expect(drawRank7.resultStage).toBeNull();
-    expect(drawRank7.decidedResult).toMatchObject({
-      tone: 'neutral',
-      title: '최종 순위 확정',
-      body: '이번 이벤트의 순위 집계가 끝났어요.',
-    });
+    expect(drawRank7.payoutNotice).toBeNull();
   });
 
   it('summarizePersonalReveal은 개봉 응답으로 캔버스 인양 축하 여부와 배지 문구를 계산한다', () => {
