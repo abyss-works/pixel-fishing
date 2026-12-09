@@ -1,6 +1,6 @@
 # 친구
 
-관련: `realtime.md`(접속 상태) · `account.md`(계정·게스트)
+관련: `account.md`(계정·게스트)
 
 계정 유저끼리 친구를 맺고, 친구가 지금 접속 중인지와 어디에 있는지 본다.
 
@@ -28,7 +28,7 @@
 |---|---|
 | `GET /api/friends` | 친구·받은 요청·보낸 요청. 친구에게는 `online`·`region`·`zone`을 붙인다 |
 | `GET /api/players?nickname=<앞부분>` | 요청 닉네임 자동완성. 앞부분이 같은(대소문자 무시) 계정 유저 8명, 나·게스트·친구 관계·차단 사이 제외. 친구 창 입력 아래에 후보로 보이고 고르면 입력을 채운다 |
-| `GET /api/players/:uid` | 다른 플레이어 공개 프로필 조회(현재·마지막 위치, 일반·돌연변이 도감, 수령 완료 업적, 모자·유물 수집품). 상세는 `realtime.md` 6.0절 |
+| `GET /api/players/:uid` | 다른 플레이어 공개 프로필 조회(현재·마지막 위치, 일반·돌연변이 도감, 수령 완료 업적, 모자·유물 수집품) |
 | `POST /api/friends {nickname}` | 요청. 결과는 `requested`·`accepted`(상대가 먼저 요청했음)·`already` |
 | `PUT /api/friends/:uid` | 받은 요청 수락 |
 | `DELETE /api/friends/:uid` | 친구 끊기, 요청 거절, 요청 취소 |

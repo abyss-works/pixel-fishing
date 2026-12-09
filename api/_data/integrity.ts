@@ -1,5 +1,3 @@
-// 계정별 추첨 가중치 상태(integrity_states)와 변화 이력(integrity_events)의 쓰기 소유 모듈.
-// 상태는 액션 확정과 같은 문장에서만 바뀌고, 관리자 조회와 초기화는 이 모듈을 거친다.
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { Executor } from '../_db/client.js';
@@ -21,7 +19,6 @@ export async function readIntegrityState(db: Executor, uid: string): Promise<Int
   return sanitizeIntegrityState({ pressure: Number(rows[0].pressure), samples: rows[0].samples });
 }
 
-/** 액션 확정 가드와 함께 계정의 가중치 상태를 덮어쓴다. 평가 뒤 관리자 초기화가 끼어들면 읽어 둔 이전 상태와 달라졌으므로 갱신하지 않는다 */
 export function integrityStateFragment(guard: SQL, uid: string, evaluation: IntegrityEvaluation, nowISO: string): SQL {
   return sql`insert into public.integrity_states (user_id, pressure, stage, samples, updated_at)
     select ${uid}, ${evaluation.pressureAfter}, ${evaluation.stageAfter}, ${JSON.stringify(evaluation.state.samples)}::jsonb, ${at(nowISO)}
@@ -35,7 +32,6 @@ export function integrityStateFragment(guard: SQL, uid: string, evaluation: Inte
       and public.integrity_states.samples = ${JSON.stringify(evaluation.stateBefore.samples)}::jsonb`;
 }
 
-/** 창 판정 또는 단계 변경의 이력을 확정 가드와 함께 남긴다. 둘 다 없으면 null이다 */
 export function integrityEventFragment(
   guard: SQL,
   uid: string,
@@ -68,12 +64,6 @@ export interface ZonePressureUpdate {
   stageAfter: number;
 }
 
-/**
- * 존 추적 편차 배치 압력을 트랜잭션 안에서 더한다. 상태 행이 없으면 만들고 잠근 뒤 관리자 해제 이벤트를 다시 읽어,
- * 판정 표본 이후에 해제가 커밋됐으면 압력을 올리지 않는다. 이미 최고 단계여도 건너뛴다.
- * 읽은 압력이 그대로일 때만 갱신해, 같은 시점에 끼어든 액션 확정의 상태를 덮지 않는다.
- * 갱신하지 못했으면 null이다.
- */
 export async function applyZoneDispersion(
   tx: Executor,
   uid: string,
@@ -82,15 +72,12 @@ export async function applyZoneDispersion(
   stageOf: (pressure: number) => number,
   nowISO: string,
 ): Promise<ZonePressureUpdate | null> {
-  // 상태 행이 없으면 잠글 대상이 없어, 겹친 관리자 해제가 커밋되기 전에 표본 기준 판정이 끝난다.
-  // 먼저 행을 보장해 해제 트랜잭션의 커밋을 기다린 뒤 잠근다
   await tx.execute(sql`insert into public.integrity_states (user_id, pressure, stage, samples, updated_at)
     values (${uid}, 0, 0, '[]'::jsonb, ${at(nowISO)})
     on conflict (user_id) do nothing`);
   const { rows } = await tx.execute<{ pressure: number; stage: number }>(
     sql`select pressure, stage from public.integrity_states where user_id = ${uid} for update`,
   );
-  // 잠근 뒤 최신 해제 시각을 다시 읽는다. 집계 뒤 해제가 커밋됐으면 해제 전 표본으로 압력을 올리지 않는다
   const { rows: resetRows } = await tx.execute<{ reset_after: boolean }>(sql`
     select coalesce(max(created_at) >= ${at(signal.lastSampleAt)}, false) as reset_after
     from public.integrity_events
@@ -116,7 +103,6 @@ export async function applyZoneDispersion(
   return { pressureBefore, pressureAfter, stageBefore, stageAfter };
 }
 
-/** 관리자 초기화 — 압력과 입력 창을 즉시 빈 상태로 되돌리고 해제 이벤트를 남긴다. 행이 없으면 빈 행을 만든다 */
 export async function resetIntegrityState(db: Executor, uid: string, nowISO: string): Promise<void> {
   const { rows } = await db.execute<{ pressure: number; stage: number }>(
     sql`select pressure, stage from public.integrity_states where user_id = ${uid}`);
@@ -203,7 +189,6 @@ export interface IntegrityStageSummary {
   accounts: IntegrityStageAccount[];
 }
 
-/** 구간별 계정 수와 계정별 현재 값 — 관리자 조회용. 배수는 호출자가 현재 설정으로 계산해 준다 */
 export async function listIntegrityStages(
   db: Executor,
   modifierForStage: (stage: number) => number | null = () => null,
@@ -276,7 +261,6 @@ const sharesOf = (counts: Record<RarityId, number>, total: number): Record<Rarit
   legendary: total > 0 ? counts.legendary / total : 0,
 });
 
-/** 그 코호트의 수역·캐치 시점 배수 이용 비율로 가중한 기대 등급 확률 */
 function expectedShares(acc: CohortAcc): Record<RarityId, number> {
   const out = emptyCounts();
   if (acc.total === 0) return out;
@@ -294,7 +278,6 @@ function expectedShares(acc: CohortAcc): Record<RarityId, number> {
     : out;
 }
 
-/** 검증 지표 — 캐치 시점에 기록된 적용 배수로 나눈 집단의 최근 캐치 등급 분포를 기대 분포와 함께 돌려준다 */
 export async function integrityValidationMetrics(db: Executor, days: number): Promise<unknown> {
   const { rows } = await db.execute<{ cohort: string; weighting: number; fish_id: string | null; spot: string | null; n: number }>(sql`
     select case when e.weighting < 1 then 'pressured' else 'clean' end as cohort,
@@ -338,7 +321,6 @@ export interface ClaimConsistencyRow {
   mismatchRate: number;
 }
 
-/** 수동 캐치 판정 일관성 집계 — 기간 내 사용자별 claimCheck 분포와 불일치율을 돌려준다 */
 export async function claimConsistencyByUser(db: Executor, sinceISO: string): Promise<ClaimConsistencyRow[]> {
   const { rows } = await db.execute<{
     user_id: string;

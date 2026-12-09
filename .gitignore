@@ -31,3 +31,4 @@ dist-admin
 .env.local
 .vercel
 .env*
+.claude/agent-memory/

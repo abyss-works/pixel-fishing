@@ -56,7 +56,7 @@ northatlantic (최상위, 진입 게이트 배 9), 최상위 스팟 없음(열�
   명확하고 ZoneId/SpotId 타입이 분리돼 충돌 없음
 - **최상위 존 스팟명**: 구역명과 해역명 충돌을 막기 위해 `sea`는 **'태평양 연안'**, `indian`은 **'인도양 연안'**을 쓴다. `spot` id·`fish.spot`·`instances.spot` 불변
 - **seasia 최상위 스팟 없음** — 미래 가산(동남아 일반 어종) 여지. '2' 셀 = seasia 범위의 통행 전용 물
-- **southatlantic, northatlantic 최상위 스팟 없음**: seasia와 같은 구조다. 'a', 'p' 셀은 각각 남대서양과 북대서양의 통행 전용 물이다. 상세는 1-5 명세(`region-1-5-south-atlantic.md`)와 1-6 명세(`region-1-6-north-atlantic.md`)
+- **southatlantic, northatlantic 최상위 스팟 없음**: seasia와 같은 구조다. 'a', 'p' 셀은 각각 남대서양과 북대서양의 통행 전용 물이다.
 
 ## 2. 표시 규칙
 

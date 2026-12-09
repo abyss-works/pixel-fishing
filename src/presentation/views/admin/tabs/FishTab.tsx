@@ -295,7 +295,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
       title={
         /* 칸 제목 줄, 해역 식별 + 펼침 토글, 오른쪽에 수역 초기화 */
         <span className="flex flex-wrap items-center justify-between gap-2">
-          <IconButton glyph={open ? 'caretDown' : 'caretRight'} size={10}
+          <IconButton glyph={open ? 'caretDown' : 'caretRight'} size={12}
                   aria-expanded={open}
                   aria-label={`${spot.name} ${open ? '접기' : '펼치기'}`}
                   onClick={onToggle}
@@ -466,7 +466,7 @@ function SpotDashboard({ spot, rarityFilter, open, onToggle, evs, prevEvs, hourl
                         {firstOfGrade ? `${d.gradePct.toFixed(2)}%` : (
                           <Tip plain hoverOnly text="위 줄과 같은 등급">
                             <span className="text-text-dim">
-                              <PixelIcon glyph="caretDown" size={8} className="rotate-180" />
+                              <PixelIcon glyph="caretDown" size={12} className="rotate-180" />
                             </span>
                           </Tip>
                         )}

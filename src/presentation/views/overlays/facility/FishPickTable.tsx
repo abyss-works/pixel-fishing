@@ -73,7 +73,7 @@ export default function FishPickTable({ rows, expanded, onToggleExpand, onToggle
                   )}
                 </td>
                 <td>
-                  <IconButton glyph={open ? 'caretDown' : 'caretRight'} size={9}
+                  <IconButton glyph={open ? 'caretDown' : 'caretRight'} size={12}
                               className="p-0 text-inherit gap-1"
                               aria-label={`${name} 개체 ${open ? '접기' : '펼치기'}`}
                               aria-expanded={open}

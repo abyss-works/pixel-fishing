@@ -129,10 +129,8 @@ const HEIGHT_CLASS_RE = /(?<![\w-])(?:max-)?h-(?:\[|\d|px|full|screen|dvh|svh|lh
  *  태그가 여러 줄이어도, 대괄호 없는 높이 클래스여도 잡는다 */
 const sizedWithFlexibleScroll = (src: string) =>
   openingTags(src, ANY_TAG).filter(tag => /\$\{SCROLL_Y\}/.test(tag) && HEIGHT_CLASS_RE.test(tag));
-/** 줄 수가 아니라 화면 높이 같은 여유 상한(max-h)만 두는 칸 — 내용이 낮으면 내용 높이로 커지므로 SCROLL_Y를 쓴다(줄이기만 한다) */
-const SAFETY_CAP_EXCEPTIONS = new Set([
-  'views/overlays/whats-new/NewsStep.tsx',       // 소식 목록: 버전 하나는 화면 높이 42%, 여러 버전은 56% 상한
-]);
+/** 줄 수가 아니라 화면 높이 같은 여유 상한(max-h)만 두는 칸 — 이중 스크롤 예외 0건 영구 고정 */
+const SAFETY_CAP_EXCEPTIONS = new Set<string>();
 
 /** 스크롤 칸으로 보는 태그: 공용 상수, TableBox, pf-vscroll */
 const SCROLL_CELL_RE = /\$\{SCROLL_Y\}|^<TableBox\b|pf-vscroll/;
@@ -2199,5 +2197,38 @@ describe('구조적 UI 슬롭 양방향 래칫 가드', () => {
     expect(sources['./PageTitle.tsx']).toMatch(/text-xl/);
     expect(sources['./SectionTitle.tsx']).toMatch(/text-lg/);
     expect(sources['./Subheading.tsx']).toMatch(/text-md/);
+  });
+
+  it('꺾쇠 아이콘(caretRight·caretDown)은 12px 미만으로 축소하지 않는다', () => {
+    const allPresentation = Object.entries(sources)
+      .map(([key, src]) => ({ path: rel(key), src }))
+      .filter(f => !isTestFile(f.path));
+    const sub12Carets = (src: string) =>
+      openingTags(src, '(?:PixelIcon|IconButton)').filter(tag => {
+        if (!/(?:caretRight|caretDown)/.test(tag)) return false;
+        const m = /\bsize=\{\s*(\d+)\s*\}/.exec(tag);
+        return m !== null && Number(m[1]) < 12;
+      });
+    const offenders = allPresentation.flatMap(f => sub12Carets(f.src).map(tag => `${f.path}: ${tag}`));
+    expect(offenders).toEqual([]);
+    expect(sub12Carets('<PixelIcon glyph="caretRight" size={8} />')).toHaveLength(1);
+    expect(sub12Carets('<IconButton glyph={open ? "caretDown" : "caretRight"} size={10} />')).toHaveLength(1);
+    expect(sub12Carets('<PixelIcon glyph="caretRight" size={12} />')).toEqual([]);
+    expect(sub12Carets('<PixelIcon glyph="caretDown" />')).toEqual([]);
+  });
+
+  it('업데이트 소식과 패치노트 화면은 원시 날짜(.date)를 직접 출력하지 않고 fmtKoreanDate로 포맷한다', () => {
+    const RAW_DATE_RENDER = /\{\s*[A-Za-z_$][\w$]*\.date\s*\}/;
+    const targets = Object.entries(sources)
+      .map(([key, src]) => ({ path: rel(key), src }))
+      .filter(f => !isTestFile(f.path) && /^views\/overlays\/(?:whats-new|patchnotes)\//.test(f.path));
+    expect(targets.length).toBeGreaterThan(0);
+    const offenders = targets
+      .filter(f => RAW_DATE_RENDER.test(stripComments(f.src, f.path.endsWith('.tsx'))))
+      .map(f => f.path);
+    expect(offenders).toEqual([]);
+    expect(RAW_DATE_RENDER.test('<span>{note.date}</span>')).toBe(true);
+    expect(RAW_DATE_RENDER.test('<span>{p.date}</span>')).toBe(true);
+    expect(RAW_DATE_RENDER.test('<span>{fmtKoreanDate(note.date)}</span>')).toBe(false);
   });
 });

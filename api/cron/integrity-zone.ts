@@ -1,6 +1,3 @@
-// 예약 작업 — 존 추적 편차 분산(배치형)을 하루 한 번 실행한다.
-// perfect 판정의 pos-redPos 편차 표준편차가 기준보다 좁은 계정에만 압력을 더하므로, 올린 압력의 배수는 다음 액션부터 적용된다.
-// 가중치 설정이 없거나 존 추적 설정이 없으면 배치를 켜지 않고 끝난다.
 // 인증: 예약 실행기가 CRON_SECRET을 Authorization: Bearer로 첨부한다. 불일치와 부재는 401.
 // ⚠️ Node (req,res) 시그니처를 사용한다. Web 표준 시그니처로 배포하면 요청이 모두 500으로 실패한다.
 import type { IncomingMessage, ServerResponse } from 'node:http';

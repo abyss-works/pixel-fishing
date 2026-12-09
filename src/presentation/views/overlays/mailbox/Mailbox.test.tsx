@@ -268,19 +268,19 @@ describe('우편함 창', () => {
     wrap(<MailboxModal dispatch={vi.fn() as never} setToast={vi.fn()} onClose={onClose} />);
     fireEvent.click(await screen.findByRole('row', { name: /이벤트 경품 기프티콘/ }));
 
-    const card = screen.getByLabelText('첨부 기프티콘 사진');
+    const card = screen.getByLabelText('첨부 사진');
     expect(card).toBeInTheDocument();
     expect(screen.getByText('자동 삭제 제외')).toBeInTheDocument();
     expect(screen.queryByText('사진 보호')).toBeNull();
     expect(screen.queryByText(/일반 우편 보관 한도에서 제외/)).toBeNull();
-    expect(within(card).getByText('첨부 이미지')).toBeInTheDocument();
+    expect(within(card).getByText('첨부 사진')).toBeInTheDocument();
     expect(within(card).getByText('눌러서 원본 크기로 확인')).toBeInTheDocument();
     expect(within(card).queryByText(/coffee-gifticon\.png/)).toBeNull();
     expect(within(card).queryByText(/KB/)).toBeNull();
     expect(within(card).getByRole('link', { name: '저장' })).toHaveAttribute('download', 'coffee-gifticon.png');
 
     fireEvent.click(within(card).getByRole('button', { name: '크게 보기' }));
-    const zoomDialog = screen.getByRole('dialog', { name: '첨부 기프티콘 사진' });
+    const zoomDialog = screen.getByRole('dialog', { name: '첨부 사진' });
     expect(zoomDialog.closest('.pf-frame')).toBeNull();
     expect(within(zoomDialog).getAllByRole('button', { name: '닫기' })).toHaveLength(1);
     expect(within(zoomDialog).getByRole('link', { name: '이미지 저장' })).toHaveAttribute('download', 'coffee-gifticon.png');
@@ -289,19 +289,19 @@ describe('우편함 창', () => {
 
     // Esc로 확대 모달만 닫고 우편함은 유지한다
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: '첨부 기프티콘 사진' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '첨부 사진' })).toBeNull();
     expect(screen.getByRole('dialog', { name: '우편함' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
 
     // 다시 열어 백드롭 클릭 시에도 확대 모달만 닫고 우편함은 유지한다
     fireEvent.click(within(card).getByRole('button', { name: '크게 보기' }));
-    const reopenedZoom = screen.getByRole('dialog', { name: '첨부 기프티콘 사진' });
+    const reopenedZoom = screen.getByRole('dialog', { name: '첨부 사진' });
     expect(reopenedZoom.closest('.pf-frame')).toBeNull();
     const zoomBackdrop = reopenedZoom.parentElement;
     expect(zoomBackdrop).not.toBeNull();
     fireEvent.click(zoomBackdrop!);
 
-    expect(screen.queryByRole('dialog', { name: '첨부 기프티콘 사진' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '첨부 사진' })).toBeNull();
     expect(screen.getByRole('dialog', { name: '우편함' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });

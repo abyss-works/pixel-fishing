@@ -15,7 +15,7 @@ export default function GifticonAttachmentCard({
   attachment,
   dialogHost,
   basePath = '/api/mail/attachments',
-  title = '첨부 기프티콘 사진',
+  title = '첨부 사진',
   description = '눌러서 원본 크기로 확인',
   showDownload = true,
   tone = 'deep',
@@ -99,7 +99,7 @@ export default function GifticonAttachmentCard({
       <Inset
         tone={tone}
         className="px-2.5 py-2 flex items-center justify-between gap-2.5 flex-wrap min-w-0"
-        aria-label="첨부 기프티콘 사진"
+        aria-label="첨부 사진"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <Inset
@@ -108,7 +108,7 @@ export default function GifticonAttachmentCard({
             tone="base"
             hoverAccent
             onClick={() => setLightboxOpen(true)}
-            aria-label="기프티콘 사진 크게 보기"
+            aria-label="첨부 사진 크게 보기"
             className="w-12 h-12 shrink-0 p-1 flex items-center justify-center overflow-hidden cursor-pointer"
           >
             {loadFailed ? (
@@ -125,7 +125,7 @@ export default function GifticonAttachmentCard({
           </Inset>
 
           <div className="flex flex-col gap-0.5 min-w-0 text-left">
-            <span className="text-xs font-bold text-text truncate">첨부 이미지</span>
+            <span className="text-xs font-bold text-text truncate">첨부 사진</span>
             <span className="text-xs text-text-dim truncate">
               {loadFailed ? '사진을 불러오지 못했어요.' : description}
             </span>

@@ -44,7 +44,7 @@ TZ=Asia/Seoul date '+%a %H:%M'
    ```
 5. Push `chore/release-vX.Y.Z` and open a PR targeting `dev` using the release PR template (`?template=release.md`).
 6. Wait for PR CI (`gate`), complete cross-review (`node tools/pr-gate.mjs <PR>`), and merge into `dev`.
-7. Wait for `dev` `stage-tag` CI to succeed, verify ArgoCD preview sync, and run preview smoke verification:
+7. Wait for `dev` `stage-tag` CI to succeed, verify preview rollout, and run preview smoke verification:
    ```bash
    pnpm run verify:stage
    ```
@@ -53,16 +53,12 @@ TZ=Asia/Seoul date '+%a %H:%M'
 ## 3. Production Release (`dev -> main`)
 
 1. Confirm all pre-release gates are green:
-   - `pnpm run release:precheck` passes (plus optional live cluster read-only check when `DEPLOY_SSH_HOST` or `KUBECONFIG` is configured).
+   - `pnpm run release:precheck` passes (plus optional live cluster read-only check when remote cluster access is configured).
    - Pending additive DB migrations (if any) are verified and applied before rolling pods require them (`docs/workflows/database.md`).
    - Deployment window rule (KST 09:00-18:00 weekday restriction) is satisfied or explicitly approved.
 2. Open a PR from `dev` to `main` titled `vX.Y.Z`.
 3. Pass all required PR checks (`gate`, `release-gate`) and local cross-review (`node tools/pr-gate.mjs <PR>`).
-4. Before merging to `main` or pushing the release tag, present a **4-item final approval** summary and obtain explicit approval (plus an explicit weekday-daytime re-confirmation if currently KST 09:00-18:00 Mon-Fri):
-   1. **Target version & branch**: `dev -> main`, `vX.Y.Z`
-   2. **Change scope**: Included commits, key changes, and public/internal release scope
-   3. **Risk & rollback plan**: DB migration/lock impact and data-first rollback criteria
-   4. **Deployment time**: Current KST time and deployment window compliance
+4. Before merging to `main` or pushing the release tag, summarize the target version, change scope, DB/rollback impact, and deployment window compliance and obtain explicit maintainer approval (plus an explicit weekday-daytime re-confirmation if currently KST 09:00-18:00 Mon-Fri).
 5. After explicit approval, merge into `main` using a **merge commit** whose subject is strictly `vX.Y.Z`:
    ```bash
    gh pr merge <PR> -R abyss-works/pixel-fishing --merge --subject "vX.Y.Z" --body ""
@@ -81,7 +77,7 @@ TZ=Asia/Seoul date '+%a %H:%M'
    ```
 8. Synchronize `main` back into `dev` via a sync PR (`chore(release): sync main vX.Y.Z into dev`) so both branches share the release merge commit.
 9. Perform post-deploy verification:
-   - Confirm production CI image build and ArgoCD `Synced`/`Healthy` rollout.
+   - Confirm production CI image build and healthy rollout.
    - Check application logs for zero `5xx` errors and verify a live save roundtrip.
 
 ## 4. Emergency Hotfix (`hotfix/* -> main`)
@@ -95,8 +91,8 @@ Use only for urgent production defects or data-integrity incidents:
 2. Implement the minimal fix with a failing reproduction test and targeted verification.
 3. Bump patch version `<version>` (for example `v0.22.8`, semver `<semver>`) across `package.json`, `src/version.ts`, and `k8s/prod/kustomization.yaml`, add `changelog/<semver>.mjs` (approve and regenerate `src/game/content/patchnotes.ts` if player-facing, using `node tools/changelog.mjs gen --changelog` when regenerating public `CHANGELOG.md`), and run `pnpm run changelog:check` and `pnpm run release:precheck`.
 4. Push `hotfix/<slug>` and open a PR directly targeting `main` titled `<version>`.
-5. Pass `gate`, `release-gate`, and `node tools/pr-gate.mjs <PR>`, obtain explicit 4-item production release approval, merge with subject `<version>`, push annotated tag `<version>`, and publish the GitHub Release (`mkdir -p .local` before redirecting `node tools/changelog.mjs release <version> > .local/release-<version>.md`).
-6. Verify production health (ArgoCD `Synced`/`Healthy`, zero `5xx` pod logs, and DB data integrity; follow data-first rollback on failure), then unlink/remove the `node_modules` symlink/junction before removing the local hotfix worktree and branch:
+5. Pass `gate`, `release-gate`, and `node tools/pr-gate.mjs <PR>`, obtain explicit production release approval, merge with subject `<version>`, push annotated tag `<version>`, and publish the GitHub Release (`mkdir -p .local` before redirecting `node tools/changelog.mjs release <version> > .local/release-<version>.md`).
+6. Verify production health (healthy rollout, zero `5xx` pod logs, and DB data integrity; follow data-first rollback on failure), then unlink/remove the `node_modules` symlink/junction before removing the local hotfix worktree and branch:
    ```bash
    unlink .worktrees/<slug>/node_modules
    git worktree remove .worktrees/<slug>

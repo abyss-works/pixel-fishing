@@ -594,7 +594,7 @@ const KIND_GLYPH: Record<LiveEventKind, EventListItemView['glyph']> = {
 };
 
 const KIND_DEFAULT_SUMMARY: Record<LiveEventKind, string> = {
-  trio: '목표 어종을 모두 낚으면 상품권 추첨에 자동 응모돼요.',
+  trio: '목표 어종을 모두 낚으면 추첨에 자동 응모돼요.',
   championship: '분지 호수에서 전용 어종을 낚아 순위와 정산 보상을 노려 보세요.',
   draw: '매일의 운세 점수를 쌓아 행운왕 순위에 도전하세요.',
 };
@@ -1315,8 +1315,8 @@ export function selectEventDrawView(
             ? { place: 3, entry: toPodiumEntry(3, others[1]), rankLabel: '3위' }
             : { place: 3, entry: null };
           podium = [slot2, slot1, slot3];
-          rows = others.slice(2).map(r => ({
-            rank: r.rank,
+          rows = others.slice(2).map((r, idx) => ({
+            rank: r.rank <= 1 ? idx + 4 : r.rank,
             nickname: r.nickname ?? '이름 없음',
             score: r.score,
             me: r.me,
@@ -1328,8 +1328,8 @@ export function selectEventDrawView(
             ? { place: 3, entry: toPodiumEntry(3, others[0]), rankLabel: '3위' }
             : { place: 3, entry: null };
           podium = [slot2, slot1, slot3];
-          rows = others.slice(1).map(r => ({
-            rank: r.rank,
+          rows = others.slice(1).map((r, idx) => ({
+            rank: r.rank <= 1 ? idx + 4 : r.rank,
             nickname: r.nickname ?? '이름 없음',
             score: r.score,
             me: r.me,

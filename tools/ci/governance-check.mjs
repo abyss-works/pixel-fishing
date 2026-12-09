@@ -51,6 +51,43 @@ export const BOUNDARY_RULES = [
   },
 ];
 
+const SELF_EXCLUDED_FILES = new Set([
+  'tools/ci/governance-check.mjs',
+  'tools/ci/governanceCheck.test.ts',
+  'tools/changelog.mjs',
+  'tools/changelog.test.ts',
+]);
+
+export const FORBIDDEN_PRIVATE_PATH_RULES = [
+  {
+    name: 'forbidden-private-spec',
+    re: /^docs\/specs\/(?:admin-dashboard|devtools|cold-archive|realtime|balance-metrics|night-fish|desktop-widget|world-lore|region-design|rarity-design|region-1-[2456]-.*)\.md$/,
+  },
+  {
+    name: 'forbidden-private-skill',
+    re: /^\.agents\/skills\/investigate-adversarial\//,
+  },
+  {
+    name: 'forbidden-agent-memory',
+    re: /^\.claude\/agent-memory\//,
+  },
+];
+
+export const PUBLIC_DOC_FORBIDDEN_RULES = [
+  { name: 'public-doc-hidden-mechanic', re: /(?:어종 천장|조우 천장|네임드 천장|첫 경험 보장)/ },
+  { name: 'public-doc-internal-symbol', re: /\b(?:FIRST_CATCH_SPOT_CAPS|W_rem|stddev_samp)\b/ },
+  { name: 'public-doc-internal-formula', re: /(?:초기하 분포|pos-redPos|압력 누수|압력 세탁)/ },
+  { name: 'public-doc-hidden-disclosure', re: /화면 비노출/ },
+  { name: 'public-doc-unvalidated-server', re: /(?:서버는 [^\n]*검증하지 않는다|클라 주장)/ },
+];
+
+export const COMMIT_FORBIDDEN_RULES = [
+  {
+    name: 'forbidden-commit-keyword',
+    re: /(?:어종 천장|조우 천장|네임드 천장|\bnamedPity\b|첫 경험 보장|초기하 분포|\bW_rem\b|pos-redPos|\bstddev_samp\b|압력 누수|압력 세탁|안티치트|허니팟|관리 저장소|클러스터 관리 세션)/,
+  },
+];
+
 const ALLOWED_SUBJECT_PATTERNS = [
   /^(feat|fix|refactor|perf|test|docs|chore|ci|build|revert)(\([a-z0-9-]+\))?!?: .+/,
   /^merge(\([a-z0-9-]+\))?: .+/,
@@ -111,21 +148,72 @@ export function scanLines(lines, locationPrefix) {
   return violations;
 }
 
+function isPublicDocFile(filePath) {
+  if (SELF_EXCLUDED_FILES.has(filePath)) return false;
+  return filePath.startsWith('docs/') || filePath === 'CHANGELOG.md';
+}
+
+function checkForbiddenPrivatePath(filePath, violations) {
+  if (!filePath || SELF_EXCLUDED_FILES.has(filePath)) return;
+  for (const rule of FORBIDDEN_PRIVATE_PATH_RULES) {
+    if (rule.re.test(filePath)) {
+      violations.push({
+        location: filePath,
+        rule: rule.name,
+      });
+    }
+  }
+}
+
 /**
  * Scans added lines in a unified git diff against all public-boundary rules.
  */
 export function scanDiff(diffText) {
   const violations = [];
   let currentFile = '<unknown>';
+  let headerFile = null;
+  let isDeleted = false;
+  let pathChecked = false;
   const lines = String(diffText ?? '').split('\n');
+
+  const flushHeaderPath = () => {
+    if (headerFile && !isDeleted && !pathChecked) {
+      checkForbiddenPrivatePath(headerFile, violations);
+      pathChecked = true;
+    }
+  };
 
   for (const rawLine of lines) {
     const line = rawLine.replace(/\r$/, '');
+    if (line.startsWith('diff --git ')) {
+      flushHeaderPath();
+      const m = line.match(/^diff --git a\/(.+?) b\/(.+)$/);
+      headerFile = m ? m[2] : null;
+      currentFile = headerFile ?? '<unknown>';
+      isDeleted = false;
+      pathChecked = false;
+      continue;
+    }
+    if (line.startsWith('deleted file mode ')) {
+      isDeleted = true;
+      continue;
+    }
+    if (line === '+++ /dev/null') {
+      isDeleted = true;
+      continue;
+    }
     if (line.startsWith('+++ b/')) {
       currentFile = line.slice(6);
+      if (!isDeleted && !pathChecked) {
+        checkForbiddenPrivatePath(currentFile, violations);
+        pathChecked = true;
+      }
       continue;
     }
     if (!line.startsWith('+') || line.startsWith('+++ ')) {
+      continue;
+    }
+    if (SELF_EXCLUDED_FILES.has(currentFile)) {
       continue;
     }
     const body = line.slice(1);
@@ -137,7 +225,19 @@ export function scanDiff(diffText) {
         });
       }
     }
+    if (isPublicDocFile(currentFile)) {
+      for (const rule of PUBLIC_DOC_FORBIDDEN_RULES) {
+        if (rule.re.test(body)) {
+          violations.push({
+            location: currentFile,
+            rule: rule.name,
+          });
+        }
+      }
+    }
   }
+
+  flushHeaderPath();
 
   return violations;
 }
@@ -187,6 +287,17 @@ export function checkCommitMessage(rawMessage, optionsOrLabel = {}) {
   }
 
   violations.push(...scanLines(activeLines, label));
+  for (let idx = 0; idx < activeLines.length; idx += 1) {
+    const line = activeLines[idx];
+    for (const rule of COMMIT_FORBIDDEN_RULES) {
+      if (rule.re.test(line)) {
+        violations.push({
+          location: `${label} line ${idx + 1}`,
+          rule: rule.name,
+        });
+      }
+    }
+  }
 
   return {
     ok: violations.length === 0,

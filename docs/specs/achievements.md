@@ -1,6 +1,6 @@
 # 업적 명세
 
-상위: `game.md` · 관련: `bonus-math.md` · `save-schema.md` · `wardrobe.md` · `account.md` · `ranking.md` · `balance-metrics.md` · `cold-archive.md`
+상위: `game.md` · 관련: `bonus-math.md` · `save-schema.md` · `wardrobe.md` · `account.md` · `ranking.md`
 범위: 업적의 판정 근거, 업적 카운터, 업적 목록, 보상, 달성과 수령, 연속 보너스, 저장, 업적 창, 게스트.
 
 업적은 플레이어 상태와 기록에 대한 판정이다. 조건을 처음 채우면 달성되고, 달성은 되돌리지 않는다. 진행 업적과 치장 업적의 보상은 업적 창에서 받기를 눌러 받고, 누적 보너스는 조건 단계에 닿으면 별도 수령 없이 즉시 자동 적용된다.
@@ -35,7 +35,6 @@
 - `events` 표는 유실을 허용하는 후속 쓰기이고 보관 기간이 짧으므로 업적을 실시간 판정할 때 읽지 않는다.
 - 구역 또는 해역에 속한 어종은 해당 범위의 어종 풀이며 밤 어종을 포함한다. 네임드는 구역·해역 어종에 넣지 않는다.
 - 도감으로 셀 수 있는 값은 별도 카운터를 두지 않고 도감을 읽는다.
-- 업적 창과 업적이 쓰는 기록에 숨은 장치(어종 천장, 네임드 조우 천장, 첫 경험 보장)를 드러내는 조건을 두지 않는다.
 
 ## 2. 업적 카운터
 
@@ -43,8 +42,8 @@
 - 카운터는 액션 확정 문장(CTE) 안에서 상태 변경과 원자적으로 함께 오른다. 클라이언트 주장으로 올리지 않는다. 확정이 거절되면 오르지 않고, 카운터는 내려가지 않는다.
 - 과거 기록 소급과 실시간 누적의 경계는 행 단위 플래그가 아니라 `public.event_consumer_cutoffs`의 시스템(`consumer_key`)·규칙 버전(`rule_version`)별 `events.id` 워터마크로 나눈다.
   - 각 `(consumer_key, rule_version)` 행은 `live_since_event_id`, `backfilled_through_event_id`, `backfill_target_event_id`, `backfill_status`(`pending` · `running` · `completed` · `superseded`)를 가진다.
-  - `id >= live_since_event_id` 구간은 액션 확정 CTE가 라이브로 원자 누적하고, `id < live_since_event_id` 구간(`backfill_target_event_id` 이하)은 R2 콜드 아카이브와 라이브 `events`를 합산해 1회 하한 소급한 뒤 `backfill_status = 'completed'`로 마킹한다.
-  - R2 `.jsonl.gz` 아카이브 객체는 업로드 이후 불변이므로 행 단위 플래그 갱신이 불가능하다. `events.id` 워터마크 분할은 R2 불변성을 깨지 않으며, 새 소비자 시스템 추가나 카운터 규칙 버전(`rule_version`) 확장 시 기존 이력을 독립 경계로 재집계할 수 있게 한다.
+  - `id >= live_since_event_id` 구간은 액션 확정 CTE가 라이브로 원자 누적하고, `id < live_since_event_id` 구간(`backfill_target_event_id` 이하)은 콜드 아카이브와 라이브 `events`를 합산해 1회 하한 소급한 뒤 `backfill_status = 'completed'`로 마킹한다.
+  - `.jsonl.gz` 아카이브 객체는 업로드 이후 불변이므로 행 단위 플래그 갱신이 불가능하다. `events.id` 워터마크 분할은 아카이브 불변성을 깨지 않으며, 새 소비자 시스템 추가나 카운터 규칙 버전(`rule_version`) 확장 시 기존 이력을 독립 경계로 재집계할 수 있게 한다.
   - `events.counted` 열(카운터 증분이 발생한 확정에서만 `true`, `boot`·`cook` 등 증분 0 이벤트와 도입 전 이력은 `false`)은 초기 카운터 백필 검증을 위한 과도기 보조 표식이다. `public.event_consumer_cutoffs` 워터마크 체계 정착 후 `events.counted` 의존성은 단계적으로 폐기한다.
 
 | 키 | 올리는 확정 | 올리는 양 |

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetAnnouncements, setLastSeenVersion } from '../../../../platform/api/announcements';
-import { resetWhatsNewSession } from '../../../../features/announcements/service/whatsNew';
+import { reopenWhatsNew, resetWhatsNewSession } from '../../../../features/announcements/service/whatsNew';
 import { resetKeyScopes } from '../../../ui/hotkeys';
 import WhatsNewModal from './WhatsNewModal';
 
@@ -44,5 +44,15 @@ describe('WhatsNewModal 단계 전환과 버튼 배치', () => {
     expect(settingsDialog.firstElementChild).toHaveClass('flex-1');
     const doneBtn = screen.getByRole('button', { name: '완료' });
     expect(doneBtn).toBeInTheDocument();
+  });
+
+  it('단일 단계(업데이트 소식만 열릴 때)에서는 중복 하단 확인 버튼을 두지 않고 우상단 닫기 버튼만 둔다', () => {
+    reopenWhatsNew();
+    render(<WhatsNewModal game={{ fame: 200, dex: {} }} ready />);
+
+    const newsDialog = screen.getByRole('dialog', { name: '업데이트 소식' });
+    expect(newsDialog).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '확인' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '닫기' })).toBeInTheDocument();
   });
 });

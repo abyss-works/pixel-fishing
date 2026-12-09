@@ -33,7 +33,7 @@ description: pixel-fishing 운영 긴급 결함을 origin/main 기준 hotfix/* �
    - `pnpm run changelog:check`와 `pnpm run release:precheck`를 통과시켜 `chore(release): <version>`으로 커밋한다.
 4. `hotfix/<slug> -> main` PR을 열고 PR CI(`gate`, `release-gate`)와 `node tools/pr-gate.mjs <PR번호>`를 통과시킨다.
 5. 추가형 DB 마이그레이션이 있으면 `docs/workflows/database.md` 절차로 호환성과 선적용을 확인한다.
-6. 4항목 최종 승인(대상 버전·브랜치, 변경 범위, 위험·롤백 계획, 배포 시각)을 받은 뒤 merge commit(제목 `<version>`)으로 병합하고 annotated 태그와 GitHub 릴리즈를 발행한다:
+6. 운영 배포 승인을 받은 뒤 merge commit(제목 `<version>`)으로 병합하고 annotated 태그와 GitHub 릴리즈를 발행한다:
    ```bash
    gh pr merge <PR번호> -R abyss-works/pixel-fishing --merge --subject "<version>" --body "" --delete-branch
    git fetch origin main
@@ -44,7 +44,7 @@ description: pixel-fishing 운영 긴급 결함을 origin/main 기준 hotfix/* �
    gh release create <version> -R abyss-works/pixel-fishing --verify-tag --notes-file .local/release-<version>.md
    ```
 7. 배포 후 검증 및 격리 워크트리 정리:
-   - 운영 ArgoCD `Synced`/`Healthy`, 파드 로그 5xx 부재, DB 데이터 정합성을 확인한다(장애 시 데이터 선복구 후 코드 롤백 원칙을 따른다).
+   - 운영 정상 롤아웃, 파드 로그 5xx 부재, DB 데이터 정합성을 확인한다(장애 시 데이터 선복구 후 코드 롤백 원칙을 따른다).
    - 검증이 끝나면 심볼릭 링크 또는 정션으로 연결된 `node_modules`를 먼저 해제한 뒤 로컬 격리 워크트리와 핫픽스 브랜치를 삭제한다:
      ```bash
      # POSIX:

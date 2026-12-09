@@ -18,7 +18,7 @@
 - 지형과 지역 마스크 생성기(`build-land.mjs`, `mask-from-earth.mjs`, `view-mask.mjs`)와 그 설정(`tools/configs/*.json`).
 - 스프라이트 생성기와 PNG 가져오기(`tools/sprite-draft/**`), 스프라이트 에디터(`tools/sprite-editor/index.html`).
 - 링크 미리보기 대표 그림의 원본(`tools/og-image/og.html`)과 파비콘 생성기(`tools/generate-favicon.ts`).
-- Supabase 형식 DB 덤프를 빈 Postgres로 옮기는 스크립트(`tools/db-import/**`).
+- DB 덤프를 빈 Postgres로 옮기는 스크립트(`tools/db-import/**`).
 
 ## 소유 경로
 
@@ -64,9 +64,7 @@
 ## 따르는 원칙 문서와 명세
 
 - `BALANCE.md`, `SPRITES.md`
-- `balance-metrics.md`(밸런스 측정 명령)
 
 ## 미확인
 
-- ⬜ 미확인: `db-import/import.sh`가 운영 절차에서 지금도 쓰이는지. 스크립트는 Supabase 덤프를 기준으로 쓰여 있다.
-- ⬜ 미확인: `view-mask.mjs`의 용도. 코드는 마스크 파일의 행과 열 범위를 잘라 읽는다.
+- 없음

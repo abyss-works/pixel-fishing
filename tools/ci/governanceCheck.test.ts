@@ -447,3 +447,142 @@ describe('governance-check: range and env resolution', () => {
     }
   });
 });
+
+describe('governance-check: private paths, public doc content, and commit keyword blockers', () => {
+  it('blocks adding or modifying forbidden private file paths while allowing deletion diffs', () => {
+    const forbiddenPaths = [
+      'docs/specs/admin-dashboard.md',
+      'docs/specs/devtools.md',
+      'docs/specs/cold-archive.md',
+      'docs/specs/realtime.md',
+      'docs/specs/balance-metrics.md',
+      'docs/specs/night-fish.md',
+      'docs/specs/desktop-widget.md',
+      'docs/specs/world-lore.md',
+      'docs/specs/region-design.md',
+      'docs/specs/rarity-design.md',
+      'docs/specs/region-1-2-seasia-spec.md',
+      'docs/specs/region-1-4-madagascar.md',
+      'docs/specs/region-1-5-south-atlantic.md',
+      'docs/specs/region-1-6-north-atlantic.md',
+      '.agents/skills/investigate-adversarial/SKILL.md',
+      '.claude/agent-memory/owner-server/MEMORY.md',
+    ];
+
+    for (const filePath of forbiddenPaths) {
+      const addDiff = [
+        `diff --git a/${filePath} b/${filePath}`,
+        'new file mode 100644',
+        '--- /dev/null',
+        `+++ b/${filePath}`,
+        '@@ -0,0 +1 @@',
+        '+content',
+      ].join('\n');
+      const addViolations = scanDiff(addDiff);
+      expect(addViolations.length, `expected add block for ${filePath}`).toBeGreaterThan(0);
+
+      const deleteDiff = [
+        `diff --git a/${filePath} b/${filePath}`,
+        'deleted file mode 100644',
+        `--- a/${filePath}`,
+        '+++ /dev/null',
+        '@@ -1 +0,0 @@',
+        '-removed secret content',
+      ].join('\n');
+      expect(scanDiff(deleteDiff), `expected delete allowed for ${filePath}`).toEqual([]);
+    }
+  });
+
+  it('blocks forbidden public content patterns in docs/** and CHANGELOG.md added lines only', () => {
+    const forbiddenDocSamples = [
+      '어종 천장 보정',
+      '조우 천장 도달',
+      '네임드 천장 상태',
+      '첫 경험 보장 캐치',
+      'FIRST_CATCH_SPOT_CAPS 상수',
+      '초기하 분포로 계산',
+      'W_rem 비율',
+      '화면 비노출 등급',
+      '서버는 위치를 검증하지 않는다',
+      '클라 주장으로 처리',
+      'pos-redPos 분산',
+      'stddev_samp 집계',
+      '압력 누수 감소',
+      '압력 세탁 방지',
+    ];
+
+    for (const sample of forbiddenDocSamples) {
+      const docDiff = [
+        'diff --git a/docs/specs/game.md b/docs/specs/game.md',
+        '--- a/docs/specs/game.md',
+        '+++ b/docs/specs/game.md',
+        '@@ -1 +1,2 @@',
+        ' existing',
+        `+${sample}`,
+      ].join('\n');
+      expect(scanDiff(docDiff).length, `expected docs/** block for: ${sample}`).toBeGreaterThan(0);
+
+      const changelogDiff = [
+        'diff --git a/CHANGELOG.md b/CHANGELOG.md',
+        '--- a/CHANGELOG.md',
+        '+++ b/CHANGELOG.md',
+        '@@ -1 +1,2 @@',
+        ' existing',
+        `+- ${sample}`,
+      ].join('\n');
+      expect(
+        scanDiff(changelogDiff).length,
+        `expected CHANGELOG.md block for: ${sample}`,
+      ).toBeGreaterThan(0);
+
+      const removalDiff = [
+        'diff --git a/docs/specs/game.md b/docs/specs/game.md',
+        '--- a/docs/specs/game.md',
+        '+++ b/docs/specs/game.md',
+        '@@ -1,2 +1 @@',
+        `-${sample}`,
+        ' existing',
+      ].join('\n');
+      expect(scanDiff(removalDiff), `expected removal allowed for: ${sample}`).toEqual([]);
+    }
+
+    // Self-excluded rule/test files must not trigger self-blocking
+    const selfDiff = [
+      'diff --git a/tools/ci/governance-check.mjs b/tools/ci/governance-check.mjs',
+      '--- a/tools/ci/governance-check.mjs',
+      '+++ b/tools/ci/governance-check.mjs',
+      '@@ -1 +1,2 @@',
+      ' existing',
+      '+const sample = "어종 천장 FIRST_CATCH_SPOT_CAPS";',
+    ].join('\n');
+    expect(scanDiff(selfDiff)).toEqual([]);
+  });
+
+  it('blocks forbidden public commit keywords in checkCommitMessage', () => {
+    const forbiddenKeywords = [
+      '어종 천장',
+      '조우 천장',
+      '네임드 천장',
+      'namedPity',
+      '첫 경험 보장',
+      '초기하 분포',
+      'W_rem',
+      'pos-redPos',
+      'stddev_samp',
+      '압력 누수',
+      '압력 세탁',
+      '안티치트',
+      '허니팟',
+      '관리 저장소',
+      '클러스터 관리 세션',
+    ];
+
+    for (const kw of forbiddenKeywords) {
+      const result = checkCommitMessage(`fix(game): update logic\n\n- mentions ${kw}`);
+      expect(result.ok, `expected commit block for keyword: ${kw}`).toBe(false);
+      expect(result.violations.some((v) => v.rule === 'forbidden-commit-keyword')).toBe(true);
+    }
+
+    expect(checkCommitMessage('fix(docs): refine public boundary and cleanup').ok).toBe(true);
+  });
+});

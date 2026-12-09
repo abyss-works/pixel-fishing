@@ -15,8 +15,8 @@ export default function Accordion({ summary, className, children }: {
           '[&::-webkit-details-marker]:hidden',
         )}
       >
-        <span className="text-text-dim shrink-0 group-open:hidden"><PixelIcon glyph="caretRight" size={8} /></span>
-        <span className="text-text-dim shrink-0 hidden group-open:inline"><PixelIcon glyph="caretDown" size={8} /></span>
+        <span className="text-text-dim shrink-0 group-open:hidden"><PixelIcon glyph="caretRight" size={12} /></span>
+        <span className="text-text-dim shrink-0 hidden group-open:inline"><PixelIcon glyph="caretDown" size={12} /></span>
         {summary}
       </summary>
       {children}

@@ -804,6 +804,57 @@ describe('events 모델 셀렉터', () => {
       payoutNotice: null,
     });
 
+    // 4인 공동 1위 개봉 시 시상대 아래로 넘친 동점자는 rank 1이 아니라 4위부터 순차 정렬된다
+    const fourWayTop = [
+      { rank: 1, userId: 'u-a', nickname: '동점자A', score: 600, look: null, me: false },
+      { rank: 1, userId: 'me', nickname: '내캐릭터', score: 600, look: null, me: true },
+      { rank: 1, userId: 'u-b', nickname: '동점자B', score: 600, look: null, me: false },
+      { rank: 1, userId: 'u-c', nickname: '동점자C', score: 600, look: null, me: false },
+      { rank: 5, userId: 'u-5', nickname: '오등왕', score: 400, look: null, me: false },
+    ];
+    const fourWayWon = selectEventDrawView({
+      ...SNAP,
+      events: [ENDED_DRAW],
+      drawById: {
+        'ev-draw': {
+          ...DRAW_STATE,
+          rank: 1,
+          tieCount: 4,
+          won: true,
+          top: fourWayTop,
+          resultReady: true,
+          canReveal: false,
+          reveal: { outcome: 'won', rank: 1, reward: null, mailId: null, revealedAt: NOW },
+        },
+      },
+    }, 'ev-draw')!;
+    expect(fourWayWon.rows).toEqual([
+      { rank: 4, nickname: '동점자C', score: 600, me: false },
+      { rank: 5, nickname: '오등왕', score: 400, me: false },
+    ]);
+
+    const fourWayMissed = selectEventDrawView({
+      ...SNAP,
+      events: [ENDED_DRAW],
+      drawById: {
+        'ev-draw': {
+          ...DRAW_STATE,
+          rank: 1,
+          tieCount: 4,
+          won: false,
+          top: fourWayTop,
+          resultReady: true,
+          canReveal: false,
+          reveal: { outcome: 'missed', rank: 1, reward: null, mailId: null, revealedAt: NOW },
+        },
+      },
+    }, 'ev-draw')!;
+    expect(fourWayMissed.rows).toEqual([
+      { rank: 4, nickname: '동점자B', score: 600, me: false },
+      { rank: 5, nickname: '동점자C', score: 600, me: false },
+      { rank: 5, nickname: '오등왕', score: 400, me: false },
+    ]);
+
     const drawRank7 = selectEventDrawView({
       ...SNAP,
       events: [ENDED_DRAW],

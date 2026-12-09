@@ -26,8 +26,7 @@ import {
 } from './changelog.mjs';
 
 const ROOT = resolve(join(fileURLToPath(new URL('.', import.meta.url)), '..'));
-const PROD_NAMESPACE = 'pixel-fishing-prod';
-const APP_SECRET = 'pixel-fishing';
+const K8S_NAME_RE = /^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/;
 const KUSTOMIZATION_PATH = 'k8s/prod/kustomization.yaml';
 const MIGRATIONS_DIR = 'supabase/migrations';
 const VERSION_TS_PATH = 'src/version.ts';
@@ -155,7 +154,7 @@ export function checkProdKustomizationAndSentry(
       continue;
     }
     const yaml = readFileSync(abs, 'utf8');
-    const hasSecretRef = /secretRef:\s*\r?\n\s*name:\s*pixel-fishing\b/.test(yaml);
+    const hasSecretRef = /secretRef:\s*\r?\n\s*name:\s*[a-z0-9](?:[-a-z0-9]*[a-z0-9])?\b/.test(yaml);
     const sentryMatch = /name:\s*SENTRY_DSN\s*\r?\n\s*value:\s*["']?([^"'\r\n#]*)["']?/.exec(yaml);
     if (sentryMatch) {
       const val = sentryMatch[1].trim();
@@ -163,7 +162,7 @@ export function checkProdKustomizationAndSentry(
         errors.push(`${rel}: SENTRY_DSN 값이 비어 있거나 플레이스홀더입니다.`);
       }
     } else if (!hasSecretRef) {
-      errors.push(`${rel}: SENTRY_DSN 설정 또는 secretRef(pixel-fishing) 마운트가 없습니다.`);
+      errors.push(`${rel}: SENTRY_DSN 설정 또는 secretRef 마운트가 없습니다.`);
     }
   }
 
@@ -214,6 +213,25 @@ function runOptionalRemoteCheck({ env = process.env, execFn = execFileSync } = {
     return { executed: false, source: null, errors: [], info: '환경변수 미설정으로 원격 점검 생략' };
   }
 
+  const namespace = env.DEPLOY_K8S_NAMESPACE?.trim();
+  const secretName = env.DEPLOY_K8S_SECRET?.trim();
+  if (!namespace || !K8S_NAME_RE.test(namespace)) {
+    return {
+      executed: true,
+      source: kubeconfig ? 'kubectl' : 'ssh',
+      errors: ['원격 점검에는 유효한 DEPLOY_K8S_NAMESPACE 환경변수가 필요합니다.'],
+      info: null,
+    };
+  }
+  if (!secretName || !K8S_NAME_RE.test(secretName)) {
+    return {
+      executed: true,
+      source: kubeconfig ? 'kubectl' : 'ssh',
+      errors: ['원격 점검에는 유효한 DEPLOY_K8S_SECRET 환경변수가 필요합니다.'],
+      info: null,
+    };
+  }
+
   const errors = [];
   try {
     let rawKeys = '';
@@ -224,10 +242,10 @@ function runOptionalRemoteCheck({ env = process.env, execFn = execFileSync } = {
         'kubectl',
         [
           '-n',
-          PROD_NAMESPACE,
+          namespace,
           'get',
           'secret',
-          APP_SECRET,
+          secretName,
           '-o',
           'go-template={{range $k, $v := .data}}{{println $k}}{{end}}',
         ],
@@ -250,7 +268,7 @@ function runOptionalRemoteCheck({ env = process.env, execFn = execFileSync } = {
           'BatchMode=yes',
           '--',
           sshHost,
-          `kubectl -n ${PROD_NAMESPACE} get secret ${APP_SECRET} -o 'go-template={{range $k, $v := .data}}{{println $k}}{{end}}'`,
+          `kubectl -n ${namespace} get secret ${secretName} -o 'go-template={{range $k, $v := .data}}{{println $k}}{{end}}'`,
         ],
         { encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] },
       );
@@ -263,13 +281,13 @@ function runOptionalRemoteCheck({ env = process.env, execFn = execFileSync } = {
         .filter(Boolean),
     );
     if (!keys.has('SENTRY_DSN')) {
-      errors.push(`원격 Secret(${APP_SECRET})에 SENTRY_DSN 키가 없습니다.`);
+      errors.push(`원격 Secret(${secretName})에 SENTRY_DSN 키가 없습니다.`);
     }
     return {
       executed: true,
       source,
       errors,
-      info: `Secret ${APP_SECRET} 키 ${keys.size}개 확인 (SENTRY_DSN ${keys.has('SENTRY_DSN') ? '있음' : '없음'})`,
+      info: `Secret ${secretName} 키 ${keys.size}개 확인 (SENTRY_DSN ${keys.has('SENTRY_DSN') ? '있음' : '없음'})`,
     };
   } catch (err) {
     return {

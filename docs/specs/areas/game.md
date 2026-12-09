@@ -58,8 +58,8 @@
 ## 따르는 원칙 문서와 명세
 
 - `BALANCE.md`, `LORE.md`, `SPRITES.md`
-- `game.md`, `save-schema.md`(`GameState`), `fortune.md`, `realtime.md`(실시간 메시지), `zones.md`, `zone-tree.md`, `region-design.md`, `rarity-design.md`, `price-ladder.md`, `bounty-hunting.md`, `guild.md`
+- `game.md`, `save-schema.md`(`GameState`), `fortune.md`, `zones.md`, `zone-tree.md`, `price-ladder.md`, `bounty-hunting.md`, `guild.md`
 
 ## 미확인
 
-- ⬜ 미확인: 변경 단위별로 참조해야 하는 세부 명세 조합은 각 기능·규칙 변경 범위에 따라 정한다.
+- 없음

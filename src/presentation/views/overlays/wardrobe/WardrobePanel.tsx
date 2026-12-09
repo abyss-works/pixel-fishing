@@ -189,7 +189,7 @@ export default function WardrobePanel({
             <div>
               <div className="flex items-baseline justify-between gap-2 mb-1">
                 <Subheading className="mb-0">의상</Subheading>
-                <span className="text-xs text-text-dim">기본 + 유료 5종</span>
+                <span className="text-xs text-text-dim">기본 + 골드 구매 5종</span>
               </div>
               <div className="grid grid-cols-6 gap-2 mobile:grid-cols-3">
                 {OUTFIT_GRID.map(o => {

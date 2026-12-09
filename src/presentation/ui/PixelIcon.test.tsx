@@ -45,3 +45,25 @@ describe('PixelIcon 운영진 5각 별', () => {
     expect(smallBounds.rects.filter(r => r.y >= 8)).toHaveLength(4);
   });
 });
+
+describe('PixelIcon 꺾쇠(caret) 중심 대칭', () => {
+  it('caretRight는 세로 중심(y=6) 대칭이고 caretDown은 가로 중심(x=6) 대칭이다', () => {
+    const { container } = render(
+      <>
+        <PixelIcon glyph="caretRight" size={12} />
+        <PixelIcon glyph="caretDown" size={12} />
+      </>,
+    );
+    const right = container.querySelector('svg[data-glyph="caretRight"]') as SVGSVGElement;
+    const down = container.querySelector('svg[data-glyph="caretDown"]') as SVGSVGElement;
+    const rightRects = rectBounds(right).rects;
+    const downRects = rectBounds(down).rects;
+
+    for (const r of rightRects) {
+      expect(r.y + r.h / 2).toBe(6);
+    }
+    for (const r of downRects) {
+      expect(r.x + r.w / 2).toBe(6);
+    }
+  });
+});

@@ -118,17 +118,14 @@ export default function EventTrioDetail({
             )}
           </Inset>
         ) : (
-          <Inset tone="deep" className="p-3 flex flex-col gap-1.5 text-xs text-text-dim">
+          <Inset tone="deep" className="p-3 flex flex-col gap-1 text-xs text-text-dim">
             <p className="m-0 text-text font-bold">
               {view.completed
                 ? `목표 어종 ${view.totalCount}종을 모두 낚아 자동 응모가 완료됐어요.`
-                : `목표 어종 ${view.totalCount}마리를 모두 낚으면 추첨에 자동 응모돼요.`}
+                : `목표 어종 ${view.totalCount}종을 모두 낚으면 추첨에 자동 응모돼요.`}
             </p>
             <p className="m-0">
-              이벤트 기간 안에 정해진 형태로 새로 낚아야 달성할 수 있어요.
-            </p>
-            <p className="m-0">
-              종료 뒤 결과 확인 창에서 직접 결과를 낚아 당첨 여부를 확인할 수 있어요.
+              기간 안에 새로 낚은 물고기만 인정되며, 종료 뒤 결과 확인 창에서 당첨 여부를 확인할 수 있어요.
             </p>
           </Inset>
         )}

@@ -30,7 +30,7 @@ describe('outfitName과 OUTFIT_GRID', () => {
     expect(outfitName('base')).toBe('기본');
     expect(outfitName('nope')).toBe('기본');
   });
-  it('격자는 기본 1종, 유료 5종으로 6칸이다', () => {
+  it('격자는 기본 1종, 골드 구매 5종으로 6칸이다', () => {
     expect(OUTFIT_GRID.map(o => o.id)).toEqual([
       'base', 'raincoat', 'vest', 'uniform', 'coat', 'hood',
     ]);

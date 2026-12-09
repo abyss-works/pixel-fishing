@@ -101,7 +101,7 @@ export function mailRewardSummary(m: MailWithAttachment): string {
     base = extraCount === 1 ? firstBoatSkin : `${firstBoatSkin} 외 ${extraCount - 1}종`;
   }
   if (!hasImageAttachment(m)) return base;
-  return base ? `${base} + 사진` : '기프티콘 사진';
+  return base ? `${base} + 사진` : '첨부 사진';
 }
 
 /** 우편 수령 안내 문구 */

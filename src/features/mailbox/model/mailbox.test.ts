@@ -151,7 +151,7 @@ describe('우편함 모델', () => {
     expect(isPending(photoWithGold)).toBe(true);
     expect(isPending(photoWithGoldClaimed)).toBe(false);
 
-    expect(mailRewardSummary(photoOnly)).toBe('기프티콘 사진');
+    expect(mailRewardSummary(photoOnly)).toBe('첨부 사진');
     expect(mailRewardSummary(photoWithGold)).toBe('500G + 사진');
     expect(mailRewardSummary(mail({ hats: ['santa-hat'], imageAttachment: photo }))).toBe('산타모자 + 사진');
     expect(mailRewardSummary(mail({ gold: 500, hats: ['santa-hat'], imageAttachment: photo }))).toBe('500G 외 1종 + 사진');

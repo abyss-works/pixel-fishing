@@ -13,7 +13,7 @@ skills: [pf-artifact]
 ## 읽을 문서
 
 1. `docs/principles/BALANCE.md` 전체(기준 플레이어, 해역 간 수익 단계, 반올림 규칙, 측정 지표 시간 단위).
-2. `docs/specs/balance-metrics.md`, `docs/specs/price-ladder.md`, `docs/specs/game.md`, `docs/specs/bounty-hunting.md`, `docs/specs/away-report.md`, 대상 지역 명세(`docs/specs/region-*.md`).
+2. `docs/specs/price-ladder.md`, `docs/specs/game.md`, `docs/specs/bounty-hunting.md`, `docs/specs/away-report.md`.
 3. `docs/specs/areas/tools.md`의 밸런스 도구 명령 설명.
 
 ## 측정 방법
