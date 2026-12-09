@@ -58,7 +58,7 @@ describe('validateArgocdStatus', () => {
 });
 
 describe('resolveK8sConfig and runK8sChecks env injection', () => {
-  it('returns null/empty config and skips cluster checks when env vars are unset', () => {
+  it('fails closed when cluster env vars are unset for --check-k8s', () => {
     const config = resolveK8sConfig({});
     expect(config).toEqual({
       argocdNs: null,
@@ -68,14 +68,10 @@ describe('resolveK8sConfig and runK8sChecks env injection', () => {
     });
 
     const result = runK8sChecks({});
-    expect(result.argocdResult).toEqual({ ok: true, skipped: true, errors: [] });
-    expect(result.deployResult).toEqual({
-      ok: true,
-      skipped: true,
-      tag: null,
-      adminTag: null,
-      errors: [],
-    });
+    expect(result.argocdResult.ok).toBe(false);
+    expect(result.argocdResult.errors[0]).toContain('VERIFY_STAGE_ARGOCD_NS');
+    expect(result.deployResult.ok).toBe(false);
+    expect(result.deployResult.errors[0]).toContain('VERIFY_STAGE_NAMESPACE');
   });
 
   it('parses VERIFY_STAGE_* environment variables', () => {

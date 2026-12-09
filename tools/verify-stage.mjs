@@ -489,16 +489,22 @@ async function runAuthenticatedLiveChecks(baseUrl, cookie) {
 export function runK8sChecks(env = process.env) {
   const config = resolveK8sConfig(env);
 
-  let argocdResult = { ok: true, skipped: true, errors: [] };
+  let argocdResult;
   if (config.argocdNs && config.argocdApp) {
     const appRaw = execFileSync('kubectl', ['-n', config.argocdNs, 'get', 'app', config.argocdApp, '-o', 'json'], {
       encoding: 'utf8',
       timeout: 15_000,
     });
     argocdResult = { ...validateArgocdStatus(JSON.parse(appRaw)), skipped: false };
+  } else {
+    argocdResult = {
+      ok: false,
+      skipped: false,
+      errors: ['VERIFY_STAGE_ARGOCD_NS and VERIFY_STAGE_ARGOCD_APP must be set when running --check-k8s'],
+    };
   }
 
-  let deployResult = { ok: true, skipped: true, tag: null, adminTag: null, errors: [] };
+  let deployResult;
   if (config.namespace && config.deployments.length > 0) {
     const deployRaw = execFileSync('kubectl', ['-n', config.namespace, 'get', 'deploy', '-o', 'json'], {
       encoding: 'utf8',
@@ -507,6 +513,14 @@ export function runK8sChecks(env = process.env) {
     deployResult = {
       ...validateDeploymentParity(JSON.parse(deployRaw), { requiredDeployments: config.deployments }),
       skipped: false,
+    };
+  } else {
+    deployResult = {
+      ok: false,
+      skipped: false,
+      tag: null,
+      adminTag: null,
+      errors: ['VERIFY_STAGE_NAMESPACE and VERIFY_STAGE_DEPLOY must be set when running --check-k8s'],
     };
   }
 
