@@ -72,7 +72,7 @@ export default function AwayReportModal({ report, game, onClose, onOpenBag }: {
                          className={cx(RARITY_CARD, 'flex flex-col items-center gap-0.5 px-1 py-1.5 text-xs cursor-pointer hover:border-accent')}>
                     <FishSprite fish={fish} form={n.form} preset="icon" className="max-w-full" />
                     <span>{formName(fish, n.form)}</span>
-                    <span className="text-2xs text-text-dim">{fmtSize(n.maxSize)}</span>
+                    <span className="text-xs text-text-dim">{fmtSize(n.maxSize)}</span>
                     {n.form === 'variant'
                       ? <Badge tone="mutation" size="2xs">돌연변이</Badge>
                       : <Badge tone="accent" size="2xs">새 도감</Badge>}
@@ -94,7 +94,7 @@ export default function AwayReportModal({ report, game, onClose, onOpenBag }: {
                     style={{ width: `${g.share * 100}%` }} />
             ))}
           </div>
-          <div className="grid grid-cols-4 gap-1 mt-1 text-2xs text-text-dim text-center">
+          <div className="grid grid-cols-4 gap-1 mt-1 text-xs text-text-dim text-center">
             {report.grades.map(g => (
               <span key={g.rarity} className="flex flex-col">
                 <RarityText rarity={g.rarity} />
@@ -116,7 +116,7 @@ export default function AwayReportModal({ report, game, onClose, onOpenBag }: {
               className="bg-orange/60"
               ariaLabel="가방 채움 시점"
             />
-            <div className="flex justify-between gap-2 mt-1 text-2xs text-text-dim">
+            <div className="flex justify-between gap-2 mt-1 text-xs text-text-dim">
               <span>떠남</span>
               <span className="text-orange text-center">{bagTimelineText(report)}</span>
               <span>복귀</span>

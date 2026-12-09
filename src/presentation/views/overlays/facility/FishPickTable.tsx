@@ -40,7 +40,7 @@ export default function FishPickTable({ rows, expanded, onToggleExpand, onToggle
   return (
     <div className="flex flex-col gap-2">
       <div role="group" aria-label="등급 일괄 선택" className="flex flex-wrap items-center gap-1.5">
-        <span className="text-2xs text-text-dim">등급 일괄 선택</span>
+        <span className="text-xs text-text-dim">등급 일괄 선택</span>
         {chips.map(chip => (
           <ToggleChip key={chip.grade} pressed={chip.allOn} disabled={chip.uids.length === 0}
                       aria-label={`${chip.name} 등급 ${action} ${chip.allOn ? '해제' : '선택'}`}

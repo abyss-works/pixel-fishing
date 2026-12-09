@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cx } from './cx';
 
-const SIZE = { sm: 'text-sm', xs: 'text-xs', '2xs': 'text-2xs leading-[1.6]' } as const;
+const SIZE = { sm: 'text-sm', xs: 'text-xs', '2xs': 'text-xs leading-[1.6]' } as const;
 const HAS_TEXT_COLOR = /(?:^|\s)text-(?:accent|gold|danger|muted|mutation|named|guild|text(?:-dim)?|orange|epic|rare|legend|common|special|white|\[)/;
 const HAS_MY = /(?:^|\s)(?:my|m)-/;
 const HAS_MT = /(?:^|\s)mt-/;

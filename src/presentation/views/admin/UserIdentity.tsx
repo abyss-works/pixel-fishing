@@ -58,7 +58,7 @@ function IdentityHoverCard({ user, masked }: { user: AdminIdentity; masked: bool
       {!masked && (
         <div className="flex items-center justify-between gap-2">
           <span className="text-text-dim shrink-0">UUID</span>
-          <span className="pf-accent min-w-0 truncate text-2xs text-gold">{user.user_id}</span>
+          <span className="pf-accent min-w-0 truncate text-xs text-gold">{user.user_id}</span>
           <Button
             size="xs"
             variant="ghost"
@@ -84,7 +84,7 @@ export default function UserIdentity({ user, inline = false, className }: {
     <Tip interactive plain text={<IdentityHoverCard user={user} masked={masked} />}>
       <span className={cx('min-w-0 text-xs', inline ? 'inline-flex items-baseline gap-1.5' : 'inline-flex flex-col', className)}>
         <span className="break-all">{adminUserLabel(user)}</span>
-        <span className="pf-accent text-2xs text-text-dim select-text">{handle}</span>
+        <span className="pf-accent text-xs text-text-dim select-text">{handle}</span>
       </span>
     </Tip>
   );

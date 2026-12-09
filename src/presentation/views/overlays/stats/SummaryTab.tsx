@@ -28,7 +28,7 @@ export default function SummaryTab({ game, summary, row, here }: {
         <KpiTile size="sm" label="가방" value={fmtRatio(bag.count, bag.cap)} tone={bag.level === 'danger' ? 'danger' : 'gold'} />
       </div>
       <Inset className="px-3 py-2.5 flex flex-col gap-2.5">
-        <span className="text-2xs text-text-dim">{here ? '지금 있는 해역' : '이 지역 해역'}</span>
+        <span className="text-xs text-text-dim">{here ? '지금 있는 해역' : '이 지역 해역'}</span>
         <div className="flex items-baseline justify-between gap-2">
           <b className="text-gold truncate">{row.spot.name}</b>
           <Tip text={(
@@ -55,7 +55,7 @@ export default function SummaryTab({ game, summary, row, here }: {
         </div>
         <PowerMeter power={data.currentPower} requirement={data.requirement} />
         {data.underpowered && (
-          <p className="text-2xs text-orange leading-snug whitespace-pre-line">
+          <p className="text-xs text-orange leading-snug whitespace-pre-line">
             {`필요 파워(${data.requirement})보다 낮아요.\nGOOD과 PERFECT 영역이 사라지고 희귀한 물고기가 덜 걸려요.`}
           </p>
         )}
@@ -73,7 +73,7 @@ export default function SummaryTab({ game, summary, row, here }: {
 function SummaryFigure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5 pl-3 border-l border-line first:pl-0 first:border-l-0">
-      <span className="text-2xs text-text-dim">{label}</span>
+      <span className="text-xs text-text-dim">{label}</span>
       <span className="pf-accent text-xs">{children}</span>
     </div>
   );

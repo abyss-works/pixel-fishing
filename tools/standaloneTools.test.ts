@@ -447,6 +447,24 @@ describe('ui-fast-guard.mjs: structural UI slop ratchet', () => {
     );
     expect(exemptNote.filter((v) => v.rule.startsWith('slop-'))).toEqual([]);
   });
+
+  it('scans .ts files under src/presentation/ and detects sub-12px rem/em arbitrary tokens', () => {
+    const tsFile = 'src/presentation/ui/hud/demoTokens.ts';
+    const tsSlop = inspectSource(
+      tsFile,
+      "export const BAD = 'text-2xs text-[0.625rem] text-[0.7em]';",
+      { slopBaseline: {} },
+    );
+    expect(tsSlop.some((v) => v.rule === 'slop-text-2xs')).toBe(true);
+    expect(tsSlop.some((v) => v.rule === 'slop-sub12-arbitrary')).toBe(true);
+
+    const okRemEm = inspectSource(
+      tsFile,
+      "export const OK = 'text-[0.75rem] text-[0.8em] text-[12px]';",
+      { slopBaseline: {} },
+    );
+    expect(okRemEm.filter((v) => v.rule.startsWith('slop-'))).toEqual([]);
+  });
 });
 
 describe('check-html-mockup.mjs', () => {

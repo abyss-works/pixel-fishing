@@ -23,7 +23,7 @@ export default function PatchNotesModal({ onClose }: { onClose: () => void }) {
               <>
                 <span className="pf-accent">v{p.version}</span>
                 <span className="flex-1 text-text-dim overflow-hidden text-ellipsis whitespace-nowrap">{p.summary}</span>
-                <span className="text-text-dim text-2xs">{p.date}</span>
+                <span className="text-text-dim text-xs">{p.date}</span>
               </>
             }
           >

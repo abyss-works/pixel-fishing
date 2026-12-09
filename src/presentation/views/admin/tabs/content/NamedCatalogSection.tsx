@@ -37,7 +37,7 @@ function NamedCatalogCard({
           <Inset tone="deep" className="flex flex-col items-center justify-center p-3">
             <FishSprite fish={item.spriteFish} preset="card" artStyle={artStyle} animate={animate}
                         ariaLabel={`${item.name} 스프라이트`} />
-            <span className="mt-1 text-2xs text-text-dim font-mono">{item.id}</span>
+            <span className="mt-1 text-xs text-text-dim font-mono">{item.id}</span>
           </Inset>
 
           <Inset tone="deep" divided className="flex flex-col justify-center">
@@ -74,7 +74,7 @@ function NamedCatalogCard({
         </div>
 
         <Inset tone="deep" className="px-3 py-2">
-          <span className="text-2xs text-text-dim mr-2">바다 위 흔적</span>
+          <span className="text-xs text-text-dim mr-2">바다 위 흔적</span>
           <span className="text-xs text-gold italic">{item.trace}</span>
         </Inset>
 

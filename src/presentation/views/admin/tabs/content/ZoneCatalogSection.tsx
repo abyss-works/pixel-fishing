@@ -36,11 +36,11 @@ function ZoneHierarchyCard({ item }: { item: ZoneCatalogItem }) {
       <LoreParagraph className="text-xs leading-relaxed text-text-dim">{item.lore}</LoreParagraph>
 
       {item.gateMsg && (
-        <span className="text-2xs text-accent">진입 안내: {item.gateMsg}</span>
+        <span className="text-xs text-accent">진입 안내: {item.gateMsg}</span>
       )}
 
       {item.isTopLevel && item.tips.length > 0 && (
-        <div className="border-t border-line pt-1.5 text-2xs text-text-dim">
+        <div className="border-t border-line pt-1.5 text-xs text-text-dim">
           {item.tips.map((tip, idx) => (
             <div key={idx}>• {tip}</div>
           ))}

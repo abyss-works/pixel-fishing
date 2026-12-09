@@ -70,7 +70,7 @@ function BarPlot({ values, labels, height, max, mark, valueText }: {
 /** 막대 아래 눈금 글자, 처음은 왼쪽, 끝은 오른쪽에 붙이고 나머지는 막대 가운데에 맞춘다 */
 function BarTicks({ count, labels }: { count: number; labels: readonly string[] }) {
   return (
-    <div aria-hidden="true" className="relative mt-1 h-3.5 text-2xs leading-none text-text-dim">
+    <div aria-hidden="true" className="relative mt-1 h-3.5 text-xs leading-none text-text-dim">
       {tickIndices(count).map(i => (
         <span key={i} className="absolute top-0 whitespace-nowrap"
               style={i === 0 ? { left: 0 }
@@ -111,7 +111,7 @@ export function BarsChart({ values, labels, height = 88, max, highlight, highlig
   const hasMark = mark >= 0 && mark < values.length;
   return (
     <figure role="img" aria-label={ariaLabel} className={cx('m-0 flex flex-col gap-1', className)}>
-      <div className="flex items-baseline justify-between gap-2 text-2xs text-text-dim">
+      <div className="flex items-baseline justify-between gap-2 text-xs text-text-dim">
         <span>
           {scaleLabel ?? <>최대 <span className="pf-accent">{fmtNum(values.some(v => v > 0) ? domain : 0)}</span></>}
         </span>
@@ -132,7 +132,7 @@ export function BarsChart({ values, labels, height = 88, max, highlight, highlig
 export function RetentionCell({ pct, hint }: { pct: number | null; hint: string }) {
   const alpha = pct === null ? 0 : Math.min(0.85, pct / 100 + 0.08);
   return (
-    <td className="px-1 py-0.5 text-center text-2xs"
+    <td className="px-1 py-0.5 text-center text-xs"
         style={{ background: `rgba(255,213,79,${alpha.toFixed(2)})` }}>
       <Tip plain hoverOnly text={`${hint}: ${pct === null ? '--' : `${pct}%`}`}>
         <span className={pct !== null && alpha > 0.5 ? 'text-bg' : 'text-text'}>{pct === null ? '' : pct}</span>

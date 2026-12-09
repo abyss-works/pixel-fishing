@@ -364,7 +364,7 @@ export default function GameView(props: GameViewProps) {
         onClick={() => setNoticeModalOpen(true)}
         className="w-full min-w-0 flex items-center gap-1.5 px-2 py-1 text-xs text-left cursor-pointer border-gold bg-[color-mix(in_oklab,var(--c-bg)_88%,transparent)] hover:bg-[color-mix(in_oklab,var(--c-surface-2)_88%,transparent)] transition-colors"
       >
-        <span className="pf-accent shrink-0 bg-gold px-1 py-0.5 text-2xs leading-none font-bold text-bg">공지</span>
+        <span className="pf-accent shrink-0 bg-gold px-1 py-0.5 text-xs leading-none font-bold text-bg">공지</span>
         <PixelIcon glyph="megaphone" size={12} className="shrink-0 text-gold" />
         <span className="min-w-0 flex-1 truncate text-left text-text">{activeNotices[0].title}</span>
       </Frame>

@@ -435,7 +435,7 @@ export default function TabFishingIdle({
           </DevChipRow>
 
           {idleQueueInfo && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border border-line-dim/70 bg-bg px-2.5 py-1.5 text-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border border-line-dim/70 bg-bg px-2.5 py-1.5 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge
                   tone={
@@ -522,7 +522,7 @@ export default function TabFishingIdle({
           </DevChipRow>
 
           {catchSummary && (
-            <div className="border border-line-dim/70 bg-bg px-2.5 py-1.5 text-2xs text-text-dim break-all">
+            <div className="border border-line-dim/70 bg-bg px-2.5 py-1.5 text-xs text-text-dim break-all">
               {catchSummary}
             </div>
           )}

@@ -443,10 +443,10 @@ export default function EventsTab({
                       </td>
                       <td className="text-xs min-w-[180px]">
                         <div className="font-medium text-text">{ev.title}</div>
-                        <div className="mt-0.5 font-mono text-2xs text-text-dim">{ev.id}</div>
+                        <div className="mt-0.5 font-mono text-xs text-text-dim">{ev.id}</div>
                       </td>
-                      <td className="text-2xs text-text-dim whitespace-nowrap">{fmtKstDateTime(ev.startsAt)}</td>
-                      <td className="text-2xs text-text-dim whitespace-nowrap">{fmtKstDateTime(ev.endsAt)}</td>
+                      <td className="text-xs text-text-dim whitespace-nowrap">{fmtKstDateTime(ev.startsAt)}</td>
+                      <td className="text-xs text-text-dim whitespace-nowrap">{fmtKstDateTime(ev.endsAt)}</td>
                       <td className="whitespace-nowrap">
                         <Badge tone={STATUS_TONE[status]} size="xs">{status}</Badge>
                       </td>
@@ -582,7 +582,7 @@ export default function EventsTab({
                       <td className="whitespace-nowrap text-xs font-medium text-gold">{`${winner.rank}위`}</td>
                       <td className="text-xs">
                         <div className="font-medium text-text">{winner.nickname}</div>
-                        <div className="font-mono text-2xs text-text-dim">{winner.userId}</div>
+                        <div className="font-mono text-xs text-text-dim">{winner.userId}</div>
                       </td>
                       <td className="text-xs text-right whitespace-nowrap pf-accent text-text">
                         {`${winner.score.toLocaleString('ko-KR')}점`}
@@ -635,10 +635,10 @@ export default function EventsTab({
                         {row.nickname ? (
                           <div>
                             <div className="font-medium text-text">{row.nickname}</div>
-                            <div className="font-mono text-2xs text-text-dim">{row.userId}</div>
+                            <div className="font-mono text-xs text-text-dim">{row.userId}</div>
                           </div>
                         ) : (
-                          <span className="font-mono text-2xs text-text">{row.userId}</span>
+                          <span className="font-mono text-xs text-text">{row.userId}</span>
                         )}
                       </td>
                       {hasLegacyRewards && (
@@ -650,7 +650,7 @@ export default function EventsTab({
                           )}
                         </td>
                       )}
-                      <td className="text-2xs text-text-dim whitespace-nowrap">{fmtKstDateTime(row.createdAt)}</td>
+                      <td className="text-xs text-text-dim whitespace-nowrap">{fmtKstDateTime(row.createdAt)}</td>
                       <td className="whitespace-nowrap">
                         <Button
                           size="xs"
@@ -841,7 +841,7 @@ export default function EventsTab({
                               )}
                               <div className="min-w-0">
                                 <div className="text-xs font-medium text-text">{displayName}</div>
-                                <div className="text-2xs text-text-dim">
+                                <div className="text-xs text-text-dim">
                                   {fishOption ? `${fishOption.habitatLabel} (${fishOption.id})` : slot.fishId}
                                 </div>
                               </div>
@@ -895,8 +895,8 @@ export default function EventsTab({
                                   <span className="font-medium text-text">
                                     {slot.form === 'variant' ? f.variantName : f.name}
                                   </span>
-                                  <span className="text-2xs text-text-dim">{f.habitatLabel}</span>
-                                  <span className="font-mono text-2xs text-text-dim">{f.id}</span>
+                                  <span className="text-xs text-text-dim">{f.habitatLabel}</span>
+                                  <span className="font-mono text-xs text-text-dim">{f.id}</span>
                                 </span>
                               )}
                             />

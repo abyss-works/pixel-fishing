@@ -44,7 +44,7 @@ export default function MenuList({ items, groups, className }: {
       <Frame role="menu" className={className}>
         {groups.map((group, idx) => (
           <div key={group.key} className={idx > 0 ? 'mt-1 border-t border-line/60 pt-1' : undefined}>
-            <div className="px-2 pt-1 pb-0.5 text-2xs text-text-dim select-none">{group.label}</div>
+            <div className="px-2 pt-1 pb-0.5 text-xs text-text-dim select-none">{group.label}</div>
             <div className="divide-y divide-line/40">
               {group.items.map(renderItem)}
             </div>

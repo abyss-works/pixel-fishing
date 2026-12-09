@@ -66,7 +66,7 @@ export default function ServerHealthSection({
                       </Badge>
                       <span className="text-xs font-medium text-text">{alert.title}</span>
                     </div>
-                    <span className="text-2xs text-text-dim">
+                    <span className="text-xs text-text-dim">
                       관측 {alert.observed} 및 기준 {alert.threshold}
                     </span>
                   </div>
@@ -171,7 +171,7 @@ export default function ServerHealthSection({
               <tbody>
                 {view.slowRequests.map((req, idx) => (
                   <tr key={`${req.atText}-${req.path}-${idx}`}>
-                    <td className="text-2xs text-text-dim whitespace-nowrap">{req.atText}</td>
+                    <td className="text-xs text-text-dim whitespace-nowrap">{req.atText}</td>
                     <td className="text-xs">{req.method}</td>
                     <td className="text-xs">{req.routeLabel}</td>
                     <td className="text-xs pf-accent select-text">{req.path}</td>

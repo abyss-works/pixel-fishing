@@ -19,9 +19,9 @@ const TONE = {
 
 const SIZE = {
   sm: 'text-xs px-1.5 py-0.5',
-  xs: 'text-2xs px-1.5 py-0.5',
-  '2xs': 'text-2xs px-1',
-  square: 'w-4 h-4 justify-center text-2xs',
+  xs: 'text-xs px-1.5 py-0.5',
+  '2xs': 'text-xs px-1',
+  square: 'w-5 h-5 justify-center text-xs leading-none',
 } as const;
 
 // 꼬리표 — 작은 노치 테두리 칩. 단계·해금·보유·할인·상태 표시 등 짧은 사실 하나.

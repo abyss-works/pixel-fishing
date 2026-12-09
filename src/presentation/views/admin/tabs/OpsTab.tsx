@@ -303,10 +303,10 @@ function ServerSectionBody({
 function Meta({ k, v, hint }: { k: string; v: string; hint?: string }) {
   return (
     <tr>
-      <td className="text-left text-2xs text-text-dim w-[150px] align-top">{k}</td>
+      <td className="text-left text-xs text-text-dim w-[150px] align-top">{k}</td>
       <td className="text-left">
         <span className="pf-accent text-gold select-text">{v}</span>
-        {hint && <span className="ml-2 text-2xs text-text-dim">{hint}</span>}
+        {hint && <span className="ml-2 text-xs text-text-dim">{hint}</span>}
       </td>
     </tr>
   );
@@ -329,7 +329,7 @@ function EventCatalog() {
             <tbody>
               {Object.entries(EVENT_LABELS).map(([type, label]) => (
                 <tr key={type}>
-                  <td className="pf-accent text-2xs select-text">{type}</td>
+                  <td className="pf-accent text-xs select-text">{type}</td>
                   <td className="text-xs">{label}</td>
                 </tr>
               ))}

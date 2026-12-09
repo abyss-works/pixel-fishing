@@ -295,7 +295,7 @@ export default function GuildSkillsTab({ guild, gold, busy, run, dialogHost, onR
               <section aria-label={`${sel.name} 효과`} className="flex flex-col gap-1 flex-1">
                 <div className="flex items-baseline justify-between gap-2 pb-1 border-b border-line/60">
                   <b className={cx('font-bold', track === 'personal' ? 'text-guild' : 'text-gold')}>{sel.name}</b>
-                  <span className="text-2xs text-text-dim whitespace-nowrap">
+                  <span className="text-xs text-text-dim whitespace-nowrap">
                     {sel.locked
                       ? '잠김'
                       : track === 'shared'
@@ -322,7 +322,7 @@ export default function GuildSkillsTab({ guild, gold, busy, run, dialogHost, onR
                     />
                   </>
                 )}
-                <p className="m-0 mt-auto pt-1 text-2xs text-text-dim leading-snug">
+                <p className="m-0 mt-auto pt-1 text-xs text-text-dim leading-snug">
                   <HighlightRarityText text={GUILD_BONUS_TIP[sel.id]} />
                 </p>
               </section>
@@ -346,7 +346,7 @@ export default function GuildSkillsTab({ guild, gold, busy, run, dialogHost, onR
                     tone="gold"
                     ariaLabel={`${sel.name} 다음 단계까지`}
                   />
-                  <p className="m-0 text-2xs text-text-dim">기부한 골드는 돌려받지 않아요.</p>
+                  <p className="m-0 text-xs text-text-dim">기부한 골드는 돌려받지 않아요.</p>
                   <div className="mt-auto pt-0.5">
                     {sel.canDonate ? (
                       <Button variant="primary" size="sm" full disabled={busy} onClick={() => setDonating(true)}>기부</Button>
@@ -377,7 +377,7 @@ export default function GuildSkillsTab({ guild, gold, busy, run, dialogHost, onR
                     tone="guild"
                     ariaLabel={`${sel.name} 개인 강화 단계`}
                   />
-                  <p className="m-0 text-2xs text-text-dim">
+                  <p className="m-0 text-xs text-text-dim">
                     {!unlocked
                       ? GUILD_ENHANCE_LOCK_NOTE
                       : sel.locked
@@ -482,7 +482,7 @@ function Branch({ row, track, unlocked, remaining, active, onPick }: {
           ariaLabel={`${row.name} 고르기`}
           onSelect={onPick}
           className={cx(
-            'w-full min-h-11 py-1 px-1 flex flex-col items-center justify-center gap-0.5 text-2xs leading-tight',
+            'w-full min-h-12 py-1 px-1 flex flex-col items-center justify-center gap-0.5 text-xs leading-tight',
             'mobile:min-h-7 mobile:flex-row mobile:justify-start mobile:gap-1.5 mobile:px-2 mobile:text-left',
             !row.locked && active
               ? cx(isPersonal ? 'text-guild' : 'text-gold', 'bg-[color-mix(in_oklab,var(--c-surface-2)_70%,var(--c-bg))]')
@@ -538,7 +538,7 @@ function Branch({ row, track, unlocked, remaining, active, onPick }: {
         className="mt-1.5 w-full min-h-7 px-1.5 py-0.5 flex items-center justify-center mobile:contents"
       >
         <span className={cx(
-          'pf-accent text-2xs whitespace-nowrap',
+          'pf-accent text-xs whitespace-nowrap',
           'mobile:col-start-2 mobile:row-start-1 mobile:justify-self-end',
           footerActive ? cx(isPersonal ? 'text-guild' : 'text-gold', 'font-bold') : 'text-text-dim',
         )}>
@@ -588,7 +588,7 @@ function Node({ node, label }: { node: BonusNode; label: string }) {
       role="img"
       aria-label={`${label} ${NODE_TEXT[node.state]}`}
       className={cx(
-        'relative w-6 h-[18px] mobile:size-4 overflow-hidden flex items-center justify-center pf-accent text-2xs border',
+        'relative w-7 h-5 mobile:w-5 mobile:h-5 overflow-hidden flex items-center justify-center pf-accent text-xs border',
         NOTCH_SM,
         node.state === 'done' && 'border-gold-dark bg-gold text-bg',
         node.state === 'next' && 'border-gold bg-surface-2 text-text',
@@ -611,7 +611,7 @@ function PersonalStepNode({ node, label }: { node: PersonalNode; label: string }
       role="img"
       aria-label={`${label} ${PERSONAL_NODE_TEXT[node.state]}`}
       className={cx(
-        'relative w-6 h-[18px] mobile:size-4 overflow-hidden flex items-center justify-center pf-accent text-2xs border',
+        'relative w-7 h-5 mobile:w-5 mobile:h-5 overflow-hidden flex items-center justify-center pf-accent text-xs border',
         NOTCH_SM,
         node.state === 'done' && 'border-epic bg-guild text-bg font-bold',
         node.state === 'next' && 'border-epic bg-[color-mix(in_oklab,var(--c-epic)_15%,var(--c-bg))] text-text',
@@ -671,7 +671,7 @@ function DonateDialog({ row, guildId, busy, run, setToast, onGoldChanged, onClos
                        placeholder={row.need === null ? '' : fmtNum(row.need)}
                        onChange={e => setAmount(e.target.value)} aria-label={`${row.name} 기부 골드`} />
           </Inset>
-          <span className="text-2xs text-text-dim">기부한 골드는 돌려받지 않아요.</span>
+          <span className="text-xs text-text-dim">기부한 골드는 돌려받지 않아요.</span>
         </form>
       </ModalCard>
     </Modal>

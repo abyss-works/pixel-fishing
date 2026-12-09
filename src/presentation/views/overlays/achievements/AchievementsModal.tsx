@@ -186,7 +186,7 @@ export default function AchievementsModal({ game, guest = false, dispatch, setTo
                     onClick={() => setCosmeticFilter(f.key)}
                   >
                     <span>{f.label}</span>
-                    <span className="text-2xs text-text-dim">
+                    <span className="text-xs text-text-dim">
                       (<ProgressCount current={st.achieved} target={st.total} tight />)
                     </span>
                     {st.claimable > 0 && <CountBadge tone="gold" count={st.claimable} />}
@@ -208,7 +208,7 @@ export default function AchievementsModal({ game, guest = false, dispatch, setTo
                     <div key={g.zone}>
                       <Subheading className="flex items-center justify-between mb-1.5">
                         <span>{g.zoneName}</span>
-                        <ProgressCount current={g.claimedCount} target={g.items.length} tight className="text-2xs" />
+                        <ProgressCount current={g.claimedCount} target={g.items.length} tight className="text-xs" />
                       </Subheading>
                       <div className={CARD_GRID}>
                         {g.items.map(row => (
@@ -232,7 +232,7 @@ export default function AchievementsModal({ game, guest = false, dispatch, setTo
                         target={g.items.length}
                         tight
                         suffix=" 완료"
-                        className="text-2xs"
+                        className="text-xs"
                       />
                     </Subheading>
                     <div className={CARD_GRID}>

@@ -50,15 +50,15 @@
    간격 토큰(구 --sp-N)은 Tailwind 기본 스케일과 정확히 일치해 걷어냈다 (p-1~4 = 4/8/12/16px). */
 @theme {
   /* 글자 크기 사다리 — **여기가 전역 단일 근원이다.**
-     전에는 Tailwind 기본값(12/14/16) + 컴포넌트마다 박은 text-[9px]·[10px]·[11px] 17곳 +
-     전역 스타일 안의 font-size 네 곳이 섞여 있어 "조금 키우자"를 한 곳에서 할 수 없었다.
-     임의 px는 전부 걷어내고 아래 다섯 단으로 수렴시켰다 — 값을 바꾸면 화면 전체가 따라온다.
-     픽셀 폰트(Silkscreen)가 섞여 있어 소수점 배율 대신 정수 px로 둔다(반픽셀은 흐려진다). */
-  --text-2xs: 11px;  /* 배지·보조 숫자 (구 9·10px) */
-  --text-xs: 12px;   /* 라벨·표 (구 11px) */
-  --text-sm: 13px;   /* 본문 (구 text-xs 12px) */
-  --text-base: 15px; /* 강조 본문·버튼 (구 text-sm 14px) */
-  --text-lg: 17px;   /* 제목 (구 text-base 16px) */
+     픽셀 폰트(Silkscreen)가 섞여 있어 소수점 배율 대신 정수 px 7단(12px 바닥)으로 고정한다(반픽셀은 흐려진다).
+     12px 미만(text-2xs, text-[9px] 등)은 쓰지 않는다. */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 22px;
 
   --color-bg: var(--c-bg);
   --color-surface: var(--c-surface);
@@ -224,7 +224,7 @@ body {
   background: var(--c-bg);
   color: var(--c-text);
   font-family: var(--font-sans);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   user-select: none;
   /* 한국어는 어절 단위로 줄을 바꾼다(단어 중간 끊김 방지). 공백 없는 긴 문자열만 글자 단위로 끊는다 */
   word-break: keep-all;
@@ -320,7 +320,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     border-radius: 0;
     color: var(--c-text);
     font-family: inherit;
-    font-size: var(--text-base);
+    font-size: var(--text-md);
     line-height: 1.25;
     text-align: center;
     overflow-wrap: break-word;
@@ -365,8 +365,8 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     color: var(--c-text-dim);
   }
   .pf-btn.ghost:hover:not(:disabled) { border-color: transparent; background: rgba(255, 255, 255, 0.06); color: var(--c-text); }
-  .pf-btn.sm { min-height: 28px; padding: 4px 10px; font-size: var(--text-xs); }
-  .pf-btn.xs { min-height: 20px; padding: 2px 6px; font-size: var(--text-2xs); box-shadow: none; }
+  .pf-btn.sm { min-height: 30px; padding: 4px 10px; font-size: var(--text-sm); }
+  .pf-btn.xs { min-height: 22px; padding: 2px 7px; font-size: var(--text-xs); box-shadow: none; }
   .pf-btn.xs:not(.primary):active:not(:disabled),
   .pf-btn.xs:not(.primary).pressed { border-color: var(--c-gold); color: var(--c-gold); box-shadow: none; }
   .pf-btn.accent { border-color: var(--c-accent); color: var(--c-accent); }
@@ -391,7 +391,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     border-radius: 0;
     border-bottom: 2px solid transparent;
     padding: 8px 2px;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--c-text-dim);
     cursor: pointer;
   }
@@ -453,7 +453,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
   .pf-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
   }
   .pf-table th, .pf-table td {
     padding: 4px 8px;
@@ -649,7 +649,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
   }
   .pf-lore-scroll-title {
     color: var(--lore-ink-title);
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
     font-weight: 700;
     line-height: 1.35;
     margin-top: 2px;
@@ -675,7 +675,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
   }
   .pf-lore-scroll-paragraph {
     color: var(--lore-ink);
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     line-height: 1.85;
   }
   .pf-lore-scroll .pf-lore-scroll-close {
@@ -720,7 +720,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     align-items: center;
     gap: 8px;
     font-weight: 700;
-    font-size: 15px;
+    font-size: var(--text-lg);
     color: var(--c-gold);
   }
   .pf-admin-meta {
@@ -756,7 +756,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     box-shadow: none;
     clip-path: none;
     font-family: inherit;
-    font-size: 13px;
+    font-size: var(--text-base);
     font-weight: 700;
     cursor: pointer;
     position: relative;
@@ -806,7 +806,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     box-shadow: none;
     clip-path: none;
     font-family: inherit;
-    font-size: 12px;
+    font-size: var(--text-sm);
     font-weight: 600;
     cursor: pointer;
   }
@@ -845,7 +845,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     gap: 4px;
   }
   .pf-admin-kpi-label {
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--c-text-dim);
     display: flex;
     align-items: center;
@@ -854,12 +854,12 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
   }
   .pf-admin-kpi-val {
     font-family: var(--font-pixel);
-    font-size: 20px;
+    font-size: var(--text-2xl);
     font-weight: 700;
     color: var(--c-text);
   }
   .pf-admin-kpi-sub {
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--c-text-dim);
   }
 
@@ -898,7 +898,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     gap: 10px;
   }
   .pf-admin-card-title {
-    font-size: 13px;
+    font-size: var(--text-base);
     font-weight: 700;
     color: var(--c-text);
     display: flex;
@@ -951,7 +951,7 @@ button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; 
     }
     .pf-admin-nav .pf-admin-tab {
       padding: 6px 8px;
-      font-size: 11px;
+      font-size: var(--text-xs);
     }
   }
 

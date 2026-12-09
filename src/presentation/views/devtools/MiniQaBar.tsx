@@ -161,7 +161,7 @@ export default function MiniQaBar({
       <div className="inline-flex items-center gap-1 flex-wrap">
         <span
           aria-label={`현재 파워 ${power.currentPower} 요구 파워 ${power.reqPower}`}
-          className="inline-flex items-center gap-1 px-2 min-h-[26px] bg-bg border border-line text-2xs whitespace-nowrap"
+          className="inline-flex items-center gap-1 px-2 min-h-[26px] bg-bg border border-line text-xs whitespace-nowrap"
         >
           <span className="text-text-dim">파워</span>
           <span className={cx('pf-accent font-bold', powerTone)}>{power.currentPower}</span>

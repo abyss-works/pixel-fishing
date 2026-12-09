@@ -29,7 +29,7 @@ export default function NamedDetail({ quest, game, onClose }: {
           {d.found && <PixelIcon glyph="target" size={15} className="shrink-0" />}
           <span>{d.name ?? '???'}</span>
         </PageTitle>
-        <span className={cx('pf-accent ml-auto text-2xs', d.found ? 'text-named' : 'text-text-dim')}>{zone}의 네임드</span>
+        <span className={cx('pf-accent ml-auto text-xs', d.found ? 'text-named' : 'text-text-dim')}>{zone}의 네임드</span>
       </header>
     }>
 

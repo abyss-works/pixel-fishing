@@ -96,7 +96,7 @@ export default function SettingsTab({
       {/* 버전(사람이 붙이는 이름)과 배포 식별자(커밋 SHA)를 같이 건다.
           업데이트가 나갔는지 확인할 때 봐야 하는 건 **뒤쪽**이다 — 버전은 릴리즈 때만 올라가서
           dev 배포 사이에서는 안 바뀐다. 두 탭의 이 값이 다르면 한쪽이 낡은 화면이다. */}
-      <div className="flex items-center gap-1.5 text-2xs text-text-dim mt-auto pt-2">
+      <div className="flex items-center gap-1.5 text-xs text-text-dim mt-auto pt-2">
         v{APP_VERSION}
         <Divider vertical />
         <span className="pf-accent">{BUILD_LABEL}</span>

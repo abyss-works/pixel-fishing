@@ -41,7 +41,7 @@ export default function DexDetail({ fish, game, initialForm = 0, onClose }: {
       <header className="mb-3 flex items-baseline gap-3 border-b border-line pb-2 pr-8">
         <PageTitle>{known ? form.name : '???'}</PageTitle>
         <span className="text-sm"><RarityText rarity={fish.rarity} /></span>
-        <span className={cx('pf-accent ml-auto text-2xs', form.form === 'variant' ? 'text-mutation' : 'text-text-dim')}>
+        <span className={cx('pf-accent ml-auto text-xs', form.form === 'variant' ? 'text-mutation' : 'text-text-dim')}>
           {form.form === 'variant' ? '돌연변이' : '일반'} {i + 1}/{forms.length}
         </span>
       </header>

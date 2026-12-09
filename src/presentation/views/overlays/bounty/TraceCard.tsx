@@ -47,7 +47,7 @@ export default function TraceCard({ onTrack }: {
           label: '남은 시간',
           value: fmtMinutes(card.leftMins),
         }]} />
-        <span data-omittable className={`text-2xs text-text-dim ${STACK_OMIT_CLASS}`}>
+        <span data-omittable className={`text-xs text-text-dim ${STACK_OMIT_CLASS}`}>
           {card.zoneName}에서 추적할 수 있어요.
         </span>
       </HudPanel>

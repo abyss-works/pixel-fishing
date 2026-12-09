@@ -128,7 +128,7 @@ export default function PlayersModal({ region, account, accountFailed = false, s
                             </span>
                             {p.zoneLabel && (
                               <span
-                                className="max-w-[42%] shrink-0 truncate text-2xs text-text-dim"
+                                className="max-w-[42%] shrink-0 truncate text-xs text-text-dim"
                                 aria-label={`현재 해역 ${p.zoneLabel}`}
                               >
                                 {p.zoneLabel}
@@ -153,7 +153,7 @@ export default function PlayersModal({ region, account, accountFailed = false, s
                               aria-label={`명성 ${fmtNum(p.fame)}`}
                             >
                               <PixelIcon glyph="star" size={11} className="shrink-0" />
-                              <span className="pf-accent text-2xs tabular-nums leading-none">{fmtNum(p.fame)}</span>
+                              <span className="pf-accent text-xs tabular-nums leading-none">{fmtNum(p.fame)}</span>
                             </span>
                           </span>
                         </span>

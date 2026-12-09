@@ -18,7 +18,7 @@ const STEP_TITLE: Record<WhatsNewStep, string> = { news: '업데이트 소식', 
 function StepTrail({ steps, index }: { steps: readonly WhatsNewStep[]; index: number }) {
   if (steps.length < 2) return null;
   return (
-    <ol className="flex items-center gap-1.5 mb-3 text-2xs" aria-label="단계">
+    <ol className="flex items-center gap-1.5 mb-3 text-xs" aria-label="단계">
       {steps.map((s, i) => (
         <li key={s} className="flex items-center gap-1.5">
           {i > 0 && <Divider className="w-4 my-0" />}

@@ -16,9 +16,9 @@ export default function KpiTile({ label, value, hint, tone = 'gold', size = 'md'
 }) {
   return (
     <Inset className="flex min-w-0 flex-col gap-0.5 px-3 py-2">
-      <span className={cx('text-text-dim', size === 'sm' ? 'text-2xs' : 'text-xs')}>{label}</span>
+      <span className={cx('text-text-dim', size === 'sm' ? 'text-xs' : 'text-xs')}>{label}</span>
       <span className={cx('pf-accent truncate', size === 'sm' ? 'text-base' : 'text-lg', TONE[tone])} aria-label={value}>{value}</span>
-      {hint && <span className="text-2xs leading-[1.5] text-text-dim">{hint}</span>}
+      {hint && <span className="text-xs leading-[1.5] text-text-dim">{hint}</span>}
     </Inset>
   );
 }

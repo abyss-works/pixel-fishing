@@ -484,7 +484,7 @@ export default function DevTools({
             <div className="flex items-center gap-2 shrink-0">
               <PixelIcon glyph="key" size={14} className="text-gold shrink-0" />
               <span className="pf-accent text-sm font-bold text-gold shrink-0 whitespace-nowrap">QA STUDIO</span>
-              <kbd className="px-1.5 py-0.5 text-2xs bg-surface border border-line text-text-dim pf-accent shrink-0 mobile:hidden">
+              <kbd className="px-1.5 py-0.5 text-xs bg-surface border border-line text-text-dim pf-accent shrink-0 mobile:hidden">
                 F9
               </kbd>
             </div>
@@ -625,7 +625,7 @@ export default function DevTools({
             </div>
             {logExpanded && (
               <div className="border-t border-line-dim/70 px-3 py-1.5 flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2 text-2xs text-text-dim">
+                <div className="flex items-center justify-between gap-2 text-xs text-text-dim">
                   <span>최근 실행 이력</span>
                   <DevChipButton
                     variant="ghost"

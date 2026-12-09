@@ -41,7 +41,7 @@ export default function GuildMembersTab({ guild, me, busy, ask, artifacts, onOpe
       <TableBox className="flex-1 min-h-0 px-3 pb-2">
         <DataTable cols={[null, '4rem', '5rem', '7rem', '2rem']} nameMin="11rem">
           <thead>
-            <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-2xs text-text-dim">
+            <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-xs text-text-dim">
               <th className="h-8 text-left font-normal border-b border-line">이름</th>
               <th className="h-8 px-2 text-right font-normal border-b border-line">
                 <Tip text={<TipList rows={dailyContributionRows(artifacts)} note={<TipBullets items={['하루 상한이에요.', '매일 새로 세요.']} />} />}>오늘 기여</Tip>

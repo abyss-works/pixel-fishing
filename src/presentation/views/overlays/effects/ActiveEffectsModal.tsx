@@ -38,7 +38,7 @@ function EffectGroup({
         <Subheading className="mb-0 inline-flex items-center gap-1.5 text-xs font-bold">
           <PixelIcon glyph={glyph} size={12} className={glyphClassName} />
           <span>{label}</span>
-          {slotCount && <span className="pf-accent text-2xs font-normal text-text-dim">{slotCount}</span>}
+          {slotCount && <span className="pf-accent text-xs font-normal text-text-dim">{slotCount}</span>}
         </Subheading>
         {scopeBadge && (
           <Badge tone={scopeBadge.tone} size="2xs">
@@ -53,7 +53,7 @@ function EffectGroup({
               <span className="text-sm text-text">
                 <GradeName name={item.title.name} grade={item.title.grade} />
               </span>
-              <span className="pf-accent text-2xs text-text-dim whitespace-nowrap ml-auto">
+              <span className="pf-accent text-xs text-text-dim whitespace-nowrap ml-auto">
                 {item.durationText}
               </span>
             </div>
@@ -72,7 +72,7 @@ function EffectGroup({
               ),
             )}
             {item.description && (
-              <p className="m-0 mt-0.5 text-2xs text-text-dim leading-normal">{item.description}</p>
+              <p className="m-0 mt-0.5 text-xs text-text-dim leading-normal">{item.description}</p>
             )}
           </div>
         ))}

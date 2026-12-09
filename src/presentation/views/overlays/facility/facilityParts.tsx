@@ -45,7 +45,7 @@ export function CompareTable({ heads, rows }: { heads: [ReactNode] | [ReactNode,
   return (
     <TableBox className="shrink-0 px-3 pt-1 pb-2">
       <DataTable
-                 className={`pf-table [&_th]:h-[30px] [&_th]:text-2xs [&_th]:text-right [&_td]:h-7 [&_td]:text-right
+                 className={`pf-table [&_th]:h-[30px] [&_th]:text-xs [&_th]:text-right [&_td]:h-7 [&_td]:text-right
                             [&_td]:border-b-0 [&_tbody_tr+tr_td]:border-t [&_tbody_tr+tr_td]:border-line/60
                             [&_th:first-child]:text-left [&_td:first-child]:text-left [&_th:first-child]:pl-0 [&_td:first-child]:pl-0
                             [&_th:last-child]:pr-0 [&_td:last-child]:pr-0 ${mobile ? '[&_td]:whitespace-normal [&_td]:break-keep [&_td]:wrap-break-word [&_th]:break-keep' : '[&_td]:whitespace-nowrap [&_td:first-child]:w-full [&_td:first-child]:min-w-24 [&_th:nth-child(2)]:w-28 [&_td:nth-child(2)]:w-28 [&_th:nth-child(3)]:w-36 [&_td:nth-child(3)]:w-36'}`}>
@@ -58,7 +58,7 @@ export function CompareTable({ heads, rows }: { heads: [ReactNode] | [ReactNode,
               {showNext && (
                 <td className={`pf-accent text-xs ${r.dim ? 'text-text-dim' : 'text-accent'}`}>
                   {breakable(r.next, mobile)}
-                  {r.delta && <>{mobile && <wbr />}<span className="ml-1.5 text-2xs">{breakable(r.delta, mobile)}</span></>}
+                  {r.delta && <>{mobile && <wbr />}<span className="ml-1.5 text-xs">{breakable(r.delta, mobile)}</span></>}
                 </td>
               )}
             </tr>

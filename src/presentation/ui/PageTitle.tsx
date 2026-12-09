@@ -10,6 +10,8 @@ const TONES = {
   dim: 'text-text-dim',
 } as const;
 
+const HAS_TEXT_SIZE = /(?:^|\s)text-(?:xs|sm|base|md|lg|xl|2xl|\[)/;
+
 export default function PageTitle({
   tone = 'gold',
   className,
@@ -19,5 +21,9 @@ export default function PageTitle({
   className?: string;
   children: ReactNode;
 }) {
-  return <h3 className={cx('pf-accent text-lg', TONES[tone], className)}>{children}</h3>;
+  return (
+    <h3 className={cx('pf-accent', (!className || !HAS_TEXT_SIZE.test(className)) && 'text-xl', TONES[tone], className)}>
+      {children}
+    </h3>
+  );
 }

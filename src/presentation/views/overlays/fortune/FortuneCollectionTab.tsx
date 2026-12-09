@@ -57,12 +57,12 @@ function CollectionDetailPanel({ item }: { item: FortuneCollectionItem }) {
           {item.discovered ? (
             <FortuneStrength index={item.index} compact />
           ) : (
-            <span className="text-2xs mobile:leading-tight text-text-dim leading-none">미발견</span>
+            <span className="text-xs mobile:leading-tight text-text-dim leading-none">미발견</span>
           )}
         </div>
       </Inset>
 
-      <p className="m-0 text-xs mobile:text-2xs text-text-dim leading-[1.55] mobile:leading-[1.35] flex-1 min-h-0 whitespace-pre-line">
+      <p className="m-0 text-xs mobile:text-xs text-text-dim leading-[1.55] mobile:leading-[1.35] flex-1 min-h-0 whitespace-pre-line">
         {item.discovered ? item.phrase : UNDISCOVERED_LORE}
       </p>
 
@@ -249,13 +249,13 @@ export default function FortuneCollectionTab({
                     <span className="min-w-0 flex-1 flex flex-col gap-0.5">
                       <span
                         className={cx(
-                          'text-2xs leading-tight truncate',
+                          'text-xs leading-tight truncate',
                           item.discovered ? cx('font-bold', fortuneToneOf(item.kind)) : 'font-normal text-text-dim',
                         )}
                       >
                         {item.name}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-2xs leading-none text-text-dim mobile:hidden">
+                      <span className="inline-flex items-center gap-1 text-xs leading-none text-text-dim mobile:hidden">
                         {item.discovered ? (
                           <>
                             <MiniIndexPips index={item.index} />

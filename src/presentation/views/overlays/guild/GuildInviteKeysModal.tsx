@@ -93,7 +93,7 @@ export default function GuildInviteKeysModal({ guild, me, setToast, onClose }: {
             <PixelIcon glyph="key" size={20} className="text-guild shrink-0" />
           </div>
           {atLimit && (
-            <Inset tone="deep" border="gold" className="px-2.5 py-2 text-2xs text-gold">{INVITE_KEY_LIMIT_NOTE}</Inset>
+            <Inset tone="deep" border="gold" className="px-2.5 py-2 text-xs text-gold">{INVITE_KEY_LIMIT_NOTE}</Inset>
           )}
           {atLimit ? <Tip wraps className="w-full" text={INVITE_KEY_LIMIT_TOOLTIP}>{createButton}</Tip> : createButton}
 
@@ -126,9 +126,9 @@ export default function GuildInviteKeysModal({ guild, me, setToast, onClose }: {
                     <Inset as="li" key={row.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5">
                       <span className="flex flex-col min-w-0 flex-1">
                         <b className="truncate text-xs text-text">{row.maker}</b>
-                        <span className="truncate text-2xs text-text-dim">{row.mine ? '내가 만든 링크' : '길드원이 만든 링크'}</span>
+                        <span className="truncate text-xs text-text-dim">{row.mine ? '내가 만든 링크' : '길드원이 만든 링크'}</span>
                       </span>
-                      <span className="pf-accent text-2xs text-gold whitespace-nowrap shrink-0">{row.remainingText}</span>
+                      <span className="pf-accent text-xs text-gold whitespace-nowrap shrink-0">{row.remainingText}</span>
                       <span className="flex items-center gap-1.5 shrink-0 ml-auto">
                         {copyable ? copyButton : <Tip wraps text={INVITE_KEY_NO_COPY_TOOLTIP}>{copyButton}</Tip>}
                         {row.canRevoke && (
@@ -142,7 +142,7 @@ export default function GuildInviteKeysModal({ guild, me, setToast, onClose }: {
             )}
           </div>
 
-          <p className="m-0 text-2xs text-text-dim">{INVITE_KEY_FOOTNOTE}</p>
+          <p className="m-0 text-xs text-text-dim">{INVITE_KEY_FOOTNOTE}</p>
         </div>
       </ModalCard>
       {revokeTarget && (

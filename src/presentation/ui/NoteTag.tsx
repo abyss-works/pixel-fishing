@@ -12,7 +12,7 @@ const TAG_CLS: Record<string, string> = {
 export default function NoteTag({ tag, className }: { tag: string; className?: string }) {
   return (
     <span className={cx(
-      'inline-block text-2xs px-1 border align-[1px] whitespace-nowrap',
+      'inline-block text-xs px-1 border align-[1px] whitespace-nowrap',
       NOTCH_SM,
       TAG_CLS[tag] ?? 'text-text-dim border-line',
       className,

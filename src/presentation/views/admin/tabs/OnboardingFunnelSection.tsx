@@ -132,7 +132,7 @@ export default function OnboardingFunnelSection({ granted }: { granted: boolean 
                       <td className="text-right pf-accent text-gold">{fmtNum(s.users)}</td>
                       <td className="text-right">{s.rateText}</td>
                       <td className="text-right text-text-dim">{s.stepRateText}</td>
-                      <td className="text-right text-2xs text-text-dim">
+                      <td className="text-right text-xs text-text-dim">
                         {s.basis === 'hybrid_7d' ? `${s.basisLabel} (hybrid_7d)` : s.basisLabel}
                       </td>
                     </tr>

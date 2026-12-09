@@ -39,9 +39,9 @@ export default function ChoiceCard({ selected, onSelect, preview, label, sub, ba
         <PixelIcon glyph={selected ? 'checkOn' : 'checkOff'} size={11}
                    className={cx('shrink-0', selected ? 'text-gold' : 'text-text-dim')} />
         <span className={cx('pf-accent text-base', selected ? 'text-gold' : 'text-text')}>{label}</span>
-        {sub && <span className="text-2xs text-text-dim">{sub}</span>}
+        {sub && <span className="text-xs text-text-dim">{sub}</span>}
         {badge && (
-          <span className={cx('ml-auto text-2xs px-1 border', NOTCH_SM, BADGE_CLS[badge])}>{badge}</span>
+          <span className={cx('ml-auto text-xs px-1 border', NOTCH_SM, BADGE_CLS[badge])}>{badge}</span>
         )}
       </div>
       <p className="text-xs leading-[1.6] text-text-dim whitespace-pre-line">{description}</p>

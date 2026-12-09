@@ -189,7 +189,7 @@ function MoveStatsTimeSection({
               setTick(t => t + 1);
             }}
           />
-          <div className="flex items-center gap-2 text-2xs text-text-dim">
+          <div className="flex items-center gap-2 text-xs text-text-dim">
             <span className="shrink-0 w-8">자정</span>
             <div className="flex-1 h-2 overflow-hidden flex bg-surface-2 border border-line">
               <span
@@ -291,7 +291,7 @@ export default function TabMoveStats({ game, tools, query, docked = false }: Dev
           title="스탯과 명성 파워 보너스"
           right={(
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-2xs text-text-dim whitespace-nowrap">
+              <span className="text-xs text-text-dim whitespace-nowrap">
                 합산 <b className="pf-accent text-text">{currentPowerInfo.currentPower}</b>
                 {' '}(명성 +{currentPowerInfo.fameBonus}) / 요구 <b className="pf-accent text-gold">{currentPowerInfo.reqPower}</b>
               </span>
@@ -382,7 +382,7 @@ export default function TabMoveStats({ game, tools, query, docked = false }: Dev
           <DevSubBlock
             title="배 단계 (0부터 10)"
             right={
-              <span className="text-2xs text-text">
+              <span className="text-xs text-text">
                 {currentBoatMeta.tier}단계 {currentBoatMeta.name} (가방 {currentBoatMeta.bagCap})
               </span>
             }
@@ -467,7 +467,7 @@ export default function TabMoveStats({ game, tools, query, docked = false }: Dev
           title="해역 파워 5단계 맞춤"
           right={(
             <div className="flex items-center gap-1.5">
-              <span className="pf-accent text-2xs text-text-dim">
+              <span className="pf-accent text-xs text-text-dim">
                 {calcInfo.currentPower} / {calcInfo.reqPower}
               </span>
               <MoveStatsPowerBadge status={calcInfo.status} />
@@ -488,7 +488,7 @@ export default function TabMoveStats({ game, tools, query, docked = false }: Dev
             ))}
           </Select>
 
-          <div className="flex flex-wrap items-center justify-between gap-1.5 border border-line-dim/70 bg-bg px-2.5 py-1.5 text-2xs text-text-dim">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 border border-line-dim/70 bg-bg px-2.5 py-1.5 text-xs text-text-dim">
             <span>
               기본 <b className="pf-accent text-text">{calcInfo.basePower}</b> + 명성 <b className="pf-accent text-gold">+{calcInfo.fameBonus}</b>
               {' '}(차이 {calcInfo.diff >= 0 ? `+${calcInfo.diff}` : calcInfo.diff})

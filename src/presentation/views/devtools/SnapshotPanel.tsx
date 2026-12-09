@@ -50,7 +50,7 @@ export default function SnapshotPanel({ game, busy, onRestore, onSaved, onCaptur
       </div>
 
       {snapshots.length === 0 ? (
-        <p className="text-2xs text-text-dim">저장된 스냅샷이 없습니다.</p>
+        <p className="text-xs text-text-dim">저장된 스냅샷이 없습니다.</p>
       ) : (
         <div className="flex flex-col gap-1.5">
           {snapshots.map(entry => (
@@ -60,12 +60,12 @@ export default function SnapshotPanel({ game, busy, onRestore, onSaved, onCaptur
             >
               <div className="flex items-center justify-between gap-2">
                 <b className="text-xs text-gold truncate">{entry.label}</b>
-                <span className="text-2xs text-text-dim shrink-0 pf-accent">
+                <span className="text-xs text-text-dim shrink-0 pf-accent">
                   {entry.savedAt.slice(5, 16).replace('T', ' ')}
                 </span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-2xs text-text-dim min-w-0 flex-1">{entry.summary}</span>
+                <span className="text-xs text-text-dim min-w-0 flex-1">{entry.summary}</span>
                 <DevChipRow className="shrink-0">
                   <DevChipButton disabled={busy} onClick={() => onRestore(entry)}>
                     복원

@@ -149,7 +149,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
             {mails && mails.length > 0 ? (
               <DataTable cols={['1.25rem', null, '110px', '7.5rem']} nameMin="10rem" aria-label="받은 우편">
                 <thead>
-                  <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-2xs text-text-dim">
+                  <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-xs text-text-dim">
                     <th className={cx(HEAD, 'pl-0')} aria-label="상태" />
                     <th className={cx(HEAD, 'text-left')}>제목</th>
                     <th className={cx(HEAD, 'text-right')}>받은 날</th>
@@ -169,7 +169,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                         </td>
                         <td className={cx(cell, 'px-2 truncate', pending ? 'font-bold' : 'font-normal',
                           on ? 'text-gold' : pending ? 'text-text' : 'text-text-dim')}>{m.title}</td>
-                        <td className={cx(cell, 'px-2 text-right pf-accent text-2xs text-text-dim')}>{dateOf(m.createdAt)}</td>
+                        <td className={cx(cell, 'px-2 text-right pf-accent text-xs text-text-dim')}>{dateOf(m.createdAt)}</td>
                         <td className={cx(cell, 'pl-2 text-right pf-accent text-xs truncate', (isClaimable(m) || (hasImageAttachment(m) && isPending(m))) ? 'text-gold' : 'text-text-dim')}>
                           {mailRewardSummary(m)}
                         </td>
@@ -212,7 +212,7 @@ export default function MailboxModal({ dispatch, setToast, onClose }: {
                       <Badge tone="dim" size="2xs" className="shrink-0">자동 삭제 제외</Badge>
                     )}
                   </div>
-                  <span className="pf-accent text-2xs text-text-dim shrink-0">{dateOf(selected.createdAt)}</span>
+                  <span className="pf-accent text-xs text-text-dim shrink-0">{dateOf(selected.createdAt)}</span>
                 </div>
                 <div className={`${SCROLL_Y} flex-1 min-h-0 flex flex-col gap-2.5 pr-1`}>
                   <p className="m-0 whitespace-pre-line text-sm leading-relaxed break-words">{selected.body}</p>

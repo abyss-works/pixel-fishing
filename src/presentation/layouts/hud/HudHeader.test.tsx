@@ -134,7 +134,7 @@ describe('HudHeader PC 레이아웃 - 자원 바 | 메뉴 버튼 두 틀', () =>
     const cls = row().className;
     for (const base of ['--hdr-gap:18px', '--hdr-pad:18px', '--hdr-gauge:88px', '--hdr-bar-h:60px', '--hdr-menu:60px', '--hdr-inset:12px']) expect(cls).toContain(base);
     for (const gap of ['--hdr-gap:8px', '--hdr-pad:12px', '--hdr-gauge:48px']) expect(cls).toContain(`@max-[772px]:[${gap}]`);
-    for (const rows of ['--hdr-menu:40px', '--hdr-inset:8px', '--hdr-wide:none', '--hdr-rows:flex']) expect(cls).toContain(`@max-[640px]:[${rows}]`);
+    for (const rows of ['--hdr-menu:44px', '--hdr-inset:8px', '--hdr-wide:none', '--hdr-rows:flex']) expect(cls).toContain(`@max-[640px]:[${rows}]`);
     // 간격 축소 단계는 라벨과 글자 크기를 바꾸지 않는다
     expect(cls).not.toMatch(/@max-\[772px\]:\[--hdr-(?!gap|pad:|gauge)/);
   });

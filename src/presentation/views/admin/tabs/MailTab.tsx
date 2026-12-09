@@ -757,7 +757,7 @@ export default function MailTab({ to = null }: {
                       />
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <span className="truncate text-xs font-medium text-text">{imageAttachment.filename}</span>
-                        <span className="text-2xs text-text-dim">{formatAttachmentBytes(imageAttachment.sizeBytes)}</span>
+                        <span className="text-xs text-text-dim">{formatAttachmentBytes(imageAttachment.sizeBytes)}</span>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Button size="xs" variant="accent" onClick={() => setImagePreviewOpen(true)}>크게 보기</Button>
                           <Button size="xs" variant="danger" disabled={busy || uploadingImage} onClick={removeImage}>제거</Button>
@@ -837,7 +837,7 @@ export default function MailTab({ to = null }: {
                     alt={effectiveAttachment.filename || '첨부 사진 미리보기'}
                     className="h-12 w-12 shrink-0 border border-line bg-bg object-contain"
                   />
-                  <span className="truncate text-2xs text-text-dim">{effectiveAttachment.filename}</span>
+                  <span className="truncate text-xs text-text-dim">{effectiveAttachment.filename}</span>
                 </div>
               )}
             </Inset>
@@ -855,7 +855,7 @@ export default function MailTab({ to = null }: {
                     <AdminQueueItem key={m.id}>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-xs font-medium text-text">{m.title}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-2xs text-text-dim">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
                           <UserIdentity inline user={identityOf(m.userId)} />
                           {m.gold > 0 && <span>{fmtGold(m.gold)}</span>}
                         </div>
@@ -915,7 +915,7 @@ export default function MailTab({ to = null }: {
                   ];
                   return (
                     <tr key={m.id}>
-                      <td className="text-2xs text-text-dim whitespace-nowrap">{fmtDT(m.createdAt)}</td>
+                      <td className="text-xs text-text-dim whitespace-nowrap">{fmtDT(m.createdAt)}</td>
                       <td><UserIdentity user={identityOf(m.userId)} /></td>
                       <td className="text-xs">{m.title}</td>
                       <td className="text-xs text-right">{m.gold > 0 ? fmtGold(m.gold) : '-'}</td>

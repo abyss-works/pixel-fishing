@@ -292,7 +292,7 @@ export default function TabWardrobeAch({
 
           <DevSubBlock
             title="개별 모자 선택"
-            right={<span className="text-2xs text-text-dim">착용: <b className="text-text">{currentHatName}</b></span>}
+            right={<span className="text-xs text-text-dim">착용: <b className="text-text">{currentHatName}</b></span>}
           >
             <DevChipRow>
               {HAT_SOURCE_FILTERS.map(f => (
@@ -343,7 +343,7 @@ export default function TabWardrobeAch({
           <DevSubBlock
             title={`의상 ${DEV_OUTFITS.length}종`}
             right={
-              <span className="text-2xs text-text-dim">
+              <span className="text-xs text-text-dim">
                 착용: <b className="text-text">{currentOutfitName}</b> ({game.outfits.length + 1}/{DEV_OUTFITS.length})
               </span>
             }
@@ -394,7 +394,7 @@ export default function TabWardrobeAch({
 
           <DevSubBlock
             title="전신 코스튬과 배 스킨"
-            right={<span className="text-2xs text-text-dim">배 외형: <b className="text-text">{currentBoatSkinName}</b></span>}
+            right={<span className="text-xs text-text-dim">배 외형: <b className="text-text">{currentBoatSkinName}</b></span>}
           >
             <DevChipRow>
               <DevLabel>코스튬</DevLabel>
@@ -615,7 +615,7 @@ export default function TabWardrobeAch({
           <DevSubBlock
             title="누적 기록 수치 조정"
             right={
-              <span className="text-2xs text-text-dim">
+              <span className="text-xs text-text-dim">
                 현재 <b className="text-gold pf-accent">{currentCounterValue.toLocaleString('ko-KR')}</b>
               </span>
             }

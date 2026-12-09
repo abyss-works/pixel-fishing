@@ -21,7 +21,7 @@ export default function BonusTab({ rows }: { rows: BonusTableRow[] }) {
     <TableBox className="flex-1 min-h-0 px-3 pb-2">
       <DataTable cols={mobile ? [null, '32%'] : [null, '120px']} nameMin={mobile ? '0px' : '10rem'} className={mobile ? 'min-w-0!' : undefined}>
         <thead>
-          <tr className="sticky top-0 z-1 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-2xs text-text-dim">
+          <tr className="sticky top-0 z-1 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-xs text-text-dim">
             <th className={cx(HEAD, 'text-left')}>받는 효과</th>
             <th className={cx(HEAD, 'text-right')}>적용</th>
           </tr>
@@ -33,7 +33,7 @@ export default function BonusTab({ rows }: { rows: BonusTableRow[] }) {
               <Fragment key={category}>
                 <tr>
                   <th colSpan={2} scope="colgroup"
-                      className={cx('h-[26px] text-left text-2xs font-normal text-text-dim', ci > 0 && 'border-t border-line')}>
+                      className={cx('h-[26px] text-left text-xs font-normal text-text-dim', ci > 0 && 'border-t border-line')}>
                     {CATEGORY_LABEL[category]}
                   </th>
                 </tr>

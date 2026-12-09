@@ -31,7 +31,7 @@ export default function RodPanel({ game, onUpgrade, onClose, busy }: {
     label: <span className="pf-accent">Lv.{r.level}</span>,
     subs: [<>입질 {bite(r.stats)}</>, <>파워 <span className="pf-accent">{fmtNum(r.power)}</span></>],
     trailing: r.state === 'done' ? <PixelIcon glyph="check" size={12} className="text-text-dim" />
-      : r.state === 'current' ? <span className="text-2xs text-accent">지금</span>
+      : r.state === 'current' ? <span className="text-xs text-accent">지금</span>
       : <span className="pf-accent">{fmtGold(r.cost)}</span>,
   }));
 

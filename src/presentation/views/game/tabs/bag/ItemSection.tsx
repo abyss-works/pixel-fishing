@@ -159,11 +159,11 @@ function ItemCards({ title, hint, rows, busy, selectedId, onSelect, onEat }: {
                     <div className="text-xs leading-snug break-keep">
                       <GradeName name={row.title.name} grade={row.title.grade} />
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-text-dim">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-text-dim">
                       <span>지속 <span className={cx('pf-accent', !dimmed && 'text-text')}>{fmtMinutes(row.durationMinutes)}</span></span>
                     </div>
                     {row.active && row.remainingMinutes !== null && (
-                      <div className="pf-accent text-2xs text-accent leading-tight">
+                      <div className="pf-accent text-xs text-accent leading-tight">
                         남음 {fmtEffectDuration(row.remainingMinutes)}
                       </div>
                     )}
@@ -220,7 +220,7 @@ function EnergyCards({ energy, lockLines, selectedId, onSelect }: {
                 <SpriteSlot size="sm">
                   <ItemSprite kind="energy" id={cell.id} preset="row" />
                 </SpriteSlot>
-                <span className="text-2xs leading-none"><RarityText rarity={cell.grade} /></span>
+                <span className="text-xs leading-none"><RarityText rarity={cell.grade} /></span>
               </span>
               <span className="pf-accent text-xs leading-tight truncate max-w-full" aria-hidden="true">{formatEnergy(cell.stored)}</span>
             </PressRow>
@@ -317,7 +317,7 @@ function PotionCards({ title, rows, busy, selectedId, onSelect, onUse }: {
                     <div className="text-xs leading-snug break-keep">
                       <GradeName name={row.potion.name} grade={row.potion.grade} />
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-text-dim">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-text-dim">
                       <span>하루 동안</span>
                     </div>
                   </div>
@@ -379,7 +379,7 @@ function MaterialCards({ title, hint, rows, selectedId, onSelect }: {
                 </span>
                 <span className="mt-auto pt-1.5 border-t border-line-dim flex items-center justify-between gap-1">
                   <span className="pf-accent text-xs text-text-dim whitespace-nowrap">×{fmtNum(row.count)}</span>
-                  <span className="text-2xs text-text-dim truncate">{row.zoneName}</span>
+                  <span className="text-xs text-text-dim truncate">{row.zoneName}</span>
                 </span>
               </PressRow>
             </Inset>

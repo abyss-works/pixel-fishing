@@ -117,11 +117,11 @@ function KitchenSlotRow({
           <div className="flex items-center gap-1.5">
             <Badge tone="gold" size="2xs">{activeRecipe?.name ?? activeId}</Badge>
             {activeEndsAt && (
-              <span className="text-2xs text-text-dim">{formatSlotRemaining(activeEndsAt)}</span>
+              <span className="text-xs text-text-dim">{formatSlotRemaining(activeEndsAt)}</span>
             )}
           </div>
         ) : (
-          <span className="text-2xs text-text-dim">비어 있음</span>
+          <span className="text-xs text-text-dim">비어 있음</span>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -414,7 +414,7 @@ export default function TabKitchenFortune({
             </DevChipButton>
           </DevChipRow>
 
-          <DevChipRow className="text-2xs">
+          <DevChipRow className="text-xs">
             <DevLabel>기운 보유</DevLabel>
             {DEV_ENERGIES.map(energy => (
               <Badge key={energy.id} tone={energyToneOf(energy.rarity)} size="xs" inline>
@@ -656,7 +656,7 @@ export default function TabKitchenFortune({
           </div>
 
           {!parsedScore.valid && (
-            <p className="text-2xs text-danger">
+            <p className="text-xs text-danger">
               {scoreRange[0]}부터 {scoreRange[1]} 사이의 정수를 입력해 주세요.
             </p>
           )}

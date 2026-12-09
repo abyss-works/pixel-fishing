@@ -190,7 +190,7 @@ export function AdminTableWrap({ scroll, maxHeight = 520, className, children }:
       className={cx(
         'bg-(--inset-deep) p-2',
         '[&_table]:text-xs',
-        '[&_th]:sticky [&_th]:top-0 [&_th]:z-1 [&_th]:whitespace-nowrap [&_th]:border-b [&_th]:border-line [&_th]:bg-surface [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-2xs [&_th]:font-bold [&_th]:text-text-dim',
+        '[&_th]:sticky [&_th]:top-0 [&_th]:z-1 [&_th]:whitespace-nowrap [&_th]:border-b [&_th]:border-line [&_th]:bg-surface [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-bold [&_th]:text-text-dim',
         '[&_td]:border-b [&_td]:border-line-dim [&_td]:px-2.5 [&_td]:py-2 [&_td]:align-middle [&_td]:text-left',
         '[&_tbody_tr:hover_td]:bg-accent/5 [&_tbody_tr.is-selected_td]:bg-gold/10',
         className,

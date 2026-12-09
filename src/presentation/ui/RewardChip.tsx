@@ -111,7 +111,7 @@ export function RewardChip({ spec, className }: RewardChipProps) {
         </SpriteSlot>
         <span className="truncate">{name}</span>
         {spec.qty !== undefined && spec.qty > 1 && (
-          <span className="pf-accent text-2xs text-gold">×{fmtNum(spec.qty)}</span>
+          <span className="pf-accent text-xs text-gold">×{fmtNum(spec.qty)}</span>
         )}
       </>
     );

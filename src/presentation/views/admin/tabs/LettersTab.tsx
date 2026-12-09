@@ -113,7 +113,7 @@ export default function LettersTab({ onCompose }: {
                 const replies = repliesByUser.get(l.user_id.toLowerCase()) ?? NO_MAILS;
                 return (
                   <tr key={l.id} className={cx(l.handled_at && 'text-text-dim')}>
-                    <td className="text-2xs text-text-dim whitespace-nowrap align-top">{fmtDT(l.created_at)}</td>
+                    <td className="text-xs text-text-dim whitespace-nowrap align-top">{fmtDT(l.created_at)}</td>
                     <td className="align-top"><UserIdentity user={identityOf(l.user_id)} /></td>
                     <td className="text-xs whitespace-pre-wrap select-text">{l.text}</td>
                     <td className="align-top">
@@ -134,7 +134,7 @@ export default function LettersTab({ onCompose }: {
                         >
                           {l.handled_at ? '처리 취소' : '처리 완료'}
                         </Button>
-                        {l.handled_at && <span className="text-2xs text-text-dim">{`${fmtDT(l.handled_at)} 처리`}</span>}
+                        {l.handled_at && <span className="text-xs text-text-dim">{`${fmtDT(l.handled_at)} 처리`}</span>}
                       </div>
                     </td>
                   </tr>

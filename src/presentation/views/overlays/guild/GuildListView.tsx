@@ -132,7 +132,7 @@ export default function GuildListView({
         <p className="m-0 pt-1.5 border-t border-line/60 text-xs text-text-dim">"{confirmData.guild.pitch}"</p>
       </Inset>
       {confirmData.pendingCancelWarn && confirmData.pendingWarnTitle && (
-        <Inset tone="deep" border="danger" className="mt-2.5 p-2.5 flex flex-col gap-0.5 text-2xs text-text-dim">
+        <Inset tone="deep" border="danger" className="mt-2.5 p-2.5 flex flex-col gap-0.5 text-xs text-text-dim">
           <strong className="text-danger">{confirmData.pendingWarnTitle}</strong>
           <span>{confirmData.pendingCancelWarn}</span>
         </Inset>
@@ -176,7 +176,7 @@ export default function GuildListView({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="목록 정렬">
-            <span className="text-2xs text-text-dim mr-0.5">정렬</span>
+            <span className="text-xs text-text-dim mr-0.5">정렬</span>
             {PUBLIC_GUILD_SORT_OPTIONS.map(opt => (
               <ToggleChip
                 key={opt.value}
@@ -190,7 +190,7 @@ export default function GuildListView({
               </ToggleChip>
             ))}
           </div>
-          <span className="text-2xs text-text-dim whitespace-nowrap">
+          <span className="text-xs text-text-dim whitespace-nowrap">
             {isLoading ? '불러오는 중'
               : publicGuilds.failed ? ''
                 : <>전체 <b className="pf-accent font-normal text-gold">{publicGuilds.guilds.length}</b>개</>}
@@ -281,13 +281,13 @@ export default function GuildListView({
                       <span className="pf-accent text-xs text-gold whitespace-nowrap">Lv.{g.level}</span>
                       <Badge tone={row.badge.tone} size="2xs">{row.badge.label}</Badge>
                       <span
-                        className="inline-flex items-center gap-1 text-2xs text-text-dim whitespace-nowrap"
+                        className="inline-flex items-center gap-1 text-xs text-text-dim whitespace-nowrap"
                         aria-label={`인원 ${g.members}명 / ${g.cap}명`}
                       >
                         <PixelIcon glyph="people" size={11} />
-                        <ProgressCount current={g.members} target={g.cap} tight className="text-2xs" />
+                        <ProgressCount current={g.members} target={g.cap} tight className="text-xs" />
                       </span>
-                      <span className="inline-flex items-center gap-1 text-2xs text-text-dim whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 text-xs text-text-dim whitespace-nowrap">
                         <PixelIcon glyph="clock" size={11} />
                         <span>{guildActivityText(g.lastActivityAt, nowMs)}</span>
                       </span>
@@ -302,7 +302,7 @@ export default function GuildListView({
                       <>
                         {action.tooltip ? <Tip wraps text={action.tooltip}>{button}</Tip> : button}
                         {action.reason && (
-                          <span className={cx('text-2xs whitespace-nowrap', action.reasonDanger ? 'text-danger' : 'text-text-dim')}>
+                          <span className={cx('text-xs whitespace-nowrap', action.reasonDanger ? 'text-danger' : 'text-text-dim')}>
                             {action.reason}
                           </span>
                         )}

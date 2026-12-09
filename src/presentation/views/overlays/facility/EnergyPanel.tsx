@@ -108,7 +108,7 @@ export default function EnergyPanel({ game, dispatch, setToast, onClose }: {
                     {tile.gainText}
                   </span>
                 </div>
-                <div className="pf-accent text-2xs text-text-dim flex flex-wrap items-baseline gap-x-1">
+                <div className="pf-accent text-xs text-text-dim flex flex-wrap items-baseline gap-x-1">
                   <span className="whitespace-nowrap">{tile.currentText}</span>
                   <span className="whitespace-nowrap">→ {tile.afterText}</span>
                 </div>

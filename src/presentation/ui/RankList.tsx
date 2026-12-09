@@ -115,7 +115,7 @@ export default function RankList({
   const table = (
     <DataTable cols={cols} nameMin={nameMin}>
       <thead>
-        <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-2xs text-text-dim">
+        <tr className="sticky top-0 bg-[color-mix(in_oklab,var(--c-bg)_45%,var(--c-surface))] text-xs text-text-dim">
           <th className={cx(HEAD, 'pl-0 text-left')}>순위</th>
           <th className={cx(HEAD, 'text-left')}>닉네임</th>
           <th className={cx(HEAD, 'pr-0 text-right')}>

@@ -48,7 +48,7 @@ export default function TabBar<K extends string>({ tabs, activeKey, onSelect, in
             <span className="inline-flex items-center">
               <span>{t.label}</span>
               {t.count ? (
-                <span className={cx('pf-accent ml-1 px-1 text-2xs leading-4 text-bg', t.countTone === 'guild' ? 'bg-guild' : 'bg-gold')}
+                <span className={cx('pf-accent ml-1 px-1 text-xs leading-4 text-bg', t.countTone === 'guild' ? 'bg-guild' : 'bg-gold')}
                       aria-label={t.countLabel ?? `${t.count}건`}>
                   {t.count}
                 </span>

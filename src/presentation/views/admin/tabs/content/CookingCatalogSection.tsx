@@ -36,7 +36,7 @@ export default function CookingCatalogSection({
                   {e.displayName}
                 </span>
               </div>
-              <span className="text-2xs font-mono text-text-dim">{e.id}</span>
+              <span className="text-xs font-mono text-text-dim">{e.id}</span>
               <span className="text-xs text-text-dim">{e.sourceSummary}</span>
             </div>
           ))}

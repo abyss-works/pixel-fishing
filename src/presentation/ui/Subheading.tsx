@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cx } from './cx';
 
-const HAS_TEXT_SIZE = /(?:^|\s)text-(?:2xs|xs|sm|base|lg|xl|2xl|\[)/;
+const HAS_TEXT_SIZE = /(?:^|\s)text-(?:xs|sm|base|md|lg|xl|2xl|\[)/;
 const HAS_TEXT_COLOR = /(?:^|\s)text-(?:accent|gold|danger|muted|mutation|named|guild|text(?:-dim)?|orange|epic|rare|legend|common|special|white|\[)/;
 const HAS_MB = /(?:^|\s)(?:mb|my|m)-/;
 
@@ -10,7 +10,7 @@ const HAS_MB = /(?:^|\s)(?:mb|my|m)-/;
 export default function Subheading({ className, children }: { className?: string; children: ReactNode }) {
   return (
     <h5 className={cx(
-      (!className || !HAS_TEXT_SIZE.test(className)) && 'text-sm',
+      (!className || !HAS_TEXT_SIZE.test(className)) && 'text-md font-bold',
       (!className || !HAS_TEXT_COLOR.test(className)) && 'text-text-dim',
       (!className || !HAS_MB.test(className)) && 'mb-1',
       className,

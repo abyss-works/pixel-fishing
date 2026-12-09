@@ -43,7 +43,7 @@ export default function ChangelogSection() {
             <section key={g.version} aria-label={`v${g.version}`}>
               <Subheading className="flex items-baseline gap-2">
                 <span className="pf-accent text-gold">v{g.version}</span>
-                <span className="text-2xs">{g.date}</span>
+                <span className="text-xs">{g.date}</span>
               </Subheading>
               <ul className="list-none flex flex-col gap-1">
                 {g.entries.map(e => (

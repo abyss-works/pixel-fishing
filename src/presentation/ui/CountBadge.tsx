@@ -8,7 +8,7 @@ export type CountBadgeTone = keyof typeof TONE;
 
 export default function CountBadge({ tone, count }: { tone: CountBadgeTone; count: number }) {
   return (
-    <span data-badge={tone} className={cx('pf-accent px-1 text-2xs text-bg', TONE[tone])}>
+    <span data-badge={tone} className={cx('pf-accent px-1 text-xs text-bg', TONE[tone])}>
       {count > 99 ? '99+' : count}
     </span>
   );

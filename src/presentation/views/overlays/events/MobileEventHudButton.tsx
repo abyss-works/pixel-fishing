@@ -22,7 +22,7 @@ export default function MobileEventHudButton({ open = false, alert = false, clas
       {...rest}
     >
       <PixelIcon glyph="trophy" size={16} />
-      <span className="text-[9px] font-bold leading-none tracking-tight" aria-hidden="true">이벤트</span>
+      <span className="text-xs whitespace-nowrap font-bold leading-none tracking-tight" aria-hidden="true">이벤트</span>
       {alert && !open && <MarkDot tone="gold" motion="blink" />}
     </MobileHeaderFrame>
   );

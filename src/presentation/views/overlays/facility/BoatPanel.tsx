@@ -31,7 +31,7 @@ export default function BoatPanel({ game, onBuy, onClose, busy }: {
     label: b.name,
     subs: [<>속도 <span className="pf-accent">{fmtNum(b.speed)}</span></>, <>가방 <span className="pf-accent">{fmtNum(b.bagCap)}</span></>],
     trailing: state === 'done' ? <PixelIcon glyph="check" size={12} className="text-text-dim" />
-      : state === 'current' ? <span className="text-2xs text-accent">타는 중</span>
+      : state === 'current' ? <span className="text-xs text-accent">타는 중</span>
       : state === 'next' || b.fameReq === 0 ? <span className="pf-accent">{fmtGold(b.price)}</span>
       : <><PixelIcon glyph="lock" size={12} /><span className="pf-accent">명성 {fmtNum(b.fameReq)}</span></>,
   }));
