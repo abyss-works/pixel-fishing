@@ -1,53 +1,19 @@
-// 관리자 이벤트 작성, 수정, 직접 뽑기 당첨 설정 초안 모델 및 배출 현황 판정 유틸.
+// 관리자 이벤트 작성, 수정, 추첨 당첨 인원 설정 초안 모델 및 배출 현황 판정 유틸.
 import { EVENT1_TRIO_TARGETS, type EventTrioTarget } from '../../../game/content/eventFish';
 import { fishNameOrFallback, spotNameOrFallback } from '../../../game/content/catalogLabels';
 import { FISH, type Fish, type FormId } from '../../../game/content/fish';
 import type { RarityId } from '../../../game/content/rarity';
 import { formatFishHabitat } from '../../events/model/events';
-import { ITEM_CAP } from '../../inventory/model/items';
-import {
-  BOAT_SKIN_SOURCE_LABEL,
-  COSTUME_SOURCE_LABEL,
-  HAT_SOURCE_LABEL,
-  MAIL_GOLD_MAX,
-  STACKABLE_ITEM_KIND_LABEL,
-  boatSkinDisplayName,
-  costumeDisplayName,
-  findStackableItem,
-  formatItemQtyText,
-  resolveHatDisplay,
-  searchAttachableBoatSkins,
-  searchAttachableCostumes,
-  searchAttachableHats,
-  searchAttachableItems,
-} from './mailDraft';
 import type {
   AdminLiveEventCreateRequest,
   AdminLiveEventEmissionSummary,
   AdminLiveEventRow,
   AdminLiveEventUpdateRequest,
-  EventDrawRewardKind,
   LiveEventDrawPoolConfig,
   LiveEventKind,
 } from './types';
 
-export {
-  BOAT_SKIN_SOURCE_LABEL,
-  COSTUME_SOURCE_LABEL,
-  HAT_SOURCE_LABEL,
-  ITEM_CAP,
-  MAIL_GOLD_MAX,
-  STACKABLE_ITEM_KIND_LABEL,
-  boatSkinDisplayName,
-  costumeDisplayName,
-  findStackableItem,
-  fishNameOrFallback,
-  resolveHatDisplay,
-  searchAttachableBoatSkins,
-  searchAttachableCostumes,
-  searchAttachableHats,
-  searchAttachableItems,
-};
+export { fishNameOrFallback };
 export type { EventTrioTarget };
 
 export const EVENT_ID_MAX = 64;
@@ -57,8 +23,6 @@ export const TRIO_TARGET_MIN = 1;
 export const TRIO_TARGET_MAX = 5;
 export const DRAW_POOL_WINNER_MIN = 1;
 export const DRAW_POOL_WINNER_MAX = 100;
-export const DRAW_POOL_MAIL_TITLE_MAX = 60;
-export const DRAW_POOL_MAIL_BODY_MAX = 2000;
 
 const EVENT_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const KST_OFFSET_MS = 9 * 3_600_000;
@@ -77,24 +41,6 @@ export const EVENT_KIND_OPTION_LABEL: Record<LiveEventKind, string> = {
   draw: '행운왕 (운세 순위)',
 };
 
-export const EVENT_DRAW_REWARD_KINDS: readonly EventDrawRewardKind[] = [
-  'none',
-  'gold',
-  'item',
-  'hat',
-  'costume',
-  'boatSkin',
-];
-
-export const EVENT_DRAW_REWARD_KIND_LABEL: Record<EventDrawRewardKind, string> = {
-  none: '없음 (당첨 안내 우편만)',
-  gold: '골드',
-  item: '아이템',
-  hat: '모자',
-  costume: '코스튬',
-  boatSkin: '배 스킨',
-};
-
 export type AdminEventStatus = '진행 중' | '예정' | '종료' | '비활성';
 
 export type AdminEmissionBadgeState =
@@ -103,9 +49,11 @@ export type AdminEmissionBadgeState =
   | '배출 진행 중'
   | '배출 완료'
   | '기간 만료 소멸'
-  | '보상 미설정'
+  | '당첨 인원 미설정'
   | '1위 자동 확정'
-  | '자동 확정 예정';
+  | '자동 확정 예정'
+  | '단독 1위 확정'
+  | '공동 1위 추첨';
 
 export type AdminEmissionBadgeTone = 'gold' | 'accent' | 'orange' | 'danger' | 'dim';
 
@@ -115,17 +63,13 @@ export interface AdminEventEmissionView {
   readonly stateTone: AdminEmissionBadgeTone;
   readonly canConfigureReward: boolean;
   readonly isChampionshipEnded: boolean;
+  readonly isDecidedEnded: boolean;
+  readonly actionLabel: '입상 내역' | '추첨 현황' | '배출 현황' | null;
   readonly emissionStarted: boolean;
 }
 
 export interface EventDrawPoolDraft {
-  readonly winnerCount: number;
-  readonly rewardKind: EventDrawRewardKind;
-  readonly rewardId: string;
-  readonly rewardQty: number;
-  readonly goldText: string;
-  readonly mailTitle: string;
-  readonly mailBody: string;
+  readonly winnerCount: string;
 }
 
 export interface EventFormDraft {
@@ -187,27 +131,15 @@ const DEFAULT_TRIO_TARGETS: readonly EventTrioTarget[] = EVENT1_TRIO_TARGETS.map
   form: t.form,
 }));
 
-const VALID_DRAW_REWARD_KIND_SET: ReadonlySet<string> = new Set(EVENT_DRAW_REWARD_KINDS);
-
-function isCatalogRewardKind(kind: EventDrawRewardKind): boolean {
-  return kind === 'item' || kind === 'hat' || kind === 'costume' || kind === 'boatSkin';
-}
-
 /** 이벤트 종류별 직접 뽑기 기본 당첨 인원(삼총사 3명, 행운왕 1명)을 돌려준다 */
 export function defaultWinnerCountForKind(kind: LiveEventKind): number {
   return kind === 'trio' ? 3 : 1;
 }
 
-/** 직접 뽑기 당첨 설정 기본 초안을 만든다 */
+/** 직접 뽑기 당첨 인원 기본 초안을 만든다 */
 export function createDefaultDrawPoolDraft(kind: LiveEventKind): EventDrawPoolDraft {
   return {
-    winnerCount: defaultWinnerCountForKind(kind),
-    rewardKind: 'none',
-    rewardId: '',
-    rewardQty: 1,
-    goldText: '0',
-    mailTitle: '',
-    mailBody: '',
+    winnerCount: String(defaultWinnerCountForKind(kind)),
   };
 }
 
@@ -217,36 +149,11 @@ function normalizeDrawPoolRecord(raw: unknown): LiveEventDrawPoolConfig | null {
   const winnerCount = typeof rec.winnerCount === 'number' && Number.isSafeInteger(rec.winnerCount)
     ? rec.winnerCount
     : 0;
-  const rawKind = typeof rec.rewardKind === 'string' ? rec.rewardKind : '';
-  if (winnerCount < DRAW_POOL_WINNER_MIN || !VALID_DRAW_REWARD_KIND_SET.has(rawKind)) return null;
-  const rewardKind = rawKind as EventDrawRewardKind;
-  const rewardId = typeof rec.rewardId === 'string' && rec.rewardId.trim() !== ''
-    ? rec.rewardId.trim()
-    : null;
-  const rewardQty = typeof rec.rewardQty === 'number' && Number.isSafeInteger(rec.rewardQty) && rec.rewardQty >= 0
-    ? rec.rewardQty
-    : (isCatalogRewardKind(rewardKind) ? 1 : 0);
-  const gold = typeof rec.gold === 'number' && Number.isSafeInteger(rec.gold) && rec.gold >= 0
-    ? rec.gold
-    : 0;
-  const mailTitle = typeof rec.mailTitle === 'string' && rec.mailTitle.trim() !== ''
-    ? rec.mailTitle.trim()
-    : null;
-  const mailBody = typeof rec.mailBody === 'string' && rec.mailBody.trim() !== ''
-    ? rec.mailBody.trim()
-    : null;
-  return {
-    winnerCount,
-    rewardKind,
-    rewardId,
-    rewardQty,
-    gold,
-    mailTitle,
-    mailBody,
-  };
+  if (winnerCount < DRAW_POOL_WINNER_MIN || winnerCount > DRAW_POOL_WINNER_MAX) return null;
+  return { winnerCount };
 }
 
-/** 이벤트 행 또는 config에서 직접 뽑기 당첨 설정을 파싱한다 */
+/** 이벤트 행 또는 config에서 직접 뽑기 당첨 정원 설정을 파싱한다 */
 export function parseDrawPoolFromEvent(
   ev: Pick<AdminLiveEventRow, 'drawPool' | 'config'>,
 ): LiveEventDrawPoolConfig | null {
@@ -257,21 +164,14 @@ export function parseDrawPoolFromEvent(
   return normalizeDrawPoolRecord(ev.config?.drawPool);
 }
 
-/** 저장된 당첨 설정을 편집 폼 초안으로 변환한다 */
+/** 저장된 당첨 정원 설정을 편집 폼 초안으로 변환한다 */
 export function drawPoolConfigToDraft(
   pool: LiveEventDrawPoolConfig | null,
   kind: LiveEventKind,
 ): EventDrawPoolDraft {
   if (!pool) return createDefaultDrawPoolDraft(kind);
-  return {
-    winnerCount: Math.min(DRAW_POOL_WINNER_MAX, Math.max(DRAW_POOL_WINNER_MIN, pool.winnerCount)),
-    rewardKind: pool.rewardKind,
-    rewardId: pool.rewardId ?? '',
-    rewardQty: pool.rewardKind === 'item' ? Math.max(1, pool.rewardQty || 1) : 1,
-    goldText: String(Math.max(0, pool.gold || 0)),
-    mailTitle: pool.mailTitle ?? '',
-    mailBody: pool.mailBody ?? '',
-  };
+  const clamped = Math.min(DRAW_POOL_WINNER_MAX, Math.max(DRAW_POOL_WINNER_MIN, pool.winnerCount));
+  return { winnerCount: String(clamped) };
 }
 
 /** 개봉 또는 당첨 배출이 1건 이상 시작되어 설정 잠금이 필요한지 판정한다 */
@@ -296,7 +196,7 @@ export function eventStatusOf(
   return '진행 중';
 }
 
-/** 목록 표의 배출 현황 열 문구, 배지 톤, 사후 보상 설정 가능 여부를 계산한다 */
+/** 목록 표의 배출 현황 열 문구, 배지 톤, 사후 당첨 인원 설정 가능 여부를 계산한다 */
 export function selectEventEmissionView(
   ev: AdminLiveEventRow,
   nowMs: number,
@@ -314,6 +214,8 @@ export function selectEventEmissionView(
         stateTone: 'gold',
         canConfigureReward: false,
         isChampionshipEnded: true,
+        isDecidedEnded: true,
+        actionLabel: '입상 내역',
         emissionStarted,
       };
     }
@@ -323,22 +225,94 @@ export function selectEventEmissionView(
       stateTone: status === '진행 중' ? 'accent' : 'dim',
       canConfigureReward: false,
       isChampionshipEnded: false,
+      isDecidedEnded: false,
+      actionLabel: null,
       emissionStarted,
     };
   }
 
   const drawPool = parseDrawPoolFromEvent(ev);
   const emittedCount = ev.emission?.emittedCount ?? 0;
-  const targetCount = ev.emission?.targetCount ?? drawPool?.winnerCount ?? null;
   const expired = ev.emission?.expired ?? false;
+
+  if (ev.kind === 'draw') {
+    const drawTarget = ev.emission?.targetCount ?? drawPool?.winnerCount ?? 1;
+    if (!ended) {
+      return {
+        countText: `${emittedCount} / ${drawTarget}명 배출`,
+        stateLabel: status === '진행 중' ? '진행 중' : '배출 대기',
+        stateTone: status === '진행 중' ? 'accent' : 'dim',
+        canConfigureReward: false,
+        isChampionshipEnded: false,
+        isDecidedEnded: false,
+        actionLabel: '추첨 현황',
+        emissionStarted,
+      };
+    }
+
+    const isTieDraw = ev.emission?.isTieDraw === true
+      || (ev.emission?.isTieDraw === undefined && (ev.emission?.tieCount ?? 0) > 1);
+    if (!isTieDraw) {
+      return {
+        countText: null,
+        stateLabel: '단독 1위 확정',
+        stateTone: 'gold',
+        canConfigureReward: false,
+        isChampionshipEnded: false,
+        isDecidedEnded: true,
+        actionLabel: '입상 내역',
+        emissionStarted,
+      };
+    }
+
+    const countText = `${emittedCount} / ${drawTarget}명 배출`;
+    if (emittedCount >= drawTarget) {
+      return {
+        countText,
+        stateLabel: '배출 완료',
+        stateTone: 'gold',
+        canConfigureReward: false,
+        isChampionshipEnded: false,
+        isDecidedEnded: false,
+        actionLabel: '추첨 현황',
+        emissionStarted,
+      };
+    }
+    if (expired) {
+      return {
+        countText,
+        stateLabel: '기간 만료 소멸',
+        stateTone: 'danger',
+        canConfigureReward: false,
+        isChampionshipEnded: false,
+        isDecidedEnded: false,
+        actionLabel: '추첨 현황',
+        emissionStarted,
+      };
+    }
+    return {
+      countText,
+      stateLabel: '공동 1위 추첨',
+      stateTone: 'gold',
+      canConfigureReward: false,
+      isChampionshipEnded: false,
+      isDecidedEnded: false,
+      actionLabel: '추첨 현황',
+      emissionStarted,
+    };
+  }
+
+  const targetCount = ev.emission?.targetCount ?? drawPool?.winnerCount ?? null;
 
   if (targetCount === null) {
     return {
       countText: null,
-      stateLabel: '보상 미설정',
+      stateLabel: '당첨 인원 미설정',
       stateTone: ended ? 'orange' : 'dim',
       canConfigureReward: ended && !emissionStarted,
       isChampionshipEnded: false,
+      isDecidedEnded: false,
+      actionLabel: '배출 현황',
       emissionStarted,
     };
   }
@@ -351,6 +325,8 @@ export function selectEventEmissionView(
       stateTone: status === '진행 중' ? 'accent' : 'dim',
       canConfigureReward: false,
       isChampionshipEnded: false,
+      isDecidedEnded: false,
+      actionLabel: '배출 현황',
       emissionStarted,
     };
   }
@@ -362,6 +338,8 @@ export function selectEventEmissionView(
       stateTone: 'gold',
       canConfigureReward: false,
       isChampionshipEnded: false,
+      isDecidedEnded: false,
+      actionLabel: '배출 현황',
       emissionStarted,
     };
   }
@@ -373,6 +351,8 @@ export function selectEventEmissionView(
       stateTone: 'danger',
       canConfigureReward: false,
       isChampionshipEnded: false,
+      isDecidedEnded: false,
+      actionLabel: '배출 현황',
       emissionStarted,
     };
   }
@@ -384,6 +364,8 @@ export function selectEventEmissionView(
       stateTone: 'gold',
       canConfigureReward: false,
       isChampionshipEnded: false,
+      isDecidedEnded: false,
+      actionLabel: '배출 현황',
       emissionStarted,
     };
   }
@@ -394,6 +376,8 @@ export function selectEventEmissionView(
     stateTone: 'accent',
     canConfigureReward: false,
     isChampionshipEnded: false,
+    isDecidedEnded: false,
+    actionLabel: '배출 현황',
     emissionStarted,
   };
 }
@@ -471,7 +455,7 @@ export function createEmptyEventDraft(nowMs: number, kind: LiveEventKind = 'trio
   };
 }
 
-/** 기존 이벤트 행으로부터 수정 또는 사후 보상 설정 초안을 만든다 */
+/** 기존 이벤트 행으로부터 수정 또는 사후 당첨 인원 설정 초안을 만든다 */
 export function createEditEventDraft(
   ev: AdminLiveEventRow,
   lockedScheduleAndConfig: boolean,
@@ -571,66 +555,17 @@ export function findOverlappingChampionship(
 function validateAndBuildDrawPool(
   dp: EventDrawPoolDraft,
 ): { readonly ok: true; readonly drawPool: LiveEventDrawPoolConfig } | { readonly ok: false; readonly error: string } {
-  if (!Number.isSafeInteger(dp.winnerCount) || dp.winnerCount < DRAW_POOL_WINNER_MIN || dp.winnerCount > DRAW_POOL_WINNER_MAX) {
+  const trimmed = dp.winnerCount.trim();
+  const parsed = trimmed === '' ? Number.NaN : Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < DRAW_POOL_WINNER_MIN || parsed > DRAW_POOL_WINNER_MAX) {
     return {
       ok: false,
       error: `당첨 인원은 ${DRAW_POOL_WINNER_MIN}명 이상 ${DRAW_POOL_WINNER_MAX}명 이하 정수여야 해요.`,
     };
   }
-
-  const goldRaw = dp.goldText.trim();
-  const goldNum = goldRaw === '' ? 0 : Number(goldRaw);
-  if (!Number.isSafeInteger(goldNum) || goldNum < 0 || goldNum > MAIL_GOLD_MAX) {
-    return {
-      ok: false,
-      error: '추가 골드는 0 이상 10억 이하 정수여야 해요.',
-    };
-  }
-  if (dp.rewardKind === 'gold' && goldNum < 1) {
-    return {
-      ok: false,
-      error: '골드 보상은 1 이상 정수를 입력해 주세요.',
-    };
-  }
-
-  const trimmedRewardId = dp.rewardId.trim();
-  if (dp.rewardKind === 'item') {
-    if (!trimmedRewardId) {
-      return { ok: false, error: '아이템 보상은 카탈로그에서 아이템을 선택해 주세요.' };
-    }
-    if (!Number.isSafeInteger(dp.rewardQty) || dp.rewardQty < 1 || dp.rewardQty > ITEM_CAP) {
-      return { ok: false, error: `아이템 수량은 1~${ITEM_CAP.toLocaleString('ko-KR')} 사이 정수여야 해요.` };
-    }
-  } else if (dp.rewardKind === 'hat' && !trimmedRewardId) {
-    return { ok: false, error: '모자 보상은 카탈로그에서 모자를 선택해 주세요.' };
-  } else if (dp.rewardKind === 'costume' && !trimmedRewardId) {
-    return { ok: false, error: '코스튬 보상은 카탈로그에서 코스튬을 선택해 주세요.' };
-  } else if (dp.rewardKind === 'boatSkin' && !trimmedRewardId) {
-    return { ok: false, error: '배 스킨 보상은 카탈로그에서 배 스킨을 선택해 주세요.' };
-  }
-
-  const mailTitle = dp.mailTitle.trim();
-  if (mailTitle.length > DRAW_POOL_MAIL_TITLE_MAX) {
-    return { ok: false, error: `당첨 우편 제목은 ${DRAW_POOL_MAIL_TITLE_MAX}자 이하로 입력해 주세요.` };
-  }
-
-  const mailBody = dp.mailBody.trim();
-  if (mailBody.length > DRAW_POOL_MAIL_BODY_MAX) {
-    return { ok: false, error: `당첨 우편 본문은 ${DRAW_POOL_MAIL_BODY_MAX.toLocaleString('ko-KR')}자 이하로 입력해 주세요.` };
-  }
-
-  const needsCatalogId = isCatalogRewardKind(dp.rewardKind);
   return {
     ok: true,
-    drawPool: {
-      winnerCount: dp.winnerCount,
-      rewardKind: dp.rewardKind,
-      rewardId: needsCatalogId ? trimmedRewardId : null,
-      rewardQty: dp.rewardKind === 'item' ? dp.rewardQty : (needsCatalogId ? 1 : 0),
-      gold: goldNum,
-      mailTitle: mailTitle || null,
-      mailBody: mailBody || null,
-    },
+    drawPool: { winnerCount: parsed },
   };
 }
 
@@ -796,33 +731,6 @@ export function buildEventWritePayload(draft: EventFormDraft): EventWritePayload
   };
 }
 
-/** 추첨 보상 6종을 한글 표시 문구로 변환한다 */
-export function formatEventDrawReward(
-  kind: EventDrawRewardKind,
-  id: string | null,
-  qty: number,
-  gold: number,
-): string {
-  const goldText = gold > 0 ? `골드 ${gold.toLocaleString('ko-KR')}G` : '';
-  let main = '';
-  if (kind === 'none') {
-    return goldText ? `없음 (${goldText})` : EVENT_DRAW_REWARD_KIND_LABEL.none;
-  }
-  if (kind === 'gold') {
-    return goldText || EVENT_DRAW_REWARD_KIND_LABEL.gold;
-  }
-  if (kind === 'item') {
-    main = id ? formatItemQtyText(id, Math.max(1, qty || 1)) : EVENT_DRAW_REWARD_KIND_LABEL.item;
-  } else if (kind === 'hat') {
-    main = id ? `모자 ${resolveHatDisplay(id).name}` : EVENT_DRAW_REWARD_KIND_LABEL.hat;
-  } else if (kind === 'costume') {
-    main = id ? `코스튬 ${costumeDisplayName(id)}` : EVENT_DRAW_REWARD_KIND_LABEL.costume;
-  } else if (kind === 'boatSkin') {
-    main = id ? `배 스킨 ${boatSkinDisplayName(id)}` : EVENT_DRAW_REWARD_KIND_LABEL.boatSkin;
-  }
-  return goldText ? `${main}, ${goldText}` : main;
-}
-
 const EVENT_ADMIN_ERROR_MAP: readonly { readonly code: string; readonly text: string }[] = [
   {
     code: 'duplicate-event',
@@ -834,19 +742,19 @@ const EVENT_ADMIN_ERROR_MAP: readonly { readonly code: string; readonly text: st
   },
   {
     code: 'already-drawn',
-    text: '이미 개봉 또는 당첨 배출이 시작되어 기간과 목표 및 당첨 설정이 잠겨 있어요.',
+    text: '이미 개봉 또는 당첨 배출이 시작되어 기간과 목표 및 당첨 인원이 잠겨 있어요.',
   },
   {
     code: 'event-config-locked',
-    text: '이미 개봉 또는 당첨 배출이 시작되어 기간과 목표 및 당첨 설정이 잠겨 있어요.',
+    text: '이미 개봉 또는 당첨 배출이 시작되어 기간과 목표 및 당첨 인원이 잠겨 있어요.',
   },
   {
     code: 'already-revealed',
-    text: '이미 개봉 또는 당첨 배출이 시작되어 기간과 목표 및 당첨 설정이 잠겨 있어요.',
+    text: '이미 개봉 또는 당첨 배출이 시작되어 기간과 목표 및 당첨 인원이 잠겨 있어요.',
   },
   {
     code: 'bad-event',
-    text: '입력한 이벤트 정보를 확인해 주세요. 기간이나 목표 또는 당첨 설정 값이 올바르지 않아요.',
+    text: '입력한 이벤트 정보를 확인해 주세요. 기간이나 목표 또는 당첨 인원 값이 올바르지 않아요.',
   },
 ];
 

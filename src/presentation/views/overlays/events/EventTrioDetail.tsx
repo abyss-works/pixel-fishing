@@ -1,7 +1,8 @@
 import { useCallback } from 'react';
-import type {
-  EventPersonalPullSummary,
-  EventTrioView,
+import {
+  UPCOMING_EVENT_NOTICE,
+  type EventPersonalPullSummary,
+  type EventTrioView,
 } from '../../../../features/events/model/events';
 import type { PullRevealSfxCue } from '../../../../features/sound/service/soundEvents';
 import Badge from '../../../ui/Badge';
@@ -100,7 +101,11 @@ export default function EventTrioDetail({
           ))}
         </div>
 
-        {view.resultStage?.staticNotice ? (
+        {view.status === 'upcoming' ? (
+          <Inset tone="deep" border="line-dim" className="p-3 flex flex-col gap-1 text-xs text-text-dim">
+            <p className="m-0 break-keep">{UPCOMING_EVENT_NOTICE}</p>
+          </Inset>
+        ) : view.resultStage?.staticNotice ? (
           <Inset tone="deep" border="line-dim" className="p-3 flex flex-col gap-1 text-xs">
             <span className="font-bold text-text-dim">{view.resultStage.staticNotice.title}</span>
             <p className="m-0 text-text-dim break-keep">{view.resultStage.staticNotice.body}</p>

@@ -3,6 +3,7 @@ import {
   EVENT2_STANDARD_SPEC_VIEW,
   EVENT2_UPGRADE_TIP,
   EVENT_SCORE_TIERS,
+  UPCOMING_EVENT_NOTICE,
 } from '../../../../features/events/model/events';
 import type {
   EventChampionshipView,
@@ -29,7 +30,7 @@ import { DIM_CARD, RARITY_CARD, RarityDot, RarityText } from '../../../ui/fish/R
 import { fmtGold, fmtNum } from '../../../ui/format';
 import { SCROLL_Y } from '../../../ui/scrollArea';
 import EventResultOverlay, { EventResultButton, useEventResultOverlay } from './EventResultOverlay';
-import { EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
+import { EventDecidedResultCard, EventDepthHeader, EventPodium, EventRankRows } from './eventParts';
 
 export type TourneyTab = 'rank' | 'settle' | 'dex';
 
@@ -61,13 +62,11 @@ function TourneySpecBox() {
 function TourneyRankTab({ view }: { view: EventChampionshipView }) {
   return (
     <div className="flex flex-col gap-2.5">
-      {view.resultStage?.staticNotice && (
-        <Inset tone="deep" border="line-dim" className="p-2.5 flex flex-col gap-0.5 text-xs">
-          <span className="font-bold text-text-dim">{view.resultStage.staticNotice.title}</span>
-          <p className="m-0 text-text-dim break-keep">{view.resultStage.staticNotice.body}</p>
-        </Inset>
+      {view.decidedResult && <EventDecidedResultCard result={view.decidedResult} />}
+      {view.status === 'upcoming' && (
+        <Note size="xs" className="my-0">{UPCOMING_EVENT_NOTICE}</Note>
       )}
-      {view.status !== 'ended' && (
+      {view.status === 'active' && (
         <Note size="xs" className="my-0">
           모두 같은 표준 장비로 누적 점수를 겨루며, 첫 입장 때 눈사람 코스튬을 우편으로 받아요.
         </Note>
@@ -334,22 +333,28 @@ export default function EventTourneyDetail({
     ? <EventResultButton revealed={revealed} onClick={openOverlay} />
     : null;
 
-  const headerAction = view.status === 'ended'
-    ? (resultBtn || view.inEventZone ? (
-        <div className="flex items-center gap-1.5">
-          {resultBtn}
-          {view.inEventZone && (
-            <Button variant="primary" size="sm" disabled={busy} onClick={onLeaveZone}>
-              나가기
-            </Button>
-          )}
-        </div>
+  const headerAction = view.status === 'upcoming'
+    ? (view.inEventZone ? (
+        <Button variant="primary" size="sm" disabled={busy} onClick={onLeaveZone}>
+          나가기
+        </Button>
       ) : undefined)
-    : (
-      <Button variant="primary" size="sm" disabled={busy} onClick={view.inEventZone ? onLeaveZone : onEnterZone}>
-        {view.inEventZone ? '나가기' : '입장하기'}
-      </Button>
-    );
+    : view.status === 'ended'
+      ? (resultBtn || view.inEventZone ? (
+          <div className="flex items-center gap-1.5">
+            {resultBtn}
+            {view.inEventZone && (
+              <Button variant="primary" size="sm" disabled={busy} onClick={onLeaveZone}>
+                나가기
+              </Button>
+            )}
+          </div>
+        ) : undefined)
+      : (
+        <Button variant="primary" size="sm" disabled={busy} onClick={view.inEventZone ? onLeaveZone : onEnterZone}>
+          {view.inEventZone ? '나가기' : '입장하기'}
+        </Button>
+      );
 
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
