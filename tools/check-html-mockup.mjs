@@ -94,7 +94,7 @@ function blankBeforeSampleElements(src) {
   return blankMatchingElements(src, openRe);
 }
 
-const SUB11_FONT_SIZE_RE = /font-size\s*:\s*(?:[1-9]|10)(?:\.\d+)?px\b/gi;
+const SUB11_FONT_SIZE_RE = /font-size\s*:\s*(?:0?\.\d+|[1-9](?:\.\d+)?|10(?:\.\d+)?)px\b/gi;
 const BEFORE_OR_DEFECT_SELECTOR_RE = /\.is-before\b|data-defect-sample/i;
 
 function checkSlopSub11Px(src, zone12Active, relPath, violations) {

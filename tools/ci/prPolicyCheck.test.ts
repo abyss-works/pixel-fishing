@@ -54,7 +54,6 @@ describe('classifyPath', () => {
     expect(classifyPath('tools/sprite-draft/spriteRules.test.ts', policy)).toBe('red');
     expect(classifyPath('tools/ui-fast-guard.mjs', policy)).toBe('red');
     expect(classifyPath('tools/ui-slop-scanner.mjs', policy)).toBe('red');
-    expect(classifyPath('tools/ui-slop-baseline.json', policy)).toBe('red');
     expect(classifyPath('src/game/rules/integrity.ts', policy)).toBe('red');
     expect(classifyPath('api/account.ts', policy)).toBe('red');
     expect(classifyPath('src/features/account/login.ts', policy)).toBe('red');
@@ -92,9 +91,11 @@ describe('classifyPath', () => {
     expect(classifyPath('src/presentation/ui/Button.tsx', policy)).toBe('green');
     expect(classifyPath('src/presentation/ui/uiGuard.test.ts', policy)).toBe('green');
     expect(classifyPath('src/presentation/ui/motionGuard.test.ts', policy)).toBe('green');
+    expect(classifyPath('tools/ui-slop-baseline.json', policy)).toBe('green');
     expect(policy.uiGuardTestFiles).toEqual([
       'src/presentation/ui/uiGuard.test.ts',
       'src/presentation/ui/motionGuard.test.ts',
+      'tools/ui-slop-baseline.json',
     ]);
     expect(classifyPath('src/features/display/theme.ts', policy)).toBe('green');
     expect(classifyPath('src/features/sound/sfx.ts', policy)).toBe('green');
@@ -207,18 +208,23 @@ describe('evaluatePrPolicy', () => {
         authorAssociation: 'NONE',
         isFork: true,
         labels: ['allow-yellow', 'allow-large-pr'],
-        fileStatuses: [{ status: 'M', path: 'src/presentation/ui/uiGuard.test.ts' }],
+        fileStatuses: [
+          { status: 'M', path: 'src/presentation/ui/uiGuard.test.ts' },
+          { status: 'M', path: 'tools/ui-slop-baseline.json' },
+        ],
       }),
       policy,
     );
     expect(uiGuardExternalResult.ok).toBe(false);
     expect(uiGuardExternalResult.errors.some((e: string) => e.includes('uiGuard.test.ts'))).toBe(true);
+    expect(uiGuardExternalResult.errors.some((e: string) => e.includes('tools/ui-slop-baseline.json'))).toBe(true);
 
     const uiGuardInternalResult = evaluatePrPolicy(
       makeInput({
         fileStatuses: [
           { status: 'M', path: 'src/presentation/ui/uiGuard.test.ts' },
           { status: 'M', path: 'src/presentation/ui/motionGuard.test.ts' },
+          { status: 'M', path: 'tools/ui-slop-baseline.json' },
         ],
       }),
       policy,
@@ -226,6 +232,11 @@ describe('evaluatePrPolicy', () => {
     expect(uiGuardInternalResult.ok).toBe(true);
     expect(uiGuardInternalResult.warnings).toEqual([]);
     expect(uiGuardInternalResult.zones.red).toEqual([]);
+    expect(uiGuardInternalResult.zones.green).toEqual([
+      'src/presentation/ui/uiGuard.test.ts',
+      'src/presentation/ui/motionGuard.test.ts',
+      'tools/ui-slop-baseline.json',
+    ]);
 
     const renameBypassResult = evaluatePrPolicy(
       makeInput({

@@ -25,6 +25,7 @@ export function stripCommentsPreserveLines(src) {
   let inCharClass = false;
   let lastNonWs = '';
   let prevNonWs = '';
+  const tplBraceStack = [];
 
   const canStartRegex = (ch, prev) =>
     ch === '' || '([{:;,=!?&|+-*%^~'.includes(ch) || (ch === '>' && prev === '=') || ch === '\n';
@@ -82,6 +83,14 @@ export function stripCommentsPreserveLines(src) {
       out += ch;
       if (ch === '\\' && i + 1 < n) {
         out += next;
+        i += 2;
+        continue;
+      }
+      if (ch === '$' && next === '{') {
+        out += next;
+        tplBraceStack.push(0);
+        mode = 'code';
+        recordNonWs('{');
         i += 2;
         continue;
       }
@@ -146,6 +155,22 @@ export function stripCommentsPreserveLines(src) {
       out += ch;
       i++;
       continue;
+    }
+
+    if (tplBraceStack.length > 0) {
+      if (ch === '{') {
+        tplBraceStack[tplBraceStack.length - 1]++;
+      } else if (ch === '}') {
+        if (tplBraceStack[tplBraceStack.length - 1] === 0) {
+          tplBraceStack.pop();
+          mode = 'tpl';
+          out += ch;
+          recordNonWs('}');
+          i++;
+          continue;
+        }
+        tplBraceStack[tplBraceStack.length - 1]--;
+      }
     }
 
     out += ch;

@@ -316,13 +316,12 @@ describe('pr-gate.mjs', () => {
         'tools/standaloneTools.test.ts',
         'tools/ui-fast-guard.mjs',
         'tools/ui-slop-scanner.mjs',
-        'tools/ui-slop-baseline.json',
       ],
       additions: 10,
       deletions: 2,
     });
     expect(redRes.tier).toBe(2);
-    expect(redRes.zoneCounts.red).toBe(7);
+    expect(redRes.zoneCounts.red).toBe(6);
 
     const yellowRes = classifyPrRisk({
       baseRef: 'dev',
@@ -343,10 +342,14 @@ describe('pr-gate.mjs', () => {
     expect(greenRes.zoneCounts.green).toBe(1);
   });
 
-  it('keeps uiGuardTestFiles in Tier 1 and loads DESIGN.md/UI-UX.md with ui-slop review axis', () => {
+  it('keeps uiGuardTestFiles (including ui-slop-baseline.json) in Tier 1 and loads DESIGN.md/UI-UX.md with ui-slop review axis', () => {
     const uiGuardRes = classifyPrRisk({
       baseRef: 'dev',
-      files: ['src/presentation/ui/uiGuard.test.ts', 'src/presentation/ui/motionGuard.test.ts'],
+      files: [
+        'src/presentation/ui/uiGuard.test.ts',
+        'src/presentation/ui/motionGuard.test.ts',
+        'tools/ui-slop-baseline.json',
+      ],
       additions: 20,
       deletions: 5,
     });
@@ -354,6 +357,7 @@ describe('pr-gate.mjs', () => {
     expect(uiGuardRes.reviewCount).toBe(1);
     expect(uiGuardRes.humanApprovalRequired).toBe(false);
     expect(uiGuardRes.zoneCounts.red).toBe(0);
+    expect(uiGuardRes.zoneCounts.green).toBe(3);
 
     const mapped = mapRelevantSpecs(['src/presentation/views/game/Hud.tsx'], { rootDir: REPO_ROOT });
     expect(mapped).toContain('docs/principles/DESIGN.md');
@@ -369,6 +373,8 @@ describe('pr-gate.mjs', () => {
     });
     expect(prompt).toContain('ui-slop');
     expect(prompt).toContain('(f) UI anti-slop');
+    expect(prompt).toContain('internal issue keys');
+    expect(prompt).toContain('private repository names');
   });
 });
 
@@ -407,6 +413,20 @@ describe('ui-fast-guard.mjs: structural UI slop ratchet', () => {
       { slopBaseline: {} },
     );
     expect(sub12SmallAndDecimal.some((v) => v.rule === 'slop-sub12-arbitrary')).toBe(true);
+
+    const templateLiteralSlop = inspectSource(
+      testFile,
+      [
+        'export const A = ({ foo, ok }: { foo: string; ok: boolean }) => (',
+        '  <div className={`text-2xs ${foo}`}>',
+        '    <span className={`text-[10px] ${ok ? `text-2xs` : ""}`} />',
+        '  </div>',
+        ');',
+      ].join('\n'),
+      { slopBaseline: {} },
+    );
+    expect(templateLiteralSlop.some((v) => v.rule === 'slop-text-2xs')).toBe(true);
+    expect(templateLiteralSlop.some((v) => v.rule === 'slop-sub12-arbitrary')).toBe(true);
 
     const unexemptNote = inspectSource(
       testFile,
@@ -475,6 +495,7 @@ describe('check-html-mockup.mjs', () => {
       '<html lang="ko"><head><style>',
       '.tiny { font-size: 10px; }',
       '.decimal-tiny { font-size: 10.5px; }',
+      '.subpixel-tiny { font-size: 0.5px; }',
       '.ok { font-size: 12px; }',
       '</style></head><body><main>',
       '<span style="font-size: 10px">인라인 초소형</span>',
@@ -486,9 +507,10 @@ describe('check-html-mockup.mjs', () => {
 
     const violations = auditHtmlSource(sloppyHtml, 'sloppy.html');
     const joined = violations.join('\n');
-    expect(violations.filter((v) => v.includes('[slop-sub-11px]'))).toHaveLength(3);
-    expect(joined).toContain("font-size: 10px");
-    expect(joined).toContain("font-size: 10.5px");
+    expect(violations.filter((v) => v.includes('[slop-sub-11px]'))).toHaveLength(4);
+    expect(joined).toContain('font-size: 10px');
+    expect(joined).toContain('font-size: 10.5px');
+    expect(joined).toContain('font-size: 0.5px');
     expect(joined).toContain('인라인 스타일');
     expect(joined).toContain('[slop-note-dump]');
 

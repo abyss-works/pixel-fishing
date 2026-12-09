@@ -74,6 +74,10 @@ export function classifyPath(filePath, policy) {
   if ((policy.redGlobs ?? []).some((pattern) => matchGlob(normalized, pattern))) {
     return 'red';
   }
+  const uiGuardTests = policy.uiGuardTestFiles ?? [];
+  if (uiGuardTests.some((g) => normalizePath(g) === normalized)) {
+    return 'green';
+  }
   if ((policy.greenGlobs ?? []).some((pattern) => matchGlob(normalized, pattern))) {
     return 'green';
   }

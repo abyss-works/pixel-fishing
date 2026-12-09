@@ -92,7 +92,6 @@
     "tools/release-precheck.mjs",
     "tools/ui-fast-guard.mjs",
     "tools/ui-slop-scanner.mjs",
-    "tools/ui-slop-baseline.json",
     "changelog/**",
     ".oxlintrc.json",
     "src/version.ts",
@@ -119,7 +118,8 @@
   ],
   "uiGuardTestFiles": [
     "src/presentation/ui/uiGuard.test.ts",
-    "src/presentation/ui/motionGuard.test.ts"
+    "src/presentation/ui/motionGuard.test.ts",
+    "tools/ui-slop-baseline.json"
   ],
   "generatedFiles": [
     "src/game/content/patchnotes.ts",
