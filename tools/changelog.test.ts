@@ -130,7 +130,7 @@ describe('validate (public-only manifest schema)', () => {
 });
 
 describe('findLeaks (dynamically assembled boundary patterns)', () => {
-  it('flags internal tracker keys, host paths, credentials, and entry ids', () => {
+  it('flags internal tracker keys, host paths, credentials, entry ids, and internal detail leaks', () => {
     const sampleLines = [
       ['fixes ', 'P', 'F', '-1234 in release'].join(''),
       ['see ', 'file', ':///', 'tmp/note.txt'].join(''),
@@ -138,10 +138,20 @@ describe('findLeaks (dynamically assembled boundary patterns)', () => {
       ['path ', 'C:', '\\', 'Users', '\\', 'tester', '\\', 'work'].join(''),
       ['token ', 'ghp', '_abcdefghij123456'].join(''),
       '항목 0.22.7-01 노출',
+      '이전 10에서 이후 20으로 변경',
+      'FIRST_CATCH_SPOT_CAPS 상한',
+      'SELECT ... FOR UPDATE 잠금',
+      '가중치 W_rem 보정',
+      'supabase/migrations/0001_init.sql 반영',
     ].join('\n');
 
     const leaks = findLeaks('test-output', sampleLines);
-    expect(leaks.length).toBeGreaterThanOrEqual(6);
+    expect(leaks.length).toBeGreaterThanOrEqual(11);
+    const joined = leaks.join('\n');
+    expect(joined).toContain('internal-diff');
+    expect(joined).toContain('internal-symbol');
+    expect(joined).toContain('sql-lock');
+    expect(joined).toContain('migration-path');
   });
 
   it('passes clean player-facing markdown', () => {
@@ -265,11 +275,22 @@ describe('rendering & CLI workflow', () => {
         '# Historical Changelog\n\n## [0.2.0] - 2026-02-01\n\nPreserved content.\n',
       );
 
+      // Drift between disk CHANGELOG.md and renderChangelog(included) must fail --check
+      const driftRes = await runCmd(['--check']);
+      expect(driftRes.code).toBe(1);
+      expect(driftRes.err).toContain('공개 체인지로그 생성 결과와 다릅니다');
+
+      // Explicit --changelog option writes strict public CHANGELOG.md
+      const genChangelogRes = await runCmd(['gen', '--changelog']);
+      expect(genChangelogRes.code).toBe(0);
+      const generatedChangelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+      expect(generatedChangelog).toContain('## [0.2.0] - 2026-02-01');
+
       const checkRes = await runCmd(['--check', '--release', 'v0.2.0']);
       expect(checkRes.code).toBe(0);
       expect(checkRes.out).toContain('체인지로그 검사 통과');
 
-      // Disk CHANGELOG.md missing current version header or containing leak must fail --check
+      // Disk CHANGELOG.md with manual drift or leak must fail --check
       writeFileSync(
         join(root, 'CHANGELOG.md'),
         ['# Historical Changelog', '## [0.1.0] - 2026-01-01', `leak ${['P', 'F', '-999'].join('')}`].join(
@@ -279,24 +300,15 @@ describe('rendering & CLI workflow', () => {
       );
       const badDiskRes = await runCmd(['--check']);
       expect(badDiskRes.code).toBe(1);
-      expect(badDiskRes.err).toContain('## [0.2.0]');
+      expect(badDiskRes.err).toContain('공개 체인지로그 생성 결과와 다릅니다');
       expect(badDiskRes.err).toContain('tracker-key');
 
       // Restore valid disk CHANGELOG.md
-      writeFileSync(
-        join(root, 'CHANGELOG.md'),
-        '# Historical Changelog\n\n## [0.2.0] - 2026-02-01\n\nPreserved content.\n',
-        'utf8',
-      );
+      writeFileSync(join(root, 'CHANGELOG.md'), generatedChangelog, 'utf8');
 
       const relRes = await runCmd(['release', 'v0.2.0']);
       expect(relRes.code).toBe(0);
       expect(relRes.out).toContain('새로운 낚시터가 열렸어요.');
-
-      // Explicit --changelog option writes public CHANGELOG.md
-      const genChangelogRes = await runCmd(['gen', '--changelog']);
-      expect(genChangelogRes.code).toBe(0);
-      expect(readFileSync(join(root, 'CHANGELOG.md'), 'utf8')).toContain('## [0.2.0] - 2026-02-01');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

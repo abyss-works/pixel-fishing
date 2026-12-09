@@ -459,6 +459,10 @@ const LEAK_PATTERNS = [
     re: new RegExp(['postgres', '(?:ql)?://[^:@\\s\'"`]+:[^@\\s\'"`]+@'].join(''), 'g'),
   },
   { label: 'entry-id', re: /(?<![\w.-])\d+\.\d+\.\d+-\d{2,}(?![\w-])/g },
+  { label: 'internal-diff', re: /이전 .* 이후/g },
+  { label: 'internal-symbol', re: /\b(?:FIRST_CATCH_SPOT_CAPS|W_rem)\b/g },
+  { label: 'sql-lock', re: /\bFOR UPDATE\b/g },
+  { label: 'migration-path', re: /supabase\/migrations\//g },
 ];
 
 export function findLeaks(label, text) {
@@ -504,17 +508,18 @@ export function checkPatchNotes(versions, patchnotesSource) {
   return errors;
 }
 
-export function checkDiskChangelog(changelogSource, currentVersion) {
+export function checkDiskChangelog(changelogSource, included) {
   const errors = [];
   if (changelogSource == null) {
     errors.push(`${CHANGELOG_PATH}를 읽을 수 없습니다`);
     return errors;
   }
-  if (isStr(currentVersion)) {
-    const headerRe = new RegExp(`^## \\[${currentVersion.replace(/\./g, '\\.')}\\]`, 'm');
-    if (!headerRe.test(changelogSource)) {
-      errors.push(`${CHANGELOG_PATH}에 현재 버전 헤더(## [${currentVersion}])가 없습니다`);
-    }
+  const normalized = changelogSource.replace(/\r\n/g, '\n');
+  const want = renderChangelog(included);
+  if (normalized !== want) {
+    errors.push(
+      `${CHANGELOG_PATH}가 공개 체인지로그 생성 결과와 다릅니다${firstDiff(normalized, want)}. node tools/changelog.mjs gen --changelog로 다시 생성합니다`,
+    );
   }
   errors.push(...findLeaks(CHANGELOG_PATH, changelogSource));
   return errors;
@@ -654,7 +659,7 @@ export async function run(argv, ctx) {
       const diskChangelogSrc = existsSync(diskChangelogPath)
         ? readFileSync(diskChangelogPath, 'utf8')
         : null;
-      errors.push(...checkDiskChangelog(diskChangelogSrc, pkgVersion));
+      errors.push(...checkDiskChangelog(diskChangelogSrc, included));
     } catch (e) {
       errors.push(e.message);
     }

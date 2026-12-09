@@ -2,7 +2,6 @@ export default {
   version: '0.22.5',
   date: '2026-12-08',
   summary: '이벤트 결과 발표 기능이 생기고, 배 스킨으로 배 모습을 바꿀 수 있어요.',
-  approvedHash: 'sha256:62fca59e42612851b80dd6195950d68b6d6bd959bc56024adb737da8c8c03c05',
   entries: [
     {
       id: '0.22.5-01',
