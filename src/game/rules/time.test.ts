@@ -6,8 +6,9 @@ import { describe, it, expect } from 'vitest';
 import {
   DAY_CYCLE_MIN, DAY_CYCLE_SEC, CLOCK_STEP_SEC, DAY_START_MIN, NIGHT_START_MIN,
   NIGHT_PEAK_MIN, NIGHT_HALF_STEPS, NIGHT_TOTAL_STEPS,
-  cycleStep, cycleMinute, isNight, dayPhase, gameHour, formatGameClock,
-  nightDepthOfStep, nightDepth, darkness,
+  DAY_START_HOUR, NIGHT_START_HOUR, NIGHT_PEAK_HOUR, DAY_DEFAULT_HOUR,
+  cycleStep, cycleMinute, isNight, dayPhase, defaultHourForPhase, gameHour, formatGameClock,
+  nightDepthOfStep, nightDepth, nightDepthAtHour, darkness,
   GAME_DAY_RESET_HOUR_KST, GAME_DAY_RESET_TEXT,
   gameDayOf, gameDayStartISO,
   gameWeekStartDay, gameWeekStartISO, nextGameWeekResetISO,
@@ -132,8 +133,17 @@ describe('UI 파생 — 게임 시각·nightDepth·어둠 강도', () => {
 
     for (let step = 0; step < 144; step++) {
       expect(darkness(stepIso(step)), `step ${step}`).toBe(nightDepth(stepIso(step)));
+      expect(nightDepthAtHour(gameHour(stepIso(step))!), `hour step ${step}`).toBeCloseTo(nightDepth(stepIso(step)), 12);
     }
     expect(darkness('bad')).toBe(0);
+    expect(nightDepthAtHour(Number.NaN)).toBe(0);
+    expect(nightDepthAtHour(26)).toBeCloseTo(nightDepthAtHour(2), 12);
+    expect(DAY_START_HOUR).toBe(6);
+    expect(NIGHT_START_HOUR).toBe(22);
+    expect(NIGHT_PEAK_HOUR).toBe(2);
+    expect(DAY_DEFAULT_HOUR).toBe(12);
+    expect(defaultHourForPhase('night')).toBe(NIGHT_PEAK_HOUR);
+    expect(defaultHourForPhase('day')).toBe(DAY_DEFAULT_HOUR);
   });
 });
 

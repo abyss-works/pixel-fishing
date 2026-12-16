@@ -2,7 +2,7 @@
 // 필드는 지도 사본을 여러 장 그리므로, 라벨이 지형 안에 섞이면 동쪽 경계에서 다음 사본 지형이
 // 앞 사본 라벨을 덮는다. 라벨은 전 사본 지형이 끝난 뒤 drawMaskLabels 한 번으로 그린다.
 import { describe, expect, it } from 'vitest';
-import { drawMaskLabels, drawMaskTerrain } from './mask';
+import { drawMaskLabels, drawMaskTerrain, usesViewportWater } from './mask';
 import { compileMap, SNOW_GRID, SNOW_ORIGIN, snowAt, snowFieldOf, snowProbability } from '../../../world/mask';
 import type { CompiledMap, MapCellDef } from '../../../world/types';
 
@@ -184,5 +184,35 @@ describe('빙하(G) 렌더', () => {
     const fill = (c: number) => rects.find(r => r.x === c * 8 && r.w === 8)?.color;
     expect(fill(0)).toBe('#eef8fd');
     expect(fill(1)).toBe('#dfe9ef');
+  });
+});
+
+describe('usesViewportWater 단일 임계값 및 레거시 글린트 정합성', () => {
+  it('mapW > viewW * 2일 때만 뷰포트 수면 연출을 활성화한다', () => {
+    expect(usesViewportWater(448, 448)).toBe(false);
+    expect(usesViewportWater(700, 448)).toBe(false);
+    expect(usesViewportWater(896, 448)).toBe(false);
+    expect(usesViewportWater(897, 448)).toBe(true);
+    expect(usesViewportWater(11520, 448)).toBe(true);
+    expect(usesViewportWater(1000, 0)).toBe(false);
+  });
+
+  it('paintGrid는 usesViewportWater가 true일 때만 레거시 글린트를 생략한다(중간 크기 맵 이중 글린트 불가)', () => {
+    const legacyGlint = 'rgba(255,255,255,0.28)';
+    const view = { x: 0, y: 0, w: 100, h: 100 };
+
+    // 중간 크기 맵(mapW=160: view.w=100 초과, view.w*2=200 이하) -> usesViewportWater=false -> 레거시 글린트 유지
+    const medMap = compileMap(8, 11, { '.': { water: true } }, Array.from({ length: 10 }, () => '.'.repeat(20)));
+    expect(usesViewportWater(medMap.cols * medMap.cellW, view.w)).toBe(false);
+    const med = paintCtx();
+    drawMaskTerrain(med.ctx, medMap, true, 1.0, view, undefined, false);
+    expect(med.rects.some(r => r.color === legacyGlint)).toBe(true);
+
+    // 대형 맵(mapW=240: view.w*2=200 초과) -> usesViewportWater=true -> 레거시 글린트 생략
+    const bigMap = compileMap(8, 11, { '.': { water: true } }, Array.from({ length: 10 }, () => '.'.repeat(30)));
+    expect(usesViewportWater(bigMap.cols * bigMap.cellW, view.w)).toBe(true);
+    const big = paintCtx();
+    drawMaskTerrain(big.ctx, bigMap, true, 1.0, view, undefined, false);
+    expect(big.rects.some(r => r.color === legacyGlint)).toBe(false);
   });
 });

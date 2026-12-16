@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { usePhaseOverride, useTimeOverride } from './timeOverride';
-import { dayPhase, formatGameClock, darkness } from '../../../game/rules/time';
+import { dayPhase, defaultHourForPhase, DAY_DEFAULT_HOUR, formatGameClock, darkness, gameHour } from '../../../game/rules/time';
 
 // 게임 시간 훅 — UI가 "지금 몇 시·낮밤·어두움"을 아는 단일 출처.
 //
@@ -22,17 +22,19 @@ export function useNow(intervalMs: number | ((now: string) => number) = 5_000): 
   return now;
 }
 
-/** UI 표시 묶음 — 시계·낮밤·어둠(0~1). */
+/** UI 표시 묶음 — 시계·낮밤·어둠(0~1)·게임 시각(0~24). */
 export function useGameTime(): {
-  clock: string; phase: 'day' | 'night'; dark: number;
+  clock: string; phase: 'day' | 'night'; dark: number; hour: number;
 } {
   const now = useNow();
   const phaseOverride = usePhaseOverride();
   const phase = phaseOverride ?? dayPhase(now);
   const dark = phaseOverride === 'night' ? 1 : phaseOverride === 'day' ? 0 : darkness(now);
+  const hour = phaseOverride ? defaultHourForPhase(phaseOverride) : (gameHour(now) ?? DAY_DEFAULT_HOUR);
   return {
     clock: formatGameClock(now),
     phase,
     dark,
+    hour,
   };
 }

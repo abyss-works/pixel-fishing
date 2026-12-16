@@ -43,13 +43,14 @@ export interface FieldBoatLayout {
   nameY: number;
 }
 
-/** (x, y)는 수면 위 배 가운데. 배 그림과 사람은 같은 흔들림을 따른다 */
+/** (x, y)는 수면 위 배 가운데. 배 그림과 사람은 같은 흔들림을 따른다. facing=1이면 배 중심 X 기준으로 좌우 반전한다 */
 export function fieldBoatLayout(
   tier: number,
   x: number,
   y: number,
   t: number,
   boatSkin?: string | null,
+  facing: -1 | 1 = -1,
 ): FieldBoatLayout {
   const tr = Math.min(MAX_TIER, Math.max(MIN_TIER, Math.round(tier)));
   const activeSkin = tier >= 1 && boatSkin && Object.hasOwn(FIELD_BOAT_SKIN_SPRITES, boatSkin) ? boatSkin : null;
@@ -58,9 +59,10 @@ export function fieldBoatLayout(
   const top = Math.floor(y + Math.sin(t * ROCK_RATE)) - FIELD_BOAT_WATERLINE;
   const boatTopRow = activeSkin ? SKIN_TOP_ROW[activeSkin] : TOP_ROW[tr];
   const deckCol = activeSkin ? FIELD_BOAT_SKIN_DECK_COL[activeSkin] : FIELD_BOAT_DECK_COL[tr];
+  const footCol = facing === 1 ? FIELD_BOAT_W - deckCol : deckCol;
   return {
     tier: tr, left, top,
-    footX: left + deckCol, footY: top + FIELD_BOAT_FEET,
+    footX: left + footCol, footY: top + FIELD_BOAT_FEET,
     boatTopRow,
     nameY: Math.min(rest + FIELD_BOAT_FEET - PERSON_TOP, rest + boatTopRow) - NAME_GAP,
   };
@@ -78,4 +80,47 @@ export function fieldBoatHand(l: Pick<FieldBoatLayout, 'footX' | 'footY'>): { x:
 export function nameplateLayout(nameY: number, hasGuild: boolean): { nickY: number; guildY: number | null; bubbleY: number } {
   if (!hasGuild) return { nickY: nameY, guildY: null, bubbleY: nameY - BUBBLE_GAP };
   return { nickY: nameY - GUILD_LINE, guildY: nameY, bubbleY: nameY - GUILD_LINE - BUBBLE_GAP };
+}
+
+export interface WakeParticle {
+  x: number;
+  y: number;
+  age: number;
+  facing: -1 | 1;
+}
+
+export const WAKE_MAX_PARTICLES = 14;
+export const WAKE_LIFETIME_S = 0.9;
+export const WAKE_SPAWN_INTERVAL_S = 0.09;
+const STERN_OFFSET_X = 18;
+
+/** 프레임마다 선미 항적 입자의 수명을 갱신하고 이동 중이면 새 입자를 쌓는다 */
+export function stepWakeTrail(
+  prev: readonly WakeParticle[],
+  prevAccum: number,
+  input: { x: number; y: number; facing: -1 | 1; moving: boolean; dt: number },
+): { trail: WakeParticle[]; accum: number } {
+  const dt = Math.max(0, input.dt);
+  const next: WakeParticle[] = [];
+  for (const p of prev) {
+    const age = p.age + dt;
+    if (age < WAKE_LIFETIME_S) next.push({ ...p, age });
+  }
+  if (!input.moving) {
+    return { trail: next, accum: WAKE_SPAWN_INTERVAL_S };
+  }
+  let accum = prevAccum + dt;
+  if (accum >= WAKE_SPAWN_INTERVAL_S) {
+    accum = 0;
+    next.push({
+      x: input.x - input.facing * STERN_OFFSET_X,
+      y: input.y + 1,
+      age: 0,
+      facing: input.facing,
+    });
+    if (next.length > WAKE_MAX_PARTICLES) {
+      next.splice(0, next.length - WAKE_MAX_PARTICLES);
+    }
+  }
+  return { trail: next, accum };
 }

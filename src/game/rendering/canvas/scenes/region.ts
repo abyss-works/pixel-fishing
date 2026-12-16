@@ -8,14 +8,20 @@ import { BUILDING_SPRITES } from '../../pixel/sprites/buildings.js';
 import { drawBoat, drawIdle, drawOtherPerson, drawOtherShip, drawPerson, drawSpeech } from '../../pixel/sprites/actors.js';
 import type { OtherShipView, Speech } from '../../pixel/sprites/actors.js';
 import { fieldBoatHand, fieldBoatLayout } from '../../pixel/sprites/fieldBoat.js';
-import { drawMaskLabels, drawMaskTerrain } from '../../pixel/sprites/mask.js';
+import type { WakeParticle } from '../../pixel/sprites/fieldBoat.js';
+import { drawMaskLabels, drawMaskTerrain, drawViewportWaterDetails, usesViewportWater } from '../../pixel/sprites/mask.js';
+import { drawFieldLighting } from '../../pixel/lighting.js';
+import type { FieldLight } from '../../pixel/lighting.js';
 import {
   drawCandyCane, drawDeck, drawGiftBox, drawLabel, drawLand, drawSnowman, drawSnowPine, drawTree, drawWater,
   drawWinterLantern, drawXmasTree,
 } from '../../pixel/sprites/scenery.js';
-import { drawFishJump, drawFishingGear, drawJudgmentFx, drawSchools, drawTimingBar, jumpPoint } from '../../pixel/sprites/overlays.js';
+import {
+  drawBoatWake, drawFishJump, drawFishingGear, drawJudgmentFx, drawSchools, drawTimingBar, jumpPoint,
+} from '../../pixel/sprites/overlays.js';
 import { cameraFor } from './camera.js';
 import { visibleWorldCopies } from '../../../world/wrap.js';
+import { cellDefAt } from '../../../world/mask.js';
 import type { RegionPack, School } from '../../../world/types';
 import { FIELD_VIEW } from '../../../world/fieldView.js';
 import type { ViewSize } from '../../../world/fieldView.js';
@@ -45,6 +51,14 @@ export interface FieldView extends GearView {
   view?: ViewSize;
   /** 내 외형 — 없으면 기본 외형 */
   look?: Look;
+  /** 게임 시각(0~24시 소수) — 없으면 낮 기본(색조·광원 생략) */
+  gameHour?: number;
+  /** 배가 바라보는 방향(-1=왼쪽, 1=오른쪽) — 없으면 -1 */
+  boatFacing?: -1 | 1;
+  /** 배가 현재 이동 중인가 — 항적·연기 연출에 쓴다 */
+  boatMoving?: boolean;
+  /** 선미 항적 입자 목록(월드 좌표) */
+  wakeTrail?: readonly WakeParticle[];
 }
 
 export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
@@ -80,17 +94,21 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
   };
 
   // 물결·통행판·건물·장식·라벨·연출 = 정적 오버레이. 모든 사본의 지형 뒤에 그린다.
+  const useViewportWater = openSea && !!pack.map && usesViewportWater(pack.map.cols * pack.map.cellW, view.w);
+  const waterExclusions = useViewportWater
+    ? [...pack.buildings.map(bl => bl.rect), ...(pack.decks ?? []).map(d => d.rect)]
+    : undefined;
   const drawStaticOverlay = () => {
     // 마스크 수역 라벨 — 전 사본 지형 뒤, 나머지 정적 오버레이보다 먼저
     if (pack.map) drawMaskLabels(ctx, pack.map);
-    // 물결 — 열린 바다는 지도 전체, 내륙 수역은 조각 위를 순환
-    if (openSea) {
+    // 물결 — 대형 열린 바다는 사본 루프 밖에서 카메라 기준 1회 그린다. 소형 마스크·내륙 수역은 기존 순환.
+    if (!useViewportWater && openSea) {
       for (let i = 0; i < pack.waveCount; i++) {
         const wx = b.x + (i * 89 + Math.sin(v.t * 0.8 + i) * 8 + b.w) % b.w;
         const wy = b.y + (i * 53) % b.h;
         R(ctx, wx, wy, 7, 1, 'rgba(255,255,255,0.16)');
       }
-    } else {
+    } else if (!openSea) {
       const waters = pack.terrain!.filter(t => t.kind === 'water');
       for (let i = 0; i < pack.waveCount && waters.length; i++) {
         const wx = b.x + (i * 83 + Math.sin(v.t + i) * 6 + b.w) % b.w;
@@ -138,10 +156,14 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
       }
     }
     // 내 말풍선은 닉네임이 없으므로 다른 플레이어의 이름표 자리에 놓는다
-    const stand = pack.movement === 'sail' ? fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT, look.boatSkin) : null;
+    const facing = v.boatFacing ?? -1;
+    const stand = pack.movement === 'sail'
+      ? fieldBoatLayout(v.boat, v.player.x, v.player.y, motionT, look.boatSkin, facing)
+      : null;
     let speechY = v.player.y - 24;
     if (pack.movement === 'sail') {
-      drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat);
+      if (v.wakeTrail?.length) drawBoatWake(ctx, v.wakeTrail);
+      drawBoat(ctx, v.player.x, v.player.y, motionT, look, v.boat, facing, v.boatMoving ?? false);
       speechY = stand!.nameY;
     } else drawPerson(ctx, v.player.x, v.player.y, look);
     // 그리는 순서: 다른 플레이어 → 내 배와 사람 → 낚싯줄 → 튀어오르는 물고기. 줄과 물고기는 배 그림에 가려지지 않는다
@@ -184,6 +206,20 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     drawTerrain(camCopyX);
     ctx.restore();
   }
+  // 대형 열린 바다 수면 연출 — 사본 루프 밖에서 카메라 기준 1회만 그린다(경계 중복 알파 누적 방지)
+  if (useViewportWater && pack.map) {
+    ctx.save();
+    ctx.translate(-camX, -camY);
+    drawViewportWaterDetails(
+      ctx,
+      pack.map,
+      { x: camX, y: camY, w: view.w, h: view.h },
+      motionT,
+      pack.wrapX ? b.w : undefined,
+      waterExclusions,
+    );
+    ctx.restore();
+  }
   for (const k of copies) {
     const camCopyX = camX - k * b.w;
     ctx.save();
@@ -197,6 +233,53 @@ export function renderRegion(ctx: Ctx, pack: RegionPack, v: FieldView) {
     ctx.translate(-camCopyX, -camY);
     drawDynamic(camCopyX);
     ctx.restore();
+  }
+
+  // 24시간 색조·광원 — 화면 공간 후처리로 사본과 무관하게 한 번만 적용한다
+  if (v.gameHour !== undefined) {
+    const lights: FieldLight[] = [];
+    for (const k of copies) {
+      const camCopyX = camX - k * b.w;
+      lights.push({
+        x: v.player.x - camCopyX,
+        y: v.player.y - 8 - camY,
+        radius: pack.movement === 'sail' ? 22 : 18,
+        rgb: [255, 214, 130],
+        alpha: 0.32,
+      });
+      if (pack.movement === 'sail') {
+        for (const o of v.others ?? []) {
+          lights.push({
+            x: o.x - camCopyX,
+            y: o.y - 8 - camY,
+            radius: 16,
+            rgb: [255, 208, 120],
+            alpha: o.stale ? 0.12 : 0.22,
+          });
+        }
+      }
+      for (const bl of pack.buildings) {
+        const isHarbor = bl.sprite === 'harbor';
+        lights.push({
+          x: bl.rect.x + bl.rect.w * 0.5 - camCopyX,
+          y: bl.rect.y + bl.rect.h * (isHarbor ? 0.45 : 0.55) - camY,
+          radius: isHarbor ? 26 : 22,
+          rgb: isHarbor ? [255, 218, 128] : [255, 210, 120],
+          alpha: isHarbor ? 0.3 : 0.26,
+        });
+      }
+      if (pack.map) {
+        for (const s of v.schools) {
+          const sx = s.x - camCopyX;
+          const sy = s.y - camY;
+          if (sx < -20 || sx > view.w + 20 || sy < -20 || sy > view.h + 20) continue;
+          if (cellDefAt(pack.map, s.x, s.y)?.style === 'deep') {
+            lights.push({ x: sx, y: sy, radius: 14, rgb: [100, 216, 255], alpha: 0.16 });
+          }
+        }
+      }
+    }
+    drawFieldLighting(ctx, view.w, view.h, v.gameHour, lights);
   }
 
   // 비네팅 — 화면 공간 후처리는 사본마다가 아니라 한 번만 (두 번 그리면 두 배로 어두워진다)
