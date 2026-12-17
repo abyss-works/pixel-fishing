@@ -48,8 +48,8 @@ export function upgradeCost(level: number): number {
 }
 
 // 서버 스냅샷 주기 — saves_current version이 이 배수일 때 saves(아카이브)에 append (서버 액션 처리기).
-// 롤백 시 유실 창이 최대 이 주기 — 초기값, 볼륨 실측 후 조정
-export const SNAPSHOT_EVERY = 50;
+// 운영 시점 복구(PITR)와 병행하며 볼륨 실측을 반영해 500액션 주기로 저장한다.
+export const SNAPSHOT_EVERY = 500;
 
 // 밤 어종의 기본 어종 가중치 — 밤에 합류하는 밤 어종이 같은 등급의 낮 어종(기본 1)보다 이 배수만큼 잘 걸린다.
 // 등급 예산은 건드리지 않고 등급 안 배분만 바꾼다. 어종 데이터에 weight가 있으면 그 값이 우선한다.

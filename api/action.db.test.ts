@@ -3394,4 +3394,64 @@ describe('이사 코드 import UUID 정규화', () => {
     }
     expect(new Set(rows.map(r => r.uid.toLowerCase())).size).toBe(4);
   });
+
+  it('주기 스냅샷(SNAPSHOT_EVERY 경계)은 bag·exhibit를 제외하고 v·dex·스칼라를 saves에 기록한다', async () => {
+    const uid = await seed({
+      version: SNAPSHOT_EVERY - 1,
+      state: {
+        gold: 777,
+        bag: [
+          { uid: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', fishId: 'carp', form: 'normal', size: 20, caughtAt: NOW, spot: 'pond', judgment: 'good', locked: false },
+        ],
+        dex: { carp: { normal: { count: 2, maxSize: 20, first: NOW } } },
+      },
+    });
+
+    const res = await callAction(userToken(uid), { type: 'travel', to: { kind: 'base', id: 'home' } });
+    expect(res.status).toBe(200);
+
+    const { rows } = await env.client.query<{ data: Record<string, unknown>; schema_version: number }>(
+      'select data, schema_version from public.saves where user_id = $1::uuid order by id desc limit 1',
+      [uid],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].schema_version).toBe(newState().v);
+    expect(rows[0].data).not.toHaveProperty('bag');
+    expect(rows[0].data).not.toHaveProperty('exhibit');
+    expect(rows[0].data.gold).toBe(777);
+    expect(rows[0].data.dex).toBeDefined();
+  });
+
+  it('saves_current.data가 바뀌지 않는 액션은 data를 보존하고, 변경 액션은 새 data를 영속화한다', async () => {
+    const uid = await seed({
+      state: {
+        firstCatch: endedFirstCatch(),
+        gold: 100,
+        boat: 1,
+        location: { kind: 'base', id: 'home' },
+      },
+    });
+    const before = (await env.client.query<{ version: number; data: Record<string, unknown> }>(
+      'select version, data from public.saves_current where user_id = $1::uuid',
+      [uid],
+    )).rows[0];
+
+    const catchRes = await callAction(userToken(uid), { type: 'catch', spot: 'pond', judgment: 'auto' });
+    expect(catchRes.status).toBe(200);
+    const afterCatch = (await env.client.query<{ version: number; data: Record<string, unknown> }>(
+      'select version, data from public.saves_current where user_id = $1::uuid',
+      [uid],
+    )).rows[0];
+    expect(Number(afterCatch.version)).toBe(Number(before.version) + 1);
+    expect(afterCatch.data.location).toEqual(before.data.location);
+
+    const travelRes = await callAction(userToken(uid), { type: 'travel', to: { kind: 'region', id: 'pacific' } });
+    expect(travelRes.status).toBe(200);
+    const afterTravel = (await env.client.query<{ version: number; data: Record<string, unknown> }>(
+      'select version, data from public.saves_current where user_id = $1::uuid',
+      [uid],
+    )).rows[0];
+    expect(Number(afterTravel.version)).toBe(Number(afterCatch.version) + 1);
+    expect(afterTravel.data.location).toEqual({ kind: 'region', id: 'pacific' });
+  });
 });

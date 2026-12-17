@@ -511,8 +511,8 @@ async function route(req: Req, res: Res): Promise<void> {
   const snapshotDue = row !== null && (Number(row.version) + 1) % SNAPSHOT_EVERY === 0;
   // 개체·도감 스킵 — 대상은 모듈 상수 SKIP_DETAIL. catch는 아래 fast path가
   // COUNT+피해자1행+도감1행만 읽는다. sell/setLocked/claimRelief/import는 가방·도감을
-  // 직접 다루어 풀 유지. 스냅샷 경계 버전은 전부 풀 조회로 복귀
-  // (saves 아카이브는 풀 스냅샷이 계약).
+  // 직접 다루어 풀 유지. 스냅샷 경계 버전은 도감(dex)을 채워야 하므로 풀 조회로 복귀한다
+  // (주기 스냅샷은 bag·exhibit를 제외하고 dex·메타만 저장).
   let skipDetail = row !== null && !snapshotDue && SKIP_DETAIL.has(action.type);
   let instances: InstanceRow[] = loaded.instances ?? [];
   let records: RecordRow[] = loaded.records ?? [];
@@ -1212,7 +1212,7 @@ async function route(req: Req, res: Res): Promise<void> {
       ? { lastCatchAt: new Date(idleSettled.result.settledAtMs).toISOString(), lastSpot: idleSettled.spotId }
       : {}),
     ...(windowMark ?? {}),
-  }, gated?.gate ?? abandonRow?.gate ?? null);
+  }, gated?.gate ?? abandonRow?.gate ?? null, row.data);
   if (consumeCode) {
     const consuming = consumeCode;
     const result = await step('db-write', { uid, action: action.type },

@@ -100,17 +100,50 @@ export function guildEnhanceResetDebit(uid: string, cost: number): SQL {
     where user_id = ${uid} and gold >= ${cost}`;
 }
 
+/** JSON 직렬화 의미론 기준 동치 비교 — 키 순서를 무시하고 객체의 undefined 속성은 없는 키로 취급한다 */
+export function jsonValueEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a === 'number' && typeof b === 'number' && a === 0 && b === 0) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      const av = a[i] === undefined ? null : a[i];
+      const bv = b[i] === undefined ? null : b[i];
+      if (!jsonValueEqual(av, bv)) return false;
+    }
+    return true;
+  }
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  const keysA = Object.keys(objA).filter(k => objA[k] !== undefined);
+  const keysB = Object.keys(objB).filter(k => objB[k] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (!(k in objB) || objB[k] === undefined) return false;
+    if (!jsonValueEqual(objA[k], objB[k])) return false;
+  }
+  return true;
+}
+
 /** 낙관 락 갱신 — 읽은 version 그대로일 때만 바뀐다. 핵심 쓰기의 첫 조각이며 다른 조각의 guard가 된다.
- *  gate가 있으면 그 질의가 행을 돌려줄 때만 바뀐다 */
-export function versionUpdate(uid: string, state: GameState, readVersion: number, nowISO: string, marks: CommitMarks = {}, gate: SQL | null = null): SQL {
+ *  gate가 있으면 그 질의가 행을 돌려줄 때만 바뀐다.
+ *  prevData가 주어지고 새 data와 JSON 동치이면 data 열 갱신을 생략해 불필요한 TOAST 재기록을 피한다 */
+export function versionUpdate(
+  uid: string, state: GameState, readVersion: number, nowISO: string,
+  marks: CommitMarks = {}, gate: SQL | null = null, prevData?: unknown,
+): SQL {
   const r = stateRow(state);
+  const dataAssign = prevData !== undefined && jsonValueEqual(prevData, r.data)
+    ? sql``
+    : sql`, data = ${JSON.stringify(r.data)}::jsonb`;
   const lastCatch = marks.lastCatchAt === undefined ? sql`` : sql`, last_catch_at = ${at(marks.lastCatchAt)}`;
   const client = marks.activeClient === undefined ? sql`` : sql`, active_client = ${marks.activeClient}`;
   const clientAt = marks.activeClientAt === undefined ? sql`` : sql`, active_client_at = ${at(marks.activeClientAt)}`;
   const lastSpot = marks.lastSpot === undefined ? sql`` : sql`, last_spot = ${marks.lastSpot}`;
   const required = gate ? sql` and exists (${gate})` : sql``;
-  return sql`update public.saves_current set gold = ${r.gold}, fame = ${r.fame}, boat = ${r.boat}, rod = ${r.rod},
-    data = ${JSON.stringify(r.data)}::jsonb, version = ${readVersion + 1}, updated_at = ${at(nowISO)}${lastCatch}${client}${clientAt}${lastSpot}
+  return sql`update public.saves_current set gold = ${r.gold}, fame = ${r.fame}, boat = ${r.boat}, rod = ${r.rod}${dataAssign},
+    version = ${readVersion + 1}, updated_at = ${at(nowISO)}${lastCatch}${client}${clientAt}${lastSpot}
     where user_id = ${uid} and version = ${readVersion}${required} returning user_id`;
 }
 
@@ -174,9 +207,9 @@ export async function seedState(withTransaction: Database['withTransaction'], ui
   });
 }
 
-/** 주기 스냅샷 — 응답 뒤 후속 쓰기다. 런타임 주입 필드는 저장하지 않는다(stateRow와 같은 정본) */
+/** 주기 스냅샷 — 응답 뒤 후속 쓰기다. 개체 전용 표로 정규화된 bag·exhibit와 런타임 주입 필드는 저장하지 않는다 */
 export function snapshotInsert(uid: string, state: GameState, nowISO: string): SQL {
-  const { achievementCounters: _ac, clearedNamed: _cn, ...rest } = state;
+  const { bag: _b, exhibit: _e, achievementCounters: _ac, clearedNamed: _cn, ...rest } = state;
   return sql`insert into public.saves (user_id, data, updated_at) values (${uid}, ${JSON.stringify(rest)}::jsonb, ${at(nowISO)})`;
 }
 
