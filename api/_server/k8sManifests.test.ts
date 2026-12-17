@@ -417,4 +417,12 @@ describe('k8s manifests invariants', () => {
     expect(backupDeletePatch).toBeDefined();
     expect(backupDeletePatch?.patch).toContain('$patch: delete');
   });
+
+  it('운영 DB는 WAL 압축과 20분 체크포인트·아카이브 간격 및 2GB WAL 상한을 설정한다', () => {
+    const prodDb = readManifest('k8s/prod/db.yaml');
+    expect(prodDb).toMatch(/wal_compression:\s*["']?zstd["']?/);
+    expect(prodDb).toMatch(/checkpoint_timeout:\s*["']?20min["']?/);
+    expect(prodDb).toMatch(/max_wal_size:\s*["']?2GB["']?/);
+    expect(prodDb).toMatch(/archive_timeout:\s*["']?20min["']?/);
+  });
 });
