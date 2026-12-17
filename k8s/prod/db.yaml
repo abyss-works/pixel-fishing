@@ -23,6 +23,13 @@ spec:
       memory: 256Mi
     limits:
       memory: 1Gi
+  # WAL 압축과 체크포인트·아카이브 간격 조정으로 풀페이지 기록과 빈 세그먼트 전환을 줄인다(모두 무중단 리로드 파라미터).
+  postgresql:
+    parameters:
+      wal_compression: "zstd"
+      checkpoint_timeout: "20min"
+      max_wal_size: "2GB"
+      archive_timeout: "20min"
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
