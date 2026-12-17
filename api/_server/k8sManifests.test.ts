@@ -392,4 +392,29 @@ describe('k8s manifests invariants', () => {
     expect(valkey).toContain('--maxmemory-policy volatile-lru');
     expect(valkey).not.toContain('allkeys-lru');
   });
+
+  it('스테이징 DB는 WAL 아카이빙 플러그인과 일일 ScheduledBackup을 제거하고 운영은 유지한다', () => {
+    const prodDb = readManifest('k8s/prod/db.yaml');
+    expect(prodDb).toContain('barman-cloud.cloudnative-pg.io');
+    expect(prodDb).toContain('isWALArchiver: true');
+
+    const prodBackup = readManifest('k8s/prod/db-backup.yaml');
+    expect(prodBackup).toContain('kind: ScheduledBackup');
+    expect(prodBackup).toContain('name: pixel-fishing-db-daily');
+
+    const stagePatches = extractKustomizePatches(readManifest('k8s/stage/kustomization.yaml'));
+    const clusterPatch = stagePatches.find(
+      (p) => p.kind === 'Cluster' && p.name === 'pixel-fishing-db',
+    );
+    expect(clusterPatch).toBeDefined();
+    expect(clusterPatch?.patch).toMatch(
+      /(?:^|\n)-\s*op:\s*remove\s*\n\s*path:\s*\/spec\/plugins(?:\s|$)/,
+    );
+
+    const backupDeletePatch = stagePatches.find(
+      (p) => p.kind === 'ScheduledBackup' && p.name === 'pixel-fishing-db-daily',
+    );
+    expect(backupDeletePatch).toBeDefined();
+    expect(backupDeletePatch?.patch).toContain('$patch: delete');
+  });
 });
